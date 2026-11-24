@@ -183,7 +183,8 @@ code against human-written open source, see [docs/code-metrics.md](docs/code-met
 ## Appendix: the brief
 
 The brief this repository was started from, amended 2026-11-16 where the original vision proved
-impractical. tumwater still reads the brief from between the markers below on every run.
+impractical and 2026-11-23 when the TUI was removed. tumwater still reads the brief from between
+the markers below on every run.
 
 <!-- tumwater:prompt:start -->
 Idea: agentic harness
@@ -193,7 +194,8 @@ steer: you, usually through your own interactive agent on a strong model, write 
 entries in PLANS.md and BUGS.md, and the loops build them. (Amended 2026-11-16: the original "you
 only write the initial prompt" proved impractical; steering through the backlog is the intended
 use.) It builds the project with immense effort. First puts the initial prompt and project status into
-README.md. Background loops are observable by gui/tui/log. GUI/TUI also gives user a main prompt.
+README.md. Background loops are observable by gui/log. The GUI also gives user a main prompt.
+(Amended 2026-11-23: the terminal UI was removed on 2026-11-20.)
 Loop sleeps a while when the prompt results in no further changes. Starts again after a while to
 see if the answer has changed due to the new state of the world. Each run attempts to find
 something to do, do one thing, commit, merge to main. The find-something-to-do part is role
