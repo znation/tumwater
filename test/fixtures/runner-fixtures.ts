@@ -166,7 +166,8 @@ export function fakeNpm(script: string): () => void {
 }
 
 export function baselineFixture(role: string, testScript: string): { root: string; wt: string } {
-  const root = path.join(tmpdir("baseline-"), "project");
+  const dir = tmpdir("baseline-");
+  const root = path.join(dir, "project");
   fs.mkdirSync(root, { recursive: true });
   gitInit(root);
   fs.writeFileSync(
@@ -175,7 +176,13 @@ export function baselineFixture(role: string, testScript: string): { root: strin
   );
   fs.mkdirSync(path.join(root, "node_modules")); // untracked install marker
   sh(root, "git", "add", "-A");
-  sh(root, "git", "commit", "-m", "seed");
+  // The seed's subject carries this fixture's own temp dir name: two fixtures built in the same
+  // wall-clock second commit the same tree with the same identity and the same message, so git
+  // gives them the SAME seed sha — and the process-wide baseline verdict cache, keyed by SHA
+  // alone, then answers one fixture with the other's verdict (BUGS.md 2026-11-23). The nonce
+  // makes every fixture's whole commit chain its own; the tree and every later subject are
+  // unchanged, so nothing that reads a commit subject or a diff sees it.
+  sh(root, "git", "commit", "-m", `seed ${path.basename(dir)}`);
   const wt = path.join(root, ".tumwater", "worktrees", role);
   ensureParentDir(wt);
   sh(root, "git", "worktree", "add", "-b", `tumwater/${role}`, wt, "main");

@@ -719,6 +719,30 @@ role discards its pin and the next queued change starts and merges" — and by
 `test/orchestrator-director.test.ts` — "restart hand-off: an in-flight merge outliving its deadline
 is aborted, not waited out".
 
+### INV-F4: a fixture repo's commits are its own, so the SHA-keyed verdict cache answers no other fixture
+
+**Guarantee.** Every fixture project built by `test/fixtures/runner-fixtures.ts`'s
+`baselineFixture` (and everything built on it, including `test/fixtures/main-watch-fixtures.ts`'s
+`culpritFixture`) has a commit chain no other fixture shares: its seed commit's subject carries
+that fixture's own temp-directory name, so two fixtures built in the same wall-clock second get
+different seed SHAs and therefore different SHAs for every later commit of the same edit. The
+reason is a shared cache behind the gate: `src/baseline/main-baseline.ts`'s `baselineCache` is
+process-wide and keyed by SHA alone, so byte-identical fixture commits — the same tree, the same
+`gitInit` identity, the same messages, the same recorded commit date — make one fixture's verdict
+visible to another, and a test that expects "no verdict recorded yet" reads a sibling's red. A
+commit date is wall-clock, not monotonic, so the collision is a function of test scheduling, not
+test content: it fires when two such fixtures happen to be built in the same second and passes on
+re-run. The fixture is what makes the guarantee true; clearing the cache between tests would leave
+the shared-key assumption in place and hide the collision. Nothing in src/ depends on this — the
+fixture tree, every other commit subject and every diff a test reads stay byte-identical, only the
+seed subject carries the nonce.
+
+**Binds.** `test/fixtures/runner-fixtures.ts` (`baselineFixture`),
+`test/fixtures/main-watch-fixtures.ts` (`culpritFixture`), `test/fixtures/precheck-fixtures.ts`
+(`makeRepo`, whose shared seed SHA is why a test needing an unverdicted main calls `uniqueMain`).
+
+**Pinned by.** `test/main-watch.test.ts` — "two fixtures built under one commit date share no sha, so the verdict cache cannot answer across them", which pins `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE` to one stamp so the collision is forced every run rather than waited for.
+
 ## The merge gate's deterministic rejections
 
 The gate rejects some changes without running a reviewer, because the exempt fast path for

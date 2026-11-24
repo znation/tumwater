@@ -28,8 +28,9 @@ import { logEvent } from "../src/events/events.js";
 import { shortSha } from "../src/text/format.js";
 
 // The main watch (src/baseline/main-watch.ts) records the full check's verdict on main's tip in the
-// background. The suite's process-wide verdict cache is keyed by SHA, and every fixture repo has
-// its own, so these tests share no state.
+// background. The suite's process-wide verdict cache is keyed by SHA, so these tests share no state
+// only because every fixture repo's commits are its own (fixtures/runner-fixtures.ts's seed nonce);
+// the check below pins that, and INV-F4 states it.
 
 test("a new head is checked once and logged as one passed main_check; a repeat poll does nothing", async () => {
   const counter = path.join(tmpdir(), "runs");
@@ -377,6 +378,33 @@ test("within the interval, a code head above a green anchor suspends the full ch
   // The diff rules still ran on the tip despite the suspended full check, exactly once.
   const warnings = warningMessages(root).filter((m) => m.includes("conflict markers remain in"));
   assert.equal(warnings.length, 1, "the diff rules judge the suspended head once, not once per poll");
+});
+
+// The SHA-keyed verdict cache answers across these tests unless each fixture's commits are its
+// own: two fixtures built in the same wall-clock second commit the same tree, the same identity
+// and the same message, so git gives them the same SHAs and one fixture reads the other's verdict
+// (BUGS.md 2026-11-23). The date pins below force that collision every run, so the fixture's seed
+// nonce is what the assertions actually rest on.
+test("two fixtures built under one commit date share no sha, so the verdict cache cannot answer across them", () => {
+  const stamp = "2001-01-01T00:00:00 -0700";
+  const saved = { author: process.env.GIT_AUTHOR_DATE, committer: process.env.GIT_COMMITTER_DATE };
+  process.env.GIT_AUTHOR_DATE = stamp;
+  process.env.GIT_COMMITTER_DATE = stamp;
+  try {
+    const a = culpritFixture();
+    const b = culpritFixture();
+    assert.notEqual(headSha(a.root), headSha(b.root), "each fixture's seed commit is its own");
+    assert.notEqual(
+      change(a.root, "bad.txt", "b"),
+      change(b.root, "bad.txt", "b"),
+      "the same edit above each seed is its own commit",
+    );
+  } finally {
+    if (saved.author === undefined) delete process.env.GIT_AUTHOR_DATE;
+    else process.env.GIT_AUTHOR_DATE = saved.author;
+    if (saved.committer === undefined) delete process.env.GIT_COMMITTER_DATE;
+    else process.env.GIT_COMMITTER_DATE = saved.committer;
+  }
 });
 
 test("a suspended head another check records red is settled without waiting for the interval", async () => {
