@@ -9,6 +9,122 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Every run and director prompt carries a `<team>` block: the enabled roles with one line each on what they own, and how work moves between them (planned 2026-11-23 by the operator; touches src/roles/role-catalog.ts src/roles/roles.ts src/prompt/team-map.ts src/prompt/prompt.ts src/run/run-prompt.ts docs/how-it-works.md docs/invariants.md test/prompt-team-map.test.ts test/prompt-roles.test.ts)
+
+**Goal.** A role knows its own charter and almost nothing about the team around it. Every run
+prompt opens with one sentence, `You are the "<id>" role (<title>) on this project's tumwater team
+— tumwater runs a team of AI roles that develop the project.` (`runIdentityBlocks` in
+src/prompt/prompt.ts), and the reviewer and resolver openers in src/prompt/gate-prompts.ts repeat
+it. No prompt lists the other roles or what they do. The only other roles a run hears of are the
+handoffs its own `find` text spells out. Six built-in charters (coverage, clean, dedupe, perf,
+robustness, improve) name no other role at all. Yet improve's charter asks for an improvement
+"that none of the other roles would obviously make", and the shared rules route plan defects
+"back to the plan role". Only the director prompt gestures at the team, with one sentence:
+"Other specialist roles continuously implement planned features from PLANS.md and fix bugs from
+BUGS.md." So a role cannot tell what is out of its lane, or who picks up what it records.
+That leads to overlapping work and to refusals where a handoff belongs. Give every run and the
+director one short, generated map of the team and of the channels work moves through. It should
+also state plainly which levers a run has, since a run cannot run `tumwater` commands: only
+`tumwater-notes` is put on its PATH (src/agent/agent-spawn.ts).
+
+**Approach.**
+
+- src/roles/role-catalog.ts: add a required `duty: string` to `Role`. It is one line of at most
+  80 characters naming what the role owns, written for the other roles to read. Set these verbatim:
+  - feature: `implements one planned entry from PLANS.md ## Planned per run`
+  - bugfix: `fixes one open bug from BUGS.md ## Open per run`
+  - plan: `writes and splits plans in PLANS.md; reworks or retires defective ones`
+  - readme: `keeps the project brief and README accurate against what merged`
+  - organize: `restructures oversized or tangled modules`
+  - coverage: `adds focused tests where coverage has real gaps`
+  - clean: `sweeps one kind of uncleanliness tree-wide; repairs misfiled backlog entries`
+  - dedupe: `factors duplicated logic into shared helpers`
+  - perf: `implements clear, measured performance wins`
+  - qa: `uses the product as a first-time user; files what breaks in BUGS.md`
+  - ci: `runs the CI workflow's full jobs on main's tip and repairs what fails`
+  - selfcheck: `files tumwater bugs in BUGS.md from the team's own failure digest`
+  - feedback: `files tumwater bugs upstream as GitHub issues`
+  - security: `finds and fixes reachable security weaknesses`
+  - robustness: `makes failure paths behave: crashes mid-write, bad input, hung processes`
+  - improve: `makes one improvement no other role owns: errors, types, ergonomics`
+  - steward: `curates records: retires stale entries, merges duplicates, tunes PRINCIPLES.md`
+- src/roles/roles.ts: `customRole(name, task)` sets `duty` to the task's first sentence, cut
+  with `squash(…, 80)` from src/text/text.ts.
+- New src/prompt/team-map.ts:
+  `export function teamMapBlock(roster: readonly TeamMember[], selfId: string): string`, where
+  `TeamMember` is `{ role: Role; instances: number }`. It renders one `<team>…</team>` block:
+  - The lead line: `The team you work on — tumwater schedules these roles, runs the merge gate,
+    and does every git operation:`
+  - Two fixed rows first. `director — routes the user's requests into PLANS.md, BUGS.md,
+    PRINCIPLES.md and QUESTIONS.md`. `reviewer — judges every change before it merges and
+    again after; a rejection goes back to the author role with its reasons`.
+  - Then one `- <id> — <duty>` row per roster member, in roster order.
+  - A member with `instances > 1` gets ` (<n> instances in parallel)` after its id.
+  - The row whose id equals `selfId` gets ` (you)` after its id; for the director, that is the
+    fixed director row.
+  - Then a `How work moves between roles:` list, verbatim:
+    - `Work worth building: a plan under PLANS.md ## Planned. The plan role writes plans and the
+      feature role builds them.`
+    - `A defect: a bug under BUGS.md ## Open, stamped with the role that found it. The bugfix role
+      fixes it.`
+    - `A plan that cannot be built as written: its plan-defect note, for the plan role to rework
+      or retire.`
+    - `A decision only the user can make: QUESTIONS.md ## Open. The user answers through the
+      director.`
+    - `An entry that would harm the project: a Refused note. Only the user, through the director,
+      clears it.`
+    - `Work in another role's lane: record it for that role in the file above. Do not do it in
+      this run.`
+    - `Your levers are these files and tumwater-notes. You cannot run tumwater commands, and you
+      cannot pause, prompt or configure another role.`
+  - The function is pure and takes no config, so tests pin it from literal rosters.
+- src/run/run-prompt.ts: build the roster once per prompt. Take `enabledRoleIds(config)` minus
+  `DIRECTOR_ROLE`, resolve each id the way `resolveRoleForPrompt` does (catalog first, then
+  `customRoles`), and take `instances` from `config.roles[id]?.instances ?? 1`. An id that does
+  not resolve is skipped, never thrown on: the map is context, not a gate. Pass
+  `teamMapBlock(roster, baseRoleOf(role))` as a new optional `teamMap?: string` on
+  `RunPromptInput`. For the director, pass `teamMapBlock(roster, DIRECTOR_ROLE)` as a new
+  trailing optional `teamMap` parameter of `buildDirectorPrompt`.
+- src/prompt/prompt.ts: `runIdentityBlocks` puts `teamMap` directly after the identity line,
+  before `sharedPreamble`, when it is given. `buildDirectorPrompt` drops the "Other specialist
+  roles continuously implement…" sentence when `teamMap` is given and puts the block right after
+  its identity paragraph. When `teamMap` is omitted, both prompts stay byte-identical to today,
+  so existing prompt tests do not move.
+- docs/how-it-works.md `## Prompts`: one paragraph naming the `<team>` block: what it lists
+  (enabled roles, their duties, instance counts) and that it carries the handoff channels.
+- docs/invariants.md: a new invariant in the prompt family. A run's `<team>` block lists exactly
+  the enabled roles, in `config.roles` order, plus director and reviewer. A disabled role never
+  appears. Name the new test file in its **Pinned by** list.
+
+**Acceptance criteria.**
+
+- `teamMapBlock` with the 17 built-ins (instances 1) and `selfId` `"feature"` renders the two
+  fixed rows, then 17 role rows in catalog order. Only the feature row carries ` (you)`. The
+  rendered block is at most 3,200 bytes, which the test pins, so a long duty fails a test instead
+  of silently growing every prompt.
+- Every catalog role's `duty` is non-empty, has no newline and is at most 80 characters (a test
+  over `ROLES`).
+- A roster entry with `instances: 3` renders `- feature (3 instances in parallel) — …`.
+  With `selfId` `"director"`, the director row carries ` (you)` and no role row does.
+- A custom role `{ name: "docs", task: "Keep the examples/ directory current. Run them." }`
+  renders `- docs — Keep the examples/ directory current.`
+- In run-prompt.ts, a config with `roles.perf.enabled: false` leaves `perf` out of a feature
+  run's `<team>` block. A feature-2 run's block marks `feature` as `(you)`. The director's prompt
+  carries the block and no longer contains `Other specialist roles continuously implement`.
+- `buildRunPrompt` and `buildDirectorPrompt` without `teamMap` are byte-identical to today:
+  the existing prompt tests pass unchanged.
+- The block sits between the identity line and the worktree preamble in a run prompt, so a
+  `prompt-roles.test.ts` case can find `You are the "feature" role` before `<team>`, and `<team>`
+  before `You work in a dedicated git worktree`.
+
+**Do not:**
+- Change any role's `find` text, `title`, tier or scope.
+- Put the `tumwater` CLI on a run's PATH, or list `tumwater` commands in the block.
+- Add the block to the reviewer, resolver or build-fix prompts in src/prompt/gate-prompts.ts.
+- Read the event log, state files or live status into the block: it is derived from config and
+  the catalog alone.
+- Add a config key to turn it off.
+
 ### `tumwater prompt --edit <n> --at <duration>` re-defers a queued prompt in place, and `--at now`
   delivers it at once, instead of making the operator cancel and re-queue it (planned 2026-11-23 by
   the plan role; independent of every other entry — no `## Planned` entry or unmerged change takes
