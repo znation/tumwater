@@ -3143,14 +3143,16 @@ decisions 2–5).
   - never close or comment on the issue, because tumwater closes it when the fix reaches GitHub.
 - src/roles/role-guidance.ts `DECOMPOSITION_GUIDANCE`: add one sentence. A heading that carries
   `mirrors GitHub issue #<n>` passes the phrase to every part it is split into, and to the
-  survivor of a duplicate retire. Every role prompt and the director prompt embed this guidance,
-  so no charter needs its own edit.
+  survivor of a duplicate retire. The constant rides in the prompts of the roles that split or
+  retire entries — the director, plan and bugfix charters already embedded it; the steward
+  charter did not, and its first curation move merges duplicative entries, so it embeds it too.
+  The other roles neither split nor retire, so they need no edit.
 
 **Acceptance criteria.**
 - The director prompt contains the routing bullet, including both `ISSUE:` result forms and the
   never-close-or-comment rule.
-- Every role's prompt and the director's prompt contain the phrase-preservation sentence
-  (test/role-guidance.test.ts).
+- The director, plan, bugfix and steward prompts contain the phrase-preservation sentence, and
+  the set of charters embedding the guidance is pinned (test/role-guidance.test.ts).
 
 Done note: the routing bullet and the phrase sentence land as specified. The director-prompt
 assertions live in test/role-guidance.test.ts, so test/orchestrator-director.test.ts is not

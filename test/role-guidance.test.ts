@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { buildDirectorPrompt, buildRunPrompt } from "../src/prompt/prompt.js";
-import { roleById } from "../src/roles/roles.js";
+import { ROLES, roleById } from "../src/roles/roles.js";
 import {
   CONVERGENCE_HOLD_MARKER,
   DECOMPOSITION_GUIDANCE,
@@ -70,13 +70,24 @@ test("director routing tells it how to handle a GitHub issue prompt", () => {
   assert.ok(prompt.includes("Never close or comment on the issue"), "the issue is never closed or commented");
 });
 
-test("the decomposition guidance carries the mirror-phrase sentence in the director, plan and bugfix prompts", () => {
+// The sentence reaches the prompts of every role that can split or retire an entry: plan, bugfix
+// and steward (the steward's curation moves merge duplicative entries, so the survivor keeps the
+// phrase) — not all seventeen charters, since the other roles neither split nor retire.
+test("the decomposition guidance carries the mirror-phrase sentence in the director, plan, bugfix and steward prompts", () => {
   const sentence = "A heading that carries\n`mirrors GitHub issue #<n>` passes that phrase to every part it is split into, and to the survivor\nof a duplicate retire.";
   assert.ok(DECOMPOSITION_GUIDANCE.includes(sentence), "the constant carries the sentence");
   assert.ok(buildDirectorPrompt("x").includes(sentence), "the director prompt carries the sentence");
-  for (const id of ["plan", "bugfix"]) {
+  for (const id of ["plan", "bugfix", "steward"]) {
     assert.ok(buildRunPrompt({ role: roleById(id)! }).includes(sentence), `${id} prompt carries the sentence`);
   }
+});
+
+// Which prompts carry the guidance is the claim the archived part 4a/5 entry makes; pin the set,
+// so a future charter that starts splitting entries fails here rather than quietly dropping the
+// mirror phrase from the heading the close step greps for.
+test("the split-or-retire roles' prompts are exactly the ones embedding the decomposition guidance", () => {
+  const withGuidance = ROLES.filter((role) => role.find.includes(DECOMPOSITION_GUIDANCE)).map((role) => role.id);
+  assert.deepEqual(withGuidance, ["bugfix", "plan", "steward"], "the set is plan, bugfix and steward");
 });
 
 // The validation-gap trace (PLANS.md, planned 2026-09-17, plans/repair-traces.md): a bugfix run

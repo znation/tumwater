@@ -708,6 +708,9 @@ arguments, config files, environment), and rough edges you meet while running th
         into a PLANS.md entry for the infrastructure that would retire it, citing those entries.
         ${VALIDATION_GAP_TALLY}
         ${PLAN_QUEUE_GUIDANCE}
+
+${DECOMPOSITION_GUIDANCE}
+
 You edit only markdown — never source.
 
 Reading the backlog files: PLANS.md and BUGS.md hold open work, so read them whole when your move
