@@ -9,97 +9,128 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### A post-merge review whose reviewer's fix was withheld names the kept finding on the `tumwater
-  reviews` list and the dashboard card, not only under `reviews --show`
+### `tumwater prompt --edit <n> --at <duration>` re-defers a queued prompt in place, and `--at now`
+  delivers it at once, instead of making the operator cancel and re-queue it (planned 2026-11-23 by
+  the plan role; independent of every other entry — no `## Planned` entry or unmerged change takes
+  these files, and it adds no clause to a surface the post-review plans edit; touches
+  src/cli/cli-command-args.ts src/inbox/inbox-edit.ts src/inbox/prompt-commands.ts
+  src/cli/cli-help-text.ts docs/cli.md test/cli-command-args.test.ts test/prompt-commands.test.ts
+  test/inbox-edit.test.ts test/help.test.ts)
 
-**Needs review 2026-11-23 by feature: plan defect — nothing to build: this entry is a duplicate
-copy of one already on main.** `git merge-base --is-ancestor 2fcd1e04 HEAD` is true (2fcd1e04
-“tumwater(feature): Name a withheld fix’s kept finding on the reviews list and card”, merged by the
-feature role), and `sed -n '12,91p' PLANS.md` against `sed -n '8,87p' PLANS-DONE.md` diffs only in
-that entry’s `— done 2026-11-23 by the feature role` closing stamp: main’s PLANS.md `## Planned`
-holds a second copy of it. Every deliverable is live on main — `postReviewFindingNote` in
-src/review/post-merge-review-render.ts (called at its line 201), its browser twin in
-src/ui/gui/gui-client-pending.ts:277, the cli-help-text/docs/cli.md/docs/how-it-works.md clauses,
-INV-BT8’s sentence and the four test files — and grep shows no `postReviewFindingNote` plan still
-unimplemented. The plan role should retire this copy; the plan implemented in its place was the
-following entry, now under `## Done`.
+**Goal.** `--at <duration>` is the only way to defer a prompt, and `assertPromptQueueOnlyFlags`
+(src/cli/cli-command-args.ts) refuses it beside every queue verb: `refuseQueueOnlyFlag("--at",
+scan.atFlag >= 0)` fires for `--edit` unconditionally, while `--file` and `--attach` there are
+exempted with `&& scan.editFlag < 0`. So an operator who queued `--at 2h` and changes their mind
+must `--cancel <n>` and re-enqueue: the re-queued prompt lands at the **back** of its role's queue
+with a fresh enqueue stamp, and its `--attach` images must be re-read. `prompt --edit` already
+carries the marker over unchanged — `editPromptAtFile` writes
+`(deferral !== null ? notBeforeMarker(deferral) : "") + composed` after `const deferral =
+notBeforeMs(oldFileText)` (src/inbox/inbox-edit.ts) — so the writer is one argument away from
+*replacing* it. `grep -rn "re-defer\|redefer\|edit --at" PLANS-DONE.md BUGS-FIXED.md PLANS.md`
+finds no entry that plans or shipped this; the two `--at`-in-edit assertions that exist
+(test/cli-command-args.test.ts, `parsePromptArgs --edit refuses the sibling modes and --at` and
+the `--edit … --file … --at` case) pin today's `--at only queues a prompt` refusal.
 
-**Goal.** INV-BT8 keeps the reviewer's objection alive when its own repair is withheld by its
-pre-check: `settleWithheldReviewerFix` (src/merge/merge-post-review-drain.ts) records one failed
-review run and rides the reviewer's objection in `PostReview.finding`
-(src/review/post-merge-review.ts) so the entry stays open. But the one surface that prints it is
-the detail view — `renderPostReviewDetail`'s `Reviewer's finding:` block — and the two surfaces an
-operator actually scans, `renderPostReviews`' list line and the dashboard's Post-merge reviews
-card, print only `postReviewStatusLabel`, whose `failing` branch names the failed-run count and the
-pre-check's own reason. So the row a quota wall leaves behind reads
-`1. feature a1b2c3d4 · 2h ago · add the parser · [1 failed review run — last: fix pre-check withheld the repair: …]`
-and the thing worth acting on — what the reviewer objected to — is invisible until the operator
-already knows to run `tumwater reviews --show 1`. `grep -rn "Reviewer's finding" src test docs`
-prints it only in `renderPostReviewDetail`, its test and `docs/invariants.md`: no list, card, help
-or CLI-doc surface names it, and PLANS-DONE.md holds no entry containing "finding kept".
+**Approach (one rule: `--at` on an edit replaces the deferral; `--at now` removes it).**
 
-**Approach (one bracket, one home, two renderers).**
+- src/cli/cli-command-args.ts:
+  - `assertPromptQueueOnlyFlags`: `--at` moves to the `--file`/`--attach` shape,
+    `refuseQueueOnlyFlag("--at", scan.atFlag >= 0 && scan.editFlag < 0)`, and the helper's doc
+    comment's "`--file` and `--at` have nothing to mean in the read-only and destructive modes"
+    sentence names `--edit` as the mode that accepts all three. `--list`, `--show`, `--cancel` and
+    `--top` still refuse `--at` with the same wording.
+  - `parsePromptDeferral`: accept the sentinel `now` before `parseDurationFlag` — when
+    `args[atFlag + 1] === "now"` set `atDelayMs = 0`, else today's
+    `parseDurationFlag("--at", …)` + `failOverDurationCap("--at", atDelayMs, PAUSE_FOR_MAX_MS)`.
+    `0` means "deliver at once". Its doc comment's "an edit keeps the target prompt's existing
+    deferral … so a --at alongside it has nothing to mean" is replaced by the new rule. A bare
+    `--at` still fails `--at needs a value` and a bad value `--at needs a duration like 45s, 90m,
+    1h30m, or 2d`; `now` bypasses both because it is checked before the parse.
+  - `PromptArgs`: the `edit` member gains `atDelayMs: number | null` (the `enqueue` member keeps
+    its own). `editPromptArgs` claims the pair in all three of its token accounting sites — add
+    `...f.atClaim` to the `--file` branch's `failStrayArg`, to the preceding-token `continue`
+    condition, and to the typed-text `textTokens` skip loop — so `--at 5m` never becomes
+    replacement text and a token outside a claimed pair is still refused as
+    `unexpected argument … — with --edit the replacement text comes after the position`.
+- src/inbox/inbox-edit.ts: add `export type PromptDeferralEdit = { mode: "keep" } | { mode: "deliver" } | { mode: "defer"; atMs: number }`
+  and a trailing optional parameter `deferral?: PromptDeferralEdit` (default `{ mode: "keep" }`) to
+  `editPromptAtFile`, `editRolePrompt`, `editQueuedFile` and `editListedPrompt`. In
+  `editPromptAtFile` the carried value becomes
+  `const carried = deferral === undefined || deferral.mode === "keep" ? notBeforeMs(oldFileText) : deferral.mode === "deliver" ? null : deferral.atMs;`
+  feeding the existing `(carried !== null ? notBeforeMarker(carried) : "") + composed` write, so
+  the marker stays the writer's own shape and the image-reference and cap logic are untouched.
+  `src/gui/gui-prompt-commands.ts`'s `/api/prompt-edit` handler keeps its five-argument
+  `editQueuedFile` call, so the dashboard's edit keeps carrying the deferral over unchanged.
+- src/inbox/prompt-commands.ts: `runPromptEdit`, `editTypedQueuedPrompt` and `editBareQueuedPrompt`
+  take the parsed `atDelayMs: number | null`, map it to the writer's choice
+  (`null` → `keep`, `0` → `deliver`, `> 0` → `{ mode: "defer", atMs: Date.now() + atDelayMs }` —
+  the same `Date.now() + atDelayMs` `runPromptSubmit` uses), and pass it to `editQueuedFile`,
+  `editRolePrompt` and `editListedPrompt`. In `editBareQueuedPrompt` the unchanged-buffer no-op
+  guard becomes `after.trim() === body.trim() && images === undefined && atDelayMs === null`, so
+  bare `--edit <n> --at 2h` opens the editor and a saved buffer that only re-defers still writes.
+  `runPromptSubmit` treats a `0` delay as no deferral (`dueMs` stays `undefined`), so enqueue
+  `--at now` queues deliverable and prints today's plain `added to … inbox` line.
+- The reply, so the operator sees the new time: `sayPromptOutcome` gains an optional trailing
+  `notBefore?: number | null` (the epoch ms the prompt will deliver at, or `null` for cleared).
+  When present, the prose line appends ` — delivers in ${durationLabel(atDelayMs)}` for a set
+  deferral or ` — delivers now` for a cleared one after the `edited: <preview>` text, and `--json`
+  adds `notBefore` (the epoch ms, or `null`) to the same `{ position, role, status, preview }`
+  object. Absent the argument, the cancel/top/deferral-less-edit replies stay byte-identical, and
+  the `gone` and `noChange` branches print nothing extra.
+- Docs and help, same commit: the three `tumwater prompt --edit …` stanzas in
+  src/cli/cli-help-text.ts add `[--at <duration>]` to the usage line and one prose clause naming
+  the replacement rule, the `now` sentinel and the 90d cap;
+  docs/cli.md's `Steer the project` row — the one long table row carrying the whole
+  `tumwater prompt --edit …` description, beside its existing `capped at 90d` for `--at` — gains
+  the matching clause (the `cli-doc` cap scan searches the whole row, so the bound need not be
+  repeated).
 
-- src/review/post-merge-review-render.ts: add `export function postReviewFindingNote(entry: PostReview): string`, beside
-  `postReviewBackoffNote`, returning `""` unless `entry.finding` is a non-empty array **and**
-  `postReviewState(entry)` is `"failing"`; otherwise
-  `reviewer's finding — ${squash(entry.finding[0], 60)}${moreSuffix(entry.finding.length - 1)}`
-  (the file's existing `squash` import; add `moreSuffix` from src/text/phrases.ts — its ` (+N more)`
-  shape is already the capped-list convention). The `"failing"` guard is the whole rule and it is
-  load-bearing: a settled `rejected` row already prints those reasons in its own bracket, and
-  `settleMergedReviewerFix` spreads `...entry`, so a `fixed` row can carry a stale `finding` from an
-  earlier withheld run — neither should gain a second, duplicating bracket. Keeping it out of
-  `postReviewStatusLabel` follows the same reason `postReviewBackoffNote` is out: that switch picks
-  ONE label by precedence and an entry can hold a finding and a live provider-failure deadline at once.
-- `renderPostReviews`: append the bracket as ` · [<note>]` after the status suffix and before the
-  provider-failure bracket, under no clock guard. With no `finding` the line stays byte-identical.
-- src/ui/gui/gui-client-pending.ts: the hand-kept browser twin of the same note inside the
-  `postReviewsHtml` line builder (beside its `postReviewStatusLabel` twin), rendering the same bytes
-  through the file's `squashText(x, 60)` and an inline `(+N more)` tail, wrapped in
-  `<span class='mono'>` like the other brackets. `statusPayload` already carries `finding` —
-  src/ui/status-payload.ts drops only `body` (`readPostReviews(root).map(({ body: _dropped, ...rest }) => rest)`) —
-  so no payload, endpoint or route change is needed.
-- Docs and help, in the same commit: the `tumwater reviews` list block in src/cli/cli-help-text.ts
-  names the bracket next to the existing `[provider failure — retrying in <duration>]` sentence;
-  docs/cli.md's `Check state` table row (the one that carries the whole `tumwater reviews …`
-  description, beside the `tumwater status` one) gains the matching clause in its `reviews` clause;
-  docs/how-it-works.md's
-  Post-merge reviews card paragraph names it as the browser twin, beside its provider-failure
-  countdown clause.
-- docs/invariants.md, INV-BT8: one sentence in the guarantee — the kept finding is named on every
-  observer of the queue, and only on a still-open `failing` row, so a `fixed` row never reprints an
-  objection its landed repair answered; and name the new tests in that section's **Pinned by** list.
-
-**Files touched:** src/review/post-merge-review-render.ts, src/ui/gui/gui-client-pending.ts,
-src/cli/cli-help-text.ts, docs/cli.md, docs/how-it-works.md, docs/invariants.md,
-test/post-merge-review-render.test.ts, test/gui-client-pending.test.ts, test/cli-reviews.test.ts,
-test/help.test.ts.
+**Files touched:** src/cli/cli-command-args.ts, src/inbox/inbox-edit.ts, src/inbox/prompt-commands.ts,
+src/cli/cli-help-text.ts, docs/cli.md, test/cli-command-args.test.ts, test/prompt-commands.test.ts,
+test/inbox-edit.test.ts, test/help.test.ts.
 
 **Acceptance criteria.**
 
-- An entry with `finding: ["breaks the contract"]` and `failures: 1` renders its `tumwater reviews`
-  list line as `… · [1 failed review run] · [reviewer's finding — breaks the contract]` (the finding
-  bracket after the status bracket), and `renderPostReviews` of an entry with no `finding`, or with
-  `finding: []`, is byte-identical to today's line.
-- Two findings render the first squashed to 60 with the count of the rest: the line ends
-  `[reviewer's finding — <first squashed to 60>… (+1 more)]`.
-- A `rejected` entry that also carries `finding` and a `fixed` entry that carries a stale `finding`
-  gain no finding bracket; their lines stay as today, and a `waiting` entry with `finding` and no
-  `failures` gains none.
-- The dashboard card's row for the same `failing` entry carries
-  `<span class='mono'>[reviewer's finding — breaks the contract]</span>` after its status span; a
-  `fixed` or `rejected` row with a `finding` does not, and the card still renders no `undefined`.
-- `tumwater reviews` run against a written `post-review.json` holding one withheld entry prints the
-  finding bracket in its stdout (CLI child test), and `tumwater help reviews` names it.
-- `GET /api/status`, `tumwater status --json` and `tumwater reviews --json` gain no new field, and
-  `postReviewMatchesGrep`, `postReviewState`, `POST_REVIEW_STATES`, `postReviewStatusLabel` and
-  `renderPostReviewDetail` are unchanged.
-- The `cli-doc` / `docs-commands` stage checks stay green with the help text and docs/cli.md row
-  updated in step.
+- `parsePromptArgs(["--edit", "1", "new text", "--at", "5m"])` returns
+  `{ mode: "edit", role: null, position: 1, text: "new text", attachPaths: [], atDelayMs: 300000, json: false }`
+  — the `--at 5m` pair is claimed, never part of `text` — and
+  `parsePromptArgs(["--edit", "1", "--at", "now"])` returns `atDelayMs: 0`. Every existing
+  `deepEqual` on an edit-mode return in test/cli-command-args.test.ts gains `atDelayMs: null` and
+  still passes; `--list`, `--cancel`, `--top` and `--show` with `--at 1h` still exit 1 with
+  `--at only queues a prompt` (test/cli-prompt-strictness.test.ts's `--top` and `--show` loops
+  unchanged).
+- `tumwater prompt --edit 1 "new text" --at 2h` against a queue holding one prompt defers by two
+  hours: `tumwater prompt --list --json` for that role reports the entry's `notBeforeMs` ≈ two
+  hours ahead (a fresh value, not the one the entry carried), and the entry keeps the same
+  position, the same queue-file name (hence the same enqueue stamp), and — when it carried an
+  image — the same `[image attached: …]` line.
+- stdout of that command matches `/^edited: new text — delivers in 2h$/` (the no-`--role` form
+  prefixes `(role):` as today), and `--json` prints
+  `{ position, role, status: "edited", preview, notBefore }` with `notBefore` the delivery time.
+- An entry with a pending deferral edited with `--at now` comes back marker-free:
+  `notBeforeMs(queue-file text)` is `null`, `--list` shows that row's `(queued <age> ago)` age
+  suffix again instead of `(delivers in …)`, and a `--json` edit reply carries `notBefore: null`.
+  With no `--at` at all, `test/prompt-commands.test.ts`'s "prompt --edit keeps a pending --at
+  deferral: same countdown, not doubled or dropped" and test/inbox-edit.test.ts's
+  "editRolePrompt carries a pending --at deferral over — same not-before time, new content, no
+  doubled marker" pass unedited.
+- Bare `tumwater prompt --edit 1 --at now` with an editor whose buffer is untouched writes the
+  queue file marker-free and prints the `edited:` line, not `prompt 1 unchanged`; with a `--at`
+  absent and an untouched buffer it still prints `prompt 1 unchanged` and writes nothing.
+- `--at 91d` and `--at 0m` with `--edit` fail with today's messages (`--at is capped at 90d (got
+  91d)` / `--at needs a duration like 45s, 90m, 1h30m, or 2d`), a bare `--at` fails `--at needs a
+  value`, and in each case the queue file is byte-identical afterwards.
+- `tumwater prompt --at now "text"` enqueues deliverable: `notBeforeMs` of the new file is `null`
+  and stdout is today's `added to the director's inbox` (no `delivers in 0s`).
+- `editQueuedFile(root, role, file, text)` and `editListedPrompt(root, scope, position, text)`
+  called with four/five arguments behave exactly as today, so `/api/prompt-edit`'s response and
+  test/gui-prompt-commands coverage gain no field.
+- `tumwater help prompt` shows `[--at <duration>]` on each `--edit` form, and the `cli-doc`,
+  `docs-commands`, `backlog-structure` and `stage` checks stay green with the docs/cli.md clause.
 
-**Do not:** change `settleWithheldReviewerFix`, `PostReview.finding`'s schema or what the drain
-writes; fold the bracket into `postReviewStatusLabel`; print it on a `fixed` or `rejected` row; add
-a flag, a new endpoint, a `--json` key, or a second finding source in the browser bundle; touch
-`--grep`'s field list (it already searches `finding` whole).
+**Do not:** change `notBeforeMarker`/`notBeforeMs`/`stripNotBeforeMarker` or the marker's shape;
+add an endpoint, dashboard control or `/api/prompt-edit` body field; let `--top` keep a deferral
+that `--at` did not set; accept `--at` with `--list`, `--show`, `--cancel` or `--top`; add a
+`--no-at`/`--clear` flag; print a `delivers in 0s` confirmation anywhere.
 
 ## Done
