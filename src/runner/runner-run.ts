@@ -3,7 +3,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import type { HandBackCause, RunOutcome, RunResult } from "../run/run-outcome.js";
 import type { RunnerState } from "./runner-state-types.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
-import { branchExists, headOf } from "../git/git.js";
+import { branchExists, branchHead, headOf } from "../git/git.js";
 import { git, gitTry } from "../git/git-run.js";
 import { abortSync, ensureWorktree } from "../git/worktree.js";
 import { leaseSlot } from "../git/worktree-pool.js";
@@ -250,6 +250,9 @@ export async function runPhase(ctx: RunnerRunContext): Promise<RunOutcome> {
   // bookkeeping: both stages run before the pi pipeline so the run below only passes their
   // resolved pieces on to finalizeRun.
   const { cfg, preflightBlocked } = resolveRunConfig(ctx, primaryCfg);
+  // Main's head as this run starts: finalizeRun records it for a run that does not merge
+  // (run-finalize.ts startHead), so a merge that lands while the run is in flight still wakes.
+  const startHead = await branchHead(ctx.root, ctx.mainBranch);
   const { runNumber, runStartedAt } = beginRun(ctx, cfg);
 
   let outcome: RunOutcome;
@@ -289,6 +292,7 @@ export async function runPhase(ctx: RunnerRunContext): Promise<RunOutcome> {
     outcome,
     runNumber,
     runStartedAt: runStartedAt,
+    startHead,
     usage: ctx.usage,
     recoveryFailure: ctx.recoveryFailure,
   });

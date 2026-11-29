@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { eventsLogPath, accountPath, claudeAccountPath, statePath } from "../src/paths.js";
 import { finalizeRun } from "../src/run/run-finalize.js";
+import { branchHead } from "../src/git/git.js";
 import { defaultConfig } from "../src/config/config.js";
 import { freshRunnerState, zeroCounters } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -15,7 +16,7 @@ import {
   QUIET_KILL_RESUME_LIMIT,
 } from "../src/run/run-apply.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
-import { initializedRepo } from "./fixtures/repo-fixtures.js";
+import { initializedRepo, mainSha, mergeWork } from "./fixtures/repo-fixtures.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
 import { piRunResult } from "./fakes/fake-pi.js";
@@ -28,20 +29,30 @@ async function run(
   role: string,
   state: RunnerState,
   outcome: RunOutcome,
-  opts: { runNumber?: number; usage?: RunUsage; recoveryFailure?: string; mainBranch?: string } = {},
+  opts: {
+    runNumber?: number;
+    usage?: RunUsage;
+    recoveryFailure?: string;
+    mainBranch?: string;
+    startHead?: string | null;
+  } = {},
 ): Promise<RunOutcome> {
   const runNumber = opts.runNumber ?? 1;
+  const mainBranch = opts.mainBranch ?? "main";
+  // The head the run started from: main's head now unless a test sets it, as runPhase does.
+  const startHead = opts.startHead !== undefined ? opts.startHead : await branchHead(root, mainBranch);
   state.lastRunStartedAt = Date.now() - 50;
   state.running = true;
   return finalizeRun({
     root,
     role,
-    mainBranch: opts.mainBranch ?? "main",
+    mainBranch,
     config: defaultConfig(),
     state,
     outcome,
     runNumber,
     runStartedAt: state.lastRunStartedAt,
+    startHead,
     usage: opts.usage ?? new RunUsage(),
     ...(opts.recoveryFailure !== undefined ? { recoveryFailure: opts.recoveryFailure } : {}),
   });
@@ -436,6 +447,34 @@ test("finalizeRun keeps the previous main head when main's head cannot be resolv
     "the unresolvable head must not overwrite the previous one");
   // The run still ended normally — the missing head is not an error.
   assert.equal(eventsOfType(root, "run_end").length, 1);
+});
+
+test("a work merge that lands while a no-change run is in flight is not folded into the head", async () => {
+  // The race: the run starts on H0, a work merge lands on main after the agent exits, and
+  // finalize runs. The head must stay H0, so the next poll sees "main moved" and does not defer
+  // the role as no-work. Before the fix, finalize read the head and recorded the merge.
+  const root = await initializedRepo();
+  const startHead = mainSha(root);
+  const s = freshRunnerState("organize");
+  mergeWork(root);
+  const mergedHead = mainSha(root);
+  assert.notEqual(mergedHead, startHead);
+  await run(root, "organize", s, { result: "no_change" }, { startHead });
+  const saved = loadRunnerState(root, "organize");
+  assert.equal(saved.lastMainHead, startHead, "the run's start head, not the merge that landed mid-run");
+  assert.notEqual(saved.lastMainHead, mergedHead);
+});
+
+test("a changed run records the head its own merge left main at, not its start head", async () => {
+  // A run that merged moved main itself: recording its start head would wake it on its own
+  // merge, so the head read at finalize (after its merge) is the one that stands.
+  const root = await initializedRepo();
+  const startHead = mainSha(root);
+  const s = freshRunnerState("organize");
+  mergeWork(root);
+  const mergedHead = mainSha(root);
+  await run(root, "organize", s, { result: "changed" }, { startHead });
+  assert.equal(loadRunnerState(root, "organize").lastMainHead, mergedHead);
 });
 
 test("the error-streak warning falls back to 'unknown error' when no cause is recorded", async () => {

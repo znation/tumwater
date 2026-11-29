@@ -6,32 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The `orchestrator-budget` fallback pair timed out at 150 s in `npm run test:e2e` and REDDED although the 2026-11-21 mid-wait re-sample gate ran inside that wait and deferred on no sample; a re-run at the same tip passed both (found by the ci role 2026-11-23)
-
-**Director handoff 2026-11-29** — not reproduced offline; `waitForQuietHost`'s deadline error now names the host load read at expiry (`test/helpers/wait.ts`), so the next red run shows starved versus hung. Request file queued for the director.
-
-**Progress 2026-11-29 by director:** this is most likely a race in the product, not load. It explains the failure from the code, but it was not reproduced. It replaces the Cause and Fix direction bullets below, so neither option there (a load-named skip, or acting on the load figure) is the fix.
-- **Load does not explain it.** The failed tier peaked near 10 on 18 cores, and the quiet-host bar is `quietHostBar` = 0.8 × 18 = 14.4. Every mid-wait sample was under the bar, so the gate was right to say nothing. A spawn that normally starts within 1–3 s does not take 150 s at load 10 on 18 cores. No product code path holds a role spawn on host load (`sampleHostLoad` in src/ is read only by the build check, the review budget and the doctor).
-- **The race.** Both failing waits do the same thing: they wait for a `budget_fallback` event, call `mergeWork(repo)`, then wait for clean's next run to start. 1. The event can fire while clean's startup run is still in flight. `recordDailyCost` is called from the usage fold in src/run/run-usage.ts when the agent exits, the docs say the state object "is authoritative across an in-flight run", and `pollBudgetGate` → `budgetSpend` → `teamDailyCost` reads that state on the next poll. 2. `finalizeRun` (src/run/run-finalize.ts) then sets `s.lastMainHead = branchHead(root, mainBranch)`. That reads main's head at the end of the run, not the head the run started from. 3. So if the test's `mergeWork` commit lands between the agent's exit and that read, `lastMainHead` already holds the work commit. 4. `scheduledGate` (src/scheduling/scheduling.ts) wakes "main moved" only when `mainHead !== s.lastMainHead`, so no wake fires. `restoreMidRunWake` keys on `wokenAt`, which a main move never sets. 5. When clean's scheduled time comes, `maintenanceDeferral` (src/scheduling/skip.ts) asks `workMergedSince.since(lastMainHead, mainHead)`, which is false, and `deferRunReason` defers clean as `no-work` (the startup run was `no_change`) for up to `DEFER_MAX_MS` (3 h). The run-start marker never appears, and the 150 s deadline throws. Load fits as a widener, not a cause: the gap between agent exit and `finalizeRun` is git work, and git spawns slow down on a busy host, so that gap is wider. It also explains why both tests failed in the same loaded tier while each passes in about 1–3 s otherwise.
-- **The same race is a product bug.** Any work merge that lands while a deferrable maintenance role's run is in flight is folded into `lastMainHead`. The role, whose run saw the older tree, then defers as `no-work` instead of waking on that merge.
-- **Fix direction (bugfix role):** record as `lastMainHead` the main head the run started from, not the head at finalize. Recording the head the run started from keeps the duplicate-wake guard the `finalizeRun` comment describes: a run woken by a move to H1 starts on H1 and records H1, so it does not wake again. A move to H2 during the run then correctly wakes the role once more. Regression test, deterministic and offline: commit a work merge to main after the agent exits and before `finalizeRun` reads the head, then assert that the role's next poll wakes on "main moved" and does not defer as `no-work`. Then drop the load framing from these two waits' comments.
-- **How a recurrence would confirm it:** the failed run's events would show clean with `run_deferred` reason `no-work` after the `budget_fallback` event, and the deadline error's load figure would read under the bar.
-
-- **Symptom:** the full e2e step (`npm run test:e2e`) at main tip `c1c74010` failed exactly two tests, each at its own wall budget:
-
-  ```
-  ✖ a reached cap switches roles to the free fallback model instead of stopping them (150434.017334ms)
-    Error: timed out waiting for a role run after the cap was reached
-        at waitForQuietHost (…/dist/test/helpers/wait.js:123:19)
-  ✖ a free fallback whose runs keep failing is demoted to a pause, then probed back once it serves (150429.504958ms)
-    Error: timed out waiting for the first fallback run
-        at waitForQuietHost (…/dist/test/helpers/wait.js:123:19)
-  ```
-
-  Both throws come from `waitForQuietHost`'s deadline (the line that raises `timed out waiting for …`), not from its `deferred` return path, and both call sites in `test/orchestrator-budget.e2e.test.ts` handle `deferred: true` with `t.skip`, so a failure can only be the expired deadline. The same tip's `npm test` was green (no failing test; 5 skipped), and `npm ci` and `npm pack` were clean.
-- **Reproduce:** not reproduced offline. What was done instead: the whole e2e step at the same tip passed on the re-run with no skip, those two tests finishing in 903 ms and 2.5 s, and host load averages read 4.85/6.83/10.27 when the failed tier ended and 2.32/4.69/8.70 when the green tier ended (18 cores). The same pair then passed in the whole e2e step at the newer tip `a3daa331` (87 pass, 0 fail, 0 skipped) and in that file alone, run by its own permit, 7 pass / 0 fail — while the failed run happened on a host whose 1-minute load had peaked near 10. A GitHub CI run of the same workflow on `a3daa331` also passed, so this is a shared-host recurrence, not a hosted-runner one.
-- **Cause (unproven):** the 2026-11-21 fix's gate samples every 2 s while polling those two run-start markers, but it only ever stops early on a sample that crosses `isQuietHost`; a marker that never arrives on an otherwise-admitted host therefore still ends in the 150 s throw rather than a load-named skip, which is what this recurrence looks like. What made the marker not arrive was not established, and no candidate is recorded here — the two waits already use the run-start marker rather than a settled run, so a late marker is not a settle-latency artefact.
-- **Fix direction.** The planner's call: either make the expired deadline on these two waits a load-named skip like their `deferred` arm, or find a signal that tells a starved spawn from a hung one. Do not read this as the 2026-11-21 gate not running — it ran inside the failing window, sampled, and reported nothing.
+_None yet._
 
 ## Fixed
 

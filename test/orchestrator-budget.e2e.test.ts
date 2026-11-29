@@ -251,12 +251,10 @@ test("a reached cap switches roles to the free fallback model instead of stoppin
     // A run-start marker (the shim's argv line), not a settled-run count: the flake here was
     // showing that clean's own paid run after the switch had even STARTED, which a settle
     // wait on a loaded host could miss (PLANS.md 2026-10-26). The marker appears the moment
-    // the orchestrator spawns the run, on whatever schedule the host can manage. The wait is
-    // 150s — the same wall clock as the resize overlap grow-wait (orchestrator-resize.e2e.test.ts)
-    // — because the post-switch role run's spawn is the same CPU-starved orchestration event:
-    // at the ≈105 verified-load ceiling the host could not schedule it within the 60s default
-    // even one file at a time (BUGS.md 2026-10-27, where the carve recorded the ceiling but not
-    // the bound).
+    // the orchestrator spawns the run. The wait is 150s — the same wall clock as the resize
+    // overlap grow-wait (orchestrator-resize.e2e.test.ts) — a generous bound for a spawn that
+    // normally starts within seconds. A marker that never arrives is a missed wake, not a slow
+    // host: a work merge that landed mid-run was folded into lastMainHead (BUGS.md 2026-11-23).
     // The admission gate covers a host elevated when the test began, not one that re-saturates
     // mid-run (BUGS.md 2026-11-14): if the 5-minute load is over the quiet-host bar now — 80% of
     // the core count, with headroom for a host that has just peaked (BUGS.md 2026-11-17) — the
@@ -405,10 +403,9 @@ test("a free fallback whose runs keep failing is demoted to a pause, then probed
     // The marker appears the moment the orchestrator spawns the fallback run, and the
     // fallback's reject is immediate, so the error outcome lands a fast poll after it. This
     // wait is 150s — the same wall clock as the resize overlap grow-wait
-    // (orchestrator-resize.e2e.test.ts) — because the post-switch role run's spawn is the same
-    // CPU-starved orchestration event: at the ≈105 verified-load ceiling the host could not
-    // schedule it within the 60s default even one file at a time (BUGS.md 2026-10-27, where the
-    // carve recorded the ceiling but not the bound).
+    // (orchestrator-resize.e2e.test.ts) — a generous bound for a spawn that normally starts
+    // within seconds. A marker that never arrives is a missed wake, not a slow host: a work
+    // merge that landed mid-run was folded into lastMainHead (BUGS.md 2026-11-23).
     // A mid-wait re-check, as above: the host can re-saturate inside the 150 s spawn wait even
     // after the admission gate and the point-in-time re-check both passed, and that rise must
     // defer, not red a verdict the starved host never fairly reached.
