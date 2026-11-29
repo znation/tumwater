@@ -429,6 +429,28 @@ test("entry-edit starts the form; entry-edit-save posts the edit unless the titl
   assert.deepEqual(posts, [["/api/backlog-edit", { kind: "plan", position: 2, title: "B (planned 2026-10-12 by plan)", newTitle: "New", newBody: "l1\n\nl2" }]]);
 });
 
+test("lesson-retire arms on the first click and posts the role and id on the second", () => {
+  const posts: unknown[] = [];
+  const events: string[] = [];
+  const armed = new Set<string>();
+  const scope = clientScope<{ runAct(a: string, b: string): void }>(
+    ["run-act"], ["runAct"],
+    {
+      lessonRetireArmed: (key: string) => armed.has(key),
+      armLessonRetire: (key: string) => { armed.add(key); events.push(`arm ${key}`); },
+      disarmLessonRetire: () => { armed.clear(); },
+      loadDrawerRole: (r: string) => events.push(`load ${r}`),
+      postAction: (path: string, body: unknown, done: (d: unknown) => string) => { posts.push([path, body]); events.push(done({})); },
+    },
+  );
+  scope.runAct("lesson-retire", "feature:L2");
+  assert.deepEqual(posts, []);
+  assert.deepEqual(events, ["arm feature:L2"]);
+  scope.runAct("lesson-retire", "feature:L2");
+  assert.deepEqual(posts, [["/api/role-lesson-retire", { role: "feature", id: "L2" }]]);
+  assert.deepEqual(events.slice(-2), ["load feature", "L2 retired"]);
+});
+
 test("note-save posts the textarea, note-clear needs a second click, note-discard posts nothing", () => {
   const posts: unknown[] = [];
   const events: string[] = [];

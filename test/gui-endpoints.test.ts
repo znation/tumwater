@@ -8,7 +8,7 @@ import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
 import { handleBrief, handleConfig, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
-import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
+import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
 import { renderRunDetail } from "../src/history/run-detail-render.js";
 import { readRunDetail, type RunDetail } from "../src/history/run-detail-data.js";
@@ -2952,6 +2952,88 @@ test("the live server routes POST /api/role-lessons to the handler and refuses o
     // the 404 else, so it must never reach the handler and must not write the store again.
     assert.equal((await fetch(base + "/api/role-lessons")).status, 404);
     assert.equal(fs.readFileSync(lessons, "utf8"), "<!-- next: L2 -->\n");
+  } finally {
+    server.close();
+  }
+});
+
+// POST /api/role-lesson-retire — the role drawer's per-lesson Retire. The store keeps its
+// next-id marker so a retired id is never reused, and the note is never touched.
+test("handleRoleLessonRetire drops one lesson, keeps the next-id counter and the note", async () => {
+  const root = tmpdir();
+  const lessons = roleLessonsPath(root, "feature");
+  const notes = roleNotesPath(root, "feature");
+  addRoleLesson(lessons, "first lesson", "2026-11-21"); // L1
+  addRoleLesson(lessons, "second lesson", "2026-11-22"); // L2
+  saveRoleNote(notes, "the role's note");
+  const post = (body: unknown) => captureJson((res) => handleRoleLessonRetire(fakeReq(JSON.stringify(body)), res, root));
+
+  const ok = await post({ role: "feature", id: "L1" });
+  assert.equal(ok.captured.status, 200);
+  assert.deepEqual(ok.data, { ok: true, message: "L1 retired" });
+  const text = fs.readFileSync(lessons, "utf8");
+  assert.match(text, /^<!-- next: L3 -->\n/, "the next-id marker survives the retire");
+  assert.doesNotMatch(text, /first lesson/);
+  assert.match(text, /second lesson/);
+  assert.equal(fs.readFileSync(notes, "utf8"), "the role's note");
+
+  // A retired id is gone from the store: a second retire of L1 is the 409, not another write.
+  const again = await post({ role: "feature", id: "L1" });
+  assert.equal(again.captured.status, 409);
+  assert.equal(fs.readFileSync(lessons, "utf8"), text);
+});
+
+test("handleRoleLessonRetire refuses a malformed or unheld id, the director and a corrupted store, changing nothing", async () => {
+  const root = tmpdir();
+  const lessons = roleLessonsPath(root, "feature");
+  addRoleLesson(lessons, "first lesson", "2026-11-21"); // L1
+  const before = fs.readFileSync(lessons, "utf8");
+  const post = (body: unknown) => captureJson((res) => handleRoleLessonRetire(fakeReq(JSON.stringify(body)), res, root));
+
+  const bad: [unknown, number, RegExp][] = [
+    [{ role: "feature", id: "1" }, 400, /L<n>/],
+    [{ role: "feature", id: "l1" }, 400, /L<n>/],
+    [{ role: "feature", id: "L0" }, 400, /L<n>/],
+    [{ role: "feature", id: 5 }, 400, /L<n>/],
+    [{ role: "feature" }, 400, /L<n>/],
+    [{ role: "feature", id: "L9" }, 409, /L9/],
+    [{ role: DIRECTOR_ROLE, id: "L1" }, 400, /^the director has no lessons$/],
+    [{ role: "nope", id: "L1" }, 400, /^unknown role "nope"/],
+  ];
+  for (const [body, status, re] of bad) {
+    const r = await post(body);
+    assert.equal(r.captured.status, status, JSON.stringify(body));
+    assert.match((r.data as { error: string }).error, re);
+    assert.equal(fs.readFileSync(lessons, "utf8"), before, "the store is unchanged");
+  }
+
+  // No store yet: a well-formed id is a 409 and no store file is created.
+  const absent = roleLessonsPath(root, "clean");
+  const none = await captureJson((res) => handleRoleLessonRetire(fakeReq(JSON.stringify({ role: "clean", id: "L1" })), res, root));
+  assert.equal(none.captured.status, 409);
+  assert.equal(fs.existsSync(absent), false, "no store written");
+
+  // A corrupted store (no next-id marker) is a 400 carrying the parse's message, left as it was.
+  const corrupted = "- L1 (2026-11-21): no next-id marker\n";
+  fs.writeFileSync(absent, corrupted);
+  const broken = await captureJson((res) => handleRoleLessonRetire(fakeReq(JSON.stringify({ role: "clean", id: "L1" })), res, root));
+  assert.equal(broken.captured.status, 400);
+  assert.match((broken.data as { error: string }).error, /next-id marker/);
+  assert.equal(fs.readFileSync(absent, "utf8"), corrupted, "a corrupted store is surfaced, never rewritten");
+});
+
+test("the live server routes POST /api/role-lesson-retire to the handler and refuses other methods", async () => {
+  const root = tmpdir();
+  const lessons = roleLessonsPath(root, "feature");
+  addRoleLesson(lessons, "a lesson to retire", "2026-11-23"); // L1
+  const { server, base } = await startLocalGui(root);
+  try {
+    const res = await postJson(base, "/api/role-lesson-retire", { role: "feature", id: "L1" });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, message: "L1 retired" });
+    assert.equal(fs.readFileSync(lessons, "utf8"), "<!-- next: L2 -->\n", "the handler the router reached dropped the lesson");
+
+    assert.equal((await fetch(base + "/api/role-lesson-retire")).status, 404);
   } finally {
     server.close();
   }

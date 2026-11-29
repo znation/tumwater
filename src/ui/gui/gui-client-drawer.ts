@@ -324,7 +324,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  let drawer = null; // { kind: "
       // own (the lessons and the note clear independently). A lesson-less role (lessons null) gets
       // no section at all, so the drawer is byte-identical to one without it.
       const lessonsButtons = !canEdit || !lessons ? "" : "<span style='margin-left:auto'><button type='button' class='btn btn-sm btn-danger' data-act='lesson-clear' data-arg='" + esc(r.role) + "'>" + (lessonsClearArmed(r.role) ? "Click again to clear" : "Clear") + "</button></span>";
-      const lessonsSection = lessons ? "<div class='sec-head'><h3>Lessons</h3>" + lessonsButtons + "</div><pre class='mono'>" + esc(lessons) + "</pre>" + "" : "";
+      const lessonsSection = lessons ? "<div class='sec-head'><h3>Lessons</h3>" + lessonsButtons + "</div>" + lessons.split("\n").filter((line) => line !== "").map((line) => lessonRowHtml(r.role, line, canEdit)).join("") : "";
       body = lessonsSection + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
         "<details><summary>Next run's prompt</summary>" + (nextPrompt ? "<pre class='mono'>" + esc(nextPrompt) + "</pre>" : "<p class='muted'>Nothing to run (empty inbox).</p>") + "</details>" +
         // The qa flow-coverage ledger (rolePayload's flowCoverage), the drawer twin of the
@@ -390,6 +390,20 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  let drawer = null; // { kind: "
   const lessonsClearArmed = (role) => lessonsClear.armed(role);
   function armLessonsClear(role) { lessonsClear.arm(role); }
   function disarmLessonsClear() { lessonsClear.disarm(); }
+  // Each lesson's Retire is a two-click confirm of its own, keyed role:id, so arming one lesson
+  // never arms another lesson or the section's Clear.
+  const lessonRetire = confirmSlot(repaintDrawerRole);
+  const lessonRetireArmed = (key) => lessonRetire.armed(key);
+  function armLessonRetire(key) { lessonRetire.arm(key); }
+  function disarmLessonRetire() { lessonRetire.disarm(); }
+  // One lesson line as its own row: the line in mono text, plus a Retire when it reads
+  // "- L<n> (" and the drawer can edit. A line without that prefix gets no button.
+  function lessonRowHtml(role, line, canEdit) {
+    const m = /^- (L[1-9]\d*) \(/.exec(line);
+    const key = m ? role + ":" + m[1] : "";
+    const retire = !canEdit || !m ? "" : " <button type='button' class='btn btn-sm btn-danger' data-act='lesson-retire' data-arg='" + esc(key) + "'>" + (lessonRetireArmed(key) ? "Click again to retire" : "Retire") + "</button>";
+    return "<div class='mono' style='display:flex;align-items:center;gap:8px'><span style='flex:1'>" + esc(line) + "</span>" + retire + "</div>";
+  }
   function startNoteEdit(role, text) { noteEditing = { role, text }; disarmNoteClear(); repaintDrawerRole(); }
   function stopNoteEdit() { noteEditing = null; repaintDrawerRole(); }
   function startCapEdit(role, capUsd) { capEditing = { role, value: capUsd ? Number(capUsd) || 0 : 0 }; repaintDrawerRole(); }

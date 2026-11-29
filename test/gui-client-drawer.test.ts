@@ -748,6 +748,27 @@ test("the drawer's Notes section offers Edit and Clear with a note, Edit alone w
   assert.doesNotMatch(role, /note-clear/);
 });
 
+test("the drawer's Lessons section paints one row per lesson, each with a Retire, beside the section Clear", async () => {
+  const lessons = "- L1 (2026-11-21): first lesson\n- L2 (2026-11-22): second lesson";
+  const responses: Record<string, unknown> = { "/api/role?role=feature": { lessons, notes: null, nextPrompt: null } };
+  const t = openDrawer(["toggleRole", "renderRoleDrawer", "loadDrawerRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("feature");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /data-act='lesson-retire' data-arg='feature:L1'/);
+  assert.match(role, /data-act='lesson-retire' data-arg='feature:L2'/);
+  assert.equal((role.match(/data-act='lesson-retire'/g) ?? []).length, 2);
+  assert.match(role, /data-act='lesson-clear' data-arg='feature'/);
+
+  // A role without lessons paints no Lessons section and no Retire.
+  responses["/api/role?role=feature"] = { lessons: null, notes: null, nextPrompt: null };
+  await t.scope.loadDrawerRole("feature");
+  t.scope.renderRoleDrawer(workingStatus());
+  const bare = t.paintedFor("drawerrole");
+  assert.doesNotMatch(bare, /Lessons/);
+  assert.doesNotMatch(bare, /lesson-retire/);
+});
+
 // Recent run outcomes (the `tumwater role <id>` section) ripple into the role drawer's
 // role panel: the payload's recentOutcomes render as a Recent outcomes list with each
 // outcome's relative age, result label, summary, and duration.

@@ -16,7 +16,7 @@ import { dropBrokenPins, brokenPinDropLines, type BrokenPinDrop, retireLeftovers
 import { commitUncommittedBacklog, backlogCommitMessage, type BacklogCommitReport } from "../doctor/doctor-backlog.js";
 import { archiveFinishedOnMain, describeArchivedFile, type ArchiveOnMainOutcome } from "../backlog/backlog-archive.js";
 import { loadConfigSafe } from "../config/config.js";
-import { saveRoleNote, clearRoleLessons } from "../roles/role-notes-write.js";
+import { saveRoleNote, clearRoleLessons, readRoleLessons, retireRoleLesson } from "../roles/role-notes-write.js";
 import { roleLessonsPath, roleNotesPath, MERGE_LOCK_WAIT_MS } from "../paths.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { artifactPhrase, retireRole } from "../operator/operator-retire.js";
@@ -268,6 +268,30 @@ export async function handleRoleLessons(req: http.IncomingMessage, res: http.Ser
   try {
     clearRoleLessons(roleLessonsPath(root, role));
     sendJson(res, 200, { ok: true, message: `lessons cleared` });
+  } catch (err) {
+    badRequest(res, errorMessage(err));
+  }
+}
+/** Handle POST /api/role-lesson-retire: the role drawer's per-lesson Retire — the same
+ * retireRoleLesson core the lessons store drops one lesson with, so the atomic write and the
+ * kept next-id counter cannot drift. The id must read L<n> (a positive integer); a well-formed id
+ * the store does not hold is a 409 checked before the write, since retireRoleLesson's own message
+ * names the run-only tumwater-notes shim. A corrupted store is a 400 carrying the parse's message
+ * and is left as it was. The note is never touched. */
+export async function handleRoleLessonRetire(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
+  const body = await readRoleBody(req, res, '{"role": "feature", "id": "L1"}', root);
+  if (!body) return;
+  const role = body.role as string;
+  if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no lessons");
+  const id = body.id;
+  if (typeof id !== "string" || !/^L[1-9]\d*$/.test(id)) return badRequest(res, `the lesson id must look like L<n>, e.g. "L1"`);
+  const lessons = roleLessonsPath(root, role);
+  try {
+    if (!readRoleLessons(lessons).lessons.some((l) => l.id === id)) {
+      return sendJson(res, 409, { error: `no lesson ${id} in ${role}'s lessons — it may already be retired` });
+    }
+    retireRoleLesson(lessons, id);
+    sendJson(res, 200, { ok: true, message: `${id} retired` });
   } catch (err) {
     badRequest(res, errorMessage(err));
   }

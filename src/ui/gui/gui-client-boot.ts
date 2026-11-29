@@ -333,6 +333,16 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       if (!lessonsClearArmed(arg)) { armLessonsClear(arg); return; }
       disarmLessonsClear();
       postAction("/api/role-lessons", { role: arg }, settingDone(() => {}, "Lessons cleared"));
+    } else if (act === "lesson-retire") {
+      // The arg is role:id; the first click arms that lesson, the second retires it.
+      const cut = arg.indexOf(":");
+      if (cut < 0) return;
+      if (!lessonRetireArmed(arg)) { armLessonRetire(arg); return; }
+      disarmLessonRetire();
+      // settingDone reloads by arg, which is role:id here, so the reload is inline with the role.
+      const role = arg.slice(0, cut);
+      const id = arg.slice(cut + 1);
+      postAction("/api/role-lesson-retire", { role, id }, (d) => { loadDrawerRole(role); return d && typeof d.message === "string" ? d.message : id + " retired"; });
     } else if (act === "cap-edit") {
       startCapEdit(arg, drawerRole?.view?.dailyCap?.capUsd ?? 0);
     } else if (act === "cap-discard") {
