@@ -31,6 +31,11 @@ export type EditOutcome =
   | { status: "edited"; oldText: string; newText: string }
   | { status: "gone" };
 
+/** What an edit does to the prompt's not-before deferral: `keep` carries the existing marker over
+ * unchanged (the default, so a plain edit never moves a deferred prompt), `deliver` clears it
+ * (`--at now`), and `defer` replaces it with a fresh absolute time (`--at <duration>`). */
+export type PromptDeferralEdit = { mode: "keep" } | { mode: "deliver" } | { mode: "defer"; atMs: number };
+
 /** Rewrite one queued prompt's file in place — the shared core behind editRolePrompt (address
  * by per-role position) and editQueuedFile (address by queue-file basename): same queue file
  * (so the filename's enqueue stamp and the entry's position behind older prompts are
@@ -39,8 +44,10 @@ export type EditOutcome =
  * expose a half-written file), and the existing not-before deferral carried over — when the
  * old file starts with the marker, the new text is written under the same marker; a
  * non-deferred prompt stays marker-free even if the new text's first line resembles a
- * marker. Logs one prompt_edited event under that role (preview via promptPreview, exactly
- * like its prompt_cancelled sibling) after a successful write, best-effort: the rewrite is
+ * marker. An optional `deferral` edit replaces that carry-over: `defer` writes a fresh
+ * marker, `deliver` writes none. Logs one prompt_edited event under that role (preview via
+ * promptPreview, exactly like its prompt_cancelled sibling) after a successful write,
+ * best-effort: the rewrite is
  * the durable effect, so an unwritable feed must not report the edit as failed.
  *
  * Carries an attached prompt's `[image attached: …]` reference lines (and so their sibling
@@ -68,7 +75,7 @@ export type EditOutcome =
  * lands between that read and the rename is a narrower race than takeQueuedFile's own
  * read-then-remove window, and the atomic rename means every observer sees either the whole
  * old file or the whole new one — never a half-written prompt. */
-function editPromptAtFile(root: string, role: string, file: string, newText: string, images?: PromptImageInput[]): EditOutcome {
+function editPromptAtFile(root: string, role: string, file: string, newText: string, images?: PromptImageInput[], deferral?: PromptDeferralEdit): EditOutcome {
   // Trim once, then measure and store that one text: promptLengthProblem judges the trimmed
   // value, and submitRolePrompt queues the trimmed value, so writing the raw replacement let
   // whitespace the probe discarded smuggle an over-cap body past the cap.
@@ -79,8 +86,8 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
   if (oldFileText === null) return { status: "gone" }; // Dequeued or cancelled mid-listing.
   // The marker is plumbing: the edit replaces only the content beneath it. notBeforeMs
   // reads the writer's exact marker shape, so content that merely resembles a marker is
-  // content, and the new text goes in marker-free.
-  const deferral = notBeforeMs(oldFileText);
+  // content, and the new text goes in marker-free unless a deferral edit sets one.
+  const carried = deferral === undefined || deferral.mode === "keep" ? notBeforeMs(oldFileText) : deferral.mode === "deliver" ? null : deferral.atMs;
   // The rewritten text carries the prompt's attachments over: only the text is editable, and
   // an edit that dropped the reference lines would leave the image files unreferenced. A
   // non-empty `images` appends its own reference lines after the carried ones, saved beside
@@ -104,7 +111,7 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
     composed = text + imageReferenceLines([...carriedPaths, ...savedImagePaths]);
     const composedProblem = promptLengthProblem(composed, role);
     if (composedProblem) throw new Error(composedProblem); // Before the write.
-    const fileText = (deferral !== null ? notBeforeMarker(deferral) : "") + composed;
+    const fileText = (carried !== null ? notBeforeMarker(carried) : "") + composed;
     writeTextAtomic(file, fileText);
   } catch (err) {
     unlinkAllMissingTolerant(savedImagePaths);
@@ -119,8 +126,8 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
  * --list` — in place, through the shared editPromptAtFile. See that helper for the full
  * contract (deferral carry-over, attachment carry-over, the prompt_edited event, the race
  * policy). */
-export function editRolePrompt(root: string, role: string, position: number, newText: string, images?: PromptImageInput[]): EditOutcome {
-  return editPromptAtFile(root, role, queuedFileAtPosition(root, role, position), newText, images);
+export function editRolePrompt(root: string, role: string, position: number, newText: string, images?: PromptImageInput[], deferral?: PromptDeferralEdit): EditOutcome {
+  return editPromptAtFile(root, role, queuedFileAtPosition(root, role, position), newText, images, deferral);
 }
 
 /** Rewrite one queued prompt addressed by its queue-file basename — the file-addressed twin of
@@ -130,9 +137,9 @@ export function editRolePrompt(root: string, role: string, position: number, new
  * editRolePrompt, through the shared editPromptAtFile. Throws for a name failing
  * queueFileNameProblem — the GUI endpoint pre-checks the same guard and answers 400 before
  * anything is touched on disk. */
-export function editQueuedFile(root: string, role: string, name: string, newText: string, images?: PromptImageInput[]): EditOutcome {
+export function editQueuedFile(root: string, role: string, name: string, newText: string, images?: PromptImageInput[], deferral?: PromptDeferralEdit): EditOutcome {
   assertQueueFileName(name);
-  return editPromptAtFile(root, role, path.join(roleInboxDir(root, role), name), newText, images);
+  return editPromptAtFile(root, role, path.join(roleInboxDir(root, role), name), newText, images, deferral);
 }
 
 /** Read one queued prompt's editable body — the text an edit replaces, for the dashboard's
@@ -161,11 +168,11 @@ export type ListedEditOutcome =
  * the two cannot drift — followed by editRolePrompt in the resolved role. One role holding
  * the position resolves, several are an ambiguity the caller reports with a --role escape
  * hatch, none is a miss carrying the largest queue length for the error's count. */
-export function editListedPrompt(root: string, scope: string[], position: number, newText: string, images?: PromptImageInput[]): ListedEditOutcome {
+export function editListedPrompt(root: string, scope: string[], position: number, newText: string, images?: PromptImageInput[], deferral?: PromptDeferralEdit): ListedEditOutcome {
   const resolved = resolveListedQueue(root, scope, position);
   return listedQueueOutcome(resolved, (role) => ({
     status: "edited",
     role,
-    outcome: editRolePrompt(root, role, position, newText, images),
+    outcome: editRolePrompt(root, role, position, newText, images, deferral),
   }));
 }

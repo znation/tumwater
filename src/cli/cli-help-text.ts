@@ -811,26 +811,30 @@ Usage:
                                    disambiguates like --cancel; --json prints one { position,
                                    role, status, preview } acknowledgement object (status
                                    \`topped\` or \`gone\`; preview is what the text reply shows)
-  tumwater prompt --edit <n> <text...> [--attach <path>] [--json]
+  tumwater prompt --edit <n> <text...> [--attach <path>] [--at <duration>] [--json]
                                    Replace the Nth inbox message's text in place (position,
-                                   age in the inbox, and a pending --at deferral are kept; as
-                                   shown by --list); --attach (repeat up to 4) appends images
+                                   age in the inbox, and a pending --at deferral are kept, as
+                                   shown by --list); --at <duration> replaces that deferral
+                                   (capped at 90d) and --at now clears it so the prompt
+                                   delivers at once; --attach (repeat up to 4) appends images
                                    after any the prompt already carries; when several roles
                                    show that N, name one with --role <id>; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`edited\` or \`gone\`; preview is what the text reply
-                                   shows)
-  tumwater prompt --edit <n> --file <path> [--attach <path>] [--json]
+                                   shows), with notBefore when --at was given
+  tumwater prompt --edit <n> --file <path> [--attach <path>] [--at <duration>] [--json]
                                    Replace the Nth inbox message's text with the file's
                                    contents ("-" reads stdin), kept line for line; position,
-                                   age, and a pending --at deferral are kept, and --role <id>
-                                   disambiguates like --edit; --json prints one { position,
-                                   role, status, preview } acknowledgement object (status
-                                   \`edited\` or \`gone\`)
-  tumwater prompt --edit <n> [--attach <path>] [--json]
+                                   age, and a pending --at deferral are kept, --at <duration>
+                                   replaces that deferral (--at now clears it, capped at 90d),
+                                   and --role <id> disambiguates like --edit; --json prints one
+                                   { position, role, status, preview } acknowledgement object
+                                   (status \`edited\` or \`gone\`)
+  tumwater prompt --edit <n> [--attach <path>] [--at <duration>] [--json]
                                    Open the Nth inbox message in $VISUAL/$EDITOR and save it
                                    as the text form would; an unchanged buffer writes
-                                   nothing; --role <id> disambiguates like --edit; --json
+                                   nothing (unless --at is given: then the deferral is set or
+                                   cleared by --at now); --role <id> disambiguates like --edit; --json
                                    prints one { position, role, status } acknowledgement
                                    object (status \`edited\` (with the saved preview),
                                    \`noChange\` — the unchanged-buffer no-op — or \`gone\`)

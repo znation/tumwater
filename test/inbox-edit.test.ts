@@ -63,6 +63,27 @@ test("editRolePrompt carries a pending --at deferral over — same not-before ti
   assert.ok(String(records[0]?.text).endsWith("corrected instruction"));
 });
 
+test("editRolePrompt's deferral edit: defer writes a fresh marker, deliver writes none, keep is the default", () => {
+  const root = tmpdir();
+  const oldDue = Date.now() + 45 * 60 * 1000;
+  const newDue = Date.now() + 2 * 60 * 60 * 1000;
+  const file = enqueueRolePrompt(root, "bugfix", "stale instruction", oldDue);
+
+  editRolePrompt(root, "bugfix", 1, "fresh instruction", undefined, { mode: "defer", atMs: newDue });
+  let text = fs.readFileSync(file, "utf8");
+  assert.equal((text.match(/tumwater:not-before /g) ?? []).length, 1, "the replaced marker is not doubled");
+  assert.equal(notBeforeMs(text), newDue, "defer replaces the carried time");
+  assert.ok(text.endsWith("fresh instruction"));
+
+  editRolePrompt(root, "bugfix", 1, "released instruction", undefined, { mode: "deliver" });
+  text = fs.readFileSync(file, "utf8");
+  assert.equal(notBeforeMs(text), null, "deliver clears the deferral");
+  assert.equal(text, "released instruction");
+
+  editRolePrompt(root, "bugfix", 1, "kept instruction", undefined, { mode: "keep" });
+  assert.equal(notBeforeMs(fs.readFileSync(file, "utf8")), null, "keep carries the (cleared) state over");
+});
+
 test("editRolePrompt keeps a non-deferred prompt marker-free even when the new text resembles a marker", () => {
   const root = tmpdir();
   const file = enqueueRolePrompt(root, "bugfix", "ordinary prompt");

@@ -409,6 +409,83 @@ test("prompt --edit keeps a pending --at deferral: same countdown, not doubled o
   assert.equal(eventsOfType(root, "prompt_edited").length, 1);
 });
 
+test("prompt --edit --at re-defers the entry in place; the reply and --json name the new time", async (t) => {
+  const NOW = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const root = makeRoot();
+  enqueueRolePrompt(root, "bugfix", "stale instruction", NOW + 45 * 60_000);
+
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "new text", "--at", "2h"]));
+  assert.equal(stdout.trim(), "edited: new text — delivers in 2h");
+  const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
+  const payload = JSON.parse(list.stdout) as { prompts: { position: number; notBeforeMs: number | null; text: string }[] };
+  // The fresh deferral replaces the carried one (45m), and the entry keeps its position.
+  assert.equal(payload.prompts[0]?.notBeforeMs, NOW + 2 * 3_600_000);
+  assert.equal(payload.prompts[0]?.position, 1);
+  assert.equal(payload.prompts[0]?.text, "new text");
+
+  const json = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "newer", "--at", "30m", "--json"]));
+  assert.deepEqual(JSON.parse(json.stdout), { position: 1, role: "bugfix", status: "edited", preview: "newer", notBefore: NOW + 30 * 60_000 });
+});
+
+test("prompt --edit --at now clears a pending deferral: the prompt delivers at once", async (t) => {
+  const NOW = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const root = makeRoot();
+  enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
+
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "released", "--at", "now"]));
+  assert.equal(stdout.trim(), "edited: released — delivers now");
+  const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
+  const payload = JSON.parse(list.stdout) as { prompts: { notBeforeMs: number | null }[] };
+  assert.equal(payload.prompts[0]?.notBeforeMs, null);
+
+  enqueueRolePrompt(root, "bugfix", "held again", NOW + 45 * 60_000);
+  const json = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "2", "released", "--at", "now", "--json"]));
+  assert.deepEqual(JSON.parse(json.stdout), { position: 2, role: "bugfix", status: "edited", preview: "released", notBefore: null });
+});
+
+test("prompt --edit <n> --at now with an untouched editor buffer still writes, and bare --edit without --at is still a no-op", async (t) => {
+  const NOW = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const root = makeRoot();
+  enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
+
+  const { result } = await withEditor(root, "", () => expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "--at", "now"])));
+  assert.equal(result.stdout.trim(), "edited: held instruction — delivers now");
+  const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
+  assert.equal((JSON.parse(list.stdout) as { prompts: { notBeforeMs: number | null }[] }).prompts[0]?.notBeforeMs, null);
+
+  const { result: unchanged } = await withEditor(root, "", () => expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1"])));
+  assert.equal(unchanged.stdout.trim(), "prompt 1 unchanged");
+});
+
+test("prompt --edit --at with a bad value fails and leaves the queued entry's deferral as it was", async (t) => {
+  const NOW = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const root = makeRoot();
+  enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
+
+  assert.match(await expectFailAsync(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "x", "--at", "91d"])), /--at is capped at 90d \(got 91d\)/);
+  assert.match(await expectFailAsync(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "1", "x", "--at", "0m"])), /--at needs a duration like/);
+  const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
+  const payload = JSON.parse(list.stdout) as { prompts: { notBeforeMs: number | null; text: string }[] };
+  assert.equal(payload.prompts[0]?.notBeforeMs, NOW + 45 * 60_000);
+  assert.equal(payload.prompts[0]?.text, "held instruction");
+});
+
+test("prompt --at now enqueues a deliverable prompt: no deferral, no countdown wording", async (t) => {
+  const NOW = 1_800_000_000_000;
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const root = makeRoot();
+
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--at", "now", "ship it"]));
+  assert.doesNotMatch(stdout, /delivers in/);
+  assert.match(stdout, /added to/);
+  const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
+  assert.equal((JSON.parse(list.stdout) as { prompts: { notBeforeMs: number | null }[] }).prompts[0]?.notBeforeMs, null);
+});
+
 test("prompt --edit with no --role resolves by the --list numbering: ambiguity and miss", async () => {
   const root = makeRoot();
   enqueueRolePrompt(root, DIRECTOR_ROLE, "first");

@@ -21,6 +21,7 @@ import {
 import {
   type EditOutcome,
   type ListedEditOutcome,
+  type PromptDeferralEdit,
   editListedPrompt,
   editQueuedFile,
   editRolePrompt,
@@ -76,9 +77,9 @@ function isQueueMiss(listed: { status: string }): listed is ListedQueueMiss {
  * queue, the highest position numbering any role can hold), else render the resolved outcome
  * through sayPromptOutcome. One helper so the
  * two verbs' handling of the miss shapes cannot drift. */
-function sayListedOutcome(listed: ListedCancelOutcome | ListedEditOutcome, position: number, json: boolean): void {
+function sayListedOutcome(listed: ListedCancelOutcome | ListedEditOutcome, position: number, json: boolean, reply?: DeferralReply): void {
   const found = failQueueMiss(listed, position);
-  sayPromptOutcome(position, found.role, found.outcome, true, json);
+  sayPromptOutcome(position, found.role, found.outcome, true, json, reply);
 }
 
 /** Run one role-targeted queue verb (cancelRolePrompt/editRolePrompt) for a `--role`-scoped
@@ -108,9 +109,10 @@ function runRolePromptCommand<O extends CancelOutcome | EditOutcome>(
  * resolved role, the addressed position, the status (`cancelled`/`edited`/`topped`,
  * `noChange` for a bare edit whose buffer was unchanged, `gone` for a concurrent dequeue) and
  * the same preview the prose line shows (absent for `gone`/`noChange`), so a script can steer
- * a list-wide position without parsing prose. One helper so the cancel and edit wordings
- * cannot drift. */
-function sayPromptOutcome(position: number, role: string, outcome: CancelOutcome | EditOutcome, labelRole: boolean, json: boolean): void {
+ * a list-wide position without parsing prose. `reply` (an edit given `--at`) adds the delivery
+ * time: the prose line ends ` — delivers in <delay>` or ` — delivers now`, and `--json` adds
+ * `notBefore`. One helper so the cancel and edit wordings cannot drift. */
+function sayPromptOutcome(position: number, role: string, outcome: CancelOutcome | EditOutcome, labelRole: boolean, json: boolean, reply?: DeferralReply): void {
   if (outcome.status === "gone") {
     if (json) sayJson({ position, role, status: "gone" });
     else sayPromptGone(position, role);
@@ -120,11 +122,39 @@ function sayPromptOutcome(position: number, role: string, outcome: CancelOutcome
   const text = outcome.status === "cancelled" ? outcome.text : outcome.newText;
   if (json) {
     // The acknowledgement object: the resolved role, the addressed position, the outcome's
-    // status and exactly the preview the prose line prints.
-    sayJson({ position, role, status: outcome.status, preview: promptPreview(text) });
+    // status and exactly the preview the prose line prints, plus the delivery time when given.
+    const payload: Record<string, unknown> = { position, role, status: outcome.status, preview: promptPreview(text) };
+    if (reply !== undefined) payload.notBefore = reply.notBefore;
+    sayJson(payload);
     return;
   }
-  say(labelRole ? `${outcome.status} (${role}): ${promptPreview(text)}` : `${outcome.status}: ${promptPreview(text)}`);
+  const label = labelRole ? `${outcome.status} (${role})` : outcome.status;
+  say(`${label}: ${promptPreview(text)}${deferralReplySuffix(reply)}`);
+}
+
+/** The delivery time an edit reports when its `--at` was given: `notBefore` is the epoch ms the
+ * prompt now delivers at (null once cleared), and `delayMs` is the typed delay the prose names —
+ * durationLabel of the remaining time on a later clock would read `1h59m59s`, not `2h`. */
+interface DeferralReply {
+  notBefore: number | null;
+  delayMs: number;
+}
+
+/** The deferral an `--edit` writes for its parsed `--at`: absent keeps the entry's own marker,
+ * `now` (zero) clears it, and a delay sets the same `Date.now() + atDelayMs` submit computes.
+ * The reply is present only when `--at` was given, so a deferral-less edit's reply is unchanged. */
+function editDeferralFor(atDelayMs: number | null): { deferral: PromptDeferralEdit; reply?: DeferralReply } {
+  if (atDelayMs === null) return { deferral: { mode: "keep" } };
+  if (atDelayMs === 0) return { deferral: { mode: "deliver" }, reply: { notBefore: null, delayMs: 0 } };
+  const atMs = Date.now() + atDelayMs;
+  return { deferral: { mode: "defer", atMs }, reply: { notBefore: atMs, delayMs: atDelayMs } };
+}
+
+/** The prose tail a reply adds to the edited line: nothing without `--at`, ` — delivers now` for
+ * a cleared deferral, ` — delivers in <duration>` for a set one. */
+function deferralReplySuffix(reply: DeferralReply | undefined): string {
+  if (reply === undefined) return "";
+  return reply.delayMs === 0 ? " — delivers now" : ` — delivers in ${durationLabel(reply.delayMs)}`;
 }
 
 /** The gone-case tail shared by every resolved queue-verb reply: a concurrent dequeue is a
@@ -272,8 +302,9 @@ function readEditAttachments(root: string, position: number, attachPaths: string
 
 /** The bare `--edit <n>` arm: resolve the role, read the queued body by file name (so a
  * concurrent dequeue reports gone), open it in the editor and write the result back —
- * unchanged, emptied or edited — with the carried `images`. */
-function editBareQueuedPrompt(root: string, position: number, role: string | null, images: PromptImageInput[] | undefined, json: boolean): void {
+ * unchanged, emptied or edited — with the carried `images` and the parsed `--at` deferral. An
+ * untouched buffer is a no-op only when `--at` is absent too: `--at` alone still writes. */
+function editBareQueuedPrompt(root: string, position: number, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean): void {
   // Bare `--edit <n>`: open the prompt's body in the editor. The role is resolved first
   // and the write goes by file name, so a dequeue while the editor is open reports gone
   // instead of editing the neighbour that shifted into the position.
@@ -294,46 +325,52 @@ function editBareQueuedPrompt(root: string, position: number, role: string | nul
   // An emptied buffer is an abort, not a blank prompt: the queue would otherwise hold a
   // prompt with no text, which the enqueue forms refuse.
   if (after.trim() === "" && body.trim() !== "") fail("the edited prompt is empty; nothing changed (use --cancel <n> to drop it)");
-  if (after.trim() === body.trim() && images === undefined) {
+  if (after.trim() === body.trim() && images === undefined && atDelayMs === null) {
     if (json) sayJson({ position, role: targetRole, status: "noChange" });
     else say(`prompt ${position} unchanged`);
     return;
   }
+  const { deferral, reply } = editDeferralFor(atDelayMs);
   try {
-    sayPromptOutcome(position, targetRole, editQueuedFile(root, targetRole, name, after, images), role === null, json);
+    sayPromptOutcome(position, targetRole, editQueuedFile(root, targetRole, name, after, images, deferral), role === null, json, reply);
   } catch (err) {
     fail(errorMessage(err));
   }
 }
 
 /** The typed `--edit <n> <text>` / `--file` arm: the list-wide `editListedPrompt` path when
- * no `--role`, else the role-scoped `editRolePrompt` command, with the carried `images`. */
-function editTypedQueuedPrompt(root: string, position: number, text: string, role: string | null, images: PromptImageInput[] | undefined, json: boolean): void {
+ * no `--role`, else the role-scoped `editRolePrompt` command, with the carried `images` and the
+ * parsed `--at` deferral. */
+function editTypedQueuedPrompt(root: string, position: number, text: string, role: string | null, images: PromptImageInput[] | undefined, atDelayMs: number | null, json: boolean): void {
+  const { deferral, reply } = editDeferralFor(atDelayMs);
   if (role === null) {
-    sayListedOutcome(editListedPrompt(root, listWideScope(root), position, text, images), position, json);
+    sayListedOutcome(editListedPrompt(root, listWideScope(root), position, text, images, deferral), position, json, reply);
     return;
   }
   const target = role ?? DIRECTOR_ROLE;
   sayPromptOutcome(
     position,
     target,
-    runRolePromptCommand(root, target, position, (r, role, position) => editRolePrompt(r, role, position, text, images)),
+    runRolePromptCommand(root, target, position, (r, role, position) => editRolePrompt(r, role, position, text, images, deferral)),
     false,
     json,
+    reply,
   );
 }
 
 /** `--edit <n>` mode — replace a queued prompt's body by position: read the `--attach` image
  * list through the gate, then the editor for a bare position or the typed/`--file` text,
  * list-wide or `--role`-scoped. The three phases live in `readEditAttachments`,
- * `editBareQueuedPrompt` and `editTypedQueuedPrompt`, so each `--edit` job is found by name. */
-function runPromptEdit(root: string, position: number, text: string | null, attachPaths: string[], role: string | null, json: boolean): void {
+ * `editBareQueuedPrompt` and `editTypedQueuedPrompt`, so each `--edit` job is found by name.
+ * `atDelayMs` is the parsed `--at`: a delay re-defers the prompt, `0` (`now`) delivers it at
+ * once. */
+function runPromptEdit(root: string, position: number, text: string | null, attachPaths: string[], role: string | null, atDelayMs: number | null, json: boolean): void {
   const images = readEditAttachments(root, position, attachPaths, role, json);
   if (text === null) {
-    editBareQueuedPrompt(root, position, role, images, json);
+    editBareQueuedPrompt(root, position, role, images, atDelayMs, json);
     return;
   }
-  editTypedQueuedPrompt(root, position, text, role, images, json);
+  editTypedQueuedPrompt(root, position, text, role, images, atDelayMs, json);
 }
 
 /** `--show <n>` mode — print the Nth queued prompt in full, read-only, list-wide or
@@ -405,8 +442,10 @@ function runPromptTop(root: string, position: number, role: string | null, json:
  * One helper so the submit form's rules are found by name. With `json` the confirmation is
  * one acknowledgement object in place of the two prose lines, and any image advisory rides
  * stderr so stdout stays parseable. */
-function runPromptSubmit(root: string, text: string, atDelayMs: number | null, attachPaths: string[], role: string | null, json: boolean): void {
+function runPromptSubmit(root: string, text: string, parsedDelayMs: number | null, attachPaths: string[], role: string | null, json: boolean): void {
   const target = role ?? DIRECTOR_ROLE;
+  // `--at now` parses to zero: a prompt delivering at once carries no deferral and no countdown.
+  const atDelayMs = parsedDelayMs === 0 ? null : parsedDelayMs;
   // `--at <duration>` is a delay, not an epoch: the marker's not-before time is now + the
   // parsed duration, computed at submit so the deferral starts when the operator queued it.
   const dueMs = atDelayMs !== null ? Date.now() + atDelayMs : undefined;
@@ -484,7 +523,7 @@ export async function cmdPrompt(root: string, args: string[], seams: FollowViewS
     return;
   }
   if (parsed.mode === "edit") {
-    runPromptEdit(root, parsed.position, parsed.text, parsed.attachPaths, role, parsed.json);
+    runPromptEdit(root, parsed.position, parsed.text, parsed.attachPaths, role, parsed.atDelayMs, parsed.json);
     return;
   }
   if (parsed.mode === "top") {

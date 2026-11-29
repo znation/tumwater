@@ -200,7 +200,7 @@ type PromptArgs =
   | { mode: "enqueue"; role: string | null; text: string; atDelayMs: number | null; attachPaths: string[]; json: boolean }
   | { mode: "list"; role: string | null; json: boolean; grep: string | null; follow: boolean }
   | { mode: "cancel"; role: string | null; position: number; json: boolean }
-  | { mode: "edit"; role: string | null; position: number; text: string | null; attachPaths: string[]; json: boolean }
+  | { mode: "edit"; role: string | null; position: number; text: string | null; attachPaths: string[]; atDelayMs: number | null; json: boolean }
   | { mode: "top"; role: string | null; position: number; json: boolean }
   | { mode: "show"; role: string | null; position: number; json: boolean };
 
@@ -395,22 +395,23 @@ function parsePromptFollow(args: string[], scan: PromptScan): { followClaim: num
 }
 
 /** The queue-only-mode refusals: --file and --at have nothing to mean except in the enqueue
- * mode, and --attach is refused by the read-only modes (--list, --show) and --cancel (--edit
- * accepts it). */
+ * mode and --edit, and --attach is refused by the read-only modes (--list, --show) and --cancel
+ * (--edit accepts it). */
 function assertPromptQueueOnlyFlags(scan: PromptScan): void {
   // The queue-only flags --file and --at have nothing to mean in the read-only and destructive
-  // modes (--list, --show and --cancel): --file is the file-shaped twin of free-form text
+  // modes (--list, --show, --cancel and --top): --file is the file-shaped twin of free-form text
   // (--edit accepts it as its replacement text, so the editFlag test below exempts that one
-  // mode), and a delivery deferral has nothing to mean to a listing, a show or a cancel.
-  // --attach is queue/edit-only: --list, --show and --cancel refuse it by name, while --edit
-  // accepts it to append images to the prompt it rewrites (the editFlag test below exempts that
-  // one mode). One home for the mode predicate and the `<flag> only queues a prompt` wording, so
-  // a new mode or queue-only flag is added here.
+  // mode), and a delivery deferral has nothing to mean to a listing, a show, a cancel or a top
+  // (--edit accepts it too: it sets, or with `now` clears, the entry's deferral). --attach is
+  // queue/edit-only: --list, --show and --cancel refuse it by name, while --edit accepts it to
+  // append images to the prompt it rewrites (the editFlag test below exempts that one mode). One
+  // home for the mode predicate and the `<flag> only queues a prompt` wording, so a new mode or
+  // queue-only flag is added here.
   const refuseQueueOnlyFlag = (flag: string, present: boolean): void => {
     if (present && (scan.listFlag >= 0 || scan.cancelFlag >= 0 || scan.editFlag >= 0 || scan.topFlag >= 0 || scan.showFlag >= 0)) fail(`${flag} only queues a prompt`);
   };
   refuseQueueOnlyFlag("--file", scan.fileFlag >= 0 && scan.editFlag < 0);
-  refuseQueueOnlyFlag("--at", scan.atFlag >= 0);
+  refuseQueueOnlyFlag("--at", scan.atFlag >= 0 && scan.editFlag < 0);
   refuseQueueOnlyFlag("--attach", scan.attachFlags.length > 0 && scan.editFlag < 0);
 }
 
@@ -432,14 +433,17 @@ function parsePromptAttachments(args: string[], attachFlags: number[]): { attach
   return { attachPaths, attachClaims };
 }
 
-/** The `--at <duration>` parse and its 90-day cap, verbatim. */
+/** The `--at <duration>` parse and its 90-day cap, verbatim, plus the `now` sentinel: `--at now`
+ * is zero delay (deliver at once). On an edit it replaces the target's deferral with none; on a
+ * queue it is a plain enqueue. */
 function parsePromptDeferral(args: string[], atFlag: number): { atDelayMs: number | null; atClaim: number[] } {
-  // An edit keeps the target prompt's existing deferral exactly as it was (the marker is
-  // plumbing the edit carries over), so a --at alongside it has nothing to mean.
   // The pair is claimed like --role's: the flag and its value are never prompt content.
   const atClaim = pairClaim(atFlag);
   let atDelayMs: number | null = null;
   if (atFlag >= 0) {
+    // `now` is checked before the duration parse, so it bypasses the bare-flag and bad-value
+    // refusals; zero means "deliver at once", never a `delivers in 0s` countdown.
+    if (args[atFlag + 1] === "now") return { atDelayMs: 0, atClaim };
     atDelayMs = parseDurationFlag("--at", args[atFlag + 1]);
     // The same 90-day cap every other forward-dated window honors (pause --for, wake --in,
     // run --for): an unbounded deferral is never intended, and a value past Date's range
@@ -535,10 +539,11 @@ function editPromptArgs(args: string[], f: PromptFlags): PromptArgs {
   // silently dropped — a mistyped command would edit prompt N with only the trailing fragment
   // — so they are refused here by the same stray-argument wording the sibling modes use;
   // tokens after the position are the replacement text, minus any claimed flag pair (none:
-  // edit in $EDITOR). --json is a claimed flag there too, never replacement text.
+  // edit in $EDITOR). --json and the --at pair are claimed flags there too, never replacement
+  // text; --at sets the entry's deferral (`now` clears it), and absent it the deferral is kept.
   const fileClaim = pairClaim(f.fileFlag);
   for (let i = 0; i < f.editFlag; i++) {
-    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || fileClaim.includes(i)) continue;
+    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i) || fileClaim.includes(i)) continue;
     fail(`unexpected argument ${JSON.stringify(args[i])} — with --edit the replacement text comes after the position`);
   }
   const json = f.jsonFlags.length > 0;
@@ -546,17 +551,17 @@ function editPromptArgs(args: string[], f: PromptFlags): PromptArgs {
     // The replacement comes from the file (`-` reads stdin), kept line for line; editPromptAtFile
     // trims it. Typed text beside it would be ambiguous, so it is refused.
     const file = promptFileValue(args[f.fileFlag + 1]);
-    failStrayArg(args, "with --file the replacement text comes from the file", f.editFlag, f.editFlag + 1, ...fileClaim, ...f.roleClaim, ...f.attachClaims, ...f.jsonFlags);
-    return { mode: "edit", role: f.role, position: n, text: readPromptFileArg(file), attachPaths: f.attachPaths, json };
+    failStrayArg(args, "with --file the replacement text comes from the file", f.editFlag, f.editFlag + 1, ...fileClaim, ...f.roleClaim, ...f.attachClaims, ...f.atClaim, ...f.jsonFlags);
+    return { mode: "edit", role: f.role, position: n, text: readPromptFileArg(file), attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json };
   }
   const textTokens: string[] = [];
   for (let i = f.editFlag + 2; i < args.length; i++) {
-    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i)) continue;
+    if (f.roleClaim.includes(i) || f.attachClaims.includes(i) || f.jsonFlags.includes(i) || f.atClaim.includes(i)) continue;
     textTokens.push(args[i] as string);
   }
   const text = textTokens.join(" ").trim();
   // No text and no --file: the caller opens the prompt's current body in the editor.
-  return { mode: "edit", role: f.role, position: n, text: text === "" ? null : text, attachPaths: f.attachPaths, json };
+  return { mode: "edit", role: f.role, position: n, text: text === "" ? null : text, attachPaths: f.attachPaths, atDelayMs: f.atDelayMs, json };
 }
 
 /** `--top <n>`: move one entry to the head of its role's queue. */

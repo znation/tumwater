@@ -424,6 +424,7 @@ test("parsePromptArgs --json: applies to every mode, at most once", () => {
     position: 1,
     text: "new",
     attachPaths: [],
+    atDelayMs: null,
     json: true,
   });
   assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "--json"])), {
@@ -432,6 +433,7 @@ test("parsePromptArgs --json: applies to every mode, at most once", () => {
     position: 1,
     text: null,
     attachPaths: [],
+    atDelayMs: null,
     json: true,
   });
 
@@ -612,6 +614,7 @@ test("parsePromptArgs --edit: position plus replacement text, --role optional", 
     position: 2,
     text: "new text",
     attachPaths: [],
+    atDelayMs: null,
     json: false,
   });
 
@@ -622,6 +625,7 @@ test("parsePromptArgs --edit: position plus replacement text, --role optional", 
     position: 1,
     text: "fix it",
     attachPaths: [],
+    atDelayMs: null,
     json: false,
   });
   assert.deepEqual(expectOk(() => parsePromptArgs(["--role", "bugfix", "--edit", "1", "fix it"])), {
@@ -630,6 +634,7 @@ test("parsePromptArgs --edit: position plus replacement text, --role optional", 
     position: 1,
     text: "fix it",
     attachPaths: [],
+    atDelayMs: null,
     json: false,
   });
 
@@ -640,6 +645,7 @@ test("parsePromptArgs --edit: position plus replacement text, --role optional", 
     position: 1,
     text: "-x y",
     attachPaths: [],
+    atDelayMs: null,
     json: false,
   });
 });
@@ -648,8 +654,8 @@ test("parsePromptArgs --edit --file takes the replacement from a file, line for 
   const f = path.join(tmpdir(), "edit.md");
   fs.writeFileSync(f, "line one\n\nline two\n");
   const text = "line one\n\nline two\n";
-  assert.deepEqual(parsePromptArgs(["--edit", "2", "--file", f]), { mode: "edit", role: null, position: 2, text, attachPaths: [], json: false });
-  assert.deepEqual(parsePromptArgs(["--edit", "2", "--json"]), { mode: "edit", role: null, position: 2, text: null, attachPaths: [], json: true });
+  assert.deepEqual(parsePromptArgs(["--edit", "2", "--file", f]), { mode: "edit", role: null, position: 2, text, attachPaths: [], atDelayMs: null, json: false });
+  assert.deepEqual(parsePromptArgs(["--edit", "2", "--json"]), { mode: "edit", role: null, position: 2, text: null, attachPaths: [], atDelayMs: null, json: true });
   assert.equal((parsePromptArgs(["--role", "bugfix", "--edit", "2", "--file", f]) as { role: string }).role, "bugfix");
   assert.equal((parsePromptArgs(["--edit", "2", "--file", f, "--role", "bugfix"]) as { role: string }).role, "bugfix");
   assert.deepEqual((parsePromptArgs(["--edit", "2", "--file", f, "--attach", "a.png"]) as { attachPaths: string[] }).attachPaths, ["a.png"]);
@@ -663,7 +669,15 @@ test("parsePromptArgs --edit --file takes the replacement from a file, line for 
   assert.match(expectFail(() => parsePromptArgs(["--edit", "2", "--file", empty])).stderr, /is empty/);
   assert.match(expectFail(() => parsePromptArgs(["--list", "--file", f])).stderr, /--file only queues a prompt/);
   assert.match(expectFail(() => parsePromptArgs(["--cancel", "1", "--file", f])).stderr, /--file only queues a prompt/);
-  assert.match(expectFail(() => parsePromptArgs(["--edit", "1", "--file", f, "--at", "5m"])).stderr, /--at only queues a prompt/);
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "--file", f, "--at", "5m"])), {
+    mode: "edit",
+    role: null,
+    position: 1,
+    text,
+    attachPaths: [],
+    atDelayMs: 300000,
+    json: false,
+  });
 });
 
 test("parsePromptArgs --edit refuses tokens preceding the position instead of dropping them", () => {
@@ -687,15 +701,24 @@ test("parsePromptArgs --edit: missing or non-numeric position, bare form opens t
   assert.match(nonNumeric.stderr, /--edit needs a positive integer/);
 
   // No text and no --file is the editor form.
-  assert.deepEqual(parsePromptArgs(["--edit", "1"]), { mode: "edit", role: null, position: 1, text: null, attachPaths: [], json: false });
-  assert.deepEqual(parsePromptArgs(["--edit", "1", "--attach", "a.png"]), { mode: "edit", role: null, position: 1, text: null, attachPaths: ["a.png"], json: false });
+  assert.deepEqual(parsePromptArgs(["--edit", "1"]), { mode: "edit", role: null, position: 1, text: null, attachPaths: [], atDelayMs: null, json: false });
+  assert.deepEqual(parsePromptArgs(["--edit", "1", "--attach", "a.png"]), { mode: "edit", role: null, position: 1, text: null, attachPaths: ["a.png"], atDelayMs: null, json: false });
   assert.match(expectFail(() => parsePromptArgs(["x", "--edit", "1"])).stderr, /unexpected argument "x"/);
 });
 
 test("parsePromptArgs --edit refuses the sibling modes and --at", () => {
   assert.match(expectFail(() => parsePromptArgs(["--list", "--edit", "1", "x"])).stderr, /--list and --edit are mutually exclusive/);
   assert.match(expectFail(() => parsePromptArgs(["--cancel", "1", "--edit", "1", "x"])).stderr, /--cancel and --edit are mutually exclusive/);
-  assert.match(expectFail(() => parsePromptArgs(["--edit", "1", "x", "--at", "5m"])).stderr, /--at only queues a prompt/);
+  // --at is claimed by --edit too: it re-defers the entry, so it is never replacement text.
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "x", "--at", "5m"])), {
+    mode: "edit",
+    role: null,
+    position: 1,
+    text: "x",
+    attachPaths: [],
+    atDelayMs: 300000,
+    json: false,
+  });
   // --json is claimed by --edit (never replacement text), so it is accepted here.
   assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "x", "--json"])), {
     mode: "edit",
@@ -703,6 +726,7 @@ test("parsePromptArgs --edit refuses the sibling modes and --at", () => {
     position: 1,
     text: "x",
     attachPaths: [],
+    atDelayMs: null,
     json: true,
   });
 });
@@ -725,6 +749,48 @@ test("parsePromptArgs --at: parses a composite deferral and caps it at the 90-da
   assert.match(over.stderr, /--at is capped at 90d \(got 91d\)/);
   // A malformed value still gets the parser's own wording — the cap never masks it.
   assert.match(expectFail(() => parsePromptArgs(["--at", "soon", "later"])).stderr, /--at needs a duration like/);
+});
+
+test("parsePromptArgs --at now is zero delay, on an enqueue and on an edit", () => {
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--at", "now", "later"])), {
+    mode: "enqueue",
+    role: null,
+    text: "later",
+    atDelayMs: 0,
+    attachPaths: [],
+    json: false,
+  });
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "--at", "now"])), {
+    mode: "edit",
+    role: null,
+    position: 1,
+    text: null,
+    attachPaths: [],
+    atDelayMs: 0,
+    json: false,
+  });
+  assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "new", "--at", "now"])), {
+    mode: "edit",
+    role: null,
+    position: 1,
+    text: "new",
+    attachPaths: [],
+    atDelayMs: 0,
+    json: false,
+  });
+});
+
+test("parsePromptArgs --edit --at: a bare, zero or over-cap duration fails as the --at parse does", () => {
+  assert.match(expectFail(() => parsePromptArgs(["--edit", "1", "x", "--at"])).stderr, /--at needs a value/);
+  assert.match(expectFail(() => parsePromptArgs(["--edit", "1", "x", "--at", "0m"])).stderr, /--at needs a duration like 45s, 90m, 1h30m, or 2d/);
+  assert.match(expectFail(() => parsePromptArgs(["--edit", "1", "x", "--at", "91d"])).stderr, /--at is capped at 90d \(got 91d\)/);
+});
+
+test("parsePromptArgs --at stays refused beside the read-only and destructive modes", () => {
+  assert.match(expectFail(() => parsePromptArgs(["--list", "--at", "now"])).stderr, /--at only queues a prompt/);
+  assert.match(expectFail(() => parsePromptArgs(["--cancel", "1", "--at", "now"])).stderr, /--at only queues a prompt/);
+  assert.match(expectFail(() => parsePromptArgs(["--top", "1", "--at", "now"])).stderr, /--at only queues a prompt/);
+  assert.match(expectFail(() => parsePromptArgs(["--show", "1", "--at", "1h"])).stderr, /--at only queues a prompt/);
 });
 
 // --- parsePromptArgs --attach ---
@@ -768,6 +834,7 @@ test("parsePromptArgs --attach is refused in the read-only modes and composes wi
     position: 1,
     text: "new",
     attachPaths: ["a.png"],
+    atDelayMs: null,
     json: false,
   });
   assert.deepEqual(expectOk(() => parsePromptArgs(["--attach", "a.png", "--edit", "1", "new"])), {
@@ -776,6 +843,7 @@ test("parsePromptArgs --attach is refused in the read-only modes and composes wi
     position: 1,
     text: "new",
     attachPaths: ["a.png"],
+    atDelayMs: null,
     json: false,
   });
   assert.deepEqual(expectOk(() => parsePromptArgs(["--edit", "1", "--attach", "a.png", "new"])), {
@@ -784,6 +852,7 @@ test("parsePromptArgs --attach is refused in the read-only modes and composes wi
     position: 1,
     text: "new",
     attachPaths: ["a.png"],
+    atDelayMs: null,
     json: false,
   });
   // A stray token beside --list is still the stray-argument error; the guard only covers
