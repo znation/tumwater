@@ -735,7 +735,8 @@ stale settings.
   refresh. The Inbox tab lists each queued prompt and how long it
   has waited, and each row can be edited in place — Edit loads the prompt's body, Save replaces it
   through the same path `tumwater prompt --edit` uses — and can be moved to the front of its role's
-  queue, the same reorder `tumwater prompt --top` makes, addressed by the row's queue file; an open question's Answer button opens its
+  queue, the same reorder `tumwater prompt --top` makes, or to its back, the same reorder
+  `tumwater prompt --bottom` makes, each addressed by the row's queue file; an open question's Answer button opens its
   drawer, whose Record answer form writes the decision to QUESTIONS.md as `tumwater questions
   answer` does. The Backlog card's Plans and Bugs tabs each carry a Ready only toggle that
   keeps only the entries an operator could pick — hiding their held/`Blocked (n)` section while

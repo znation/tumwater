@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { movePromptToBottom, movePromptToTop, topQueuedFile } from "../src/inbox/inbox-top.js";
+import { bottomQueuedFile, movePromptToBottom, movePromptToTop, topQueuedFile } from "../src/inbox/inbox-top.js";
 import {
   dequeueRolePrompt,
   enqueueRolePrompt,
@@ -345,4 +345,40 @@ test("movePromptToBottom leaves a prompt enqueued after the move behind it", () 
 
   assert.deepEqual(queuedRolePrompts(root, "feature"), ["b", "c", "a", "d"]);
   assert.equal(dequeueRolePrompt(root, "feature"), "b");
+});
+
+/** The file-addressed twin of movePromptToBottom (the dashboard's per-row Move to back):
+ * bottomQueuedFile names one queue file by basename, moves it to the back via the same
+ * rename-and-event pairing, and answers already_last/gone instead of throwing for the last
+ * file and the vanished one. */
+test("bottomQueuedFile moves a named queue file to the back, and answers already_last and gone", () => {
+  const root = tmpdir();
+  const first = enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  enqueueRolePrompt(root, "feature", "third");
+  const firstText = fs.readFileSync(first, "utf8");
+
+  const outcome = bottomQueuedFile(root, "feature", path.basename(first));
+  assert.deepEqual(outcome, { status: "bottomed", preview: "first" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["second", "third", "first"]);
+  const after = queuedFiles(root, "feature");
+  assert.equal(fs.readFileSync(after[2] as string, "utf8"), firstText, "the moved text is byte-identical");
+
+  // One prompt_bottomed event under the target role, like the position-addressed move.
+  const events = eventsOfType(root, "prompt_bottomed");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.source, "feature");
+
+  // The queue's last file answers already_last with no write and no event; the order stays.
+  const lastName = path.basename(queuedFiles(root, "feature")[2] as string);
+  assert.deepEqual(bottomQueuedFile(root, "feature", lastName), { status: "already_last" });
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["second", "third", "first"], "the last is unchanged");
+  assert.equal(eventsOfType(root, "prompt_bottomed").length, 1, "no event on an already-last move");
+
+  // A name the role already dequeued answers gone.
+  assert.deepEqual(bottomQueuedFile(root, "feature", "missing.md"), { status: "gone" });
+
+  // A name failing the shared guard throws, like topQueuedFile.
+  assert.throws(() => bottomQueuedFile(root, "feature", "../escape.md"), /plain queue-file basename/);
+  assert.throws(() => bottomQueuedFile(root, "feature", "not-a-prompt.txt"), /\.md/);
 });

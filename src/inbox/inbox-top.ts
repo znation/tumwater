@@ -31,6 +31,11 @@ export type BottomOutcome = { status: "bottomed"; preview: string } | { status: 
  * is the common case and a race onto the head needs no reorder. */
 export type FileTopOutcome = TopOutcome | { status: "already_first" };
 
+/** Outcome of bottomQueuedFile: BottomOutcome's `bottomed`/`gone`, or `already_last` when the
+ * named file is already the queue's last entry — a no-op, never a write, the mirror of
+ * FileTopOutcome's `already_first`. */
+export type FileBottomOutcome = BottomOutcome | { status: "already_last" };
+
 /** The queue's entry stamps, parsed from a fresh listing: the input both lowestStampName and
  * highestStampName take. A hand-placed name without a 13-digit stamp is skipped. */
 function queuedStamps(root: string, role: string): number[] {
@@ -155,4 +160,19 @@ export function topQueuedFile(root: string, role: string, name: string): FileTop
   if (index === -1) return { status: "gone" };
   if (index === 0) return { status: "already_first" };
   return moveFileToTop(root, role, target);
+}
+
+/** Move one queued prompt addressed by its queue-file basename to the back of its role's
+ * queue — the file-addressed twin of movePromptToBottom, for the dashboard's per-row Move to
+ * back affordance, with the same address guard and gone answer as topQueuedFile. The queue's
+ * last file answers "already_last" with no write. Reuses moveFileToBottom's rename-and-event
+ * pairing, so both address forms cannot drift. */
+export function bottomQueuedFile(root: string, role: string, name: string): FileBottomOutcome {
+  assertQueueFileName(name);
+  const target = path.join(roleInboxDir(root, role), name);
+  const files = queuedFiles(root, role);
+  const index = files.indexOf(target);
+  if (index === -1) return { status: "gone" };
+  if (index === files.length - 1) return { status: "already_last" };
+  return moveFileToBottom(root, role, target);
 }

@@ -1,10 +1,10 @@
 /**
  * The dashboard's POST prompt-queueing command handlers (barrelled into
  * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): prompt,
- * prompt-role, prompt-cancel, prompt-edit, and prompt-top — the `checkedPromptImages` /
- * `checkedPromptDefer` / `checkedPromptFields` validators they share ride with them. Each
- * handler adapts HTTP onto the domain work one layer down (inbox-submit, inbox-cancel,
- * inbox-edit, inbox-top, operator-intent) and touches no socket beyond its own `res`.
+ * prompt-role, prompt-cancel, prompt-edit, prompt-top, and prompt-bottom — the
+ * `checkedPromptImages` / `checkedPromptDefer` / `checkedPromptFields` validators they share
+ * ride with them. Each handler adapts HTTP onto the domain work one layer down (inbox-submit,
+ * inbox-cancel, inbox-edit, inbox-top, operator-intent) and touches no socket beyond its own `res`.
  */
 import { submitPrompt } from "../inbox/inbox-submit.js";
 import { imagePromptGuidance } from "../inbox/inbox-submit.js";
@@ -12,7 +12,7 @@ import { promptImagesProblem, type PromptImageInput } from "../inbox/inbox-attac
 import { promptPreview } from "../inbox/inbox.js";
 import { cancelQueuedFile } from "../inbox/inbox-cancel.js";
 import { editQueuedFile, type EditOutcome, type PromptDeferralEdit } from "../inbox/inbox-edit.js";
-import { topQueuedFile, type FileTopOutcome } from "../inbox/inbox-top.js";
+import { bottomQueuedFile, topQueuedFile, type FileBottomOutcome, type FileTopOutcome } from "../inbox/inbox-top.js";
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -285,6 +285,35 @@ export async function handlePromptTop(req: http.IncomingMessage, res: http.Serve
       ? { ok: true, status: "topped", preview: outcome.preview }
       : outcome.status === "already_first"
         ? { ok: true, status: "already_first" }
+        : OK_GONE,
+  );
+}
+
+/** Handle POST /api/prompt-bottom: move one queued prompt to the back of its role's queue,
+ * addressed by its queue file — the dashboard's per-row Move to back affordance, the
+ * file-addressed twin of the CLI's position-addressed `prompt --bottom`. The body, role and
+ * file guards, and the 400 for a bad name, are handlePromptTop's. A vanished file answers 200
+ * { status: "gone" } and the queue's last prompt answers 200 { status: "already_last" }, both
+ * data for the flash line rather than server faults. */
+export async function handlePromptBottom(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
+  const body = await readPostBody(req, res, '{"role": "qa", "file": "<stamp>.md"}');
+  if (!body) return;
+  const target = promptFileTarget(body, res, root);
+  if (target === null) return;
+  let outcome: FileBottomOutcome;
+  try {
+    outcome = bottomQueuedFile(root, target.role, target.file);
+  } catch (err) {
+    badRequest(res, errorMessage(err));
+    return;
+  }
+  sendJson(
+    res,
+    200,
+    outcome.status === "bottomed"
+      ? { ok: true, status: "bottomed", preview: outcome.preview }
+      : outcome.status === "already_last"
+        ? { ok: true, status: "already_last" }
         : OK_GONE,
   );
 }

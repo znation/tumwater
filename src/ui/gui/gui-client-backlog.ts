@@ -152,6 +152,10 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       // that role does. The rows arrive grouped by role — director first, then each role in
       // id order — so a Set of roles already painted marks each group's first row.
       const paintedFirst = new Set();
+      // Each role's last queued row carries no Move to back (a no-op there). The list is
+      // in queue order, so the last row seen per role is that role's last message.
+      const lastOfRole = new Map();
+      for (const q of list) lastOfRole.set(q.role, q.file);
       html = list.map((q) => {
         const addr = "data-file='" + esc(q.file) + "' data-role='" + esc(q.role) + "'";
         // The row's control buttons all address the prompt the same way (queue file and role,
@@ -175,11 +179,13 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         if (!hit(q.preview + " " + q.role) && !queuedHit(q)) return "";
         shown++;
         const topBtn = alreadyFirst ? qbtn("prompttop", "Move to top") : "";
+        const bottomBtn = lastOfRole.get(q.role) !== q.file ? qbtn("promptbottom", "Move to back") : "";
         return "<div class='list-item'><span class='li-icon'>" + icon("chat") + "</span><div class='li-main'><span class='li-title'>" + esc(q.preview) +
           "</span><span class='li-meta'>" + esc((q.role === "director" ? "for the director" : "for the " + roleLabel(q.role) + " role") +
             (q.notBeforeMs && q.notBeforeMs > Date.now() ? " · delivers in " + humanSeconds(Math.round((q.notBeforeMs - Date.now()) / 1000))
               : (q.queuedAtMs ? " · queued " + fmtAgo(q.queuedAtMs) : ""))) + "</span></div>" +
           topBtn +
+          bottomBtn +
           qbtn("promptcancel", "Cancel") +
           qbtn("promptedit", "Edit") + "</div>";
       }).join("");
@@ -291,6 +297,16 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       const bodyBox = $("backlognewbody");
       await postAction("/api/backlog-file", { kind: freshSave.dataset.kind, title, body: bodyBox ? bodyBox.value : "" }, (d) => "Filed: " + d.title + uncommittedTail(d));
       endBacklogNew();
+      return;
+    }
+    const bottom = clickClosest(ev, "button.rowaction[data-action='promptbottom']");
+    if (bottom) {
+      await postAction("/api/prompt-bottom", { role: bottom.dataset.role, file: bottom.dataset.file }, (d) =>
+        d && d.status === "bottomed"
+          ? "Moved to the back: " + (d.preview || "")
+          : d && d.status === "already_last"
+            ? "Already last"
+            : "No longer in the inbox — " + (bottom.dataset.role ? roleLabel(bottom.dataset.role) : "the director") + " already took it");
       return;
     }
     const top = clickClosest(ev, "button.rowaction[data-action='prompttop']");

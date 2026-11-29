@@ -20,7 +20,7 @@ import {
   queueFileNameProblem,
 } from "../src/inbox/inbox-cancel.js";
 import { editQueuedFile, readQueuedPromptBody } from "../src/inbox/inbox-edit.js";
-import { topQueuedFile } from "../src/inbox/inbox-top.js";
+import { bottomQueuedFile, topQueuedFile } from "../src/inbox/inbox-top.js";
 import { roleInboxDir } from "../src/paths.js";
 import { notBeforeMs } from "../src/inbox/prompt-not-before.js";
 import { queueFileStamp } from "../src/files/file-queue.js";
@@ -471,6 +471,7 @@ test("every file-addressed queue function refuses a name failing queueFileNamePr
       editQueuedFile: () => editQueuedFile(root, "qa", name, "new"),
       readQueuedPromptBody: () => readQueuedPromptBody(root, "qa", name),
       topQueuedFile: () => topQueuedFile(root, "qa", name),
+      bottomQueuedFile: () => bottomQueuedFile(root, "qa", name),
     };
     for (const [fn, call] of Object.entries(calls)) {
       assert.throws(call, { message: reason! }, `${fn} ${JSON.stringify(name)}`);

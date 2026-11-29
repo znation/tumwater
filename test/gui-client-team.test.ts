@@ -144,6 +144,32 @@ test("switching tabs abandons an open Queued editor", () => {
   assert.match(html, /li-title'>Ready/);
 });
 
+// Each role's last queued row carries no Move to back (a no-op there); every earlier row of that
+// role does, addressed by the same queue-file basename and role as Move to top.
+test("the Queued tab paints a Move to back button on every row except its role's last", () => {
+  const { scope, panels } = backlogScope();
+  scope.renderBacklog({
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["first", "second"],
+    inboxFiles: ["a.md", "b.md"],
+    inboxQueuedAt: [null, null],
+    roleInboxPrompts: {
+      qa: [
+        { file: "q1.md", preview: "qa one", queuedAtMs: null },
+        { file: "q2.md", preview: "qa two", queuedAtMs: null },
+      ],
+    },
+  });
+  const html = panels["backlog"] ?? "";
+  // The first row of each role group carries the button, addressed like Move to top.
+  assert.match(html, /data-action='promptbottom' data-file='a\.md' data-role='director'/);
+  assert.match(html, /data-action='promptbottom' data-file='q1\.md' data-role='qa'/);
+  // Neither role's last row (its queue tail) carries one.
+  assert.doesNotMatch(html, /data-action='promptbottom' data-file='b\.md'/);
+  assert.doesNotMatch(html, /data-action='promptbottom' data-file='q2\.md'/);
+  assert.equal((html.match(/data-action='promptbottom'/g) || []).length, 2);
+});
+
 test("the queued row's delegated handler carries the edit arms", () => {
   assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='promptedit'\]/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='prompteditsave'\]/);
@@ -152,6 +178,8 @@ test("the queued row's delegated handler carries the edit arms", () => {
   assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-text\?role="/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-edit"/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-top"/);
+  assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='promptbottom'\]/);
+  assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-bottom"/);
 });
 
 test("the other backlog tabs render unchanged alongside the queued age", () => {

@@ -3312,14 +3312,14 @@ queueFileNameProblem, touching nothing".
 
 ### INV-AH2: every file-addressed queue function throws the guard's reason before touching disk
 
-**Guarantee.** `cancelQueuedFile`, `editQueuedFile`, `readQueuedPromptBody` and `topQueuedFile`
-each run `assertQueueFileName` first and throw the reason `queueFileNameProblem` gives, so a caller
+**Guarantee.** `cancelQueuedFile`, `editQueuedFile`, `readQueuedPromptBody`, `topQueuedFile` and
+`bottomQueuedFile`, each run `assertQueueFileName` first and throw the reason `queueFileNameProblem` gives, so a caller
 that skips the dashboard's check fails closed: the inbox listing, the queued texts and the event
 log stay as they were.
 
 **Binds.** `src/inbox/inbox-cancel.ts` (`assertQueueFileName`, `cancelQueuedFile`);
 `src/inbox/inbox-edit.ts` (`editQueuedFile`, `readQueuedPromptBody`); `src/inbox/inbox-top.ts`
-(`topQueuedFile`).
+(`topQueuedFile`); `bottomQueuedFile` in the same file.
 
 **Pinned by.** `test/inbox.test.ts` — "every file-addressed queue function refuses a name failing
 queueFileNameProblem, touching nothing"; `test/inbox-edit.test.ts` — "editQueuedFile refuses a name

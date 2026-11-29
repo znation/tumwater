@@ -186,6 +186,56 @@ test("gui /api/prompt-top moves one queued prompt to its role's queue head", asy
   }
 });
 
+// The queued-prompts rows' Move to back affordance: POST /api/prompt-bottom reorders exactly the
+// prompt its queue file names to the back of its role's queue, the file-addressed twin of
+// `prompt --bottom <n>`. The last prompt answers already_last, a vanished name answers gone, and
+// a hostile name is the guard's 400.
+test("gui /api/prompt-bottom moves one queued prompt to its role's queue back", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "gui prompt-bottom test");
+  const { server, base } = await startLocalGui(repo);
+  try {
+    const first = enqueueRolePrompt(repo, DIRECTOR_ROLE, "first prompt");
+    enqueueRolePrompt(repo, DIRECTOR_ROLE, "second prompt");
+    const clean = enqueueRolePrompt(repo, "clean", "clean prompt");
+    const post = (payload: unknown) => postJson(base, "/api/prompt-bottom", payload);
+
+    // Moving the first director prompt to the back answers bottomed, and a status read shows
+    // it last in its role's queue while the other queues are untouched.
+    let res = await post({ file: path.basename(first) });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, status: "bottomed", preview: "first prompt" });
+    assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["second prompt", "first prompt"]);
+    assert.deepEqual(queuedRolePrompts(repo, "clean"), ["clean prompt"], "other queues untouched");
+
+    // The queue's last prompt answers already_last with no write.
+    res = await post({ file: path.basename(queuedRolePromptRecords(repo, DIRECTOR_ROLE)[1]!.file) });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, status: "already_last" });
+    assert.deepEqual(queuedRolePrompts(repo, DIRECTOR_ROLE), ["second prompt", "first prompt"]);
+
+    // A name the role already dequeued answers gone.
+    res = await post({ file: "missing.md" });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, status: "gone" });
+
+    // A hostile or malformed name is a 400 leaving the queue unchanged.
+    for (const file of ["../escape.md", "a/b.md", "not-a-prompt.txt", "", undefined]) {
+      res = await post({ file });
+      assert.equal(res.status, 400, `file ${JSON.stringify(file)} rejected`);
+      assert.match(await res.text(), /file/);
+    }
+    assert.equal(queuedRolePrompts(repo, DIRECTOR_ROLE).length, 2, "the queue survived every rejection");
+
+    // A named role targets its own queue, the same role resolution as /api/prompt-top.
+    res = await postJson(base, "/api/prompt-bottom", { role: "clean", file: path.basename(clean) });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true, status: "already_last" });
+  } finally {
+    server.close();
+  }
+});
+
 // The interleaved event seed /api/history and /api/run both read: one run with a paired
 // start (its duration comes from the pair), one end-only skipped run (no start, so no
 // fabricated duration), and a merged event that runRows must ignore.
