@@ -11,7 +11,8 @@
  * (gui/gui-config-commands), team pause/role-pause/wake (gui/gui-team-commands),
  * and operator lifecycle restart/reclaim/abort/reset-counters/stop-schedule/role-notes/
  * retire/brief-edit (gui/gui-operator-commands), flake-quarantine release
- * (gui/gui-quarantine-commands), salvaged workspace patch list/show/apply/drop
+ * (gui/gui-quarantine-commands, plus its GET quarantine-show read), salvaged workspace
+ * patch list/show/apply/drop
  * (gui/gui-salvage-commands), and the GitHub-issues mirror list and per-issue detail read
  * (gui/gui-issues-commands).
  */
@@ -20,6 +21,6 @@ export { handleQuestionAnswer, handleBacklogFile, handleBacklogCancel, handleBac
 export { handleConfigSet, handleConfigUnset, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleNotifyTest } from "./gui-config-commands.js";
 export { handlePause, handlePauseRole, handleWake, handleWakeCancel } from "./gui-team-commands.js";
 export { handleResetCounters, handleRestart, handleReclaim, handleModelCheck, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleAbort, handleAbortAll, handleStopSchedule, handleRoleNotes, handleRoleLessons, handleRetire, handleRevert, handlePostReviewAccept, handlePostReviewShow, handleBriefEdit } from "./gui-operator-commands.js";
-export { handleQuarantineRelease } from "./gui-quarantine-commands.js";
+export { handleQuarantineRelease, handleQuarantineShow } from "./gui-quarantine-commands.js";
 export { handleSalvageList, handleSalvageShow, handleSalvageApply, handleSalvageDrop } from "./gui-salvage-commands.js";
 export { handleIssuesList, handleIssuesShow } from "./gui-issues-commands.js";

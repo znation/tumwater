@@ -278,6 +278,13 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
           return;
         }
         disarmQuarantineRelease();
+        // The flake-quarantine card's View buttons (Failures view): the browser twin of
+        // tumwater quarantine --show <n>. A read only — it opens or collapses one row's detail.
+        const qv = clickClosest(ev, "[data-action='quarantine-view']");
+        if (qv) {
+          quarantineViewClick(qv, (path) => getJson(path), fetchView);
+          return;
+        }
         const st = clickClosest(ev, "[data-step]");
         if (st) {
           if (st.dataset.step === "earlier") {
@@ -398,6 +405,8 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // /api/failures) rather than Markdown, so each entry carries a Release button that runs the
   // same releaseQuarantinedTest core as tumwater quarantine --release <n>.
   let quarantineReleaseArmed = null;
+  // The one row whose View is open, as { test, body } (body is the fetched detail, or { error }).
+  let quarantineOpen = null;
   // Restore the armed button's label and clear the arm. Safe when nothing is armed, and safe
   // after a re-render rebuilds the Failures body (the armed element is detached then, so its
   // label is moot); keeps the card from showing a stale "Click again to release" on a button
@@ -408,16 +417,58 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       quarantineReleaseArmed = null;
     }
   }
+  // The open row's detail (the View button's read): the CLI's own detail text in the shared
+  // <pre class='mono'>, escaped, so markup in a bug heading or a failing-output tail reaches the
+  // DOM as text. A read the server refused (or a transport failure) is its message in an empty
+  // panel.
+  function quarantineDetailHtml(body) {
+    if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
+    return "<pre class='mono'>" + esc(body.text) + "</pre>";
+  }
+  // The card: one row per quarantined test, each with its View and Release buttons; the open row
+  // (if any) shows its fetched detail under it. A render whose rows no longer hold the open test
+  // (it was released, or renumbered away) drops the open state first, so nothing stale paints.
   function quarantineCardHtml(q) {
     const rows = (q && q.rows) || [];
+    if (quarantineOpen !== null && !rows.some((r) => r.test === quarantineOpen.test)) quarantineOpen = null;
     if (!rows || rows.length === 0) return "";
     return "<article class='card md'><h2>Flake quarantine</h2>" +
       (q.warning ? "<p>" + esc(q.warning) + "</p>" : "") +
       "<ul>" + rows.map((r) =>
         "<li>" + esc(r.test) + " — " + esc(r.detail) +
+        "<button type='button' class='btn btn-sm' data-action='quarantine-view' data-test='" +
+        esc(r.test) + "'>View</button>" +
         "<button type='button' class='btn btn-sm' data-action='quarantine-release' data-test='" +
-        esc(r.test) + "'>Release</button></li>",
+        esc(r.test) + "'>Release</button>" +
+        (quarantineOpen !== null && quarantineOpen.test === r.test ? quarantineDetailHtml(quarantineOpen.body) : "") +
+        "</li>",
       ).join("") + "</ul></article>";
+  }
+  // The View click on a card row: the first click on a row fetches its detail from
+  // GET /api/quarantine-show?test=<path> and opens it (one row open at a time — opening another
+  // closes the first); a second click on the open row collapses it without fetching. The fetched
+  // body is kept in module state, so repaint (fetchView) paints it again without a second read. A
+  // refused read (ok:false) or a transport failure opens the row showing that message. Module state
+  // plus the injected get/repaint, so the browser's wireClicks and the test drive one decision.
+  // Returns "opened" / "closed" / "disarmed".
+  async function quarantineViewClick(btn, get, repaint) {
+    const test = btn.dataset.test || "";
+    if (!test) return "disarmed";
+    if (quarantineOpen !== null && quarantineOpen.test === test) {
+      quarantineOpen = null;
+      repaint();
+      return "closed";
+    }
+    let body;
+    try {
+      const d = await get("/api/quarantine-show?test=" + encodeURIComponent(test));
+      body = d && d.ok === false ? { error: errMessage(d, String(d)) } : d;
+    } catch (err) {
+      body = { error: errMessage(err, String(err)) };
+    }
+    quarantineOpen = { test, body };
+    repaint();
+    return "opened";
   }
   // A Release click on the card: the first click on a row arms it (relabelling to confirm,
   // like the other committing reaps); a second click on that same row posts the release and

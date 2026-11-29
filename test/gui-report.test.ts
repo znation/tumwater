@@ -211,6 +211,47 @@ test("gui POST /api/quarantine-release drops a quarantined test", async () => {
   });
 });
 
+test("gui GET /api/quarantine-show opens one quarantined test's whole detail, by its test path", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "quarantine show api test");
+  await withGui(repo, async ({ base }) => {
+    const now = Date.now();
+    const heading = "Flake in test/A.test.ts keeps failing when the clock skews across the whole runner pool";
+    assert.ok(heading.length > 80, "the heading is longer than the list's 80-character squash");
+    writeFileDeep(
+      quarantinePath(repo),
+      JSON.stringify({ tests: [
+        { test: "test/B.test.ts", firstSeen: now - 3_600_000, lastSeen: now, count: 1, bug: "" },
+        { test: "test/A.test.ts", firstSeen: now - 5 * 86_400_000, lastSeen: now, count: 2, bug: heading, recurred: true, tail: "AssertionError: expected 1\n  at line 42" },
+      ] }),
+    );
+    const before = fs.readFileSync(quarantinePath(repo), "utf8");
+    const hit = (await (await fetch(base + "/api/quarantine-show?test=" + encodeURIComponent("test/A.test.ts"))).json()) as { position: number; test: string; text: string };
+    // A is the older entry, so it is position 1 whatever order the file lists it in.
+    assert.equal(hit.position, 1);
+    assert.equal(hit.test, "test/A.test.ts");
+    assert.ok(hit.text.includes(heading), "the whole filed-bug heading, unsquashed");
+    assert.ok(hit.text.includes("recurred since its bug last heard of it"));
+    assert.ok(hit.text.includes("failing output:\nAssertionError: expected 1\n  at line 42"), "the tail verbatim");
+    const second = (await (await fetch(base + "/api/quarantine-show?test=" + encodeURIComponent("test/B.test.ts"))).json()) as { position: number };
+    assert.equal(second.position, 2);
+    const miss = await fetch(base + "/api/quarantine-show?test=" + encodeURIComponent("test/Nope.test.ts"));
+    assert.equal(miss.status, 200);
+    const missBody = (await miss.json()) as { ok: boolean; message: string };
+    assert.equal(missBody.ok, false);
+    assert.match(missBody.message, /test\/Nope\.test\.ts/);
+    const empty = await fetch(base + "/api/quarantine-show");
+    assert.equal(empty.status, 400);
+    assert.equal(fs.readFileSync(quarantinePath(repo), "utf8"), before, "the read writes nothing");
+  });
+  const fresh = makeRepo();
+  await initProject(fresh, "quarantine show absent file test");
+  await withGui(fresh, async ({ base }) => {
+    await fetch(base + "/api/quarantine-show?test=" + encodeURIComponent("test/X.test.ts"));
+    assert.equal(fs.existsSync(quarantinePath(fresh)), false, "an absent quarantine.json stays absent");
+  });
+});
+
 test("the Usage and Failures views fetch their window on activation, never on a timer", async () => {
   const { GUI_PAGE } = await import("../src/ui/gui/gui-page.js");
   // Both views have a container and a sidebar link; the window pickers choose the days.

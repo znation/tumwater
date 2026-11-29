@@ -1596,6 +1596,67 @@ test("the Failures release click chain arms, posts, and refetches only after the
   assert.equal(postedTests.length, 1, "a blank row never posts");
 });
 
+test("the Failures quarantine View opens one row's detail, collapses it without a fetch, and clears when released", async () => {
+  // The card's View button reads GET /api/quarantine-show for its row and paints the CLI's text
+  // under that row only; one row is open at a time; a re-render whose rows drop the open test
+  // clears it. Drive quarantineViewClick and quarantineCardHtml through one clientScope.
+  const { quarantineCardHtml, quarantineViewClick } = clientScope<{
+    quarantineCardHtml(q?: unknown): string;
+    quarantineViewClick(btn: unknown, get: (path: string) => Promise<unknown>, repaint: () => void): Promise<string>;
+  }>(["report-quarantine"], ["quarantineCardHtml", "quarantineViewClick"], {
+    errMessage: (err: unknown, fallback: string) => ((err as { message?: string } | null)?.message ? (err as { message: string }).message : fallback),
+  });
+  const rows = [
+    { position: 1, test: "test/A.test.ts", detail: "first seen 5d ago — not filed" },
+    { position: 2, test: "test/B.test.ts", detail: "first seen 1h ago — not filed" },
+  ];
+  const html0 = quarantineCardHtml({ warning: null, rows });
+  assert.equal(html0.split("data-action='quarantine-view'").length - 1, 2, "one View button per row");
+  assert.match(html0, /data-action='quarantine-view' data-test='test\/A\.test\.ts'/);
+  assert.equal(html0.includes("<pre"), false, "no detail paints while no row is open");
+  const calls: string[] = [];
+  let repaints = 0;
+  const repaint = () => { repaints++; };
+  const get = async (path: string) => {
+    calls.push(path);
+    const test = decodeURIComponent(path.split("?test=")[1] ?? "");
+    if (test === "test/B.test.ts") return { position: 2, test, text: "quarantined test 2: test/B.test.ts\n<b>tail</b>" };
+    return { position: 1, test, text: "quarantined test 1: " + test };
+  };
+  const btnA = { dataset: { test: "test/A.test.ts" } };
+  const btnB = { dataset: { test: "test/B.test.ts" } };
+  // The first click fetches the test URI-encoded and opens its row.
+  assert.equal(await quarantineViewClick(btnA, get, repaint), "opened");
+  assert.deepEqual(calls, ["/api/quarantine-show?test=test%2FA.test.ts"]);
+  assert.equal(repaints, 1);
+  const htmlA = quarantineCardHtml({ warning: null, rows });
+  const [head, rowA, rowB] = htmlA.split("<li>");
+  assert.ok(head !== undefined && rowB !== undefined);
+  assert.match(rowA!, /<pre class='mono'>quarantined test 1: test\/A\.test\.ts<\/pre>/);
+  assert.equal(rowB!.includes("<pre"), false, "the detail paints under its own row only");
+  // A second click on the open row collapses it without another fetch.
+  assert.equal(await quarantineViewClick(btnA, get, repaint), "closed");
+  assert.equal(calls.length, 1, "closing a row fetches nothing");
+  assert.equal(repaints, 2);
+  assert.equal(quarantineCardHtml({ warning: null, rows }).includes("<pre"), false);
+  // Opening B, then A's detail is replaced: one row open at a time, and the text is escaped.
+  assert.equal(await quarantineViewClick(btnA, get, repaint), "opened");
+  assert.equal(await quarantineViewClick(btnB, get, repaint), "opened");
+  const htmlB = quarantineCardHtml({ warning: null, rows });
+  const partsB = htmlB.split("<li>");
+  assert.equal(partsB[1]!.includes("<pre"), false, "A closed when B opened");
+  assert.match(partsB[2]!, /<pre class='mono'>quarantined test 2: test\/B\.test\.ts\n&lt;b&gt;tail&lt;\/b&gt;<\/pre>/);
+  // A read that throws leaves its row open showing the error line.
+  assert.equal(await quarantineViewClick(btnA, async () => { throw new Error("boom"); }, repaint), "opened");
+  assert.match(quarantineCardHtml({ warning: null, rows }).split("<li>")[1]!, /<div class='empty'>boom<\/div>/);
+  // A refused read (ok:false) shows the server's message in the row.
+  assert.equal(await quarantineViewClick(btnB, async () => ({ ok: false, message: "not in the flake quarantine: test/B.test.ts" }), repaint), "opened");
+  assert.match(quarantineCardHtml({ warning: null, rows }).split("<li>")[2]!, /<div class='empty'>not in the flake quarantine: test\/B\.test\.ts<\/div>/);
+  // A re-render whose rows no longer hold the open test (it was released) clears the open state.
+  quarantineCardHtml({ warning: null, rows: [rows[0]!] });
+  assert.equal(quarantineCardHtml({ warning: null, rows }).includes("<div class='empty'>"), false, "the cleared open state paints nothing");
+});
+
 test("the Failures release arm is throttle-safe and clears on a new arm or a click elsewhere", async () => {
   // The two revisions' fixes live in the view wiring, not the bare helper: fetchView clears the
   // arm only when it actually rebuilds the Failures body (a throttled refetch that returns early
