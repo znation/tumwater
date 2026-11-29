@@ -1,5 +1,5 @@
 import { collectSalvagePatches } from "../status/status-salvage.js";
-import { DAY_MS, formatAge, humanUntil } from "../text/datetime.js";
+import { DAY_MS, formatAge, humanUntil, secondsUntil } from "../text/datetime.js";
 import { plural } from "../text/phrases.js";
 import { okOutcome, warnOutcome, type CheckOutcome } from "./doctor-outcome.js";
 
@@ -30,7 +30,9 @@ function retentionClause(oldestSavedAt: number, retentionDays: number, now: numb
   if (retentionDays <= 0) return "; session retention is off, so these patches are never pruned";
   const window = `; session retention prunes a patch older than ${retentionDays}d, so the oldest`;
   const deadline = retentionDeadline(oldestSavedAt, retentionDays);
-  if (deadline <= now) return `${window} goes at the next prune pass`;
+  // Compared in the countdown's own whole seconds: a deadline under half a second ahead
+  // would otherwise round to a `0s` countdown.
+  if (secondsUntil(deadline, now) === 0) return `${window} goes at the next prune pass`;
   return `${window} goes in ${humanUntil(deadline, now)}`;
 }
 
