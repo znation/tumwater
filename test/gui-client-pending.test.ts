@@ -763,3 +763,87 @@ test("postReviewsHtml's State picker keeps only the chosen states and defaults t
     assert.doesNotMatch(out, /undefined|NaN/);
   }
 });
+
+// The Post-merge reviews card's per-row View (reviewViewClick, renderPendingReviews): the open
+// row's detail is fetched once from /api/post-review-show and kept across repaints.
+interface ReviewViewFns {
+  postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown): string;
+  renderPendingReviews(status: unknown): void;
+  reviewViewClick(commit: string): Promise<void>;
+}
+
+const REVIEW_A = "a1".repeat(20);
+const REVIEW_B = "b2".repeat(20);
+const REVIEW_ENTRIES = [
+  { role: "improve", commit: REVIEW_A, summary: "first change" },
+  { role: "clean", commit: REVIEW_B, summary: "second change", rejected: ["<b>&</b>"] },
+];
+
+function reviewViewScope(getJson: (path: string) => Promise<unknown>) {
+  const els: Record<string, { innerHTML: string }> = { pendingreviews: { innerHTML: "" } };
+  const scope = clientScope<ReviewViewFns>(
+    ["err-message", "format", "labels", "pending-table"],
+    ["postReviewsHtml", "renderPendingReviews", "reviewViewClick"],
+    {
+      $: (id: string) => els[id],
+      getJson,
+      reviewAcceptSlot: { armed: () => false, arm: () => {}, disarm: () => {} },
+      lastStatus: { postReviews: REVIEW_ENTRIES },
+      pendingAcceptCommit: "",
+      pendingReviewRole: "",
+      pendingReviewState: "",
+    },
+  );
+  return { ...scope, card: () => els["pendingreviews"]!.innerHTML };
+}
+
+test("reviewViewClick fetches a row's detail once, a second click collapses it, and another row replaces it", async () => {
+  const fetched: string[] = [];
+  const { reviewViewClick, renderPendingReviews, card } = reviewViewScope(async (path: string) => {
+    fetched.push(path);
+    const sha = new URL("http://x" + path).searchParams.get("sha");
+    return { position: sha === REVIEW_B ? 2 : 1, commit: sha, text: "post-merge review 2: <b>detail</b>" };
+  });
+  renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.match(card(), new RegExp(`data-reviewview='${REVIEW_B}'>View</button>`), "every row carries a View");
+  await reviewViewClick(REVIEW_B);
+  assert.deepEqual(fetched, [`/api/post-review-show?sha=${REVIEW_B}`]);
+  assert.match(card(), new RegExp(`data-reviewview='${REVIEW_B}'>Hide</button><pre class='mono'>post-merge review 2: &lt;b&gt;detail&lt;/b&gt;</pre>`));
+  await reviewViewClick(REVIEW_B);
+  assert.equal(fetched.length, 1, "collapsing never refetches");
+  assert.doesNotMatch(card(), /<pre class='mono'>/);
+  await reviewViewClick(REVIEW_B);
+  await reviewViewClick(REVIEW_A);
+  assert.equal(fetched.length, 3, "opening row 1 fetches row 1");
+  assert.equal(fetched[2], `/api/post-review-show?sha=${REVIEW_A}`);
+  assert.equal(card().match(/<pre class='mono'>/g)!.length, 1, "one row is open at a time");
+  assert.match(card(), new RegExp(`data-reviewview='${REVIEW_B}'>View</button>`), "row 2 closed when row 1 opened");
+});
+
+test("reviewViewClick keeps the row open with the server's message or a transport error", async () => {
+  const refusal = reviewViewScope(async () => ({ ok: false, message: "post-merge review a1a1a1a1 is no longer in the post-merge review queue" }));
+  await refusal.reviewViewClick(REVIEW_A);
+  assert.match(refusal.card(), new RegExp(`data-reviewview='${REVIEW_A}'>Hide</button><div class='empty'>post-merge review a1a1a1a1 is no longer in the post-merge review queue</div>`));
+  const broken = reviewViewScope(async () => {
+    throw { message: "GET /api/post-review-show failed: HTTP 500 — broken queue" };
+  });
+  await broken.reviewViewClick(REVIEW_A);
+  assert.match(broken.card(), /<div class='empty'>GET \/api\/post-review-show failed: HTTP 500 — broken queue<\/div>/);
+  assert.match(broken.card(), new RegExp(`data-reviewview='${REVIEW_A}'>Hide</button>`), "the row stays open");
+});
+
+test("a repaint keeps an open detail with no refetch and drops it once the payload no longer holds the row", async () => {
+  const fetched: string[] = [];
+  const { reviewViewClick, renderPendingReviews, card } = reviewViewScope(async (path: string) => {
+    fetched.push(path);
+    return { position: 2, commit: REVIEW_B, text: "post-merge review 2: kept" };
+  });
+  await reviewViewClick(REVIEW_B);
+  renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.match(card(), /<pre class='mono'>post-merge review 2: kept<\/pre>/, "a repaint that still holds the commit keeps the detail");
+  assert.equal(fetched.length, 1, "a repaint never refetches");
+  renderPendingReviews({ postReviews: [REVIEW_ENTRIES[0]] });
+  renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.doesNotMatch(card(), /<pre class='mono'>/, "a payload that dropped the commit leaves no detail behind");
+  assert.equal(fetched.length, 1);
+});

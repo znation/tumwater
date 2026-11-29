@@ -26,6 +26,9 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
   // entry unreviewed. Repaints the card (an armed row reads Confirm accept).
   const reviewAcceptSlot = confirmSlot(() => renderPendingReviews(lastStatus));
   // pending-table:start
+  // The Post-merge reviews row open for its full detail: { commit, body }, body null while the
+  // read is in flight, then { text } or { error }. One row at a time; a repaint keeps it.
+  let pendingReviewOpen = null;
   // One role's state cell: the collector's three states, with "ready" split into pending vs
   // idle work. Never colors a degraded state as an active one.
   // The Role picker's <option> list shared by the Merge queue, Overlapping files, and
@@ -287,7 +290,14 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     return "[reviewer's finding — " + first +
       (e.finding.length > 1 ? " (+" + (e.finding.length - 1) + " more)" : "") + "]";
   }
-  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0) {
+  // The open row's detail: the server's whole text in the shared mono <pre>, escaped, or the
+  // server's sentence (or a transport error) in an empty panel. Null body reads Loading….
+  function postReviewDetailHtml(body) {
+    if (body === null) return "<div class='empty'>Loading…</div>";
+    if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
+    return "<pre class='mono'>" + esc(body.text) + "</pre>";
+  }
+  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0, open = null) {
     if (!Array.isArray(entries) || entries.length === 0) {
       return "<div class='card-head'><h2>Post-merge reviews</h2></div><div class='empty'>No merged commit is waiting for a post-merge review</div>";
     }
@@ -329,6 +339,13 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
       if (e && e.fixed === undefined && typeof e.commit === "string") {
         line += "<button type='button' class='btn btn-sm' data-accept='" + esc(e.commit) + "'>" + (armed === e.commit ? "Confirm accept" : "Accept") + "</button>";
       }
+      // The row's View: the browser twin of the reviews --show <n> command, a read-only GET whose
+      // reply fills the slot under this row. Every row carries one, settled fixed entries too.
+      if (e && typeof e.commit === "string") {
+        const isOpen = open !== null && open.commit === e.commit;
+        line += "<button type='button' class='btn btn-sm' data-reviewview='" + esc(e.commit) + "'>" + (isOpen ? "Hide" : "View") + "</button>";
+        if (isOpen) line += postReviewDetailHtml(open.body);
+      }
       return line;
     }).join("");
     if (kept.length === 0) {
@@ -347,7 +364,32 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     if (!roles.has(pendingReviewRole)) pendingReviewRole = "";
     const states = new Set(entries.map(postReviewState));
     if (!states.has(pendingReviewState)) pendingReviewState = "";
-    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now());
+    // A repaint whose payload no longer holds the open commit drops the open state; one that
+    // still holds it keeps the detail with no refetch.
+    if (pendingReviewOpen !== null && !entries.some((e) => e && e.commit === pendingReviewOpen.commit)) pendingReviewOpen = null;
+    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now(), pendingReviewOpen);
+  }
+  // A row's View: a second click on the open row collapses it with no fetch; any other opens that
+  // row (closing the open one) and fetches /api/post-review-show?sha=<commit> once. A reply the
+  // server refused, or a transport failure, keeps the row open with its message. A reply that
+  // lands after another click (or a repaint that dropped the row) is discarded.
+  async function reviewViewClick(commit) {
+    if (pendingReviewOpen !== null && pendingReviewOpen.commit === commit) {
+      pendingReviewOpen = null;
+      renderPendingReviews(lastStatus);
+      return;
+    }
+    const open = { commit, body: null };
+    pendingReviewOpen = open;
+    renderPendingReviews(lastStatus);
+    try {
+      const d = await getJson("/api/post-review-show?sha=" + encodeURIComponent(commit));
+      open.body = d && d.ok === false ? { error: d.message } : { text: d.text };
+    } catch (err) {
+      open.body = { error: errMessage(err, "Post-merge review unavailable") };
+    }
+    if (pendingReviewOpen !== open) return;
+    renderPendingReviews(lastStatus);
   }
   // pending-table:end
   // Paint the Merge queue card from the polled status payload, at paint-time age; no fetch of
@@ -404,6 +446,8 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     // (repainting that button as Confirm accept), a second on the armed commit within 5 s posts
     // /api/post-review-accept then clears the arm and refetches so the removed row disappears.
     $("pendingreviews").addEventListener("click", async (e) => {
+      const v = clickClosest(e, "[data-reviewview]");
+      if (v) return reviewViewClick(v.getAttribute("data-reviewview"));
       const b = clickClosest(e, "[data-accept]");
       if (!b) return;
       const commit = b.getAttribute("data-accept");

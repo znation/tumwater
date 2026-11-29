@@ -3,7 +3,8 @@
  * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): reset-counters,
  * restart, reclaim, abort, stop-schedule, role-notes, role-lessons, retire, revert, brief-edit,
  * post-review-accept, commit-backlog, and archive-backlog — every POST handler
- * that is not prompt/backlog/config/team. Each handler
+ * that is not prompt/backlog/config/team (post-review-show is the one GET read here, beside its
+ * accept twin). Each handler
  * adapts HTTP onto the domain work
  * one layer down (operator-intent, role-notes-write, brief-edit) and touches no socket beyond
  * its own `res`.
@@ -21,9 +22,11 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { artifactPhrase, retireRole } from "../operator/operator-retire.js";
 import { previewRevert, revertFollowUp, revertMergedCommit } from "../operator/operator-revert.js";
 import { acceptPostReviewBySha, type AcceptPostReviewByShaOutcome } from "../review/post-merge-review-accept.js";
+import { readPostReviews } from "../review/post-merge-review.js";
+import { renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
-import { requireStringField, configuredRoleIds } from "./gui-args.js";
+import { requireStringField, configuredRoleIds, requireSha } from "./gui-args.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import { errorMessage, gotSuffix } from "../text/text.js";
 import { readPostBody, readRoleBody, readShaBody, sendRequestResult } from "./gui-endpoint-common.js";
@@ -340,6 +343,25 @@ export async function handlePostReviewAccept(req: http.IncomingMessage, res: htt
     message: `accepted the post-merge review of ${shortSha(outcome.commit)} unreviewed — ${outcome.summary}`,
   });
 }
+/** Handle GET /api/post-review-show?sha=<commit>: the Post-merge reviews card row's View — the
+ * browser twin of `tumwater reviews --show <n>`, answering renderPostReviewDetail's whole text
+ * with the entry's 1-based position. The entry is found by its commit (a prefix of it, so the
+ * card's full commit and a short sha both resolve), not by position, because the queue drains
+ * under the card. A missing or non-hex `sha` is a 400; a commit no entry matches answers
+ * 200 `{ ok: false, message }`. It writes nothing and needs no ready repo. */
+export function handlePostReviewShow(q: URLSearchParams, res: http.ServerResponse, root: string): void {
+  const sha = requireSha(res, q.get("sha"));
+  if (sha === null) return;
+  const entries = readPostReviews(root);
+  const index = entries.findIndex((e) => e.commit.toLowerCase().startsWith(sha.toLowerCase()));
+  if (index < 0) {
+    sendJson(res, 200, { ok: false, message: `post-merge review ${shortSha(sha)} is no longer in the post-merge review queue` });
+    return;
+  }
+  const entry = entries[index]!;
+  sendJson(res, 200, { position: index + 1, commit: entry.commit, text: renderPostReviewDetail(entry, index + 1, Date.now()) });
+}
+
 /** Handle POST /api/brief: replace the brief text through editBriefText — the same
  * checks, locked write, and commit as `tumwater brief --file`. A non-string prompt or any
  * refusal is a 400 and writes nothing. */

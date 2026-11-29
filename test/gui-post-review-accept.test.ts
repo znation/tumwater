@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePostReviewAccept } from "../src/gui/gui-endpoint-commands.js";
+import { readFileSync } from "node:fs";
+import { handlePostReviewAccept, handlePostReviewShow } from "../src/gui/gui-endpoint-commands.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { postReviewPath } from "../src/paths.js";
 import { readPostReviews } from "../src/review/post-merge-review.js";
+import { renderPostReviewDetail } from "../src/review/post-merge-review-render.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 
 // POST /api/post-review-accept (src/gui/gui-operator-commands.ts): the Post-merge reviews card
@@ -104,4 +106,74 @@ test("POST /api/post-review-accept a missing or non-hex sha answers 400 and writ
   }
   assert.deepEqual(readPostReviews(root), before, "nothing is removed");
   assert.equal(eventsOfType(root, "warning").length, 0, "no warning is logged");
+});
+
+// GET /api/post-review-show?sha=<commit> (src/gui/gui-operator-commands.ts): the Post-merge reviews
+// card row's View, the browser twin of `tumwater reviews --show <n>` — the same
+// renderPostReviewDetail text, addressed by commit, and read-only.
+
+const show = (root: string, query: string) => captureJson((res) => handlePostReviewShow(new URLSearchParams(query), res, root));
+
+const SECOND = "b1c2d3e4".repeat(5);
+const LONG_FAILURE = "x".repeat(100) + "y".repeat(100);
+const REASON_ONE = "the first reason runs well past sixty characters so a squash would cut it short";
+const REASON_TWO = "reason two <b>&</b> is also long enough that a clamp at sixty would hide its tail";
+
+function seedShow(root: string): void {
+  seed(root, [
+    { commit: "a".repeat(40), role: "improve", summary: "tidy the parser" },
+    {
+      commit: SECOND,
+      role: "clean",
+      summary: "rework the docs",
+      body: "first body line\nsecond body line",
+      rejected: [REASON_ONE, REASON_TWO],
+      failures: 2,
+      lastFailure: LONG_FAILURE,
+    },
+  ]);
+}
+
+test("GET /api/post-review-show?sha answers 200 with the entry's position, commit and whole detail text", async () => {
+  const root = makeRepo();
+  seedShow(root);
+  const { captured, data } = await show(root, `sha=${SECOND.slice(0, 7)}`);
+  assert.equal(captured.status, 200);
+  const d = data as { position: number; commit: string; text: string };
+  assert.equal(d.position, 2);
+  assert.equal(d.commit, SECOND);
+  assert.ok(d.text.includes("first body line\nsecond body line"), "the whole body is kept");
+  assert.ok(d.text.includes(REASON_ONE) && d.text.includes(REASON_TWO), "both reasons are unsquashed");
+  assert.ok(d.text.includes(LONG_FAILURE), "the whole last failure is kept");
+  assert.equal(d.text, renderPostReviewDetail(readPostReviews(root)[1]!, 2, Date.now()), "the same text tumwater reviews --show 2 prints");
+});
+
+test("GET /api/post-review-show an unknown full-length sha answers 200 ok false naming the short commit", async () => {
+  const root = makeRepo();
+  seedShow(root);
+  const { captured, data } = await show(root, `sha=${"f".repeat(40)}`);
+  assert.equal(captured.status, 200);
+  const d = data as { ok: boolean; message: string };
+  assert.equal(d.ok, false);
+  assert.ok(d.message.includes("ffffffff"), "the message names the short commit");
+  assert.match(d.message, /no longer in the post-merge review queue/);
+});
+
+test("GET /api/post-review-show a missing or non-hex sha answers 400", async () => {
+  const root = makeRepo();
+  seedShow(root);
+  for (const query of ["", "sha=zzz", "sha=--json"]) {
+    const { captured } = await show(root, query);
+    assert.equal(captured.status, 400, query);
+  }
+});
+
+test("GET /api/post-review-show writes nothing to post-review.json", async () => {
+  const root = makeRepo();
+  seedShow(root);
+  const before = readFileSync(postReviewPath(root), "utf8");
+  await show(root, `sha=${SECOND.slice(0, 7)}`);
+  await show(root, `sha=${"f".repeat(40)}`);
+  await show(root, "sha=zzz");
+  assert.equal(readFileSync(postReviewPath(root), "utf8"), before);
 });

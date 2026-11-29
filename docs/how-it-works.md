@@ -763,7 +763,8 @@ stale settings.
   a live transient provider failure and its countdown (`[provider failure — retrying in
   <duration>]`, the browser twin of the `tumwater reviews` list's bracket), and each row a two-click Accept posting
   `POST /api/post-review-accept`, the browser twin of `tumwater reviews --accept <n>` (which names
-  the deliberate accept-unreviewed action). A review one failed run from the
+  the deliberate accept-unreviewed action), and each row a View that opens the whole entry under it
+  (`GET /api/post-review-show?sha=<commit>`, the browser twin of `tumwater reviews --show <n>`). A review one failed run from the
   `POST_REVIEW_FAILURE_LIMIT` drop is surfaced by the `post-merge reviews` doctor row, and a
   review the drain actually drops leaves its commit on main unreviewed.
   Its Settings view shows the
