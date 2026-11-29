@@ -13,8 +13,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
  * shape. This is doctor's only probe of `pi auth check --provider` and `pi --list-models`, a
  * distinct concern from the other model checks — the shared seam model framework and the
  * AUTH_CHECK_* probe budgets come from doctor-model-checks.ts and process/bounded-probe.ts, as
- * the other
- * doctor-* modules do. */
+ * the other doctor-* modules do. */
 
 /** The credential verdict one provider's `pi auth check --provider <p> --json` gives:
  * ready (the provider has credentials), not-ready (pi ran and said otherwise), or unknown
