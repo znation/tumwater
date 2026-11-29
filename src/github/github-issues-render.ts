@@ -140,8 +140,9 @@ export const ISSUE_STATES = ["open", "closed", "lost"] as const;
  * dashboard's `GET /api/issues?state=` query takes — derived from `ISSUE_STATES`. */
 export type IssueState = typeof ISSUE_STATES[number];
 
-/** Is `raw` one of the states `stateIssueRows` can filter to — the guard both front ends check a
- * requested state against before they ask `stateIssueRows` for it. */
+/** Is `raw` one of the states `stateIssueRows` can filter to — the guard `GET /api/issues` checks
+ * a `?state=` value against (the CLI needs none: its fixed `--open`/`--closed`/`--lost` flags can
+ * only name a member). */
 export function isIssueState(raw: string): raw is IssueState {
   return (ISSUE_STATES as readonly string[]).includes(raw);
 }
