@@ -642,7 +642,7 @@ when one exists, along with the day it was last saved and how many days ago that
 by running `tumwater-notes write` on every backend; it may add, replace, or retire a lesson with
 `tumwater-notes lesson add` / `replace` / `retire`, and sees its stored lessons in the run prompt
 before the note. The director, whose work is your prompt rather
-than a recurring search, has neither. When a note runs past the 4 KB bound (a hand edit or an old
+than a recurring search, has neither. A run also reads the team through `tumwater-team`, a read-only command with two views: `tumwater-team status` (each role's claimed entry, main's check and the merge queue) and `tumwater-team runs` (recent runs and their results). Each view stays within 4 KB, and the command never writes. When a note runs past the 4 KB bound (a hand edit or an old
 build), the next run sees only its head plus a truncation marker while every operator surface reads
 the file whole — `tumwater doctor`'s `role notes` row warns on that over-bound state (and on a lessons
 file grown past its 12-lesson / 2 KB store caps, which the role's own `add` will now refuse), and

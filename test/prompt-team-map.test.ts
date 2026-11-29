@@ -45,9 +45,20 @@ test("teamMapBlock lists the two fixed rows, then every roster role in roster or
   assert.ok(block.endsWith("\n</team>"));
 });
 
-test("the rendered block of the 17 built-ins stays within 3,200 bytes", () => {
+test("the rendered block of the 17 built-ins stays within its byte cap", () => {
+  // The cap is part 1/2's 3,200 plus the 186 bytes the lever line gained when it named
+  // `tumwater-team status` and `tumwater-team runs` (Team context, part 2/2).
   const block = teamMapBlock(builtinRoster(), "feature");
-  assert.ok(Buffer.byteLength(block, "utf8") <= 3200, `block is ${Buffer.byteLength(block, "utf8")} bytes`);
+  assert.ok(Buffer.byteLength(block, "utf8") <= 3386, `block is ${Buffer.byteLength(block, "utf8")} bytes`);
+});
+
+test("the lever line names tumwater-team status and tumwater-team runs, and both only read", () => {
+  const block = teamMapBlock(builtinRoster(), "feature");
+  const lever = block.split("\n").find((line) => line.includes("Your levers are these files"));
+  assert.ok(lever, "the block carries a lever line");
+  assert.match(lever, /run tumwater-team status \(each role's current entry, main's check, the merge queue\)/);
+  assert.match(lever, /or tumwater-team runs \(recent runs and their results\); both only read\./);
+  assert.match(lever, /You cannot pause, prompt or configure another role\.$/);
 });
 
 test("every catalog role's duty is one non-empty line of at most 80 characters", () => {

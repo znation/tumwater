@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/** The `tumwater-team` command — the third bin entry (dist/src/team-cli.js), the read-only view
+ * a run uses to see its own team (Team context, part 2/2). A run finds it on its PATH
+ * (src/agent/notes-shim.ts), and that shim bakes the team root in as TUMWATER_TEAM_ROOT, so the
+ * root never comes from an argument or the cwd — a run cannot be pointed at another team.
+ *
+ * Subcommands:
+ *   status                            the team header, one line per role, one line per queued merge
+ *   runs [--role <id>] [--limit <n>]  the newest runs, one line each (default 10, at most 30)
+ *
+ * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
+ * `… (<k> more lines)`. Nothing here writes — no subcommand or flag changes a role's state.
+ *
+ * Exits 0 on success, 1 on a refusal (no team root, an unknown role, a bad --limit), and 2 with
+ * usage for an unknown subcommand or flag. */
+
+import { snapshotForStatus } from "./status/status-data.js";
+import type { MainCheckStatus } from "./status/status-main-check.js";
+import { configStateForStatus } from "./status/status-polls.js";
+import { runnerIds } from "./roles/runner-ids.js";
+import { readRunRows, type RunRow } from "./history/history-data.js";
+import { clockHm, formatDate, humanAgo } from "./text/datetime.js";
+import { squash, stripTerminalControls } from "./text/text.js";
+
+/** The team root, read ONLY from the environment — never from an argument or the cwd. */
+const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
+
+/** The byte cap every view stays within. */
+const VIEW_MAX_BYTES = 4096;
+/** The width a claimed title, a queued summary and a run's detail are squashed to. */
+const TEXT_MAX = 100;
+const RUNS_DEFAULT = 10;
+const RUNS_MAX = 30;
+
+const USAGE = [
+  "usage: tumwater-team <status | runs [--role <id>] [--limit <n>]>",
+  "  status shows the team state, main's check, the merge queue and each role's claim",
+  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs",
+  "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
+].join("\n");
+
+/** Print one refusal line naming the failure and exit 1. */
+function refuse(message: string): number {
+  process.stderr.write(`tumwater-team: ${message}\n`);
+  return 1;
+}
+
+/** A view's text: its lines joined with newlines, cut to VIEW_MAX_BYTES when it would pass it.
+ * The cut keeps as many whole lines as fit beside a `… (<k> more lines)` line naming how many
+ * were dropped. An empty view prints nothing. */
+function boundedView(lines: readonly string[]): string {
+  if (lines.length === 0) return "";
+  const whole = `${lines.join("\n")}\n`;
+  if (Buffer.byteLength(whole, "utf8") <= VIEW_MAX_BYTES) return whole;
+  for (let keep = lines.length - 1; keep >= 0; keep--) {
+    const marker = `… (${lines.length - keep} more lines)`;
+    const cut = `${[...lines.slice(0, keep), marker].join("\n")}\n`;
+    if (Buffer.byteLength(cut, "utf8") <= VIEW_MAX_BYTES) return cut;
+  }
+  return `… (${lines.length} more lines)\n`;
+}
+
+/** One line of display text: control characters stripped, then squashed to TEXT_MAX. */
+function displayText(s: string): string {
+  return squash(stripTerminalControls(s), TEXT_MAX);
+}
+
+/** The main check's state and how long ago it was taken, or a note that none has run yet. */
+function mainCheckText(check: MainCheckStatus | undefined, now: number): string {
+  if (!check) return "main check not run yet";
+  const state = check.status === "passed" ? "green" : check.status === "failed" ? "red" : "skipped";
+  const sha = check.sha ? ` ${check.sha.slice(0, 7)}` : "";
+  return `main check ${state}${sha}, ${humanAgo(check.checkedAt ?? check.at, now)}`;
+}
+
+/** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
+ * claim field only when the role holds one), then one `queued:` line per queued merge. */
+function statusLines(root: string, now: number): string[] {
+  const snap = snapshotForStatus(root, undefined, now);
+  const header = `team: ${snap.running ? "running" : "stopped"} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const roles = snap.roles.map((row) => {
+    const state = row.running ? "running" : "idle";
+    return row.claim ? `${row.role} — ${state} — ${displayText(row.claim.title)}` : `${row.role} — ${state}`;
+  });
+  const queued = (snap.mergeQueue.entries ?? []).map((e) => `queued: ${e.role} — ${displayText(e.summary)}`);
+  return [header, ...roles, ...queued];
+}
+
+/** One run's line: its local `YYYY-MM-DD HH:MM`, the role, `#<run>`, the result, and the detail
+ * squashed to TEXT_MAX. */
+function runLine(row: RunRow): string {
+  const when = `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`;
+  return `${when} ${row.role} #${row.run} ${row.result} — ${displayText(row.detail)}`;
+}
+
+/** The status subcommand: the team's live state, read through the snapshot `tumwater status`
+ * uses. */
+function cmdStatus(root: string, args: string[]): number {
+  if (args.length > 0) return usageError();
+  process.stdout.write(boundedView(statusLines(root, Date.now())));
+  return 0;
+}
+
+/** The runs subcommand: `--role <id>` keeps one role's runs and `--limit <n>` sets how many show.
+ * Any other flag is a usage error; a bad value refuses. */
+function cmdRuns(root: string, args: string[]): number {
+  let role: string | null = null;
+  let limit = RUNS_DEFAULT;
+  for (let i = 0; i < args.length; i += 2) {
+    const flag = args[i];
+    const value = args[i + 1];
+    if (flag === "--role" && value !== undefined) {
+      role = value;
+    } else if (flag === "--limit" && value !== undefined) {
+      if (!/^\d+$/.test(value)) return refuse(`--limit takes a whole number, not ${value}`);
+      limit = Number(value);
+    } else {
+      return usageError();
+    }
+  }
+  if (limit < 1 || limit > RUNS_MAX) return refuse(`--limit must be from 1 to ${RUNS_MAX}, not ${limit}`);
+  if (role !== null && !runnerIds(configStateForStatus(root).config).includes(role)) {
+    return refuse(`no role named ${role} on this team`);
+  }
+  const rows = readRunRows(root, limit, role);
+  process.stdout.write(boundedView(rows.map(runLine)));
+  return 0;
+}
+
+/** Usage to stderr with exit 2 — an unknown subcommand, or a flag a subcommand does not take. */
+function usageError(): number {
+  process.stderr.write(`${USAGE}\n`);
+  return 2;
+}
+
+function main(): number {
+  const args = process.argv.slice(2);
+  const [command, ...rest] = args;
+  if (command !== "status" && command !== "runs") return usageError();
+  if (TEAM_ROOT === undefined || TEAM_ROOT === "") {
+    return refuse("no team root (TUMWATER_TEAM_ROOT is unset)");
+  }
+  return command === "status" ? cmdStatus(TEAM_ROOT, rest) : cmdRuns(TEAM_ROOT, rest);
+}
+
+process.exitCode = main();

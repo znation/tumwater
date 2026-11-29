@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { ensureNotesShim, NOTES_SHIM_NAME } from "../src/agent/notes-shim.js";
+import { ensureNotesShim, NOTES_SHIM_NAME, TEAM_SHIM_NAME } from "../src/agent/notes-shim.js";
 
 test("ensureNotesShim writes an executable shim whose show run prints the note", () => {
   const root = tmpdir();
@@ -71,4 +71,34 @@ test("a different dist path rewrites the shim", () => {
   const rewritten = fs.readFileSync(shim, "utf8");
   assert.match(rewritten, new RegExp(process.execPath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "re-pointed at this node");
   assert.match(rewritten, /\/src\/notes-cli\.js/, "and this build's notes cli");
+});
+
+test("ensureNotesShim writes both shims executable, the team shim with its root baked in", () => {
+  // A root with a quote and a space: the team shim's exported root must survive the shell.
+  const root = path.join(tmpdir(), "it's a team");
+  fs.mkdirSync(root, { recursive: true });
+  const dir = ensureNotesShim(root);
+  for (const name of [NOTES_SHIM_NAME, TEAM_SHIM_NAME]) {
+    const shim = path.join(dir, name);
+    assert.equal(fs.statSync(shim).mode & 0o777, 0o755, `${name} is mode 0755`);
+  }
+
+  const teamShim = path.join(dir, TEAM_SHIM_NAME);
+  assert.match(fs.readFileSync(teamShim, "utf8"), /\/src\/team-cli\.js/, "the team shim execs team-cli");
+  // No TUMWATER_TEAM_ROOT in the env: the shim's own export is the only root it can read.
+  const env = { ...process.env };
+  delete env.TUMWATER_TEAM_ROOT;
+  const res = spawnSync(teamShim, ["runs", "--limit", "1"], { env, encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "", "a fresh team has no runs, and the shim reached the team's root");
+});
+
+test("a second ensureNotesShim call with nothing changed leaves both shims' mtimes alone", () => {
+  const root = tmpdir();
+  const dir = ensureNotesShim(root);
+  const shims = [NOTES_SHIM_NAME, TEAM_SHIM_NAME].map((name) => path.join(dir, name));
+  const before = shims.map((shim) => fs.statSync(shim).mtimeMs);
+
+  ensureNotesShim(root);
+  assert.deepEqual(shims.map((shim) => fs.statSync(shim).mtimeMs), before, "identical content is not rewritten");
 });

@@ -1,0 +1,212 @@
+/** The `tumwater-team` command (Team context, part 2/2), run as a child process against a fixture
+ * team root: the status view's header, role lines and queued lines; the runs view's role filter,
+ * newest-first order and --limit bounds; the 4,096-byte cap; the refusals; and the guarantee that
+ * neither view writes under `<root>/.tumwater`. Runs only the compiled bin — never a real model
+ * (see PRINCIPLES.md). */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { writeEvents } from "./fixtures/log-fixtures.js";
+import { initProject } from "../src/init/init.js";
+import { loadConfig } from "../src/config/config.js";
+import { baseRoleOf, runnerIds } from "../src/roles/runner-ids.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
+import { enqueueMerge } from "../src/merge/merge-queue.js";
+
+// From dist/test/ this is dist/src/team-cli.js — the compiled file package.json's third bin.
+const cli = fileURLToPath(new URL("../src/team-cli.js", import.meta.url));
+
+/** Run the command with `args`, in `cwd`, with TUMWATER_TEAM_ROOT set to `root` (omitted when
+ * null). Returns the spawn's status and both streams. */
+function run(
+  args: string[],
+  root: string | null,
+  cwd: string = tmpdir(),
+): { status: number | null; stdout: string; stderr: string } {
+  const env: Record<string, string | undefined> = { ...process.env };
+  if (root === null) delete env.TUMWATER_TEAM_ROOT;
+  else env.TUMWATER_TEAM_ROOT = root;
+  const res = spawnSync(process.execPath, [cli, ...args], { env, cwd, encoding: "utf8" });
+  return { status: res.status, stdout: res.stdout, stderr: res.stderr };
+}
+
+/** Two-digit zero padding for the expected timestamp, written out here rather than taken from
+ * the code under test. */
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** The `YYYY-MM-DD HH:MM` a run's epoch-ms timestamp reads as in local time. */
+function localStamp(ts: number): string {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Every file under `dir` as `relative-path size mtimeMs`, sorted — the listing the read-only
+ * guarantee compares before and after a view. */
+function treeListing(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (current: string): void => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else {
+        const st = fs.statSync(full);
+        out.push(`${path.relative(dir, full)} ${st.size} ${st.mtimeMs}`);
+      }
+    }
+  };
+  walk(dir);
+  return out.sort();
+}
+
+/** A fixture team root: an initialised project with one role claiming a 140-character entry
+ * title, and one queued merge. */
+async function fixtureTeam(): Promise<{ root: string; title: string; summary: string }> {
+  const root = tmpdir();
+  await initProject(root, "team view fixture");
+  const title = "Claimed title ".repeat(12).slice(0, 140);
+  const summary = "a queued change summary";
+  saveRunnerState(root, {
+    ...freshRunnerState("feature"),
+    claim: { file: "PLANS.md", key: "feature-key", title, at: Date.now(), source: "assigned" },
+  });
+  saveRunnerState(root, freshRunnerState("bugfix"));
+  saveRunnerState(root, freshRunnerState("reviewer"));
+  enqueueMerge(root, { role: "bugfix", sha: "b".repeat(40), run: 2, summary, enqueuedAt: Date.now() });
+  return { root, title, summary };
+}
+
+test("status prints the header, one line per role in runner order with a cut title, and the queued line", async () => {
+  const { root, title, summary } = await fixtureTeam();
+  const ids = runnerIds(loadConfig(root));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+
+  assert.match(lines[0]!, /^team: stopped · main check /, "the header names the team state and the main check");
+  assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
+
+  const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued: "));
+  // A surplus instance with nothing to show gets no row, so the rows are a subsequence of
+  // runnerIds: in order, and every base role has its row.
+  const rowIds = roleLines.map((line) => line.split(" — ")[0]!);
+  assert.deepEqual(rowIds, ids.filter((id) => rowIds.includes(id)), "rows follow runnerIds order");
+  for (const base of ids.filter((id) => baseRoleOf(id) === id)) {
+    assert.ok(rowIds.includes(base), `${base} has a row`);
+  }
+  const feature = roleLines.find((line) => line.startsWith("feature — "))!;
+  const cut = `${title.slice(0, 99)}…`;
+  assert.equal(feature, `feature — idle — ${cut}`, "the claimed title is cut to 100 characters");
+  const bugfix = roleLines.find((line) => line.startsWith("bugfix — "))!;
+  assert.equal(bugfix, "bugfix — idle", "a row with no claim drops the third field");
+
+  assert.equal(lines[lines.length - 1], `queued: bugfix — ${summary}`, "the queued line names the role and the summary");
+});
+
+test("runs --role feature --limit 2 prints exactly the two newest feature runs, newest first", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs fixture");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  const events: Record<string, unknown>[] = [];
+  for (let run = 1; run <= 5; run++) {
+    events.push({ ts: base + run * 60_000, source: "feature", type: "run_end", run, result: "changed", summary: `feature work ${run}` });
+  }
+  for (let run = 1; run <= 3; run++) {
+    events.push({ ts: base + (run * 60_000 + 30_000), source: "bugfix", type: "run_end", run, result: "changed", summary: `bugfix work ${run}` });
+  }
+  writeEvents(root, events);
+
+  const res = run(["runs", "--role", "feature", "--limit", "2"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 5 * 60_000)} feature #5 changed — feature work 5`,
+      `${localStamp(base + 4 * 60_000)} feature #4 changed — feature work 4`,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("runs --limit 31 exits 1 naming the cap", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs cap");
+  const res = run(["runs", "--limit", "31"], root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /--limit must be from 1 to 30, not 31/);
+});
+
+test("runs --limit that is not a number exits 1, and an unknown role exits 1 naming it", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs refusals");
+  const badLimit = run(["runs", "--limit", "many"], root);
+  assert.equal(badLimit.status, 1);
+  assert.match(badLimit.stderr, /--limit takes a whole number, not many/);
+
+  const badRole = run(["runs", "--role", "nosuchrole"], root);
+  assert.equal(badRole.status, 1);
+  assert.match(badRole.stderr, /no role named nosuchrole on this team/);
+});
+
+test("a status view that would pass 4,096 bytes cuts at a line boundary and names the dropped lines", async () => {
+  const { root } = await fixtureTeam();
+  // Every runner id claims an entry whose 100-character cut title is two bytes a character, so
+  // each row runs past 200 bytes and the whole view passes the cap.
+  const ids = runnerIds(loadConfig(root));
+  for (const id of ids) {
+    saveRunnerState(root, {
+      ...freshRunnerState(id),
+      claim: { file: "PLANS.md", key: `${id}-key`, title: "é".repeat(140), at: Date.now(), source: "assigned" },
+    });
+  }
+
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.ok(Buffer.byteLength(res.stdout, "utf8") <= 4096, `view is ${Buffer.byteLength(res.stdout, "utf8")} bytes`);
+  const shown = res.stdout.trimEnd().split("\n");
+  const tail = shown[shown.length - 1]!;
+  const dropped = Number(/^… \((\d+) more lines\)$/.exec(tail)?.[1]);
+  assert.ok(dropped > 0, `the last line names the dropped lines: ${tail}`);
+  // The kept lines (less the marker) and the dropped ones are every line the full view prints:
+  // the header, one row per claimed runner, and the fixture's one queued merge.
+  assert.equal(shown.length - 1 + dropped, 1 + ids.length + 1, "kept and dropped lines add up to the full view");
+});
+
+test("neither view writes anything under the team root's .tumwater", async () => {
+  const { root } = await fixtureTeam();
+  const before = treeListing(path.join(root, ".tumwater"));
+  assert.equal(run(["status"], root).status, 0);
+  assert.equal(run(["runs"], root).status, 0);
+  assert.deepEqual(treeListing(path.join(root, ".tumwater")), before, "the listing, sizes and mtimes are unchanged");
+});
+
+test("the root comes only from TUMWATER_TEAM_ROOT: run from another directory it reads the team", async () => {
+  const { root } = await fixtureTeam();
+  const elsewhere = tmpdir();
+  const res = run(["status"], root, elsewhere);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /^team: /, "the header is the team's, not the cwd's");
+  assert.match(res.stdout, /queued: bugfix — /, "the queued line is the team's own");
+});
+
+test("with TUMWATER_TEAM_ROOT unset the command exits 1 with the one-line message", () => {
+  const res = run(["status"], null);
+  assert.equal(res.status, 1);
+  assert.equal(res.stderr, "tumwater-team: no team root (TUMWATER_TEAM_ROOT is unset)\n");
+  assert.equal(res.stdout, "");
+});
+
+test("no subcommand, an unknown subcommand, or an extra flag prints usage and exits 2", async () => {
+  const { root } = await fixtureTeam();
+  for (const args of [[], ["pause"], ["status", "--json"], ["runs", "--verbose", "1"]]) {
+    const res = run(args, root);
+    assert.equal(res.status, 2, `exit for ${JSON.stringify(args)}`);
+    assert.match(res.stderr, /^usage: tumwater-team /, "usage goes to stderr");
+  }
+});

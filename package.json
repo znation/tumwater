@@ -18,7 +18,8 @@
   ],
   "bin": {
     "tumwater": "dist/src/cli.js",
-    "tumwater-notes": "dist/src/notes-cli.js"
+    "tumwater-notes": "dist/src/notes-cli.js",
+    "tumwater-team": "dist/src/team-cli.js"
   },
   "files": [
     "dist/src",

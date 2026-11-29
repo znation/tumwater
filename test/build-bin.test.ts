@@ -21,6 +21,7 @@ test("the compiled package bins keep their executable bits across builds", () =>
   assert.deepEqual(pkg.bin, {
     tumwater: "dist/src/cli.js",
     "tumwater-notes": "dist/src/notes-cli.js",
+    "tumwater-team": "dist/src/team-cli.js",
   });
   for (const script of Object.entries(pkg.bin)) {
     const file = fileURLToPath(new URL(`../src/${script[1].split("/src/")[1]}`, import.meta.url));

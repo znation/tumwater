@@ -23,7 +23,7 @@ const HANDOFF_LINES: readonly string[] = [
   "A decision only the user can make: QUESTIONS.md ## Open. The user answers through the director.",
   "An entry that would harm the project: a Refused note. Only the user, through the director, clears it.",
   "Work in another role's lane: record it for that role in the file above. Do not do it in this run.",
-  "Your levers are these files and tumwater-notes. You cannot pause, prompt or configure another role.",
+  "Your levers are these files and tumwater-notes. To see what the team is doing, run tumwater-team status (each role's current entry, main's check, the merge queue) or tumwater-team runs (recent runs and their results); both only read. You cannot pause, prompt or configure another role.",
 ];
 
 /** One `- <id> — <duty>` row. `you` marks the row that is the prompt's own role. */
