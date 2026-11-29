@@ -49,10 +49,12 @@
 
 - The main-watch fixture-SHA collision flake is fixed. Each baseline fixture gets a unique seed
   commit, so the process-wide verdict cache can't mix up two fixtures built in the same second.
+- Runner tests that wait for a run's half-done edit look up the role's worktree on every poll.
+  Ten of them read the path before the run leased its slot and timed out at 30 s.
 - The `waitForQuietHost` deadline error names the host load, to separate a starved spawn from a
   hung one in the orchestrator-budget e2e flake.
 - `backlog-write.ts` is split by verb. Shared helpers replace hand-copied salvage-endpoint and
   queue-stamp code. Stranded imports in 12 files are moved back above their doc comments.
 - PRINCIPLES.md is back under its 4,000-character prompt cap, with its Budgets re-measured.
 
-156 files changed, +6591 / −1425 over 74 commits since v0.11.0
+160 files changed, +6613 / −1439 over 75 commits since v0.11.0
