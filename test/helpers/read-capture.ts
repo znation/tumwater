@@ -1,3 +1,5 @@
+import fs from "node:fs";
+
 /** The tests' single home for "read a capture log, or empty if the fake never wrote it": the
  * `fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""` guard that fourteen call sites across nine
  * test files hand-rolled when this was factored out (2026-11-21): the capture logs the fake shims
@@ -13,8 +15,6 @@
  * the guard's variants that fall back to something other than "" and so answer a different
  * question (prompt-commands' and operator-retire's `null`, build-check-process's `0`, supervisor's
  * `"(none)"`). */
-import fs from "node:fs";
-
 export function readCapture(file: string | URL): string {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
 }

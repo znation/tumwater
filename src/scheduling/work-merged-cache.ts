@@ -1,3 +1,6 @@
+import { subjectsBetween } from "../git/git.js";
+import { workMerged } from "./scheduling.js";
+
 /** The need-based deferral's cached "did qualifying work merge on main since <head>?" check,
  * split out of orchestrator.ts (whose runOrchestrator had grown it as an inline closure over
  * the poll loop's state) — it now lives in scheduling/ next to the workMerged policy it caches.
@@ -12,10 +15,6 @@
  * true only on such movement — caching it unconditionally would defer a role forever after the
  * very commit that should wake it). Both caches are bounded, so a long-running team cannot
  * grow them unbounded. */
-
-import { subjectsBetween } from "../git/git.js";
-import { workMerged } from "./scheduling.js";
-
 export class WorkMergedCache {
   private readonly workMergedHeads = new Set<string>();
   /** sinceHead -> main head at which "no work" held */

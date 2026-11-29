@@ -1,3 +1,6 @@
+import { DIRECTOR_PROMPT_MAX_CHARS } from "../../inbox/inbox-submit.js";
+import { PROMPT_IMAGE_EXTENSIONS, PROMPT_IMAGE_MAX_BYTES, PROMPT_IMAGES_MAX_COUNT } from "../../inbox/inbox-attachments.js";
+
 /** The dashboard's composer, browser-side — the one input box that steers the director or any
  * single role: the target selector with its per-target unsent drafts, the character counter,
  * the image attachments (dropped or pasted onto the box, rendered as removable chips), and
@@ -8,8 +11,6 @@
  * actions call draftForDirector and focusComposer. Spliced into gui-client.ts's script right
  * after the team view, reaching its helpers ($, esc, postJson, plural, showFlash, refresh)
  * and the team view's activeView/drawer state through that concatenation. */
-import { DIRECTOR_PROMPT_MAX_CHARS } from "../../inbox/inbox-submit.js";
-import { PROMPT_IMAGE_EXTENSIONS, PROMPT_IMAGE_MAX_BYTES, PROMPT_IMAGES_MAX_COUNT } from "../../inbox/inbox-attachments.js";
 export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for the director or any single role ----
   const PROMPT_MAX = ${DIRECTOR_PROMPT_MAX_CHARS};
   const promptInput = $("prompt");

@@ -1,10 +1,10 @@
+import { REPORT_DEFAULT_DAYS, REPORT_MAX_DAYS } from "../../src/events/event-window.js";
+
 /** The window-days clamp contract as one table, shared by every surface that takes a day
  * count (the CLI's windowDays validator, /api/report, /api/failures). Each entry is
  * [query string, expected days]: missing or any non-plain-digit spelling gets the default;
  * a real count is clamped into [1, REPORT_MAX_DAYS]. The query carries no leading "?", so
  * callers can splice it after "?" for an HTTP fetch or hand it straight to URLSearchParams. */
-import { REPORT_DEFAULT_DAYS, REPORT_MAX_DAYS } from "../../src/events/event-window.js";
-
 export const WINDOW_DAY_CASES: ReadonlyArray<readonly [string, number]> = [
   ["", REPORT_DEFAULT_DAYS], // days absent
   ["days=", REPORT_DEFAULT_DAYS], // days present but empty

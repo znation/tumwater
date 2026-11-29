@@ -1,3 +1,5 @@
+import { INSTANCE_ID_SOURCE } from "../../roles/runner-ids.js";
+
 /** The dashboard Usage view's chart builders, browser-side: the report-chart region. Pure
  * functions from /api/report's day series to SVG strings — the per-day bar and stacked charts,
  * their role/provider/model orderings, the shared role palette, the has-data predicates that
@@ -6,7 +8,6 @@
  * with no DOM access, so the tests exercise them in isolation.
  * Spliced into gui-client.ts's script ahead of gui-client-report.ts's hover chip, Role picker,
  * and view code, which call them through that concatenation. */
-import { INSTANCE_ID_SOURCE } from "../../roles/runner-ids.js";
 export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
 // report-chart:start
   // One color per role, assigned in the report's role order so a role keeps its color across

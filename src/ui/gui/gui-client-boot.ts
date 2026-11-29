@@ -1,3 +1,5 @@
+import { DEFAULT_INSTANCES } from "../../roles/runner-ids.js";
+
 /** The dashboard's boot, browser-side: view routing over #fragment links (Back/Forward and
  * bookmarks work, re-clicking the open tab refetches), #role/<role> opening that role's
  * drawer with the address bar following it, the global action dispatcher behind the
@@ -9,8 +11,6 @@
  * src/roles/runner-ids.ts (browser code cannot import it — the gui-client-labels.ts
  * INSTANCE_ID_SOURCE precedent), reaching the shared state and the render helpers of every
  * other section through that concatenation. */
-import { DEFAULT_INSTANCES } from "../../roles/runner-ids.js";
-
 export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written to the file but the worktree was left dirty" toasts: the
   // cancel/edit/file backlog actions share the same committed===false copy, kept in one place
   // so the operator-facing wording about an uncommitted edit cannot drift between them. The

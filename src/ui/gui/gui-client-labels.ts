@@ -1,12 +1,12 @@
+import { EVENT_TYPE_LABELS, RUN_RESULT_LABELS } from "../../events/event-labels.js";
+import { DEFAULT_INSTANCES, INSTANCE_ID_SOURCE } from "../../roles/runner-ids.js";
+import { ROLE_LABELS } from "../../roles/role-labels.js";
+
 /** The dashboard's browser-side twins of roleLabel and eventTypeLabel. The script is
  * String.raw text and cannot import server modules, so the data is interpolated at module build
  * and the few lines of logic are hand-kept copies, pinned against their TypeScript originals by
  * test/gui-client-labels.test.ts. Spliced into gui-client.ts's script right after the format
  * helpers, so every later client module can call the two functions. */
-import { EVENT_TYPE_LABELS, RUN_RESULT_LABELS } from "../../events/event-labels.js";
-import { DEFAULT_INSTANCES, INSTANCE_ID_SOURCE } from "../../roles/runner-ids.js";
-import { ROLE_LABELS } from "../../roles/role-labels.js";
-
 export const GUI_CLIENT_LABELS_JS = String.raw`  // labels:start
   const INSTANCE_ID = new RegExp(${JSON.stringify(INSTANCE_ID_SOURCE)});
   // The instance count an unset roles.<base>.instances means (DEFAULT_INSTANCES on the server).

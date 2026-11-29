@@ -1,3 +1,8 @@
+import { ENTRY_STAMP_META_SOURCE } from "../../backlog/backlog-md.js";
+import { STALL_SOURCE } from "../run-progress-model.js";
+import { PROBLEM_EVENTS, PROBLEM_RESULTS, ROUTINE_BUILD_RESULTS, ROUTINE_EVENTS } from "../tone.js";
+import { ROLE_RANK_RULES } from "../status-model.js";
+
 /** The dashboard's view model, browser-side — the pure layer between the status payload and
  * what the page shows, with no DOM of its own: each role's phase pill (label, tone, live
  * detail), its last result in words with the tone of its outcome, the role sort order and
@@ -9,11 +14,6 @@
  * concatenation. The stamp-metadata pattern is interpolated from backlog-md.ts's
  * ENTRY_STAMP_META_SOURCE — String.raw interpolates substitutions normally — so the
  * browser regex cannot drift from the server twin the tests pin it against. */
-import { ENTRY_STAMP_META_SOURCE } from "../../backlog/backlog-md.js";
-import { STALL_SOURCE } from "../run-progress-model.js";
-import { PROBLEM_EVENTS, PROBLEM_RESULTS, ROUTINE_BUILD_RESULTS, ROUTINE_EVENTS } from "../tone.js";
-import { ROLE_RANK_RULES } from "../status-model.js";
-
 export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
   // How a role's phase label (status-model.ts rolePhase) reads here: a status word and tone for
   // its pill, whether it is live work, and the detail the label carried after its first word.

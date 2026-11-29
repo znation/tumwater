@@ -1,3 +1,5 @@
+import { SPARSE_WINDOW_NOTE } from "../../events/event-window.js";
+
 /** The dashboard's Usage and Failures views, browser-side. Usage renders /api/report as six
  * totals (each with its per-day average) over five daily bar charts — merged commits, runs by
  * role, output tokens, spend by role, rejections by role — with gridlines, a scale, and one
@@ -19,8 +21,6 @@
  * are exercised in isolation by the tests. Spliced into gui-client.ts's script after the chart
  * module, reaching its helpers (esc, getJson, icon, fmtTokens, fmtUsd, renderMarkdown) through
  * that concatenation. */
-import { SPARSE_WINDOW_NOTE } from "../../events/event-window.js";
-
 export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // Hover label for the charts: one cursor-following chip showing the hovered segment's
   // <title> — the same text the builders escape — so the chip cannot drift from the chart. It

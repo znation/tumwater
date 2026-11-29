@@ -1,10 +1,10 @@
+import type { BackendFailureKind } from "./pi-failure.js";
+import type { RateWindow } from "./pi-stream.js";
+
 /** Distilled result of one pi run (`runPi`) — the shared vocabulary every consumer of a
  * pi run reads: the run loop, the merge wiring, the usage accounting, the failure
  * digests. It lives apart from pi.ts so callers that only handle run results (run-usage,
  * failure-data, the merge batch) need not import the spawn machinery to name the type. */
-import type { BackendFailureKind } from "./pi-failure.js";
-import type { RateWindow } from "./pi-stream.js";
-
 export interface PiRunResult {
   ok: boolean;
   /** Text of the last assistant message. */
