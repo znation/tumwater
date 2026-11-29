@@ -120,6 +120,50 @@ function spliceEntryToTop(lines: string[], sectionTitle: string, entry: Actionab
   lines.splice(first.start - 1, 0, ...cut, "");
 }
 
+/** Move the `n`th entry of the kind's open section to the back of that section and write the
+ * file, under the same lock as moveEntryToTop. The last position fails ("is already last") and
+ * an out-of-range one fails with locateEntry's wording, both writing nothing. The entry's lines
+ * move byte for byte; the blank lines around the cut and the splice are normalized, and a file
+ * that ended with its section keeps its trailing newline iff it had one before the move. */
+export function moveEntryToBottom(root: string, kind: "bug" | "plan", n: number): { file: string; title: string } {
+  const { fileName, sectionTitle } = backlogTarget(kind);
+  return withPrimaryWorktreeLock(root, () => {
+    const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
+    if (n === entryCount(lines.join("\n"), sectionTitle)) fail(`${kind} #${n} "${entry.title}" is already last`);
+    spliceEntryToBottom(lines, sectionTitle, entry);
+    writeTextAtomic(file, lines.join("\n"));
+    return { file: fileName, title: entry.title };
+  });
+}
+
+/** How many entries the section holds; findEntry answers undefined past the last one. */
+function entryCount(md: string, sectionTitle: string): number {
+  let count = 0;
+  while (findEntry(md, sectionTitle, count + 1) !== undefined) count++;
+  return count;
+}
+
+/** Cut `entry` out of `lines` and put it after the section's last entry, in place; the
+ * bottom twin of spliceEntryToTop. The entry is never the last one (moveEntryToBottom refuses
+ * that first), so a last entry still exists once it is cut. */
+function spliceEntryToBottom(lines: string[], sectionTitle: string, entry: ActionableEntryRange): void {
+  const endsWithNewline = lines[lines.length - 1] === "";
+  const cut = lines.slice(entry.start - 1, entry.end);
+  trimTrailingBlankLines(cut);
+  lines.splice(entry.start - 1, entry.end - entry.start + 1);
+  const last = findEntry(lines.join("\n"), sectionTitle, entryCount(lines.join("\n"), sectionTitle)) as ActionableEntryRange;
+  if (lines.slice(last.end).every((l) => l.trim() === "")) {
+    trimTrailingBlankLines(lines);
+    lines.push("", ...cut);
+    if (endsWithNewline) lines.push("");
+    return;
+  }
+  let at = last.end;
+  while (at > last.start && (lines[at - 1] ?? "").trim() === "") at--;
+  lines.splice(at, 0, "", ...cut);
+  if ((lines[at + cut.length + 1] ?? "").trim() !== "") lines.splice(at + cut.length + 1, 0, "");
+}
+
 /** What `tryMoveEntryToTop` did: `moved_to_top` wrote the file; `gone`, `moved` and
  * `already_first` refuse as data, writing nothing. */
 export type MoveEntryOutcome =

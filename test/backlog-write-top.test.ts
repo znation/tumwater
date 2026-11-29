@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { moveEntryToTop, tryMoveEntryToTop } from "../src/backlog/backlog-release.js";
+import { moveEntryToBottom, moveEntryToTop, tryMoveEntryToTop } from "../src/backlog/backlog-release.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 
 // `tumwater plan --top <n>`: moveEntryToTop reorders one entry to the head of ## Planned,
@@ -76,4 +76,31 @@ test("tryMoveEntryToTop leaves the bytes moveEntryToTop leaves and refuses witho
   assert.deepEqual(tryMoveEntryToTop(c.repo, "plan", 9, "c"), { status: "gone" });
   assert.deepEqual(tryMoveEntryToTop(c.repo, "plan", 1, "a"), { status: "already_first", title: "a" });
   assert.equal(fs.readFileSync(c.file, "utf8"), withDone);
+});
+
+// `tumwater plan --bottom <n>`: moveEntryToBottom is the mirror, moving one entry to the end of
+// ## Planned with the same byte-for-byte entry lines and the blank lines before ## Done kept.
+
+test("moveEntryToBottom moves the first entry last and leaves ## Done untouched", () => {
+  const { repo, file } = seed(withDone);
+  assert.deepEqual(moveEntryToBottom(repo, "plan", 1), { file: "PLANS.md", title: "a" });
+  assert.equal(
+    fs.readFileSync(file, "utf8"),
+    "# Plans\n\n## Planned\n\n### b\n\nbody b\n\n### c\n\nbody c\n\n### a\n\nbody a\n\n## Done\n\n### old\n\nold body\n",
+  );
+});
+
+test("moveEntryToBottom moves a middle entry to the end, keeping the others' order", () => {
+  const { repo, file } = seed(withDone);
+  assert.deepEqual(moveEntryToBottom(repo, "plan", 2), { file: "PLANS.md", title: "b" });
+  assert.equal(
+    fs.readFileSync(file, "utf8"),
+    "# Plans\n\n## Planned\n\n### a\n\nbody a\n\n### c\n\nbody c\n\n### b\n\nbody b\n\n## Done\n\n### old\n\nold body\n",
+  );
+});
+
+test("moveEntryToBottom keeps a section-final file's trailing newline and doubles no blank line", () => {
+  const { repo, file } = seed("# Plans\n\n## Planned\n\n### a\n\nbody a\n\n### b\n\nbody b\n");
+  moveEntryToBottom(repo, "plan", 1);
+  assert.equal(fs.readFileSync(file, "utf8"), "# Plans\n\n## Planned\n\n### b\n\nbody b\n\n### a\n\nbody a\n");
 });

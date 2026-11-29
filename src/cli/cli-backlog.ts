@@ -316,6 +316,26 @@ export async function topAndAnnounce(
   }
 }
 
+/** `bug --bottom <n>` / `plan --bottom <n>`: the `--top` mirror, deferring the Nth entry to the
+ * end of its section. It shares topAndAnnounce's shell (position flag, repo gate, commit on
+ * main, no wake) and prints `moved <command> to the bottom of <file>: <title>` or the `--json`
+ * payload {file, title}. No hold note: a deferred held entry needs no release prompt. */
+export async function bottomAndAnnounce(
+  root: string,
+  args: string[],
+  command: "bug" | "plan",
+  bottom: (n: number) => { file: string; title: string },
+): Promise<void> {
+  const { json, position: scanned, rest } = scanPositionArgs(args, "--bottom", "--bottom 2");
+  rejectUnknownArgs(command, rest, []);
+  const position = requirePositionFlag(command, "--bottom", scanned);
+  await requireReadyRepo(root);
+  const moved = bottom(position);
+  warnIfUncommitted(await commitOperatorBacklogEdit(root, moved.file, stampedSubject("operator", `Defer ${command}: ${moved.title}`)), moved.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  if (json) sayJson({ file: moved.file, title: moved.title });
+  else say(`moved ${command} to the bottom of ${moved.file}: ${moved.title}`);
+}
+
 /** The shared shell of the `bug --edit` and `plan --edit` CLI cases, mirroring
  * fileAndAnnounce's prose classification and cancelAndAnnounce's flag handling: `--edit <n>` is
  * the one valued flag, `--json` the one boolean (at most once), `--help`/`-h` ride into the new

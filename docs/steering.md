@@ -78,7 +78,7 @@ it is the mirror's own record, not a request.
 ## Getting your own edit onto main
 
 Edits to one entry at a time go through the write commands — `tumwater plan`, `tumwater bug`,
-`tumwater plan --edit <n>`, `--top`, `--retire` — and each commits on main for you. For anything
+`tumwater plan --edit <n>`, `--top`, `--bottom`, `--retire` — and each commits on main for you. For anything
 bigger, edit PLANS.md or BUGS.md in your own branch or worktree, commit there, and run `tumwater
 land`: it takes the same merge lock a team merge takes, so it waits behind an in-flight merge, then
 fast-forwards main or replays your commit(s) onto a main that has moved, settling backlog insert

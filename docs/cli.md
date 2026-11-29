@@ -80,6 +80,7 @@ Each write above takes `--json`, which prints one acknowledgement object in plac
 - `tumwater plan "<title>" [body...] --json` and `tumwater plan --file <path> --json` file a plan into PLANS.md and print `{ file, title, stamp }` — `file` the backlog file (`PLANS.md`), `title` the entry's first line, `stamp` its filing stamp; `tumwater bug` files into BUGS.md the same way.
 - `--release <n> --json` lifts the `Refused` or `Needs review` note from the Nth open entry and wakes its role, printing `{ file, title, lifted }` — `lifted` the note it lifted — plus `hold` when the entry is still held and wakes no one.
 - `--top <n> --json` moves the Nth entry to the head of its section and prints `{ file, title }`, plus `hold` when the entry is still held.
+- `--bottom <n> --json` moves the Nth entry to the end of its section and prints `{ file, title }`; it names no hold.
 - `--cancel <n> --json` removes the Nth entry and prints `{ file, title }`, plus `workingOn` when a role is working on it, and `released` when cancelling a plan frees its waiting dependant parts.
 - `--edit <n> ... --json` rewrites the Nth entry in place (or `--edit <n> --file <path>`) and prints `{ file, title }`, plus `hold` when it is still held; an unchanged buffer writes nothing and prints `{ file, title, changed: false }`.
 - `--retire <n> [--reason <text>] --json` moves the Nth open entry to the kind's finished section as retired — `## Fixed` for a bug, `## Done` for a plan — and prints `{ file, title, retiredOn }`, plus `reason` when one was given.

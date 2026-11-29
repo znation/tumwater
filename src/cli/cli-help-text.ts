@@ -486,6 +486,10 @@ Usage:
                                    Move the Nth entry (as \`tumwater bug --list\` lists it) to
                                    the head of BUGS.md ## Open, so bugfix claims it next; commit
                                    it on main; no wake; --json prints {file, title}
+  tumwater bug --bottom <n> [--json]
+                                   Move the Nth entry (as \`tumwater bug --list\` lists it) to
+                                   the end of BUGS.md ## Open, so bugfix claims it last; commit
+                                   it on main; no wake; --json prints {file, title}
   tumwater bug --cancel <n> [--json]
                                    Remove the Nth entry in BUGS.md ## Open (as \`tumwater
                                    bug --list\` lists it); no wake; --json prints {file, title}
@@ -555,6 +559,10 @@ Usage:
   tumwater plan --top <n> [--json]
                                    Move the Nth entry (as \`tumwater plan --list\` lists it) to
                                    the head of PLANS.md ## Planned, so feature claims it next;
+                                   commit it on main; no wake; --json prints {file, title}
+  tumwater plan --bottom <n> [--json]
+                                   Move the Nth entry (as \`tumwater plan --list\` lists it) to
+                                   the end of PLANS.md ## Planned, so feature claims it last;
                                    commit it on main; no wake; --json prints {file, title}
   tumwater plan --cancel <n> [--json]
                                    Remove the Nth entry in PLANS.md ## Planned (as \`tumwater

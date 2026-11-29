@@ -81,12 +81,12 @@ export function searchHelp(text: string, help: string = HELP): string[] {
 /** The free-form text commands and the flags that take a separate value token, for
  * helpTopicForArgs: a valued flag's value is plumbing (`prompt --role qa --help`, `bug
  * --cancel 2 --help`, `bug --retire 1 --help`), never prose. bug/plan's valued flags are
- * `--cancel`, `--retire`, `--reason`, `--edit`, `--file`, `--release` and `--top`. */
+ * `--cancel`, `--retire`, `--reason`, `--edit`, `--file`, `--release`, `--top` and `--bottom`. */
 const FREEFORM_VALUED_FLAGS: Record<string, readonly string[]> = {
   prompt: ["--role", "--file", "--at", "--cancel", "--edit", "--attach", "--top", "--show", "--grep"],
   init: ["--branch", "--template", "--file"], // --json is valueless: the flag token alone is a help request, like prompt/bug
-  bug: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top"],
-  plan: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top"],
+  bug: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top", "--bottom"],
+  plan: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top", "--bottom"],
 };
 
 /** The `--help`/`-h` request cli.ts answers before dispatch: the topic text for `command`

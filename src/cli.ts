@@ -249,8 +249,9 @@ async function cmdArchiveCase(root: string, args: string[]): Promise<void> {
 }
 
 /** The `bug` and `plan` argument shells are identical — the same --show/--list/--edit/
- * --cancel/--top/--release/default dispatch, each branch delegating to the shared *AndAnnounce
- * shell (cli-backlog.ts) with only the per-kind callbacks and file/section names differing. One
+ * --cancel/--top/--bottom/--release/default dispatch, each branch delegating to the shared
+ * *AndAnnounce shell (cli-backlog.ts) with only the per-kind callbacks and file/section names
+ * differing. One
  * spec groups those differences so a kind never spells the dispatch out again, and a flag added
  * to both cannot drift between the two cases. The dispatch's AndAnnounce shells are imported
  * lazily here (not at cli.ts top level), preserving the per-command lazy loading every case
@@ -267,6 +268,8 @@ interface BacklogCommandSpec {
    * (bug's `## Fixed`, plan's `## Done`) as a retired record. */
   retire: (n: number, reason?: string | null) => { file: string; title: string; retiredOn: string };
   top: (n: number) => { file: string; title: string };
+  /** The `--bottom` sink: the `--top` mirror, moving the Nth entry to the end of its section. */
+  bottom: (n: number) => { file: string; title: string };
   release: (n: number) => { file: string; title: string; lifted: LiftableHold };
   releaseRole: string;
   fileOp: (positionals: string[]) => FiledEntry;
@@ -281,7 +284,7 @@ interface BacklogCommandSpec {
  * mode: `plan --list --grep --show` greps for the literal "--show" like every other text,
  * exactly as cmdQuarantine and its sibling commands guard the same slot. */
 async function runBacklogCommand(root: string, args: string[], s: BacklogCommandSpec): Promise<void> {
-  const { cancelAndAnnounce, editAndAnnounce, fileAndAnnounce, releaseAndAnnounce, retireAndAnnounce, topAndAnnounce } =
+  const { bottomAndAnnounce, cancelAndAnnounce, editAndAnnounce, fileAndAnnounce, releaseAndAnnounce, retireAndAnnounce, topAndAnnounce } =
     await import("./cli/cli-backlog.js");
   const { listAndAnnounce, showAndAnnounce } = await import("./cli/cli-backlog-view.js");
   // The token `--grep` consumes as its pattern is text, never the dispatch's mode flag: the
@@ -314,6 +317,10 @@ async function runBacklogCommand(root: string, args: string[], s: BacklogCommand
     await topAndAnnounce(root, args, s.command, s.top);
     return;
   }
+  if (modeNamed(args, "--bottom")) {
+    await bottomAndAnnounce(root, args, s.command, s.bottom);
+    return;
+  }
   if (modeNamed(args, "--release")) {
     await releaseAndAnnounce(root, args, s.command, s.release, s.releaseRole);
     return;
@@ -326,7 +333,7 @@ async function cmdBugCase(root: string, args: string[]): Promise<void> {
     await import("./backlog/backlog-write.js");
   const { editBug, editBugFromText } = await import("./backlog/backlog-write-edit.js");
   const { retireBug } = await import("./backlog/backlog-write-retire.js");
-  const { moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
+  const { moveEntryToBottom, moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
   const { bugTitleOf } = await import("./cli/cli-backlog.js");
   const usage = 'tumwater bug "<symptom>"';
   await runBacklogCommand(root, args, {
@@ -339,6 +346,7 @@ async function cmdBugCase(root: string, args: string[]): Promise<void> {
     cancel: (n) => cancelBug(root, n),
     retire: (n, reason) => retireBug(root, n, reason),
     top: (n) => moveEntryToTop(root, "bug", n),
+    bottom: (n) => moveEntryToBottom(root, "bug", n),
     release: (n) => releaseEntry(root, "bug", n),
     releaseRole: OPERATOR_FILE_KINDS.bug.role,
     fileOp: (positionals) => fileBug(root, positionals.join(" "), usage),
@@ -353,7 +361,7 @@ async function cmdPlanCase(root: string, args: string[]): Promise<void> {
     await import("./backlog/backlog-write.js");
   const { editPlan, editPlanFromText } = await import("./backlog/backlog-write-edit.js");
   const { retirePlan } = await import("./backlog/backlog-write-retire.js");
-  const { moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
+  const { moveEntryToBottom, moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
   const { planTitleOf } = await import("./cli/cli-backlog.js");
   const usage = 'tumwater plan "<title>" [body...]';
   await runBacklogCommand(root, args, {
@@ -366,6 +374,7 @@ async function cmdPlanCase(root: string, args: string[]): Promise<void> {
     cancel: (n) => cancelPlan(root, n),
     retire: (n, reason) => retirePlan(root, n, reason),
     top: (n) => moveEntryToTop(root, "plan", n),
+    bottom: (n) => moveEntryToBottom(root, "plan", n),
     release: (n) => releaseEntry(root, "plan", n),
     releaseRole: OPERATOR_FILE_KINDS.plan.role,
     fileOp: (positionals) => filePlan(root, positionals[0] ?? "", positionals.slice(1).join(" "), usage),

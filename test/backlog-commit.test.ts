@@ -189,6 +189,35 @@ test("plan and bug --top move an entry to the head of its section and commit it 
   assert.equal(subject(repo), "tumwater(operator): Prioritize bug: b2");
 });
 
+test("plan and bug --bottom move an entry to the end of its section and commit it on main", async () => {
+  const repo = await initializedRepo();
+  const plans = fs.readFileSync(path.join(repo, "PLANS.md"), "utf8");
+  fs.writeFileSync(path.join(repo, "PLANS.md"), plans.replace("## Planned\n", "## Planned\n\n### first\n\nbody\n\n### second\n\nbody\n"));
+  const bugs = fs.readFileSync(path.join(repo, "BUGS.md"), "utf8");
+  fs.writeFileSync(path.join(repo, "BUGS.md"), bugs.replace("## Open\n", "## Open\n\n### b1\nx\n\n### b2\ny\n"));
+  sh(repo, "git", "commit", "-qam", "seed");
+  const head = sh(repo, "git", "rev-parse", "HEAD");
+  const plansBefore = fs.readFileSync(path.join(repo, "PLANS.md"), "utf8");
+  for (const bad of [["--bottom", "9"], ["--bottom"], ["--bottom", "2", "extra"]]) {
+    assert.notEqual((await cli(repo, "plan", ...bad)).code, 0, bad.join(" "));
+  }
+  const last = await cli(repo, "plan", "--bottom", "2");
+  assert.notEqual(last.code, 0);
+  assert.match(last.stderr, /is already last/);
+  assert.equal(fs.readFileSync(path.join(repo, "PLANS.md"), "utf8"), plansBefore);
+  assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head);
+  const out = await cli(repo, "plan", "--bottom", "1");
+  assert.equal(out.code, 0);
+  assert.match(out.stdout, /moved plan to the bottom of PLANS\.md: first/);
+  assert.equal(out.stdout.includes("held"), false);
+  assertClean(repo);
+  assert.equal(subject(repo), "tumwater(operator): Defer plan: first");
+  const json = await cli(repo, "bug", "--bottom", "1", "--json");
+  assert.equal(json.code, 0);
+  assert.deepEqual(JSON.parse(json.stdout), { file: "BUGS.md", title: "b1" });
+  assert.equal(subject(repo), "tumwater(operator): Defer bug: b1");
+});
+
 test("bug --cancel, plan --edit, and questions answer each commit on main; a missing position commits nothing", async () => {
   const repo = await initializedRepo();
   assert.equal((await cli(repo, "bug", "b1")).code, 0);
