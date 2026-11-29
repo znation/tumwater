@@ -25,7 +25,7 @@ import { mergeHead } from "./orchestrator-fixtures.js";
 import { declareCheck, parkUntil } from "./merger-fixtures.js";
 import { withPi } from "../fakes/fake-pi.js";
 import { assistantLine } from "./pi-events.js";
-import { waitForFile } from "../helpers/wait.js";
+import { waitFor, waitForFile } from "../helpers/wait.js";
 
 /** A real role runner for one role — the constructor call every runner test repeats with the
  * same `defaultConfig()` and `"main"` trailing arguments, so those stay implied here and a
@@ -56,6 +56,14 @@ export function roleWt(root: string, role: string): string {
   const released = slots.find((slot) => slot.lease === null && slot.lastRole === role);
   if (released !== undefined) return released.dir;
   return worktreePath(root, role);
+}
+
+/** Poll until `name` exists in `role`'s checkout (bounded like waitForFile). The path is
+ * resolved on every poll, not once up front: a run leases its slot a few awaits after `run()`
+ * returns, so a `roleWt` taken right after the call reads the legacy fallback path and waits
+ * on a file that never appears there. */
+export async function waitForRoleFile(root: string, role: string, name: string): Promise<void> {
+  await waitFor(() => fs.existsSync(path.join(roleWt(root, role), name)), `${role}'s ${name}`, 30_000);
 }
 
 /** Drive a director run whose merge gate is aborted while it runs: the run commits and pins

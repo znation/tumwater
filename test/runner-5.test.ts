@@ -18,7 +18,7 @@ import { mergeRefName, worktreePath } from "../src/paths.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { queueDepth } from "../src/merge/merge-queue.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
-import { makeRoleRunner, roleWt, runAbortedDirectorMerge } from "./fixtures/runner-fixtures.js";
+import { makeRoleRunner, roleWt, runAbortedDirectorMerge, waitForRoleFile } from "./fixtures/runner-fixtures.js";
 import { assertClean, headSha, initializedRepo, mainSha, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { fakePi, logFlagsTo, logPromptsTo, readRunBlocks, TOUCH_SESSION, withPi } from "./fakes/fake-pi.js";
 import { waitForFile } from "./helpers/wait.js";
@@ -129,7 +129,7 @@ test("a user-aborted run discards work, backs off, and does not resume", async (
     // Abort only once the half-done edit has landed: a fixed timer can fire before the
     // fake pi even starts under parallel load.
     try {
-      await waitForFile(path.join(roleWt(repo, "improve"), "partial.txt"));
+      await waitForRoleFile(repo, "improve", "partial.txt");
     } catch (err) {
       runner.abortRun(); // don't leave the hung fake pi running after a wait timeout
       throw err;
@@ -336,7 +336,7 @@ test("a budget handback ends the run resumably; the resume continues the session
     const runner = makeRoleRunner(repo, "improve", fallback);
     const runDone = runner.run();
     try {
-      await waitForFile(path.join(roleWt(repo, "improve"), "partial.txt"));
+      await waitForRoleFile(repo, "improve", "partial.txt");
     } catch (err) {
       runner.abortRun(); // don't leave the hung fake pi running after a wait timeout
       throw err;

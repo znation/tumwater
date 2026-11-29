@@ -13,10 +13,10 @@ import { defaultConfig } from "../src/config/config.js";
 import { validateConfig } from "../src/config/config-validation.js";
 import { piLogPath } from "../src/paths.js";
 import { warningMessages } from "./fixtures/log-fixtures.js";
-import { makeRoleRunner, roleWt } from "./fixtures/runner-fixtures.js";
+import { makeRoleRunner, roleWt, waitForRoleFile } from "./fixtures/runner-fixtures.js";
 import { initializedRepo, mainSha, makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { withPi } from "./fakes/fake-pi.js";
-import { waitForFile, waitForLogLines, watchdogClock } from "./helpers/wait.js";
+import { waitForLogLines, watchdogClock } from "./helpers/wait.js";
 import { assistantLine } from "./fixtures/pi-events.js";
 import { ownerAliveSh } from "./fixtures/victim-fixture.js";
 
@@ -44,7 +44,7 @@ test("a pi run that goes silent is killed as hung and never commits partial work
       const pendingRun = runner.run();
       // The kill must come only once the shim has spoken and reached `echo partial` — the
       // "partial edit survives" assertion below is about the kill, not about shell startup.
-      await waitForFile(path.join(roleWt(repo, "improve"), "partial.txt"));
+      await waitForRoleFile(repo, "improve", "partial.txt");
       await waitForLogLines(piLogPath(repo, "improve"), "starting work");
       clock.advance(15_000); // silence well past the 3 s window
       const outcome = await pendingRun;

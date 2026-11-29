@@ -16,11 +16,10 @@ import { queueDepth } from "../src/merge/merge-queue.js";
 import { enqueuePrompt } from "../src/inbox/inbox.js";
 import { mergeRefName, sessionDir } from "../src/paths.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
-import { makeRoleRunner, roleWt } from "./fixtures/runner-fixtures.js";
+import { makeRoleRunner, waitForRoleFile } from "./fixtures/runner-fixtures.js";
 import { mergeHead } from "./fixtures/orchestrator-fixtures.js";
 import { initializedRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi, firstRunThenIdle, logFlagsTo, logPromptsTo, readRunBlocks, TOUCH_SESSION, withPi } from "./fakes/fake-pi.js";
-import { waitForFile } from "./helpers/wait.js";
 import { APPROVE_PI, assistantLine, thinkingOnlyLine } from "./fixtures/pi-events.js";
 
 // Thrash flag (plans/refusal-and-thrash.md item b): a changed run whose authoring run burned
@@ -277,7 +276,7 @@ test("a shutdown resume is bridged as a restart with no cut-off note", async () 
   try {
     const runner = makeRoleRunner(repo, "clean", defaultConfig(), "main", controller.signal);
     const first = runner.run();
-    await waitForFile(path.join(roleWt(repo, "clean"), "partial.txt"));
+    await waitForRoleFile(repo, "clean", "partial.txt");
     controller.abort();
     assert.equal((await first).result, "aborted");
     restore();

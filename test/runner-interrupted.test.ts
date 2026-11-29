@@ -18,11 +18,11 @@ import { recordSession } from "../src/agent/session-ledger.js";
 import { setRef } from "../src/git/git.js";
 import { revisionRoundOf } from "../src/run/commit-message.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
-import { makeRoleRunner, roleWt } from "./fixtures/runner-fixtures.js";
+import { makeRoleRunner, roleWt, waitForRoleFile } from "./fixtures/runner-fixtures.js";
 import { mergeHead } from "./fixtures/orchestrator-fixtures.js";
 import { initializedRepo, mainSha, pinOffMain, tmpdir, sh } from "./fixtures/repo-fixtures.js";
 import { fakePi, logFlagsTo, logPromptsTo, readRunBlocks, withPi } from "./fakes/fake-pi.js";
-import { waitForFile, waitForLogLines, watchdogClock } from "./helpers/wait.js";
+import { waitForLogLines, watchdogClock } from "./helpers/wait.js";
 import { APPROVE_PI, assistantLine, thinkingOnlyLine } from "./fixtures/pi-events.js";
 
 /** One "improve" run against a fake pi that writes `partial.txt` then hangs: wait for the
@@ -37,7 +37,7 @@ async function abortHungImproveRun(repo: string): Promise<void> {
     const runner = makeRoleRunner(repo, "improve", defaultConfig(), "main", controller.signal);
     const pendingRun = runner.run();
     try {
-      await waitForFile(path.join(roleWt(repo, "improve"), "partial.txt"));
+      await waitForRoleFile(repo, "improve", "partial.txt");
     } catch (err) {
       controller.abort(); // don't leave the hung fake pi running after a wait timeout
       throw err;
@@ -585,7 +585,7 @@ test("a quiet-killed run keeps its edits and resumes promptly instead of discard
     const pendingRun = runner.run();
     // Wait for the half-done edit to land: a fixed timer can fire before the fake pi even
     // starts under parallel load. The watchdog kills the run itself — no abort controller.
-    await waitForFile(path.join(roleWt(repo, "improve"), "kept.txt"));
+    await waitForRoleFile(repo, "improve", "kept.txt");
     await waitForLogLines(piLogPath(repo, "improve"), "tool_execution_start");
     clock.advance(20_000);
     assert.equal((await pendingRun).result, "quiet_killed");
