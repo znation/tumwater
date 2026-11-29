@@ -34,7 +34,8 @@ function ctx(root: string, active: boolean, semaphore = new Semaphore(1)): PollC
 /** The two `readMergePins`-reachable subprocesses a no-roles-named read spawns: the ref listing
  * (a `for-each-ref` under the merge prefix) and, per resolved pin, one `git log -1` that peels
  * the pinned rev to a commit (`<sha>^{commit}`) and reads its date and message in the same call.
- * `pinRead` is the per-pin read, so a poll that probed existence separately would count 2. */
+ * `pinRead` counts every spawn that peels the pin, so a poll that probed existence separately
+ * (a `cat-file -e <sha>^{commit}` beside the log read) would count 2. */
 function spawnCount(logFile: string, pinSha: string): { list: number; pinRead: number } {
   const lines = readCapture(logFile).trimEnd().split("\n").filter((l) => l !== "");
   let list = 0;
@@ -42,7 +43,7 @@ function spawnCount(logFile: string, pinSha: string): { list: number; pinRead: n
   for (const line of lines) {
     const args = line.split(/\s+/);
     if (args[0] === "for-each-ref" && args.includes("refs/tumwater/merge/")) list++;
-    if (args[0] === "log" && args[1] === "-1" && args.includes(`${pinSha}^{commit}`)) pinRead++;
+    if (args.includes(`${pinSha}^{commit}`)) pinRead++;
   }
   return { list, pinRead };
 }
