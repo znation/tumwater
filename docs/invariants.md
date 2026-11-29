@@ -1653,7 +1653,8 @@ model. Rows come back newest first, at most `limit` of them, filtered by role.
 **Pinned by.** `test/history-data.test.ts` — "runRows pairs each run_end with its run_start for
 the duration", "runRows renders no duration when the run's start is outside the scanned window",
 "runRows names the model its run_start carried, or none when the start is absent or unnamed" and
-"runRows returns the newest limit rows, newest first, and filters by role".
+"runRows returns the newest limit rows, newest first, and filters by role" and "runRows keeps a
+base id's instances only under the withInstances scope".
 
 ### INV-S2: the last-N view grows its window, and only up to a ceiling
 

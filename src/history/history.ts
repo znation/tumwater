@@ -123,6 +123,13 @@ function parseHistoryQuery(root: string, args: string[]): HistoryQuery {
   return { rest, grepPattern, nRaw, followTail, sinceMs, untilMs };
 }
 
+/** The `--role` scope of a history read: a listed base id also takes its instances (`feature`
+ * keeps `feature-2`'s runs), so every history read widens the same way. Null when no --role. */
+function historyRoleScope(root: string, args: string[]): { withInstances: string[] } | null {
+  const role = parseRoleListScope(root, args);
+  return role === null ? null : { withInstances: role };
+}
+
 /** Collect the row set the query names: the `-f` seed, the `--since` window, or the plain `-n`
  * scan. The `-n` and `--since` rival checks live here so a bad count still fails after the
  * `--since` check and before `--result` filtering. Returns the rows plus whether the scan
@@ -136,10 +143,10 @@ function collectHistoryRows(root: string, q: HistoryQuery): { rows: RunRow[]; co
     const limit = q.nRaw !== null ? parseCountFlag("-n", q.nRaw, HISTORY_MAX_RUNS) : HISTORY_DEFAULT_RUNS;
     // The seed goes through readRunRows, which widens its window until it finds `limit` rows;
     // the tail buffer only feeds the live follow.
-    rows = readRunRows(root, limit, parseRoleListScope(root, q.rest));
+    rows = readRunRows(root, limit, historyRoleScope(root, q.rest));
   } else if (q.sinceMs !== null) {
     if (q.nRaw !== null) failRivalShapes("history --since", "-n", "a count and a window are rival shapes");
-    const role = parseRoleListScope(root, q.rest);
+    const role = historyRoleScope(root, q.rest);
     const windowed = readRunRowsSince(root, q.sinceMs, role, q.untilMs);
     rows = windowed.rows;
     covered = windowed.covered;
@@ -149,7 +156,7 @@ function collectHistoryRows(root: string, q: HistoryQuery): { rows: RunRow[]; co
     const limit = q.nRaw !== null ? parseCountFlag("-n", q.nRaw, HISTORY_MAX_RUNS) : HISTORY_DEFAULT_RUNS;
     // The config is read (through loadConfigCached, never throwing) only when --role is present:
     // a read-only view must not refuse a transiently broken tumwater.json.
-    const role = parseRoleListScope(root, q.rest);
+    const role = historyRoleScope(root, q.rest);
     rows = readRunRows(root, limit, role);
   }
   return { rows, covered };
@@ -411,7 +418,7 @@ async function followHistory(
   else if (ordered.length > 0) say(ordered.map((r) => renderRow(r, widths)).join("\n"));
   const seen = new Set(seed.map((r) => `${r.role}#${r.run}`));
   const buffer = [...tail.events];
-  const role = parseRoleListScope(root, rest);
+  const role = historyRoleScope(root, rest);
   await followUntilParentGone(eventsLogPath(root), tail.coveredEnd, (lines) => {
     for (const line of lines.filter(Boolean)) {
       const e = parseEventLine(line);

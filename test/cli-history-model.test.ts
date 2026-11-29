@@ -10,6 +10,38 @@ import { seedWindowedHistory } from "./fixtures/history-fixtures.js";
 // from cli-history-filtering.test.ts (see there for the split) so each file fits the gate's
 // 30 s budget.
 
+test("history --role on a base id also takes its instances' runs; an instance id takes only itself", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli history base role instances");
+  // Recent timestamps, so the --since 1h window reads the same runs the unwindowed scan does.
+  const now = Date.now();
+  writeEvents(repo, [
+    { ts: now - 20 * 60_000, source: "feature", type: "run_end", run: 7, result: "changed", summary: "added a widget" },
+    { ts: now - 10 * 60_000, source: "feature-2", type: "run_end", run: 1, result: "changed", summary: "second instance" },
+    { ts: now - 5 * 60_000, source: "clean", type: "run_end", run: 3, result: "no_change" },
+  ]);
+  const roles = async (...a: string[]) => {
+    const r = await cli(repo, "history", "--json", ...a);
+    assert.equal(r.code, 0);
+    return (JSON.parse(r.stdout) as { rows: Array<{ role: string; run: number }> }).rows;
+  };
+
+  // The base id keeps feature-2's row too, newest first, and never clean's.
+  assert.deepEqual((await roles("--role", "feature")).map((r) => `${r.role}#${r.run}`), ["feature-2#1", "feature#7"]);
+  assert.deepEqual((await roles("--role", "feature-2")).map((r) => `${r.role}#${r.run}`), ["feature-2#1"]);
+
+  const summary = await cli(repo, "history", "--role", "feature", "--summary", "--json");
+  assert.equal(summary.code, 0);
+  const parsed = JSON.parse(summary.stdout) as { roles: Array<{ role: string }> };
+  assert.deepEqual(parsed.roles.map((r) => r.role).sort(), ["feature", "feature-2"]);
+
+  // The --since window reads the same scope: feature-2's run sits inside the hour.
+  const since = await cli(repo, "history", "--role", "feature", "--since", "1h", "--json");
+  assert.equal(since.code, 0);
+  const windowed = (JSON.parse(since.stdout) as { rows: Array<{ role: string; run: number }> }).rows;
+  assert.deepEqual(windowed.map((r) => `${r.role}#${r.run}`), ["feature-2#1", "feature#7"]);
+});
+
 test("history --role takes a comma list of role ids", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli history role list");

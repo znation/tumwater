@@ -134,6 +134,32 @@ test("runs --role feature --limit 2 prints exactly the two newest feature runs, 
   );
 });
 
+test("runs --role feature also prints feature-2's runs; runs --role feature-2 prints only its own", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs base role instances");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base + 60_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "feature work" },
+    { ts: base + 120_000, source: "feature-2", type: "run_end", run: 1, result: "changed", summary: "second instance" },
+    { ts: base + 180_000, source: "clean", type: "run_end", run: 1, result: "no_change" },
+  ]);
+
+  const both = run(["runs", "--role", "feature"], root);
+  assert.equal(both.status, 0, both.stderr);
+  assert.equal(
+    both.stdout,
+    [
+      `${localStamp(base + 120_000)} feature-2 #1 changed — second instance`,
+      `${localStamp(base + 60_000)} feature #1 changed — feature work`,
+      "",
+    ].join("\n"),
+  );
+
+  const own = run(["runs", "--role", "feature-2"], root);
+  assert.equal(own.status, 0, own.stderr);
+  assert.equal(own.stdout, `${localStamp(base + 120_000)} feature-2 #1 changed — second instance\n`);
+});
+
 test("runs --limit 31 exits 1 naming the cap", async () => {
   const root = tmpdir();
   await initProject(root, "team runs cap");

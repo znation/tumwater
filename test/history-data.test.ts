@@ -200,6 +200,22 @@ test("runRows returns the newest limit rows, newest first, and filters by role",
   assert.equal(feature[2]!.durationMs, 1000); // run 1 still paired within the scoped window.
 });
 
+test("runRows keeps a base id's instances only under the withInstances scope", () => {
+  const events = [
+    endEvent({ ts: 1000, source: "feature", run: 1 }),
+    endEvent({ ts: 2000, source: "feature-2", run: 1 }),
+    endEvent({ ts: 3000, source: "clean", run: 1, result: "no_change" }),
+  ];
+  const ids = (rows: RunRow[]) => rows.map((r) => `${r.role}#${r.run}`);
+  // A string or list scope keeps the exact id: `feature` drops feature-2's run.
+  assert.deepEqual(ids(runRows(events, 10, "feature")), ["feature#1"]);
+  assert.deepEqual(ids(runRows(events, 10, ["feature"])), ["feature#1"]);
+  // The withInstances form keeps the base id's instances, newest first, and still drops clean.
+  assert.deepEqual(ids(runRows(events, 10, { withInstances: ["feature"] })), ["feature-2#1", "feature#1"]);
+  // An instance id under the same form names only itself.
+  assert.deepEqual(ids(runRows(events, 10, { withInstances: ["feature-2"] })), ["feature-2#1"]);
+});
+
 test("runRows shows tokens and cost only when the event carries them", () => {
   const withUsage = runRows(
     [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5 })],

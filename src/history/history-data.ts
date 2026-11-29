@@ -13,6 +13,7 @@ import { readEventsSinceJoined } from "../events/event-window.js";
 import { formatTimestamp, HOUR_MS } from "../text/datetime.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { roleLabel } from "../roles/role-labels.js";
+import { roleInScope } from "../roles/runner-ids.js";
 import { asList, squash, textOr } from "../text/text.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { outcomeText, usageText } from "../events/event-format.js";
@@ -294,8 +295,10 @@ export function runRowsOnModels(rows: RunRow[], models: string[]): RunRow[] {
   return rows.filter((r) => r.model !== null && models.includes(r.model));
 }
 
-/** A role filter: one id, a list of ids (any listed role's events are kept), or null for all. */
-type RoleScope = string | readonly string[] | null;
+/** A role filter: one id, a list of ids (any listed role's events are kept), or null for all.
+ * The object form `{ withInstances }` keeps each listed base id's instances too (roleInScope),
+ * so a team's `feature` scope also keeps `feature-2`'s events. */
+type RoleScope = string | readonly string[] | { withInstances: readonly string[] } | null;
 
 /** The run rows for the last `limit` completed runs in `events` (oldest-first, as
  * readEvents returns them), filtered to `role` when given, newest first. Pure: the CLI, the
@@ -306,7 +309,7 @@ export function runRows(
   role: RoleScope,
   join?: RunRowJoin,
 ): RunRow[] {
-  const wanted = roleWantSet(role);
+  const wanted = roleMatch(role);
   const scoped = scopedEvents(events, wanted);
   const evidence = runRowEvidence(scoped, join, wanted);
   const rows: RunRow[] = [];
@@ -318,18 +321,27 @@ export function runRows(
   return rows;
 }
 
-/** The role the scan is filtered to, as a direct set lookup: null means no filter (every
- * event is wanted); otherwise the role list folded into a Set, so both the row scan and the
- * merge-join read test membership in one `has`. */
-function roleWantSet(role: RoleScope): Set<string> | null {
-  return role === null ? null : new Set(asList(role));
+/** The source test a role filter applies: null means no filter (every event is wanted). */
+type RoleMatch = ((source: string) => boolean) | null;
+
+/** The role filter as a predicate on an event's source: a string or list keeps the exact ids
+ * (a Set lookup), the `withInstances` form keeps a source roleInScope admits — the base id or
+ * its instance ids. Both the row scan and the merge-join read test through it, so they agree. */
+function roleMatch(role: RoleScope): RoleMatch {
+  if (role === null) return null;
+  if (typeof role === "object" && "withInstances" in role) {
+    const bases = role.withInstances;
+    return (source) => roleInScope(source, bases);
+  }
+  const ids = new Set(asList(role));
+  return (source) => ids.has(source);
 }
 
 /** The `events` held by the scan: all of them when `wanted` is null (no role filter), else
- * those whose `source` the role set holds — the one role filter, used for both the row scan
+ * those whose `source` the role test keeps — the one role filter, used for both the row scan
  * and the join read, so the two cannot drift. */
-function scopedEvents(events: HarnessEvent[], wanted: Set<string> | null): HarnessEvent[] {
-  return wanted === null ? events : events.filter((e) => wanted.has(e.source));
+function scopedEvents(events: HarnessEvent[], wanted: RoleMatch): HarnessEvent[] {
+  return wanted === null ? events : events.filter((e) => wanted(e.source));
 }
 
 /** The evidence one row scan collects before walking `run_end` lines: the start pairing and
@@ -358,7 +370,7 @@ interface RunRowEvidence {
 function runRowEvidence(
   scoped: HarnessEvent[],
   join: RunRowJoin | undefined,
-  wanted: Set<string> | null,
+  wanted: RoleMatch,
 ): RunRowEvidence {
   const starts = runStartMap(scoped);
   const models = runStartModelMap(scoped);
@@ -437,7 +449,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
  *   after its run_end, so any tail window holding the row holds the verdict too — or there
  *   is none yet, the genuinely-pending case that keeps the raw label.) */
 export function readRunRows(root: string, limit: number, role: RoleScope): RunRow[] {
-  const key = `${root}\u0000${typeof role === "string" || role === null ? role ?? "" : role.join(",")}\u0000${limit}`;
+  const key = `${root}\u0000${roleMemoKey(role)}\u0000${limit}`;
   // A repeated ask's steady state starts where the last one ended, not back at the base window: the
   // GUI drawer's history panel re-issues this ask every second while events flow, and each poll's
   // ladder re-parsed every intermediate window (base → ×4 → …) before the one that satisfied
@@ -470,6 +482,15 @@ export function readRunRows(root: string, limit: number, role: RoleScope): RunRo
  * Bounded so many short-lived roots in tests cannot grow it unbounded. */
 const runRowWindowMemo = new Map<string, number>();
 const RUN_ROW_WINDOW_MEMO_MAX = 256;
+
+/** The role scope's window-memo key: the object form carries a `+` so it never shares a slot
+ * with the exact ids of the same names (`+feature` keeps the instances, `feature` does not). */
+function roleMemoKey(role: RoleScope): string {
+  if (role === null) return "";
+  if (typeof role === "string") return role;
+  if ("withInstances" in role) return `+${role.withInstances.join(",")}`;
+  return role.join(",");
+}
 
 /** The window-shaped sibling of readRunRows: the completed runs of the last `sinceMs`, not
  * the last N — the collector behind `history --since`. The window read itself (cutoff, the

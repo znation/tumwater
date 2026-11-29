@@ -6,7 +6,8 @@
  *
  * Subcommands:
  *   status                            the team header, one line per role, one line per queued merge
- *   runs [--role <id>] [--limit <n>]  the newest runs, one line each (default 10, at most 30)
+ *   runs [--role <id>] [--limit <n>]  the newest runs, one line each (default 10, at most 30);
+ *                                     a base id --role also takes its instances' runs
  *
  * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
  * `… (<k> more lines)`. Nothing here writes — no subcommand or flag changes a role's state.
@@ -35,7 +36,7 @@ const RUNS_MAX = 30;
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [--limit <n>]>",
   "  status shows the team state, main's check, the merge queue and each role's claim",
-  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs",
+  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
 
@@ -122,7 +123,7 @@ function cmdRuns(root: string, args: string[]): number {
   if (role !== null && !runnerIds(configStateForStatus(root).config).includes(role)) {
     return refuse(`no role named ${role} on this team`);
   }
-  const rows = readRunRows(root, limit, role);
+  const rows = readRunRows(root, limit, role === null ? null : { withInstances: [role] });
   process.stdout.write(boundedView(rows.map(runLine)));
   return 0;
 }

@@ -190,7 +190,7 @@ Usage:
                                    per run as it ends, until Ctrl+C or its parent exits (not
                                    with --since); with --json, one compact
                                    JSON row per line (the --json row shape), like logs -f --json;
-                                   --role takes a comma list, keeping the rows of any listed role;
+                                   --role takes a comma list, keeping the rows of any listed role (a base id takes its instances too);
                                    --result <class>[,<class>...] narrows to the listed outcome classes — merged
                                    (merged or waiting to merge), none (no_change/skipped/user_aborted),
                                    refused (a run that deliberately declined its entry), or
