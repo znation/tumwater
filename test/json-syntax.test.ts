@@ -66,15 +66,13 @@ test("a file with neither slip keeps the parser's bare report", () => {
 
 test("the named position counts lines and columns as the parser does", () => {
   // Hand-computed against the multi-line fixture: the comment opens on line 4 (three newlines
-  // before it), column 3 (two spaces).
+  // before it), column 5 (four spaces).
   const text = '{\n  "a": 1,\n  "b": [\n    // keep\n    2\n  ]\n}';
   assertSlip(text, " — strict JSON allows no comments: one starts at line 4 column 5");
   // The same text minus the comment parses, which is what makes the named position the only
   // defect in it.
   assert.deepEqual(JSON.parse(stripJsonc(text)), { a: 1, b: [2] });
-}
-
-);
+});
 
 test("stripJsonc removes both comment styles and trailing commas, keeping string content", () => {
   const src = '{\n  // one\n  "a": "https://x//y", /* two */ "b": [1, 2,],\n}';
