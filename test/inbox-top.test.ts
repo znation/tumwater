@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { movePromptToTop, topQueuedFile } from "../src/inbox/inbox-top.js";
+import { movePromptToBottom, movePromptToTop, topQueuedFile } from "../src/inbox/inbox-top.js";
 import {
   dequeueRolePrompt,
   enqueueRolePrompt,
@@ -21,9 +21,10 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { errnoError, patchFsMethod, withThrowingFs } from "./helpers/fs-faults.js";
 
 /** src/inbox/inbox-top.ts's own tests: moving one queued prompt to the head of its role's
- * queue (`tumwater prompt --top <n>`) — position addressing, the race policy, the deferral
- * carry-over, the attachment carry-over, and the prompt_topped event. Mirrors the cancel and
- * edit coverage, since top shares their position resolution and race policy. */
+ * queue (`tumwater prompt --top <n>`) or to its back (`tumwater prompt --bottom <n>`) — position
+ * addressing, the race policy, the deferral carry-over, the attachment carry-over, and the
+ * prompt_topped / prompt_bottomed events. Mirrors the cancel and edit coverage, since top and
+ * bottom share their position resolution and race policy. */
 
 test("movePromptToTop moves the Nth queued prompt to the head, text byte-identical, and logs prompt_topped", () => {
   const root = tmpdir();
@@ -243,4 +244,105 @@ test("topQueuedFile moves a named queue file to the head, and answers already_fi
 
   // The moved prompt is the next delivered.
   assert.equal(dequeueRolePrompt(root, "feature"), "third");
+});
+
+/** Sleep until the wall clock is past `stampMs`, so an enqueue after it takes a strictly later
+ * stamp: the --bottom ordering tests then never depend on how a same-millisecond tie sorts. */
+function waitPastStamp(stampMs: number): void {
+  while (Date.now() <= stampMs) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+  }
+}
+
+test("movePromptToBottom moves the Nth queued prompt to the back, text byte-identical, and logs prompt_bottomed", () => {
+  const root = tmpdir();
+  const dueMs = Date.now() + 60 * 60_000;
+  const first = enqueueRolePrompt(root, "feature", "a", dueMs);
+  enqueueRolePrompt(root, "feature", "b");
+  enqueueRolePrompt(root, "feature", "c");
+  const firstText = fs.readFileSync(first, "utf8");
+
+  const outcome = movePromptToBottom(root, "feature", 1);
+  assert.deepEqual(outcome, { status: "bottomed", preview: "a" });
+
+  // a leaves the head and takes the last place: the queue reads b, c, a.
+  const after = queuedFiles(root, "feature");
+  assert.equal(after.length, 3);
+  assert.equal(fs.existsSync(first), false, "the old queue file was removed");
+  const movedFile = after[2] as string;
+  assert.equal(fs.readFileSync(movedFile, "utf8"), firstText, "the moved text is byte-identical");
+
+  // The deferral marker rides in the text, so it survives the move. The deferred prompt is not
+  // deliverable yet, so it is absent from queuedRolePrompts' deliverable list; the records keep it.
+  const records = queuedRolePromptRecords(root, "feature");
+  assert.deepEqual(records.map((r) => String(r.text).trim().split("\n").at(-1)), ["b", "c", "a"]);
+  assert.equal(notBeforeMs(records[2]?.text as string), dueMs, "the deferral survives the move");
+
+  // One prompt_bottomed event under the role, previewing the moved prompt; no prompt_topped.
+  const events = eventsOfType(root, "prompt_bottomed");
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.source, "feature");
+  assert.equal(String(events[0]?.preview), "a");
+  assert.equal(eventsOfType(root, "prompt_topped").length, 0);
+});
+
+test("movePromptToBottom refuses the last position and errors out of range with no side effects", () => {
+  const root = tmpdir();
+  enqueueRolePrompt(root, "feature", "x");
+  enqueueRolePrompt(root, "feature", "y");
+  enqueueRolePrompt(root, "feature", "z");
+
+  assert.throws(() => movePromptToBottom(root, "feature", 3), /already last/);
+  for (const bad of [0, 4, 99]) {
+    assert.throws(() => movePromptToBottom(root, "feature", bad), /no prompt at position/);
+  }
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["x", "y", "z"], "nothing touched on failure");
+  assert.equal(eventsOfType(root, "prompt_bottomed").length, 0, "no event on a failed move");
+});
+
+test("movePromptToBottom returns gone when the file disappears between listing and reading", () => {
+  const root = tmpdir();
+  enqueueRolePrompt(root, "feature", "a");
+  enqueueRolePrompt(root, "feature", "b");
+
+  withThrowingFs("readFileSync", errnoError("ENOENT"), () => {
+    assert.deepEqual(movePromptToBottom(root, "feature", 1), { status: "gone" });
+  });
+  assert.equal(eventsOfType(root, "prompt_bottomed").length, 0, "no event on a raced-out move");
+});
+
+test("movePromptToBottom carries an attached image to the new stem", () => {
+  const root = tmpdir();
+  const first = enqueueRolePrompt(root, "feature", "first");
+  enqueueRolePrompt(root, "feature", "second");
+  const oldStem = path.basename(first, ".md");
+  const oldImage = path.join(roleInboxDir(root, "feature"), `${oldStem}.png`);
+  fs.writeFileSync(oldImage, "png-bytes");
+  fs.writeFileSync(first, `first\n\n[image attached: ${oldImage}]`);
+
+  assert.equal(movePromptToBottom(root, "feature", 1).status, "bottomed");
+  const newFile = queuedFiles(root, "feature")[1] as string;
+  const newStem = path.basename(newFile, ".md");
+  assert.notEqual(newStem, oldStem);
+
+  const ref = imageReferencePaths(fs.readFileSync(newFile, "utf8"))[0] as string;
+  assert.ok(ref, "the reference line survived the move");
+  assert.equal(fs.existsSync(ref), true, "the image file moved with the prompt");
+  assert.ok(path.basename(ref).startsWith(newStem), "the referenced basename matches the new stem");
+  assert.equal(fs.existsSync(oldImage), false, "no same-stem sibling is left under the old stem");
+});
+
+test("movePromptToBottom leaves a prompt enqueued after the move behind it", () => {
+  const root = tmpdir();
+  enqueueRolePrompt(root, "feature", "a");
+  enqueueRolePrompt(root, "feature", "b");
+  enqueueRolePrompt(root, "feature", "c");
+
+  assert.equal(movePromptToBottom(root, "feature", 1).status, "bottomed");
+  const movedStamp = queueFileStamp(path.basename(queuedFiles(root, "feature")[2] as string)) as number;
+  waitPastStamp(movedStamp);
+  enqueueRolePrompt(root, "feature", "d");
+
+  assert.deepEqual(queuedRolePrompts(root, "feature"), ["b", "c", "a", "d"]);
+  assert.equal(dequeueRolePrompt(root, "feature"), "b");
 });

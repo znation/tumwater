@@ -126,6 +126,7 @@ const STATE_CHANGE_CLASSIFICATION: Record<
   prompt_cancelled: null,
   prompt_edited: null,
   prompt_topped: null,
+  prompt_bottomed: null,
   prompt_taken: null,
   // Excluded: per-run advisories and assignments.
   claim: null,

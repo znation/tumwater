@@ -83,7 +83,7 @@ export function searchHelp(text: string, help: string = HELP): string[] {
  * --cancel 2 --help`, `bug --retire 1 --help`), never prose. bug/plan's valued flags are
  * `--cancel`, `--retire`, `--reason`, `--edit`, `--file`, `--release`, `--top` and `--bottom`. */
 const FREEFORM_VALUED_FLAGS: Record<string, readonly string[]> = {
-  prompt: ["--role", "--file", "--at", "--cancel", "--edit", "--attach", "--top", "--show", "--grep"],
+  prompt: ["--role", "--file", "--at", "--cancel", "--edit", "--attach", "--top", "--bottom", "--show", "--grep"],
   init: ["--branch", "--template", "--file"], // --json is valueless: the flag token alone is a help request, like prompt/bug
   bug: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top", "--bottom"],
   plan: ["--cancel", "--retire", "--reason", "--edit", "--file", "--release", "--top", "--bottom"],

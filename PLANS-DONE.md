@@ -5,6 +5,83 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater prompt --bottom <n>` moves the Nth queued inbox message to the back of its role's
+    inbox, so an operator can defer a less urgent steering message behind the rest without
+    cancelling and re-sending it (part 1/2) (planned 2026-11-29 by the plan role) — done 2026-11-29 by the feature role
+
+**Goal.** A role takes one inbox message per run, oldest queue-file name first
+(`dequeueRolePromptEntry` in src/inbox/inbox.ts), so inbox order is what the role works on next.
+`tumwater prompt --top <n>` (src/inbox/inbox-top.ts `movePromptToTop`) puts one message first,
+and `tumwater plan|bug --bottom <n>` (src/backlog/backlog-release.ts `moveEntryToBottom`) defers a
+backlog entry, but the inbox has no move-to-back. An operator who queued several messages and
+finds one less urgent today must `--cancel` it and send it again, losing its attachments and its
+`--at` deferral unless they re-type them. Add `tumwater prompt --bottom <n>`, the reverse of
+`--top`. `grep -rn "prompt --bottom\|movePromptToBottom\|prompt_bottomed" src test docs PLANS.md
+PLANS-DONE.md` printed nothing before this entry. Part 2/2 adds the dashboard twin.
+
+**Approach.**
+- src/files/file-queue.ts: add `highestStampName(stamps, dir, ext)`, the mirror of
+  `lowestStampName`: start at `max(Date.now(), max(stamps) + 1)` (just `Date.now()` for an empty
+  list), and step the stamp up while a file with that `queueFileName(stamp, 0, ext)` exists.
+  The stamp is never below now, so a message enqueued in a later millisecond still sorts after
+  the moved one. A same-millisecond enqueue may sort either way, and either order is acceptable.
+- src/inbox/inbox-top.ts: generalize the private `moveFileToTop` into
+  `moveFileToStem(root, role, file, newFile, type)`. It keeps the read, the
+  `movePromptImages`/`stripVanishedImageReferences` carry, the undo-on-failure path and the
+  event, and logs `type` (`"prompt_topped"` or `"prompt_bottomed"`). `moveFileToTop` becomes the
+  `lowestStampName` caller. Add
+  `export type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" }` and
+  `export function movePromptToBottom(root, role, position)`. It resolves the file through
+  `queuedFileAtPosition` (same out-of-range error), throws
+  `prompt <n> for <role label> is already last` when `position` equals the queue length, and
+  otherwise moves the file to the `highestStampName` stem. Update the module doc comment to say
+  it holds both reorders.
+- src/events/events.ts: add `"prompt_bottomed"` beside `prompt_topped`, with a comment naming
+  `tumwater prompt --bottom`. Also add it to every table keyed by the event type:
+  src/events/event-labels.ts (`"message moved to back"`), src/events/event-format.ts's
+  `inboxEventMessage` row, src/events/event-format-inbox.ts (case renders
+  `inbox message moved to the back: <preview>`, routine and not a warning), and
+  src/failure/failure-state-change.ts (`null`, like `prompt_topped`). The compiler names any
+  exhaustive table that is missed.
+- src/cli/cli-command-args.ts: add an `--bottom <n>` flag spec beside `--top`, a
+  `{ mode: "bottom"; … }` `PromptArgs` arm, a `bottomFlag` in the flag scan, and a
+  `bottomPromptArgs` built on `positionOnlyPromptArgs`. Add the `--bottom` exclusion pairs with
+  `--list`, `--cancel`, `--edit`, `--top` and `--show` to `PROMPT_MODE_EXCLUSIONS`, and include
+  `--bottom` in the queue-only-flag refusal beside `--top`. Update the table's doc count.
+- src/inbox/prompt-commands.ts: add `runPromptBottom` and `sayBottomOutcome`, mirroring
+  `runPromptTop`/`sayTopOutcome`: list-wide resolution through `resolveListedRole` when there is
+  no `--role`. The prose is `moved to the back[ (<role>)]: <preview>`. `--json` prints
+  `{ position, role, status: "bottomed", preview }`. `gone` uses the shared gone wording.
+  Dispatch `parsed.mode === "bottom"` in `cmdPrompt`.
+- src/cli/cli-help-text.ts: add a `tumwater prompt --bottom <n> [--json]` usage line and prose
+  after `--top`. docs/cli.md: add `--bottom <n>` to the `prompt --top` sentence (status
+  `bottomed`).
+
+**Files touched.** src/files/file-queue.ts, src/inbox/inbox-top.ts, src/inbox/prompt-commands.ts,
+src/cli/cli-command-args.ts, src/cli/cli-help-text.ts, src/cli/cli-help.ts (`--bottom` takes a value, so its help-topic
+valued-flag list gains it), src/events/events.ts,
+src/events/event-labels.ts, src/events/event-format.ts, src/events/event-format-inbox.ts,
+src/failure/failure-state-change.ts, docs/cli.md, test/inbox-top.test.ts,
+test/cli-prompt-queue.test.ts, test/cli-prompt-strictness.test.ts, test/help.test.ts.
+
+**Acceptance criteria.**
+- With director messages a, b, c queued in that order, `tumwater prompt --bottom 1` leaves
+  `tumwater prompt --list` showing b, c, a. Message a's text is byte-identical, including a
+  `tumwater:not-before` marker it carried, and its image attachments are listed under the new
+  stem. One `prompt_bottomed` event previewing a is logged, and
+  `tumwater logs --type prompt_bottomed` shows `inbox message moved to the back: a…`.
+- `--bottom 3` on that three-message queue fails with `already last`. `--bottom 4` fails with the
+  same `no prompt at position 4` error `--top 4` gives. Neither renames a file or logs an event.
+- When the file vanishes between resolution and the move, the outcome is `gone` with no event
+  (test/inbox-top.test.ts, as for `--top`).
+- A message enqueued at least one millisecond after the move is listed after the moved message.
+  The test makes that wait explicit, so it never depends on how a same-millisecond tie sorts.
+- `--bottom <n> --json` prints `{ position, role, status: "bottomed", preview }`. Without
+  `--role`, a position resolves list-wide as `--top` does.
+- `prompt --bottom 2 --top 1`, `--bottom 2 --list`, `--bottom 2 --at 1h` and `--bottom 2 extra`
+  each fail with no change (test/cli-prompt-strictness.test.ts).
+- `tumwater help prompt` matches `/prompt --bottom <n>/` (test/help.test.ts).
+
 ### The dashboard's Settings view gets a "Changed from defaults" card, the browser twin of
     `tumwater config --diff`, so an operator sees every setting this repo overrides without a
     shell (planned 2026-11-29 by the plan role; independent of every other Planned entry) — done 2026-11-29 by the feature role

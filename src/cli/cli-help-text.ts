@@ -825,6 +825,13 @@ Usage:
                                    disambiguates like --cancel; --json prints one { position,
                                    role, status, preview } acknowledgement object (status
                                    \`topped\` or \`gone\`; preview is what the text reply shows)
+  tumwater prompt --bottom <n> [--json]     Move the Nth inbox message as --list shows them to the
+                                   back of its role's inbox, so it dequeues after every other
+                                   queued message; a pending --at deferral still holds until its
+                                   time; --role <id> disambiguates like --cancel; --json prints one
+                                   { position, role, status, preview } acknowledgement object
+                                   (status \`bottomed\` or \`gone\`; preview is what the text reply
+                                   shows)
   tumwater prompt --edit <n> <text...> [--attach <path>] [--at <duration>] [--json]
                                    Replace the Nth inbox message's text in place (position,
                                    age in the inbox, and a pending --at deferral are kept, as

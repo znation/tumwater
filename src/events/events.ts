@@ -60,6 +60,7 @@ export interface HarnessEvent {
     | "prompt_cancelled" // a queued prompt was removed before a run took it (tumwater prompt --cancel; or ci's heal prompt replaced by a newer one or dropped by a green main, src/baseline/main-red.ts)
     | "prompt_edited" // a queued prompt's text was rewritten in place (tumwater prompt --edit)
     | "prompt_topped" // a queued prompt was moved to the front of its role's inbox (tumwater prompt --top)
+    | "prompt_bottomed" // a queued prompt was moved to the back of its role's inbox (tumwater prompt --bottom)
     | "prompt_taken" // a run dequeued a queued user prompt to run it (carries `run` and `preview`)
     | "counters_reset"
     | "run_aborted" // a user-initiated abort killed one role's in-flight run (tumwater abort)

@@ -86,6 +86,22 @@ export function lowestStampName(stamps: readonly number[], dir: string, ext: str
   return file;
 }
 
+/** The queue-file name one stamp above `stamps`' maximum — naming an entry to sort after every
+ * listed one, the "move to back" rename, the mirror of lowestStampName. The stamp is never below
+ * now, so an entry enqueued in a later millisecond still sorts after it. With no parseable stamps
+ * it starts at now. Increments while the computed name exists on disk, like lowestStampName's
+ * decrement, so a concurrent writer's name is never overwritten. `ext` is the queue's own entry
+ * extension. */
+export function highestStampName(stamps: readonly number[], dir: string, ext: string): string {
+  let stamp = stamps.length > 0 ? Math.max(Date.now(), Math.max(...stamps) + 1) : Date.now();
+  let file = path.join(dir, queueFileName(stamp, 0, ext));
+  while (fs.existsSync(file)) {
+    stamp++;
+    file = path.join(dir, queueFileName(stamp, 0, ext));
+  }
+  return file;
+}
+
 /** Remove one queue entry's file, reporting whether it was there: true when removed, false
  * when it had already vanished (ENOENT). Any other error is rethrown. Both queues treat a
  * vanished file as a normal race with a concurrent dequeue/cancel, never as a failure. */

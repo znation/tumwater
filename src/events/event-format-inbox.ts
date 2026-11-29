@@ -5,8 +5,9 @@ import { textOr, truncate } from "../text/text.js";
 import { stringList } from "../files/json-object.js";
 
 /** The inbox-family lines: `prompt_enqueued`, `prompt_cancelled`, `prompt_edited`,
- * `prompt_topped`, `prompt_taken`, `question_posted`, `entry_refused`, `issue_filed` and
- * `remote_ci_failed` — the types event-format.ts's EVENT_MESSAGE_FAMILY table routes here.
+ * `prompt_topped`, `prompt_bottomed`, `prompt_taken`, `question_posted`, `entry_refused`,
+ * `issue_filed` and `remote_ci_failed` — the types event-format.ts's EVENT_MESSAGE_FAMILY table
+ * routes here.
  * The prompt-queue actions, a posted question, a refusal note and a filed issue are routine
  * operations, not warnings. A type routed here but not switched on renders as its own name. */
 export function inboxEventMessage(e: HarnessEvent): string {
@@ -15,6 +16,7 @@ export function inboxEventMessage(e: HarnessEvent): string {
     case "prompt_cancelled":
     case "prompt_edited":
     case "prompt_topped":
+    case "prompt_bottomed":
     case "prompt_taken":
       return promptActionMessage(e);
     case "question_posted":
@@ -29,7 +31,7 @@ export function inboxEventMessage(e: HarnessEvent): string {
   }
 }
 
-// The five prompt-queue actions: the operator's inbox lines, each naming the action and the
+// The six prompt-queue actions: the operator's inbox lines, each naming the action and the
 // message's preview (prompt_taken adds the run that took it).
 function promptActionMessage(e: HarnessEvent): string {
   switch (e.type) {
@@ -44,6 +46,9 @@ function promptActionMessage(e: HarnessEvent): string {
     case "prompt_topped":
       // Routine operation (the user reordered a queued prompt), not a warning.
       return `inbox message moved to the front: ${textOr(e.preview)}`;
+    case "prompt_bottomed":
+      // Routine operation (the user deferred a queued prompt to the back), not a warning.
+      return `inbox message moved to the back: ${textOr(e.preview)}`;
     case "prompt_taken":
       // Routine: a run dequeued the operator's request to run it.
       return `inbox message taken by run #${eventRun(e)}: ${textOr(e.preview)}`;

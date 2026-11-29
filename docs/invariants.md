@@ -5702,9 +5702,9 @@ index, rather than skipping the preserve".
 
 ### INV-CJ1: a move-to-top whose new queue file cannot be written, or whose old one cannot be removed, renames every moved attachment back, rethrows, and logs no prompt_topped
 
-**Guarantee.** `moveFileToTop` moves the prompt's images to the new stem before writing the new queue file. When the write throws, or the old queue file's removal throws after it, it removes the new copy (best effort), renames each image back (one failed rename does not stop the others), rethrows the error, and logs no `prompt_topped`, so the prompt stays queued once, at its old position, with its images.
+**Guarantee.** `moveFileToStem` (the rename behind `moveFileToTop` and `moveFileToBottom`) moves the prompt's images to the new stem before writing the new queue file. When the write throws, or the old queue file's removal throws after it, it removes the new copy (best effort), renames each image back (one failed rename does not stop the others), rethrows the error, and logs no `prompt_topped`, so the prompt stays queued once, at its old position, with its images.
 
-**Binds.** `src/inbox/inbox-top.ts` (`moveFileToTop`), `src/inbox/inbox-attachments.ts` (`movePromptImages`'s `moves`).
+**Binds.** `src/inbox/inbox-top.ts` (`moveFileToStem`), `src/inbox/inbox-attachments.ts` (`movePromptImages`'s `moves`).
 
 **Pinned by.** `test/inbox-top.test.ts` — "movePromptToTop whose queue-file write fails moves the image back and leaves the queue as it was"; "movePromptToTop whose old queue file cannot be removed takes the new copy back out, so the prompt is not queued twice".
 

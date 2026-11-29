@@ -202,6 +202,7 @@ type PromptArgs =
   | { mode: "cancel"; role: string | null; position: number; json: boolean }
   | { mode: "edit"; role: string | null; position: number; text: string | null; attachPaths: string[]; atDelayMs: number | null; json: boolean }
   | { mode: "top"; role: string | null; position: number; json: boolean }
+  | { mode: "bottom"; role: string | null; position: number; json: boolean }
   | { mode: "show"; role: string | null; position: number; json: boolean };
 
 /** prompt's flag vocabulary, one definition shared by the unknown-flag loop and the
@@ -214,6 +215,7 @@ const PROMPT_FLAG_SPECS: readonly FlagSpec[] = [
   { names: ["--cancel"], value: true, valueName: "<n>" },
   { names: ["--edit"], value: true, valueName: "<n>" },
   { names: ["--top"], value: true, valueName: "<n>" },
+  { names: ["--bottom"], value: true, valueName: "<n>" },
   { names: ["--show"], value: true, valueName: "<n>" },
   FILE_FLAG,
   { names: ["--at"], value: true, valueName: "<duration>" },
@@ -232,6 +234,7 @@ interface PromptFlags {
   cancelFlag: number;
   editFlag: number;
   topFlag: number;
+  bottomFlag: number;
   showFlag: number;
   fileFlag: number;
   grepRaw: string | null;
@@ -251,6 +254,7 @@ interface PromptScan {
   cancelFlag: number;
   editFlag: number;
   topFlag: number;
+  bottomFlag: number;
   showFlag: number;
   fileFlag: number;
   atFlag: number;
@@ -259,8 +263,8 @@ interface PromptScan {
   followFlags: number[];
 }
 
-/** The ten `--list`/`--cancel`/`--edit`/`--top`/`--show` mode pairs that may not combine, in
- * today's exact order. */
+/** The fifteen `--list`/`--cancel`/`--edit`/`--top`/`--bottom`/`--show` mode pairs that may not
+ * combine: the ten original pairs in their exact order, then the five `--bottom` pairs. */
 const PROMPT_MODE_EXCLUSIONS: readonly (readonly [string, string])[] = [
   ["--list", "--cancel"],
   ["--list", "--edit"],
@@ -272,6 +276,11 @@ const PROMPT_MODE_EXCLUSIONS: readonly (readonly [string, string])[] = [
   ["--cancel", "--show"],
   ["--edit", "--show"],
   ["--top", "--show"],
+  ["--list", "--bottom"],
+  ["--cancel", "--bottom"],
+  ["--edit", "--bottom"],
+  ["--top", "--bottom"],
+  ["--bottom", "--show"],
 ];
 
 /** The flag-vocabulary gate and the once-check: the unknown-double-dash gate, the index
@@ -301,6 +310,7 @@ function scanPromptFlags(args: string[], consumed: ReadonlySet<number>): PromptS
   const cancelFlag = args.findIndex(match("--cancel"));
   const editFlag = args.findIndex(match("--edit"));
   const topFlag = args.findIndex(match("--top"));
+  const bottomFlag = args.findIndex(match("--bottom"));
   const showFlag = args.findIndex(match("--show"));
   const fileFlag = args.findIndex(match("--file"));
   const atFlag = args.findIndex(match("--at"));
@@ -325,18 +335,19 @@ function scanPromptFlags(args: string[], consumed: ReadonlySet<number>): PromptS
   // peels one pair, so a second --grep token survives into the scan and is refused by name
   // like any other repeated flag.
   if (args.some(match("--grep"))) rejectRepeatFlag(true, "--grep");
-  return { jsonFlags, listFlag, cancelFlag, editFlag, topFlag, showFlag, fileFlag, atFlag, attachFlags, roleFlag, followFlags };
+  return { jsonFlags, listFlag, cancelFlag, editFlag, topFlag, bottomFlag, showFlag, fileFlag, atFlag, attachFlags, roleFlag, followFlags };
 }
 
-/** The ten mode mutual exclusions: the mutually-exclusive `--list`/`--cancel`/`--edit`/
- * `--top`/`--show` pairs, in the table's order, so the first failing pair reports as it did
- * before. */
+/** The fifteen mode mutual exclusions: the mutually-exclusive `--list`/`--cancel`/`--edit`/
+ * `--top`/`--bottom`/`--show` pairs, in the table's order, so the first failing pair reports as it
+ * did before. */
 function assertPromptModesDisjoint(scan: PromptScan): void {
   const index: Readonly<Record<string, number>> = {
     "--list": scan.listFlag,
     "--cancel": scan.cancelFlag,
     "--edit": scan.editFlag,
     "--top": scan.topFlag,
+    "--bottom": scan.bottomFlag,
     "--show": scan.showFlag,
   };
   for (const [a, b] of PROMPT_MODE_EXCLUSIONS) {
@@ -383,7 +394,7 @@ function parsePromptGrep(grepRaw: string | null, listFlag: number, grepFlag: num
  * `-f`/`--follow` token still claims itself. */
 function parsePromptFollow(args: string[], scan: PromptScan): { followClaim: number[] } {
   const valueSlots = new Set<number>();
-  for (const flagIndex of [scan.roleFlag, scan.fileFlag, scan.atFlag, scan.cancelFlag, scan.editFlag, scan.topFlag, scan.showFlag, ...scan.attachFlags]) {
+  for (const flagIndex of [scan.roleFlag, scan.fileFlag, scan.atFlag, scan.cancelFlag, scan.editFlag, scan.topFlag, scan.bottomFlag, scan.showFlag, ...scan.attachFlags]) {
     if (flagIndex >= 0) valueSlots.add(flagIndex + 1);
   }
   const followClaim = scan.followFlags.filter((i) => !valueSlots.has(i));
@@ -408,7 +419,7 @@ function assertPromptQueueOnlyFlags(scan: PromptScan): void {
   // home for the mode predicate and the `<flag> only queues a prompt` wording, so a new mode or
   // queue-only flag is added here.
   const refuseQueueOnlyFlag = (flag: string, present: boolean): void => {
-    if (present && (scan.listFlag >= 0 || scan.cancelFlag >= 0 || scan.editFlag >= 0 || scan.topFlag >= 0 || scan.showFlag >= 0)) fail(`${flag} only queues a prompt`);
+    if (present && (scan.listFlag >= 0 || scan.cancelFlag >= 0 || scan.editFlag >= 0 || scan.topFlag >= 0 || scan.bottomFlag >= 0 || scan.showFlag >= 0)) fail(`${flag} only queues a prompt`);
   };
   refuseQueueOnlyFlag("--file", scan.fileFlag >= 0 && scan.editFlag < 0);
   refuseQueueOnlyFlag("--at", scan.atFlag >= 0 && scan.editFlag < 0);
@@ -489,6 +500,7 @@ function parsePromptFlags(args: string[]): PromptFlags {
     cancelFlag: scan.cancelFlag,
     editFlag: scan.editFlag,
     topFlag: scan.topFlag,
+    bottomFlag: scan.bottomFlag,
     showFlag: scan.showFlag,
     fileFlag: scan.fileFlag,
     grepRaw,
@@ -508,10 +520,11 @@ function listPromptArgs(args: string[], f: PromptFlags): PromptArgs {
   return { mode: "list", role: f.role, json: f.jsonFlags.length > 0, grep: f.grepRaw ?? null, follow: f.followClaim.length > 0 };
 }
 
-/** The shared `--cancel <n>` / `--top <n>` / `--show <n>` modes: each takes exactly one 1-based
- * position and refuses any other token — these modes have no prompt text. Shared so the three
+/** The shared `--cancel <n>` / `--top <n>` / `--bottom <n>` / `--show <n>` modes: each takes
+ * exactly one 1-based position and refuses any other token — these modes have no prompt text.
+ * Shared so the three
  * cannot drift; `mode` drives both the refusal wording and the returned mode. */
-function positionOnlyPromptArgs<M extends "cancel" | "top" | "show">(
+function positionOnlyPromptArgs<M extends "cancel" | "top" | "bottom" | "show">(
   args: string[],
   f: PromptFlags,
   mode: M,
@@ -569,6 +582,11 @@ function topPromptArgs(args: string[], f: PromptFlags): PromptArgs {
   return positionOnlyPromptArgs(args, f, "top", "--top", f.topFlag);
 }
 
+/** `--bottom <n>`: move one entry to the back of its role's queue, the reverse of `--top`. */
+function bottomPromptArgs(args: string[], f: PromptFlags): PromptArgs {
+  return positionOnlyPromptArgs(args, f, "bottom", "--bottom", f.bottomFlag);
+}
+
 /** `--show <n>`: print the Nth queued prompt in full, read-only — the same position
  * addressing as `--cancel`/`--top`, with `--json` for the row as data. */
 function showPromptArgs(args: string[], f: PromptFlags): PromptArgs {
@@ -608,11 +626,11 @@ function enqueuePromptArgs(args: string[], f: PromptFlags): PromptArgs {
 /** `tumwater prompt` argument handling, following parseInitArgs' pattern. Like init's,
  * positionals are free-form prompt content — but a double-dash token must be a real flag
  * (`--role <id>`, `--list`, `--json`, `--grep <text>`, `--cancel <n>`, `--edit <n>`,
- * `--top <n>`, `--show <n>`, `--file <path>`, `--at <duration>`), or
+ * `--top <n>`, `--bottom <n>`, `--show <n>`, `--file <path>`, `--at <duration>`), or
  * it would be baked into the queued prompt (the same class of bug parseInitArgs fixed: today
  * `tumwater prompt --foo text` enqueues "--foo text"). Single-dash positionals remain prompt
- * content. `--list`, `--cancel`, `--edit`, `--top` and `--show` are mutually exclusive and
- * may not combine with positional text; `--role` is accepted in every mode and is never
+ * content. `--list`, `--cancel`, `--edit`, `--top`, `--bottom` and `--show` are mutually exclusive
+ * and may not combine with positional text; `--role` is accepted in every mode and is never
  * prompt content. `--at <duration>` (PLANS.md "tumwater prompt --at <duration>") only queues
  * a prompt: it defers delivery — parsed here with parseDurationFlag, riding the enqueue as
  * the queue file's not-before marker — so the read-only and destructive modes refuse it
@@ -623,6 +641,7 @@ export function parsePromptArgs(args: string[]): PromptArgs {
   if (f.cancelFlag >= 0) return cancelPromptArgs(args, f);
   if (f.editFlag >= 0) return editPromptArgs(args, f);
   if (f.topFlag >= 0) return topPromptArgs(args, f);
+  if (f.bottomFlag >= 0) return bottomPromptArgs(args, f);
   if (f.showFlag >= 0) return showPromptArgs(args, f);
   if (f.fileFlag >= 0) return filePromptArgs(args, f);
   return enqueuePromptArgs(args, f);

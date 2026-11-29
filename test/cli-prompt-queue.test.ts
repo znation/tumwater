@@ -614,6 +614,62 @@ test("prompt --list --json prints one JSON document matching the rendered list",
 // and --json carries the absolute stamp (PLANS.md "prompt --list shows how long each prompt
 // has waited" 1/2). A hand-placed file — a name queueFileName would never write — degrades
 // to no age rather than a guessed one, and still cancels by position exactly as before.
+// --- prompt --bottom: move one queued prompt to the back of its role's queue (PLANS.md "tumwater
+// prompt --bottom <n>") — the reverse of --top, sharing its position resolution and gone policy.
+test("prompt --bottom moves the Nth entry to the back of its role's inbox", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt bottom");
+
+  submitPrompt(repo, "first task");
+  submitPrompt(repo, "less urgent");
+  submitPrompt(repo, "third task");
+
+  // No --role: the position resolves list-wide, and the success line names the resolved role.
+  let r = await cli(repo, "prompt", "--bottom", "2");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /moved to the back \(director\): less urgent/);
+  assert.deepEqual(queuedRolePrompts(repo, "director"), ["first task", "third task", "less urgent"]);
+
+  // A `--role`-scoped bottom names no role and moves within that role's queue.
+  submitRolePrompt(repo, "qa", "qa one");
+  submitRolePrompt(repo, "qa", "qa two");
+  r = await cli(repo, "prompt", "--bottom", "1", "--role", "qa");
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^moved to the back: qa one$/m);
+  assert.deepEqual(queuedRolePrompts(repo, "qa"), ["qa two", "qa one"]);
+
+  // One prompt_bottomed event per successful move, under the role each moved in.
+  r = await cli(repo, "logs", "--type", "prompt_bottomed");
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal((r.stdout.match(/inbox message moved to the back:/g) ?? []).length, 2);
+});
+
+test("prompt --bottom answers the last position as already last, and a bad position as no prompt", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt bottom errors");
+
+  submitPrompt(repo, "one");
+  submitPrompt(repo, "two");
+  let r = await cli(repo, "prompt", "--bottom", "2", "--role", "director");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /prompt 2 for .* is already last/);
+  r = await cli(repo, "prompt", "--bottom", "9");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /no prompt at position 9/);
+  assert.deepEqual(queuedRolePrompts(repo, "director"), ["one", "two"], "nothing moved on failure");
+});
+
+test("prompt --bottom --json prints the acknowledgement object", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt bottom json");
+
+  submitPrompt(repo, "alpha");
+  submitPrompt(repo, "beta");
+  const r = await cli(repo, "prompt", "--bottom", "1", "--json");
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { position: 1, role: "director", status: "bottomed", preview: "alpha" });
+});
+
 // --- prompt --cancel/--top/--edit --json: the mutation acknowledgements (PLANS.md "prompt
 // --cancel <n>, --top <n> and --edit <n> accept --json") — one { position, role, status,
 // preview } object per resolved mutation, in place of the prose reply, so a script can steer

@@ -108,6 +108,34 @@ test("prompt --top refuses the other modes, the queue-only flags, and stray text
   assert.equal(inboxSize(repo), 1, "the --json enqueue form queues the prompt");
 });
 
+// --bottom's strictness surface, the --top mirror: a position mode, so it refuses the other queue
+// modes (--top included) as mutually exclusive, the queue-only flags, and stray prompt text.
+test("prompt --bottom refuses the other modes, the queue-only flags, and stray text", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt bottom strictness");
+
+  for (const other of ["--top", "--list", "--cancel", "--edit"] as const) {
+    const args = other === "--list" ? ["--bottom", "2", other] : ["--bottom", "2", other, "1"];
+    const r = await cli(repo, "prompt", ...args);
+    assert.equal(r.code, 1, `--bottom with ${other} should fail`);
+    assert.match(r.stderr, new RegExp(`${other} and --bottom are mutually exclusive`));
+  }
+
+  for (const [flag, value] of [["--file", "x.txt"], ["--at", "1h"], ["--attach", "p.png"]] as const) {
+    const r = await cli(repo, "prompt", "--bottom", "1", flag, value);
+    assert.equal(r.code, 1, `--bottom with ${flag} should fail`);
+    assert.match(r.stderr, new RegExp(`${flag} only queues a prompt`));
+  }
+
+  // --json applies to --bottom (an acknowledgement): the miss it hits is the prose error.
+  const withJson = await cli(repo, "prompt", "--bottom", "1", "--json");
+  assert.equal(withJson.code, 1);
+  assert.match(withJson.stderr, /no prompt at position 1/);
+  const stray = await cli(repo, "prompt", "--bottom", "1", "--json", "extra");
+  assert.equal(stray.code, 1);
+  assert.match(stray.stderr, /with --bottom there is no prompt text/);
+});
+
 // --show's strictness surface, mirroring --cancel's: it is a read-only position mode, so it
 // refuses the other queue modes as mutually exclusive, the queue-only flags and list-only
 // filters as meaningless, and any stray positional as prompt text it has no use for.

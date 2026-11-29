@@ -88,7 +88,7 @@ const EVENT_MESSAGE_FAMILY: Record<HarnessEvent["type"], EventMessageFamily> = {
   // review family (reviewEventMessage)
   review_start: reviewEventMessage, review_verdict: reviewEventMessage, review_rejected: reviewEventMessage, review_failed: reviewEventMessage, review_dropped: reviewEventMessage, revision: reviewEventMessage,
   // inbox family (inboxEventMessage)
-  prompt_enqueued: inboxEventMessage, prompt_cancelled: inboxEventMessage, prompt_edited: inboxEventMessage, prompt_topped: inboxEventMessage, prompt_taken: inboxEventMessage, question_posted: inboxEventMessage, entry_refused: inboxEventMessage, issue_filed: inboxEventMessage, remote_ci_failed: inboxEventMessage,
+  prompt_enqueued: inboxEventMessage, prompt_cancelled: inboxEventMessage, prompt_edited: inboxEventMessage, prompt_topped: inboxEventMessage, prompt_bottomed: inboxEventMessage, prompt_taken: inboxEventMessage, question_posted: inboxEventMessage, entry_refused: inboxEventMessage, issue_filed: inboxEventMessage, remote_ci_failed: inboxEventMessage,
   // budget family (budgetEventMessage)
   budget_warning: budgetEventMessage, budget_paused: budgetEventMessage, budget_fallback: budgetEventMessage, budget_resumed: budgetEventMessage, budget_handback: budgetEventMessage, fallback_switched: budgetEventMessage, opencode_free_model_billed: budgetEventMessage,
   // hold family (holdEventMessage)

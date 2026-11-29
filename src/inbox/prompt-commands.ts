@@ -27,7 +27,7 @@ import {
   editRolePrompt,
   readQueuedPromptBody,
 } from "./inbox-edit.js";
-import { movePromptToTop, type TopOutcome } from "./inbox-top.js";
+import { movePromptToBottom, movePromptToTop, type BottomOutcome, type TopOutcome } from "./inbox-top.js";
 import { editInEditor } from "../editor.js";
 import { listWideScope, queuedAgeSuffix, queuedFileAtPosition, promptPreview, queuedListRows, queuedRowsMatching, renderQueuedList } from "./inbox.js";
 import { durationLabel } from "../text/duration.js";
@@ -183,6 +183,22 @@ function sayTopOutcome(position: number, role: string, outcome: TopOutcome, labe
     return;
   }
   say(labelRole ? `topped (${role}): ${outcome.preview}` : `topped: ${outcome.preview}`);
+}
+
+/** The user-facing reply for one resolved bottom: the mirror of sayTopOutcome, with the same
+ * gone wording, the same `labelRole` rule (the no-`--role` command names the role it moved the
+ * prompt in) and the same --json acknowledgement shape, status `bottomed`. */
+function sayBottomOutcome(position: number, role: string, outcome: BottomOutcome, labelRole: boolean, json: boolean): void {
+  if (outcome.status === "gone") {
+    if (json) sayJson({ position, role, status: "gone" });
+    else sayPromptGone(position, role);
+    return;
+  }
+  if (json) {
+    sayJson({ position, role, status: "bottomed", preview: outcome.preview });
+    return;
+  }
+  say(labelRole ? `moved to the back (${role}): ${outcome.preview}` : `moved to the back: ${outcome.preview}`);
 }
 
 /** Read and validate an `--attach <path>` list into the GUI's image input shape, through the
@@ -437,6 +453,30 @@ function runPromptTop(root: string, position: number, role: string | null, json:
   sayTopOutcome(position, target, outcome, false, json);
 }
 
+/** `--bottom <n>` mode — move a queued prompt to the back of its queue by position, list-wide or
+ * `--role`-scoped: the mirror of runPromptTop, with the same resolution and gone policy. */
+function runPromptBottom(root: string, position: number, role: string | null, json: boolean): void {
+  if (role === null) {
+    const targetRole = resolveListedRole(root, position);
+    let outcome: BottomOutcome;
+    try {
+      outcome = movePromptToBottom(root, targetRole, position);
+    } catch (err) {
+      return fail(errorMessage(err));
+    }
+    sayBottomOutcome(position, targetRole, outcome, true, json);
+    return;
+  }
+  const target = role ?? DIRECTOR_ROLE;
+  let outcome: BottomOutcome;
+  try {
+    outcome = movePromptToBottom(root, target, position);
+  } catch (err) {
+    return fail(errorMessage(err));
+  }
+  sayBottomOutcome(position, target, outcome, false, json);
+}
+
 /** The default (enqueue) mode — the steering-prompt submit form: the `--at` due time, the
  * `--attach` read and image-input gate, then submitRolePromptAndWake and the confirmation.
  * One helper so the submit form's rules are found by name. With `json` the confirmation is
@@ -528,6 +568,10 @@ export async function cmdPrompt(root: string, args: string[], seams: FollowViewS
   }
   if (parsed.mode === "top") {
     runPromptTop(root, parsed.position, role, parsed.json);
+    return;
+  }
+  if (parsed.mode === "bottom") {
+    runPromptBottom(root, parsed.position, role, parsed.json);
     return;
   }
   if (parsed.mode === "show") {
