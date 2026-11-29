@@ -22,6 +22,7 @@ import {
   grepSalvagePatches,
   readSalvagePatch,
   salvagePatchAt,
+  type SalvagePatch,
 } from "../status/status-salvage.js";
 import { formatBytes } from "../text/format.js";
 import { prunePhrase } from "../text/datetime.js";
@@ -44,6 +45,22 @@ function requirePosition(
     return null;
   }
   return position;
+}
+
+/** The one lookup the position-keyed handlers share: the Nth kept patch, or null after
+ * answering 200 ok:false with the list's miss sentence (salvagePatchAt's message) and
+ * writing nothing. Show, apply and drop all resolve through it. */
+function patchOrReply(
+  res: http.ServerResponse,
+  root: string,
+  position: number,
+): SalvagePatch | null {
+  const at = salvagePatchAt(collectSalvagePatches(root), position);
+  if ("message" in at) {
+    sendJson(res, 200, { ok: false, message: at.message });
+    return null;
+  }
+  return at.patch;
 }
 
 /** Handle GET /api/salvage: every operator-kept workspace patch under `.tumwater/salvage/`
@@ -99,12 +116,8 @@ export async function handleSalvageShow(
 ): Promise<void> {
   const position = intQuery(q, res, "position", "positive");
   if (position === null) return;
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at) {
-    sendJson(res, 200, { ok: false, message: at.message });
-    return;
-  }
-  const patch = at.patch;
+  const patch = patchOrReply(res, root, position);
+  if (patch === null) return;
   const text = readSalvagePatch(root, patch.file);
   if (text === null) {
     sendJson(res, 200, { ok: false, message: `could not read salvaged patch ${patch.file}` });
@@ -140,12 +153,8 @@ export async function handleSalvageApply(
   if (!body) return;
   const position = requirePosition(res, body);
   if (position === null) return;
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at) {
-    sendJson(res, 200, { ok: false, message: at.message });
-    return;
-  }
-  const patch = at.patch;
+  const patch = patchOrReply(res, root, position);
+  if (patch === null) return;
   if (!(await isGitRepo(root))) {
     sendJson(res, 409, {
       ok: false,
@@ -185,12 +194,8 @@ export async function handleSalvageDrop(
   if (!body) return;
   const position = requirePosition(res, body);
   if (position === null) return;
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at) {
-    sendJson(res, 200, { ok: false, message: at.message });
-    return;
-  }
-  const patch = at.patch;
+  const patch = patchOrReply(res, root, position);
+  if (patch === null) return;
   if (!drop(root, patch.file)) {
     sendJson(res, 200, {
       ok: false,
