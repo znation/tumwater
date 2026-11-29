@@ -350,6 +350,9 @@ in the note what the lessons already keep.`;
 
 interface RunPromptInput {
   role: Role;
+  /** The `<team>` block (src/prompt/team-map.ts), placed right after the identity line. Omitted:
+   * the prompt carries no team block, exactly as before it existed. */
+  teamMap?: string;
   /** PRINCIPLES.md content (see readPrinciples); omitted from the prompt when empty. */
   principles?: string;
   /** Rendered failure digest (see src/failure/failure-render.ts); selfcheck only, omitted when
@@ -490,7 +493,7 @@ export function buildRunPrompt(input: RunPromptInput): string {
   const dialect = dialectFor(input.agent);
   const day = input.today ?? todayStamp();
   const parts = [
-    ...runIdentityBlocks(input.role, input.rejectedReview, day),
+    ...runIdentityBlocks(input.role, input.rejectedReview, day, input.teamMap),
     ...runContextBlocks(input),
     ...runEvidenceBlocks(input),
     ...runNotesBlocks(input, day),
@@ -501,10 +504,11 @@ export function buildRunPrompt(input: RunPromptInput): string {
 }
 
 /** The role identity line and the shared worktree + date preamble. */
-function runIdentityBlocks(role: Role, rejectedReview: string | undefined, day: string): string[] {
+function runIdentityBlocks(role: Role, rejectedReview: string | undefined, day: string, teamMap: string | undefined): string[] {
   return [
     ...(rejectedReview ? [rejectedReview.trim()] : []),
     `You are the "${role.id}" role (${role.title}) on this project's tumwater team — tumwater runs a team of AI roles that develop the project.`,
+    ...(teamMap ? [teamMap] : []),
     ...sharedPreamble(day),
   ];
 }
@@ -631,11 +635,19 @@ export function buildDirectorPrompt(
   /** The director's `roles.director.instructions` override — its run prompt is otherwise the
    * user's request. Omitted: no `Additional standing instructions` block, exactly as today. */
   extraInstructions?: string,
+  /** The `<team>` block for the director (src/prompt/team-map.ts). Given, it replaces the sentence
+   * about the specialist roles, which the block now states. Omitted: the prompt is unchanged. */
+  teamMap?: string,
 ): string {
-  const parts = [
-    `You are the "director" role on this project's tumwater team — tumwater runs a team of AI roles that develop the project. The user steers
+  const identity = teamMap
+    ? `You are the "director" role on this project's tumwater team — tumwater runs a team of AI roles that develop the project. The user steers
+the project by sending it requests; one has just arrived.`
+    : `You are the "director" role on this project's tumwater team — tumwater runs a team of AI roles that develop the project. The user steers
 the project by sending it requests; one has just arrived. Other specialist roles continuously
-implement planned features from PLANS.md and fix bugs from BUGS.md.`,
+implement planned features from PLANS.md and fix bugs from BUGS.md.`;
+  const parts = [
+    identity,
+    ...(teamMap ? [teamMap] : []),
     ...sharedPreamble(today),
   ];
   if (principles) parts.push(principlesBlock(principles));

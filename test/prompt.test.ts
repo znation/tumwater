@@ -734,6 +734,7 @@ test("customRole yields the pinned shape while built-in prompts keep their catal
   assert.deepEqual(custom, {
     id: "docs-auditor",
     title: "custom role",
+    duty: "Keep the docs current.",
     find: "Keep the docs current.",
     tier: "default",
   });

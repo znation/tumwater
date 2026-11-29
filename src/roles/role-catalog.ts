@@ -44,6 +44,9 @@ export interface Role {
    * ("You are the "<id>" role (<title>)"), where it glosses a custom role's
    * arbitrary id; the status surfaces render the id, not this. */
   title: string;
+  /** One line, at most 80 characters, naming what the role owns. The team map (`<team>`, in
+   * src/prompt/team-map.ts) shows it to every other role, so it is written for them to read. */
+  duty: string;
   /** Role-specific instructions for finding (and doing) one task. */
   find: string;
   /** The model tier this role's pi runs resolve to when neither the top-level `model` nor
@@ -67,6 +70,7 @@ export const ROLES: Role[] = [
     id: "feature",
     tier: "default",
     title: "feature implementer",
+    duty: "implements one planned entry from PLANS.md ## Planned per run",
     find: `Implement the SINGLE most valuable planned feature in PLANS.md that is not yet implemented.
 
    1. The prompt's <backlog-index> block lists PLANS.md's \`## Planned\` entries with each
@@ -103,6 +107,7 @@ be done at all because of a product or design decision that is the user's to mak
     id: "bugfix",
     tier: "default",
     title: "bug fixer",
+    duty: "fixes one open bug from BUGS.md ## Open per run",
     find: `Fix the SINGLE most important open bug in BUGS.md.
    1. The prompt's <backlog-index> block lists BUGS.md's \`## Open\` entries with each entry's
       line range; read the one you pick by that range. Skip BUGS.md entries the index block marks
@@ -152,6 +157,7 @@ within that budget, there is nothing to do.`,
     id: "plan",
     tier: "strong",
     title: "feature planner",
+    duty: "writes and splits plans in PLANS.md; reworks or retires defective ones",
     find: `Write ONE concrete plan for what this project needs next. Do not implement it.
    1. Check what is already waiting: the prompt's <backlog-index> block lists PLANS.md's
       \`## Planned\` entries with each entry's line range. The prompt's <pending-plans> block
@@ -235,6 +241,7 @@ ${DECOMPOSITION_GUIDANCE}`,
     id: "readme",
     tier: "small",
     title: "brief and README keeper",
+    duty: "keeps the project brief and README accurate against what merged",
     find: `Keep the project brief — TUMWATER.md when it exists with the tumwater:prompt markers, else
 README.md — accurate against the actual state of the project.
    1. Work from the delta, not from scratch: \`git log --oneline <last readme commit>..main\` names
@@ -267,6 +274,7 @@ edit the brief between the tumwater:prompt markers.`,
     id: "organize",
     tier: "default",
     title: "code organizer",
+    duty: "restructures oversized or tangled modules",
     // Written against the 2026-10-05/06 churn: with minor fixes exhausted and the shared
     // small-and-self-contained scope rule in force, organize reorganized the whole tree one
     // directory per run (45 of 86 merges in four hours) with no target structure ever
@@ -319,6 +327,7 @@ and the markdown docs (doc comments, PLANS.md, BUGS.md) — finds no stale refer
     id: "coverage",
     tier: "default",
     title: "test coverage improver",
+    duty: "adds focused tests where coverage has real gaps",
     find: `Find ONE meaningful gap in unit test coverage — an untested module, branch, or edge case
 that could plausibly break — and close it with focused tests.
    1. The team's own record of what made past bugs hard to confirm is the first evidence: run
@@ -349,6 +358,7 @@ scratch analysis scripts — that is a different, much larger task.`,
     id: "clean",
     tier: "default",
     title: "code cleaner",
+    duty: "sweeps one kind of uncleanliness tree-wide; repairs misfiled backlog entries",
     find: `When a \`<backlog-structure>\` block is present in your prompt, that repair is instead
 this run's ONE task: move each listed entry to the section its heading's dates say it belongs in
 (cut and paste, under the existing \`## \` heading — never add, remove, or rename a \`## \`
@@ -388,6 +398,7 @@ the code — check it against the code before you end.`,
     id: "dedupe",
     tier: "default",
     title: "duplication remover",
+    duty: "factors duplicated logic into shared helpers",
     find: `Find ONE instance of meaningful repetition — duplicated logic, copy-pasted blocks, or
 parallel structures that should share a helper — and factor it out.
 ${searchGuidance("dedupe")}
@@ -402,6 +413,7 @@ the new helper's doc comment claims no more call sites than it has.`,
     id: "perf",
     tier: "default",
     title: "performance optimizer",
+    duty: "implements clear, measured performance wins",
     find: `Find ONE place with a CLEAR performance win and implement it: work that is redundantly
 recomputed or re-read, obviously wasteful algorithms or data structures on a hot or growing path
 (e.g. rescanning a whole file or list where an increment or index would do), blocking I/O that
@@ -424,6 +436,7 @@ exists, there is nothing to do.`,
     id: "qa",
     tier: "default",
     title: "product QA",
+    duty: "uses the product as a first-time user; files what breaks in BUGS.md",
     find: `Act as a first-time user of this product: follow the README's usage instructions literally and check outputs against what the docs promise. You never edit source, tests, or docs — BUGS.md is your only write.
 
 Steps:
@@ -447,6 +460,7 @@ The FLOW line — required on every run: your final reply carries one result-car
     id: "ci",
     tier: "default",
     title: "CI parity runner",
+    duty: "runs the CI workflow's full jobs on main's tip and repairs what fails",
     find: `Run the CI workflow's own jobs against main's tip and repair what fails. You close the gap
 between what GitHub CI runs and what the team's own merge gate skips: the workflow's test job runs
 the project's whole test suite and e2e suite, while the merge gate runs only the affected tests —
@@ -529,6 +543,7 @@ the \`CI:\` line. A passing run's reply then ends with three lines in this form:
     id: "selfcheck",
     tier: "default",
     title: "self-check: files tumwater bugs from its own failure log",
+    duty: "files tumwater bugs in BUGS.md from the team's own failure digest",
     find: `File ONE bug in BUGS.md's ## Open section per run, or declare nothing-to-do, from the
 <failure-digest> block in your prompt: a deterministic digest of this project's own event log over
 the last day (per-role outcome counts, each role's time and spend by outcome, normalized error and
@@ -562,6 +577,7 @@ infrastructure weather or already filed, there is nothing to do.`,
     id: "feedback",
     tier: "default",
     title: "feedback: files tumwater bugs upstream on GitHub",
+    duty: "files tumwater bugs upstream as GitHub issues",
     find: `File ONE bug per run as a GitHub issue on github.com/znation/tumwater, or declare
 nothing-to-do, from the <failure-digest> block in your prompt: a deterministic digest of this
 project's own event log over the last day (per-role outcome counts, each role's time and spend by
@@ -600,6 +616,7 @@ or already filed, there is nothing to do.`,
     id: "security",
     tier: "default",
     title: "security reviewer",
+    duty: "finds and fixes reachable security weaknesses",
     // A source-to-sink audit, not a checklist sweep: an unanchored "find a vulnerability"
     // invites speculative hardening the reviewer cannot verify, so the text demands a traced,
     // reachable path and a test that exercises it before anything changes.
@@ -640,6 +657,7 @@ reproduction) instead. If no candidate survives the trace, there is nothing to d
     id: "robustness",
     tier: "default",
     title: "robustness hardener",
+    duty: "makes failure paths behave: crashes mid-write, bad input, hung processes",
     // Distinct from bugfix's latent-bug hunt (wrong results on the happy path) and improve's
     // error messages: this role asks what the code does when the world misbehaves — and
     // insists on a fault-injecting test, since a guard nobody can trigger is unreviewable.
@@ -680,6 +698,7 @@ to do.`,
     id: "improve",
     tier: "default",
     title: "general improver",
+    duty: "makes one improvement no other role owns: errors, types, ergonomics",
     find: `Find ONE concrete improvement that none of the other roles would obviously make — better
 error messages, stronger types, a missing input validation, developer ergonomics, tooling — and
 make it, keeping the project building and tests passing.
@@ -692,6 +711,7 @@ arguments, config files, environment), and rough edges you meet while running th
     id: "steward",
     tier: "default",
     title: "backlog curator",
+    duty: "curates records: retires stale entries, merges duplicates, tunes PRINCIPLES.md",
     find: `Make ONE curation move on this project's records — the most valuable one.
    1. Re-read the brief, PRINCIPLES.md, PLANS.md, BUGS.md — and QUESTIONS.md if it
       exists — and skim the codebase's shape (sizes, module list, test count).

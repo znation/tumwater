@@ -5,11 +5,13 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { planBacklogTarget, projectedPlanEligibleCount } from "../scheduling/claims.js";
 import { projectedPlannedEntries, renderPendingPlansBlock } from "../backlog/backlog-pending.js";
 import { configForRole } from "../config/config-views.js";
+import { enabledRoleIds } from "../config/config.js";
 import { NOTHING_TO_DO } from "../verdict/reply-contract.js";
 import { dequeuePromptEntry, dequeueRolePromptEntry, peekPrompt, peekRolePrompt } from "../inbox/inbox.js";
 import { stripNotBeforeMarker } from "../inbox/prompt-not-before.js";
 import { briefFile } from "../brief/brief.js";
 import { buildDirectorPrompt, buildRunPrompt } from "../prompt/prompt.js";
+import { teamMapBlock, type TeamMember } from "../prompt/team-map.js";
 import { readPrinciples } from "../prompt/principles.js";
 import { buildCutOffNote } from "../prompt/prompt-followup.js";
 import { buildAssignmentNote, buildConflictDiscardNote, buildHeldEntriesNote, buildMergedPrerequisitesNote, buildRejectedReviewNote, buildWaitingPartsNote } from "../prompt/gate-notes.js";
@@ -139,7 +141,8 @@ function buildDirectorRunPrompt(
   if (!dequeued) return null;
   const userPrompt = stripNotBeforeMarker(dequeued);
   const userPromptFile = entry?.file ?? null;
-  const prompt = buildDirectorPrompt(userPrompt, principles, check, brief, undefined, backlogIndex, backend ?? configForRole(config, DIRECTOR_ROLE).agent, config.roles[DIRECTOR_ROLE]?.instructions);
+  const prompt = buildDirectorPrompt(userPrompt, principles, check, brief, undefined, backlogIndex, backend ?? configForRole(config, DIRECTOR_ROLE).agent, config.roles[DIRECTOR_ROLE]?.instructions,
+    teamMapBlock(teamRoster(config), DIRECTOR_ROLE));
   return { prompt, userPrompt, userPromptFile };
 }
 
@@ -212,6 +215,7 @@ function buildRoleRunPrompt(
     agent: backend ?? configForRole(config, role).agent,
     assigned,
     rejectedReview,
+    teamMap: teamMapBlock(teamRoster(config), base),
     // A per-role prompt queued by `tumwater prompt --role <id>` rides as an explicit user
     // request block; its text is also the run's userPrompt,
     // so the runner's pending-prompt machinery (re-queue on unfulfilled, clear on merge)
@@ -223,6 +227,22 @@ function buildRoleRunPrompt(
     userPromptFile = promptFile;
   }
   return { prompt, userPrompt, userPromptFile };
+}
+
+/** The roster the `<team>` block lists: every enabled role but the director, resolved the way
+ * resolveRoleForPrompt resolves a run's role (catalog first, then customRoles). An id that
+ * resolves to nothing is skipped rather than thrown on — the map is context, not a gate — and
+ * the instance count is read from config.roles, one when unset. */
+function teamRoster(config: TumwaterConfig): TeamMember[] {
+  const roster: TeamMember[] = [];
+  for (const id of enabledRoleIds(config)) {
+    if (id === DIRECTOR_ROLE) continue;
+    const custom = config.customRoles.find((c) => c.name === id);
+    const role = roleById(id) ?? (custom ? customRole(custom.name, custom.task) : undefined);
+    if (!role) continue;
+    roster.push({ role, instances: config.roles[id]?.instances ?? 1 });
+  }
+  return roster;
 }
 
 /** Resolve the run's role: the base role that keys the observer evidence, and the catalog or

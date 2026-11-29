@@ -2454,6 +2454,26 @@ window, or no model at all, gets the same trimmed prompt.
 **Pinned by.** `test/trim-system-prompt.test.ts` — "the extension trims on every model, whatever
 window it declares".
 
+## Team map: a run's `<team>` block lists exactly the enabled roles
+
+`src/prompt/team-map.ts` renders the `<team>` block from a roster the run prompt builds from
+config and the role catalog (`teamRoster` in src/run/run-prompt.ts).
+
+### INV-TM1: a run's `<team>` block lists exactly the enabled roles, in config order, plus director and reviewer
+
+**Guarantee.** The roster is `enabledRoleIds(config)` in `config.roles` order, minus the director.
+A disabled role never appears in any run's block. Each run's block opens with the fixed director
+and reviewer rows, then one row per enabled role, and marks only the run's own base role with
+`(you)`. A role with more than one instance says so in its row.
+
+**Binds.** `src/prompt/team-map.ts` (`teamMapBlock`), `src/run/run-prompt.ts` (`teamRoster`).
+
+**Pinned by.** `test/prompt-team-map.test.ts` — "teamMapBlock lists the two fixed rows, then every
+roster role in roster order, and only the self row carries (you)", "a roster instance count above
+one shows in its row, and a count of one shows nothing", and "a run's team block omits a disabled
+role and marks its own base role for a feature-2 run" — and `test/prompt-roles.test.ts` — "the team block sits between the identity line and the worktree
+preamble in a run prompt".
+
 ## Shared phrases: a count agrees with its noun, a hold or budget never reads NaN, and an unreadable field falls back to fixed wording
 
 `src/text/phrases.ts` is the single home of these wordings, so the event feed, the failure digest,

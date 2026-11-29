@@ -8,6 +8,7 @@
 import { ROLES, type Role } from "./role-catalog.js";
 import { baseRoleOf } from "./runner-ids.js";
 import { typoSuffix } from "../text/suggest.js";
+import { squash } from "../text/text.js";
 
 export { ROLES };
 export type { Role };
@@ -128,5 +129,7 @@ export function unknownRoleMessage(role: string, validIds: readonly string[]): s
  * Custom roles run the `default` tier — the harness cannot judge what an arbitrary role's
  * work needs, so it gets the team's ordinary model. */
 export function customRole(name: string, task: string): Role {
-  return { id: name, title: "custom role", find: task, tier: "default" };
+  // The duty is the task's first sentence, bounded for the team map's one-line rows.
+  const firstSentence = task.trim().split(/(?<=[.!?])\s/)[0] ?? "";
+  return { id: name, title: "custom role", duty: squash(firstSentence, 80), find: task, tier: "default" };
 }

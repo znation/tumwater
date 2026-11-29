@@ -614,6 +614,13 @@ land a version under the cap — one at a time, not one per poll, while `tumwate
 The status table's `peak ctx` column reads each run against the role's declared window
 (`110.0k (84%)`), so an operator can see how close a run came to where pi compacts it.
 
+Every run and the director's prompt carry a `<team>` block right after the identity line. It
+lists the enabled roles (the director and reviewer first), each with one line on what it owns,
+its parallel instance count when above one, and the channels work moves through: a plan under
+PLANS.md ## Planned, a defect under BUGS.md ## Open, a plan-defect note, QUESTIONS.md for
+decisions only the user can make, and a Refused note. It is derived from config and the role
+catalog alone, so a role sees who picks up what it records without a role-specific prompt.
+
 Every run gets a compact prompt, whatever model it runs on. Its rules keep every directive in
 few words, its principles block keeps only the bullets, and it leaves out the brief block, since
 the brief file holds the same text. A run that tumwater assigned one backlog entry also goes

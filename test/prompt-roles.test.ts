@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildDirectorPrompt, buildRunPrompt } from "../src/prompt/prompt.js";
 import { NOTHING_TO_DO, SUMMARY_BLOCK } from "../src/verdict/reply-contract.js";
 import { ROLES, roleById } from "../src/roles/roles.js";
+import { teamMapBlock } from "../src/prompt/team-map.js";
 import { CONVERGENCE_HOLD_MARKER, NEEDS_REVIEW_NOTE, PLAN_DEFECT_MARKER, REQUIRES_PART_FORM, RETIRED_NOTE, VALIDATION_GAP_QUERY } from "../src/roles/role-guidance.js";
 import { oneLine } from "./helpers/oracles.js";
 
@@ -663,4 +664,16 @@ test("the steward's tally query stands as its own sentence, not inside a parenth
 test("the common rules send scratch files to $TMPDIR, not a fixed /tmp path", () => {
   const prompt = oneLine(buildRunPrompt({ role: roleById("bugfix")! }));
   assert.match(prompt, /Put scratch files under `\$TMPDIR` \(made with `mktemp`\), never at a fixed `\/tmp` path/);
+});
+
+test("the team block sits between the identity line and the worktree preamble in a run prompt", () => {
+  const role = roleById("feature");
+  assert.ok(role);
+  const teamMap = teamMapBlock(ROLES.map((r) => ({ role: r, instances: 1 })), "feature");
+  const prompt = buildRunPrompt({ role, teamMap });
+  const identity = prompt.indexOf('You are the "feature" role');
+  const team = prompt.indexOf("<team>");
+  const worktree = prompt.indexOf("You work in a dedicated git worktree");
+  assert.ok(identity >= 0 && team > identity, "the team block follows the identity line");
+  assert.ok(worktree > team, "the team block precedes the worktree preamble");
 });
