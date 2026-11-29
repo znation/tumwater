@@ -16,6 +16,7 @@ import { isAbsolute } from "node:path";
 import { branchName } from "../paths.js";
 import { isUsableWorktree } from "../git/worktree.js";
 import { roleWorktreeDir } from "../git/slots-state.js";
+import { roleInScope } from "../roles/runner-ids.js";
 
 /** One unmerged commit: its abbreviated sha and subject, from `git log --oneline`. */
 interface RoleChangeCommit {
@@ -316,9 +317,10 @@ export function fileOverlaps(holdings: { role: string; files: string[] }[]): Cha
     .map(([path, roles]) => ({ path, roles }));
 }
 
-/** Keep only the overlaps naming a listed role; each kept entry still names every holder. */
+/** Keep only the overlaps naming a listed role (a base role id takes its instances too); each
+ * kept entry still names every holder. */
 export function scopeChangeOverlaps(view: ChangeOverlapsView, roles: string[]): ChangeOverlapsView {
-  return { ...view, overlaps: view.overlaps.filter((o) => o.roles.some((r) => roles.includes(r))) };
+  return { ...view, overlaps: view.overlaps.filter((o) => o.roles.some((r) => roleInScope(r, roles))) };
 }
 
 /** Keep only the overlaps at or under `path` (normalized), by the `inPath` rule

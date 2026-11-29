@@ -261,7 +261,8 @@ Usage:
                                    List each file two or more roles' pending changes touch
                                    (committed ahead of main or uncommitted), one line per path
                                    naming those roles; --role keeps only the files a listed
-                                   role holds, each still naming every holder; --path keeps only the files
+                                   role holds (a base id includes its instances), each still
+                                   naming every holder; --path keeps only the files
                                    at or under that repo-relative file or directory;
                                    --json prints {mainBranch, state, overlaps}
   tumwater reviews [-f/--follow] [--accept <n>] [--role <id>[,<id>...]] [--status <state>[,<state>...]] [--grep <text>] [--json]
@@ -797,7 +798,8 @@ Usage:
                                    cannot read images with still rides stderr
   tumwater prompt --list [-f/--follow] [--role <id>[,<id>...]] [--grep <text>] [--json]
                                    Show inbox messages, numbered, grouped by role;
-                                   --role keeps only the listed roles' sections;
+                                   --role keeps only the listed roles' sections (a base id
+                                   includes its instances);
                                    --grep <text> keeps only the messages containing the
                                    text, case-insensitively, under the same numbers
                                    (-f/--follow repaints the list every couple of seconds

@@ -137,6 +137,20 @@ test("fileOverlaps keeps only paths two or more roles hold, each role once", () 
   );
 });
 
+test("scopeChangeOverlaps takes a base role id's instances, keeping every holder", () => {
+  const view = {
+    mainBranch: "main",
+    state: "ready" as const,
+    overlaps: [
+      { path: "a.md", roles: ["feature-2", "docs"] },
+      { path: "b.md", roles: ["clean", "bugfix"] },
+    ],
+  };
+  assert.deepEqual(scopeChangeOverlaps(view, ["feature"]).overlaps, [view.overlaps[0]]);
+  assert.deepEqual(scopeChangeOverlaps(view, ["feature-2"]).overlaps, [view.overlaps[0]]);
+  assert.deepEqual(scopeChangeOverlaps(view, ["docs"]).overlaps, [view.overlaps[0]]);
+});
+
 test("scopeChangeOverlaps keeps entries naming a listed role, each with every holder", () => {
   const view = {
     mainBranch: "main",

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { loadConfig, saveConfig } from "../src/config/config.js";
 import { initProject } from "../src/init/init.js";
 import { dequeuePrompt, inboxSize, queuedPrompts, queuedRolePrompts } from "../src/inbox/inbox.js";
 import { submitPrompt, submitRolePrompt } from "../src/inbox/inbox-submit.js";
@@ -948,4 +949,35 @@ test("prompt --list --grep rejects a missing value, a repeat, and non-list modes
   assert.equal(inboxSize(repo), 0);
   r = await cli(repo, "prompt", "--list", "--grep=x");
   assert.equal(r.code, 1);
+});
+
+test("prompt --list --role and --json keep a base role's instances; --cancel stays on the exact inbox", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli prompt list base role");
+  const cfg = loadConfig(repo);
+  cfg.roles.feature = { ...cfg.roles.feature!, instances: 2 };
+  saveConfig(repo, cfg);
+
+  submitRolePrompt(repo, "feature", "feature task");
+  submitRolePrompt(repo, "feature-2", "feature two task");
+
+  let r = await cli(repo, "prompt", "--list", "--role", "feature");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature:\n1\. feature task/);
+  assert.match(r.stdout, /feature-2:\n1\. feature two task/);
+
+  r = await cli(repo, "prompt", "--list", "--role", "feature-2");
+  assert.equal(r.code, 0);
+  assert.ok(!r.stdout.includes("feature task"), `only feature-2 in:\n${r.stdout}`);
+  assert.match(r.stdout, /feature-2:\n1\. feature two task/);
+
+  r = await cli(repo, "prompt", "--list", "--role", "feature", "--json");
+  assert.equal(r.code, 0);
+  const rows = (JSON.parse(r.stdout) as { prompts: { role: string }[] }).prompts.map((p) => p.role);
+  assert.deepEqual(rows.sort(), ["feature", "feature-2"]);
+
+  r = await cli(repo, "prompt", "--cancel", "1", "--role", "feature");
+  assert.equal(r.code, 0);
+  assert.deepEqual(queuedRolePrompts(repo, "feature"), []);
+  assert.deepEqual(queuedRolePrompts(repo, "feature-2"), ["feature two task"]);
 });

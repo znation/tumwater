@@ -3715,8 +3715,9 @@ duplicate path counts once and roles keep holdings order.
 **Pinned by.** `test/change-render.test.ts` — "fileOverlaps keeps only paths two or more roles hold,
 each role once"; `test/cli-diff.test.ts` — "diff --overlaps names each file two roles' pending
 changes touch"; `test/change-render.test.ts` — "scopeChangeOverlaps keeps entries naming a listed
-role, each with every holder"; `test/cli-diff.test.ts` — "diff --overlaps --role keeps the listed
-roles' shared files".
+role, each with every holder"; `test/change-render.test.ts` — "scopeChangeOverlaps takes a base role
+id's instances, keeping every holder"; `test/cli-diff.test.ts` — "diff --overlaps --role keeps the
+listed roles' shared files".
 
 ## Pause markers: a pause stands until resumed or expired, a wrong-shaped marker never throws, and the role set reads in canonical ids
 

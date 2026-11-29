@@ -29,7 +29,7 @@ import {
 } from "./inbox-edit.js";
 import { movePromptToBottom, movePromptToTop, type BottomOutcome, type TopOutcome } from "./inbox-top.js";
 import { editInEditor } from "../editor.js";
-import { listWideScope, queuedAgeSuffix, queuedFileAtPosition, promptPreview, queuedListRows, queuedRowsMatching, renderQueuedList } from "./inbox.js";
+import { listWideScope, queuedAgeSuffix, queuedFileAtPosition, promptPreview, queuedListRows, queuedRowsMatching, renderQueuedList, type QueuedListRow } from "./inbox.js";
 import { durationLabel } from "../text/duration.js";
 import { failFollowJsonRival, parseRoleListFlag } from "../cli/cli-args.js";
 import { followView, type FollowViewSeams } from "../follow.js";
@@ -42,6 +42,7 @@ import { submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { imagePromptGuidance } from "./inbox-submit.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
+import { roleInScope } from "../roles/runner-ids.js";
 
 /** Fail with the ambiguity or miss message of a list-wide position resolution, else return
  * the resolved value narrowed. Shared by sayListedOutcome and the editor form so the wordings
@@ -213,6 +214,12 @@ function readPromptImages(paths: readonly string[]): PromptImageInput[] {
   }
 }
 
+/** The list-wide rows a `--role` scope keeps: a base role id takes its instances too, so
+ * `--role feature` keeps `feature-2`'s rows. Sections keep their own runner ids and numbering. */
+function scopedListRows(rows: QueuedListRow[], listRoles: string[] | null): QueuedListRow[] {
+  return listRoles === null ? rows : rows.filter((row) => roleInScope(row.role, listRoles));
+}
+
 /** `--list`'s one frame: filter the list-wide rows by `--role a,b` and `--grep`, then render
  * the prose list or one of the empty/no-match lines, reading the clock per frame so positions
  * and ages match what a fresh `prompt --list` would print. `--role a,b` filters the list-wide
@@ -222,8 +229,7 @@ function readPromptImages(paths: readonly string[]): PromptImageInput[] {
  * data a script reads. */
 function promptListFrame(root: string, args: string[], grep: string | null, validIds: string[] | null): string {
   const listRoles = parseRoleListFlag(args, validIds as string[]);
-  const allRows = queuedListRows(root, null, validIds as string[]);
-  const scoped = listRoles === null ? allRows : allRows.filter((row) => listRoles.includes(row.role));
+  const scoped = scopedListRows(queuedListRows(root, null, validIds as string[]), listRoles);
   const prompts = queuedRowsMatching(scoped, grep ?? null);
   if (prompts.length === 0 && scoped.length > 0) {
     return `no queued prompt matches "${grep}"`;
@@ -253,8 +259,7 @@ function runPromptList(root: string, args: string[], json: boolean, grep: string
   if (json) {
     // An empty queue still prints the document, the history --json empty-rows precedent.
     const listRoles = parseRoleListFlag(args, validIds as string[]);
-    const allRows = queuedListRows(root, null, validIds as string[]);
-    const scoped = listRoles === null ? allRows : allRows.filter((row) => listRoles.includes(row.role));
+    const scoped = scopedListRows(queuedListRows(root, null, validIds as string[]), listRoles);
     sayJson({ prompts: queuedRowsMatching(scoped, grep ?? null) });
     return;
   }
