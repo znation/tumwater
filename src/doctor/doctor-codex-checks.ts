@@ -127,7 +127,7 @@ export async function checkCodexHome(root: string): Promise<CheckOutcome | null>
   if (base === null || "level" in base) return base;
   const { home } = base;
   const configDir = resolvedBackendConfig(base.config, "codex").configDir;
-  if (home === path.join(os.homedir(), ".codex"))
+  if (path.resolve(home) === path.resolve(os.homedir(), ".codex"))
     return warnOutcome(
       `team codex home ${home} is the user's own ~/.codex — trust entries, team sessions in the resume picker, skills and a global AGENTS.md are shared, not isolated; set backends.codex.configDir to a home of the team's own`,
     );

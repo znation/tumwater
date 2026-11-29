@@ -2565,6 +2565,9 @@ test("checkCodexHome warns when a configured configDir resolves to the operator'
   assert.equal(shared.level, "warn");
   assert.match(shared.detail, /user's own ~\/\.codex/);
   assert.match(shared.detail, /shared, not isolated/);
+  // A trailing slash names the same directory, so it warns too.
+  writeConfig(root, { backend: "codex", model: "gpt-6-luna", backends: { codex: { configDir: "~/.codex/" } } });
+  assert.equal((await checkCodexHome(root))!.level, "warn");
 });
 
 test("checkCodexModels warns a missing catalog model and a dropped thinking level", async () => {
