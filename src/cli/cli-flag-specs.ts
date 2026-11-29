@@ -488,10 +488,9 @@ export function resultFlagSpec(missingValue: string): FlagSpec {
  * result — a boolean flag leaves no value to carry — so the pair lives as a const pair. */
 export const OPEN_FLAG: FlagSpec = { names: ["--open"] };
 
-/** The `--closed` filter flag of `issues`, twin of OPEN_FLAG: it keeps only the rows of the
- * issues tumwater closed (the ledger stores open and closed in separate keys, and
- * github-issues-render.ts's `issueRows` lists the closed ones last, so the unfiltered read
- * shows them too and this flag is what isolates them). */
+/** The `--closed` filter flag of `issues`, twin of OPEN_FLAG: it keeps only the rows for the
+ * issues tumwater closed (the ledger's `closedRows`), which the unfiltered read lists after the
+ * open ones. */
 export const CLOSED_FLAG: FlagSpec = { names: ["--closed"] };
 
 /** The `--lost` filter flag of `issues`, third of the state triple: it keeps the rows the ledger

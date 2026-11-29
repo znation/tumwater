@@ -150,8 +150,8 @@ export function isIssueState(raw: string): raw is IssueState {
  * ledger's `upstreamClosed` list), `"closed"` keeps the rows it marked `wasClosed` (the ledger's
  * `closedRows` list), and `"open"` keeps every row that is neither. The one place the state
  * filter runs, applied to already-positioned rows, so each kept row keeps its whole-list
- * `position` — the rule `grepIssueRows` keeps, and why `--closed --show <n>` addresses the same
- * issue the unfiltered list does. The dashboard’s `GET /api/issues?state=` filter runs here too, so
+ * `position` — the rule `grepIssueRows` keeps, and why `--show <n>` addresses the same issue a
+ * filtered list numbers it by. The dashboard’s `GET /api/issues?state=` filter runs here too, so
  * the two front ends cannot divide open from closed differently. A row is told open from closed by
  * `wasClosed`, not by its `closed` marker: an issue reopened after tumwater closed it still carries
  * the marker. A lost row is told by `upstreamClosed` first, so it answers neither older filter —
