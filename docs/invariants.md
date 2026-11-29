@@ -327,7 +327,7 @@ passes a readable one".
 commit the one file they wrote as `tumwater(operator): File <kind>: <title>` while
 holding the primary-worktree lock `ffMainTo` takes, so the entry reaches main and the primary
 checkout stays clean for the next fast-forward. Only that file is committed (other staged paths
-stay staged). Your cancel, edit, and question answer (`--cancel`, `--edit`, `questions answer`, and the dashboard equivalents) commit their file the same way, as `Cancel <kind>: <title>`, `Edit <kind>: <title>`, and `Answer question: <title>`; your release (`--release` and the dashboard's Release, `handleBacklogRelease`) commits `Release <kind>: <title>` and wakes the kind's role unless the entry stays held, which every surface reports with `stillHeldNote` and which wakes no role; your reorder (`--top`, the dashboard's Move to top `handleBacklogTop`) commits `Prioritize <kind>: <title>` and wakes no role; a refused or no-op write commits nothing. A question answer also wakes the role named in the heading's `(asked by <role> …)` clause when it is a known role, and wakes no role for an unknown or missing asker (`test/question-asker.test.ts`). When the primary is not on the base branch, or git fails, the commit is skipped
+stay staged). Your cancel, edit, and question answer (`--cancel`, `--edit`, `questions answer`, and the dashboard equivalents) commit their file the same way, as `Cancel <kind>: <title>`, `Edit <kind>: <title>`, and `Answer question: <title>`; your release (`--release` and the dashboard's Release, `handleBacklogRelease`) commits `Release <kind>: <title>` and wakes the kind's role unless the entry stays held, which every surface reports with `stillHeldNote` and which wakes no role; your reorder (`--top`, the dashboard's Move to top `handleBacklogTop`) commits `Prioritize <kind>: <title>` and wakes no role; your deferral (`--bottom`, the dashboard's Move to bottom `handleBacklogBottom`) commits `Defer <kind>: <title>` and wakes no role; a refused or no-op write commits nothing. A question answer also wakes the role named in the heading's `(asked by <role> …)` clause when it is a known role, and wakes no role for an unknown or missing asker (`test/question-asker.test.ts`). When the primary is not on the base branch, or git fails, the commit is skipped
 (`commitOperatorBacklogEdit` returns false, never throws) and the entry stays written.
 
 **Binds.** `src/backlog/backlog-commit.ts` (`commitOperatorBacklogEdit`), `src/cli/cli-backlog.ts`
@@ -3618,17 +3618,17 @@ drops every Needs-review note line and keeps the rest".
 
 ### INV-AT2: the try… twins write the CLI writers' bytes and refuse as data without writing
 
-**Guarantee.** `tryReleaseEntry` and `tryMoveEntryToTop` leave the same file bytes as
-`releaseEntry` and `moveEntryToTop`. They answer `gone` (no such position), `moved` (the title at
-that position differs from the expected one), `not_refused` and `already_first` as data, and write
-nothing. In the code, each decision is made inside `withPrimaryWorktreeLock`; no test checks the
+**Guarantee.** `tryReleaseEntry`, `tryMoveEntryToTop` and `tryMoveEntryToBottom` leave the same file
+bytes as `releaseEntry`, `moveEntryToTop` and `moveEntryToBottom`. They answer `gone` (no such
+position), `moved` (the title at that position differs from the expected one), `not_refused`,
+`already_first` and `already_last` as data, and write nothing. In the code, each decision is made inside `withPrimaryWorktreeLock`; no test checks the
 lock itself.
 
-**Binds.** `src/backlog/backlog-release.ts` (`tryReleaseEntry`, `tryMoveEntryToTop`); `src/backlog/backlog-write.ts` (`locateDashboardEntry` reads the file, locates the `n`th entry and answers the `gone`/`moved` refusal, which the twins return as data).
+**Binds.** `src/backlog/backlog-release.ts` (`tryReleaseEntry`, `tryMoveEntryToTop`, `tryMoveEntryToBottom`); `src/backlog/backlog-write.ts` (`locateDashboardEntry` reads the file, locates the `n`th entry and answers the `gone`/`moved` refusal, which the twins return as data).
 
 **Pinned by.** `test/backlog-write-cancel.test.ts` — "tryReleaseEntry leaves the bytes
 releaseEntry leaves and refuses without writing"; `test/backlog-write-top.test.ts` —
-"tryMoveEntryToTop leaves the bytes moveEntryToTop leaves and refuses without writing".
+"tryMoveEntryToTop leaves the bytes moveEntryToTop leaves and refuses without writing"; `test/backlog-write-top.test.ts` — "tryMoveEntryToBottom leaves the bytes moveEntryToBottom leaves and refuses without writing".
 
 ### INV-AT3: a move to the top moves the entry whole, and a refused move changes no byte
 

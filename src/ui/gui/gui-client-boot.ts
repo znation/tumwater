@@ -288,6 +288,19 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
           ? "That entry is already first — refreshed"
           : "That entry was removed or moved — refreshed";
       });
+    } else if (act === "entry-bottom") {
+      const { file, index } = entryRef(arg);
+      const title = entryTitleAt(file, index);
+      if (title === undefined) return;
+      postAction("/api/backlog-bottom", { kind: kindOf(file), position: index + 1, title }, (d) => {
+        closeDrawer();
+        if (d && d.status === "moved_to_bottom") {
+          return "Moved “" + splitTitle(title).title + "” to the bottom of " + entryFile(file) + uncommittedTail(d);
+        }
+        return d && d.status === "already_last"
+          ? "That entry is already last — refreshed"
+          : "That entry was removed or moved — refreshed";
+      });
     } else if (act === "entry-edit") {
       const { file, index } = entryRef(arg);
       const title = entryTitleAt(file, index);

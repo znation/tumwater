@@ -2,8 +2,8 @@
  * The dashboard's POST backlog/QUESTIONS command handlers (barrelled into
  * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts):
  * question-answer, backlog-file, backlog-cancel, backlog-retire, backlog-release, backlog-top,
- * and backlog-edit — the `checkedBacklogKind` / `checkedEntryPositionAndTitle` validators they
- * share ride with them. Each handler adapts
+ * backlog-bottom, and backlog-edit — the `checkedBacklogKind` / `checkedEntryPositionAndTitle`
+ * validators they share ride with them. Each handler adapts
  * HTTP onto the domain work one layer down (backlog-write, backlog-question-answer, backlog-commit)
  * and touches no socket beyond its own `res`.
  */
@@ -16,7 +16,7 @@ import { stampedSubject } from "../run/commit-message.js";
 import { fileEntryWithBody, normalizeEntryBody, OPERATOR_FILE_KINDS, tryCancelEntry, bodyStructureProblem, type CancelEntryOutcome } from "../backlog/backlog-write.js";
 import { tryEditEntry, type EditEntryOutcome } from "../backlog/backlog-write-edit.js";
 import { tryRetireBug, tryRetirePlan, type RetireEntryOutcome } from "../backlog/backlog-write-retire.js";
-import { tryMoveEntryToTop, tryReleaseEntry, type MoveEntryOutcome, type ReleaseEntryOutcome } from "../backlog/backlog-release.js";
+import { tryMoveEntryToBottom, tryMoveEntryToTop, tryReleaseEntry, type MoveEntryOutcome, type MoveEntryToBottomOutcome, type ReleaseEntryOutcome } from "../backlog/backlog-release.js";
 import { tryAnswerQuestion, UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../backlog/backlog-question-answer.js";
 import { promptLengthProblem } from "../inbox/inbox-submit.js";
 import { requestWake, submitRolePromptAndWake, wakeQuestionAsker } from "../operator/operator-intent.js";
@@ -41,8 +41,8 @@ function checkedBacklogKind(res: http.ServerResponse, body: Record<string, unkno
 /** Shared 400-validation for an entry-target body's `position` (a positive integer) and
  * `title` (a non-empty string) — the two fields every backlog/QUESTIONS entry drawer asks
  * for, so the question-answer, backlog-cancel, backlog-retire, backlog-release, backlog-top,
- * and backlog-edit endpoints report the same two errors and cannot drift on the messages. Sends the
- * 400 and returns null on the first bad field; the validated pair otherwise. */
+ * backlog-bottom, and backlog-edit endpoints report the same two errors and cannot drift on the
+ * messages. Sends the 400 and returns null on the first bad field; the validated pair otherwise. */
 function checkedEntryPositionAndTitle(
   res: http.ServerResponse,
   body: Record<string, unknown>,
@@ -299,6 +299,29 @@ export async function handleBacklogTop(req: http.IncomingMessage, res: http.Serv
     await respondBacklogWrite(res, root, kind, 1, outcome, "Prioritize", "moved_to_top");
   } else if (outcome.status === "already_first") {
     sendJson(res, 200, { ok: true, status: "already_first", title: outcome.title });
+  } else {
+    okGone(res);
+  }
+}
+
+/** Handle POST /api/backlog-bottom: the entry drawer's Move to bottom — the same splice as
+ * `tumwater plan|bug --bottom <n>` through the non-exiting tryMoveEntryToBottom, committed as
+ * `Defer <kind>: <title>` like the CLI. Body as backlog-cancel's. Deferring makes no entry newly
+ * eligible, so no role is woken and no heldNote is added; the last position answers status
+ * "already_last" with no write, and `gone` and `moved` answer okGone. */
+export async function handleBacklogBottom(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
+  const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>"}');
+  if (!body) return;
+  const target = checkedEntryTarget(res, body);
+  if (target === null) return;
+  const { kind, position, title } = target;
+  const outcome = outcomeOrBadRequest<MoveEntryToBottomOutcome>(res, () => tryMoveEntryToBottom(root, kind, position, title));
+  if (outcome === null) return;
+  if (outcome.status === "moved_to_bottom") {
+    const committed = await commitOperatorBacklogEdit(root, outcome.file, stampedSubject("operator", `Defer ${kind}: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
+    sendJson(res, 200, { ok: true, status: "moved_to_bottom", file: outcome.file, title: outcome.title, committed });
+  } else if (outcome.status === "already_last") {
+    sendJson(res, 200, { ok: true, status: "already_last", title: outcome.title });
   } else {
     okGone(res);
   }

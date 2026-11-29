@@ -515,6 +515,25 @@ test("the entry drawer offers Move to top on every plan entry but the first", as
   assert.doesNotMatch(t.paintedFor("entrybody"), /entry-top/);
 });
 
+test("the entry drawer offers Move to bottom on every open entry except the last of its list", async () => {
+  const responses = {
+    "/api/backlog?file=plans&index=0": { title: "A", body: "body", refused: false },
+    "/api/backlog?file=plans&index=2": { title: "C", body: "body", refused: false },
+    "/api/backlog?file=bugs&index=0": { title: "X", body: "body", refused: false },
+  };
+  const status = { roles: [], plans: ["A", "B", "C"], bugs: ["X"] };
+  const t = openDrawer(["toggleEntry"], { status, responses });
+  t.scope.toggleEntry("plans", 0);
+  await flush();
+  assert.match(t.paintedFor("entrybody"), /data-act='entry-bottom' data-arg='plans:0'/);
+  t.scope.toggleEntry("plans", 2);
+  await flush();
+  assert.doesNotMatch(t.paintedFor("entrybody"), /entry-bottom/);
+  t.scope.toggleEntry("bugs", 0);
+  await flush();
+  assert.doesNotMatch(t.paintedFor("entrybody"), /entry-bottom/);
+});
+
 test("the entry drawer offers Close without building on an open plan and Close without fixing on an open bug, never on done rows", async () => {
   const t = openDrawer(["toggleEntry"], {
     status: { roles: [] },

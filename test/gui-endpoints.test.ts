@@ -8,7 +8,7 @@ import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
 import { handleBrief, handleConfig, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
-import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
+import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogBottom, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
 import { renderRunDetail } from "../src/history/run-detail-render.js";
 import { readRunDetail, type RunDetail } from "../src/history/run-detail-data.js";
@@ -2768,6 +2768,35 @@ test("handleBacklogTop moves a plan or bug to the head, wakes no role, and answe
   }
   assert.equal(fs.readFileSync(bugsPath, "utf8"), bugs);
   assert.equal(fs.readFileSync(plansPath, "utf8"), plans);
+});
+
+test("handleBacklogBottom moves a bug to the end, wakes no role, and answers already_last, gone, and 400s without writing", async () => {
+  const root = tmpdir();
+  writeBacklogFile(root, "BUGS.md", [{ heading: "## Open", body: "### b1\n\nbody\n\n### b2\n\nbody" }, { heading: "## Fixed" }]);
+  const serve = (body: unknown) => captureJson((res) => handleBacklogBottom(fakeReq(JSON.stringify(body)), res, root));
+  const bugsPath = path.join(root, "BUGS.md");
+
+  const moved = await serve({ kind: "bug", position: 1, title: "b1" });
+  assert.deepEqual(moved.data, { ok: true, status: "moved_to_bottom", file: "BUGS.md", title: "b1", committed: false });
+  const bugs = fs.readFileSync(bugsPath, "utf8");
+  assert.ok(bugs.indexOf("### b2") < bugs.indexOf("### b1"));
+  assert.ok(!fs.existsSync(wakeRequestPath(root)));
+
+  const last = await serve({ kind: "bug", position: 2, title: "b1" });
+  assert.deepEqual(last.data, { ok: true, status: "already_last", title: "b1" });
+  const stale = await serve({ kind: "bug", position: 2, title: "other" });
+  assert.deepEqual(stale.data, { ok: true, status: "gone" });
+  assert.equal(fs.readFileSync(bugsPath, "utf8"), bugs);
+
+  for (const body of [
+    { kind: "todo", position: 1, title: "x" },
+    { kind: "bug", position: 0, title: "b1" },
+    { kind: "bug", position: 1 },
+    { kind: "bug", position: 1, title: "" },
+  ]) {
+    assert.equal((await serve(body)).captured.status, 400, JSON.stringify(body));
+  }
+  assert.equal(fs.readFileSync(bugsPath, "utf8"), bugs);
 });
 
 test("backlog 400s name the offending value, and stay terse when the field is missing", async () => {

@@ -189,3 +189,29 @@ export function tryMoveEntryToTop(
     return { status: "moved_to_top", file: fileName, title: entry.title };
   });
 }
+
+/** What `tryMoveEntryToBottom` did: `moved_to_bottom` wrote the file; `gone`, `moved` and
+ * `already_last` refuse as data, writing nothing. */
+export type MoveEntryToBottomOutcome =
+  | { status: "moved_to_bottom"; file: string; title: string }
+  | { status: "gone" }
+  | { status: "moved"; title: string }
+  | { status: "already_last"; title: string };
+
+/** The non-exiting bottom reorder the dashboard calls: moveEntryToBottom's splice with
+ * tryReleaseEntry's title check, all decided inside the lock. */
+export function tryMoveEntryToBottom(
+  root: string,
+  kind: "bug" | "plan",
+  n: number,
+  expectedTitle: string,
+): MoveEntryToBottomOutcome {
+  const { fileName, sectionTitle } = backlogTarget(kind);
+  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
+    if (n === entryCount(md, sectionTitle)) return { status: "already_last", title: entry.title };
+    const lines = md.split("\n");
+    spliceEntryToBottom(lines, sectionTitle, entry);
+    writeTextAtomic(file, lines.join("\n"));
+    return { status: "moved_to_bottom", file: fileName, title: entry.title };
+  });
+}

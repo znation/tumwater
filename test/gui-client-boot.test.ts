@@ -372,6 +372,36 @@ test("entry-top posts the reorder at once for plans and bugs", () => {
   ]);
 });
 
+test("entry-bottom posts the deferral and toasts moved, already-last and gone outcomes", () => {
+  const posts: unknown[] = [];
+  let toast = "";
+  const scope = clientScope<{ runAct(a: string, b: string): void }>(
+    ["run-act"], ["runAct"],
+    {
+      lastStatus: { plans: ["A", "B"], bugs: ["C"] },
+      closeDrawer: () => {},
+      postAction: (path: string, body: unknown, cb: (d: object) => string) => {
+        posts.push([path, body]);
+        toast = cb(lastResponse);
+      },
+      splitTitle: (t: string) => ({ title: t }),
+      uncommittedTail: () => "",
+    },
+  );
+  let lastResponse: object = {};
+  scope.runAct("entry-bottom", "plans:0");
+  assert.deepEqual(posts, [["/api/backlog-bottom", { kind: "plan", position: 1, title: "A" }]]);
+  lastResponse = { status: "moved_to_bottom", committed: true };
+  scope.runAct("entry-bottom", "plans:0");
+  assert.equal(toast, "Moved “A” to the bottom of PLANS.md");
+  lastResponse = { status: "already_last" };
+  scope.runAct("entry-bottom", "bugs:0");
+  assert.equal(toast, "That entry is already last — refreshed");
+  lastResponse = { status: "gone" };
+  scope.runAct("entry-bottom", "bugs:0");
+  assert.equal(toast, "That entry was removed or moved — refreshed");
+});
+
 test("entry-cancel re-arms instead of firing when the entry at that position changed", () => {
   const posts: unknown[] = [];
   let armed: string | null = null;

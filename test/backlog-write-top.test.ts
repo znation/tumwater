@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { moveEntryToBottom, moveEntryToTop, tryMoveEntryToTop } from "../src/backlog/backlog-release.js";
+import { moveEntryToBottom, moveEntryToTop, tryMoveEntryToBottom, tryMoveEntryToTop } from "../src/backlog/backlog-release.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 
 // `tumwater plan --top <n>`: moveEntryToTop reorders one entry to the head of ## Planned,
@@ -103,4 +103,18 @@ test("moveEntryToBottom keeps a section-final file's trailing newline and double
   const { repo, file } = seed("# Plans\n\n## Planned\n\n### a\n\nbody a\n\n### b\n\nbody b\n");
   moveEntryToBottom(repo, "plan", 1);
   assert.equal(fs.readFileSync(file, "utf8"), "# Plans\n\n## Planned\n\n### b\n\nbody b\n\n### a\n\nbody a\n");
+});
+
+test("tryMoveEntryToBottom leaves the bytes moveEntryToBottom leaves and refuses without writing", () => {
+  const a = seed(withDone);
+  const b = seed(withDone);
+  moveEntryToBottom(a.repo, "plan", 1);
+  assert.deepEqual(tryMoveEntryToBottom(b.repo, "plan", 1, "a"), { status: "moved_to_bottom", file: "PLANS.md", title: "a" });
+  assert.equal(fs.readFileSync(b.file, "utf8"), fs.readFileSync(a.file, "utf8"));
+
+  const c = seed(withDone);
+  assert.deepEqual(tryMoveEntryToBottom(c.repo, "plan", 1, "wrong"), { status: "moved", title: "a" });
+  assert.deepEqual(tryMoveEntryToBottom(c.repo, "plan", 9, "c"), { status: "gone" });
+  assert.deepEqual(tryMoveEntryToBottom(c.repo, "plan", 3, "c"), { status: "already_last", title: "c" });
+  assert.equal(fs.readFileSync(c.file, "utf8"), withDone);
 });
