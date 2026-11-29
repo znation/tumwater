@@ -23,6 +23,8 @@ import { artifactPhrase, retireRole } from "../operator/operator-retire.js";
 import { previewRevert, revertFollowUp, revertMergedCommit } from "../operator/operator-revert.js";
 import { acceptPostReviewBySha, type AcceptPostReviewByShaOutcome } from "../review/post-merge-review-accept.js";
 import { readPostReviews } from "../review/post-merge-review.js";
+import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
+import { currentBranch, targetBranch } from "../git/git.js";
 import { renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
@@ -365,6 +367,27 @@ export async function handlePostReviewAccept(req: http.IncomingMessage, res: htt
     commit: outcome.commit,
     summary: outcome.summary,
     message: `accepted the post-merge review of ${shortSha(outcome.commit)} unreviewed — ${outcome.summary}`,
+  });
+}
+/** Handle POST /api/post-review-requeue: the Post-merge reviews card's Requeue dropped — the
+ * browser twin of `tumwater reviews --requeue-dropped --since <day>`, through the same
+ * requeueDroppedReviews the CLI runs. A `since` that is not a string, or not a real YYYY-MM-DD
+ * day, is a 400 and writes nothing. Otherwise it answers the result's since, queued and skipped
+ * with ok and a message. */
+export async function handlePostReviewRequeue(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
+  const body = await readPostBody(req, res, '{"since": "YYYY-MM-DD"}');
+  if (!body) return;
+  const since = requireStringField(res, body, "since", "the local calendar day to requeue dropped reviews from, written YYYY-MM-DD");
+  if (since === null) return;
+  if (!isCalendarDay(since)) return badRequest(res, `"since" needs a YYYY-MM-DD day, got "${since}"`);
+  const mainBranch = targetBranch(loadConfigSafe(root).config?.baseBranch, await currentBranch(root));
+  const result = await requeueDroppedReviews(root, since, mainBranch);
+  sendJson(res, 200, {
+    ok: true,
+    since: result.since,
+    queued: result.queued,
+    skipped: result.skipped,
+    message: `queued ${result.queued} dropped post-merge reviews from ${since} — skipped ${result.skipped.alreadyQueued} already queued, ${result.skipped.notOnMain} not on main, ${result.skipped.unresolved} unresolved`,
   });
 }
 /** Handle GET /api/post-review-show?sha=<commit>: the Post-merge reviews card row's View — the

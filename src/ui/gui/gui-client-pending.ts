@@ -297,21 +297,42 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
     return "<pre class='mono'>" + esc(body.text) + "</pre>";
   }
-  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0, open = null) {
+  // The Requeue dropped date the operator picked, null until they change it (the default is the
+  // day 7 days back, read at paint time), so a repaint keeps their pick.
+  let pendingRequeueSince = null;
+  // The day 7 days before now, as a local YYYY-MM-DD: the Requeue dropped window a fresh
+  // dashboard opens with (one opinionated default; the date input changes it).
+  function requeueDefaultDay(now) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - 7);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function requeueSinceNow() {
+    return pendingRequeueSince === null ? requeueDefaultDay(Date.now()) : pendingRequeueSince;
+  }
+  // The card-head controls that requeue dropped reviews: the date the window starts on, and the
+  // button. Both card-head branches carry them, since a queue emptied by drops is when they matter.
+  function requeueControlsHtml(since) {
+    return "<label><span class='sr-only'>Requeue dropped reviews from</span><input type='date' class='field' id='pendingrequeuesince' value='" + esc(since) + "'></label>" +
+      "<button type='button' class='btn btn-sm' data-requeue>Requeue dropped</button>";
+  }
+  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0, open = null, since = "") {
+    const requeue = requeueControlsHtml(since);
     if (!Array.isArray(entries) || entries.length === 0) {
-      return "<div class='card-head'><h2>Post-merge reviews</h2></div><div class='empty'>No merged commit is waiting for a post-merge review</div>";
+      return "<div class='card-head'><h2>Post-merge reviews</h2>" + requeue + "</div><div class='empty'>No merged commit is waiting for a post-merge review</div>";
     }
     const roles = [...presentRoles(entries)].sort();
     const active = role && roles.includes(role) ? role : "";
     const present = new Set(entries.map(postReviewState));
     const states = POST_REVIEW_STATE_ORDER.filter((s) => present.has(s));
     const activeState = state && states.includes(state) ? state : "";
-    let head = "<div class='card-head'><h2>Post-merge reviews</h2></div>";
+    let head = "<div class='card-head'><h2>Post-merge reviews</h2>" + requeue + "</div>";
     if (roles.length) {
       head = "<div class='card-head'><h2>Post-merge reviews</h2>" +
         rolePickerSelect("pendingreviewrole", roles, active) +
         (states.length ? "<label><span class='sr-only'>State</span><select class='field' id='pendingreviewstate'><option value=''>All states</option>" +
-          states.map((s) => "<option value='" + s + "'" + (s === activeState ? " selected" : "") + ">" + s + "</option>").join("") + "</select></label>" : "") + "</div>";
+          states.map((s) => "<option value='" + s + "'" + (s === activeState ? " selected" : "") + ">" + s + "</option>").join("") + "</select></label>" : "") +
+        requeue + "</div>";
     }
     const kept = entries.filter((e) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState));
     const lines = kept.map((e) => {
@@ -367,7 +388,7 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     // A repaint whose payload no longer holds the open commit drops the open state; one that
     // still holds it keeps the detail with no refetch.
     if (pendingReviewOpen !== null && !entries.some((e) => e && e.commit === pendingReviewOpen.commit)) pendingReviewOpen = null;
-    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now(), pendingReviewOpen);
+    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now(), pendingReviewOpen, requeueSinceNow());
   }
   // A row's View: a second click on the open row collapses it with no fetch; any other opens that
   // row (closing the open one) and fetches /api/post-review-show?sha=<commit> once. A reply the
@@ -448,6 +469,13 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     $("pendingreviews").addEventListener("click", async (e) => {
       const v = clickClosest(e, "[data-reviewview]");
       if (v) return reviewViewClick(v.getAttribute("data-reviewview"));
+      // Requeue dropped: one click, no arm. A requeue only adds reviews the log says were
+      // dropped, so a second click queues nothing new.
+      if (clickClosest(e, "[data-requeue]")) {
+        await postAction("/api/post-review-requeue", { since: requeueSinceNow() }, (d) => d.message);
+        fetchPending();
+        return;
+      }
       const b = clickClosest(e, "[data-accept]");
       if (!b) return;
       const commit = b.getAttribute("data-accept");
@@ -475,6 +503,9 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
       } else if (e.target.id === "pendingreviewstate") {
         pendingReviewState = e.target.value;
         renderPendingReviews(lastStatus);
+      } else if (e.target.id === "pendingrequeuesince") {
+        // No repaint: the input already shows the pick, and the next poll repaints it from here.
+        pendingRequeueSince = e.target.value;
       }
     });
     $("pendingoverlaps").addEventListener("click", (e) => {

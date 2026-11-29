@@ -466,6 +466,28 @@ test("postReviewsHtml is empty until a commit waits and names each entry otherwi
   assert.doesNotMatch(html, /undefined|NaN/);
 });
 
+test("the Post-merge reviews card head carries Requeue dropped and its date in both empty and non-empty branches", () => {
+  const { postReviewsHtml } = clientScope<{ postReviewsHtml(entries: unknown, a?: string, r?: string, s?: string, now?: number, open?: unknown, since?: string): string }>(
+    ["format", "labels", "pending-table"],
+    ["postReviewsHtml"],
+  );
+  for (const entries of [[], [{ role: "feature", commit: "abcdef1234567890", summary: "add the thing" }]]) {
+    const html = postReviewsHtml(entries, "", "", "", 0, null, "2026-03-03");
+    assert.match(html, /<button type='button' class='btn btn-sm' data-requeue>Requeue dropped<\/button>/);
+    assert.match(html, /<input type='date' class='field' id='pendingrequeuesince' value='2026-03-03'>/);
+  }
+  const escaped = postReviewsHtml([], "", "", "", 0, null, "2026-03-03'><x>");
+  assert.doesNotMatch(escaped, /<x>/);
+});
+
+test("requeueDefaultDay is the local calendar day 7 days before the given instant", () => {
+  const { requeueDefaultDay } = clientScope<{ requeueDefaultDay(now: number): string }>(["pending-table"], ["requeueDefaultDay"]);
+  // Local-time construction, so the expectation holds in any zone: March 10 less 7 days is March 3.
+  assert.equal(requeueDefaultDay(new Date(2026, 2, 10, 12).getTime()), "2026-03-03");
+  // A month boundary: March 4 less 7 days is February 25 (2026 is not a leap year).
+  assert.equal(requeueDefaultDay(new Date(2026, 2, 4, 9).getTime()), "2026-02-25");
+});
+
 test("a settled fixed review entry renders its state and no Accept button", () => {
   const { postReviewsHtml, postReviewState } = clientScope<{
     postReviewsHtml(entries: unknown, armed?: string): string;

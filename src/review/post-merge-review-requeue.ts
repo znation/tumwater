@@ -16,6 +16,15 @@ const LEGACY_DROP = /^dropping the post-merge review of ([0-9a-f]{4,40}) /;
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 
+/** Whether `day` is a real calendar date written YYYY-MM-DD (so 2026-02-30 is refused). */
+export function isCalendarDay(day: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (match === null) return false;
+  const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const probe = new Date(year, month - 1, date);
+  return probe.getFullYear() === year && probe.getMonth() === month - 1 && probe.getDate() === date;
+}
+
 interface RequeueDroppedResult {
   since: string;
   queued: number;

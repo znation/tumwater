@@ -16,7 +16,7 @@ import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { failFollowJsonRival, parseGrepFlag, parseRoleListScope, parseStatusFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { readPostReviews, type PostReview } from "../review/post-merge-review.js";
 import { acceptPostReview, type AcceptPostReviewOutcome } from "../review/post-merge-review-accept.js";
-import { requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
+import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
 import { loadConfigSafe } from "../config/config.js";
 import { currentBranch, targetBranch } from "../git/git.js";
 import {
@@ -154,15 +154,6 @@ export async function cmdReviews(root: string, args: string[], seams: FollowView
     ...entry,
   }));
   sayJsonOrRender(rest, { pending: positioned }, () => renderPostReviews(entries, scope, Date.now()));
-}
-
-/** Whether `day` is a real calendar date written YYYY-MM-DD (so 2026-02-30 is refused). */
-function isCalendarDay(day: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  if (match === null) return false;
-  const [year, month, date] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const probe = new Date(year, month - 1, date);
-  return probe.getFullYear() === year && probe.getMonth() === month - 1 && probe.getDate() === date;
 }
 
 /** The `tumwater reviews --requeue-dropped --since <YYYY-MM-DD>` branch (BUGS.md): queue again the

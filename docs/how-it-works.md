@@ -766,7 +766,9 @@ stale settings.
   <duration>]`, the browser twin of the `tumwater reviews` list's bracket), and each row a two-click Accept posting
   `POST /api/post-review-accept`, the browser twin of `tumwater reviews --accept <n>` (which names
   the deliberate accept-unreviewed action), and each row a View that opens the whole entry under it
-  (`GET /api/post-review-show?sha=<commit>`, the browser twin of `tumwater reviews --show <n>`). A review one failed run from the
+  (`GET /api/post-review-show?sha=<commit>`, the browser twin of `tumwater reviews --show <n>`), and the card head a
+  Requeue dropped button posting `POST /api/post-review-requeue {"since": <day>}`, the browser twin of
+  `tumwater reviews --requeue-dropped --since <day>`. A review one failed run from the
   `POST_REVIEW_FAILURE_LIMIT` drop is surfaced by the `post-merge reviews` doctor row, and a
   review the drain actually drops leaves its commit on main unreviewed.
   Its Settings view shows the
