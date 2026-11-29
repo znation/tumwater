@@ -21,7 +21,9 @@ principles positively.
   docs — synthesize it with the existing entries and update them in place.
 - Surface refusals as decisions, not alarms: show a refused entry as a **Question** when it is
   the operator's call, or self-heal it when the system can settle it — raise a UI warning only
-  for what the operator must act on.
+  for what the operator must act on. Every warning is actionable: it names a step the operator
+  can take. A gap the team closes by itself is not a warning, for example an old last scan from
+  a team that was simply stopped, as when the operator was away.
 - Build the team to be steered through the backlog, not left alone: the operator, usually through
   their own agent, writes, sharpens, reorders, and retires PLANS.md and BUGS.md entries, and the
   team builds them well. Treat an operator-written entry as the operator's intent — build or
