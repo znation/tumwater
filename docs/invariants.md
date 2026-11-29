@@ -6285,6 +6285,14 @@ into the row its position still matches", "issueViewClick fetches the row's deta
 that row, and a second click closes it without refetching" and "an issues View read the endpoint
 refused shows that sentence in the row and leaves the card intact".
 
+### INV-DE7: a `waitingPush` record is re-checked within minutes of its fix reaching GitHub, not only on the next scan
+
+**Guarantee.** While the ledger holds a `waitingPush` record, `pollGithubIssues` (src/github/issue-scan.ts) re-runs the close pass (`closeFixedIssues`) on its own clock, `WAITING_PUSH_RECHECK_MS` (5 minutes) after the last close pass, independent of `scanIntervalMinutes`. The scan clock is not moved by that re-check. A poll with no record, or with `close` off, makes no `gh` call. So a fix pushed to GitHub closes its issue at the next re-check, not at the next hourly scan.
+
+**Binds.** `src/github/issue-scan.ts` (`pollGithubIssues`, `recheckWaitingPush`, `WAITING_PUSH_RECHECK_MS`, `IssueScanClock.nextCloseAt`), `src/github/issue-close.ts` (`closeFixedIssues`).
+
+**Pinned by.** `test/github-issue-close.test.ts` — "a pushed fix closes its waiting issue within minutes, between scans, without a new scan" (no close inside the window, a close at its end, the scan clock unchanged).
+
 ## The GitHub issues mirror: an issue GitHub closed upstream has one record
 
 ### INV-DG1: a lost issue has one record, and no capped listing writes one

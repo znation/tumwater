@@ -15,7 +15,7 @@ import {
   type GithubIssueRow,
 } from "../src/github/github-issues-state.js";
 import { mirrorStates, type MirrorEntry } from "../src/github/issue-mirrors.js";
-import { pollGithubIssues, scanGithubIssues } from "../src/github/issue-scan.js";
+import { pollGithubIssues, scanGithubIssues, type IssueScanClock } from "../src/github/issue-scan.js";
 import { fakeGh } from "./fakes/fake-gh.js";
 import { tmpdir, loggingGit } from "./fixtures/repo-fixtures.js";
 
@@ -401,6 +401,41 @@ test("githubIssues.close false makes no issue close call", async () => {
     const config = { ...repo.config, githubIssues: { close: false } };
     await pollGithubIssues(repo.dir, config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     assert.equal(gh.calls.filter((args) => args[0] === "issue").length, 0);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("a pushed fix closes its waiting issue within minutes, between scans, without a new scan", async () => {
+  const repo = githubRepo();
+  try {
+    commitFiles(repo.dir, repo.git, { "BUGS.md": `## Open\n\n${MIRROR_HEADING}\n\nBody.\n`, "BUGS-FIXED.md": "## Fixed\n\n" }, "init");
+    const fix = commitFiles(
+      repo.dir,
+      repo.git,
+      { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
+      FIX_SUBJECT,
+    );
+    const compare: Record<string, string> = {};
+    const gh = fakeGh({ issues: [[issue(1)]], compare });
+    // The scan runs once at NOW, and the fix is not on GitHub yet, so it waits for a push.
+    const clock: IssueScanClock = { nextAt: 0 };
+    await pollGithubIssues(repo.dir, repo.config, clock, () => {}, gh.probe, NOW);
+    assert.deepEqual(readGithubIssues(repo.dir)?.waitingPush, { "1": [fix] }, "the fix waits for a push");
+    const scanAt = clock.nextAt;
+    assert.equal(scanAt, NOW + 3_600_000, "the scan is not due again for a full interval");
+
+    // Pushed. A poll a minute later is inside the re-check window: nothing closes yet.
+    compare[fix] = "ahead";
+    await pollGithubIssues(repo.dir, repo.config, clock, () => {}, gh.probe, NOW + 60_000);
+    assert.equal(gh.calls.filter((args) => args[0] === "issue" && args[1] === "close").length, 0, "inside the window, no close");
+
+    // Five minutes after the record: the re-check closes the issue; the scan clock stays put.
+    await pollGithubIssues(repo.dir, repo.config, clock, () => {}, gh.probe, NOW + 5 * 60_000);
+    const closes = gh.calls.filter((args) => args[0] === "issue" && args[1] === "close");
+    assert.deepEqual(closes.map((args) => args[2]), ["1"], "the pushed fix closes its issue within minutes");
+    assert.equal(clock.nextAt, scanAt, "the re-check does not move the scan clock");
+    assert.equal(readGithubIssues(repo.dir)?.waitingPush?.["1"], undefined, "the waiting record is cleared");
   } finally {
     repo.cleanup();
   }

@@ -38,9 +38,15 @@ export const BODY_EXCERPT_MAX_CHARS = 2500;
 const MS_PER_MINUTE = 60_000;
 const DEFAULT_SCAN_INTERVAL_MINUTES = 60;
 
-/** The scan's clock: the time the next scan is due. */
+/** How often the close pass re-checks the `waitingPush` records between scans, so a push closes its
+ * issue within minutes rather than on the next hourly scan (INV-DE7). */
+const WAITING_PUSH_RECHECK_MS = 5 * MS_PER_MINUTE;
+
+/** The scan's clock: the time the next scan is due, and the time the next re-check of the
+ * `waitingPush` records is due (absent until the first close pass has run). */
 export interface IssueScanClock {
   nextAt: number;
+  nextCloseAt?: number;
 }
 
 /** A fresh clock: the first scan is due one delay after the team starts. */
@@ -381,8 +387,9 @@ function currentUpdatedAt(ledger: GithubIssuesLedger, number: number): string {
 
 /** The orchestrator's trigger, awaited by each poll: when the clock says a scan is due and the
  * feature is on, move the clock to the next interval and run one scan, and on every poll (due or
- * not) offer the next unmirrored issue to the director. A failed scan or queue warns and never
- * fails the poll. */
+ * not) offer the next unmirrored issue to the director. A scan's close pass re-checks the
+ * `waitingPush` records; between scans, a poll re-runs that close pass once the re-check window has
+ * passed (INV-DE7). A failed scan or queue warns and never fails the poll. */
 export async function pollGithubIssues(
   root: string,
   config: TumwaterConfig,
@@ -394,14 +401,36 @@ export async function pollGithubIssues(
   if (config.githubIssues?.enabled === false) return;
   try {
     await queueOneIssue(root, config, now);
-    if (!dueForIssueScan(clock.nextAt, now)) return;
+    if (!dueForIssueScan(clock.nextAt, now)) {
+      await recheckWaitingPush(root, config, clock, run, warn, now);
+      return;
+    }
     const minutes = config.githubIssues?.scanIntervalMinutes ?? DEFAULT_SCAN_INTERVAL_MINUTES;
     clock.nextAt = now + minutes * MS_PER_MINUTE;
     const ledger = await scanGithubIssues(root, config, run, now);
     if (ledger?.gh === "ok" && config.githubIssues?.close !== false) {
       await closeFixedIssues(root, config, run, warn, now);
+      clock.nextCloseAt = now + WAITING_PUSH_RECHECK_MS;
     }
   } catch (err) {
     warn(`could not scan the GitHub issues: ${errorMessage(err)}`);
   }
+}
+
+/** Between scans: when a `waitingPush` record exists and its re-check window has passed, run the
+ * close pass once more. The window restarts on every check, so the ledger is read at most once per
+ * window, not on every poll. Leaves the scan clock alone. */
+async function recheckWaitingPush(
+  root: string,
+  config: TumwaterConfig,
+  clock: IssueScanClock,
+  run: GhRunner,
+  warn: (message: string) => void,
+  now: number,
+): Promise<void> {
+  if (config.githubIssues?.close === false) return;
+  if (clock.nextCloseAt !== undefined && now < clock.nextCloseAt) return;
+  clock.nextCloseAt = now + WAITING_PUSH_RECHECK_MS;
+  if (Object.keys(readGithubIssues(root)?.waitingPush ?? {}).length === 0) return;
+  await closeFixedIssues(root, config, run, warn, now);
 }
