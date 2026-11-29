@@ -8,7 +8,7 @@ import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
 import { handleBrief, handleConfig, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
-import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogEdit, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
+import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
 import { renderRunDetail } from "../src/history/run-detail-render.js";
 import { readRunDetail, type RunDetail } from "../src/history/run-detail-data.js";
@@ -19,6 +19,7 @@ import { configPath, roleInboxDir, roleLessonsPath, roleNotesPath, wakeRequestPa
 import { orchestratorStatePath, reclaimRequestPath, restartRequestPath } from "../src/paths.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { queuedFiles, queuedRolePromptRecords } from "../src/inbox/inbox.js";
+import { notBeforeMarker, notBeforeMs, stripNotBeforeMarker } from "../src/inbox/prompt-not-before.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
 import { atLocalTs as at, dayKey } from "./helpers/oracles.js";
 import { LOGS_SINCE_MAX_MS } from "../src/events/event-window.js";
@@ -2252,6 +2253,65 @@ test("handlePromptEdit rewrites the named file, leaving a sibling intact, with g
   const unknown = await servePromptEdit(root, { role: "ghost", file: "q.md", text: "x" });
   assert.equal(unknown.captured.status, 400);
   assert.match((unknown.data as { error: string }).error, /unknown role "ghost"/);
+});
+
+test("handlePromptEdit honours defer: a duration re-defers, \"now\" delivers, no defer keeps", async () => {
+  const root = tmpdir();
+  const file = path.join(roleInboxDir(root, "qa"), "q.md");
+  const HOUR = 60 * 60 * 1000;
+  const HOUR_AHEAD = Date.now() + HOUR;
+
+  // A duration re-defers: the marker moves to two hours from now, the body is the new text, and
+  // the reply carries the same epoch ms as the file's marker.
+  seedPromptFile(root, "qa", "q.md", notBeforeMarker(HOUR_AHEAD) + "old");
+  let before = Date.now();
+  const deferred = await servePromptEdit(root, { role: "qa", file: "q.md", text: "new", defer: "2h" });
+  const after = Date.now();
+  assert.equal(deferred.captured.status, 200);
+  const deferredText = fs.readFileSync(file, "utf8");
+  const deferredAt = notBeforeMs(deferredText);
+  assert.ok(deferredAt !== null && deferredAt >= before + 2 * HOUR && deferredAt <= after + 2 * HOUR);
+  assert.equal(stripNotBeforeMarker(deferredText), "new");
+  assert.deepEqual(deferred.data, { ok: true, status: "edited", oldText: "old", newText: "new", notBefore: deferredAt });
+
+  // "now" removes the deferral: the file is exactly the new text and the reply says null.
+  seedPromptFile(root, "qa", "q.md", notBeforeMarker(HOUR_AHEAD) + "old");
+  const delivered = await servePromptEdit(root, { role: "qa", file: "q.md", text: "new", defer: "now" });
+  assert.equal(delivered.captured.status, 200);
+  assert.equal(fs.readFileSync(file, "utf8"), "new");
+  assert.equal((delivered.data as { notBefore?: unknown }).notBefore, null);
+
+  // No defer keeps the marker at exactly its old time, and the reply has no notBefore key.
+  seedPromptFile(root, "qa", "q.md", notBeforeMarker(HOUR_AHEAD) + "old");
+  const kept = await servePromptEdit(root, { role: "qa", file: "q.md", text: "new" });
+  assert.equal(kept.captured.status, 200);
+  assert.equal(notBeforeMs(fs.readFileSync(file, "utf8")), HOUR_AHEAD);
+  assert.equal("notBefore" in (kept.data as object), false);
+
+  // A marker-free prompt given a duration gains one about 90 minutes ahead.
+  seedPromptFile(root, "qa", "q.md", "plain");
+  before = Date.now();
+  const gained = await servePromptEdit(root, { role: "qa", file: "q.md", text: "plain", defer: "90m" });
+  const gainedAt = notBeforeMs(fs.readFileSync(file, "utf8"));
+  assert.equal(gained.captured.status, 200);
+  assert.ok(gainedAt !== null && gainedAt >= before + 90 * 60 * 1000 && gainedAt <= Date.now() + 90 * 60 * 1000);
+
+  // Bad defer fields are the shared 400s, and the file's bytes do not change.
+  seedPromptFile(root, "qa", "q.md", "untouched");
+  for (const defer of ["soon", "NOW", 0, "91d"]) {
+    const bad = await servePromptEdit(root, { role: "qa", file: "q.md", text: "x", defer });
+    assert.equal(bad.captured.status, 400, String(defer));
+    assert.match((bad.data as { error: string }).error, /defer/);
+    assert.equal(fs.readFileSync(file, "utf8"), "untouched");
+  }
+
+  // A vanished file answers gone even with a defer.
+  const gone = await servePromptEdit(root, { role: "qa", file: "missing.md", text: "new", defer: "2h" });
+  assert.deepEqual(gone.data, { ok: true, status: "gone" });
+
+  // /api/prompt keeps refusing "now": a new prompt with no defer already delivers at once.
+  const queued = await captureJson((res) => handlePrompt(fakeReq(JSON.stringify({ text: "x", defer: "now" })), res, root));
+  assert.equal(queued.captured.status, 400);
 });
 
 // ---- POST /api/prompt-top: the Queued tab's file-addressed Move to top. The handler reuses

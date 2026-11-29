@@ -11,62 +11,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 _None yet._
 
-### `/api/prompt-edit` honours its `defer` field: a duration re-defers the queued prompt and `"now"`
-  delivers it at once, instead of validating the field and silently dropping it (planned 2026-11-29 by the plan role; touches src/gui/gui-prompt-commands.ts test/gui-endpoints.test.ts)
-
-**Goal.** `handlePromptEdit` (src/gui/gui-prompt-commands.ts) reads its body through
-`checkedPromptFields`, so `{"role":"qa","file":"q.md","text":"x","defer":"2h"}` is validated by
-`checkedPromptDefer` (a bad `defer` already answers 400), then the computed `fields.notBeforeMs`
-is thrown away: `editQueuedFile(root, target.role, target.file, fields.text, fields.images)` passes
-no deferral, the edit answers 200 `edited`, and the prompt keeps its old delivery time. The
-endpoint accepts a field and then ignores it. The CLI got the behaviour on 2026-11-29 (`prompt
---edit <n> --at <duration|now>`, PLANS-DONE.md; `PromptDeferralEdit` in src/inbox/inbox-edit.ts,
-`editDeferral` in src/inbox/prompt-commands.ts). That plan left the `/api/prompt-edit` body field
-out of scope. This entry gives the endpoint the same behaviour, so the file-addressed twin cannot
-drift from the position-addressed one.
-
-**Approach (one rule, the CLI's: a `defer` on an edit replaces the deferral; `"now"` removes it;
-no `defer` keeps it).**
-- In `handlePromptEdit`, before `checkedPromptFields`: when `body.defer === "now"` (that exact
-  string, matching the CLI's `args[atFlag + 1] === "now"` sentinel in src/cli/cli-command-args.ts),
-  the deferral edit is `{ mode: "deliver" }`. Pass `checkedPromptFields` a copy of the body without
-  `defer`, so `checkedPromptDefer` never sees `"now"`. Otherwise call it as today: a number in
-  `fields.notBeforeMs` becomes `{ mode: "defer", atMs: fields.notBeforeMs }`, and `undefined`
-  passes no deferral (the `keep` default).
-- Pass that deferral as `editQueuedFile`'s sixth argument. `editQueuedFile` already accepts it,
-  and the marker write lives in `editPromptAtFile`.
-- When the body carried `defer` and the outcome is `edited`, add `notBefore` to the 200 response:
-  the epoch ms for a duration, `null` for `"now"`. That is the field the CLI's `prompt --edit --json`
-  reply already carries. A body without `defer` gets today's response shape, unchanged.
-- Update `handlePromptEdit`'s doc comment to name the `defer` rule. Leave `/api/prompt` and
-  `/api/prompt-role` alone: `"now"` there stays the existing 400, because a new prompt with no
-  `defer` already delivers at once.
-
-**Files touched.** src/gui/gui-prompt-commands.ts; test/gui-endpoints.test.ts (a new test beside
-"handlePromptEdit rewrites the named file, leaving a sibling intact, with gone and the guards",
-reusing `seedPromptFile`/`servePromptEdit` and `notBeforeMarker`/`notBeforeMs` from
-src/inbox/prompt-not-before.ts to seed and read the marker).
-
-**Acceptance criteria.**
-- Seed `q.md` as `notBeforeMarker(T) + "old"`, T one hour ahead. POST
-  `{role:"qa", file:"q.md", text:"new", defer:"2h"}`. The answer is 200 `edited`, and
-  `notBeforeMs` of the file's new text is about `Date.now() + 2h` (within the test's clock window,
-  not T). The body below the marker is `new`, and the response's `notBefore` equals that value.
-- The same seed with `defer:"now"` answers 200 `edited` with `notBefore: null`. The file is exactly
-  `new` with no not-before marker, so the queued-row listing shows no `delivers in`.
-- The same seed with no `defer` keeps the marker at exactly T (today's carry-over), and the
-  response has no `notBefore` key.
-- A marker-free `q.md` edited with `defer:"90m"` gains a marker about 90 minutes ahead.
-- `defer:"soon"`, `defer:"NOW"`, `defer:0`, and a duration over the 90d cap each answer 400 with
-  the existing `checkedPromptDefer` wording, and the file's bytes are unchanged.
-- A vanished file with `defer:"2h"` still answers 200 `{ ok: true, status: "gone" }`.
-- `/api/prompt` with `defer:"now"` still answers 400. The existing "the prompt endpoints defer a
-  prompt by duration and reject bad defer fields" test (test/gui-operator.test.ts) passes unedited.
-
-**Do not:** add a dashboard control (the client's `prompteditsave` post keeps sending no `defer`);
-change `checkedPromptDefer`'s grammar or wording, `PromptDeferralEdit`, or the marker's shape;
-accept `"now"` on `/api/prompt` or `/api/prompt-role`.
-
 ### The GitHub mirror's scan-age "stall" warning is retired: the dashboard banner, the `status` alert and the doctor warn no longer fire because the last scan is old (planned 2026-11-29 by the director role from an operator request; independent of every other entry — no `## Planned` entry takes these files; touches src/github/github-issues-state.ts src/doctor/doctor-project-checks.ts src/status/status-data.ts src/status/status-types.ts src/ui/team-alert-status.ts src/ui/team-alerts.ts docs/invariants.md docs/config.md test/github-issue-scan.test.ts test/doctor-checks.test.ts test/status-data.test.ts test/team-alert-status.test.ts test/team-alerts.test.ts)
 
 **Goal.** On 2026-11-29 the operator came back from a 5-day break, started the team, and the

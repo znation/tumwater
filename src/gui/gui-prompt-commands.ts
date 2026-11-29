@@ -11,7 +11,7 @@ import { imagePromptGuidance } from "../inbox/inbox-submit.js";
 import { promptImagesProblem, type PromptImageInput } from "../inbox/inbox-attachments.js";
 import { promptPreview } from "../inbox/inbox.js";
 import { cancelQueuedFile } from "../inbox/inbox-cancel.js";
-import { editQueuedFile, type EditOutcome } from "../inbox/inbox-edit.js";
+import { editQueuedFile, type EditOutcome, type PromptDeferralEdit } from "../inbox/inbox-edit.js";
 import { topQueuedFile, type FileTopOutcome } from "../inbox/inbox-top.js";
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
@@ -194,6 +194,23 @@ export async function handlePromptCancel(req: http.IncomingMessage, res: http.Se
   );
 }
 
+/** The deferral an edit applies, from its body's `defer` field (the CLI's `prompt --edit --at`
+ * rule): "now" delivers the prompt at once, a duration re-defers it, and no field keeps the
+ * queued prompt's deferral. The field is validated by checkedPromptDefer, so `defer` here is
+ * either absent, "now", or a duration. */
+function editDeferralOf(body: Record<string, unknown>, notBeforeMs: number | undefined): PromptDeferralEdit | undefined {
+  if (body.defer === "now") return { mode: "deliver" };
+  if (notBeforeMs === undefined) return undefined;
+  return { mode: "defer", atMs: notBeforeMs };
+}
+
+/** The edit reply's `notBefore`, present only when the body carried `defer` (deferral is then
+ * defined): the epoch ms a re-deferred prompt delivers from, or null for "now". */
+function editNotBefore(deferral: PromptDeferralEdit | undefined): { notBefore?: number | null } {
+  if (deferral === undefined) return {};
+  return { notBefore: deferral.mode === "defer" ? deferral.atMs : null };
+}
+
 /** Handle POST /api/prompt-edit: rewrite one queued prompt addressed by its queue file — the
  * dashboard's per-row edit affordance, the file-addressed twin of the CLI's position-addressed
  * `prompt --edit`. The role is optional (absent edits the director's queue) and validates
@@ -201,7 +218,10 @@ export async function handlePromptCancel(req: http.IncomingMessage, res: http.Se
  * guard is a user-input error answered 400 with nothing touched on disk. Text
  * and images validate through the same checkedPromptFields /api/prompt and /api/prompt-role
  * use; editQueuedFile throws for a bad name or an over-cap text — both user-input errors
- * answered 400 (a filesystem failure reads as 400 like handleConfigSet's failed write). A
+ * answered 400 (a filesystem failure reads as 400 like handleConfigSet's failed write). An
+ * optional `defer` field follows the CLI's `--at` rule: a duration re-defers the queued prompt,
+ * "now" delivers it at once, and no field keeps its deferral; an edit that carried `defer`
+ * answers with `notBefore` (epoch ms, or null for "now"). A
  * vanished file answers 200 { ok: true, status: "gone" } — the role already dequeued the
  * prompt, which is data for the flash line, not a server error; an edit answers 200 with the
  * old and new operator-facing text the client flashes. Same body discipline as /api/prompt
@@ -211,8 +231,11 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
   if (!body) return;
   const target = promptFileTarget(body, res, root);
   if (target === null) return;
-  const fields = checkedPromptFields(res, body, target.role);
+  // "now" is not a duration: strip it before the shared validator, which would 400 on it.
+  const { defer: _defer, ...fieldBody } = body;
+  const fields = checkedPromptFields(res, body.defer === "now" ? fieldBody : body, target.role);
   if (!fields) return;
+  const deferral = editDeferralOf(body, fields.notBeforeMs);
   // Image-input gate (plans/image-input.md "Attachments", part 5/5): an image edited into
   // the queued prompt answers 400 naming the fix when the target role cannot read it (and no
   // tier reroutes it) — the same gate submitRolePrompt enforces — before anything is written.
@@ -220,7 +243,7 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
   if (promptImageGate(res, root, target.role, (fields.images?.length ?? 0) > 0) === null) return;
   let outcome: EditOutcome;
   try {
-    outcome = editQueuedFile(root, target.role, target.file, fields.text, fields.images);
+    outcome = editQueuedFile(root, target.role, target.file, fields.text, fields.images, deferral);
   } catch (err) {
     badRequest(res, errorMessage(err));
     return;
@@ -229,7 +252,7 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
     res,
     200,
     outcome.status === "edited"
-      ? { ok: true, status: "edited", oldText: outcome.oldText, newText: outcome.newText }
+      ? { ok: true, status: "edited", oldText: outcome.oldText, newText: outcome.newText, ...editNotBefore(deferral) }
       : OK_GONE,
   );
 }
