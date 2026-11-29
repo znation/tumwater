@@ -332,3 +332,11 @@ test("the upstream-close banner sits after every existing scan banner", () => {
     ["github-error", "github-scan-stalled", "github-mirror", "github-upstream-closes"],
   );
 });
+
+test("a failed pi seam with no provider or model names its check `pi default`, not the `?/?` key", () => {
+  const [alert] = alertsFor([
+    { pair: "?/?", label: "pi default", status: "failed", seams: ["feature"], reason: "no reply", failures: 1 },
+  ]);
+  assert.equal(alert?.title, "pi default failed its model check — runs on it wait");
+  assert.match(alert?.detail ?? "", /^pi default \(feature\) /);
+});

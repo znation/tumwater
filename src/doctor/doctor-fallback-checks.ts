@@ -239,12 +239,13 @@ export function checkModelChecks(running: boolean, checks: readonly ModelCheckIn
   if (!running) return okOutcome("not checked — a running team checks each model pair before running on it");
   if (checks === null || checks.length === 0) return okOutcome("off for this team (a --once round)");
   const fragments = checks.map((c) => {
+    const name = c.label ?? c.pair;
     if (c.status === "verified")
-      return `${c.pair} — answered${c.checkedAt !== undefined ? ` ${formatClock(c.checkedAt)}` : ""}`;
-    if (c.status === "checking") return `${c.pair} — checking`;
+      return `${name} — answered${c.checkedAt !== undefined ? ` ${formatClock(c.checkedAt)}` : ""}`;
+    if (c.status === "checking") return `${name} — checking`;
     const on = c.seams.length > 0 ? `; ${joinWithMore(c.seams, 6)} wait` : "";
     const next = c.probeAt !== undefined ? `; next check ${formatClock(c.probeAt)}` : "";
-    return `${c.pair} — failed: ${modelCheckFault(c)}${on}${next}`;
+    return `${name} — failed: ${modelCheckFault(c)}${on}${next}`;
   });
   const detail = fragments.join("; ");
   return checks.some((c) => c.status === "failed") ? warnOutcome(detail) : okOutcome(detail);

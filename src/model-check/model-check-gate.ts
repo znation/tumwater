@@ -14,11 +14,13 @@ import {
   resolverConfig,
   reviewConfig,
   roleSeamTier,
+  seamHoldKey,
   seamPairName,
   withModelOverrides,
   type ResolvedModelConfig,
 } from "../config/config-views.js";
 import { BORROW_ORDER, tierChainSteps } from "../config/config-fallbacks.js";
+import { backendDefaultLabel } from "../agent/backend-traits.js";
 import type { RoleRunner } from "../runner/runner.js";
 import { runnerEnabled } from "../roles/runner-ids.js";
 import { logEventBestEffort, warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
@@ -56,6 +58,17 @@ export type ModelCheckProber = (seam: ResolvedModelConfig, signal: AbortSignal) 
 interface PairUse {
   seam: ResolvedModelConfig;
   seams: string[];
+}
+
+/** The name a check's pair shows on the surfaces that name it (the alert, the doctor row, the
+ * feed warning): the pair itself, except a pi seam that resolves neither a provider nor a model —
+ * its pair reads `?/?` — which names the backend's default (`pi default`), the label the status
+ * row's fallback prints for the same seam (status-roles.ts rowModelFields). The pair stays the
+ * identity key for the verdict, the cost and the ledger; this is display only. */
+export function pairDisplayLabel(pair: string, seam: ResolvedModelConfig | undefined): string {
+  if (seam !== undefined && seam.model === undefined && seamHoldKey(seam) === undefined)
+    return backendDefaultLabel(seam.agent);
+  return pair;
 }
 
 /** One poll's inputs: the runners (their configs already assigned by the budget gate), the
@@ -317,7 +330,8 @@ export class ModelCheckGate {
     const seams = this.uses.get(pair)?.seams ?? [];
     if (verdict.ok === false && prev.status !== "failed") {
       const next = this.checks[pair]!;
-      warnEventBestEffort(this.root, TUMWATER_SOURCE, modelCheckWarning(pair, verdict, seams, next.retryMs));
+      const label = pairDisplayLabel(pair, this.uses.get(pair)?.seam);
+      warnEventBestEffort(this.root, TUMWATER_SOURCE, modelCheckWarning(label, verdict, seams, next.retryMs));
     } else if (verdict.ok === true && prev.status === "failed") {
       logEventBestEffort(this.root, {
         source: TUMWATER_SOURCE,
@@ -342,18 +356,22 @@ export class ModelCheckGate {
 
   private publish(info: OrchestratorInfo): void {
     const savedAt = this.savedAt;
-    const list: ModelCheckInfo[] = Object.values(this.checks).map((e) => ({
-      pair: e.pair,
-      status: e.status,
-      seams: this.uses.get(e.pair)?.seams ?? [],
-      ...(e.failures > 0 ? { failures: e.failures } : {}),
-      ...(e.reason !== undefined ? { reason: e.reason } : {}),
-      ...(e.reply !== undefined ? { reply: e.reply } : {}),
-      ...(e.detail !== undefined ? { detail: e.detail } : {}),
-      ...(e.status === "failed" && e.probeAt !== null ? { probeAt: e.probeAt } : {}),
-      ...(e.checkedAt !== undefined ? { checkedAt: e.checkedAt } : {}),
-      ...(savedAt !== null ? { savedAt } : {}),
-    }));
+    const list: ModelCheckInfo[] = Object.values(this.checks).map((e) => {
+      const label = pairDisplayLabel(e.pair, this.uses.get(e.pair)?.seam);
+      return {
+        pair: e.pair,
+        ...(label !== e.pair ? { label } : {}),
+        status: e.status,
+        seams: this.uses.get(e.pair)?.seams ?? [],
+        ...(e.failures > 0 ? { failures: e.failures } : {}),
+        ...(e.reason !== undefined ? { reason: e.reason } : {}),
+        ...(e.reply !== undefined ? { reply: e.reply } : {}),
+        ...(e.detail !== undefined ? { detail: e.detail } : {}),
+        ...(e.status === "failed" && e.probeAt !== null ? { probeAt: e.probeAt } : {}),
+        ...(e.checkedAt !== undefined ? { checkedAt: e.checkedAt } : {}),
+        ...(savedAt !== null ? { savedAt } : {}),
+      };
+    });
     publishInfoFields(this.root, info, [["modelChecks", list.length > 0 ? list : undefined]]);
   }
 }

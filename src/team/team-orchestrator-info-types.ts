@@ -65,6 +65,11 @@ export interface SlotPoolSnapshot {
  * why, the reply's excerpt, and when the next probe starts. */
 export interface ModelCheckInfo {
   pair: string;
+  /** The name the alert, the doctor row and the feed warning show for the pair, when that is not
+   * the pair itself: a pi seam that resolves neither a provider nor a model reads `pi default`
+   * (pairDisplayLabel, src/model-check/model-check-gate.ts). Display only — `pair` stays
+   * the key. */
+  label?: string;
   status: "checking" | "verified" | "failed";
   seams: string[];
   failures?: number;

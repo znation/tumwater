@@ -223,6 +223,23 @@ rows), `src/events/event-window.ts` (`LOGS_SINCE_MAX_MS`, `REPORT_SINCE_MAX_MS`)
 **Pinned by.** `test/cli-doc.test.ts` — "docs/cli.md names every numeric cap `tumwater help`
 states for a command" and "the cap scan sees the caps the help states".
 
+### INV-A12: a model check names its pair by one label, and a pi seam with no model reads `pi default`
+
+**Guarantee.** A model check's pair (`provider/model`, `?/?` for a pi seam that names neither)
+stays the identity key for its verdict, cost and ledger, while every surface that names the check
+— the modelcheck alert, the doctor `model check` row, the feed warning — shows one label computed
+once by `pairDisplayLabel`: the pair itself, or `pi default` when the seam resolves neither half.
+That is the label the status row's fallback prints for the same seam (`rowModelFields`), so the
+alert that stops the team names a model the operator can act on.
+
+**Binds.** `src/model-check/model-check-gate.ts` (`pairDisplayLabel`, the publish and the warning),
+`src/team/team-orchestrator-info-types.ts` (`ModelCheckInfo.label`), `src/ui/team-alert-status.ts`
+(`pushModelCheckAlert`), `src/doctor/doctor-fallback-checks.ts` (`checkModelChecks`).
+
+**Pinned by.** `test/team-alert-status.test.ts` — "a failed pi seam with no provider or model names
+its check `pi default`, not the `?/?` key"; `test/model-check.test.ts` — "a pi seam that names
+neither provider nor model labels its check `pi default`; a named pair keeps its name".
+
 ## Reader and writer over a persisted or appended file
 
 A file that one process appends to or persists and another reads has two ends to agree on: the

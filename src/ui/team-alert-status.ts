@@ -160,13 +160,13 @@ function pushModelCheckAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]):
       tone: "red",
       title:
         failed.length === 1
-          ? `${failed[0]!.pair} failed its model check — runs on it wait`
+          ? `${failed[0]!.label ?? failed[0]!.pair} failed its model check — runs on it wait`
           : `${failed.length} models failed their model check — runs on them wait`,
       detail: failed
         .map((c) => {
           const next = c.probeAt !== undefined ? `; checking again at ${formatClock(c.probeAt)}` : "";
           const on = c.seams.length > 0 ? ` (${joinWithMore(c.seams, 4)})` : "";
-          return `${c.pair}${on} ${modelCheckFault(c)}${next}`;
+          return `${c.label ?? c.pair}${on} ${modelCheckFault(c)}${next}`;
         })
         .join(" · "),
       // One action no matter how many pairs failed — the request re-checks every failed pair.

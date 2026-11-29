@@ -27,10 +27,10 @@ import {
   writeModelCheckPairs,
   type ModelCheckPolicy,
 } from "../src/model-check/model-check.js";
-import { ModelCheckGate } from "../src/model-check/model-check-gate.js";
+import { ModelCheckGate, pairDisplayLabel } from "../src/model-check/model-check-gate.js";
 import { endedBeforeAnyReply, type PiRunResult } from "../src/pi/pi-run-result.js";
 import { defaultConfig } from "../src/config/config.js";
-import { configForRole, reviewConfig, seamPairName, type ResolvedModelConfig } from "../src/config/config-views.js";
+import { configForRole, reviewConfig, seamPairName, withModelOverrides, type ResolvedModelConfig } from "../src/config/config-views.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import type { RoleRunner } from "../src/runner/runner.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
@@ -1189,4 +1189,18 @@ test("the persisted store never keeps a pair whose probe was in flight", () => {
   // A store with no stamp at all reads as "not fresh", which is what makes the gate re-probe.
   writeJsonFile(modelChecksPath(root), { pairs: { "a/one": map["a/one"] } });
   assert.deepEqual(Object.keys(readModelCheckPairs(root)), ["a/one"]);
+});
+
+test("a pi seam that names neither provider nor model labels its check `pi default`; a named pair keeps its name", () => {
+  const bare = configForRole(defaultConfig(), "feature");
+  assert.equal(seamPairName(bare), "?/?");
+  assert.equal(pairDisplayLabel(seamPairName(bare), bare), "pi default");
+  const named = withModelOverrides(defaultConfig(), "default", { provider: "local", model: "m" });
+  assert.equal(pairDisplayLabel("local/m", named), "local/m");
+  assert.equal(pairDisplayLabel("local/m", undefined), "local/m");
+  const rows = checkModelChecks(true, [
+    { pair: "?/?", label: "pi default", status: "failed", seams: ["feature"], reason: "no reply", failures: 1 },
+  ]);
+  assert.equal(rows.level, "warn");
+  assert.match(rows.detail ?? "", /^pi default — failed: /);
 });
