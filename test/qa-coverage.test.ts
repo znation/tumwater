@@ -167,13 +167,14 @@ test("newestExercise names the flow with the greatest lastRunAt, null for an emp
   // An empty ledger yields no flow name at all — the arm the doctor's "no qa flow coverage
   // recorded yet" row reads.
   assert.equal(newestExercise({}), null);
-  // The greatest stamp wins regardless of insertion order: `logs`, one hour old, beats `status`
-  // (one day) and `gui` (two days), so a fold that took the last or the first entry instead of
-  // the newest would name the wrong flow on the doctor's `qa coverage` row.
+  // The greatest stamp wins regardless of insertion order: `logs`, one hour old and inserted
+  // between them, beats `status` (one day, first) and `gui` (two days, last), so a fold that
+  // took the last or the first entry instead of the newest would name the wrong flow on the
+  // doctor's `qa coverage` row.
   const ledger: QaCoverage = {
     status: { lastRunAt: NOW - DAY, result: "passed" },
-    gui: { lastRunAt: NOW - 2 * DAY, result: "passed" },
     logs: { lastRunAt: NOW - HOUR, result: "passed" },
+    gui: { lastRunAt: NOW - 2 * DAY, result: "passed" },
   };
   assert.deepEqual(newestExercise(ledger), { flow: "logs", lastRunAt: NOW - HOUR });
   // A tie keeps the FIRST entry that reached the newest time — the rule both old hand-rolled
