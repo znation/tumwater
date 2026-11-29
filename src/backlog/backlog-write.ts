@@ -1,13 +1,14 @@
 /** The entry-writing half of `tumwater bug` and `tumwater plan` — the operator-authored backlog
  * writes, mirroring the read half in backlog.ts: file a bug into BUGS.md's `## Open` or a plan
- * request into PLANS.md's `## Planned`, stamped the way roles write those entries, and cancel,
- * edit, or show an entry by position (release and move-to-top live in backlog-release.ts). The
- * markdown surgery is more than a dispatch case:
+ * request into PLANS.md's `## Planned`, stamped the way roles write those entries, and cancel or
+ * show an entry by position. The markdown surgery is more than a dispatch case:
  * the entry must be placed after the section's last entry and before the next `## ` heading,
  * fenced-safe (a `## ` line quoted inside an entry's code fence is body text, never a boundary —
  * the same fenceTracker every backlog reader consults), and a file tumwater init never seeded is
- * created with init's template rather than failing. Flag classification, preflights, and the
- * printed confirmations live in the CLI's bug/plan shells (src/cli/cli-backlog.ts); the wake of
+ * created with init's template rather than failing. The edit and retire writes live in
+ * backlog-write-edit.ts and backlog-write-retire.ts; release and move-to-top in backlog-release.ts.
+ * Flag classification, preflights, and the printed confirmations live in the CLI's bug/plan
+ * shells (src/cli/cli-backlog.ts); the wake of
  * the role that should act stays in cli.ts beside the other command bodies. */
 import path from "node:path";
 import { fenceTracker, headingMetadata, sectionSpan, stripEntryStamp } from "./backlog-md.js";
@@ -30,8 +31,9 @@ const operatorStamp = () => `reported by the user ${formatDate(new Date())}`;
  * `PLANS.md` for plans), the `## ` section that open entries live under (`Open`/`Planned`),
  * and the init template the file is seeded with when tumwater never created it (absent file,
  * not a stale one — the append's read-then-write still refuses an unreadable file). Every
- * kind-dispatching writer in this module (file, cancel, edit, release, show, retire) resolves
- * this one triple, so no writer re-spells the file, section, or template literals. (Two
+ * kind-dispatching writer across this module and its siblings (backlog-write-edit.ts,
+ * backlog-write-retire.ts, backlog-release.ts) resolves this one triple, so no writer re-spells
+ * the file, section, or template literals. (Two
  * non-writer sites keep their own section/file strings on purpose: sectionNoun maps a section
  * to its display noun, and bugWakeText/planWakeText spell the path into fixed role prompts —
  * neither is part of the kind→target routing). */
@@ -177,8 +179,9 @@ export function readEntryLines(
 }
 
 /** The title-checked entry lookup the five non-exiting dashboard writers share
- * (tryCancelEntry, tryEditEntry and tryRetireEntry here; tryReleaseEntry and tryMoveEntryToTop
- * in backlog-release.ts): resolve `<fileName>`, read it — an absent file is an empty section,
+ * (tryCancelEntry here, tryEditEntry in backlog-write-edit.ts, tryRetireEntry in
+ * backlog-write-retire.ts, tryReleaseEntry and tryMoveEntryToTop in backlog-release.ts):
+ * resolve `<fileName>`, read it — an absent file is an empty section,
  * never a seed — locate the `n`th actionable entry, and compare its heading to `expectedTitle`.
  * Returns `gone` when there is no entry at the position and `moved` when a different heading
  * sits there, so the caller can refuse as data without writing; on success returns the `ok`
@@ -215,8 +218,9 @@ interface LocatedEntry {
 type LocatedRefusal = { status: "gone" } | { status: "moved"; title: string };
 
 /** The shared lock-and-locate prologue of the five non-exiting dashboard writers:
- * (tryCancelEntry, tryEditEntry and tryRetireEntry here; tryReleaseEntry and tryMoveEntryToTop
- * in backlog-release.ts): take the cross-process lock, locate the `n`th entry by position and
+ * (tryCancelEntry here, tryEditEntry in backlog-write-edit.ts, tryRetireEntry in
+ * backlog-write-retire.ts, tryReleaseEntry and tryMoveEntryToTop in backlog-release.ts): take
+ * the cross-process lock, locate the `n`th entry by position and
  * expected title, and refuse as data — returning `located`'s `gone`/`moved` verbatim when the
  * lookup fails — without writing. On a match it calls `splice` with the located file, markdown
  * and entry and returns whatever the splice returns, so each writer keeps its own `ok`-branch
@@ -303,75 +307,6 @@ export function tryCancelEntry(
   });
 }
 
-/** The section-edit entry point, the appendEntry/removeEntry analogue: the same cross-process lock,
- * so an edit and a merge's working-tree fast-forward cannot each clobber the other's
- * read-modify-write. */
-function editEntry(
-  root: string,
-  fileName: string,
-  sectionTitle: string,
-  n: number,
-  title: string,
-  body: string,
-): { file: string; title: string; unchanged?: true } {
-  return withPrimaryWorktreeLock(root, () =>
-    editEntryLocked(root, fileName, sectionTitle, n, title, body),
-  );
-}
-
-/** Replace the `n`th entry (1-based, as `tumwater backlog` lists it) of `<root>/<fileName>`'s
- * `## <sectionTitle>` section with `### <title><stamp>` plus `body`, in place: the entry keeps
- * its position and its original trailing stamp parenthetical. The ranges come from
- * actionableEntryRanges (backlog-index-data.ts), whose fence-aware walk means a `## `/`### `
- * line quoted inside an entry's code fence is body text, so the spliced range covers exactly
- * the heading and body without mistaking a quoted line for the boundary. The stamp is the
- * trailing suffix of the JOINED heading metadata (headingMetadata folds a wrapped heading onto
- * one line), sliced off the stamp-stripped text (stripEntryStamp) — empty when the heading
- * carries no `(planned …)`/`(reported …)` parenthetical. An out-of-range position fails,
- * writing nothing. The rebuilt entry keeps the append/remove blank-line shape: one blank line
- * before whatever followed, and none at EOF. */
-function editEntryLocked(
-  root: string,
-  fileName: string,
-  sectionTitle: string,
-  n: number,
-  title: string,
-  body: string,
-): { file: string; title: string; unchanged?: true } {
-  const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-  const wrote = spliceInEditedEntry(file, lines, entry, title, body);
-  return wrote ? { file: fileName, title } : { file: fileName, title, unchanged: true };
-}
-
-/** Write `lines` back to `file` with `entry`'s range replaced by `### <title><stamp>` plus
- * `body`: the stamp is the trailing suffix of the entry's joined heading metadata (empty with no
- * parenthetical). Shared by the CLI edit and tryEditEntry so the two cannot drift. Writes only
- * when the rebuilt file differs from what was read, and returns whether it wrote. */
-function spliceInEditedEntry(
-  file: string,
-  lines: string[],
-  entry: ActionableEntryRange,
-  title: string,
-  body: string,
-): boolean {
-  const before = lines.join("\n");
-  const metaText = headingMetadata(lines, entry.start - 1).text;
-  const stamp = metaText.slice(stripEntryStamp(metaText).length);
-  // rest starts at the line after the range's last line: for a well-formed section that is the
-  // next `## `/`### ` heading, since the range already carried the separating blank line.
-  const rest = lines.slice(entry.end);
-  const rebuilt = [`### ${title}${stamp}`, ...(body === "" ? [] : ["", body])];
-  // One blank line before whatever follows, unless the entry is the file's last content (then
-  // rest is empty or only the phantom line the trailing newline splits off, and the file keeps
-  // its existing trailing-newline shape).
-  if (rest.some((line) => line.trim() !== "")) rebuilt.push("");
-  lines.splice(entry.start - 1, entry.end - entry.start + 1, ...rebuilt);
-  const after = lines.join("\n");
-  if (after === before) return false;
-  writeTextAtomic(file, after);
-  return true;
-}
-
 /** Why `body` cannot be written as an entry body, or null: a `## `/`### ` heading line outside a
  * code fence, or a fence left open, would make actionableEntryRanges misread what follows. */
 export function bodyStructureProblem(body: string): string | null {
@@ -384,35 +319,6 @@ export function bodyStructureProblem(body: string): string | null {
     }
   }
   return tracker.open() ? "the body leaves a code fence open" : null;
-}
-
-/** What `tryEditEntry` did, the CancelEntryOutcome shape: `edited` wrote the file; `unchanged`
- * found the entry already holding that text and wrote nothing; `gone` and `moved` refuse as
- * data, writing nothing. */
-export type EditEntryOutcome =
-  | { status: "edited"; file: string; title: string }
-  | { status: "unchanged"; file: string; title: string }
-  | { status: "gone" }
-  | { status: "moved"; title: string };
-
-/** The non-exiting, title-checked edit the dashboard calls: editEntry's lock and splice, with the
- * body's line structure kept (no whitespace fold). The caller validates (bodyStructureProblem,
- * non-empty title) first, since fail() exits the process. */
-export function tryEditEntry(
-  root: string,
-  kind: "bug" | "plan",
-  n: number,
-  expectedTitle: string,
-  rawTitle: string,
-  rawBody: string,
-): EditEntryOutcome {
-  const { fileName, sectionTitle } = backlogTarget(kind);
-  const title = stripEntryStamp(collapseWhitespace(rawTitle));
-  const body = rawBody.replace(/\r\n?/g, "\n").trim();
-  return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
-    const wrote = spliceInEditedEntry(file, md.split("\n"), entry, title, body);
-    return { status: wrote ? "edited" : "unchanged", file: fileName, title };
-  });
 }
 
 /** The result one file command returns: the file written, the entry's title (verbatim
@@ -448,13 +354,13 @@ export function normalizeEntryBody(body: string): string {
  * form names its missing field a "title", the bug form a "symptom". The single home of those
  * two strings, shared by the inline, `--file`, and `--edit` forms so the CLI and dashboard
  * can't drift. */
-function requireEntryTitle(kind: "bug" | "plan", title: string, usage: string): void {
+export function requireEntryTitle(kind: "bug" | "plan", title: string, usage: string): void {
   if (title === "") fail(kind === "plan" ? `plan needs a title: ${usage}` : `bug needs a symptom: ${usage}`);
 }
 
 /** Fail when a split `--file` body would grow a phantom section (bodyStructureProblem). verb is
  * the CLI verb in the message: "filed" for `--file`, "written" for `--edit <n> --file`. */
-function requireBodyStructurallySound(body: string, verb: "filed" | "written"): void {
+export function requireBodyStructurallySound(body: string, verb: "filed" | "written"): void {
   const problem = bodyStructureProblem(body);
   if (problem) fail(`the --file body cannot be ${verb}: ${problem}`);
 }
@@ -579,211 +485,6 @@ export function cancelBug(root: string, n: number): { file: string; title: strin
  * `tumwater backlog` lists it. The returned title is the removed `### ` heading's text. */
 export function cancelPlan(root: string, n: number): { file: string; title: string } {
   return cancelEntry(root, "plan", n);
-}
-
-/** `tumwater plan --retire <n> [--reason <text>]`: move the nth `## Planned` entry to
- * `## Done` as a retired record — closed without being built — keeping its body and adding a
- * `— retired YYYY-MM-DD by the user` heading stamp plus a first `**Retired YYYY-MM-DD by the
- * user**` (with `: <reason>` when one is given) body line, so a duplicate or obsolete plan
- * leaves an audit trail instead of vanishing. The returned `title` is the stamp-stripped
- * heading and `retiredOn` today's date. An out-of-range position fails with locateEntry's
- * existing wording and writes nothing. */
-export function retirePlan(root: string, n: number, reason?: string | null): { file: string; title: string; retiredOn: string } {
-  const { fileName, sectionTitle } = backlogTarget("plan");
-  return withPrimaryWorktreeLock(root, () => retireEntryLocked(root, fileName, sectionTitle, "Done", n, reason));
-}
-
-/** `tumwater bug --retire <n> [--reason <text>]`: the bug twin of retirePlan — move the nth
- * `## Open` entry to BUGS.md's `## Fixed` as a retired record, closed without being fixed,
- * keeping its body and adding the retired heading stamp and audit body line, so a duplicate or
- * obsolete bug leaves the same record a finished bug leaves. Same contract and out-of-range
- * wording as retirePlan ("no open bug at position …"), transposed to BUGS.md's sections. */
-export function retireBug(root: string, n: number, reason?: string | null): { file: string; title: string; retiredOn: string } {
-  const { fileName, sectionTitle } = backlogTarget("bug");
-  return withPrimaryWorktreeLock(root, () => retireEntryLocked(root, fileName, sectionTitle, "Fixed", n, reason));
-}
-
-/** What a title-checked dashboard retire did, the CancelEntryOutcome shape: `retired` wrote
- * the file; `gone` (no entry at the position) and `moved` (the entry there is not the heading
- * the caller saw) refuse as data, writing nothing. */
-export type RetireEntryOutcome =
-  | { status: "retired"; file: string; title: string; retiredOn: string }
-  | { status: "gone" }
-  | { status: "moved"; title: string };
-
-/** The shared lock-and-locate half of the title-checked plan/bug retire the dashboard
- * calls: tryRetirePlan's move, but the nth-entry lookup and the heading comparison both run
- * inside the lock (withLocatedEntry, like tryCancelEntry) — so a list that shifted since the
- * poll answers gone/moved as data and an out-of-range position never reaches readEntryLines'
- * fail(), which would exit the serving process. The kind's own sections are passed in
- * (PLANS.md Planned→Done, BUGS.md Open→Fixed), so plan and bug share the one lookup-and-move
- * and the title comparison cannot drift between them. `expectedTitle` is the heading the caller
- * saw (the status payload's `plans`/`bugs` string, the same `### ` text as
- * ActionableEntryRange.title). */
-function tryRetireEntry(
-  root: string,
-  fileName: string,
-  fromSection: string,
-  toSection: string,
-  n: number,
-  expectedTitle: string,
-): RetireEntryOutcome {
-  return withLocatedEntry(root, fileName, fromSection, n, expectedTitle, ({ file, md, entry }) => ({
-    status: "retired",
-    ...retireEntryAt(file, fileName, toSection, md.split("\n"), entry, null),
-  }));
-}
-
-/** `tumwater plan --retire` and its dashboard twin, title-checked: tryRetireEntry over
- * PLANS.md's Planned→Done, so a shifted ## Planned answers gone/moved as data. */
-export function tryRetirePlan(root: string, n: number, expectedTitle: string): RetireEntryOutcome {
-  const { fileName, sectionTitle } = backlogTarget("plan");
-  return tryRetireEntry(root, fileName, sectionTitle, "Done", n, expectedTitle);
-}
-
-/** The title-checked bug twin of tryRetirePlan: the same locked move over BUGS.md's Open→Fixed,
- * so the dashboard Bugs drawer retires an open bug with the same
- * gone/moved refusals and the same retired record `tumwater bug --retire` leaves. */
-export function tryRetireBug(root: string, n: number, expectedTitle: string): RetireEntryOutcome {
-  const { fileName, sectionTitle } = backlogTarget("bug");
-  return tryRetireEntry(root, fileName, sectionTitle, "Fixed", n, expectedTitle);
-}
-
-/** The locked retire move shared by plan and bug: remove the `n`th `<fromSection>` entry whole
- * (removeEntry's splice shape, same range), then splice a retired copy under `<toSection>` —
- * fence-aware so a `## ` heading quoted inside an entry's code fence is body text, never the
- * boundary — in one read and one atomic write, so the removal and the append cannot leave a
- * half-moved entry. The destination section's `_None yet._` placeholder is dropped (a
- * placeholder means "no entries", so leaving it above the moved copy would claim the section is
- * empty) and the retired copy becomes the section's first entry. The retired heading keeps the
- * entry's title and its parenthetical stamp, appending `, retired YYYY-MM-DD by the user`
- * inside that parenthetical (or a fresh `(retired YYYY-MM-DD by the user)` parenthetical when
- * the heading carries no stamp — a plan heading carries `(planned …)`, a bug `(found …)` or
- * `(reported …)`, and either shape reads the same), matching the plan role's own retired shape
- * so a reader counts it finished-but-not-built, and the finished-bug reader counts a retired
- * bug fixed-but-not-built. */
-function retireEntryLocked(
-  root: string,
-  fileName: string,
-  fromSection: string,
-  toSection: string,
-  n: number,
-  reason?: string | null,
-): { file: string; title: string; retiredOn: string } {
-  const { file, lines, entry } = readEntryLines(root, fileName, fromSection, n);
-  return retireEntryAt(file, fileName, toSection, lines, entry, reason);
-}
-
-/** The splice half of the retire move, over lines and an entry the caller already located (and,
- * for the dashboard, title-checked) under the lock. */
-function retireEntryAt(
-  file: string,
-  fileName: string,
-  toSection: string,
-  lines: string[],
-  entry: ActionableEntryRange,
-  reason?: string | null,
-): { file: string; title: string; retiredOn: string } {
-  const title = stripEntryStamp(entry.title);
-  const today = formatDate(new Date());
-  const reasonText = reason === null || reason === undefined ? "" : reason.trim();
-  const note = reasonText === "" ? `**Retired ${today} by the user**` : `**Retired ${today} by the user: ${reasonText}**`;
-  // Append the retirement stamp inside the heading's trailing parenthetical stamp when one
-  // exists (the canonical `(…, retired …)` shape the plan role writes), else add a fresh
-  // parenthetical — so every retired heading carries a parseable retired date.
-  const existingStamp = entry.title.slice(stripEntryStamp(entry.title).length);
-  const retiredHeading =
-    existingStamp.length > 0 && existingStamp.endsWith(")")
-      ? `### ${title}${existingStamp.slice(0, -1)}, retired ${today} by the user)`
-      : `### ${title} (retired ${today} by the user)`;
-  // The entry's body lines between its heading and the next boundary, trimmed of edge blanks.
-  const bodyLines = lines.slice(entry.start, entry.end);
-  trimLeadingBlankLines(bodyLines);
-  trimTrailingBlankLines(bodyLines);
-  // Remove the entry from ## <fromSection> in place (the same range spliceOutEntry removes).
-  lines.splice(entry.start - 1, entry.end - entry.start + 1);
-  // Locate ## <toSection> fence-aware and drop its placeholder, then prepend the retired copy.
-  const toSpan = sectionSpan(lines, toSection);
-  if (toSpan === null) fail(`no ## ${toSection} section in ${fileName}`);
-  const toIdx = toSpan.heading;
-  const toEnd = toSpan.end;
-  const fencedContent = fenceTracker();
-  const content = lines
-    .slice(toIdx + 1, toEnd)
-    .filter((line) => fencedContent.inside(line) || line.trim() !== "_None yet._");
-  trimLeadingBlankLines(content);
-  trimTrailingBlankLines(content);
-  const rest = lines.slice(toEnd);
-  const out = [
-    ...lines.slice(0, toIdx + 1),
-    "",
-    retiredHeading,
-    "",
-    note,
-    ...(bodyLines.length > 0 ? ["", ...bodyLines] : []),
-    ...(content.length > 0 ? ["", ...content] : []),
-    ...(rest.length > 0 ? ["", ...rest] : []),
-  ];
-  // Normalize to one trailing newline (the file always ends at a section boundary here).
-  writeTextAtomic(file, out.join("\n").replace(/\n+$/, "") + "\n");
-  return { file: fileName, title, retiredOn: today };
-}
-
-/** The `--edit <n> --file` form shared by plan and bug: split the file, strip a pasted-back
- * heading's own stamp, and require a title and structurally-sound body before splicing into the
- * kind's section (editEntry). editPlanFromText and editBugFromText are the public plan/bug twins
- * routing through it, so the two cannot drift. */
-function editFromText(root: string, kind: "bug" | "plan", n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
-  const { title: rawTitle, body } = splitEntryFile(text);
-  // A first line pasted back as the full heading carries the entry's stamp; the splice re-adds it.
-  const title = stripEntryStamp(rawTitle);
-  requireEntryTitle(kind, title, usage);
-  requireBodyStructurallySound(body, "written");
-  const target = backlogTarget(kind);
-  return editEntry(root, target.fileName, target.sectionTitle, n, title, body);
-}
-
-/** `tumwater plan --edit <n> --file`: rewrite the nth `## Planned` entry from a markdown file,
- * title and body kept line for line (splitEntryFile), position and original stamp kept. A body
- * that would grow a phantom section writes nothing. */
-export function editPlanFromText(root: string, n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
-  return editFromText(root, "plan", n, text, usage);
-}
-
-/** `tumwater bug --edit <n> --file`: the bug twin of editPlanFromText over `## Open`. The body is
- * written as the file gives it, so a bug filed with `--file` can be revised with its body. */
-export function editBugFromText(root: string, n: number, text: string, usage: string): { file: string; title: string; unchanged?: true } {
-  return editFromText(root, "bug", n, text, usage);
-}
-
-/** `tumwater bug --edit <n> "<symptom>"`: replace the nth BUGS.md `## Open` entry's heading
- * text with the new symptom, keeping its position and its original `(reported by …)` stamp.
- * The symptom folds to one line (collapseWhitespace, the fileBug rule), so it can never grow
- * a phantom section; an empty one fails with the usage line and writes nothing. A bug has no
- * body, so the rebuilt entry is its heading alone. */
-export function editBug(root: string, n: number, rawText: string, usage: string): { file: string; title: string; unchanged?: true } {
-  const symptom = collapseWhitespace(rawText);
-  requireEntryTitle("bug", symptom, usage);
-  const { fileName, sectionTitle } = backlogTarget("bug");
-  return editEntry(root, fileName, sectionTitle, n, symptom, "");
-}
-
-/** `tumwater plan --edit <n> "<title>" [body...]`: replace the nth PLANS.md `## Planned`
- * entry's heading and body, keeping its position and its original `(planned …)`/`(reported …)`
- * stamp. Both title and body fold to one line (collapseWhitespace), so neither can grow a
- * phantom section; an empty title fails with the usage line and writes nothing. */
-export function editPlan(
-  root: string,
-  n: number,
-  rawTitle: string,
-  rawBody: string,
-  usage: string,
-): { file: string; title: string; unchanged?: true } {
-  const title = collapseWhitespace(rawTitle);
-  requireEntryTitle("plan", title, usage);
-  const body = collapseWhitespace(rawBody);
-  const { fileName, sectionTitle } = backlogTarget("plan");
-  return editEntry(root, fileName, sectionTitle, n, title, body);
 }
 
 /** The nth entry as the markdown file `--edit <n> --file` reads back: the stamp-stripped title

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
-import { editBug, editPlan } from "../src/backlog/backlog-write.js";
+import { editBug, editPlan } from "../src/backlog/backlog-write-edit.js";
 import { openBugs, plannedPlans } from "../src/backlog/backlog.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";

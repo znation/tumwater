@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
-import { retireBug, retirePlan, tryRetireBug } from "../src/backlog/backlog-write.js";
+import { retireBug, retirePlan, tryRetireBug } from "../src/backlog/backlog-write-retire.js";
 import { fixedBugEntries, openBugs, plannedPlans, donePlans } from "../src/backlog/backlog.js";
 import { strandedPlanEntriesFor } from "../src/backlog/backlog-structure.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";

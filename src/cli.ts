@@ -322,8 +322,10 @@ async function runBacklogCommand(root: string, args: string[], s: BacklogCommand
 }
 
 async function cmdBugCase(root: string, args: string[]): Promise<void> {
-  const { OPERATOR_FILE_KINDS, bugWakeText, cancelBug, editBug, editBugFromText, fileBug, fileBugFromText, retireBug } =
+  const { OPERATOR_FILE_KINDS, bugWakeText, cancelBug, fileBug, fileBugFromText } =
     await import("./backlog/backlog-write.js");
+  const { editBug, editBugFromText } = await import("./backlog/backlog-write-edit.js");
+  const { retireBug } = await import("./backlog/backlog-write-retire.js");
   const { moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
   const { bugTitleOf } = await import("./cli/cli-backlog.js");
   const usage = 'tumwater bug "<symptom>"';
@@ -347,8 +349,10 @@ async function cmdBugCase(root: string, args: string[]): Promise<void> {
 }
 
 async function cmdPlanCase(root: string, args: string[]): Promise<void> {
-  const { OPERATOR_FILE_KINDS, cancelPlan, editPlan, editPlanFromText, filePlan, filePlanFromText, planWakeText, retirePlan } =
+  const { OPERATOR_FILE_KINDS, cancelPlan, filePlan, filePlanFromText, planWakeText } =
     await import("./backlog/backlog-write.js");
+  const { editPlan, editPlanFromText } = await import("./backlog/backlog-write-edit.js");
+  const { retirePlan } = await import("./backlog/backlog-write-retire.js");
   const { moveEntryToTop, releaseEntry } = await import("./backlog/backlog-release.js");
   const { planTitleOf } = await import("./cli/cli-backlog.js");
   const usage = 'tumwater plan "<title>" [body...]';
