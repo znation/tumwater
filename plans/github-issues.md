@@ -101,7 +101,8 @@ this: no probe, no alert, no doctor warning (the doctor row reads "skipped: no G
 7. **The fix commit is the commit that moved the mirror into a finished archive.**
    archiveNewFinishedEntries (src/backlog/backlog-archive.ts) moves a role's finished entry into
    BUGS-FIXED.md / PLANS-DONE.md in the same commit as the fix. So
-   `git log --format=%H --pickaxe-regex -S'^### [^\n]*mirrors GitHub issues? [^\n]*#<n>([^0-9]|$)'
+   `git log --format=%H --pickaxe-regex
+   -S'^### [^[:cntrl:]]*mirrors GitHub issues? [^[:cntrl:]]*#<n>([^0-9]|$)'
    <base> -- BUGS-FIXED.md PLANS-DONE.md` finds the fix commit for each finished part, newest
    first — anchored to a `### ` heading, because the phrase lives only in a heading, so a commit
    that merely quotes one in prose is not a fix (INV-DE5). A hand
