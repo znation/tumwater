@@ -1,7 +1,7 @@
 import path from "node:path";
 import { renameSync } from "node:fs";
 import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
-import { highestStampName, lowestStampName, queueFileStamp, removeQueueFile } from "../files/file-queue.js";
+import { highestStampName, lowestStampName, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { roleInboxDir } from "../paths.js";
 import { roleLabel } from "../roles/role-labels.js";
@@ -35,14 +35,6 @@ export type FileTopOutcome = TopOutcome | { status: "already_first" };
  * named file is already the queue's last entry — a no-op, never a write, the mirror of
  * FileTopOutcome's `already_first`. */
 export type FileBottomOutcome = BottomOutcome | { status: "already_last" };
-
-/** The queue's entry stamps, parsed from a fresh listing: the input both lowestStampName and
- * highestStampName take. A hand-placed name without a 13-digit stamp is skipped. */
-function queuedStamps(root: string, role: string): number[] {
-  return queuedFiles(root, role)
-    .map((f) => queueFileStamp(path.basename(f)))
-    .filter((s): s is number => s !== null);
-}
 
 /** The rename-and-event pairing behind every reorder, given a resolved queue file and the stem
  * it moves to: the file's text (and its `tumwater:not-before` marker, which rides in the text)
@@ -101,7 +93,7 @@ function moveFileToStem<T extends "topped" | "bottomed">(
 function moveFileToTop(root: string, role: string, file: string): TopOutcome {
   // A concurrent writer may have just taken a name we computed — lowestStampName steps one lower
   // rather than overwrite it; the pid in queueFileName keeps two concurrent tops' names apart too.
-  const newFile = lowestStampName(queuedStamps(root, role), path.dirname(file), ".md");
+  const newFile = lowestStampName(queueFileStamps(queuedFiles(root, role)), path.dirname(file), ".md");
   return moveFileToStem(root, role, file, newFile, "prompt_topped", "topped");
 }
 
@@ -109,7 +101,7 @@ function moveFileToTop(root: string, role: string, file: string): TopOutcome {
  * enqueued in a later millisecond still sorts after it) makes the file the newest (last) entry.
  * The mirror of moveFileToTop. */
 function moveFileToBottom(root: string, role: string, file: string): BottomOutcome {
-  const newFile = highestStampName(queuedStamps(root, role), path.dirname(file), ".md");
+  const newFile = highestStampName(queueFileStamps(queuedFiles(root, role)), path.dirname(file), ".md");
   return moveFileToStem(root, role, file, newFile, "prompt_bottomed", "bottomed");
 }
 

@@ -1,6 +1,6 @@
 import path from "node:path";
 import { dirEntryNames, ensureParentDir, readTextIfExists, writeTextAtomic } from "../files/files.js";
-import { listQueueFiles, queueFileName, queueFileStamp, removeQueueFile } from "../files/file-queue.js";
+import { listQueueFiles, queueFileName, queueFileStamp, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { roleInboxDir } from "../paths.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -144,10 +144,7 @@ function deliverablePromptCount(root: string, role: string): number {
  * Hand-placed names with no parseable stamp are omitted. */
 export function deliverablePromptStamps(root: string, role: string, now: number): number[] {
   const deliverable = deliverablePredicate(now);
-  return queuedFiles(root, role)
-    .filter((file) => deliverable(file))
-    .map((file) => queueFileStamp(path.basename(file)))
-    .filter((stamp) => stamp !== null);
+  return queueFileStamps(queuedFiles(root, role).filter((file) => deliverable(file)));
 }
 
 // Per-poll prompt-content cache (stat-cache.cachedByStat): both dashboards poll snapshot() every

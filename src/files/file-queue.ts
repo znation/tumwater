@@ -68,6 +68,13 @@ export function queueFileStamp(name: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** The stamps (queueFileStamp) of a listing of queue-file paths, in the order given; a
+ * hand-placed name with no 13-digit stamp is skipped. Shared by the reorder renames' listing
+ * (inbox-top.ts) and the deliverable-stamp read (inbox.ts deliverablePromptStamps). */
+export function queueFileStamps(files: readonly string[]): number[] {
+  return files.map((f) => queueFileStamp(path.basename(f))).filter((s): s is number => s !== null);
+}
+
 /** The queue-file name one stamp below `stamps`' minimum — naming an entry to sort before
  * every listed one, the "move to head" rename both queues share. With no parseable stamps it
  * falls back to just before now (before every hand-placed name). Decrements while the computed
