@@ -50,7 +50,7 @@ export function checkRoleNotes(root: string): CheckOutcome {
       .join(", ");
     const more = overLessons.length > ROLE_NOTES_NAMED_CAP ? ` and ${overLessons.length - ROLE_NOTES_NAMED_CAP} more` : "";
     clauses.push(
-      `${plural(overLessons.length, "lessons file", "lessons files")} across ${plural(overLessons.length, "role", "roles")} ${agree(overLessons.length, "exceeds", "exceed")} the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps: ${first}${more} — a role's own lesson add will now be refused until one is retired (tumwater role <id> --clear-lessons, or retire a lesson with tumwater-notes lesson retire)`,
+      `${plural(overLessons.length, "lessons file", "lessons files")} across ${plural(overLessons.length, "role", "roles")} ${agree(overLessons.length, "exceeds", "exceed")} the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps: ${first}${more} — a role's own lesson add will now be refused until one is retired (tumwater role <id> --retire-lesson L<n>, or --clear-lessons to empty the store)`,
     );
   }
   return warnOutcome(clauses.join("; "));

@@ -17,7 +17,7 @@ import { defaultConfig, knownRoleIds, loadConfigSafe } from "../config/config.js
 import { rolePayload } from "../roles/role-view.js";
 import { renderRoleMarkdown } from "../roles/role-render.js";
 import { DIRECTOR_ROLE, unknownRoleMessage } from "../roles/roles.js";
-import { saveRoleNote, clearRoleLessons } from "../roles/role-notes-write.js";
+import { saveRoleNote, clearRoleLessons, readRoleLessons, retireRoleLesson } from "../roles/role-notes-write.js";
 import { roleLessonsPath, roleNotesPath } from "../paths.js";
 import { errorMessage, gotSuffix, isExponentSpelling, isPlainDecimal } from "../text/text.js";
 import { configClearedNoopFlash, configUnchangedFlash } from "../text/phrases.js";
@@ -30,9 +30,11 @@ import { setConfigKey, unsetConfigKey } from "../config/config-write.js";
 const CLEAR_NOTES_SPEC = { names: ["--clear-notes"] };
 const NOTES_FILE_SPEC = { names: ["--notes-file"], value: true, valueName: "<path>" };
 
-/** `role`'s lessons-write flag: clear the role's lessons store. `--clear-notes` keeps
- * clearing only the note, so the two stores clear independently. */
+/** `role`'s lessons-write flags: clear the role's lessons store, or retire one lesson by its
+ * `L<n>` id. `--clear-notes` keeps clearing only the note, so the two stores clear
+ * independently. */
 const CLEAR_LESSONS_SPEC = { names: ["--clear-lessons"] };
+const RETIRE_LESSON_SPEC = { names: ["--retire-lesson"], value: true, valueName: "L<n>" };
 
 /** `role`'s instructions-override flags: clear it, or replace it from a file (`-` for stdin). */
 const CLEAR_INSTRUCTIONS_SPEC = { names: ["--clear-instructions"] };
@@ -220,7 +222,7 @@ function parseTextWriteFlags(rest: string[]): {
 } {
   const clear = rest.includes("--clear-notes");
   const notesFile = flagValue(rest, "--notes-file");
-  const lessonsWrite = rest.includes("--clear-lessons");
+  const lessonsWrite = rest.includes("--clear-lessons") || rest.includes("--retire-lesson");
   const clearInst = rest.includes("--clear-instructions");
   const instFile = flagValue(rest, "--instructions-file");
   const notesWrite = clear || rest.includes("--notes-file");
@@ -376,18 +378,47 @@ function writeNotes(root: string, id: string, rest: string[], clear: boolean, no
 }
 
 /** `tumwater role <id>`'s lessons write: clear the role's lessons store, leaving the note
- * untouched. `--clear-notes` and `--clear-lessons` cannot share one invocation (the shared-
- * write refusal names them), so the two stores always clear independently. The director has
- * no lessons, like its note refusal. */
-function writeLessons(root: string, id: string, json: boolean): void {
+ * untouched, or with `--retire-lesson L<n>` drop just that one lesson. `--clear-notes` and
+ * `--clear-lessons` cannot share one invocation (the shared-write refusal names them), so the
+ * two stores always clear independently. `--clear-lessons` and `--retire-lesson` cannot share
+ * one invocation either. The director has no lessons, like its note refusal. */
+function writeLessons(root: string, id: string, rest: string[], json: boolean): void {
   if (id === DIRECTOR_ROLE) fail("the director has no lessons");
+  rejectSetAndClear(rest, "--retire-lesson", "--clear-lessons");
   requireKnownRole(root, id);
+  if (rest.includes("--retire-lesson")) {
+    retireLesson(root, id, flagValue(rest, "--retire-lesson"), json);
+    return;
+  }
   try {
     clearRoleLessons(roleLessonsPath(root, id));
     if (json) {
       sayJson({ command: "role", action: "clear", role: id, key: "lessons", status: "cleared" });
     } else {
       say(`${id}: lessons cleared`);
+    }
+  } catch (err) {
+    fail(errorMessage(err));
+  }
+}
+
+/** Drop one lesson from `id`'s store (`--retire-lesson L<n>`). The value must be an `L` and a
+ * positive integer, and the store must hold that id; either refusal exits before any write.
+ * The store's own retire error names the run-side `tumwater-notes` shim, which an operator
+ * cannot run, so the held check runs first and the write is the only path that can still fail
+ * (a file I/O error). The id is never reused: retireRoleLesson leaves the next-id counter. */
+function retireLesson(root: string, id: string, value: string | null | undefined, json: boolean): void {
+  if (value === undefined || value === null) fail("--retire-lesson needs a value (a lesson id like L1)");
+  if (!/^L[1-9][0-9]*$/.test(value)) fail(`--retire-lesson takes a lesson id as L<n> (L followed by a positive integer, like L1); got ${JSON.stringify(value)}`);
+  const lessonsPath = roleLessonsPath(root, id);
+  try {
+    if (!readRoleLessons(lessonsPath).lessons.some((l) => l.id === value))
+      fail(`${id} holds no lesson ${value} — tumwater role ${id} lists the stored lessons`);
+    retireRoleLesson(lessonsPath, value);
+    if (json) {
+      sayJson({ command: "role", action: "retire", role: id, key: "lessons", status: "retired", value });
+    } else {
+      say(`${id}: ${value} retired`);
     }
   } catch (err) {
     fail(errorMessage(err));
@@ -614,13 +645,13 @@ export async function cmdRole(root: string, args: string[], seams: FollowViewSea
   // Only a `--` (double-dash) token reads as a flag: a single-dash token like `-1` is a
   // negative-number value that must reach the setters' own bound checks, and a single-dash
   // `-` stdin value (the file flags' `-`) is left to the readers.
-  for (const flag of ["--provider", "--model", "--thinking", "--backend", "--cap", "--min-run-interval", "--instances", "--quiet-hours", "--notes-file", "--instructions-file"]) {
+  for (const flag of ["--provider", "--model", "--thinking", "--backend", "--cap", "--min-run-interval", "--instances", "--quiet-hours", "--notes-file", "--instructions-file", "--retire-lesson"]) {
     const at = rest.indexOf(flag);
     const next = at >= 0 ? rest[at + 1] : undefined;
     if (next?.startsWith("--"))
       fail(`${flag} needs a value (the next token ${JSON.stringify(next)} is a flag, not a value)`);
   }
-  rejectUnknownArgs("role", rest, [ROLE_FLAG, JSON_FLAG, FOLLOW_FLAG, CLEAR_NOTES_SPEC, NOTES_FILE_SPEC, CLEAR_LESSONS_SPEC, CLEAR_INSTRUCTIONS_SPEC, INSTRUCTIONS_FILE_SPEC, CLEAR_QUIET_HOURS_SPEC, QUIET_HOURS_SPEC, ENABLE_SPEC, DISABLE_SPEC, CLEAR_CAP_SPEC, CAP_SPEC, CLEAR_MIN_RUN_INTERVAL_SPEC, MIN_RUN_INTERVAL_SPEC, CLEAR_INSTANCES_SPEC, INSTANCES_SPEC, CLEAR_PROVIDER_SPEC, PROVIDER_SPEC, CLEAR_MODEL_SPEC, MODEL_SPEC, CLEAR_THINKING_SPEC, THINKING_SPEC, CLEAR_BACKEND_SPEC, BACKEND_SPEC]);
+  rejectUnknownArgs("role", rest, [ROLE_FLAG, JSON_FLAG, FOLLOW_FLAG, CLEAR_NOTES_SPEC, NOTES_FILE_SPEC, CLEAR_LESSONS_SPEC, RETIRE_LESSON_SPEC, CLEAR_INSTRUCTIONS_SPEC, INSTRUCTIONS_FILE_SPEC, CLEAR_QUIET_HOURS_SPEC, QUIET_HOURS_SPEC, ENABLE_SPEC, DISABLE_SPEC, CLEAR_CAP_SPEC, CAP_SPEC, CLEAR_MIN_RUN_INTERVAL_SPEC, MIN_RUN_INTERVAL_SPEC, CLEAR_INSTANCES_SPEC, INSTANCES_SPEC, CLEAR_PROVIDER_SPEC, PROVIDER_SPEC, CLEAR_MODEL_SPEC, MODEL_SPEC, CLEAR_THINKING_SPEC, THINKING_SPEC, CLEAR_BACKEND_SPEC, BACKEND_SPEC]);
   refuseTeamWorkspace(root);
   // The id is required: positional (`tumwater role <id>`) or --role <id> (the flag
   // spelling every other role-targeting command shares). Both at once is a mistake, not
@@ -658,7 +689,7 @@ export async function cmdRole(root: string, args: string[], seams: FollowViewSea
   // per-write logic lives in the named helpers below; these closures only wire the args.
   const dispatch: Record<string, () => void> = {
     notes: () => writeNotes(root, id, rest, f.clear, f.notesFile ?? "", rest.includes("--json")),
-    lessons: () => writeLessons(root, id, rest.includes("--json")),
+    lessons: () => writeLessons(root, id, rest, rest.includes("--json")),
     instructions: () => writeInstructions(root, id, rest, f.clearInst, f.instFile ?? "", rest.includes("--json")),
     "quiet-hours": () => writeQuietHours(root, id, rest, f.clearQuiet, rest.includes("--json")),
     cap: () => writeDailyCap(root, id, rest, f.clearCap, rest.includes("--json")),

@@ -550,7 +550,8 @@ test("the standing role-lessons-over-cap alert twins the doctor role notes row's
   );
   const bytes = Buffer.byteLength(overLessons, "utf8");
   assert.ok(lessons?.detail.includes(`feature (13 lessons, ${bytes} bytes)`), `the row names the store's own counts: ${lessons?.detail}`);
-  assert.ok(lessons?.detail.includes("tumwater-notes lesson retire"), "the row's remedy rides the alert");
+  assert.ok(lessons?.detail.includes("tumwater role <id> --retire-lesson L<n>"), "the row's remedy rides the alert");
+  assert.ok(!lessons?.detail.includes("tumwater-notes lesson retire"), "the operator's remedy names no run-side shim");
   assert.ok(lessons?.detail.includes(`${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte store caps`), "the alert names both caps");
   assert.ok(!has({ roleNotesOverCap: [] }, "role-notes-truncated"), "an over-cap lessons store alone raises no notes alert");
 

@@ -651,7 +651,8 @@ lessons stores as a `roleLessonsOverCap` array of `{ role, bytes, lessons }`; ea
 its own standing amber alert (`role-notes-truncated`, `role-lessons-over-cap`) on `tumwater status`
 and the dashboard, worded by that same doctor row. You can clear or replace a note with
 `tumwater role <id> --clear-notes` or `--notes-file <path>`, and empty a role's lessons with
-`--clear-lessons` (it leaves the note untouched); a run in progress at that moment may
+`--clear-lessons` (it leaves the note untouched), or drop one lesson with `--retire-lesson L<n>`
+(its id is never reused); a run in progress at that moment may
 still overwrite them through its own `tumwater-notes` call. When a note names an entry or series of
 the backlog, the run prompt also shows the current backlog state of each thing the note names
 (PLANS.md and BUGS.md as of that run), right after the note, so the live state wins where the two

@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
-import { roleNotesPath } from "../src/paths.js";
+import { roleLessonsPath, roleNotesPath } from "../src/paths.js";
+import { readRoleLessons, writeRoleLessons } from "../src/roles/role-notes-write.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { queuedRolePromptCount } from "../src/inbox/inbox.js";
 import { cli, CLI } from "./helpers/cli-harness.js";
@@ -51,6 +52,66 @@ test("role prints one role's standing prompt, and a queued prompt survives inspe
   assert.equal(payload.id, "feature");
   assert.equal(payload.title, "feature implementer");
   assert.match(payload.nextPrompt, /check the scheduler first/);
+});
+
+test("role --retire-lesson drops one lesson by id and never reuses it", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role retire lesson");
+  const store = roleLessonsPath(repo, "feature");
+  const seed = () =>
+    writeRoleLessons(store, 3, [
+      { id: "L1", date: "2026-11-20", text: "first" },
+      { id: "L2", date: "2026-11-21", text: "second" },
+    ]);
+  seed();
+
+  let r = await cli(repo, "role", "feature", "--retire-lesson", "L1");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature: L1 retired/);
+  const after = readRoleLessons(store);
+  assert.deepEqual(after.lessons.map((l) => l.id), ["L2"]);
+  assert.equal(after.nextId, 3, "the retired id's counter slot is kept, so a later add never takes L1");
+
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L2", "--json");
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    command: "role",
+    action: "retire",
+    role: "feature",
+    key: "lessons",
+    status: "retired",
+    value: "L2",
+  });
+  assert.deepEqual(readRoleLessons(store).lessons, []);
+
+  // Each refusal exits 1 and leaves the store's bytes untouched.
+  seed();
+  const bytes = fs.readFileSync(store, "utf8");
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L9");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /L9/);
+  assert.match(r.stderr, /tumwater role feature/);
+  for (const bad of ["1", "l1", "L0"]) {
+    r = await cli(repo, "role", "feature", "--retire-lesson", bad);
+    assert.equal(r.code, 1, `${bad} is refused`);
+    assert.match(r.stderr, /L<n>/);
+  }
+  r = await cli(repo, "role", "feature", "--retire-lesson", "--json");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--retire-lesson needs a value/);
+  r = await cli(repo, "role", "director", "--retire-lesson", "L1");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /the director has no lessons/);
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L1", "--clear-lessons");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /not both/);
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L1", "--clear-notes");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /cannot share one invocation/);
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L1", "-f");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /repaints the role read-only/);
+  assert.equal(fs.readFileSync(store, "utf8"), bytes);
 });
 
 test("role --clear-notes and --notes-file write the role's notes", async () => {

@@ -693,6 +693,12 @@ Usage:
                                    untouched); [--json] prints one
                                    { command:"role", action:"clear", role, key:"lessons",
                                    status:"cleared" } object in place of the prose line
+  tumwater role <id> --retire-lesson L<n> [--json]
+                                   Drop one lesson from that role's lessons store by its id
+                                   (the id is never reused); [--json] prints one
+                                   { command:"role", action:"retire", role, key:"lessons",
+                                   status:"retired", value:"L<n>" } object in place of the
+                                   prose line
   tumwater role <id> --notes-file <path> [--json]
                                    Replace that role's notes from a file ("-" reads stdin;
                                    4 KB cap); a run in progress at that moment may still

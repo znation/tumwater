@@ -185,6 +185,7 @@ test("role help shows [--json] on the notes, instructions and enable/disable wri
   assert.match(topic, /--notes-file <path> \[--json\]/);
   assert.match(topic, /--clear-instructions \[--json\]/);
   assert.match(topic, /--instructions-file <path> \[--json\]/);
+  assert.match(topic, /tumwater role <id> --retire-lesson L<n> \[--json\]/);
   assert.match(topic, /--enable      Enable the role, written to roles\.<id>\.enabled\n\s*\(the base id for an instance\) \[--json\]/);
   assert.match(topic, /--disable     Disable it \(refused for the director\)/);
   assert.match(topic, /leftovers with tumwater retire --role <id> \[--json\]/);
