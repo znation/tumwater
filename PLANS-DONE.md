@@ -5,6 +5,64 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's Settings view gets a "Changed from defaults" card, the browser twin of
+    `tumwater config --diff`, so an operator sees every setting this repo overrides without a
+    shell (planned 2026-11-29 by the plan role; independent of every other Planned entry) — done 2026-11-29 by the feature role
+
+**Goal.** `tumwater config --diff` prints only the resolved settings that differ from the
+built-in defaults (`nonDefaultConfigEntries`, src/config/config.ts). The dashboard has no twin.
+Its Settings panel (GET `/api/config`, `handleConfig` in src/gui/gui-admin-endpoints.ts) serves
+only `EDITABLE_CONFIG_KEYS`, with no default-or-changed mark. So a changed `roles.<id>` entry,
+`customRoles`, `githubIssues`, or any other non-curated key stays invisible from the browser.
+`grep -rn "config-diff\|nonDefaultConfigEntries" src/gui src/ui/gui` printed nothing before this change; it now matches the new card's code (the Goal describes the pre-change tree).
+tumwater.json has no secret-bearing field (`TumwaterConfig` in src/config/config-schema.ts holds
+no token or key), and `notify` is already served by `/api/config`. Serving the non-default subset
+therefore exposes nothing new to a `--all-interfaces` dashboard behind its `--token`.
+
+**Approach.**
+- src/gui/gui-admin-endpoints.ts: add `handleConfigDiff(res, root)` beside `handleConfig`. It uses
+  the same `loadConfigSafe` load and the same 500 `{ error }` on a broken or invalid tumwater.json.
+  It answers 200 with `{ entries: [{ key, value }, ...] }` from `nonDefaultConfigEntries(config)`,
+  in that function's order (sorted top-level keys, then `roles.<id>`). An array, not an object,
+  so the client keeps the order. Read-only.
+- src/gui/gui-server.ts: route `"GET /api/config-diff": (_req, res) => handleConfigDiff(res, root)`
+  beside `"GET /api/config"`.
+- src/ui/gui/gui-client-settings.ts: `buildSettingsView` adds
+  `<div class='card' id='configdiffcard'>` directly after `settingscard`. Add
+  `renderConfigDiff(d)`, a module-private render: a header row reading "Changed from defaults",
+  with a hint naming `tumwater config --diff`, then one row per entry showing the key and its
+  value as `JSON.stringify(value)`. Both pass through `esc`. A value longer than 200 characters
+  is cut to 200 plus "…", so a whole `roles.<id>` object cannot flood the card. An empty
+  `entries` renders the sentence "Every setting is at its built-in default." Add
+  `fetchConfigDiff()`, called from `fetchSettings` after the panel paints. On a failed GET it
+  paints `errorPanel("Changed settings could not load", err, "card empty")` into the card, so a
+  failure there never blanks the editable panel. A Save or Clear on the panel refetches the card,
+  so a value saved at its default leaves the list. No polling: the card refreshes when the tab
+  opens, matching the panel.
+- docs/cli.md: the `Configure` row's `--diff` clause gains one sentence naming the dashboard
+  twin, the Settings "Changed from defaults" card, read through GET `/api/config-diff`.
+
+**Files.** src/gui/gui-admin-endpoints.ts, src/gui/gui-server.ts,
+src/ui/gui/gui-client-settings.ts, docs/cli.md, test/gui-endpoints.test.ts,
+test/gui-client-settings.test.ts.
+
+**Acceptance criteria.**
+- In a repo whose tumwater.json sets only `maxDailyCostUsd: 7` and `roles.docs.enabled: false`,
+  GET `/api/config-diff` answers 200 with exactly two entries. The first is `maxDailyCostUsd`
+  with value 7. The second is `roles.docs`, a value whose `enabled` is false. These are the
+  same keys `tumwater config --diff` prints for that file.
+- In a repo with no tumwater.json overrides, it answers `{ entries: [] }`.
+- With a malformed tumwater.json it answers 500 with the same `error` text GET `/api/config`
+  answers for that file.
+- `renderConfigDiff` with two entries renders both keys and their JSON values, with
+  `<script>` in a value escaped. With an empty list it renders "Every setting is at its built-in
+  default." A 500-character string value renders cut to 200 characters plus "…".
+- `fetchSettings` fills `configdiffcard` from GET `/api/config-diff`. When that GET rejects,
+  the card shows "Changed settings could not load" and `settingscard` still holds the editable
+  rows (test/gui-client-settings.test.ts, in the style of its existing `fetchSettings` case).
+- After a successful Save or Clear on a settings row, the client fetches `/api/config-diff`
+  again.
+
 ### The dashboard's plan/bug drawer gets a Move to bottom button, the browser twin of
     `tumwater plan|bug --bottom <n>`, so an operator can defer an entry from the dashboard
     without cancelling or retiring it (planned 2026-11-29 by the plan role) — done 2026-11-29 by the feature role

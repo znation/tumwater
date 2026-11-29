@@ -17,6 +17,8 @@ interface SettingsFns {
   SETTINGS_KEYS: ReadonlyArray<readonly [string, string]>;
   renderSettings(d: unknown): string;
   fetchSettings(): Promise<void>;
+  renderConfigDiff(d: unknown): string;
+  fetchConfigDiff(): Promise<void>;
   renderSettingsPanel(d: unknown): void;
   saveSetting(form: { dataset: Record<string, string>; querySelector(sel: string): { value: string } }): Promise<void>;
   clearSetting(form: { dataset: Record<string, string> }): Promise<void>;
@@ -58,8 +60,16 @@ interface SettingsFns {
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
     ["panel-build", "err-message", "settings-view", "format"],
-    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "testNotify", "fetchBrief", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
-    { confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }), ...inject },
+    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "testNotify", "fetchBrief", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
+    {
+      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      // The Changed-from-defaults card's reads: a stub card and an empty list, so a test that does
+      // not care about the card still lets the Save/Clear refetch run to completion.
+      $: () => ({ innerHTML: "", dataset: {} }),
+      getJson: async () => ({ entries: [] }),
+      errorPanel: (title: string) => title,
+      ...inject,
+    },
   );
 }
 
@@ -111,19 +121,73 @@ test("renderSettings renders one row per curated key, esc'd, with the key's conf
   assert.match(html, /id='set-check' value='\{&quot;command&quot;:&quot;npm test&quot;\}'/);
 });
 
+test("renderConfigDiff lists each entry's key and JSON value, esc'd, and cuts a long value to 200 characters", () => {
+  const { renderConfigDiff } = settingsScope();
+  const html = renderConfigDiff({ entries: [{ key: "maxDailyCostUsd", value: 7 }, { key: "roles.docs", value: { enabled: false } }] });
+  assert.match(html, /Changed from defaults/);
+  assert.match(html, /<code>maxDailyCostUsd<\/code>/);
+  assert.match(html, /<code>roles\.docs<\/code>/);
+  assert.match(html, />7</);
+  assert.match(html, /\{&quot;enabled&quot;:false\}/);
+  // A value carrying markup reaches the card escaped, never as a live tag.
+  const hostile = renderConfigDiff({ entries: [{ key: "notify", value: "<script>alert(1)</script>" }] });
+  assert.doesNotMatch(hostile, /<script>/);
+  assert.match(hostile, /&lt;script&gt;/);
+  // A 500-character string: the JSON text (with its quotes) keeps 199 characters and an ellipsis.
+  const long = renderConfigDiff({ entries: [{ key: "check", value: "a".repeat(500) }] });
+  assert.match(long, new RegExp("a{199}…"));
+  assert.doesNotMatch(long, /a{200}/);
+});
+
+test("renderConfigDiff with no entries says every setting is at its default", () => {
+  const { renderConfigDiff } = settingsScope();
+  const html = renderConfigDiff({ entries: [] });
+  assert.match(html, /Every setting is at its built-in default\./);
+  assert.match(html, /Changed from defaults/);
+});
+
+test("saveSetting refetches the Changed-from-defaults card after a successful save", async () => {
+  const diffFetches: string[] = [];
+  const { saveSetting } = settingsScope({
+    postJson: async () => ({ ok: true, key: "model", value: "gpt-5", oldValue: "gpt-4" }),
+    getJson: async (path: string) => { diffFetches.push(path); return { entries: [] }; },
+    showFlash: () => {},
+  });
+  await saveSetting({ dataset: { key: "model" }, querySelector: () => ({ value: "gpt-5" }) });
+  assert.deepEqual(diffFetches, ["/api/config-diff"]);
+});
+
 test("fetchSettings builds the panel and fills it from GET /api/config; a failure renders the error panel", async () => {
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {
     "settings-view": { innerHTML: "", dataset: {} },
     settingscard: { innerHTML: "", dataset: {} },
+    configdiffcard: { innerHTML: "", dataset: {} },
   };
   const { fetchSettings } = settingsScope({
     errorPanel: (title: string, err: { message: string }) => "<div>" + title + " " + err.message + "</div>",
     $: (id: string) => els[id],
-    getJson: async () => ({ model: "gpt-5", provider: null, maxDailyCostUsd: 25, quietHours: null, notify: null }),
+    getJson: async (path: string) => path === "/api/config-diff"
+      ? { entries: [{ key: "maxDailyCostUsd", value: 7 }] }
+      : { model: "gpt-5", provider: null, maxDailyCostUsd: 25, quietHours: null, notify: null },
   });
   await fetchSettings();
   assert.match(els["settings-view"]!.innerHTML, /<h1>Settings<\/h1>/);
   assert.match(els["settings-view"]!.innerHTML, /id='settingscard'/);
+  assert.match(els["settings-view"]!.innerHTML, /id='configdiffcard'/);
+  assert.match(els.settingscard!.innerHTML, /id='set-model' value='gpt-5'/);
+  assert.match(els.configdiffcard!.innerHTML, /Changed from defaults/);
+  assert.match(els.configdiffcard!.innerHTML, /maxDailyCostUsd/);
+  // A failed config-diff read paints its own error into its card and leaves the editable rows be.
+  const { fetchSettings: fetchDiffFail } = settingsScope({
+    errorPanel: (title: string, err: { message: string }) => "<div>" + title + " " + err.message + "</div>",
+    $: (id: string) => els[id],
+    getJson: async (path: string) => {
+      if (path === "/api/config-diff") throw new Error("/api/config-diff failed: HTTP 500 — broken file");
+      return { model: "gpt-5", provider: null, maxDailyCostUsd: 25, quietHours: null, notify: null };
+    },
+  });
+  await fetchDiffFail();
+  assert.match(els.configdiffcard!.innerHTML, /Changed settings could not load/);
   assert.match(els.settingscard!.innerHTML, /id='set-model' value='gpt-5'/);
   // A failed GET: the standard error panel, not a silent blank card.
   const { fetchSettings: fetchFail } = settingsScope({
@@ -256,16 +320,22 @@ test("clearSetting posts the row's key to /api/config-unset, flashes the retract
   const flashes: string[] = [];
   const posts: Array<{ path: string; body: unknown }> = [];
   let refetched = 0;
+  const diffFetches: string[] = [];
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {
     "settings-view": { innerHTML: "", dataset: { built: "1" } },
     settingscard: { innerHTML: "", dataset: {} },
+    configdiffcard: { innerHTML: "", dataset: {} },
   };
   const { clearSetting } = settingsScope({
     postJson: async (path: string, body: unknown) => {
       posts.push({ path, body });
       return { ok: true, key: "model", oldValue: "gpt-5" };
     },
-    getJson: async () => { refetched++; return { model: null }; },
+    getJson: async (path: string) => {
+      if (path === "/api/config-diff") { diffFetches.push(path); return { entries: [] }; }
+      refetched++;
+      return { model: null };
+    },
     $: (id: string) => els[id],
     showFlash: (msg: string) => void flashes.push(msg),
   });
@@ -274,6 +344,9 @@ test("clearSetting posts the row's key to /api/config-unset, flashes the retract
   assert.deepEqual(flashes, ['Unset model (was "gpt-5")']);
   // The resolved value is refetched so the field repaints with the reverted default.
   assert.equal(refetched, 1);
+  // The Changed-from-defaults card refetches too, so a value cleared to its default
+  // leaves the list.
+  assert.deepEqual(diffFetches, ["/api/config-diff"]);
   // A response with no oldValue is the no-op message, and a file value of null still counts
   // as a real retraction (only `undefined` means the file never held the key).
   const { clearSetting: clearNull } = settingsScope({

@@ -7,7 +7,9 @@
  * same setConfigKey write path `tumwater config set` uses — and Clear posts {key} to
  * POST /api/config-unset — the same unsetConfigKey write path `tumwater config unset` uses —
  * so the two retract/set halves cannot drift from the CLI. Both flash the same
- * success/error toast pattern the composer's send uses (showFlash). Spliced into
+ * success/error toast pattern the composer's send uses (showFlash). Below the panel, the
+ * "Changed from defaults" card lists the non-default settings (GET /api/config-diff, the same list
+ * `tumwater config --diff` prints). Spliced into
  * gui-client.ts's script, reaching its helpers (esc, $, getJson, postJson, showFlash) through
  * that concatenation. A second card, "Health check", runs the same checks as `tumwater doctor`
  * through GET /api/doctor on each open (and on its Re-run button) and paints the report (its
@@ -81,6 +83,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     buildOnce("settings-view", "<div class='view-head'><div><h1>Settings</h1>" +
       "<p>The team-wide settings you edit from here; everything else lives in tumwater.json or the CLI.</p></div></div>" +
       "<div class='card' id='settingscard'><div class='empty'>Loading…</div></div>" +
+      "<div class='card' id='configdiffcard'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='doctorcard'><div class='settings-row'><strong>Health</strong>" +
       "<span>The same checks as <code>tumwater doctor</code>.</span>" +
       "<label><input type='checkbox' data-action='doctor-problems'> Problems only</label>" +
@@ -448,10 +451,36 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     } catch (err) {
       card.innerHTML = errorPanel("Settings could not load", err, "card empty");
     }
+    await fetchConfigDiff();
   }
   function renderSettingsPanel(d) {
     const card = $("settingscard");
     card.innerHTML = renderSettings(d);
+  }
+  // The "Changed from defaults" card: the browser twin of tumwater config --diff, one row per
+  // non-default entry (GET /api/config-diff) with its key and its JSON value. A value longer than
+  // 200 characters is cut to 200 plus an ellipsis, so one whole roles.<id> object cannot flood the
+  // card. Every rendered string passes through esc.
+  function renderConfigDiff(d) {
+    const entries = d && Array.isArray(d.entries) ? d.entries : [];
+    const head = "<div class='settings-row'><strong>Changed from defaults</strong>" +
+      "<span>The settings this repo overrides, as <code>tumwater config --diff</code> prints them.</span></div>";
+    if (entries.length === 0) return head + "<div class='empty'>Every setting is at its built-in default.</div>";
+    return head + entries.map((e) => {
+      const text = JSON.stringify(e.value);
+      const shown = text.length > 200 ? text.slice(0, 200) + "…" : text;
+      return "<div class='settings-row'><code>" + esc(e.key) + "</code><span class='mono'>" + esc(shown) + "</span></div>";
+    }).join("");
+  }
+  // Paint the changed-settings card from GET /api/config-diff. A failed read paints its own error
+  // panel into this card alone, so the editable panel above it is never blanked by it.
+  async function fetchConfigDiff() {
+    const card = $("configdiffcard");
+    try {
+      card.innerHTML = renderConfigDiff(await getJson("/api/config-diff"));
+    } catch (err) {
+      card.innerHTML = errorPanel("Changed settings could not load", err, "card empty");
+    }
   }
   // The plain-numeric team rows: for these the browser's JSON.parse below would read an
   // exponent spelling ("2e0" → 2, "1e2" → 100) past the key's numeric check before it ever
@@ -496,6 +525,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       const d = await postJson("/api/config-set", { key: key, value: value });
       if (d && d.unchanged) showFlash(key + " is already that value — nothing saved");
       else showFlash(d && d.oldValue === null ? "Saved " + key + " (was unset)" : "Saved " + key);
+      await fetchConfigDiff();
     } catch (err) {
       showFlash("error: " + clientErrorMessage(err));
     }

@@ -6,7 +6,7 @@ import { readEventsTailWithEnd } from "../src/events/event-read.js";
 import { eventFeedItem, eventMatchesGrep } from "../src/events/event-format.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
-import { handleBrief, handleConfig, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
+import { handleBrief, handleConfig, handleConfigDiff, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogBottom, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
@@ -1060,6 +1060,38 @@ test("handleConfig answers 500 with validateConfig's message on a broken tumwate
   const { captured, data } = await serveConfig(root);
   assert.equal(captured.status, 500);
   assert.match((data as { error: string }).error, /./); // an actionable message, not an empty body
+});
+
+function serveConfigDiff(root: string) {
+  return captureJson((res) => handleConfigDiff(res, root));
+}
+
+test("handleConfigDiff lists only the non-default settings, in order, as key and value", async () => {
+  const root = tmpdir();
+  writeJsonFile(configPath(root), { maxDailyCostUsd: 7, roles: { readme: { enabled: false } } });
+  const { captured, data } = await serveConfigDiff(root);
+  assert.equal(captured.status, 200);
+  const entries = (data as { entries: Array<{ key: string; value: unknown }> }).entries;
+  assert.equal(entries.length, 2);
+  assert.deepEqual(entries[0], { key: "maxDailyCostUsd", value: 7 });
+  assert.equal(entries[1]!.key, "roles.readme");
+  assert.equal((entries[1]!.value as { enabled: boolean }).enabled, false);
+});
+
+test("handleConfigDiff answers an empty list when no setting differs from its default", async () => {
+  const root = tmpdir();
+  const { captured, data } = await serveConfigDiff(root);
+  assert.equal(captured.status, 200);
+  assert.deepEqual(data, { entries: [] });
+});
+
+test("handleConfigDiff answers 500 with the same error handleConfig gives for a broken tumwater.json", async () => {
+  const root = tmpdir();
+  fs.writeFileSync(configPath(root), "{ not json");
+  const diff = await serveConfigDiff(root);
+  const cfg = await serveConfig(root);
+  assert.equal(diff.captured.status, 500);
+  assert.equal((diff.data as { error: string }).error, (cfg.data as { error: string }).error);
 });
 
 test("handleConfigSet round-trips: set, then GET shows the new value and the file holds it", async () => {

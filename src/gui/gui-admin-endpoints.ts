@@ -1,13 +1,14 @@
 /**
  * The dashboard's GET settings/admin handlers (src/gui/gui-server.ts routes to them):
- * prompt-text, doctor, config, retire-list, and brief. Each answers its request and touches no
- * socket beyond its own `res`; the domain work lives one layer down (doctor/doctor.js,
- * config/config.js, operator/operator-retire.js), so this module only adapts HTTP onto it.
+ * prompt-text, doctor, config, config-diff, retire-list, and brief. Each answers its request
+ * and touches no socket beyond its own `res`; the domain work lives one layer down
+ * (doctor/doctor.js, config/config.js, operator/operator-retire.js), so this module only adapts
+ * HTTP onto it.
  * it is barrelled into gui/gui-endpoints.ts beside the other per-family GET endpoint modules.
  */
 import { runDoctor } from "../doctor/doctor.js";
 import type { DoctorReport } from "../doctor/doctor-checks.js";
-import { knownRoleIds, loadConfigSafe } from "../config/config.js";
+import { knownRoleIds, loadConfigSafe, nonDefaultConfigEntries } from "../config/config.js";
 import { configuredInstances, runnerEnabled } from "../roles/runner-ids.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { artifactPhrase, previewRetire } from "../operator/operator-retire.js";
@@ -77,6 +78,19 @@ export function handleConfig(res: http.ServerResponse, root: string): void {
   const out: Record<string, unknown> = {};
   for (const key of EDITABLE_CONFIG_KEYS) out[key] = settingsValue(config, key);
   sendJson(res, 200, out);
+}
+/** Handle GET /api/config-diff: the Settings view's "Changed from defaults" card — the resolved
+ * settings that differ from the built-in defaults, the same list `tumwater config --diff` prints
+ * (nonDefaultConfigEntries), as an array of { key, value } so the card keeps its order. Read
+ * through the same load path as /api/config, so a broken or invalid tumwater.json answers the
+ * same 500. Read-only. */
+export function handleConfigDiff(res: http.ServerResponse, root: string): void {
+  const { config, error } = loadConfigSafe(root);
+  if (config === undefined) {
+    sendJson(res, 500, { error });
+    return;
+  }
+  sendJson(res, 200, { entries: nonDefaultConfigEntries(config).map(([key, value]) => ({ key, value })) });
 }
 /** Handle GET /api/retire: the Settings view's "Disabled roles" card — every configured,
  * disabled, non-director role, with what `tumwater retire` would remove (previewRetire, so the
