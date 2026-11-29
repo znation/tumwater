@@ -246,7 +246,7 @@ function doctorSteps(
     // row when the project has no GitHub remote or githubIssues is disabled, and no gh runs then.
     // The row also reads the mirror's ledger for its stall half, so the runner and clock are
     // explicit like every other ledger-backed row's.
-    { name: "github issues", run: () => checkGithubIssues(root, config, pathEnv, ghRunner(pathEnv), Date.now()) },
+    { name: "github issues", run: () => checkGithubIssues(root, config, pathEnv, ghRunner(pathEnv)) },
     { name: "qa coverage", run: () => checkQaCoverage(root, Date.now()) },
     // The role-notes read gap (plans/role-notes): every operator surface reads a role's notes
     // file whole while the run prompt truncates it at ROLE_NOTES_MAX_BYTES; this row surfaces the

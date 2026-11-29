@@ -606,54 +606,36 @@ const stallLedger = (repo: string, checkedAt: number): void => {
   });
 };
 
-test("the snapshot carries githubScanStall only past the stall window", async () => {
+test("an old scan still reads the ledger field", async () => {
   const now = Date.UTC(2026, 10, 21, 10, 0, 0);
   const DAY_MS = 86_400_000;
 
-  // Four days old: past the three-day window, so the field names the repo and the stamp the alert
-  // renders its age from.
-  const stale = makeRepo();
-  await initProject(stale, "test project");
-  stallLedger(stale, now - 4 * DAY_MS);
-  assert.deepEqual((await snapshot(stale, undefined, now)).githubScanStall, { repo: "a/b", checkedAt: now - 4 * DAY_MS });
-
-  // An hour old: a fresh scan, so no field at all — and the ledger field itself is still there.
-  const fresh = makeRepo();
-  await initProject(fresh, "test project");
-  stallLedger(fresh, now - 60 * 60 * 1000);
-  const freshSnap = await snapshot(fresh, undefined, now);
-  assert.equal(freshSnap.githubScanStall, undefined);
-  assert.equal(freshSnap.githubIssues?.repo, "a/b", "the ledger itself still reads");
-
-  // Exactly the window old is not a stall — the predicate's boundary is exclusive.
-  const boundary = makeRepo();
-  await initProject(boundary, "test project");
-  stallLedger(boundary, now - 3 * DAY_MS);
-  assert.equal((await snapshot(boundary, undefined, now)).githubScanStall, undefined);
+  // Thirty days old: the scan's age is not a fault, so the ledger reads as it always did.
+  const old = makeRepo();
+  await initProject(old, "test project");
+  stallLedger(old, now - 30 * DAY_MS);
+  const oldSnap = await snapshot(old, undefined, now);
+  assert.equal(oldSnap.githubIssues?.repo, "a/b");
 });
 
-test("the snapshot omits githubScanStall for no ledger, a foreign shape, or the feature off", async () => {
+test("the snapshot omits the ledger field for no ledger, a foreign shape, or the feature off", async () => {
   const now = Date.UTC(2026, 10, 21, 10, 0, 0);
 
   // No ledger file at all (never scanned).
   const bare = makeRepo();
   await initProject(bare, "test project");
-  const bareSnap = await snapshot(bare, undefined, now);
-  assert.equal(bareSnap.githubScanStall, undefined);
-  assert.equal(bareSnap.githubIssues, undefined);
+  assert.equal((await snapshot(bare, undefined, now)).githubIssues, undefined);
 
   // A hand-edited ledger whose checkedAt is not a number: the fold reads no data at all.
   const junk = makeRepo();
   await initProject(junk, "test project");
   writeJsonFile(githubIssuesPath(junk), { repo: "a/b", branch: "main", checkedAt: "1764000000000", gh: "ok", open: [] });
-  assert.equal((await snapshot(junk, undefined, now)).githubScanStall, undefined);
+  assert.equal((await snapshot(junk, undefined, now)).githubIssues, undefined);
 
   // githubIssues.enabled: false — no ledger field, no stall field.
   const off = makeRepo();
   await initProject(off, "test project");
   stallLedger(off, now - 4 * 86_400_000);
   writeConfig(off, { githubIssues: { enabled: false } });
-  const offSnap = await snapshot(off, undefined, now);
-  assert.equal(offSnap.githubIssues, undefined);
-  assert.equal(offSnap.githubScanStall, undefined);
+  assert.equal((await snapshot(off, undefined, now)).githubIssues, undefined);
 });

@@ -233,68 +233,20 @@ test("a failed scan raises the gray error alert with its reason and age", () => 
   assert.ok(alert?.detail.endsWith(" ago"));
 });
 
-// The mirror's scan gone quiet (the standing-banner plan): the amber `github-scan-stalled` banner
-// rides the scan builder, between the gray failure and the blue mirror-waiting banner, and speaks
-// the doctor's sentence.
-const stallNow = Date.UTC(2026, 10, 21, 10, 0, 0);
-const stalled = (over: Partial<NonNullable<StatusSnapshot["githubScanStall"]>> = {}) => ({
-  repo: "acme/widgets",
-  checkedAt: stallNow - 4 * 86_400_000,
-  ...over,
-});
+const scanNow = Date.UTC(2026, 10, 21, 10, 0, 0);
 
-test("a stalled scan raises one amber github-scan-stalled banner with the doctor's sentence", () => {
-  const snap = { ...ghSnap(ghSummary({})), githubScanStall: stalled() };
-  const alerts = buildGithubScanAlerts({ snap, now: stallNow });
-  assert.equal(alerts.length, 1);
-  const [alert] = alerts;
-  assert.equal(alert?.key, "github-scan-stalled");
-  assert.equal(alert?.tone, "amber");
-  assert.equal(alert?.title, "GitHub mirror");
-  assert.equal(
-    alert?.detail,
-    "the last scan checked acme/widgets 4d ago, over 3 days ago, so tumwater is not mirroring its open issues",
-  );
-});
-
-test("a failed and stalled scan orders the banners gray, amber, blue", () => {
-  const snap = {
-    ...ghSnap(ghSummary({ gh: "error" as const, reason: "gh api failed", unmirrored: 1, untrusted: 1 })),
-    githubScanStall: stalled(),
-  };
-  assert.deepEqual(
-    buildGithubScanAlerts({ snap, now: stallNow }).map((a) => a.key),
-    ["github-error", "github-scan-stalled", "github-mirror"],
-  );
-});
-
-test("an unreadable gh keeps the stall banner behind it", () => {
-  // The alert twin of checkGithubIssues' precedence: the gh banner names the cause, so a stale
-  // ledger on top of it raises nothing extra.
-  for (const gh of ["missing", "unauthenticated"] as const) {
-    const snap = { ...ghSnap(ghSummary({ gh })), githubScanStall: stalled() };
-    const scan = buildGithubScanAlerts({ snap, now: stallNow });
-    assert.deepEqual(scan.map((a) => a.key), [], `no scan banner with gh ${gh}`);
-    const status = buildStatusAlerts({ snap, roles: [] });
-    assert.deepEqual(status.map((a) => a.key), ["github-gh"]);
-  }
-});
-
-test("no stall field, or no ledger, raises no stall banner", () => {
-  // A fresh scan: the ledger is present and current, githubIssuesForPoll leaves the field off.
-  assert.deepEqual(
-    buildGithubScanAlerts({ snap: ghSnap(ghSummary({})), now: stallNow }).map((a) => a.key),
-    [],
-  );
-  // A snapshot with no ledger section at all: the builder returns before the stall arm.
-  assert.deepEqual(buildGithubScanAlerts({ snap: { githubScanStall: stalled() }, now: stallNow }), []);
+// An old `checkedAt` raises no banner: the scan's age only says the team was not running, so a
+// month-old ledger with no unmirrored or failed scan is quiet.
+test("a month-old scan with nothing to mirror raises no scan banner", () => {
+  const snap = ghSnap(ghSummary({ checkedAt: scanNow - 30 * 86_400_000 }));
+  assert.deepEqual(buildGithubScanAlerts({ snap, now: scanNow }), []);
 });
 
 // The upstream-close count (INV-DG2): the mirror's one standing signal for issues GitHub closed
 // upstream that this workspace never merged a fix for. Blue, and its detail is the doctor row's one
 // sentence over the same count.
 test("two upstream closes raise one blue github-upstream-closes banner with the doctor's sentence", () => {
-  const alerts = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 2 })), now: stallNow });
+  const alerts = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 2 })), now: scanNow });
   assert.equal(alerts.length, 1);
   const alert = alerts[0];
   assert.equal(alert?.key, "github-upstream-closes");
@@ -305,7 +257,7 @@ test("two upstream closes raise one blue github-upstream-closes banner with the 
 });
 
 test("one upstream close agrees with its count", () => {
-  const [alert] = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 1 })), now: stallNow });
+  const [alert] = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 1 })), now: scanNow });
   assert.equal(alert?.detail, "1 open issue on acme/widgets was closed upstream with no fix merged by tumwater");
 });
 
@@ -313,23 +265,20 @@ test("a zero upstream-close count raises no banner and moves no other banner", (
   // The blue mirror banner and the upstream-close banner are separate arms at separate keys.
   const both = buildGithubScanAlerts({
     snap: ghSnap(ghSummary({ unmirrored: 1, upstreamClosed: 2 })),
-    now: stallNow,
+    now: scanNow,
   });
   assert.deepEqual(both.map((a) => a.key), ["github-mirror", "github-upstream-closes"]);
   assert.deepEqual(
-    buildGithubScanAlerts({ snap: ghSnap(ghSummary({ unmirrored: 1, upstreamClosed: 0 })), now: stallNow }).map((a) => a.key),
+    buildGithubScanAlerts({ snap: ghSnap(ghSummary({ unmirrored: 1, upstreamClosed: 0 })), now: scanNow }).map((a) => a.key),
     ["github-mirror"],
   );
 });
 
 test("the upstream-close banner sits after every existing scan banner", () => {
-  const snap = {
-    ...ghSnap(ghSummary({ gh: "error" as const, reason: "gh api failed", unmirrored: 1, untrusted: 1, upstreamClosed: 4 })),
-    githubScanStall: stalled(),
-  };
+  const snap = ghSnap(ghSummary({ gh: "error" as const, reason: "gh api failed", unmirrored: 1, untrusted: 1, upstreamClosed: 4 }));
   assert.deepEqual(
-    buildGithubScanAlerts({ snap, now: stallNow }).map((a) => a.key),
-    ["github-error", "github-scan-stalled", "github-mirror", "github-upstream-closes"],
+    buildGithubScanAlerts({ snap, now: scanNow }).map((a) => a.key),
+    ["github-error", "github-mirror", "github-upstream-closes"],
   );
 });
 

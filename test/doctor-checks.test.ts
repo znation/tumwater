@@ -74,7 +74,7 @@ import { checkRoleNotes } from "../src/doctor/doctor-role-notes.js";
 import { checkSalvagePatches } from "../src/doctor/doctor-salvage.js";
 import { ROLE_NOTES_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
 import { githubIssuesPath, roleNotesPath, roleLessonsPath, salvageDir, salvagePendingDir } from "../src/paths.js";
-import { GITHUB_ISSUES_STALE_MS, countUpstreamClosed, githubIssuesSummary, githubScanStalled, githubUpstreamClosedSentence, readGithubIssues } from "../src/github/github-issues-state.js";
+import { countUpstreamClosed, githubIssuesSummary, githubUpstreamClosedSentence, readGithubIssues } from "../src/github/github-issues-state.js";
 import { buildGithubScanAlerts } from "../src/ui/team-alert-status.js";
 import { writeOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
 import { BRIEF_TEXT_MAX_CHARS } from "../src/brief/brief.js";
@@ -492,7 +492,7 @@ test("checkGithubIssues names the upstream closes on its ok row over a fresh led
   const repo = githubRepoFixture();
   writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 2);
   const gh = fakeGh();
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), gh.probe, now);
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), gh.probe);
   assert.deepEqual(outcome, {
     level: "ok",
     detail:
@@ -503,13 +503,26 @@ test("checkGithubIssues names the upstream closes on its ok row over a fresh led
   assert.deepEqual(gh.calls, [["--version"], ["auth", "status", "--hostname", "github.com"]]);
 });
 
+test("a month-old ledger stays ok and keeps its upstream-close clause", async () => {
+  const now = 1_764_000_000_000;
+  const repo = githubRepoFixture();
+  writeIssuesLedgerWithLosses(repo, now - 30 * DAY_MS, 2);
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  assert.deepEqual(outcome, {
+    level: "ok",
+    detail:
+      "gh ready — tumwater mirrors znation/tumwater's open issues · " +
+      githubUpstreamClosedSentence("znation/tumwater", 2),
+  });
+});
+
 test("checkGithubIssues drops the clause for an empty or absent upstreamClosed list", async () => {
   const now = 1_764_000_000_000;
   const ok = { level: "ok", detail: "gh ready — tumwater mirrors znation/tumwater's open issues" };
 
   const empty = githubRepoFixture();
   writeIssuesLedgerWithLosses(empty, now - 60 * 60 * 1000, 0);
-  assert.deepEqual(await checkGithubIssues(empty, githubConfig(), envPath(), fakeGh().probe, now), ok);
+  assert.deepEqual(await checkGithubIssues(empty, githubConfig(), envPath(), fakeGh().probe), ok);
 
   // The list key present but not an array (a hand-edited ledger) is 0, never a guessed count.
   const malformed = githubRepoFixture();
@@ -517,90 +530,44 @@ test("checkGithubIssues drops the clause for an empty or absent upstreamClosed l
     repo: "znation/tumwater", branch: "main", checkedAt: now - 60 * 60 * 1000, gh: "ok",
     open: [], upstreamClosed: "yes",
   }));
-  assert.deepEqual(await checkGithubIssues(malformed, githubConfig(), envPath(), fakeGh().probe, now), ok);
+  assert.deepEqual(await checkGithubIssues(malformed, githubConfig(), envPath(), fakeGh().probe), ok);
 });
 
-test("a stalled mirror reports its loss once — the warn carries no upstream-close clause", async () => {
-  const now = 1_764_000_000_000;
-  const repo = githubRepoFixture();
-  // One millisecond past the window, with two losses recorded: the stall half answers first.
-  writeIssuesLedgerWithLosses(repo, now - GITHUB_ISSUES_STALE_MS - 1, 2);
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe, now);
-  assert.equal(outcome?.level, "warn");
-  assert.equal(outcome!.detail.includes("closed upstream"), false);
-});
-
-test("checkGithubIssues warns when the mirror's last scan is past the stall window", async () => {
-  const now = 1_764_000_000_000;
-  const repo = githubRepoFixture();
-  writeIssuesLedger(repo, now - 4 * DAY_MS);
-  const gh = fakeGh();
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), gh.probe, now);
-  assert.deepEqual(outcome, {
-    level: "warn",
-    detail:
-      "gh ready — but the last scan checked znation/tumwater 4d ago, over 3 days ago, so tumwater is not mirroring its open issues",
-  });
-  // The stall half is a read of .tumwater/, not a gh call: the probe count is the readiness pair.
-  assert.deepEqual(gh.calls, [["--version"], ["auth", "status", "--hostname", "github.com"]]);
-});
-
-test("checkGithubIssues stays ok at the window boundary and with no ledger file at all", async () => {
+test("checkGithubIssues stays ok on an old, a fresh or no ledger file", async () => {
   const now = 1_764_000_000_000;
   const ok = { level: "ok", detail: "gh ready — tumwater mirrors znation/tumwater's open issues" };
 
-  // Exactly the window old is not a stall (the predicate's boundary is exclusive).
-  const boundary = githubRepoFixture();
-  writeIssuesLedger(boundary, now - GITHUB_ISSUES_STALE_MS);
-  assert.deepEqual(await checkGithubIssues(boundary, githubConfig(), envPath(), fakeGh().probe, now), ok);
+  // A ledger 30 days old is not a fault: the scan's age only says the team was not running.
+  const old = githubRepoFixture();
+  writeIssuesLedger(old, now - 30 * DAY_MS);
+  assert.deepEqual(await checkGithubIssues(old, githubConfig(), envPath(), fakeGh().probe), ok);
 
   // A fresh ledger reads the same detail as no ledger at all — no age, no extra clause.
   const fresh = githubRepoFixture();
   writeIssuesLedger(fresh, now - 60 * 60 * 1000);
-  assert.deepEqual(await checkGithubIssues(fresh, githubConfig(), envPath(), fakeGh().probe, now), ok);
+  assert.deepEqual(await checkGithubIssues(fresh, githubConfig(), envPath(), fakeGh().probe), ok);
 
-  // No ledger file: the pre-stall row, unchanged.
+  // No ledger file: the readiness-only row.
   const never = githubRepoFixture();
   assert.equal(fs.existsSync(githubIssuesPath(never)), false);
-  assert.deepEqual(await checkGithubIssues(never, githubConfig(), envPath(), fakeGh().probe, now), ok);
-});
-
-test("a stalled ledger never outranks an unreadable gh", async () => {
-  const now = 1_764_000_000_000;
-  const repo = githubRepoFixture();
-  writeIssuesLedger(repo, now - 4 * DAY_MS);
-  const missing = fakeGh({ version: false });
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), missing.probe, now);
-  assert.equal(outcome?.level, "warn");
-  assert.match(outcome!.detail, /^gh is missing — install GitHub CLI/);
-  assert.deepEqual(missing.calls, [["--version"]]);
+  assert.deepEqual(await checkGithubIssues(never, githubConfig(), envPath(), fakeGh().probe), ok);
 });
 
 test("the doctor row and the alert band count one written ledger the same way", async () => {
   const now = 1_764_000_000_000;
   const repo = githubRepoFixture();
   writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 3);
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe, now);
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
   const ledger = readGithubIssues(repo)!;
   const summary = githubIssuesSummary(ledger, "tumwater");
   const banner = buildGithubScanAlerts({
-    snap: { githubIssues: summary, githubScanStall: undefined },
+    snap: { githubIssues: summary },
     now,
   }).find((a) => a.key === "github-upstream-closes");
   // INV-DG2: both surfaces render the one sentence over the one count — no second count source.
   assert.equal(summary.upstreamClosed, countUpstreamClosed(ledger));
   assert.equal(banner?.detail, githubUpstreamClosedSentence("znation/tumwater", summary.upstreamClosed));
   assert.equal(outcome!.detail.endsWith(` · ${banner!.detail}`), true);
-});
-
-test("the github issues row and githubScanStalled agree on one ledger", async () => {
-  const now = 1_764_000_000_000;
-  for (const checkedAt of [now - 4 * DAY_MS, now - GITHUB_ISSUES_STALE_MS, now - 60 * 60 * 1000]) {
-    const repo = githubRepoFixture();
-    writeIssuesLedger(repo, checkedAt);
-    const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe, now);
-    assert.equal(outcome?.level === "warn", githubScanStalled(readGithubIssues(repo), now));
-  }
 });
 
 test("checkInit carries the config error verbatim — invalid JSON and validation problems alike", () => {

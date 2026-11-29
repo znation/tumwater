@@ -6058,45 +6058,7 @@ automatic rewrite"; `test/run-usage.test.ts` —
 `test/claude-stream.test.ts` — "retries and compaction translate to the canonical events the
 transcript renders".
 
-## The GitHub issues mirror: its scan-stall and re-offer holds each have one home, and its read's counts are the ledger's
-
-### INV-DE1: githubScanStalled is the one home of the issues-scan stall decision
-
-**Guarantee.** `githubScanStalled` (src/github/github-issues-state.ts) is the single predicate
-deciding when the GitHub issues mirror's hourly scan has gone quiet, read by the doctor
-`github issues` row (`checkGithubIssues`) and by the status poll's `githubScanStall` field
-(`githubIssuesForPoll`), so the row, the snapshot and the ledger cannot disagree on when a quiet
-mirror is a problem. It is true only for a ledger whose `checkedAt` is a number and whose age
-past `GITHUB_ISSUES_STALE_MS` is strictly greater than the window (three days — the same span
-`ciParityStalled` and `remoteCiStalled` read); a null ledger (never scanned, or an unreadable file)
-and a `checkedAt` that is not a number (a hand-edited file) are both false and the call never
-throws, the empty-ledger rule `qaCoverageStalled` and `ciParityStalled` keep. Its wording has one
-home too — `githubScanStalledSentence` — read by the doctor's warn line and the amber
-`github-scan-stalled` banner both dashboards raise (`buildGithubScanAlerts`), the same sharing
-`ghUnreadableSentence` does for the `gh` banner. Both consumers apply the predicate after the `gh`
-readiness gate — a broken `gh` still warns with its own sentence, and a stalled mirror never
-outranks it there or on the alert surfaces. The row's presence
-conditions (no GitHub remote, or `githubIssues.enabled` false, omits the row with no `gh` call) are
-unchanged, and a not-stalled ledger — including no ledger at all — keeps the ok detail byte-identical
-to the readiness-only row, with `githubScanStall` absent so no banner appears.
-
-**Binds.** `src/github/github-issues-state.ts` (`githubScanStalled`, `githubScanStalledSentence`,
-`GITHUB_ISSUES_STALE_MS`),
-`src/doctor/doctor-project-checks.ts` (`checkGithubIssues`), `src/status/status-data.ts`
-(`githubIssuesForPoll`), `src/ui/team-alert-status.ts` (`buildGithubScanAlerts`).
-
-**Pinned by.** `test/github-issue-scan.test.ts` — "githubScanStalled is true only past the window,
-and false for no ledger or a foreign checkedAt"; `test/doctor-checks.test.ts` —
-"checkGithubIssues warns when the mirror's last scan is past the stall window",
-"checkGithubIssues stays ok at the window boundary and with no ledger file at all",
-"a stalled ledger never outranks an unreadable gh" and
-"the github issues row and githubScanStalled agree on one ledger";
-`test/status-data.test.ts` — "the snapshot carries githubScanStall only past the stall window" and
-"the snapshot omits githubScanStall for no ledger, a foreign shape, or the feature off";
-`test/team-alert-status.test.ts` — "a stalled scan raises one amber github-scan-stalled banner with
-the doctor's sentence", "a failed and stalled scan orders the banners gray, amber, blue",
-"an unreadable gh keeps the stall banner behind it" and
-"no stall field, or no ledger, raises no stall banner".
+## The GitHub issues mirror: its re-offer holds each have one home, and its read's counts are the ledger's
 
 ### INV-DE2: an unsettled director run returns its issue prompt and shortens the mirror's hold to one retry interval
 
@@ -6388,8 +6350,8 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
  merged no fix, with no age clause (a loss reads the same however fresh or stale the scan is). Both
  standing surfaces render that sentence over that count: `checkGithubIssues` appends it to the
  `github issues` row's ok detail when the count is above 0, after the readiness sentence
- `gh ready — tumwater mirrors <repo>'s open issues` and after the stall warn returns its own detail,
- so a stalled mirror reports its loss once; `buildGithubScanAlerts` raises one blue
+ `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the row
+ is ok whatever the scan's age); `buildGithubScanAlerts` raises one blue
  `github-upstream-closes` banner with that detail when the count is above 0, last among the scan
  banners, with no `actions` entry, so `alertNeedsYou` stays false and the dashboard's needs-you count
  and page title do not move while `tumwater status`'s banner block prints the line. A count of 0 —
@@ -6408,8 +6370,8 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
 lost-issue list", "an absent, empty or malformed upstreamClosed list counts 0" and "the upstream-close
 sentence agrees with its count and names the repo"; `test/doctor-checks.test.ts` — "checkGithubIssues
 names the upstream closes on its ok row over a fresh ledger", "checkGithubIssues drops the clause for
-an empty or absent upstreamClosed list", "a stalled mirror reports its loss once — the warn carries no
-upstream-close clause" and "the doctor row and the alert band count one written ledger the same way";
+an empty or absent upstreamClosed list", "a month-old ledger stays ok and keeps its upstream-close clause"
+and "the doctor row and the alert band count one written ledger the same way";
 `test/status-data.test.ts` — "the snapshot counts the ledger's upstream closes, screened rows only"
 and "the snapshot counts only the screened rows of a hand-edited upstreamClosed list";
 `test/team-alert-status.test.ts` — "two upstream closes raise one blue github-upstream-closes banner

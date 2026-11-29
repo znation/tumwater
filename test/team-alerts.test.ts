@@ -59,9 +59,9 @@ test("the gh banner rides the actionable alerts and the scan banners follow the 
   assert.equal(failed[0]?.detail, "gh api failed · checked 5m ago");
 });
 
-test("the scan-stall banner rides the scan alerts, after the backlog ones", () => {
-  // The ordered-banner list with all three GitHub scan states at once: the gray failure, the new
-  // amber stall, then the blue mirror-waiting banner — and no `github-gh` banner, since the ledger
+test("a failed scan with an old checkedAt raises the gray and blue scan banners only", () => {
+  // The ordered-banner list: the gray failure, then the blue mirror-waiting banner. The
+  // four-day-old checkedAt raises no amber banner, and no `github-gh` banner, since the ledger
   // reads gh ok.
   const now = Date.UTC(2026, 10, 21, 10, 0, 0);
   const stalled = {
@@ -77,11 +77,10 @@ test("the scan-stall banner rides the scan alerts, after the backlog ones", () =
       mirrorLabel: "tumwater",
       upstreamClosed: 0,
     },
-    githubScanStall: { repo: "acme/widgets", checkedAt: now - 4 * 86_400_000 },
   };
   assert.deepEqual(
     teamAlerts(stalled, [], [], now).map((a) => [a.key, a.tone]),
-    [["github-error", "gray"], ["github-scan-stalled", "amber"], ["github-mirror", "blue"]],
+    [["github-error", "gray"], ["github-mirror", "blue"]],
   );
 });
 

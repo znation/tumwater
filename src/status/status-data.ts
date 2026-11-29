@@ -32,7 +32,7 @@ import { principlesBlockOverCap } from "../prompt/principles.js";
 import type { MaintenanceMarker } from "../orchestrator/retention.js";
 import { githubCloseForStatus } from "../github/github-issues-state.js";
 import { heartbeatPath, maintenancePath } from "../paths.js";
-import { githubIssuesSummary, githubScanStalled, readGithubIssuesForPoll } from "../github/github-issues-state.js";
+import { githubIssuesSummary, readGithubIssuesForPoll } from "../github/github-issues-state.js";
 import { readJsonFile } from "../files/json-files.js";
 import type { StatusSnapshot } from "./status-types.js";
 
@@ -217,30 +217,24 @@ function snapshotHealthFields(
     ...(roleLessonsOverCap.length > 0 ? { roleLessonsOverCap } : {}),
     ...(salvagePatches.length > 0 ? { salvagePatches } : {}),
     principlesTruncated: principlesBlockOverCap(root) ? true : undefined,
-    ...githubIssuesForPoll(root, cfg, now),
+    ...githubIssuesForPoll(root, cfg),
   };
 }
 
 /** The GitHub issues ledger as the snapshot's `githubIssues` field (part 3/5): read from the
  * scan's ledger through its stat-keyed per-poll cache (github-issues-state.ts's
  * readGithubIssuesForPoll), never from `gh`, and absent when the feature is off, no ledger exists,
- * or the ledger's shape is foreign. The same read decides the `githubScanStall` field — the mirror
- * stopped scanning past `GITHUB_ISSUES_STALE_MS` — so the stall is settled where the ledger is
- * already open, not at render time, and both dashboards raise the standing banner from it. Absent
- * for a fresh scan, a ledger with no readable `checkedAt`, and every case above. */
+ * or the ledger's shape is foreign. An old `checkedAt` is not a field: it only says the team was
+ * not running. */
 function githubIssuesForPoll(
   root: string,
   cfg: ReturnType<typeof configForStatus>,
-  now: number,
-): Pick<StatusSnapshot, "githubIssues" | "githubScanStall"> {
+): Pick<StatusSnapshot, "githubIssues"> {
   if (cfg.githubIssues?.enabled === false) return {};
   const ledger = readGithubIssuesForPoll(root);
   if (ledger === null) return {};
   return {
     githubIssues: githubIssuesSummary(ledger, cfg.githubIssues?.mirrorLabel ?? "tumwater"),
-    ...(githubScanStalled(ledger, now)
-      ? { githubScanStall: { repo: ledger.repo, checkedAt: ledger.checkedAt } }
-      : {}),
   };
 }
 
