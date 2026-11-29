@@ -6263,6 +6263,34 @@ refused shows that sentence in the row and leaves the card intact".
 
 **Pinned by.** `test/github-issue-close.test.ts` — "a pushed fix closes its waiting issue within minutes, between scans, without a new scan" (no close inside the window, a close at its end, the scan clock unchanged).
 
+### INV-DE8: every writer to the issues ledger keeps what another writer recorded in its window
+
+**Guarantee.** The ledger (src/github/github-issues-state.ts) has writers on three tasks — the hourly
+scan, the close pass and the queue run on the orchestrator's poll, while a director's verdict and its
+retry-hold release run on the runner's own task — and each owns only some of its fields. Every one of
+them writes through `updateGithubIssuesLedger`, which takes the ledger lock (src/paths.ts
+`githubIssuesLockPath`), re-reads the file, applies that writer's patch and writes the result
+atomically. No writer holds the lock across a `gh` or git call, and its patch never yields, so a slow
+`gh` cannot stall a verdict and a sync writer never waits on a blocked event loop. A
+writer's stale snapshot can therefore never overwrite another's record: a scan that spans a director's
+decline keeps the decline, so `isDeclinedHold` holds, the queue does not re-offer the refused issue,
+and the close pass's `closed` record still cites the verdict that earned it.
+
+**Binds.** The ledger file's own contract (src/github/github-issues-state.ts header): the scan owns
+`repo`, `branch`, `checkedAt`, `gh`, `reason` and `open`, and the `queued`, `declined`, `fixedIn`,
+`closed`, `waitingPush` and `retiredOnly` records "stay in the file, so a rewrite by the scan never
+drops them" — plans/github-issues.md decision 5's one-issue-at-a-time pace and `issue-queue.ts`
+`QUEUED_RECHECK_MS` hold a declined or queued issue off the queue, and both were silently undone by a
+lost update.
+
+**Pinned by.** `test/github-issue-ledger-race.test.ts` — "a director's decline that lands while a scan
+is at gh survives the scan's rewrite", "a director's fix verdict that lands while a scan is at gh
+survives the scan's rewrite", "a director's decline that lands while the close pass is at gh survives
+the pass's rewrite", "a scan and a close pass that overlap each keep the other's fields" and "a
+retry-hold release that lands while a scan is at gh survives the scan's rewrite"; each parks the
+writer inside its `gh` call on an unsettled promise and asserts the parked promise is still
+unresolved before the other writer lands, so the window is real rather than assumed.
+
 ## The GitHub issues mirror: an issue GitHub closed upstream has one record
 
 ### INV-DG1: a lost issue has one record, and no capped listing writes one

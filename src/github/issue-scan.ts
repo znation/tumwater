@@ -18,7 +18,7 @@ import { nextIssuePrompt, type QueuedIssue } from "./issue-queue.js";
 import {
   keepNewestIssueRows,
   readGithubIssues,
-  writeGithubIssues,
+  updateGithubIssuesLedger,
   type GhState,
   type GithubIssueRow,
   type GithubIssuesLedger,
@@ -273,7 +273,10 @@ function dropLostWaitingPush(ledger: GithubIssuesLedger, lost: readonly GithubIs
 /** One scan: when enabled and the project has a GitHub remote, probe `gh`, list the open issues,
  * and rewrite the ledger. A scan whose `gh` cannot read the issues keeps the previous open list
  * and records why. The record of an outage is one `github_issues_unavailable` event, logged when
- * `gh` turns from ok (or unknown) to not usable. Returns the ledger written, or null when the scan
+ * `gh` turns from ok (or unknown) to not usable. The `gh` calls run unlocked — they take seconds,
+ * and a director's verdict must be able to land while they run — and the rewrite re-reads the
+ * ledger under the ledger lock (github-issues-state.ts's updateGithubIssuesLedger), so it keeps
+ * whatever another task recorded in that window. Returns the ledger written, or null when the scan
  * made no call. */
 export async function scanGithubIssues(
   root: string,
@@ -284,64 +287,67 @@ export async function scanGithubIssues(
   if (config.githubIssues?.enabled === false) return null;
   const target = await githubTarget(root, config);
   if (!target) return null;
-  const previous = readGithubIssues(root);
   const readiness = await ghReadiness(run);
   let gh: GhState = readiness;
   let reason: string | undefined;
-  let open = previous?.open ?? [];
+  /** The open list GitHub gave this scan, or null when it gave none — then the ledger keeps the
+   * open list it already has. */
+  let listed: GithubIssueRow[] | null = null;
   // Whether this scan's listing is known to be complete. null when it made no listing at all (gh
-  // unusable, or the listing failed): then nothing upstream is recorded and the spread below keeps
-  // whatever the previous scan wrote.
+  // unusable, or the listing failed): then nothing upstream is recorded and the spread in the patch
+  // below keeps whatever the previous scan wrote.
   let capped: boolean | null = null;
   if (readiness === "missing") {
     reason = "gh is not installed or cannot run";
   } else if (readiness === "unauthenticated") {
     reason = "gh is not logged in to github.com";
   } else {
-    const listed = await listOpenIssues(run, target.repo);
-    if (listed.ok) {
+    const read = await listOpenIssues(run, target.repo);
+    if (read.ok) {
       const authors = config.githubIssues?.authors ?? "collaborators";
       const mirrorLabel = config.githubIssues?.mirrorLabel ?? "tumwater";
       const mirrored = new Set((await mirrorsAtTip(root, target.branch)).keys());
-      open = listed.issues.map((raw) => toRow(raw, authors, mirrorLabel, mirrored));
-      capped = listed.capped;
+      listed = read.issues.map((raw) => toRow(raw, authors, mirrorLabel, mirrored));
+      capped = read.capped;
     } else {
       gh = "error";
-      reason = listed.reason;
+      reason = read.reason;
     }
   }
-  const ledger: GithubIssuesLedger = {
-    ...(previous ?? {}),
-    repo: target.repo,
-    branch: target.branch,
-    checkedAt: now,
-    gh,
-    open,
-  };
-  if (reason !== undefined) ledger.reason = reason;
-  else delete ledger.reason;
-  // A closed row whose number the fresh listing reports open again is no longer a closed row: the
-  // issue is open, listed in `open`, and `closed[<n>]` survives so `isReopened` still marks it a
-  // reopen and the queue offers it again. A scan that saw no change leaves the list as it was.
-  const previousClosedRows = previous?.closedRows;
-  if (Array.isArray(previousClosedRows) && previousClosedRows.length > 0) {
-    const openNumbers = new Set(open.map((row) => row.number));
-    ledger.closedRows = previousClosedRows.filter((row) => !openNumbers.has(row.number));
-  }
-  // An issue the ledger held open that a complete listing came back without is closed upstream (or
-  // deleted, or turned into a PR — the listing cannot tell); record it so the loss leaves a trace.
-  if (capped === false) recordUpstreamCloses(root, ledger, previous, now);
-  if (gh !== "ok" && (previous === null || previous.gh === "ok")) {
-    logEventBestEffort(root, {
-      source: TUMWATER_SOURCE,
-      type: "github_issues_unavailable",
+  return updateGithubIssuesLedger(root, (previous) => {
+    const ledger: GithubIssuesLedger = {
+      ...(previous ?? {}),
       repo: target.repo,
+      branch: target.branch,
+      checkedAt: now,
       gh,
-      reason,
-    });
-  }
-  writeGithubIssues(root, ledger);
-  return ledger;
+      open: listed ?? previous?.open ?? [],
+    };
+    if (reason !== undefined) ledger.reason = reason;
+    else delete ledger.reason;
+    // A closed row whose number the fresh listing reports open again is no longer a closed row: the
+    // issue is open, listed in `open`, and `closed[<n>]` survives so `isReopened` still marks it a
+    // reopen and the queue offers it again. A scan that saw no change leaves the list as it was.
+    const previousClosedRows = previous?.closedRows;
+    if (Array.isArray(previousClosedRows) && previousClosedRows.length > 0) {
+      const openNumbers = new Set(ledger.open.map((row) => row.number));
+      ledger.closedRows = previousClosedRows.filter((row) => !openNumbers.has(row.number));
+    }
+    // An issue the ledger held open that a complete listing came back without is
+    // closed upstream (or deleted, or turned into a PR — the listing cannot tell);
+    // record it so the loss leaves a trace.
+    if (capped === false) recordUpstreamCloses(root, ledger, previous, now);
+    if (gh !== "ok" && (previous === null || previous.gh === "ok")) {
+      logEventBestEffort(root, {
+        source: TUMWATER_SOURCE,
+        type: "github_issues_unavailable",
+        repo: target.repo,
+        gh,
+        reason,
+      });
+    }
+    return ledger;
+  });
 }
 
 /** One queue attempt: pick the next issue and enqueue it. Make no `gh` call — the scan already
@@ -366,11 +372,15 @@ export async function queueOneIssue(
   );
   if (!picked) return null;
   submitRolePrompt(root, DIRECTOR_ROLE, picked.text);
-  ledger.queued = {
-    ...ledger.queued,
-    [String(picked.issue)]: { at: now, updatedAt: currentUpdatedAt(ledger, picked.issue) },
-  };
-  writeGithubIssues(root, ledger);
+  const key = String(picked.issue);
+  // The queue record goes onto the ledger as it is now, not as it was before the prompt was
+  // composed: a director's verdict can land while this call runs, and the queue holds the lock
+  // only for the write itself.
+  updateGithubIssuesLedger(root, (current) => {
+    const base = current ?? ledger;
+    base.queued = { ...base.queued, [key]: { at: now, updatedAt: currentUpdatedAt(base, picked.issue) } };
+    return base;
+  });
   logEventBestEffort(root, {
     source: TUMWATER_SOURCE,
     type: "github_issue_queued",

@@ -199,6 +199,15 @@ export function githubIssuesPath(root: string): string {
   return path.join(tumwaterDir(root), "state", "github-issues.json");
 }
 
+/** The lock around every read-modify-write of the issues ledger. The ledger has five writers on
+ * three different tasks — the hourly scan, the close pass and the queue (the orchestrator's poll),
+ * and a director's verdict plus the retry-hold release (the runner's task) — and each writes only
+ * some of its fields, so the lock is what keeps one writer's stale snapshot from overwriting
+ * another's record. */
+export function githubIssuesLockPath(root: string): string {
+  return path.join(tumwaterDir(root), "state", "github-issues.lock");
+}
+
 /** The model check's persisted verdicts (src/model-check/model-check.ts): one entry per
  * provider/model pair the team has checked, plus the time the file was written, so an
  * orchestrator restart — including a self-redeploy — keeps each pair's verdict and its earned

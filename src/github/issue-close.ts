@@ -10,7 +10,7 @@ import { branchHead, subjectOfCommit } from "../git/git.js";
 import { gitTry } from "../git/git-run.js";
 import { githubTarget } from "../observer/remote-ci.js";
 import type { GhRunner } from "./gh.js";
-import { isReopened, keepNewestIssueRows, readGithubIssues, writeGithubIssues, type GithubIssueRow, type GithubIssuesLedger } from "./github-issues-state.js";
+import { isReopened, keepNewestIssueRows, readGithubIssues, updateGithubIssuesLedger, type GithubIssueRow, type GithubIssuesLedger } from "./github-issues-state.js";
 import { isFinishedMirror, mirroredNumbersOf, mirrorsAtTip, type MirrorEntry } from "./issue-mirrors.js";
 
 /** The finished archives whose commits record a fix: the commit that moved a mirror into one is the
@@ -231,8 +231,23 @@ function retainClosedRow(ledger: GithubIssuesLedger, n: number, key: string, now
   ledger.closedRows = keepNewestIssueRows(ledger.closedRows ?? [], [kept], (r) => Date.parse(r.updatedAt));
 }
 
-/** Close one candidate issue, or record that its fix waits for a push. Mutates the ledger; the
- * caller writes it. */
+/** What one close pass decided. The pass runs on a snapshot taken before its git and `gh` calls;
+ * these records are what it owns to change, and they are merged onto the ledger under the ledger
+ * lock, so a verdict or a queue record written during the pass is never lost. */
+interface ClosePass {
+  /** Issues this pass closed. */
+  closed: Record<string, { at: number; shas: string[] }>;
+  /** Issues whose fixes are not on GitHub yet, with the shas waiting. */
+  waitingPush: Record<string, string[]>;
+  /** Issues this pass closed or stopped waiting on: their waiting record goes away. */
+  unwaited: string[];
+  /** The issue numbers this pass closed, in the order it closed them — each one's row moves from
+   * `open` to `closedRows` inside the merge, so the ledger's own row is the one kept. */
+  closedNumbers: number[];
+}
+
+/** Close one candidate issue, or record that its fix waits for a push. Records the outcome in
+ * `pass`; the caller merges it into the ledger. */
 async function closeOne(
   root: string,
   ledger: GithubIssuesLedger,
@@ -242,13 +257,14 @@ async function closeOne(
   run: GhRunner,
   warn: (message: string) => void,
   now: number,
+  pass: ClosePass,
 ): Promise<void> {
   const key = String(n);
   const commits = await commitsToCite(root, target.branch, ledger, n);
   if (commits.length === 0) return;
   for (const commit of commits) {
     if (!(await onGithub(run, target.repo, target.branch, commit.sha))) {
-      ledger.waitingPush = { ...(ledger.waitingPush ?? {}), [key]: commits.map((c) => c.sha) };
+      pass.waitingPush[key] = commits.map((c) => c.sha);
       return;
     }
   }
@@ -263,11 +279,9 @@ async function closeOne(
     return;
   }
   const shas = commits.map((commit) => commit.sha);
-  ledger.closed = { ...(ledger.closed ?? {}), [key]: { at: now, shas } };
-  retainClosedRow(ledger, n, key, now);
-  const waiting = { ...(ledger.waitingPush ?? {}) };
-  delete waiting[key];
-  ledger.waitingPush = waiting;
+  pass.closed[key] = { at: now, shas };
+  pass.unwaited.push(key);
+  pass.closedNumbers.push(n);
   logEventBestEffort(root, { source: TUMWATER_SOURCE, type: "github_issue_closed", repo: target.repo, issue: n, shas });
 }
 
@@ -281,15 +295,31 @@ export async function closeFixedIssues(
   warn: (message: string) => void,
   now: number = Date.now(),
 ): Promise<void> {
-  const ledger = readGithubIssues(root);
+  const snapshot = readGithubIssues(root);
   const target = await githubTarget(root, config);
-  if (ledger?.gh !== "ok" || !target) return;
+  if (snapshot?.gh !== "ok" || !target) return;
   const mirrors = await mirrorsAtTip(root, target.branch);
-  const verdict = closeCandidates(ledger, mirrors);
-  if (verdict.retiredOnly.length) ledger.retiredOnly = verdict.retiredOnly;
-  else delete ledger.retiredOnly;
+  const verdict = closeCandidates(snapshot, mirrors);
+  const pass: ClosePass = { closed: {}, waitingPush: {}, unwaited: [], closedNumbers: [] };
   for (const n of verdict.close) {
-    await closeOne(root, ledger, { repo: target.repo, branch: target.branch }, n, mirrors, run, warn, now);
+    await closeOne(root, snapshot, { repo: target.repo, branch: target.branch }, n, mirrors, run, warn, now, pass);
   }
-  writeGithubIssues(root, ledger);
+  // The merge runs under the ledger lock on the ledger as it is now, so a verdict the runner's own
+  // task recorded while this pass was at `gh` and git survives it.
+  updateGithubIssuesLedger(root, (current) => {
+    if (!current) return null;
+    if (verdict.retiredOnly.length) current.retiredOnly = verdict.retiredOnly;
+    else delete current.retiredOnly;
+    current.closed = { ...current.closed, ...pass.closed };
+    // Only a pass that waited or stopped waiting touches the record, so a pass with neither leaves
+    // the ledger's own `waitingPush` exactly as it was (including its absence).
+    if (Object.keys(pass.waitingPush).length > 0 || pass.unwaited.length > 0) {
+      const waiting = { ...current.waitingPush };
+      for (const [key, shas] of Object.entries(pass.waitingPush)) waiting[key] = shas;
+      for (const key of pass.unwaited) delete waiting[key];
+      current.waitingPush = waiting;
+    }
+    for (const n of pass.closedNumbers) retainClosedRow(current, n, String(n), now);
+    return current;
+  });
 }

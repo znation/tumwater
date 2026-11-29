@@ -11,14 +11,16 @@ import type { IssueOutcome } from "../verdict/reply-contract.js";
 import { queuedIssueNumber } from "./issue-queue.js";
 import {
   ISSUE_RETRY_HOLD_MS,
-  readGithubIssues,
-  writeGithubIssues,
+  updateGithubIssuesLedger,
 } from "./github-issues-state.js";
 
 /** Record one director verdict in the ledger. Nothing is written when there is no ledger or the
  * issue is not in its `open` list. A decline logs one `github_issue_declined` event; a fix is
  * recorded, as its full commit id, only when `git merge-base --is-ancestor <sha> <mainBranch>`
- * holds. */
+ * holds. Both records go onto the ledger as it stands at the moment of the write, under the ledger
+ * lock (the scan, the close pass and the queue run on the orchestrator's poll and take seconds on
+ * `gh` and git), so a verdict never drops what they recorded and their rewrite never drops the
+ * verdict. */
 export async function recordIssueOutcome(
   root: string,
   outcome: IssueOutcome,
@@ -26,20 +28,22 @@ export async function recordIssueOutcome(
   source: string,
   now: number = Date.now(),
 ): Promise<void> {
-  const ledger = readGithubIssues(root);
-  const row = ledger?.open.find((issue) => issue.number === outcome.issue);
-  if (!ledger || !row) return;
   const key = String(outcome.issue);
   if ("declined" in outcome) {
-    ledger.declined = {
-      ...ledger.declined,
-      [key]: { at: now, updatedAt: row.updatedAt, reason: outcome.declined },
-    };
-    writeGithubIssues(root, ledger);
+    const written = updateGithubIssuesLedger(root, (current) => {
+      const row = current?.open.find((issue) => issue.number === outcome.issue);
+      if (!current || !row) return null;
+      current.declined = {
+        ...current.declined,
+        [key]: { at: now, updatedAt: row.updatedAt, reason: outcome.declined },
+      };
+      return current;
+    });
+    if (written === null) return;
     logEventBestEffort(root, {
       source,
       type: "github_issue_declined",
-      repo: ledger.repo,
+      repo: written.repo,
       issue: outcome.issue,
       reason: outcome.declined,
     });
@@ -50,8 +54,11 @@ export async function recordIssueOutcome(
   // short sha would be cited twice.
   const sha = (await gitTry(root, "rev-parse", "--verify", `${outcome.fixedIn}^{commit}`))?.trim();
   if (!sha) return;
-  ledger.fixedIn = { ...ledger.fixedIn, [key]: { sha, at: now } };
-  writeGithubIssues(root, ledger);
+  updateGithubIssuesLedger(root, (current) => {
+    if (!current?.open.some((issue) => issue.number === outcome.issue)) return null;
+    current.fixedIn = { ...current.fixedIn, [key]: { sha, at: now } };
+    return current;
+  });
 }
 
 /** Give an issue back to the mirror's queue early when the director run the queue started never
@@ -70,11 +77,11 @@ export async function recordIssueOutcome(
 export function releaseIssueRetryHold(root: string, userPrompt: string | null): boolean {
   const issue = queuedIssueNumber(userPrompt ?? "");
   if (issue === null) return false;
-  const ledger = readGithubIssues(root);
   const key = String(issue);
-  const queued = ledger?.queued?.[key];
-  if (!ledger || queued === undefined) return false;
-  ledger.queued = { ...ledger.queued, [key]: { ...queued, recheckAfterMs: ISSUE_RETRY_HOLD_MS } };
-  writeGithubIssues(root, ledger);
-  return true;
+  return updateGithubIssuesLedger(root, (current) => {
+    const queued = current?.queued?.[key];
+    if (!current || queued === undefined) return null;
+    current.queued = { ...current.queued, [key]: { ...queued, recheckAfterMs: ISSUE_RETRY_HOLD_MS } };
+    return current;
+  }) !== null;
 }

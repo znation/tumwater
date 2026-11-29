@@ -4,7 +4,7 @@ import { pidAlive } from "../process/process.js";
 import { errorMessage, parsePositiveInt } from "../text/text.js";
 import { dirEntryNames, ensureParentDir, removeTree } from "../files/files.js";
 import { errCode } from "../errno.js";
-import { primaryWorktreeLockPath } from "../paths.js";
+import { githubIssuesLockPath, primaryWorktreeLockPath } from "../paths.js";
 
 /** How old a lock dir must be before it is stale on age alone — regardless of whether its
  * recorded pid still looks alive, so a reused pid cannot latch a dead holder as live. */
@@ -347,4 +347,14 @@ export function withPrimaryWorktreeLock<T>(root: string, fn: () => T): T {
 /** The async twin of withPrimaryWorktreeLock, for a section that awaits git. */
 export function withPrimaryWorktreeLockAsync<T>(root: string, fn: () => Promise<T>): Promise<T> {
   return withStateLockAsync(primaryWorktreeLockPath(root), fn);
+}
+
+/** The lock every read-modify-write of the GitHub issues ledger takes (the
+ * state file's `updateGithubIssuesLedger`, its only holder). Sync on purpose:
+ * the ledger's writers all await `gh` or git BEFORE they write, and the write
+ * itself is one synchronous read-and-rewrite, so the section never yields — an
+ * async section would put a sync writer on this path at risk of busy-waiting on
+ * a holder the blocked event loop can never release. */
+export function withGithubIssuesLock<T>(root: string, fn: () => T): T {
+  return withStateLock(githubIssuesLockPath(root), fn);
 }

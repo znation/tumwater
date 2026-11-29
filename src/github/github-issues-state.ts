@@ -6,6 +6,7 @@
  * queue, outcome and close steps write stay in the file, so a rewrite by the scan never drops
  * them. */
 
+import { withGithubIssuesLock } from "../concurrency/lock.js";
 import { ensureParentDir } from "../files/files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
@@ -348,4 +349,29 @@ export function readGithubIssuesForPoll(root: string): GithubIssuesLedger | null
 export function writeGithubIssues(root: string, ledger: GithubIssuesLedger): void {
   ensureParentDir(githubIssuesPath(root));
   writeJsonAtomic(githubIssuesPath(root), ledger, true);
+}
+
+/** What one writer owns to change: it gets the ledger as it is on disk right now
+ * (null when no scan has written one yet) and returns the ledger to write, or
+ * null to write nothing. The patch runs synchronously inside the lock, so no
+ * other writer can land between the read and the write. */
+type GithubIssuesPatch = (current: GithubIssuesLedger | null) => GithubIssuesLedger | null;
+
+/** The one read-modify-write of the ledger: take the ledger lock, re-read the file, apply `patch`,
+ * and write it back atomically — returning what was written, or null when the patch wrote nothing.
+ * The ledger has writers on three different tasks — the hourly scan, the close pass and the queue
+ * (all on the orchestrator's poll) and a director's verdict and retry-hold release (on the runner's
+ * own task) — and each writes only some of its fields after seconds of `gh` and git work. Without
+ * the re-read, a writer spreads the snapshot it read before that work and silently overwrites
+ * whatever another task recorded in the window: a scan that spans a director's decline drops the
+ * decline, and the queue re-offers the very issue the director refused. Callers hold the lock only
+ * for this synchronous patch, never across a `gh` or git call, so a slow `gh` cannot stall a
+ * verdict, and the section never yields, so a sync writer never waits on a blocked event loop. */
+export function updateGithubIssuesLedger(root: string, patch: GithubIssuesPatch): GithubIssuesLedger | null {
+  return withGithubIssuesLock(root, () => {
+    const next = patch(readGithubIssues(root));
+    if (next === null) return null;
+    writeGithubIssues(root, next);
+    return next;
+  });
 }
