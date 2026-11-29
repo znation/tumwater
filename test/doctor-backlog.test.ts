@@ -1271,6 +1271,18 @@ test("parkedPostReviews names a review parked by provider failures and skips set
   assert.deepEqual(parkedPostReviews(makeRepo(), now), []);
 });
 
+test("parkedPostReviews drops a review whose deadline is exactly now: the drain runs an entry only once notBeforeMs is not in the future", () => {
+  const now = 1_700_000_000_000;
+  const root = makeRepo();
+  writeJsonFile(postReviewPath(root), {
+    pending: [
+      { commit: "a".repeat(40), role: "feature", summary: "a", notBeforeMs: now, consecutiveTransientFailures: POST_REVIEW_PARKED_STREAK },
+      { commit: "b".repeat(40), role: "feature", summary: "b", notBeforeMs: now + 1, consecutiveTransientFailures: POST_REVIEW_PARKED_STREAK },
+    ],
+  });
+  assert.deepEqual(parkedPostReviews(root, now).map((r) => r.commit), ["b".repeat(40)], "a deadline at this instant is already due, so only the one a millisecond later is parked");
+});
+
 test("parkedPostReviewsPhrase names the first parked review with its streak and countdown, and reads null on empty", () => {
   const now = 1_700_000_000_000;
   assert.equal(parkedPostReviewsPhrase([], now), null);
