@@ -169,7 +169,7 @@ export async function waitForQuietHost(
     const now = clock.now();
     // A deadline, not a fixed sleep: a marker that never holds expires like waitFor's, so a
     // genuinely hung spawn still reports instead of spinning forever.
-    if (now > deadline) throw new Error(`timed out waiting for ${what}`);
+    if (now > deadline) throw new Error(quietHostDeadlineMessage(what, sample()));
     if (now - lastSampleAt >= pollEvery) {
       const { load1, load5, cpus } = sample();
       if (!isQuietHost({ load1, load5, cpus })) return { deferred: true, load1, load5, cpus };
@@ -177,6 +177,13 @@ export async function waitForQuietHost(
     }
     await clock.sleep(100);
   }
+}
+
+/** The deadline error for waitForQuietHost: it names the host load read at expiry, so a starved
+ * spawn (load over the bar) reads apart from a hung one (load under it) in the failure itself. */
+function quietHostDeadlineMessage(what: string, l: { load1: number; load5?: number; cpus: number }): string {
+  const load5 = (l.load5 ?? l.load1).toFixed(2);
+  return `timed out waiting for ${what}; host load ${l.load1.toFixed(2)} / ${load5} on ${l.cpus} cpus`;
 }
 
 /** How far below the core count a load-sensitive e2e file may be admitted: the quiet-host bar is

@@ -27,6 +27,8 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ### The `orchestrator-budget` fallback pair timed out at 150 s in `npm run test:e2e` and REDDED although the 2026-11-21 mid-wait re-sample gate ran inside that wait and deferred on no sample; a re-run at the same tip passed both (found by the ci role 2026-11-23)
 
+**Director handoff 2026-11-29** — not reproduced offline; `waitForQuietHost`'s deadline error now names the host load read at expiry (`test/helpers/wait.ts`), so the next red run shows starved versus hung. Request file queued for the director.
+
 - **Symptom:** the full e2e step (`npm run test:e2e`) at main tip `c1c74010` failed exactly two tests, each at its own wall budget:
 
   ```

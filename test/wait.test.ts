@@ -182,3 +182,16 @@ test("waitForQuietHost expires a hung marker under the injected clock's deadline
   );
   assert.ok(clock.now() > 1_000, `the injected clock crossed the budget; saw ${clock.now()}`);
 });
+
+test("waitForQuietHost's deadline error names the host load read at expiry", async () => {
+  // A starved spawn and a hung one both expire here. The first sample is quiet, so the wait runs
+  // to its deadline; the host re-saturates before expiry. The failure must carry the load read at
+  // expiry, so a loaded host reads as load rather than as a silent hang.
+  const clock = fakeClock();
+  let reads = 0;
+  const sample = () => (reads++ === 0 ? { load1: 1, load5: 1, cpus: 4 } : { load1: 9.5, load5: 7.25, cpus: 4 });
+  await assert.rejects(
+    waitForQuietHost(() => false, "a loaded marker", 1_000, { clock, sample }),
+    /timed out waiting for a loaded marker; host load 9\.50 \/ 7\.25 on 4 cpus/,
+  );
+});
