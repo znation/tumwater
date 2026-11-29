@@ -118,3 +118,9 @@ test("tryMoveEntryToBottom leaves the bytes moveEntryToBottom leaves and refuses
   assert.deepEqual(tryMoveEntryToBottom(c.repo, "plan", 3, "c"), { status: "already_last", title: "c" });
   assert.equal(fs.readFileSync(c.file, "utf8"), withDone);
 });
+
+test("moveEntryToBottom adds no trailing newline to a section-final file that had none", () => {
+  const { repo, file } = seed("# Plans\n\n## Planned\n\n### a\n\nbody a\n\n### b\n\nbody b");
+  moveEntryToBottom(repo, "plan", 1);
+  assert.equal(fs.readFileSync(file, "utf8"), "# Plans\n\n## Planned\n\n### b\n\nbody b\n\n### a\n\nbody a");
+});
