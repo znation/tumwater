@@ -4,6 +4,7 @@ import { shortSha } from "../text/format.js";
 import { textOr } from "../text/text.js";
 import { stringList } from "../files/json-object.js";
 import { elapsed } from "./event-format-fragments.js";
+import { eventWithheldFix } from "./event-read.js";
 
 /** " after merge" when the review is a post-merge review, else "". */
 function afterMergeSuffix(e: HarnessEvent): string {
@@ -32,7 +33,7 @@ export function reviewEventMessage(e: HarnessEvent): string {
       // A reviewer fix its own pre-check withheld is not a verdict on the author's commit: the
       // line names the reviewer's finding (what is worth acting on), the withheld sha, and that
       // the review stays open. `reasons` here are the check's lines on reviewer-authored bytes.
-      if (typeof e.withheldFix === "string" && e.withheldFix !== "") {
+      if (eventWithheldFix(e)) {
         const finding = stringList(e.finding);
         const named = finding.length > 0 ? firstReason(finding) : firstReason(reasons);
         return `reviewer fix ${shortSha(e.withheldFix)} withheld from main — ${named} (the review of ${shortSha(e.head)} stays open)`;
