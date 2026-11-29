@@ -13,25 +13,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 - **Cause:** `closeFixedIssues` (src/github/issue-close.ts:277) runs from exactly one place: `pollGithubIssues`, right after `scanGithubIssues`, and only when `dueForIssueScan(clock.nextAt, now)` (src/github/issue-scan.ts:397-402). `closeOne` (issue-close.ts:236) is the only code that re-checks a `waitingPush` sha against GitHub (`onGithub`, a `compare` call) and clears the record. So the push the banner asks for never shortens the wait. The record is correct when written, since the fix really wasn't on GitHub at scan time, but no event re-checks it. The banner's wording ("close when you push") promises an immediate result that the code only delivers on the next tick of the scan clock.
 - **Fix direction:** re-run the close pass, not a whole scan, when there is something for it to find. A push from this host updates `refs/remotes/origin/<branch>` (the reflog records `update by push`). So while `waitingPush` is non-empty, a poll can compare that ref with the value it saw last time and call `closeFixedIssues` when the ref moves. That costs one `compare` call per waiting sha plus the closes, and needs no issue listing. A push from another machine doesn't move the local ref until a fetch, so also keep a short, bounded re-check of `waitingPush` alone, for example every 5 minutes while it is non-empty, independent of `scanIntervalMinutes`. Whichever trigger is used, record the invariant: *a `waitingPush` record is re-checked within minutes of its fix reaching GitHub, not only on the next scan*. If the wait stays, change the banner to say the issue closes on the next scan after the push, so it doesn't promise more than the code does.
 
-### `applyRunOutcome: consecutive skipped runs climb the idle ladder, capped, and a real run resets it` failed, then passed on the same tree (quarantined by tumwater 2026-11-23)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-✖ applyRunOutcome: consecutive skipped runs climb the idle ladder, capped, and a real run resets it (0.829542ms)
-AssertionError [ERR_ASSERTION]: skip 2 wakes after its own ladder step
-at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/run-apply.test.js:210:16)
-at Test.runInAsyncScope (node:async_hooks:226:14)
-generatedMessage: false,
-code: 'ERR_ASSERTION',
-actual: 1795492341992,
-expected: 1795492341991,
-operator: 'strictEqual',
-diff: 'simple'
-}
-lint: clean
-~~~~
-
 ### The model-check surfaces name a pi seam that declares no model `?/?`, while `status` and `role <id>` name that same seam's `pi default (<model>)`, so the alert that stops the whole team names no model the operator can act on (found by the qa role 2026-11-23)
 
 - **Symptom:** a fresh `tumwater init` project (no `model` anywhere in `tumwater.json`) whose team starts and gets a failed model check shows the whole team stopped by a pair called `?/?`. The same running team's `status` footer and `tumwater role feature` name the model the roles actually run. The operator's only action (raise/point `model`, or wait for the re-check) has no model to reason about.
