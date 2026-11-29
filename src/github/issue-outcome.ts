@@ -6,6 +6,7 @@
 
 import { logEventBestEffort } from "../events/events.js";
 import { isMergedInto } from "../git/git.js";
+import { gitTry } from "../git/git-run.js";
 import type { IssueOutcome } from "../verdict/reply-contract.js";
 import { queuedIssueNumber } from "./issue-queue.js";
 import {
@@ -16,7 +17,8 @@ import {
 
 /** Record one director verdict in the ledger. Nothing is written when there is no ledger or the
  * issue is not in its `open` list. A decline logs one `github_issue_declined` event; a fix is
- * recorded only when `git merge-base --is-ancestor <sha> <mainBranch>` holds. */
+ * recorded, as its full commit id, only when `git merge-base --is-ancestor <sha> <mainBranch>`
+ * holds. */
 export async function recordIssueOutcome(
   root: string,
   outcome: IssueOutcome,
@@ -44,7 +46,11 @@ export async function recordIssueOutcome(
     return;
   }
   if (!(await isMergedInto(root, outcome.fixedIn, mainBranch))) return;
-  ledger.fixedIn = { ...ledger.fixedIn, [key]: { sha: outcome.fixedIn, at: now } };
+  // Stored as the full commit id: the close step dedupes it against `git log`'s full shas, so a
+  // short sha would be cited twice.
+  const sha = (await gitTry(root, "rev-parse", "--verify", `${outcome.fixedIn}^{commit}`))?.trim();
+  if (!sha) return;
+  ledger.fixedIn = { ...ledger.fixedIn, [key]: { sha, at: now } };
   writeGithubIssues(root, ledger);
 }
 

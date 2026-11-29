@@ -63,12 +63,12 @@ test("a decline records the issue's updatedAt and reason, and logs github_issue_
   }
 });
 
-test("a fix named by a commit on the base branch is recorded in fixedIn", async () => {
+test("a fix named by a short sha on the base branch is recorded in fixedIn as the full sha", async () => {
   const repo = repoWithLedger();
   try {
     const sha = repo.git("rev-parse", "HEAD");
     await recordIssueOutcome(repo.dir, { issue: 12, fixedIn: sha.slice(0, 7) }, "main", "director", 2000);
-    assert.deepEqual(readGithubIssues(repo.dir)?.fixedIn, { "12": { sha: sha.slice(0, 7), at: 2000 } });
+    assert.deepEqual(readGithubIssues(repo.dir)?.fixedIn, { "12": { sha, at: 2000 } });
   } finally {
     repo.cleanup();
   }
