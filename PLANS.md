@@ -323,6 +323,200 @@ these spawns, 138 of them exact repeats.
   named branch's. A remote URL set twice resolves to the later one.
 - A unit-tier census counts at most one `git config` spawn per `githubTarget` call.
 
+### Test CPU, part 1/4: the CLI can run as a function, returning an exit code and writing to a per-call sink, as well as a process (planned 2026-11-30 by the operator; requires CPU hot paths part 1/10 landed; touches src/cli.ts src/terminal.ts src/process/process-caches.ts src/ui/alert-feeds.ts src/status/status-install.ts src/github/issue-scan.ts src/build/build-check-poll.ts src/git/git-run.ts test/cli-in-process.test.ts)
+
+**Goal.** The suite starts 2,159 `tumwater` CLI processes per unit-tier run, one per `cli()` call
+in test/helpers/cli-harness.ts. Each costs 235 ms of CPU today, and still about 146 ms once CPU
+hot paths 1–2 trim the imports. Most of what remains is node's own bootstrap, so only running the
+command without a new process removes it (plans/test-cpu.md). That is about 230 CPU-s, roughly a
+fifth of a run. This part makes it possible: src/cli.ts can run a command as a function, against
+an explicit cwd and output sink, and return its exit code without ending the process. Nothing in
+production changes: the `tumwater` binary still runs `main()` exactly as today. Part 2/4 switches
+the test harness over.
+
+**Approach.**
+- src/cli.ts: export `runCli(argv: string[], io: CliIo): Promise<number>`, where `CliIo` is
+  `{ cwd: string; out(text: string): void; err(text: string): void }`. It runs today's `main()`
+  body with `argv` in place of `process.argv.slice(2)` and `io.cwd` in place of `process.cwd()`.
+  It resolves to the code `fail()` or a command exits with, and to 0 when the command returns.
+  It never calls `process.exit`. The module-level `main().catch(…)` runs only when this file is
+  the process entry: compare `fs.realpathSync(process.argv[1])` with
+  `fileURLToPath(import.meta.url)` (realpaths, since npm's `bin` is a symlink), the way
+  test/test-runner.ts guards its own `main()`. The bin's behaviour (exit codes, stdout/stderr
+  bytes, `TUMWATER_DEBUG` stacks) is unchanged.
+- src/terminal.ts: keep one output boundary. Hold the active `CliIo` in an `AsyncLocalStorage`.
+  With none active, every helper writes to `process.stdout`/`process.stderr` exactly as now.
+  Inside a `runCli` scope, `writeLine` and the stderr writers go to `io.out`/`io.err`, and
+  `fail()` writes its line and throws a `CliExit` (exported, carrying the code) instead of calling
+  `process.exit`. The `never` return type still holds.
+- Every direct `process.stdout.write`/`process.stderr.write` on the path of a command that part
+  2/4 can run in-process goes through terminal.ts. Today that is src/inbox/prompt-commands.ts,
+  src/gates/bootstrap-gates.ts and src/events/events.ts's stderr echo, if they are reachable from
+  such a command. Long-running paths (start/run, follow, gui, the supervisor) are excluded from
+  in-process use and keep their direct writes.
+- New src/process/process-caches.ts: `registerProcessCache(reset: () => void)` and
+  `resetProcessCaches()`. Each time-throttled or resolve-once module cache registers its reset,
+  so a fresh in-process call starts from the same empty state a fresh process does:
+  `orphanCache` (src/ui/alert-feeds.ts), the drift cache in src/status/status-install.ts,
+  `targetCache` (src/github/issue-scan.ts), `buildCheckCache` (src/build/build-check-poll.ts) and
+  `resolvedGit` (src/git/git-run.ts). `runCli` calls `resetProcessCaches()` first.
+  Content-keyed and stat-keyed caches need nothing: a long-lived orchestrator already relies on
+  them.
+- `runCli` must not leave process-wide state changed: `process.exitCode`, `process.title`, cwd,
+  `process.env`, and signal or `exit` listeners. A command path that sets any of these
+  disqualifies itself from in-process use. List those commands in a docblock beside `runCli`;
+  part 2/4's allowlist reads that list.
+
+**Acceptance criteria.**
+- New test/cli-in-process.test.ts. `runCli(["--help"], io)` resolves 0 and `io.out` receives
+  exactly the bytes `node dist/src/cli.js --help` prints. `runCli(["nosuchcommand"], io)` resolves
+  1, and `io.err` holds the `unknown command` line the child prints. Two `runCli` calls started
+  together under `Promise.all` keep their outputs apart.
+- After a `runCli` call, `process.exitCode`, `process.title`, `process.cwd()`, the
+  `process.env` keys and `process.listenerCount("exit")`/`("SIGINT")`/`("SIGTERM")` are unchanged.
+- A cache registered with `registerProcessCache` is reset when the next `runCli` starts (pinned
+  with a test-registered cache).
+- The bin is unchanged: the existing CLI tests (all children today) pass untouched, including
+  exit-code and stderr assertions and the `TUMWATER_DEBUG` stack echo.
+- test/cli-startup-imports.test.ts (CPU hot paths part 1/10) still passes. `node:async_hooks` is a
+  builtin, so the static closure does not grow.
+
+### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
+
+**Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
+test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
+them. The commands are mostly read and backlog commands: `role` 249, `plan` 169, `prompt` 167,
+`history` 152, `report` 152, `logs` 141, `bug` 103, `questions` 83, `issues` 78, `reviews` 73,
+`diff` 69, `salvage` 62. Expected saving: about 230 CPU-s per unit-tier run after CPU hot paths
+1–2, about 400 CPU-s before (plans/test-cpu.md).
+
+**Approach.**
+- `cliWithEnv(cwd, env, args)` (and so `cli`/`runCli`) runs in-process through
+  `runCli(args, { cwd, out, err })` when *all* of these hold:
+  - `env` adds or overrides nothing (`cli`/`runCli` pass `{}`).
+  - `process.env.PATH` equals the PATH this worker started with (captured at import), so no fake
+    git, npm or agent sits first on PATH.
+  - `args[0]` is on an explicit allowlist in cli-harness.ts. It starts with the read and backlog
+    commands above and excludes `start`, `run`, `tick`, `gui`, `restart`, `stop`, any `--follow`
+    form, every `--edit` form (it launches an editor), and every command part 1/4's docblock
+    lists as changing process-wide state.
+  - `TUMWATER_TEST_CLI` is not `child`. Setting `TUMWATER_TEST_CLI=child` sends every call to a
+    child, for bisecting a failure that might come from in-process mode.
+- Otherwise the call spawns exactly as today. `spawnCli` (streaming) always spawns.
+- In-process results keep the `CliResult` shape: `code`, plus `stdout`/`stderr` assembled from
+  the sink. A `CliExit` sentinel caught by anything other than `runCli` must fail loudly. If a
+  command resolves while `io.err` holds a `fail` line but the code is 0, throw in the harness
+  with the command named: that is a swallowed sentinel.
+- New test/cli-harness-parity.test.ts. On one initialized repo with a few plans, bugs, questions
+  and history rows, run every allowlisted command form the suite uses, at least one each with and
+  without `--json`, both ways (child, then in-process). Assert identical code, stdout and stderr,
+  and that `process.getActiveResourcesInfo()` has no more entries after the in-process call than
+  before. This file always runs both modes, whatever `TUMWATER_TEST_CLI` says.
+- DEVELOPMENT.md: one paragraph on the two modes, the allowlist rule (add a command only with a
+  parity case), and `TUMWATER_TEST_CLI=child`.
+
+**Acceptance criteria.**
+- The full unit tier passes in both modes: default, and `TUMWATER_TEST_CLI=child npm run
+  test:rerun`.
+- test/cli-harness-parity.test.ts covers every allowlisted command and passes.
+- A spawn census of the default run (cpu-hot-paths.md appendix) counts at most 500 `node …
+  dist/src/cli.js` children (2,159 before). An uninstrumented run's user+sys CPU drops by at
+  least 150 CPU-s from the same build in child mode, interleaved over two runs per mode.
+- test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
+  spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
+
+### Test CPU, part 3/4: projManifest's fixture checks run a registered shell `npm`, not the real one (planned 2026-11-30 by the operator; touches test/fakes/fake-commands.ts test/test-runner.ts test/fake-commands.test.ts test/test-runner.test.ts DEVELOPMENT.md)
+
+**Goal.** runner-fixtures.ts already states the rule: "the repo's real npm must never run in unit
+tests". Yet a unit-tier run starts 345 real npm processes, counted in the CPU profiles by their
+`node_modules/npm/lib/cli` frames. They come from fixture build checks declared as npm scripts:
+`runDeclaredCheck` spawns `npm run test|build` against a package.json that `projManifest`
+(test/fakes/fake-commands.ts) rendered. One `npm run` of a trivial script costs 128–166 ms of CPU,
+against 3 ms for `sh -c`. That is about 40 CPU-s per run. They are spread over 34 files: main-watch
+(50), main-watch-spells (32), build-check (29), review-precheck-green (28), main-watch-failures
+(25), review-precheck (19) and others. Some reach npm through fixture builders and some write
+their manifests directly (build-check.test.ts has 16 `projManifest` sites, redeploy-wiring 15). So
+the fix belongs where every manifest is made, not at each fixture.
+
+**Approach.**
+- test/test-runner.ts `suiteEnv`: put a scratch `fake-npm/` dir first on PATH, holding a
+  `writeScript` shim named `npm`. Export `TUMWATER_TEST_NPM_REGISTRY=<scratch>/npm-registry` and
+  `TUMWATER_TEST_REAL_NPM=<the npm findOnPath resolved before the prepend>`. A test file run
+  directly with `node --test` gets none of this and keeps real npm, which is correct, just slower.
+- test/fakes/fake-commands.ts `projManifest`: when `TUMWATER_TEST_NPM_REGISTRY` is set, register
+  the exact manifest string it returns. Write `<registry>/<key>/package.json` (the string itself)
+  and one `<registry>/<key>/scripts/<name>` file per non-null script body. `<key>` is the POSIX
+  `cksum` of the string: CRC-32 with polynomial 0x04C11DB7, the byte length appended, the result
+  inverted. Add a small exported implementation, so the fake can compute the same key with the
+  `cksum` binary. For example, `printf 'x\n' | cksum` prints `2192966820 2`.
+- The fake `npm` (`/bin/sh`, no JSON parsing):
+  - It finds package.json walking up from `$PWD`, as npm does, and computes its key with
+    `cksum`.
+  - If `<registry>/<key>/package.json` exists, is byte-equal (`cmp -s`), and the command is
+    `run <name>` (with optional `--silent`/`-s` and `-- <args>`), it acts like npm 11 does for
+    that script. It prints npm's banner (`\n> proj@1.0.0 <name>\n> <body>\n\n`) to stdout unless
+    silent, then prepends every `node_modules/.bin` from the package dir up to `/` to PATH and
+    exports `npm_lifecycle_event=<name>`. It runs `sh -c "<body>" npm <args>` and exits with that
+    status: 137 for a script killed by SIGKILL, as npm exits.
+  - A registered manifest without that script prints `npm error Missing script: "<name>"` to
+    stderr and exits 1.
+  - Everything else execs `$TUMWATER_TEST_REAL_NPM "$@"`: unregistered manifests, `install`,
+    `ci`, `--version`. A manifest the fixtures did not make through `projManifest` therefore
+    keeps today's behaviour by construction.
+- Tests that install their own `npm` first on PATH (`fakeNpm` in runner-fixtures.ts) are
+  untouched: theirs still wins.
+- DEVELOPMENT.md: one paragraph next to the fake-command notes.
+
+**Acceptance criteria.**
+- The full unit tier passes.
+- Counted in a profiled unit-tier run, real npm processes number at most 40 (345 before). Each
+  remaining one is an `install`/`ci`/`--version`, a release.mjs run, or a manifest not made by
+  `projManifest`.
+- test/fake-commands.test.ts:
+  - the JS key matches the `cksum` binary for an ASCII, a non-ASCII and an empty string;
+  - a registered manifest's script runs with a parent dir's `node_modules/.bin` on PATH;
+  - `-- extra` args reach the script;
+  - `exit 3` exits 3 and `kill -9 $$` exits 137;
+  - the banner is printed and suppressed by `--silent`;
+  - a missing script prints npm's line and exits 1;
+  - a manifest changed after registration (`cmp` mismatch) falls through to real npm.
+- test/test-runner.test.ts pins that `suiteEnv` adds the fake dir first on PATH and sets both
+  variables, and that the recorded real npm is not the fake.
+
+### Test CPU, part 4/4: `initializedRepo` copies an initialized template instead of running `initProject` per test (planned 2026-11-30 by the operator; touches test/fixtures/repo-fixtures.ts test/repo-fixtures.test.ts)
+
+**Goal.** test/fixtures/repo-fixtures.ts's `initializedRepo()` is `makeRepo()` plus
+`initProject(repo, "A test project.")`. A unit-tier run calls it 455 times, and each init costs
+about 40 ms of CPU with six git spawns (`git add`, a staged-index probe, two identity reads,
+`git commit`, `git ls-files`). Copying an already-initialized template costs about 6 ms. That is
+about 15 CPU-s per run, the same move `makeRepo` made for its own template on 2026-10-12.
+
+**Approach.**
+- Build a per-process template on first use, as `makeRepoTemplate` does: `makeRepo` into
+  `<runRoot>/init-template/project`, then `initProject(…, "A test project.")`, run with the
+  worker's import-time environment.
+- `initializedRepo()` copies it into `<tmpdir()>/project`. The fixed basename `project` keeps
+  every name-derived byte (`projectName(root)` in README.md/TUMWATER.md and the seed commit)
+  identical to the template's.
+- Give each copy its own HEAD. Module-level state keyed by a main SHA (the baseline verdict cache,
+  the red-SHA warning state) must never see two tests share one; runner-fixtures.ts's
+  baselineFixture docblock already says so. After the copy, amend the init commit once with a
+  per-process counter in `GIT_COMMITTER_DATE`/`GIT_AUTHOR_DATE`, so its SHA is unique. That is
+  one spawn, against today's six.
+- Before trusting the template, assert once per process that it holds no file containing the
+  template's absolute path (initProject writes none today). If one ever does, fall back to the
+  per-test `initProject` path and say why in a one-line stderr note.
+- Leave the other fixture sites that call `initProject` directly unchanged. They may adopt
+  `initializedRepo` later.
+
+**Acceptance criteria.**
+- The full unit tier passes.
+- New cases in test/repo-fixtures.test.ts: two `initializedRepo()` calls in one process return
+  repos with different HEAD SHAs, the same tracked file list, and the same README.md bytes. Each
+  copy's `git status --porcelain` is empty. Neither copy holds the template's absolute path.
+- A unit-tier spawn census counts at most 120 `initProject` seed commits driven by
+  `initializedRepo` (455 before): one template per worker that uses it.
+
 ### `tumwater-team runs` takes its count as `-n <n>`, the spelling every `tumwater` list uses,
     instead of its lone `--limit <n>` (planned 2026-11-29 by the plan role)
 

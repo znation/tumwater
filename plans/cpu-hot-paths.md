@@ -98,8 +98,8 @@ carries its own acceptance criteria. The census and profile recipes below re-mea
 
 The rest of the suite's CPU is in the tests themselves, not the code under test. Tests start 2,165
 CLI children and call `initProject` about 1,400 times. `makeRepo` copies a template repo per test,
-and fixtures declare npm checks (364 `npm run` spawns at about 150 ms each). Cutting those is a
-test-speed series of its own, in the vein of the 2026-09-25 and 2026-10-12 suite passes.
+and fixtures declare npm checks (364 `npm run` spawns at about 150 ms each). Cutting those is the
+[Test CPU](test-cpu.md) series, in the vein of the 2026-09-25 and 2026-10-12 suite passes.
 
 Two smaller ideas were set aside. `tumwater-team`'s 134-module closure is mostly needed by its
 real subcommands, and the team's runs call it a few dozen times a day. Skipping the second
