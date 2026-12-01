@@ -43,16 +43,59 @@ export interface SleepSample {
  * standing in for a host it cannot suspend. */
 export type SleepSampler = () => Promise<SleepSample>;
 
+/** The one seam between sampleSleepClock and the sysctl process: receives the argv after
+ * `sysctl` and returns stdout. Tests replace it to count spawns; production uses execFileAsync.
+ * Never cached across calls beyond an in-flight coalesce — see below. */
+type SysctlExec = (argv: string[]) => Promise<string>;
+
+const defaultSysctlExec: SysctlExec = async (argv) => (await execFileAsync("sysctl", argv, { timeout: 10_000 })).stdout;
+let sysctlExec: SysctlExec = defaultSysctlExec;
+
+/** Test-only: replace the sysctl exec with a stub, or restore the real one with null. */
+export function setSysctlExecForTest(exec: SysctlExec | null): void {
+  sysctlExec = exec ?? defaultSysctlExec;
+}
+
+/** The in-flight darwin sample, coalesced: concurrent callers share one read; nothing is
+ * cached after it settles — a sample is read at or after the moment it was asked for, except
+ * for a caller that joins an in-flight read, which started at most one spawn earlier (a few ms,
+ * well inside SLEEP_SPAN_TOLERANCE_MS). */
+let inFlightSample: Promise<SleepSample> | null = null;
+
 /** Read the sleep clocks once. Never throws: a failing or missing clock is an empty sample. */
-export async function sampleSleepClock(): Promise<SleepSample> {
+export function sampleSleepClock(): Promise<SleepSample> {
   if (process.platform === "darwin") {
-    // One exec per sysctl; they are independent, so they run together.
-    const [wake, sleep] = await Promise.all([
-      readSysctlTime("kern.waketime"),
-      readSysctlTime("kern.sleeptime"),
-    ]);
-    return { lastWakeMs: wake, lastSleepMs: sleep };
+    if (inFlightSample) return inFlightSample;
+    inFlightSample = readDarwinClocks().finally(() => {
+      inFlightSample = null;
+    });
+    return inFlightSample;
   }
+  return readHostSleep();
+}
+
+async function readDarwinClocks(): Promise<SleepSample> {
+  // One spawn with both keys; a failure or fewer than two parseable lines falls back to the
+  // two single-key reads, so a host missing one key still reads the other.
+  try {
+    const stdout = await sysctlExec(["-n", "kern.waketime", "kern.sleeptime"]);
+    const values = stdout
+      .split(/\r?\n/)
+      .map((line) => parseSysctlTime(line));
+    if (values.length >= 2 && values[0] !== undefined && values[1] !== undefined) {
+      return { lastWakeMs: values[0], lastSleepMs: values[1] };
+    }
+  } catch {
+    // Fall through to the single-key reads below.
+  }
+  const [wake, sleep] = await Promise.all([
+    readSysctlTime("kern.waketime"),
+    readSysctlTime("kern.sleeptime"),
+  ]);
+  return { lastWakeMs: wake, lastSleepMs: sleep };
+}
+
+async function readHostSleep(): Promise<SleepSample> {
   if (process.platform === "linux") {
     try {
       // `/proc/uptime` is `<boottime-seconds> <idle-seconds>`; the first field advances
@@ -67,13 +110,19 @@ export async function sampleSleepClock(): Promise<SleepSample> {
   return {};
 }
 
+/** Parse one sysctl output line `{ sec = 1790801674, usec = 520348 }` into epoch ms.
+ * Returns undefined when the value is absent or shaped differently. */
+function parseSysctlTime(line: string): number | undefined {
+  const m = /sec = (\d+), usec = (\d+)/.exec(line);
+  return m ? Number(m[1]) * 1000 + Math.floor(Number(m[2]) / 1000) : undefined;
+}
+
 /** `sysctl -n kern.waketime` prints `{ sec = 1790801674, usec = 520348 }` — an epoch time.
  * Returns undefined when the value is absent or shaped differently. */
 async function readSysctlTime(name: string): Promise<number | undefined> {
   try {
-    const { stdout } = await execFileAsync("sysctl", ["-n", name], { timeout: 10_000 });
-    const m = /sec = (\d+), usec = (\d+)/.exec(stdout);
-    return m ? Number(m[1]) * 1000 + Math.floor(Number(m[2]) / 1000) : undefined;
+    const stdout = await sysctlExec(["-n", name]);
+    return parseSysctlTime(stdout);
   } catch {
     return undefined;
   }
@@ -134,5 +183,6 @@ export function hostLoadStarved(load: HostLoad): boolean {
 export type LoadSampler = () => HostLoad;
 
 /** The live sampler: the process host's load averages and core count, from `os.loadavg` and
- * `os.cpus`. A missing load average reads as 0, not undefined. */
-export const sampleHostLoad: LoadSampler = () => ({ load1: os.loadavg()[0] ?? 0, load5: os.loadavg()[1] ?? 0, cpus: os.cpus().length });
+ * `os.availableParallelism` (which does not build the per-core table `os.cpus` does). A
+ * missing load average reads as 0, not undefined. */
+export const sampleHostLoad: LoadSampler = () => ({ load1: os.loadavg()[0] ?? 0, load5: os.loadavg()[1] ?? 0, cpus: os.availableParallelism() });

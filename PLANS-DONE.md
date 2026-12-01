@@ -5,6 +5,42 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 4/10: one `sysctl` spawn per host-sleep sample, shared by callers that ask at the same moment (planned 2026-11-29 by the operator; touches src/build/host-sleep.ts test/host-sleep.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `sampleSleepClock` (src/build/host-sleep.ts) reads macOS's `kern.waketime` and
+`kern.sleeptime` with two `sysctl` spawns. Every agent run takes two samples the moment it starts:
+the deadline watch (`armDeadline`) and the quiet watch (`startQuietWatch`) in
+src/pi/pi-watchdogs.ts each take one. Every declared build check takes two more, one at the start
+and one at the end. A loaded host takes extra samples whenever a quiet-watch timer fires late.
+`sysctl` is the second most-spawned binary in a unit-tier run (3,948 spawns), and its parent
+spawn cost alone showed up as 16.8 s of sampled time. One `sysctl` with two keys costs the same as
+one with one key (about 4 ms).
+
+**Approach.**
+- On darwin, read both clocks with one spawn: `sysctl -n kern.waketime kern.sleeptime` prints
+  one value line per key, in argument order. Parse each line with the existing
+  `sec = …, usec = …` pattern. If the spawn fails or prints fewer than two parseable lines, fall
+  back to today's two single-key reads, so a host missing one key still reads the other.
+- Coalesce concurrent callers: while a darwin sample is in flight, a new `sampleSleepClock()` call
+  returns the same promise. Clear it when the promise settles. Nothing is cached after it
+  settles: a sample is always read at or after the moment it was asked for, except for a caller
+  that joins an in-flight read. That read started at most one spawn earlier, a few ms. Say so in
+  the docblock: the measurement's tolerance (`SLEEP_SPAN_TOLERANCE_MS`) is far larger.
+- Linux is unchanged: `/proc/uptime` is a file read.
+- Same file: `sampleHostLoad` calls `os.cpus().length` only for the core count, and `os.cpus()`
+  builds a per-core model, speed and times table on every call. Use
+  `os.availableParallelism()` (node ≥ 18.14, inside the `>=20.3` floor).
+
+**Acceptance criteria.**
+- With the `sysctl` exec stubbed through a seam the test can inject: one `sampleSleepClock()` on
+  darwin runs exactly one `sysctl` with both keys. Two calls started in the same tick run one
+  `sysctl` and resolve to equal samples. A call after the first settles runs a new one. Output
+  with only one parseable line falls back to the single-key reads.
+- The existing darwin test ("sampleSleepClock reads the macOS sleep clocks") still passes against
+  the real `sysctl`.
+- A unit-tier spawn census counts at most 1,200 `sysctl` spawns (3,948 before). A census of a
+  single agent run in the fake-pi harness shows one `sysctl` at its start (four before).
+
 ### CPU hot paths, part 3/10: the committer identity costs one `git config` spawn instead of two (planned 2026-11-29 by the operator; touches src/git/git-run.ts test/commit-identity.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** `committerIdent` (src/git/git-run.ts) resolves `user.name` and `user.email` with two

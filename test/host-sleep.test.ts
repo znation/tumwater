@@ -129,3 +129,78 @@ test("hostLoadStarved reads a core count of zero or below as not starved at any 
   assert.equal(hostLoadStarved({ load1: 0, cpus: -1 }), false, "a negative core count is not starved");
   assert.equal(hostLoadStarved({ load1: -1, cpus: 0 }), false);
 });
+
+// Part 4/10: one sysctl spawn per host-sleep sample, shared across concurrent callers.
+test("sampleSleepClock on darwin runs one sysctl with both keys", async () => {
+  const calls: string[][] = [];
+  const { setSysctlExecForTest } = await import("../src/build/host-sleep.js");
+  setSysctlExecForTest(async (argv) => {
+    calls.push([...argv]);
+    return "{ sec = 1790801674, usec = 520348 }\n{ sec = 1790800000, usec = 100 }\n";
+  });
+  try {
+    const sample = await withPlatform("darwin", sampleSleepClock);
+    assert.deepEqual(calls, [["-n", "kern.waketime", "kern.sleeptime"]]);
+    assert.equal(sample.lastWakeMs, 1790801674_520);
+    assert.equal(sample.lastSleepMs, 1790800000_000);
+  } finally {
+    setSysctlExecForTest(null);
+  }
+});
+
+test("concurrent sampleSleepClock calls share one sysctl", async () => {
+  let count = 0;
+  const { setSysctlExecForTest } = await import("../src/build/host-sleep.js");
+  setSysctlExecForTest(async () => {
+    count += 1;
+    // Defer so the second call lands inside the first's in-flight window.
+    await new Promise((r) => setTimeout(r, 20));
+    return "{ sec = 1, usec = 0 }\n{ sec = 2, usec = 0 }\n";
+  });
+  try {
+    const [a, b] = await withPlatform("darwin", async () => {
+      const p1 = sampleSleepClock();
+      const p2 = sampleSleepClock();
+      return Promise.all([p1, p2]);
+    });
+    assert.equal(count, 1);
+    assert.deepEqual(a, b);
+    // After it settles, a new call runs a new sysctl.
+    await withPlatform("darwin", sampleSleepClock);
+    assert.equal(count, 2);
+  } finally {
+    setSysctlExecForTest(null);
+  }
+});
+
+test("sysctl output with only one parseable line falls back to the single-key reads", async () => {
+  const calls: string[][] = [];
+  const { setSysctlExecForTest } = await import("../src/build/host-sleep.js");
+  setSysctlExecForTest(async (argv) => {
+    calls.push([...argv]);
+    if (argv.length > 2) return "{ sec = 5, usec = 0 }\nnonsense\n";
+    return argv[1] === "kern.waketime" ? "{ sec = 5, usec = 0 }\n" : "{ sec = 7, usec = 0 }\n";
+  });
+  try {
+    const sample = await withPlatform("darwin", sampleSleepClock);
+    assert.deepEqual(calls, [
+      ["-n", "kern.waketime", "kern.sleeptime"],
+      ["-n", "kern.waketime"],
+      ["-n", "kern.sleeptime"],
+    ]);
+    assert.equal(sample.lastWakeMs, 5_000);
+    assert.equal(sample.lastSleepMs, 7_000);
+  } finally {
+    setSysctlExecForTest(null);
+  }
+});
+
+test("sampleHostLoad uses availableParallelism, not os.cpus", async (t) => {
+  const os = (await import("node:os")).default;
+  const cpusMock = t.mock.method(os, "cpus", () => { throw new Error("os.cpus must not be called"); });
+  const { sampleHostLoad } = await import("../src/build/host-sleep.js");
+  const sample = sampleHostLoad();
+  assert.equal(typeof sample.cpus, "number");
+  assert.ok(sample.cpus >= 1);
+  assert.equal(cpusMock.mock.calls.length, 0);
+});
