@@ -302,8 +302,8 @@ function runPromptImageGate(root: string, target: string, json = false): void {
  * resolved role when no `--role` narrows it. */
 function readEditAttachments(root: string, position: number, attachPaths: string[], role: string | null, json: boolean): PromptImageInput[] | undefined {
   // The same broken-config policy and list-wide resolution as cancel, one verb over: the
-  // file's new content rides the same queue file (position, enqueue stamp, and a pending
-  // --at deferral untouched), and a concurrent dequeue reports gone and exits clean. An
+  // file's new content rides the same queue file (position, enqueue stamp, and — without
+  // --at — the pending deferral kept), and a concurrent dequeue reports gone and exits clean. An
   // `--attach` list is read through the same helper the enqueue form uses and appended to
   // the prompt's images in place.
   const images = attachPaths.length > 0 ? readPromptImages(attachPaths) : undefined;

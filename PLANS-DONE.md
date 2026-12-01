@@ -1791,6 +1791,7 @@ test/inbox-edit.test.ts, test/help.test.ts.
 **Do not:** change `notBeforeMarker`/`notBeforeMs`/`stripNotBeforeMarker` or the marker's shape;
 add an endpoint, dashboard control or `/api/prompt-edit` body field; let `--top` keep a deferral
 that `--at` did not set; accept `--at` with `--list`, `--show`, `--cancel` or `--top`; add a
+`--no-at`/`--clear` flag; print a `delivers in 0s` confirmation anywhere.
 
 **Built:** the edit's reply names the typed delay beside the delivery time (`DeferralReply` in
 src/inbox/prompt-commands.ts): `durationLabel` of `notBefore - Date.now()` read on a later clock

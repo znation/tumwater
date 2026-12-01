@@ -79,6 +79,9 @@ test("multi-form commands yield every usage form in their topic", () => {
   assert.match(prompt, /prompt --cancel <n>/);
   assert.match(prompt, /prompt --edit <n> --file <path>/);
   assert.match(prompt, /prompt --bottom <n>/);
+  assert.match(prompt, /prompt --edit <n> <text\.\.\.> \[--attach <path>\] \[--at <duration>\]/);
+  assert.match(prompt, /prompt --edit <n> --file <path> \[--attach <path>\] \[--at <duration>\]/);
+  assert.match(prompt, /prompt --edit <n> \[--attach <path>\] \[--at <duration>\]/);
   // logs accepts -f and its --follow alias (cli.ts's [-f, --follow] spec), so both usage
   // forms name both spellings.
   const logs = helpTopic("logs")!;
