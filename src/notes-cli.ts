@@ -10,7 +10,7 @@
  * Subcommands:
  *   write            replace the note with stdin (refuses empty input)
  *   write --file <p> replace the note with the file at <p>
- *   show             print the lessons, then the note (nothing when there is none)
+ *   show             print the lessons, the usage line, then the note (nothing when there is none)
  *   clear            empty the note
  *   lesson add       read one lesson from stdin and store it, printing its id
  *   lesson replace <id>  replace a lesson's text from stdin (keeps the id, takes today)
@@ -21,7 +21,8 @@
  * The lessons file is the note's typed twin (plans/typed-role-notes.md): the durable lessons
  * a role keeps verbatim, in `<dirname(TUMWATER_NOTES_PATH)>/lessons/<basename>`. The path is
  * derived from the note's, never taken from an argument, so a run can only ever touch its own
- * store. `write` and `clear` touch only the note; `show` prints the lessons, then the note.
+ * store. `write` and `clear` touch only the note; `show` prints the lessons,
+ * the usage line, then the note.
  *
  * Exits 0 on success, 1 on a refusal (empty input, over-cap note or lesson, a lessons store
  * that is full or over its byte cap, an unknown lesson id, or a note/lessons file that cannot
@@ -60,7 +61,7 @@ function lessonsPath(notesPath: string): string {
 
 const USAGE = [
   "usage: tumwater-notes <write [--file <path>] | show | clear | lesson add | lesson replace <id> | lesson retire <id> | lesson list>",
-  "  write replaces the note with stdin, clear empties it, show prints the lessons then the note (--file reads <path> instead of stdin)",
+  "  write replaces the note with stdin, clear empties it, show prints the lessons, the usage line, then the note (--file reads <path> instead of stdin)",
   "  lesson add | replace <id> | retire <id> | list manage the role's lessons file beside the note",
   "  the note and its lessons are the files TUMWATER_NOTES_PATH names (the lessons file sits in a lessons/ subdirectory)",
 ].join("\n");
@@ -77,22 +78,33 @@ function readNote(): string {
 }
 
 /** Read the lessons' current text; a missing or empty store reads as the empty string (show
- * prints no lessons section). Any other read failure throws, like readNote. */
-function readLessonsText(): string {
+ * prints no lessons section). Any other read failure throws, like readNote. Returns the rendered
+ * lesson lines plus, when the store holds at least one lesson, the lessons-store usage line —
+ * the same live count/bytes line `lesson list` prints. */
+function readLessonsText(): { text: string; usage: string | null } {
   const text = readTextIfExists(lessonsPath(NOTES_PATH!));
-  if (text === null) return "";
+  if (text === null) return { text: "", usage: null };
   const store = parseRoleLessonsText(text);
   // The next-id marker is internal bookkeeping, not a lesson: render only the lesson lines,
   // each on its own line. An empty store renders nothing, so show prints no lessons section.
-  return roleLessonsText(store.lessons) + (store.lessons.length ? "\n" : "");
+  if (store.lessons.length === 0) return { text: "", usage: null };
+  const rendered = roleLessonsText(store.lessons) + "\n";
+  const usage = roleLessonUsage(store.lessons, store.nextId);
+  return {
+    text: rendered,
+    usage: `lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`,
+  };
 }
 
-/** Print a lessons store's text as the show's lessons section: each lesson's line verbatim.
- * The lessons are model-authored, so the text is stripped of terminal controls at this display
- * boundary, exactly as the note is, so a prompt-injected lesson cannot drive the terminal. */
-function writeLessonsSection(text: string): void {
+/** Print a lessons store's text as the show's lessons section: each lesson's line verbatim,
+ * then the generated usage line, then a blank line separating the section from the note
+ * that follows. The lessons are model-authored, so the text is stripped of terminal controls
+ * at this display boundary, exactly as the note is, so a prompt-injected lesson cannot drive
+ * the terminal. The usage line is generated text, not model-authored, so it is not stripped. */
+function writeLessonsSection(text: string, usage: string | null): void {
   if (text === "") return;
   process.stdout.write(stripTerminalControls(text));
+  if (usage !== null) process.stdout.write(`${usage}\n`);
   // The stored text already ends in a newline; add one blank line to separate the lessons
   // section from the note that follows.
   process.stdout.write("\n");
@@ -138,7 +150,7 @@ function cmdWrite(args: string[]): number {
 
 function cmdShow(flag: string | undefined): number {
   if (flag !== undefined) return refuse(USAGE);
-  let lessons: string;
+  let lessons: { text: string; usage: string | null };
   try {
     lessons = readLessonsText();
   } catch (err) {
@@ -155,7 +167,7 @@ function cmdShow(flag: string | undefined): number {
   // string, so a prompt-injected lesson with an ANSI escape (cursor move, title set,
   // OSC 52 clipboard write, carriage-return overwrite) cannot drive the operator's
   // terminal when they run `tumwater-notes show`.
-  writeLessonsSection(lessons);
+  writeLessonsSection(lessons.text, lessons.usage);
   // The note is model-authored text, so strip terminal controls at this display
   // boundary — the same treatment as the lessons above.
   process.stdout.write(stripTerminalControls(note));

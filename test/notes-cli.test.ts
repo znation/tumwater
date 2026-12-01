@@ -420,14 +420,64 @@ test("lesson list prints 12 of 12 for a full store", () => {
   assert.match(res.stdout, /lessons store: 12 of 12 lessons, \d+ of 2048 bytes\n$/);
 });
 
-test("show prints the lessons then the note, separated by a blank line", () => {
+test("show prints the lessons, the usage line, then the note", () => {
   const { notesPath, lessonsPath } = lessonNotesPath();
   fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
-  fs.writeFileSync(lessonsPath, "<!-- next: L2 -->\n- L1 (2026-11-13): a lesson\n");
+  const text = "<!-- next: L3 -->\n- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n";
+  fs.writeFileSync(lessonsPath, text);
   fs.writeFileSync(notesPath, "Note body.\n");
   const res = run(["show"], notesPath);
   assert.equal(res.status, 0, res.stderr);
-  assert.equal(res.stdout, "- L1 (2026-11-13): a lesson\n\nNote body.\n");
+  assert.equal(
+    res.stdout,
+    "- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n" +
+      `lessons store: 2 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n` +
+      "\nNote body.\n",
+  );
+});
+
+test("show prints the lessons and usage line with no note", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
+  const text = "<!-- next: L2 -->\n- L1 (2026-11-13): a lesson\n";
+  fs.writeFileSync(lessonsPath, text);
+  const res = run(["show"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    "- L1 (2026-11-13): a lesson\n" +
+      `lessons store: 1 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n` +
+      "\n",
+  );
+});
+
+test("show with no lessons store and no note prints nothing and exits 0", () => {
+  const { notesPath } = lessonNotesPath();
+  const res = run(["show"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "");
+});
+
+test("show with a note but no lessons store prints only the note and no usage line", () => {
+  const { notesPath } = lessonNotesPath();
+  fs.writeFileSync(notesPath, "Note body.\n");
+  const res = run(["show"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "Note body.\n");
+});
+
+test("show never writes: the lessons file and note file are byte-identical after show", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
+  const text = "<!-- next: L2 -->\n- L1 (2026-11-13): a lesson\n";
+  fs.writeFileSync(lessonsPath, text);
+  fs.writeFileSync(notesPath, "Note body.\n");
+  const noteBefore = noteText(notesPath)!;
+  const lessonsBefore = lessonsText(lessonsPath)!;
+  const res = run(["show"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(noteText(notesPath), noteBefore);
+  assert.equal(lessonsText(lessonsPath), lessonsBefore);
 });
 
 test("a 13th lesson is refused with the count cap and the file is left unchanged", () => {
