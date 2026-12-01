@@ -27,7 +27,7 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 509 src / ~133,000 lines; 669 test / ~206,300 lines.
+- **Code size**: 513 src / ~133,600 lines; 674 test / ~207,600 lines.
 - **Module-size ceiling**: 31 src files exceed 600 lines, 11 exceed 700, 2 exceed 800; the
   largest is src/cli/cli-help-text.ts at 984. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
