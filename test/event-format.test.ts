@@ -1304,3 +1304,17 @@ test("formatEvent renders github_issue_upstream_closed naming the issue, the rep
   assert.equal(torn, "GitHub closed issue #? on ?, last seen open ?");
   assert.doesNotMatch(torn, /undefined/);
 });
+
+// permit_reserve renders the withheld permit count as plural ("1 permit reserved",
+// "N permits reserved"), with an unreadable reserve read as 0 — the event is a routine
+// state change, never a warning.
+test("formatEvent renders permit_reserve with the withheld count as plural", () => {
+  const one = formatEvent({ ts: 0, source: "tumwater", type: "permit_reserve", reserve: 1 } as never);
+  assert.match(one, /1 permit reserved for work roles that have work to take$/);
+  const many = formatEvent({ ts: 0, source: "tumwater", type: "permit_reserve", reserve: 3 } as never);
+  assert.match(many, /3 permits reserved for work roles that have work to take$/);
+  const torn = formatEvent({ ts: 0, source: "tumwater", type: "permit_reserve" } as never);
+  assert.match(torn, /0 permits reserved for work roles that have work to take$/);
+  assert.doesNotMatch(torn, /undefined/);
+  assert.ok(!many.includes("warning"), `a permit reserve is routine, not a warning: ${many}`);
+});

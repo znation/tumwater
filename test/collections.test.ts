@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { addTo, compareCodeUnits, distinctOrdered, filterKeepPositions, getOrCreate, groupBy, lowerMedian, memoSetLru, rankCountEntries, sortByValueDesc, topAndHidden, trimToLast } from "../src/collections.js";
+import { addTo, compareCodeUnits, distinctOrdered, filterKeepPositions, getOrCreate, groupBy, increment, lowerMedian, medianAndMax, memoSetLru, rankByCount, rankCountEntries, sortByRoleAscending, sortByValueDesc, sortEntriesByKey, topAndHidden, trimToLast } from "../src/collections.js";
 
 // Unit seam for collections.ts's get-or-create step, the shape factored out of the failure
 // digest, the team hold, and the error-storm reducer. Those paths already cover it end to
@@ -389,4 +389,51 @@ test("trimToLast with max 0 empties the buffer", () => {
   const arr = [1, 2, 3];
   trimToLast(arr, 0);
   assert.deepEqual(arr, []);
+});
+
+// Pins the remaining unpinned pure helpers: increment (seeds a missing key at 1 and keeps an
+// existing count intact), medianAndMax (null on empty; otherwise the lower-middle median and the
+// max), sortEntriesByKey (undefined keys first, then localeCompare), sortByRoleAscending (a fresh
+// array sorted localeCompare ascending by role) and rankByCount (count descending, ties by key).
+test("increment seeds a missing key at 1 and accumulates an existing key", () => {
+  const counts = new Map<string, number>();
+  increment(counts, "a");
+  increment(counts, "a");
+  increment(counts, "b");
+  assert.equal(counts.get("a"), 2);
+  assert.equal(counts.get("b"), 1);
+});
+
+test("medianAndMax is null for an empty set", () => {
+  assert.equal(medianAndMax([]), null);
+});
+
+test("medianAndMax returns the lower-middle median and the max", () => {
+  assert.deepEqual(medianAndMax([1, 2, 3, 4]), { median: 2, max: 4 });
+  assert.deepEqual(medianAndMax([5, 1, 3]), { median: 3, max: 5 });
+});
+
+test("sortEntriesByKey orders undefined keys first and keeps the input unmutated", () => {
+  const input: Array<[string | undefined, number]> = [["b", 1], [undefined, 2], ["a", 3]];
+  const out = sortEntriesByKey(input);
+  assert.deepEqual(out, [[undefined, 2], ["a", 3], ["b", 1]]);
+  assert.deepEqual(input, [["b", 1], [undefined, 2], ["a", 3]]);
+});
+
+test("sortByRoleAscending returns a fresh array sorted by role, leaving the input unmutated", () => {
+  const input = [{ role: "bugfix" }, { role: "feature" }, { role: "clean" }];
+  const out = sortByRoleAscending(input);
+  assert.deepEqual(out.map((r) => r.role), ["bugfix", "clean", "feature"]);
+  assert.notEqual(out, input);
+  assert.deepEqual(input.map((r) => r.role), ["bugfix", "feature", "clean"]);
+});
+
+test("rankByCount orders by count descending, ties by key ascending, and returns a fresh array", () => {
+  const out = rankByCount(
+    [{ id: "b", n: 2 }, { id: "a", n: 3 }, { id: "c", n: 2 }],
+    (x) => x.n,
+    (x) => x.id,
+  );
+  assert.deepEqual(out.map((x) => x.id), ["a", "b", "c"]);
+  assert.notEqual(out[0], undefined);
 });
