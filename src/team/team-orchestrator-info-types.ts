@@ -88,7 +88,7 @@ export interface ModelCheckInfo {
  * (src/gates/gate-polls.ts, plans/disk-floor.md part 4/4): observers cannot call statfs in step
  * with the poll, so the orchestrator writes what it measured. `freeGB` rounds to one decimal;
  * `held` is the current hold from the poll's disk gate; `lastReclaim` is absent until a reclaim
- * pass has run. A load drops a `disk` lacking finite numbers or a boolean `held`, or carrying
+ * pass has run. A load drops a `disk` lacking finite numbers or a boolean `held`, and drops
  * an invalid `lastReclaim` (src/team/team-orchestrator-info.ts `normalizeDisk`). */
 export interface DiskStatus {
   freeGB: number;
