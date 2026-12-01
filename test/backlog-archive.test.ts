@@ -715,6 +715,21 @@ test("one parametrized flake filed in one call stamps one entry, not one per var
   assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
 });
 
+test("a variant whose parametrize group nests parens still dedupes to one entry", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const commits = sh(root, "git", "rev-list", "--count", "HEAD");
+  const a = "test_cells (the test) (cell=(10, (1, 2)))";
+  const b = "test_cells (the test) (cell=(76, (3, 4)))";
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: a }, { test: b }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 1, "both nested-paren variants collapse to one entry");
+  assert.match(text, /\(cell=\(10, \(1, 2\)\)\)/, "the first variant's full id is kept in the filed title");
+  assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
+});
+
 test("a later variant of a flake reuses the earlier entry instead of appending a second", async () => {
   const root = makeRepo();
   seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");

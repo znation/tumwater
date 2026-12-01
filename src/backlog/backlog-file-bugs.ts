@@ -47,19 +47,34 @@ interface BugEntry {
   amend?: (md: string, heading: string) => string | null;
 }
 
-/** The dedupe key for a quarantine id: the test id with its trailing parametrize group (the last
- * space-separated ` (…)` group, when the id has more than one parenthesized group) stripped, so
- * every variant of one parametrized test dedupes to the same entry. A plain test name with a single
- * parenthesized phrase (e.g. `test_the_shape (a phrase)`) keeps its id — it carries no parametrize
- * group of its own to strip. */
+/** The dedupe key for a quarantine id: the test id with its top-level trailing parametrize group
+ * stripped, so every variant of one parametrized test dedupes to the same entry. The parametrize
+ * group may itself contain nested parenthesized groups (e.g. `(cell=(10, (1, 2)))`), so the strip
+ * is by paren-depth scan, not a substring of the last ` (…)`. A plain test name with a single
+ * top-level parenthesized phrase (e.g. `test_the_shape (a phrase)`) keeps its id — it carries no
+ * parametrize group of its own to strip. */
 function quarantineDedupeKey(test: string): string {
   const t = collapseWhitespace(test);
-  if ((t.match(/\(/g) ?? []).length < 2) return t;
-  const idx = t.lastIndexOf(" (");
-  if (idx === -1) return t;
-  const tail = t.slice(idx + 1);
-  if (!tail.startsWith("(") || !tail.endsWith(")")) return t;
-  return t.slice(0, idx).trim();
+  // Count top-level parenthesized groups; the trailing parametrize group is the last of
+  // these and may itself contain nested groups (e.g. `(cell=(10, (1, 2)))`).
+  const top: Array<[number, number]> = [];
+  let depth = 0;
+  let start = -1;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "(") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (c === ")") {
+      depth--;
+      if (depth === 0) top.push([start, i]);
+    }
+  }
+  const last = top[top.length - 1];
+  if (top.length < 2 || last === undefined) return t;
+  const [startIdx] = last;
+  if (startIdx <= 0 || t[startIdx - 1] !== " ") return t;
+  return t.slice(0, startIdx - 1).trim();
 }
 
 /** The start of a quarantine entry's title for `test`, up to the date. appendBugEntryLocked
