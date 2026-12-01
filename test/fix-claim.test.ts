@@ -200,17 +200,38 @@ test("fixSymbols recognizes every Fix-label shape the team writes, not only **Fi
     "**Symptom.** against main tip `fa69a208` (lock md5 `ed710f21`), one test failed.\n\n" +
     "**Fix (bugfix 2026-11-21).** `realFix` re-samples the host.\n";
   assert.deepEqual(fixSymbols(body), ["realFix"], "the Symptom's hex values are not fix claims");
-  assert.deepEqual(
-    fixSymbols("**Fix.** `a` does it.\n\n**Fixed.** `b` does it.\n\n**Fixed 2026-11-19.** `c` does it.\n"),
-    ["a", "b", "c"],
-  );
+  // Each shape narrows to its Fix paragraph: a Symptom phantom beside it would join the
+  // result under the whole-body fallback, so the expected list proves the label was read.
+  for (const label of ["**Fix.**", "**Fixed.**", "**Fixed 2026-11-19.**"]) {
+    assert.deepEqual(
+      fixSymbols(`**Symptom.** \`symptomPhantom\`.\n\n${label} \`realFix\` does it.`),
+      ["realFix"],
+      `${label} narrows to its Fix paragraph`,
+    );
+  }
   // A label is matched at its `**` boundary and case-sensitively: prose and a shorter word
   // never read as one, so an unlabelled body keeps the whole-body fallback that catches a
   // phantom written without a label.
-  assert.deepEqual(fixSymbols("the `ghostA` fixup landed in `ghostB`."), ["ghostA", "ghostB"]);
-  assert.deepEqual(fixSymbols("**Fixes.** `ghostA` now runs."), ["ghostA"]);
-  assert.deepEqual(fixSymbols("**Fix sketch:** `ghostA` would do."), ["ghostA"]);
-  assert.deepEqual(fixSymbols("**Fix direction:** keep `ghostA`."), ["ghostA"]);
+  const symptom = "**Symptom.** `symptomPhantom`.\n\n";
+  assert.deepEqual(fixSymbols(symptom + "the `ghostA` fixup landed in `ghostB`."), [
+    "symptomPhantom",
+    "ghostA",
+    "ghostB",
+  ]);
+  assert.deepEqual(fixSymbols(symptom + "**Fixes.** `ghostA` now runs."), [
+    "symptomPhantom",
+    "ghostA",
+  ]);
+  // A plan-only label is not a claim: the entry keeps the old whole-body scan, which reads
+  // the Symptom too. Had either label narrowed the scan, the Symptom phantom would vanish.
+  assert.deepEqual(fixSymbols(symptom + "**Fix sketch:** `ghostA` would do."), [
+    "symptomPhantom",
+    "ghostA",
+  ]);
+  assert.deepEqual(fixSymbols(symptom + "**Fix direction:** keep `ghostA`."), [
+    "symptomPhantom",
+    "ghostA",
+  ]);
 });
 
 test("falseFixReason does not flag a moved entry whose Symptom quotes a non-commit hex value", async () => {
