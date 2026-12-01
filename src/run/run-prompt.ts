@@ -1,7 +1,7 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { allRoleIds, customRole, DIRECTOR_ROLE, roleById, unknownRoleMessage, type Role } from "../roles/roles.js";
-import { baseRoleOf } from "../roles/runner-ids.js";
+import { INSTANCE_ROLES, baseRoleOf, configuredInstances } from "../roles/runner-ids.js";
 import { planBacklogTarget, projectedPlanEligibleCount } from "../scheduling/claims.js";
 import { projectedPlannedEntries, renderPendingPlansBlock } from "../backlog/backlog-pending.js";
 import { configForRole } from "../config/config-views.js";
@@ -232,7 +232,8 @@ function buildRoleRunPrompt(
 /** The roster the `<team>` block lists: every enabled role but the director, resolved the way
  * resolveRoleForPrompt resolves a run's role (catalog first, then customRoles). An id that
  * resolves to nothing is skipped rather than thrown on — the map is context, not a gate — and
- * the instance count is read from config.roles, one when unset. */
+ * the instance count resolves through configuredInstances (the one home for its default) for
+ * the roles that may split; every other role runs one. */
 function teamRoster(config: TumwaterConfig): TeamMember[] {
   const roster: TeamMember[] = [];
   for (const id of enabledRoleIds(config)) {
@@ -240,7 +241,7 @@ function teamRoster(config: TumwaterConfig): TeamMember[] {
     const custom = config.customRoles.find((c) => c.name === id);
     const role = roleById(id) ?? (custom ? customRole(custom.name, custom.task) : undefined);
     if (!role) continue;
-    roster.push({ role, instances: config.roles[id]?.instances ?? 1 });
+    roster.push({ role, instances: INSTANCE_ROLES.has(id) ? configuredInstances(config, id) : 1 });
   }
   return roster;
 }

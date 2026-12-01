@@ -106,7 +106,9 @@ test("a run's team block omits a disabled role and marks its own base role for a
   assert.ok(result);
   const block = result.prompt.slice(result.prompt.indexOf("<team>"), result.prompt.indexOf("</team>"));
   assert.ok(!/^- perf /m.test(block), "a disabled role must not appear in the team block");
-  assert.ok(block.includes(`- feature (you) — ${roleById("feature")?.duty}`));
+  // No `instances` key in defaultConfig means DEFAULT_INSTANCES (3) for feature, so the row
+  // states the real count; the old `?? 1` read would silently hide two siblings.
+  assert.ok(block.includes(`- feature (3 instances in parallel) (you) — ${roleById("feature")?.duty}`));
 });
 
 test("the director's prompt carries the team block and drops the specialist-roles sentence", () => {
