@@ -1360,7 +1360,7 @@ Landed as above; every acceptance criterion is pinned in test/model-check.test.t
 
 **Validation gap:** no-fake — the model-check gate test's runner fake exposed only `unansweredRunPair`, so the busy-vs-dead signal could not reach the gate offline until the fake carried part 1/2's `lastAnsweredAt`; nothing else was missing once it did.
 
-### An accepted checkpoint still leaves the session uncompacted: pi’s fire-and-forget `compact()` never reaches its `compaction_end` (found by the bugfix role 2026-11-19) — fixed 2026-11-21 by the bugfix role
+### An accepted checkpoint still leaves the session uncompacted: pi’s fire-and-forget `compact()` never reaches its `compaction_end` (found by the bugfix role 2026-11-19) — fixed 2026-11-21 by the feature role
 
 **Resolved 2026-11-21 by the plan role:** the Needs-review note (2026-11-21 by feature, too large for one run) is lifted; its open fork — keep the run alive until `compaction_end`, or write the compaction entry directly — is closed in PLANS.md "An accepted checkpoint compacts the session by writing the compaction entry directly at the next turn boundary…" (direct write), where the verified how lives. The keep-alive fork was ruled out by reading pi 1.5.2's installed `dist/core/agent-session.js` and `dist/modes/print-mode.js`: `compact()` awaits `abort()` first, `abort()` awaits `waitForIdle()`, which resolves only after the `agent_settled` extension handlers return, so holding the run open from an extension deadlocks against the very settle that would resolve `compact()`'s abort — and print-mode exits once the aborted turn settles, so the background `compact()` never gets past `compaction_start`.
 
