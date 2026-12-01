@@ -22,7 +22,7 @@ import { CI_PARITY_STALE_MS } from "../src/observer/ci-parity.js";
 import { remoteCiPath } from "../src/paths.js";
 import { defaultConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
-import { makeRepo, tmpdir, sh } from "./fixtures/repo-fixtures.js";
+import { makeRepo, loggingGit, tmpdir, sh } from "./fixtures/repo-fixtures.js";
 
 // --- githubRepoOf: owner/name out of a GitHub remote URL, null otherwise.
 
@@ -268,3 +268,56 @@ test("remoteCiStalled is true with no record, at the boundary false, one past it
   // The window is the shared three-day parity window, not its own constant.
   assert.equal(CI_PARITY_STALE_MS, 3 * 86_400_000);
 });
+
+test("githubTarget resolves a non-origin remote named by branch.<branch>.remote", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "remote", "add", "origin", "https://gitlab.com/origin/r.git");
+  sh(repo, "git", "remote", "add", "upstream", "https://github.com/znation/tumwater.git");
+  sh(repo, "git", "config", "branch.main.remote", "upstream");
+  const config = defaultConfig() as TumwaterConfig;
+  assert.deepEqual(await githubTarget(repo, config), { repo: "znation/tumwater", branch: "main" });
+});
+
+test("githubTarget resolves a branch name containing . and + without matching a similarly named branch", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "remote", "add", "origin", "https://github.com/aa/origin.git");
+  sh(repo, "git", "remote", "add", "upstream", "https://github.com/zz/upstream.git");
+  sh(repo, "git", "checkout", "-q", "-b", "a.b+c");
+  sh(repo, "git", "config", "branch.a.b+c.remote", "upstream");
+  sh(repo, "git", "checkout", "-q", "main");
+  sh(repo, "git", "config", "branch.a.b+c.remote", "upstream");
+  // Also set a similarly-named branch whose remote points elsewhere; it must not leak in.
+  sh(repo, "git", "config", "branch.a.b.remote", "origin");
+  sh(repo, "git", "checkout", "-q", "a.b+c");
+  const config = defaultConfig() as TumwaterConfig;
+  config.baseBranch = "a.b+c";
+  assert.deepEqual(await githubTarget(repo, config), { repo: "zz/upstream", branch: "a.b+c" });
+});
+
+test("githubTarget resolves a remote URL set twice to the later one", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "remote", "add", "origin", "https://github.com/first/repo.git");
+  sh(repo, "git", "config", "remote.origin.url", "https://github.com/second/repo.git");
+  // `git config` without --add replaces the value; --add appends.
+  // Use --add to set the third value and confirm the later one wins.
+  sh(repo, "git", "config", "--add", "remote.origin.url", "https://github.com/third/repo.git");
+  const config = defaultConfig() as TumwaterConfig;
+  assert.deepEqual(await githubTarget(repo, config), { repo: "third/repo", branch: "main" });
+});
+
+test("githubTarget spawns git config at most once per call", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "remote", "add", "origin", "https://github.com/znation/tumwater.git");
+  const logFile = path.join(tmpdir("gh-target-census-"), "git.log");
+  const restore = loggingGit(logFile);
+  try {
+    const config = defaultConfig() as TumwaterConfig;
+    await githubTarget(repo, config);
+  } finally {
+    restore();
+  }
+  const lines = fs.readFileSync(logFile, "utf8").split("\n").filter((l) => l.includes("config") && l.includes("get"));
+  assert.equal(lines.length, 1, "one git config spawn per githubTarget call");
+  assert.ok(lines[0]!.includes("--get-regexp"), "the spawn is the single regexp read");
+});
+

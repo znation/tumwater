@@ -192,11 +192,11 @@ test("queueOneIssue scans once, then queues one issue and records it; the next a
   }
 });
 
-/** How many `git config --get` a logging-git log names. */
+/** How many `git config` a logging-git log names (githubTarget reads both keys with one spawn). */
 function configReads(logFile: string): number {
   return readCapture(logFile)
     .split("\n")
-    .filter((line) => line.includes("config --get")).length;
+    .filter((line) => line.includes("config") && (line.includes("--get") || line.includes("--get-regexp"))).length;
 }
 
 test("the queue's GitHub target is resolved once per throttle window: a repeat call in the window spawns no git config, and a later call re-reads it", async () => {

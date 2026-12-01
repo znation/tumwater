@@ -62,7 +62,7 @@ export function dueForIssueScan(nextAt: number, now: number): boolean {
 /** How long a resolved GitHub target is reused by the queue step. The target is the base
  * branch's remote URL (`owner/name`) and branch — it changes only when the operator rewires the
  * checkout's remote, so the orchestrator's 2 s poll does not need a fresh read: `githubTarget`
- * spawns two `git config --get` subprocesses (measured ~10 ms per call on this repo), which at
+ * spawns a `git config` subprocess (measured ~10 ms per call on this repo), which at
  * one poll per 2 s is ~60 spawns a minute for an answer that is effectively static. Throttled by
  * time rather than keyed on a file, as in status/status-install.ts: the answer comes from git
  * config, not a file whose stat we can watch. */

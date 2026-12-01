@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes
+to with two spawns: `git config --get branch.<branch>.remote`, then
+`git config --get remote.<remote>.url`. Its callers are the issue scan, `tumwater issues`,
+`issue-close`, the doctor's GitHub row and the remote-CI observer. A unit-tier run makes 468 of
+these spawns, 138 of them exact repeats.
+
+**Approach.**
+- One spawn:
+  `gitTry(root, "config", "-z", "--get-regexp", "^(branch\\..*\\.remote|remote\\..*\\.url)$")`.
+  Parse the `key\nvalue\0` records, taking the last value per key (`--get`'s answer). Then pick
+  `branch.<branch>.remote` (default `origin`) and that remote's `url` in JS, comparing the
+  case-sensitive branch and remote subsection names exactly. No regex escaping of the branch
+  name is needed, because the selection happens in JS.
+- A null result (no such keys) reads as no remote, as today. Keep the function's signature and
+  the `targetBranch(config.baseBranch, currentBranchFromHeadFile(root))` branch choice.
+
+**Acceptance criteria.**
+- test/remote-ci.test.ts's `githubTarget` cases pass untouched: the https, scp and ssh forms, and
+  null for a non-GitHub remote, no remote, and a directory that is not a repo.
+- New cases: a base branch whose `branch.<name>.remote` names a non-origin remote resolves that
+  remote's URL. A branch name containing `.` and `+` resolves its own remote and not a similarly
+  named branch's. A remote URL set twice resolves to the later one.
+- A unit-tier census counts at most one `git config` spawn per `githubTarget` call.
+
 ### CPU hot paths, part 5/10: the end-of-run marker sweep reads environments only of processes started during the run (planned 2026-11-29 by the operator; touches src/process/run-marker.ts src/process/process-table.ts src/agent/agent-settle.ts test/run-marker.test.ts test/process.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** Every agent run ends with `sweepRunMarker` (src/process/run-marker.ts), and on macOS that

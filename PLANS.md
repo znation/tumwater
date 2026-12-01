@@ -9,32 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts)
-
-**Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes
-to with two spawns: `git config --get branch.<branch>.remote`, then
-`git config --get remote.<remote>.url`. Its callers are the issue scan, `tumwater issues`,
-`issue-close`, the doctor's GitHub row and the remote-CI observer. A unit-tier run makes 468 of
-these spawns, 138 of them exact repeats.
-
-**Approach.**
-- One spawn:
-  `gitTry(root, "config", "-z", "--get-regexp", "^(branch\\..*\\.remote|remote\\..*\\.url)$")`.
-  Parse the `key\nvalue\0` records, taking the last value per key (`--get`'s answer). Then pick
-  `branch.<branch>.remote` (default `origin`) and that remote's `url` in JS, comparing the
-  case-sensitive branch and remote subsection names exactly. No regex escaping of the branch
-  name is needed, because the selection happens in JS.
-- A null result (no such keys) reads as no remote, as today. Keep the function's signature and
-  the `targetBranch(config.baseBranch, currentBranchFromHeadFile(root))` branch choice.
-
-**Acceptance criteria.**
-- test/remote-ci.test.ts's `githubTarget` cases pass untouched: the https, scp and ssh forms, and
-  null for a non-GitHub remote, no remote, and a directory that is not a repo.
-- New cases: a base branch whose `branch.<name>.remote` names a non-origin remote resolves that
-  remote's URL. A branch name containing `.` and `+` resolves its own remote and not a similarly
-  named branch's. A remote URL set twice resolves to the later one.
-- A unit-tier census counts at most one `git config` spawn per `githubTarget` call.
-
 ### Test CPU, part 1/4: the CLI can run as a function, returning an exit code and writing to a per-call sink, as well as a process (planned 2026-11-30 by the operator; requires CPU hot paths part 1/10 landed; touches src/cli.ts src/terminal.ts src/process/process-caches.ts src/ui/alert-feeds.ts src/status/status-install.ts src/github/issue-scan.ts src/build/build-check-poll.ts src/git/git-run.ts test/cli-in-process.test.ts)
 
 **Goal.** The suite starts 2,159 `tumwater` CLI processes per unit-tier run, one per `cli()` call

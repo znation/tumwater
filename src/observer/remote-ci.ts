@@ -130,8 +130,18 @@ export async function githubTarget(
   config: TumwaterConfig,
 ): Promise<{ repo: string; branch: string } | null> {
   const branch = targetBranch(config.baseBranch, currentBranchFromHeadFile(root));
-  const remote = (await gitTry(root, "config", "--get", `branch.${branch}.remote`))?.trim() || "origin";
-  const url = (await gitTry(root, "config", "--get", `remote.${remote}.url`))?.trim();
+  const raw = await gitTry(root, "config", "-z", "--get-regexp", "^(branch\\..*\\.remote|remote\\..*\\.url)$");
+  const values = new Map<string, string>();
+  if (raw !== null) {
+    for (const record of raw.split("\0")) {
+      if (record === "") continue;
+      const nl = record.indexOf("\n");
+      if (nl === -1) continue;
+      values.set(record.slice(0, nl), record.slice(nl + 1).trim());
+    }
+  }
+  const remote = values.get(`branch.${branch}.remote`) || "origin";
+  const url = values.get(`remote.${remote}.url`);
   if (!url) return null;
   const repo = githubRepoOf(url);
   return repo ? { repo, branch } : null;
