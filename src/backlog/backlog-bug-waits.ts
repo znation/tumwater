@@ -115,9 +115,10 @@ const CLOSE_WITHHELD_MAX = 8;
  * red and froze every later merge behind it. The clone is `_gate-main`, re-pointed at the tip by
  * withMainTipWorktree (which hard-resets and cleans it, so the tree under test is exactly the tip
  * plus `files`), never the primary checkout: a withheld close leaves BUGS-FIXED.md uncreated.
- * Only a `failed` verdict withholds — a skipped run (no toolchain, a timeout, an abort) or a repo
- * declaring no check at all keeps the close, per INV-BI8's rule that a failed close must not
- * stall the watch. A missing or unreadable base ref rejects; the caller turns that into a skip. */
+ * Only a `failed` verdict withholds — a skipped run (no toolchain, a timeout, an abort), a repo
+ * declaring no check at all, or a base ref the check cannot be run against keeps the close, per
+ * INV-BI8's rule that a failed close must not stall the watch; the write path below still reports
+ * a commit that fails. */
 async function closeRecordCheckReason(
   root: string,
   base: string,
@@ -189,8 +190,11 @@ export async function closeQuietBugWaitsOnMain(
             [spec.file, closed.bugs],
             [spec.archive, closed.archive],
           ]);
-        } catch (err) {
-          return { status: "skipped", reason: `the close could not be checked: ${errorFirstLine(err)}` };
+        } catch {
+          // The record could not be judged at the tip it would land on (a missing or unreadable
+          // base ref, or a mirror that could not be prepared). Keep the close: a failed close must
+          // not stall the watch, and the write path below still reports a commit that fails.
+          reason = null;
         }
         if (reason !== null) {
           if (withheldCloses.size >= CLOSE_WITHHELD_MAX) withheldCloses.clear();
