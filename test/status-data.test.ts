@@ -632,7 +632,7 @@ test("the snapshot omits the ledger field for no ledger, a foreign shape, or the
   writeJsonFile(githubIssuesPath(junk), { repo: "a/b", branch: "main", checkedAt: "1764000000000", gh: "ok", open: [] });
   assert.equal((await snapshot(junk, undefined, now)).githubIssues, undefined);
 
-  // githubIssues.enabled: false — no ledger field, no stall field.
+  // githubIssues.enabled: false — no ledger field.
   const off = makeRepo();
   await initProject(off, "test project");
   stallLedger(off, now - 4 * 86_400_000);
