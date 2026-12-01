@@ -190,6 +190,15 @@ test("runs -n that is not a number exits 1, and an unknown role exits 1 naming i
   assert.match(badRole.stderr, /no role named nosuchrole on this team/);
 });
 
+test("runs --role near a real id names its suggestion", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs did-you-mean");
+  const res = run(["runs", "--role", "featrue"], root);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /no role named featrue on this team/);
+  assert.match(res.stderr, /did you mean `feature`\?/);
+});
+
 test("a status view that would pass 4,096 bytes cuts at a line boundary and names the dropped lines", async () => {
   const { root } = await fixtureTeam();
   // Every runner id claims an entry whose 100-character cut title is two bytes a character, so

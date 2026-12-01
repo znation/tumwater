@@ -22,6 +22,7 @@ import { runnerIds } from "./roles/runner-ids.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
 import { clockHm, formatDate, humanAgo } from "./text/datetime.js";
 import { squash, stripTerminalControls } from "./text/text.js";
+import { typoSuffix } from "./text/suggest.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -120,8 +121,9 @@ function cmdRuns(root: string, args: string[]): number {
     }
   }
   if (limit < 1 || limit > RUNS_MAX) return refuse(`-n must be from 1 to ${RUNS_MAX}, not ${limit}`);
-  if (role !== null && !runnerIds(configStateForStatus(root).config).includes(role)) {
-    return refuse(`no role named ${role} on this team`);
+  const knownIds = runnerIds(configStateForStatus(root).config);
+  if (role !== null && !knownIds.includes(role)) {
+    return refuse(`no role named ${role} on this team${typoSuffix(role, knownIds)}`);
   }
   const rows = readRunRows(root, limit, role === null ? null : { withInstances: [role] });
   process.stdout.write(boundedView(rows.map(runLine)));
