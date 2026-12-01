@@ -8,7 +8,7 @@ import { formatDate, formatTime, humanUntil } from "../text/datetime.js";
 import { submitRolePrompt } from "../inbox/inbox-submit.js";
 import type { PromptImageInput } from "../inbox/inbox-attachments.js";
 import { questionAsker } from "../backlog/backlog-question-answer.js";
-import { knownRoleIdsCached, loadConfigCached } from "../config/config.js";
+import { defaultConfig, knownRoleIdsCached, loadConfigCached } from "../config/config.js";
 import { baseRoleOf, runnerIds } from "../roles/runner-ids.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { saveRunnerState, zeroCounters } from "../runner/runner-state.js";
@@ -71,22 +71,23 @@ function applyClause(live: boolean, when: string, verb: string): string {
 
 /** The state files the offline arms of reset-counters and wake may write for a listed id.
  *
- * A listed id is expanded the way the live consumer's consumeResetRequest/consumeWakeRequest
- * matches
- * its payload: `requested.includes(r.role) || requested.includes(r.baseRole)`, so a base id names
- * its whole instance family and a listed instance id names that runner alone — it never fans out
- * to its siblings or to its base id. The family comes from runnerIds, the same source the live
- * consumer's runnerlessTargets reads, so a role with no enabled config entry contributes just the
- * listed id. Only ids that already have a state file are returned: with no team running there is
- * nothing to zero or wake where no runner ever wrote state, and a name the marker never wrote
- * must not conjure a file (the guarantee runnerlessTargets holds for a corrupt marker). Pure —
- * it reads the config and the state directory and writes nothing. */
+ * A listed id is expanded the way the live consumers' roleRequestTargets helper
+ * (consumeResetRequest/consumeWakeRequest) matches its payload:
+ * `requested.includes(r.role) || requested.includes(r.baseRole)`, so a base id names its whole
+ * instance family and a listed instance id names that runner alone — it never fans out to its
+ * siblings or to its base id. The family comes from runnerIds, the same set the orchestrator's
+ * live runners are drawn from, so a role with no enabled config entry contributes just the listed
+ * id. Only ids that already have a state file are returned: with no team running there is nothing
+ * to zero or wake where no runner ever wrote state, and a name the marker never wrote must not
+ * conjure a file (the guarantee runnerlessTargets holds for a corrupt marker). Pure — it reads
+ * the config and the state directory and writes nothing. */
 function offlineWriteTargets(root: string, requested: readonly string[]): string[] {
-  const { config } = loadConfigCached(root);
-  // A broken or missing config has no family to expand through: each listed id then names only
-  // itself, exactly as the offline arm behaved before, and the CLI's own role-id validation has
-  // already refused an unknown id for the commands that have one.
-  const family = config ? runnerIds(config) : [];
+  const { config, missing } = loadConfigCached(root);
+  // A broken config has no family to expand through: each listed id then names only itself,
+  // exactly as the offline arm behaved before, and the CLI's own role-id validation has already
+  // refused an unknown id for the commands that have one. A missing file is the bare defaults
+  // everywhere else in the CLI (loadConfig), so expand through those too.
+  const family = config ? runnerIds(config) : missing ? runnerIds(defaultConfig()) : [];
   const targets: string[] = [];
   for (const id of requested) {
     const names = family.filter((r) => r === id || baseRoleOf(r) === id);

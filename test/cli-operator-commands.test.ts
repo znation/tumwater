@@ -161,6 +161,14 @@ test("offline reset-counters --role <base> zeroes every instance runner's counte
   assert.deepEqual(readJson<Record<string, unknown>>(resetRequestPath(root))["roles"], ["feature"]);
 });
 
+test("offline reset-counters --role <base> expands through the defaults when tumwater.json is missing", async () => {
+  const root = tmpdir();
+  for (const id of ["feature", "feature-2"]) seedDirty(root, id);
+  await expectOk(() => cmdResetCounters(root, ["--role", "feature"]));
+  assert.equal(loadRunnerState(root, "feature").runs, 0, "the base role is reset");
+  assert.equal(loadRunnerState(root, "feature-2").runs, 0, "the default instance family is reset");
+});
+
 test("offline wake --role <base> clears every instance runner's backoff and nextRunAt too", async () => {
   const root = instanceFamilyRoot();
   for (const id of ["feature", "feature-2", "feature-4"]) seedDirty(root, id);
