@@ -993,3 +993,20 @@ test("gate approves a code diff that breaks backlog structure, without running p
     assert.ok(!fs.existsSync(marker));
   });
 });
+
+test("sourceHaystack skips build-output dirs and oversized files at any depth", () => {
+  const root = makeRepo();
+  fs.mkdirSync(path.join(root, "target", "debug", "deps"), { recursive: true });
+  fs.writeFileSync(path.join(root, "target", "debug", "deps", "big.bin"), "const targetMarker = 1;\n");
+  fs.mkdirSync(path.join(root, "src", "__pycache__"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src", "__pycache__", "cached.py"), "const pyMarker = 1;\n");
+  // A source file above the size ceiling is skipped, as is one inside a skipped dir.
+  fs.mkdirSync(path.join(root, "src"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src", "huge.ts"), "const hugeMarker = 1;\n" + "x".repeat(2 * 1024 * 1024));
+  fs.writeFileSync(path.join(root, "src", "real.ts"), "const realMarker = 1;\n");
+  const haystack = sourceHaystack(root);
+  assert.ok(!haystack.includes("targetMarker"), "build-output tree is excluded");
+  assert.ok(!haystack.includes("pyMarker"), "nested __pycache__ is excluded");
+  assert.ok(!haystack.includes("hugeMarker"), "an oversized file is not read");
+  assert.ok(haystack.includes("realMarker"), "ordinary source is still walked");
+});

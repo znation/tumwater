@@ -268,7 +268,9 @@ export function sourceHaystack(root: string): string {
   walkSourceFiles(root, (p, entry) => {
     if (isDocPath(entry)) return;
     try {
-      if (statSync(p).isFile()) parts.push(readFileSync(p, "utf8"));
+      const st = statSync(p);
+      if (!st.isFile() || st.size > MAX_HAYSTACK_FILE_BYTES) return;
+      parts.push(readFileSync(p, "utf8"));
     } catch {
       // Unreadable file: contributes nothing rather than failing the check.
     }
@@ -322,7 +324,7 @@ function sourceHaystackSignature(root: string): string {
   const sigs: string[] = [];
   const add = (p: string): void => {
     const st = statOrNull(p);
-    if (st?.isFile()) sigs.push(`${p}:${st.mtimeMs}:${st.size}`);
+    if (st?.isFile() && st.size <= MAX_HAYSTACK_FILE_BYTES) sigs.push(`${p}:${st.mtimeMs}:${st.size}`);
   };
   walkSourceFiles(root, (p, entry) => {
     if (isDocPath(entry)) return;
@@ -333,12 +335,28 @@ function sourceHaystackSignature(root: string): string {
   return sigs.join("|");
 }
 
+/** Files larger than this are skipped: a build artifact, a vendored dump, or a checked-in
+ * archive must not be decoded into one UTF-8 string — the haystack backs symbols, not bytes. */
+const MAX_HAYSTACK_FILE_BYTES = 1024 * 1024;
+
 /** Every file under the tree the haystack reads — the whole root, so a project whose code lives
  * outside src//test//scripts/ (tools/, tests/, lib/, …) backs its symbols like a src/ one — with
  * build output, vendored code, VCS and harness state skipped at any depth: node_modules, dist,
- * .git and .tumwater. */
+ * .git, .tumwater and known build-output dirs (target, build, __pycache__, out, .next, .nuxt). */
 function walkSourceFiles(root: string, visit: Parameters<typeof walkFiles>[1]): void {
-  const skipDirs = new Set(["node_modules", "dist", ".git", ".tumwater"]);
+  const skipDirs = new Set([
+    "node_modules",
+    "dist",
+    ".git",
+    ".tumwater",
+    // Build output at any depth: a Rust target/, a build/, a Python __pycache__, an out/.
+    "target",
+    "build",
+    "__pycache__",
+    "out",
+    ".next",
+    ".nuxt",
+  ]);
   walkFiles(root, visit, skipDirs);
 }
 
