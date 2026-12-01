@@ -126,10 +126,10 @@ test("a restart that restores a red main excuses the failures that saved red nam
 // main was red. The recorded verdict must answer the comparison instead.
 test("a skipped check of main's tip still excuses what main's recorded red at that tip names", async () => {
   // The change's check fails X; main's own check (run fresh in the attribution worktree) dies on
-  // a toolchain signature, so it reaches no verdict. The verdict file holds main red on X for
-  // main's exact tip and nothing else, so the live known-failure set stays empty (the saved red
-  // names X, but only for a sha the watch never settled in this process — see the test above for
-  // the arm that does) and only the tip-keyed recorded verdict can excuse the change.
+  // a toolchain signature, so it reaches no verdict. The verdict file holds only an unrelated red
+  // (Z, for a sha no commit here has), so the live known-failure set can never excuse X; only the
+  // tip-keyed recorded verdict set below — what the watch, or a restore, leaves for that exact
+  // sha — can answer the comparison.
   const { root, wt } = await gateBuildFixture(
     "buildcheck-tool",
     KNOWN_FAILURE_TOOL,
