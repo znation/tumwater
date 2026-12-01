@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../src/git/git.js";
+import { parseCommitterIdent } from "../src/git/git-run.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { continueRebase, rebaseOntoMainLeaveConflicts } from "../src/merge/merge-git.js";
 import { setEnv } from "./helpers/env.js";
@@ -63,4 +64,74 @@ test("rebase and continueRebase re-stamp the committer and keep the tumwater aut
   fs.writeFileSync(path.join(wt2, "seed.txt"), "combined version\n");
   await continueRebase(wt2);
   assert.equal(identLine(wt2), "tumwater <tumwater@localhost>|test <test@example.com>");
+});
+
+test("repo-local identity overrides a global one (read through GIT_CONFIG_GLOBAL)", async () => {
+  const repo = makeRepo();
+  const globalFile = path.join(repo, "global.conf");
+  fs.writeFileSync(globalFile, "[user]\n\tname = Global Name\n\temail = global@example.com\n");
+  const restore = setEnv("GIT_CONFIG_GLOBAL", globalFile);
+  try {
+    fs.writeFileSync(path.join(repo, "new.txt"), "hi\n");
+    await commitAll(repo, "tumwater(improve): add new.txt");
+    assert.equal(identLine(repo), "tumwater <tumwater@localhost>|test <test@example.com>");
+  } finally {
+    restore();
+  }
+});
+
+test("a global file setting only user.name falls back to tumwater on both sides", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "config", "--remove-section", "user");
+  const globalFile = path.join(repo, "global.conf");
+  fs.writeFileSync(globalFile, "[user]\n\tname = Global Name\n");
+  const restoreG = setEnv("GIT_CONFIG_GLOBAL", globalFile);
+  const restoreS = setEnv("GIT_CONFIG_SYSTEM", "/nonexistent-tumwater-system");
+  try {
+    fs.writeFileSync(path.join(repo, "new.txt"), "hi\n");
+    await commitAll(repo, "tumwater(improve): add new.txt");
+    assert.equal(identLine(repo), "tumwater <tumwater@localhost>|tumwater <tumwater@localhost>");
+  } finally {
+    restoreG();
+    restoreS();
+  }
+});
+
+test("a key set twice in one file resolves to the later value", async () => {
+  const repo = makeRepo();
+  sh(repo, "git", "config", "--remove-section", "user");
+  const globalFile = path.join(repo, "global.conf");
+  fs.writeFileSync(globalFile, "[user]\n\tname = First Name\n\temail = first@example.com\n\tname = Second Name\n");
+  const restoreG = setEnv("GIT_CONFIG_GLOBAL", globalFile);
+  const restoreS = setEnv("GIT_CONFIG_SYSTEM", "/nonexistent-tumwater-system");
+  try {
+    const { name, email } = parseCommitterIdent(
+      sh(repo, "git", "config", "-z", "--get-regexp", "^user\\.(name|email)$"),
+    );
+    assert.equal(name, "Second Name");
+    assert.equal(email, "first@example.com");
+  } finally {
+    restoreG();
+    restoreS();
+  }
+});
+
+test("a value with spaces and non-ASCII round-trips through the parser", () => {
+  const raw = "user.name\nZoë Müller €\0user.email\nz@example.com\0";
+  const { name, email } = parseCommitterIdent(raw);
+  assert.equal(name, "Zoë Müller €");
+  assert.equal(email, "z@example.com");
+});
+
+test("parseCommitterIdent takes the last record per key and reads an empty value", () => {
+  const raw = "user.name\nFirst\0user.name\nSecond\0user.email\n\0user.email\nthird@example.com\0";
+  const { name, email } = parseCommitterIdent(raw);
+  assert.equal(name, "Second");
+  assert.equal(email, "third@example.com");
+});
+
+test("parseCommitterIdent falls back when either side is blank", () => {
+  const { name, email } = parseCommitterIdent("user.name\nOnly Name\0");
+  assert.equal(name, "tumwater");
+  assert.equal(email, "tumwater@localhost");
 });

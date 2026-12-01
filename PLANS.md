@@ -39,39 +39,6 @@ start, about 190 CPU-s (18%) of one unit-tier run (plans/cpu-hot-paths.md).
 - Every `--for`, `--in` and `--at` cap message is unchanged, with the 90-day cap
   (test/operator-intent.test.ts and the CLI duration-cap tests pass untouched).
 
-### CPU hot paths, part 3/10: the committer identity costs one `git config` spawn instead of two (planned 2026-11-29 by the operator; touches src/git/git-run.ts test/commit-identity.test.ts)
-
-**Goal.** `committerIdent` (src/git/git-run.ts) resolves `user.name` and `user.email` with two
-`git config` spawns. It runs before every harness commit, rebase, cherry-pick and continue: every
-`commitOnlyArgs`, `committerIdentArgs` and `commitAll`. One unit-tier run spawns `git config`
-4,793 times, 17% of all src-started git processes. An operator backlog commit spends 2 of its 3
-spawns on it. A git spawn costs about 8 ms of CPU on the team's host, so one lookup instead of two
-saves about 19 CPU-s per suite and one spawn on every live commit and rebase.
-
-**Approach.**
-- Read both keys with one spawn:
-  `gitTry(cwd, "config", "-z", "--get-regexp", "^user\\.(name|email)$")`. Without a file option
-  git searches every scope and follows `include.path` (so the per-run `GIT_CONFIG_GLOBAL` include
-  shim still resolves), the same lookup `git config user.name` does. `-z` prints
-  `key\nvalue\0` records. Take the *last* record per key, matching `git config <key>`'s
-  last-one-wins answer when a key is set in several scopes. A null result (exit 1, no key set)
-  reads as both blank.
-- Keep the existing rule: both non-blank → that identity; otherwise `tumwater` /
-  `tumwater@localhost` on both sides. Keep the no-process-global-cache contract (resolved per call
-  against `cwd`).
-- Put the parsing in a small pure function the test can call on literal `-z` output.
-
-**Acceptance criteria.**
-- test/commit-identity.test.ts keeps passing: the harness author stays tumwater and the committer
-  stays the ambient identity across commit, rebase and continue.
-- New cases: a repo-local `user.name` overrides a global one, read through `GIT_CONFIG_GLOBAL`
-  pointing at a temp file. A global file that sets only `user.name` falls back to tumwater on both
-  sides. A key set twice in one file resolves to the later value. A value with spaces and
-  non-ASCII characters round-trips.
-- The pure parser is tested on `-z` output with repeated keys and with an empty value.
-- A spawn census of the unit tier (plans/cpu-hot-paths.md appendix) counts at most 2,600
-  `git config` spawns (4,793 before).
-
 ### CPU hot paths, part 4/10: one `sysctl` spawn per host-sleep sample, shared by callers that ask at the same moment (planned 2026-11-29 by the operator; touches src/build/host-sleep.ts test/host-sleep.test.ts)
 
 **Goal.** `sampleSleepClock` (src/build/host-sleep.ts) reads macOS's `kern.waketime` and

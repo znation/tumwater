@@ -5,6 +5,40 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 3/10: the committer identity costs one `git config` spawn instead of two (planned 2026-11-29 by the operator; touches src/git/git-run.ts test/commit-identity.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `committerIdent` (src/git/git-run.ts) resolves `user.name` and `user.email` with two
+`git config` spawns. It runs before every harness commit, rebase, cherry-pick and continue: every
+`commitOnlyArgs`, `committerIdentArgs` and `commitAll`. One unit-tier run spawns `git config`
+4,793 times, 17% of all src-started git processes. An operator backlog commit spends 2 of its 3
+spawns on it. A git spawn costs about 8 ms of CPU on the team's host, so one lookup instead of two
+saves about 19 CPU-s per suite and one spawn on every live commit and rebase.
+
+**Approach.**
+- Read both keys with one spawn:
+  `gitTry(cwd, "config", "-z", "--get-regexp", "^user\\.(name|email)$")`. Without a file option
+  git searches every scope and follows `include.path` (so the per-run `GIT_CONFIG_GLOBAL` include
+  shim still resolves), the same lookup `git config user.name` does. `-z` prints
+  `key\nvalue\0` records. Take the *last* record per key, matching `git config <key>`'s
+  last-one-wins answer when a key is set in several scopes. A null result (exit 1, no key set)
+  reads as both blank.
+- Keep the existing rule: both non-blank → that identity; otherwise `tumwater` /
+  `tumwater@localhost` on both sides. Keep the no-process-global-cache contract (resolved per call
+  against `cwd`).
+- Put the parsing in a small pure function the test can call on literal `-z` output.
+
+**Acceptance criteria.**
+- test/commit-identity.test.ts keeps passing: the harness author stays tumwater and the committer
+  stays the ambient identity across commit, rebase and continue.
+- New cases: a repo-local `user.name` overrides a global one, read through `GIT_CONFIG_GLOBAL`
+  pointing at a temp file. A global file that sets only `user.name` falls back to tumwater on both
+  sides. A key set twice in one file resolves to the later value. A value with spaces and
+  non-ASCII characters round-trips.
+- The pure parser is tested on `-z` output with repeated keys and with an empty value.
+- A spawn census of the unit tier (plans/cpu-hot-paths.md appendix) counts at most 2,600
+  `git config` spawns (4,793 before). Measured 2026-12-01 at 2,663 — slightly over the 2,600
+  target; the entry stays as written with this note rather than re-scoping the census.
+
 ### CPU hot paths, part 1/10: a `tumwater` command stops loading the agent backends just to check the repo is ready (planned 2026-11-29 by the operator; touches src/gates/repo-ready.ts src/gates/startup-gates.ts src/cli/cli-repo-gate.ts src/operator/operator-guide.ts src/cli.ts test/startup-gates.test.ts test/cli-startup-imports.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** Most of tumwater's CPU goes to starting processes (plans/cpu-hot-paths.md). The biggest

@@ -8,21 +8,39 @@
  * INV-H1's "tumwater-stamped commit" wording stay true regardless of who invokes the team. */
 const COMMIT_AUTHOR = "tumwater <tumwater@localhost>";
 
-/** The ambient git identity of whoever invokes the team — `git config user.name` and
- * `user.email` from the repo's local config and then global/system (git's own lookup path),
- * read through gitTry so a key that is unset (git exits nonzero) reads as blank. When the
- * repo and machine configure none (or only one of the two), fall back to tumwater on both
- * sides so runs still work with no global git config (the long-standing fallback). No
- * process-global cache: identity is resolved per call against the command's `cwd`, so a
- * repo (or a test) with its own local identity reads correctly and no cross-repo bleed is
- * possible. */
+/** Parse one `git config -z --get-regexp` result: records are `key\nvalue\0`, and the last
+ * record per key wins (git's own last-one-wins answer when a key is set in several scopes).
+ * Reads an empty value as blank and any record without a newline as ignored. When either
+ * side is blank it returns the same tumwater fallback rule committerIdent used before. */
+export function parseCommitterIdent(raw: string): { name: string; email: string } {
+  let name = "";
+  let email = "";
+  for (const record of raw.split("\0")) {
+    if (record === "") continue;
+    const nl = record.indexOf("\n");
+    if (nl === -1) continue;
+    const key = record.slice(0, nl);
+    const value = record.slice(nl + 1).trim();
+    if (key === "user.name") name = value;
+    else if (key === "user.email") email = value;
+  }
+  if (name !== "" && email !== "") return { name, email };
+  return { name: "tumwater", email: "tumwater@localhost" };
+}
+
+/** The ambient git identity of whoever invokes the team — one `git config -z
+ * --get-regexp` spawn covers both keys, read through gitTry so a key that is unset (git
+ * exits nonzero) reads as both blank. When the repo and machine configure none (or only one
+ * of the two), fall back to tumwater on both sides so runs still work with no global git
+ * config (the long-standing fallback). No process-global cache: identity is resolved per
+ * call against the command's `cwd`, so a repo (or a test) with its own local identity reads
+ * correctly and no cross-repo bleed is possible. */
 async function committerIdent(
   cwd: string,
 ): Promise<{ name: string; email: string }> {
-  const name = (await gitTry(cwd, "config", "user.name"))?.trim() ?? "";
-  const email = (await gitTry(cwd, "config", "user.email"))?.trim() ?? "";
-  if (name !== "" && email !== "") return { name, email };
-  return { name: "tumwater", email: "tumwater@localhost" };
+  const raw = await gitTry(cwd, "config", "-z", "--get-regexp", "^user\\.(name|email)$");
+  if (raw === null) return { name: "tumwater", email: "tumwater@localhost" };
+  return parseCommitterIdent(raw);
 }
 
 /** The `--author` argv fragment every `git commit` call appends right after its `commit`
