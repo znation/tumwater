@@ -253,8 +253,8 @@ export interface SinceReport {
   /** image_reroute events per role id; empty when the window has none. */
   imageReroutesByRole: Record<string, number>;
   /** run_end `compactions` summed per role id — how many times each role's session was rewritten
-   * over the window; empty when the window has none, so the render prints `-` like the refusals
-   * line above it. */
+   * over the window; empty when the window has none, in which case the render prints no line at
+   * all (zero means absent, unlike the refusals line above it). */
   compactionsByRole: Record<string, number>;
   /** run_end `checkpointCompactions` summed per role id — how many of each role's compactions
    * the operator's own checkpoints drove over the window (pi backend only); empty when the
