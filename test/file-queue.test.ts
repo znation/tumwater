@@ -6,7 +6,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { listQueueFiles, queueFileStamp, queueFileName, removeQueueFile } from "../src/files/file-queue.js";
+import {
+  highestStampName,
+  listQueueFiles,
+  lowestStampName,
+  queueFileStamp,
+  queueFileName,
+  removeQueueFile,
+} from "../src/files/file-queue.js";
 import { runningAsRoot, tmpdir } from "./fixtures/repo-fixtures.js";
 
 test("listQueueFiles reads a missing directory as an empty queue", () => {
@@ -103,4 +110,40 @@ test("listQueueFiles rethrows an unreadable queue directory instead of reading i
   } finally {
     fs.chmodSync(dir, 0o755);
   }
+});
+
+test("lowestStampName names one stamp below the listed minimum, and steps lower past a taken name", () => {
+  const dir = tmpdir();
+  // The minimum is 6000, so the head entry is stamp 5999 and the name carries that stamp.
+  assert.equal(path.basename(lowestStampName([6000, 7000], dir, ".md")), queueFileName(5999, 0, ".md"));
+  // A concurrent writer already holds 5999, so the name steps one lower rather than overwrite it.
+  fs.writeFileSync(path.join(dir, queueFileName(5999, 0, ".md")), "");
+  assert.equal(path.basename(lowestStampName([6000, 7000], dir, ".md")), queueFileName(5998, 0, ".md"));
+});
+
+test("lowestStampName with no listed stamps names an entry just before now", () => {
+  const before = Date.now();
+  const stamp = queueFileStamp(path.basename(lowestStampName([], tmpdir(), ".md")));
+  const after = Date.now();
+  // One below the current time: before every hand-placed name, and never later than now.
+  assert.ok(stamp !== null && stamp >= before - 1 && stamp <= after - 1, `stamp ${stamp} not within [${before - 1}, ${after - 1}]`);
+});
+
+test("highestStampName names one stamp above a future maximum, not one above now", () => {
+  const dir = tmpdir();
+  const future = Date.now() + 60_000;
+  // The queue's newest entry is a minute ahead, so the new last entry must sort after it.
+  assert.equal(path.basename(highestStampName([future], dir, ".md")), queueFileName(future + 1, 0, ".md"));
+});
+
+test("highestStampName never names below now, and steps higher past a taken name", () => {
+  const dir = tmpdir();
+  const before = Date.now();
+  // A stale maximum (year 2001) puts the new last entry at the current time, not at 1000 + 1.
+  const stamp = queueFileStamp(path.basename(highestStampName([1000], dir, ".md")));
+  assert.ok(stamp !== null && stamp >= before, `stamp ${stamp} is below the time ${before}`);
+  // A concurrent writer holds the next name, so the name steps higher instead of overwriting.
+  const future = Date.now() + 60_000;
+  fs.writeFileSync(path.join(dir, queueFileName(future + 1, 0, ".md")), "");
+  assert.equal(path.basename(highestStampName([future], dir, ".md")), queueFileName(future + 2, 0, ".md"));
 });
