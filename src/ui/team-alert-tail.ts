@@ -37,7 +37,7 @@ function pushOrphansAlert(out: TeamAlert[], orphans: OrphanAlert | null): void {
     out.push({
       key: "orphans",
       tone: "amber",
-      title: `${plural(orphans.count, "orphaned process", "orphaned processes")} are burning CPU (PPID 1)`,
+      title: `${plural(orphans.count, "orphaned process is", "orphaned processes are")} burning CPU (PPID 1)`,
       detail: orphans.detail,
       actions: [],
     });
