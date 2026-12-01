@@ -158,9 +158,9 @@ export function gitInit(dir: string): void {
   fs.appendFileSync(path.join(dir, ".git", "config"), "[user]\n\tname = test\n\temail = test@example.com\n");
 }
 
-/** The environment this worker started with, captured at import: makeRepo's template is built
- * lazily, and a test may by then have put a fake or logging git first on PATH. The template must
- * come from the real one either way. */
+/** The environment this worker started with, captured at import: makeRepo's and initializedRepo's
+ * templates are built lazily, and a test may by then have put a fake or logging git first on PATH.
+ * The templates must come from the real one either way. */
 const IMPORT_ENV = { ...process.env };
 
 /** This process's makeRepo template: a repo built once with exactly the init → seed.txt → commit
@@ -186,6 +186,88 @@ function makeRepoTemplate(): string {
   return dir;
 }
 
+/** True when any file under `dir` — any depth, including .git — contains `needle`. initProject
+ * writes no absolute path today, so a hit means a copy of the template would leak the template's
+ * path into every per-test repo; the caller falls back to the per-test initProject path then. */
+function dirContains(dir: string, needle: string): boolean {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (dirContains(p, needle)) return true;
+    } else {
+      try {
+        if (fs.readFileSync(p, "utf8").includes(needle)) return true;
+      } catch {
+        // Unreadable entry — not a hit.
+      }
+    }
+  }
+  return false;
+}
+
+/** The `initializedRepo` template: one initialized tumwater project built once per test process
+ * (same shape makeRepoTemplate plays for makeRepo), rooted at `<runRoot>/init-template/project`.
+ * Copying it costs ~6 ms against ~40 ms and six git spawns for a fresh initProject. Returns
+ * null when the template cannot be trusted (it holds its own absolute path), so the caller
+ * falls back to the per-test initProject path. */
+let initTemplate: string | undefined | null = undefined;
+
+async function initTemplateDir(): Promise<string | null> {
+  if (initTemplate !== undefined) return initTemplate;
+  // <runRoot>/init-template/project: a fixed internal basename so every name-derived byte
+  // (README.md's project name, the seed commit) stays identical to what the copy reads.
+  const dir = path.join(testRunRoot(), "init-template", "project");
+  fs.mkdirSync(dir, { recursive: true });
+  // makeRepo seeds a tracked seed.txt via the shared makeRepo template (seed commit), then
+  // initProject layers the tumwater bootstrap commit on top — the exact shape initializedRepo
+  // returns today. Without the makeRepo step a copy would lose the seed.txt that pinLeftover
+  // and friends write and commit.
+  makeRepo(dir);
+  // Build the template off the worker's import-time environment: a test may by then have put a
+  // fake or logging git first on PATH, and the template must come from the real one either way.
+  const prevEnv = process.env;
+  process.env = { ...IMPORT_ENV };
+  try {
+    await initProject(dir, "A test project.");
+  } finally {
+    process.env = prevEnv;
+  }
+  if (dirContains(dir, dir)) {
+    process.stderr.write(`initializedRepo: template at ${dir} holds its own path; falling back to per-test initProject\n`);
+    initTemplate = null;
+    return null;
+  }
+  initTemplate = dir;
+  return dir;
+}
+
+/** Per-process counter for the per-copy HEAD amend — keeps one repo's HEAD unique even inside
+ * the same wall-clock second. */
+let initTemplateCounter = 0;
+
+/** Copy the template into a fresh temp dir and give the copy its own HEAD by amending the init
+ * commit once with a per-process counter in GIT_COMMITTER_DATE/GIT_AUTHOR_DATE. One spawn per
+ * copy, against today's six. */
+async function initializedRepoFromTemplate(): Promise<string | null> {
+  const template = await initTemplateDir();
+  if (template === null) return null;
+  // <tmpdir>/project: the copy has a fixed internal basename (`project`), so every
+  // name-derived byte (README.md's project name, the seed commit) stays identical to the
+  // template's; the per-call tmpdir still makes each copy land in a unique directory.
+  const repo = path.join(tmpdir("init-template-"), "project");
+  fs.cpSync(template, repo, { recursive: true });
+  const n = ++initTemplateCounter;
+  // Base + n seconds: a strictly increasing timestamp per copy, so the SHA cannot repeat even
+  // when two copies land in the same wall-clock second.
+  const stamp = new Date(Date.UTC(2026, 0, 2, 0, 0, 0) + n * 1000).toISOString();
+  execFileSync("git", ["commit", "--amend", "--no-edit"], {
+    cwd: repo,
+    env: { ...process.env, GIT_COMMITTER_DATE: stamp, GIT_AUTHOR_DATE: stamp },
+    stdio: "ignore",
+  });
+  return repo;
+}
+
 /** Create a git repo on branch `main` with one commit — in a fresh temp dir by default, or at
  * `dir` when the test needs a particular location (e.g. nested under an installed root). The
  * repo is a copy of this process's template (makeRepoTemplate), byte for byte what the init →
@@ -206,11 +288,19 @@ export function makeRepo(dir = tmpdir()): string {
 
 /** A makeRepo'd repo that has run initProject — the standard fixture for tests that drive a
  * full run or merger against an initialized tumwater project. Shared by the runner e2e slices,
- * which each used to carry their own identical copy. */
+ * which each used to carry their own identical copy.
+ *
+ * Fast path: copies this process's initialized-template project (one git amend per copy). The
+ * template is built once on first use off the worker's import-time environment, so a test that
+ * has put a fake or logging git first on PATH cannot change the template; a template that
+ * itself holds its absolute path — a path leak that would put the template's path into every
+ * copy — falls back to a per-test initProject and says so on stderr. */
 export async function initializedRepo(): Promise<string> {
-  const repo = makeRepo();
-  await initProject(repo, "A test project.");
-  return repo;
+  const repo = await initializedRepoFromTemplate();
+  if (repo !== null) return repo;
+  const fallback = makeRepo();
+  await initProject(fallback, "A test project.");
+  return fallback;
 }
 
 /** An initializedRepo'd repo plus a role's worktree off main — the base the merge-git,

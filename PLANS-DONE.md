@@ -5,6 +5,40 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Test CPU, part 4/4: `initializedRepo` copies an initialized template instead of running `initProject` per test (planned 2026-11-30 by the operator; touches test/fixtures/repo-fixtures.ts test/repo-fixtures.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** test/fixtures/repo-fixtures.ts's `initializedRepo()` is `makeRepo()` plus
+`initProject(repo, "A test project.")`. A unit-tier run calls it 455 times, and each init costs
+about 40 ms of CPU with six git spawns (`git add`, a staged-index probe, two identity reads,
+`git commit`, `git ls-files`). Copying an already-initialized template costs about 6 ms. That is
+about 15 CPU-s per run, the same move `makeRepo` made for its own template on 2026-10-12.
+
+**Approach.**
+- Build a per-process template on first use, as `makeRepoTemplate` does: `makeRepo` into
+  `<runRoot>/init-template/project`, then `initProject(…, "A test project.")`, run with the
+  worker's import-time environment.
+- `initializedRepo()` copies it into `<tmpdir()>/project`. The fixed basename `project` keeps
+  every name-derived byte (`projectName(root)` in README.md/TUMWATER.md and the seed commit)
+  identical to the template's.
+- Give each copy its own HEAD. Module-level state keyed by a main SHA (the baseline verdict cache,
+  the red-SHA warning state) must never see two tests share one; runner-fixtures.ts's
+  baselineFixture docblock already says so. After the copy, amend the init commit once with a
+  per-process counter in `GIT_COMMITTER_DATE`/`GIT_AUTHOR_DATE`, so its SHA is unique. That is
+  one spawn, against today's six.
+- Before trusting the template, assert once per process that it holds no file containing the
+  template's absolute path (initProject writes none today). If one ever does, fall back to the
+  per-test `initProject` path and say why in a one-line stderr note.
+- Leave the other fixture sites that call `initProject` directly unchanged. They may adopt
+  `initializedRepo` later.
+
+**Acceptance criteria.**
+- The full unit tier passes.
+- New cases in test/repo-fixtures.test.ts: two `initializedRepo()` calls in one process return
+  repos with different HEAD SHAs, the same tracked file list, and the same README.md bytes. Each
+  copy's `git status --porcelain` is empty. Neither copy holds the template's absolute path.
+- A unit-tier spawn census counts at most 120 `initProject` seed commits driven by
+  `initializedRepo` (455 before): one template per worker that uses it.
+
 ### Test CPU, part 1/4: the CLI can run as a function, returning an exit code and writing to a per-call sink, as well as a process (planned 2026-11-30 by the operator; requires CPU hot paths part 1/10 landed; touches src/cli.ts src/terminal.ts src/process/process-caches.ts src/ui/alert-feeds.ts src/status/status-install.ts src/github/issue-scan.ts src/build/build-check-poll.ts src/git/git-run.ts test/cli-in-process.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** The suite starts 2,159 `tumwater` CLI processes per unit-tier run, one per `cli()` call
