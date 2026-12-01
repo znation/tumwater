@@ -237,7 +237,10 @@ function retainClosedRow(ledger: GithubIssuesLedger, n: number, key: string, now
   // the reader's order (the render sorts anyway). A tie in close instant breaks toward the higher
   // issue number, the order a pass closes in, so a pass closing more than the cap keeps its last
   // closes rather than an arbitrary half of them.
-  ledger.closedRows = keepNewestIssueRows(ledger.closedRows ?? [], [kept], (r) => Date.parse(r.updatedAt));
+  // A hand-edited or foreign-generation list costs the mirror the rows it cannot read, not the
+  // close: keep the row just closed even when the carried list is not a list.
+  const carried = Array.isArray(ledger.closedRows) ? ledger.closedRows : [];
+  ledger.closedRows = keepNewestIssueRows(carried, [kept], (r) => Date.parse(r.updatedAt));
 }
 
 /** What one close pass decided. The pass runs on a snapshot taken before its git and `gh` calls;

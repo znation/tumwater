@@ -357,6 +357,30 @@ test("a close keeps the closed issue's row, and the next pass never closes that 
   }
 });
 
+test("a close over a ledger whose closedRows is not a list still keeps the row it closed", async () => {
+  const repo = githubRepo();
+  try {
+    commitFiles(repo.dir, repo.git, { "BUGS.md": `## Open\n\n${MIRROR_HEADING}\n\nBody.\n`, "BUGS-FIXED.md": "## Fixed\n\n" }, "init");
+    const fix = commitFiles(
+      repo.dir,
+      repo.git,
+      { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
+      FIX_SUBJECT,
+    );
+    writeGithubIssues(repo.dir, {
+      ...ledgerWith([row(1)]),
+      closedRows: "not-a-list",
+    } as unknown as GithubIssuesLedger);
+    const gh = fakeGh({ compare: { [fix]: "ahead" } });
+    await closeFixedIssues(repo.dir, repo.config, gh.probe, () => {}, NOW);
+    const ledger = readGithubIssues(repo.dir)!;
+    assert.deepEqual(ledger.closedRows?.map((r) => r.number), [1], "the unreadable carried list is replaced by the row just closed");
+    assert.deepEqual(ledger.closed?.["1"], { at: NOW, shas: [fix] });
+  } finally {
+    repo.cleanup();
+  }
+});
+
 test("a pass closing more issues than the closed-row cap keeps the 50 rows of the newest closes", async () => {
   const repo = sixtyTwoIssueRepo();
   try {
