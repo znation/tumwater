@@ -398,6 +398,28 @@ test("lesson list prints the stored lessons in order; an empty store prints noth
   assert.ok(res.stdout.indexOf("L1") < res.stdout.indexOf("L2"), "file order");
 });
 
+test("lesson list prints a lessons-store usage line after the lessons", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
+  const text = "<!-- next: L3 -->\n- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n";
+  fs.writeFileSync(lessonsPath, text);
+  const res = run(["lesson", "list"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    "- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n" +
+      `lessons store: 2 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n`,
+  );
+});
+
+test("lesson list prints 12 of 12 for a full store", () => {
+  const { notesPath } = lessonNotesPath();
+  for (let n = 0; n < 12; n++) run(["lesson", "add"], notesPath, `lesson ${n}\n`);
+  const res = run(["lesson", "list"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /lessons store: 12 of 12 lessons, \d+ of 2048 bytes\n$/);
+});
+
 test("show prints the lessons then the note, separated by a blank line", () => {
   const { notesPath, lessonsPath } = lessonNotesPath();
   fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });

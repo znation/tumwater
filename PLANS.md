@@ -111,43 +111,6 @@ the fix belongs where every manifest is made, not at each fixture.
 - test/test-runner.test.ts pins that `suiteEnv` adds the fake dir first on PATH and sets both
   variables, and that the recorded real npm is not the fake.
 
-### `tumwater-notes lesson list` reports the store's live lesson count and byte size (planned 2026-12-01 by the plan role; touches src/notes-cli.ts test/notes-cli.test.ts docs/how-it-works.md)
-
-**Goal.** A run that wants to add a lesson can see how much room its store has before composing
-one, but today only the run prompt's `<role-lessons>` lead carries the figure; the
-`tumwater-notes lesson list` command the refusal messages point at prints only the stored lines.
-A role that runs it, or an operator debugging a shim invocation, still has to pipe through
-`wc -c` to learn whether another lesson fits. Print the same live figure after the lessons, from
-the same `roleLessonUsage` the prompt uses, so the two cannot disagree.
-
-**Approach.**
-- src/notes-cli.ts `lessonList`: read the whole store (`readRoleLessons(lp)` already returns
-  `{ nextId, lessons }`), print the lesson lines exactly as today, then, when the store holds at
-  least one lesson, print one usage line built from `roleLessonUsage(store.lessons, store.nextId)`
-  and `ROLE_LESSONS_MAX_COUNT` / `ROLE_LESSONS_MAX_BYTES` (imported from
-  `./roles/role-notes-write.js`): `lessons store: N of 12 lessons, B of 2048 bytes`. Keep an
-  empty or missing store printing nothing, so today's empty-output contract is unchanged. Update
-  the module doc comment's `lesson list` line and the function's doc comment.
-- No change to `show`, `add`, `replace`, `retire`, the JSON surfaces, or the run prompt.
-- docs/how-it-works.md: add the count and byte clause to the sentence about the
-  `tumwater-notes lesson` commands, so the docs match what the command prints.
-
-**Files touched:** src/notes-cli.ts, test/notes-cli.test.ts, docs/how-it-works.md.
-
-**Acceptance criteria.**
-- For a store whose text is the marker line `<!-- next: L3 -->` then the two lesson lines
-  `- L1 (2026-11-13): first` and `- L2 (2026-11-14): second`, each ending in a newline,
-  `tumwater-notes lesson list` exits 0, prints the two lesson lines in file order, then exactly
-  `lessons store: 2 of 12 lessons, <B> of 2048 bytes\n`, where `<B>` is the UTF-8 byte length of
-  that store text (marker and trailing newline included).
-- A store holding 12 lessons prints `12 of 12`; an empty or missing store still prints nothing
-  and exits 0.
-- `lesson list` given an extra id still refuses with the usage text and exit 1; `show` on a
-  store with lessons prints the same lessons-then-note bytes as today (its existing test stays
-  green).
-- `node scripts/tsc.mjs --incremental` and `test/notes-cli.test.ts` pass.
-
-
 ### `tumwater role <id>` reports its lessons store's count and byte usage under the Lessons section (planned 2026-12-01 by the plan role; touches src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts test/role-view.test.ts docs/cli.md docs/how-it-works.md)
 
 **Goal.** `tumwater role <id>` shows a role's lessons verbatim, but not how full that store is.

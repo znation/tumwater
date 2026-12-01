@@ -15,7 +15,8 @@
  *   lesson add       read one lesson from stdin and store it, printing its id
  *   lesson replace <id>  replace a lesson's text from stdin (keeps the id, takes today)
  *   lesson retire <id>   drop it from the store
- *   lesson list      print the stored entries (nothing when there are none)
+ *   lesson list      print the stored entries and a lessons-store usage line
+ *   (nothing when there are none)
  *
  * The lessons file is the note's typed twin (plans/typed-role-notes.md): the durable lessons
  * a role keeps verbatim, in `<dirname(TUMWATER_NOTES_PATH)>/lessons/<basename>`. The path is
@@ -42,6 +43,9 @@ import {
   retireRoleLesson,
   roleLessonLine,
   roleLessonsText,
+  roleLessonUsage,
+  ROLE_LESSONS_MAX_BYTES,
+  ROLE_LESSONS_MAX_COUNT,
   type RoleLesson,
 } from "./roles/role-notes-write.js";
 
@@ -221,19 +225,24 @@ function lessonRetire(args: string[], lp: string): number {
 
 /** `lesson list` [verbatim list branch]: an id refuses (arity 1, the guard moves with its
  * mode); then read the store and print each stored lesson line (terminal controls stripped at
- * the display boundary, the same as `show`), in file order; an empty store prints nothing;
- * exit 0. */
+ * the display boundary, the same as `show`), in file order, then — when the store holds at
+ * least one lesson — one usage line built from roleLessonUsage so the figure matches the run
+ * prompt's; an empty store prints nothing; exit 0. */
 function lessonList(args: string[], lp: string): number {
   const id = args[2];
   if (id !== undefined) return refuse(USAGE);
-  let lessons: RoleLesson[];
+  let store: { nextId: number; lessons: RoleLesson[] };
   try {
-    lessons = readRoleLessons(lp).lessons;
+    store = readRoleLessons(lp);
   } catch (err) {
     return refuse(`could not read the lessons: ${errorMessage(err)}`);
   }
-  for (const l of lessons) {
+  for (const l of store.lessons) {
     process.stdout.write(stripTerminalControls(`${roleLessonLine(l)}\n`));
+  }
+  if (store.lessons.length > 0) {
+    const usage = roleLessonUsage(store.lessons, store.nextId);
+    process.stdout.write(`lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes\n`);
   }
   return 0;
 }
