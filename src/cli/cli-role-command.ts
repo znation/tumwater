@@ -23,7 +23,7 @@ import { errorMessage, gotSuffix, isExponentSpelling, isPlainDecimal } from "../
 import { configClearedNoopFlash, configUnchangedFlash } from "../text/phrases.js";
 import { readPromptFileArg } from "./cli-prompt-file.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
-import { INSTANCE_ROLES, baseRoleOf } from "../roles/runner-ids.js";
+import { baseRoleOf } from "../roles/runner-ids.js";
 import { setConfigKey, unsetConfigKey } from "../config/config-write.js";
 
 /** `role`'s notes-write flags: clear the note, or replace it from a file (`-` for stdin). */
@@ -558,16 +558,10 @@ function writeInstances(root: string, id: string, rest: string[], clearInstances
   // message names the key.
   if (isExponentSpelling(n.trim()))
     fail(`${cfgKey} must be a plain integer from 1 to 8 — no exponent notation${gotSuffix(n)}`);
-  // An unset key plus a request for 1 is the no-op shortcut here: the command answers
-  // `unchanged` with value 1 and writes nothing — but only for a role that may split; any other
-  // role falls through to validateConfig's refusal.
-  // A tumwater.json that fails to load is no basis for "already": fall through to the failure.
-  if (loaded.config && !clearInstances && n.trim() === "1" && INSTANCE_ROLES.has(base) && cfg.roles[base]?.instances === undefined) {
-    if (json)
-      sayJson({ command: "role", action: "set", role: base, key: cfgKey, status: "unchanged", value: 1 });
-    else say(configUnchangedFlash(`${base}: instances`, 1));
-    return;
-  }
+  // An unset key resolves to DEFAULT_INSTANCES (3), so a request for 1 is a real change: it
+  // writes the key. Only a key already holding 1 reaches setConfigKey's unchanged no-op; a
+  // tumwater.json that fails to load is no basis for "already", so it falls through to the
+  // failure there too.
   writeRoleConfigKey(root, base, clearInstances, n, `roles.${base}.instances`, "instances", (v) => v, (v) => v, json);
 }
 

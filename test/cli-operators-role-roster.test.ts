@@ -47,15 +47,22 @@ test("role --instances/--clear-instances write the role's parallel-runner count"
   assert.equal(r.code, 0);
   assert.match(r.stdout, /feature: instances is not set in tumwater.json, so nothing was cleared/);
   assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterClear, "clearing an unset key writes nothing");
-  // An absent count resolves to 1, so asking for 1 is a no-op that writes nothing.
+  // An absent count resolves to DEFAULT_INSTANCES (3), so asking for 1 is a real change: the
+  // key is written rather than treated as the old "absent means 1" no-op.
+  r = await cli(repo, "role", "feature", "--instances", "1");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature: instances set to 1/);
+  assert.equal(config().roles.feature.instances, 1);
+  const bytesAfterOne = fs.readFileSync(path.join(repo, "tumwater.json"), "utf8");
+  // A repeated write of the now-set count is the no-op.
   r = await cli(repo, "role", "feature", "--instances", "1");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /feature: instances is already 1, so tumwater.json was not written/);
-  assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterClear, "instances 1 on an unset key writes nothing");
-  // A role that may not split still gets validateConfig's refusal, not the no-op shortcut.
+  assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterOne, "a repeated instances 1 writes nothing");
+  // A role that may not split still gets validateConfig's refusal, not a write.
   r = await cli(repo, "role", "director", "--instances", "1");
   assert.notEqual(r.code, 0);
-  assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterClear, "a refused write leaves the file alone");
+  assert.equal(fs.readFileSync(path.join(repo, "tumwater.json"), "utf8"), bytesAfterOne, "a refused write leaves the file alone");
   r = await cli(repo, "role", "feature", "--instances", "2");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /feature: instances set to 2/);
@@ -187,8 +194,8 @@ test("role --instances --json acknowledges the write as one JSON object", async 
   const clearedBytes = readBytes();
   assert.equal(config().roles.feature.instances, undefined, "the count is removed");
 
-  // On an unset key, --instances 1 is the no-op shortcut in writeInstances itself: unchanged
-  // with value 1, and a byte-identical file.
+  // On an unset key, --instances 1 writes the key: DEFAULT_INSTANCES is 3, so this is a real
+  // change to a single-instance role, not the old "absent means 1" no-op.
   r = await cli(repo, "role", "feature", "--instances", "1", "--json");
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), {
@@ -196,18 +203,30 @@ test("role --instances --json acknowledges the write as one JSON object", async 
     action: "set",
     role: "feature",
     key: "roles.feature.instances",
-    status: "unchanged",
+    status: "set",
     value: 1,
   });
-  assert.equal(readBytes(), clearedBytes, "instances 1 on an unset key writes nothing");
+  assert.equal(config().roles.feature.instances, 1);
+  assert.notEqual(readBytes(), clearedBytes, "instances 1 on an unset key writes the key");
 
-  // A second clear is a no-op: not_set, no oldValue, byte-identical file.
+  // Clearing that count restores an unset key; a second clear is then a no-op.
+  r = await cli(repo, "role", "feature", "--clear-instances", "--json");
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    command: "role",
+    action: "clear",
+    role: "feature",
+    key: "roles.feature.instances",
+    status: "cleared",
+    oldValue: 1,
+  });
+  const clearedAgainBytes = readBytes();
   r = await cli(repo, "role", "feature", "--clear-instances", "--json");
   assert.equal(r.code, 0);
   const again = JSON.parse(r.stdout) as { status: string; oldValue?: unknown };
   assert.equal(again.status, "not_set");
   assert.equal(again.oldValue, undefined, "not_set carries no oldValue");
-  assert.equal(readBytes(), clearedBytes, "clearing an unset key writes nothing");
+  assert.equal(readBytes(), clearedAgainBytes, "clearing an unset key writes nothing");
 });
 
 test("role --enable and --disable write the role's enabled state", async () => {
