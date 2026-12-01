@@ -31,6 +31,9 @@ test("a malformed flag value is named before the ready-repo gate", async () => {
     [["logs", "-n", "-2"], /-n needs a positive integer \(got "-2"\) — the count may not carry a \+ or - sign/],
     [["history", "-n", "007"], /-n needs a positive integer \(got "007"\) — the count may not start with 0/],
     [["gui", "--port", "8080.5"], /--port must be an integer between 1 and 65535 \(got "8080\.5"\) — the count must be a whole number, not a decimal fraction/],
+    [["gui", "--port", "0"], /--port must be an integer between 1 and 65535 \(got "0"\) — the count must be at least 1/],
+    // The shared position parser reaches the same clause; --cancel is its gate-validated site.
+    [["wake", "--cancel", "1,000"], /--cancel needs a positive integer \(got "1,000"\) — the digits may not be grouped with , or ;/],
     [["pause", "--for", "xyz"], /pause --for needs a duration like 45s, 90m, 1h30m, or 2d \(got "xyz"\) — the unit must be one of d, h, m, or s, not "xyz"/],
     // The natural-language slip and the truncated composite: the two shapes the grammar line
     // alone left the operator to diagnose. Each clause names the part to fix.

@@ -120,7 +120,7 @@ test("questions answer refuses a non-integer or non-positive question number", a
   const named = await cli(repo, "questions", "answer", "0x2", "no");
   assert.match(
     named.stderr,
-    /positive question number: questions answer <n> "<decision>" \(got "0x2"\)/,
+    /positive question number: questions answer <n> "<decision>" \(got "0x2"\) — the count must be decimal, not a hexadecimal, binary, or octal spelling/,
   );
   // And every refusal left the question open.
   const md = fs.readFileSync(path.join(repo, "QUESTIONS.md"), "utf8");

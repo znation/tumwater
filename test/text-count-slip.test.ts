@@ -9,17 +9,12 @@ import { decimalSlipClause, parseNonNegativeInt, parsePositiveInt } from "../src
 // rejected shape names the one thing to fix. Written beside, not inside, test/text.test.ts so the
 // parser's existing pins stay untouched.
 
-/** The accepted spelling space, generated rather than listed: every count the parsers admit, so a
- * clause that fires on an accepted value fails here. Counts sweep single digits, multi-digit runs,
- * and the largest exactly-representable count. */
+/** The accepted spelling space, generated rather than listed: a run of counts 1..1000 plus the
+ * boundary spellings, so a clause that fires on an accepted value fails here. The range sweeps
+ * single- and multi-digit runs; the boundaries cover a five-digit count, a 32-bit max, and the
+ * largest exactly-representable count. */
 const ACCEPTED_COUNTS = [
-  "1",
-  "2",
-  "9",
-  "10",
-  "42",
-  "100",
-  "1000",
+  ...Array.from({ length: 1000 }, (_, i) => String(i + 1)),
   "65535",
   "2147483647",
   String(Number.MAX_SAFE_INTEGER),
@@ -53,8 +48,9 @@ test("decimalSlipClause names the shape of each rejected count", () => {
     ["1;000", " — the digits may not be grouped with , or ;"],
     ["+5", " — the count may not carry a + or - sign"],
     ["-5", " — the count may not carry a + or - sign"],
-    ["0x10", " — the count must be decimal, not a 0x hexadecimal spelling"],
-    ["0b101", " — the count must be decimal, not a 0x hexadecimal spelling"],
+    ["0x10", " — the count must be decimal, not a hexadecimal, binary, or octal spelling"],
+    ["0b101", " — the count must be decimal, not a hexadecimal, binary, or octal spelling"],
+    ["0o17", " — the count must be decimal, not a hexadecimal, binary, or octal spelling"],
     ["1e3", " — scientific notation is not a count; write out the digits"],
     ["2.5", " — the count must be a whole number, not a decimal fraction"],
     [".5", " — the count must be a whole number, not a decimal fraction"],

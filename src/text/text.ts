@@ -270,9 +270,9 @@ function isZeroPaddedDecimal(raw: string): boolean {
  * about what to retype. The clause is append-only: the standing sentence before it keeps its exact
  * wording, the clause never quotes the value (the `(got "…")` suffix stays the one echo), and the
  * first clause named is the first thing to fix. `kind` is the caller's own kind, because a count of
- * 0 is a slip only for `"positive"`: naming it for `"non-negative"` would refuse a legal zero. The
- * parsers accept the value exactly when this returns `""`. It also returns `""` for the empty
- * string, which the `(got "")` suffix already shows, and for a leading `-` with no digits after it
+ * 0 is a slip only for `"positive"`: naming it for `"non-negative"` would refuse a legal zero. No
+ * value the parsers accept gains a clause. It returns `""` for the empty string, which the
+ * `(got "")` suffix already shows, and for a leading `-` with no digits after it
  * — a bare `-` or a `--json` in a value slot is a dropped flag, not a signed count, and naming one
  * as a sign would be a guess. */
 export function decimalSlipClause(raw: string, kind: "positive" | "non-negative"): string {
@@ -285,7 +285,7 @@ export function decimalSlipClause(raw: string, kind: "positive" | "non-negative"
   // the CLI's valued-flag slots refuse `--` tokens before this clause (rejectFlagLookingValue).
   if (/^[+-]\d/.test(raw)) return " — the count may not carry a + or - sign";
   if (raw.startsWith("-")) return "";
-  if (/^0[xXbBoO]/.test(raw)) return " — the count must be decimal, not a 0x hexadecimal spelling";
+  if (/^0[xXbBoO]/.test(raw)) return " — the count must be decimal, not a hexadecimal, binary, or octal spelling";
   if (isExponentSpelling(raw))
     return " — scientific notation is not a count; write out the digits";
   if (raw.includes(".")) return " — the count must be a whole number, not a decimal fraction";
