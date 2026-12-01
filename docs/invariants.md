@@ -1235,7 +1235,7 @@ strike against its author".
 **Guarantee.** `stageCheckFindings` (given the pending snapshot) reports (a) a `## Planned`
 entry the change adds over its merge-base with main whose entry key or series part label a planned
 entry on main's tip at staging or in an unmerged change already carries — the latter named with
-its role and short SHA (`duplicatePlanFinding`) —, (b) a plan entry it newly retires over the
+its role and short SHA (`duplicatePlanFinding`) — (b) a plan entry it newly retires over the
 change's merge-base
 whose Retired note cites a short SHA main's tip does not contain, or a double-quoted surviving
 title no `## Planned` or done (not retired) `## Done` heading carries by `finishedKey`

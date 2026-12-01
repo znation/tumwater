@@ -178,8 +178,8 @@ async function plansFindings(wt: string, mainBranch: string, pending: readonly P
   const mainPlans = (await fileContentAt(wt, mainBranch, "PLANS.md")) || baseMd;
   // The finished-plan set comes from main's tip for the same reason: the archive move that
   // follows a merge lands in main's PLANS-DONE.md while a plan run works, so the run's own
-  // worktree never sees it. A failed read falls back to the worktree's copy, and a missing
-  // archive reads as empty.
+  // worktree never sees it. A failed or missing read falls back to the worktree's copy; an
+  // archive absent there reads as empty.
   const mainArchive = (await fileContentAt(wt, mainBranch, PLANS_ARCHIVE).catch(() => "")) || base.headOf(PLANS_ARCHIVE);
   const findings = [
     planDependencyFinding(head, baseMd, archived),
