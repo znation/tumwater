@@ -75,28 +75,6 @@ contains main, and a new rebase is a guaranteed no-op.
 - The merge tests (test/merge-to-main.test.ts, test/commit-identity.test.ts,
   test/merge-backlog-conflicts.test.ts) pass untouched.
 
-### CPU hot paths, part 9/10: the main watch reads a mirror's HEAD from files instead of spawning `git rev-parse` (planned 2026-11-29 by the operator; touches src/baseline/main-watch-state.ts test/main-watch.test.ts)
-
-**Goal.** src/baseline/main-watch-state.ts has its own `headOf(wt)`, which always spawns
-`git rev-parse HEAD`. The rules pass (main-watch-rules.ts) and the full pass (main-watch-full.ts)
-call it for their mirrors every pass. git.ts already has a file reader for exactly this,
-`refShaFromFiles(dir, "HEAD")`. It follows a detached sha or a plain branch symref, and returns
-`undefined` whenever git must decide. git.ts's own `headOf` uses it first. A unit-tier run spawns
-302 such `rev-parse HEAD` calls in the `_gate-main` and `_main-full` mirrors.
-
-**Approach.**
-- `headOf(wt)` returns `refShaFromFiles(wt, "HEAD")` when it resolves and otherwise falls back to
-  today's `gitTry(wt, "rev-parse", "HEAD")`, keeping the `""` answer for an unreadable head.
-- Nothing else changes. Both passes keep calling `headOf`.
-
-**Acceptance criteria.**
-- New case in the main-watch tests: for a detached mirror at a known sha, and for a mirror on a
-  branch, `headOf` returns the same sha as `git rev-parse HEAD`. For a path that is not a
-  worktree it still returns `""`.
-- The existing main-watch tests pass untouched.
-- A unit-tier census counts no `rev-parse HEAD` spawn from main-watch-state.ts's `headOf` (302
-  before).
-
 ### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts)
 
 **Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes

@@ -1,5 +1,6 @@
 import { baselineCache } from "./main-baseline.js";
 import { gitTry } from "../git/git-run.js";
+import { refShaFromFiles } from "../git/git.js";
 import { warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { errorMessage } from "../text/text.js";
 
@@ -87,5 +88,7 @@ export function warnCouldNotCheck(root: string, state: MainWatchState, mainHead:
 /** The checked-out head of a worktree. The one pure helper both concern passes share — the
  * rules pass and the full pass each read the tip of their own mirror through it. */
 export async function headOf(wt: string): Promise<string> {
+  const fromFiles = refShaFromFiles(wt, "HEAD");
+  if (fromFiles !== undefined) return fromFiles;
   return ((await gitTry(wt, "rev-parse", "HEAD")) ?? "").trim();
 }

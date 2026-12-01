@@ -5,6 +5,28 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 9/10: the main watch reads a mirror's HEAD from files instead of spawning `git rev-parse` (planned 2026-11-29 by the operator; touches src/baseline/main-watch-state.ts test/main-watch.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** src/baseline/main-watch-state.ts has its own `headOf(wt)`, which always spawns
+`git rev-parse HEAD`. The rules pass (main-watch-rules.ts) and the full pass (main-watch-full.ts)
+call it for their mirrors every pass. git.ts already has a file reader for exactly this,
+`refShaFromFiles(dir, "HEAD")`. It follows a detached sha or a plain branch symref, and returns
+`undefined` whenever git must decide. git.ts's own `headOf` uses it first. A unit-tier run spawns
+302 such `rev-parse HEAD` calls in the `_gate-main` and `_main-full` mirrors.
+
+**Approach.**
+- `headOf(wt)` returns `refShaFromFiles(wt, "HEAD")` when it resolves and otherwise falls back to
+  today's `gitTry(wt, "rev-parse", "HEAD")`, keeping the `""` answer for an unreadable head.
+- Nothing else changes. Both passes keep calling `headOf`.
+
+**Acceptance criteria.**
+- New case in the main-watch tests: for a detached mirror at a known sha, and for a mirror on a
+  branch, `headOf` returns the same sha as `git rev-parse HEAD`. For a path that is not a
+  worktree it still returns `""`.
+- The existing main-watch tests pass untouched.
+- A unit-tier census counts no `rev-parse HEAD` spawn from main-watch-state.ts's `headOf` (302
+  before).
+
 ### CPU hot paths, part 7/10: a build check probes `git --version` once per ten minutes, not before every check (planned 2026-11-29 by the operator; touches src/build/build-check.ts test/build-check.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** `runBuildCheck` (src/build/build-check.ts) calls `probeToolchain` before every check. It

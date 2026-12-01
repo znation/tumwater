@@ -16,7 +16,7 @@ import { quarantineTests } from "../src/review/known-flakes.js";
 import { defaultConfig } from "../src/config/config.js";
 import type { CheckConfig } from "../src/config/config-schema.js";
 import { baselineFixture, runsOf } from "./fixtures/runner-fixtures.js";
-import { headSha, sh, tmpdir } from "./fixtures/repo-fixtures.js";
+import { headSha, makeRepo, sh, tmpdir, worktreeAt } from "./fixtures/repo-fixtures.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { change, clockAt, culpritFixture, FAILING_OUTPUT, watchAt, watchAtWith } from "./fixtures/main-watch-fixtures.js";
 
@@ -528,4 +528,17 @@ test("idle() drains a slow full run", async () => {
   assert.equal(checks.length, 2, "the slow full run settled before idle() resolved");
   assert.equal(checks[1]?.status, "passed");
   assert.equal(runsOf(counter), 2);
+});
+
+test("headOf reads a detached mirror's HEAD from files, and a branch mirror's HEAD too", async () => {
+  const { headOf } = await import("../src/baseline/main-watch-state.js");
+  const root = makeRepo();
+  const detached = tmpdir();
+  sh(root, "git", "worktree", "add", "--detach", detached);
+  const detachedSha = headSha(root);
+  assert.equal(await headOf(detached), detachedSha);
+  const branch = worktreeAt(root, "feature");
+  assert.equal(await headOf(branch), headSha(branch));
+  const notAWorktree = tmpdir();
+  assert.equal(await headOf(notAWorktree), "");
 });
