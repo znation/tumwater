@@ -866,6 +866,14 @@ test("once-mode settles each starting hold with its own label, so a held role ne
       want: "paused", // `resume` answers the operator's pause; a config edit answers the spend cap
     },
     {
+      name: "team pause over quiet hours",
+      hold: (ctx) => {
+        ctx.userPaused = true;
+        ctx.quietNow = true;
+      },
+      want: "paused", // heldPhase checks the operator pause before the quiet window
+    },
+    {
       name: "quiet window over budget",
       hold: (ctx, r) => {
         ctx.quietNow = true;
