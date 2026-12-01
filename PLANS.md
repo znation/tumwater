@@ -161,6 +161,59 @@ deferred prompts and the next delivery time without making them deliverable.
 - `tumwater role qa --json` carries `deferredInbox` only when a prompt is deferred; the
   existing role-view, inbox and drawer tests pass.
 
+### `tumwater-team status` reports a paused team and a scheduled stop, and marks paused roles in their rows, so a run reading its team's state sees work held instead of a plain `running`/`stopped` header and `idle` rows (planned 2026-12-01 by the plan role; independent of every other entry — src/team-cli.ts and test/team-cli.test.ts are untouched by any waiting plan, and the deferred-inbox plan edits a different sentence in docs/how-it-works.md; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** A team can be paused (`tumwater pause [--for <duration>] [--reason <text>]`, and
+`tumwater pause --role <id>`) or scheduled to stop (`tumwater stop --in <duration>`), but
+`tumwater-team status` — the read-only view a run uses to see its own team — prints only
+`team: running|stopped` and gives every idle role the state `idle`. A role held by a pause reads
+exactly like a role with nothing to do, and a team that will stop in ten minutes reads exactly
+like one that will not. The status snapshot already carries `paused`, `pausedUntil`,
+`pauseReason`, `pausedRunners`, and `runStopsAt`; this view is the one consumer that ignores
+them.
+
+**Approach.**
+- `src/team-cli.ts` `statusLines`: after `team: <state>`, append
+  `pauseBadge(snap.pausedUntil, now, snap.pauseReason)` when `snap.paused` is true, falling
+  back to ` · paused` when that helper renders nothing (an indefinite pause with no reason),
+  then append `runWindowBadge(snap.runStopsAt, now)`. Both helpers already render the same
+  fragments in `src/ui/status-render.ts`'s header, so this view reuses their wording,
+  countdown rounding, and ` · stopping` drain form instead of spelling a second version. Keep
+  ` · main check … · merge queue: …` after them, so a team with no pause or stop marker prints
+  the byte-identical header it does today.
+- A role line's state field: `running` when `row.running`, else `paused` when
+  `snap.paused || snap.pausedRunners.includes(row.role)`, else `idle`. Use `pausedRunners`
+  (not the raw `pausedRoles`) so a base-role marker shows on its instances the way the
+  scheduler's `runnerPaused` sees it. A claimed title still follows the state field.
+- Update `statusLines`'s doc comment, the module doc's `status` description, and the `USAGE`
+  status sentence to name the pause and scheduled-stop report.
+- `docs/how-it-works.md`: extend the `tumwater-team status` parenthetical to name each role's
+  pause state, the team's pause, and a scheduled stop.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- With no pause or stop marker, the existing test/team-cli.test.ts cases pass unchanged: the
+  header matches `^team: stopped · main check ` and the feature row is
+  `feature — idle — <cut title>`, so a team with nothing held prints exactly today's view.
+- With `pauseTeam(root, <5 minutes ahead>, "maintenance")`, the header contains `paused`,
+  `auto-resumes in`, and `"maintenance"`, and every non-running role line's state field is
+  `paused`; a role with a claim keeps its squashed title after the state.
+- With `pauseTeam(root)` (no deadline, no reason), the header contains the whole word `paused`.
+- With `pauseRole(root, "feature")`, the feature line reads `feature — paused` (or
+  `feature — paused — <title>`), while an unpaused role such as `bugfix` still reads
+  `bugfix — idle`.
+- With a live orchestrator info file (written with `writeOrchestratorInfo` naming the test
+  process's pid, alive while the spawned command runs) and
+  `scheduleStop(root, <10 minutes ahead>)`, the header contains `stops in `; with a marker
+  deadline already past, it contains `stopping`.
+- Expected strings are built from the fixture's own deadline and reason and matched as
+  substrings or regexes. Only the state words `idle`, `paused`, `running` and `stopping`, and
+  the fragments `stops in` and `auto-resumes in`, are pinned as wording.
+
+**Do not.** Change `tumwater status` or the dashboard, which already render these states;
+change `tumwater-team runs`; or add quiet-hour, budget-cap, or scheduled-wake state here.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
