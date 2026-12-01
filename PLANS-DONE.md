@@ -1937,11 +1937,11 @@ a flag, a new endpoint, a `--json` key, or a second finding source in the browse
 `--grep`'s field list (it already searches `finding` whole).
 
 ### The GitHub-issues mirror's upstream closes get one standing signal: the `tumwater doctor  
-  github issues` row and the team's alert band name how many issues GitHub closed upstream that  
-  this workspace never merged a fix for
+  github issues` row and the team's alert band name how many issues GitHub closed upstream while  
+  this workspace held them open
 
-**Goal.** The mirror records every issue GitHub closed upstream that this workspace never merged a
-fix for — the ledger's `upstreamClosed` list, written by `recordUpstreamCloses`
+**Goal.** The mirror records every open issue it held that GitHub then stopped listing — the
+ledger's `upstreamClosed` list, written by `recordUpstreamCloses`
 (`src/github/issue-scan.ts`) and governed by INV-DG1 (`docs/invariants.md`, *The GitHub issues
 mirror: an issue GitHub closed upstream has one record*) — but no standing surface says it exists.
 An operator learns the loss only by choosing to look: `tumwater issues --lost`, or the list header's
@@ -1960,8 +1960,8 @@ that one fact a phrasing the doctor and the alert band share.
   `issuesHeader` applies to the same list as `upstreamClosedCount`, over the rows
   `readGithubIssues` already screens with `isGithubIssueRow`. Then add one exported sentence beside
   `githubScanStalledSentence` in that module, taking the repo and the count: one form for a count of
-  1, one for many, naming the repo and that tumwater never merged a fix for them. No age clause — a
-  loss says the same thing however fresh or stale the scan is.
+  1, one for many, naming the repo and that tumwater held the issue open when GitHub closed it. No
+  age clause — a loss says the same thing however fresh or stale the scan is.
 - No new snapshot field: `StatusSnapshot.githubIssues` (`src/status/status-types.ts`) already carries
   the summary, filled by `githubIssuesForPoll` (`src/status/status-data.ts`).
 - `checkGithubIssues` (`src/doctor/doctor-project-checks.ts`, the `github issues` row) keeps every arm

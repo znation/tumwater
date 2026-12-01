@@ -569,7 +569,7 @@ test("the snapshot counts the ledger's upstream closes, screened rows only", asy
   assert.equal(banner?.tone, "blue");
   assert.equal(
     banner?.detail,
-    "2 open issues on acme/widgets were closed upstream with no fix merged by tumwater",
+    "2 open issues on acme/widgets were closed upstream while tumwater held them open",
   );
 });
 

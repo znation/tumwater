@@ -118,7 +118,8 @@ export interface GithubIssuesSummary {
   upstreamClosed: number;
 }
 
-/** The count the surfaces show for INV-DG1: how many issues the ledger holds as closed upstream.
+/** The count the surfaces show for INV-DG2, over the record INV-DG1 keeps: how many issues the
+ * ledger holds as closed upstream.
  * Read off the ledger's own `upstreamClosed` list — the one record `recordUpstreamCloses` writes —
  * over the rows `readGithubIssues` already screens with `isGithubIssueRow`, the same list
  * `issuesHeader` counts as `upstreamClosedCount`. This is the mirror's only count source: the
@@ -253,17 +254,19 @@ export function readGithubIssues(root: string): GithubIssuesLedger | null {
   return cleaned ?? ledger;
 }
 
-/** The one clause that counts the upstream closes (INV-DG1) — what the doctor's ok `GitHub issues`
- * row appends after its readiness phrase, and what the status page's `github-upstream-closes`
- * banner prints as its whole detail, so the two surfaces cannot drift on how a lost issue is
- * phrased. One form for a count of 1, one for many; it names the repo and that tumwater merged no
- * fix for them. No age clause — a loss says the same thing however fresh or stale the scan is — and
- * no alarm: GitHub made the close and may have merged the fix, so the clause counts and no more.
- * Call it only with a positive count; both surfaces drop it at 0. */
+/** The one clause that counts the upstream closes (INV-DG1, INV-DG2) — what the doctor's ok
+ * `GitHub issues` row appends after its readiness phrase, and what the status page's
+ * `github-upstream-closes` banner prints as its whole detail, so the two surfaces cannot drift on
+ * how a lost issue is phrased. One form for a count of 1, one for many; it names the repo and that
+ * tumwater held the issue open when GitHub closed it. No age clause — a loss says the same thing
+ * however fresh or stale the scan is — and no alarm: GitHub made the close and may have merged the
+ * fix, so the clause counts and no more. Call it only with a positive count; both surfaces drop it
+ * at 0. */
 export function githubUpstreamClosedSentence(repo: string, count: number): string {
+  const held = count === 1 ? "it" : "them";
   return (
     `${plural(count, "open issue", "open issues")} on ${repo} ${agree(count, "was", "were")} ` +
-    "closed upstream with no fix merged by tumwater"
+    `closed upstream while tumwater held ${held} open`
   );
 }
 

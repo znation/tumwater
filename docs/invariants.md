@@ -6383,8 +6383,10 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
  length of the ledger's `upstreamClosed` list through `countUpstreamClosed`, over the rows
  `readGithubIssues` already screened with `isGithubIssueRow`, the same fold `issuesHeader` applies as
  `upstreamClosedCount` — and exactly one phrasing, `githubUpstreamClosedSentence(repo, n)`, singular
- for a count of exactly 1 and plural for every other count, naming the repo and saying tumwater
- merged no fix, with no age clause (a loss reads the same however fresh or stale the scan is). Both
+ for a count of exactly 1 and plural for every other count, naming the repo and saying tumwater held
+ the issue open when GitHub closed it, with no age clause (a loss reads the same however fresh or
+ stale the scan is). It claims no missing fix: a lost issue may have had a fix merged on main but
+ not yet pushed, whose `waitingPush` record the same scan drops. Both
  standing surfaces render that sentence over that count: `checkGithubIssues` appends it to the
  `github issues` row's ok detail when the count is above 0, after the readiness sentence
  `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the row

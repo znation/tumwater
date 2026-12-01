@@ -544,7 +544,7 @@ export async function checkRemoteCi(
  * repo. The `gh` half keeps precedence: both unreadable-`gh` warns come before any read of the
  * ledger. An old ledger never warns: the scan's age only says the team was not running, and a
  * running team with a hung poll loop is the poll-stall alert's job. The ok detail appends the
- * upstream-close clause (INV-DG1) when the ledger's `upstreamClosed` list is non-empty, counted by
+ * upstream-close clause (INV-DG2) when the ledger's `upstreamClosed` list is non-empty, counted by
  * the mirror's one count source `countUpstreamClosed` over the ledger this row reads — no `gh` call
  * beyond the readiness probe. At a zero count, or with no ledger, the clause drops out, so the ok
  * detail is the readiness phrase alone. Read-only against .tumwater/ and the local gh install and

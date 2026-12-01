@@ -243,8 +243,8 @@ test("a month-old scan with nothing to mirror raises no scan banner", () => {
 });
 
 // The upstream-close count (INV-DG2): the mirror's one standing signal for issues GitHub closed
-// upstream that this workspace never merged a fix for. Blue, and its detail is the doctor row's one
-// sentence over the same count.
+// upstream while the ledger held them open. Blue, and its detail is the doctor row's one sentence
+// over the same count.
 test("two upstream closes raise one blue github-upstream-closes banner with the doctor's sentence", () => {
   const alerts = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 2 })), now: scanNow });
   assert.equal(alerts.length, 1);
@@ -252,13 +252,13 @@ test("two upstream closes raise one blue github-upstream-closes banner with the 
   assert.equal(alert?.key, "github-upstream-closes");
   assert.equal(alert?.tone, "blue");
   assert.equal(alert?.title, "GitHub issues closed upstream");
-  assert.equal(alert?.detail, "2 open issues on acme/widgets were closed upstream with no fix merged by tumwater");
+  assert.equal(alert?.detail, "2 open issues on acme/widgets were closed upstream while tumwater held them open");
   assert.deepEqual(alert?.actions, []);
 });
 
 test("one upstream close agrees with its count", () => {
   const [alert] = buildGithubScanAlerts({ snap: ghSnap(ghSummary({ upstreamClosed: 1 })), now: scanNow });
-  assert.equal(alert?.detail, "1 open issue on acme/widgets was closed upstream with no fix merged by tumwater");
+  assert.equal(alert?.detail, "1 open issue on acme/widgets was closed upstream while tumwater held it open");
 });
 
 test("a zero upstream-close count raises no banner and moves no other banner", () => {

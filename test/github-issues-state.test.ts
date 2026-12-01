@@ -51,12 +51,15 @@ test("an absent, empty or malformed upstreamClosed list counts 0", () => {
 test("the upstream-close sentence agrees with its count and names the repo", () => {
   assert.equal(
     githubUpstreamClosedSentence("acme/widgets", 1),
-    "1 open issue on acme/widgets was closed upstream with no fix merged by tumwater",
+    "1 open issue on acme/widgets was closed upstream while tumwater held it open",
   );
   assert.equal(
     githubUpstreamClosedSentence("acme/widgets", 4),
-    "4 open issues on acme/widgets were closed upstream with no fix merged by tumwater",
+    "4 open issues on acme/widgets were closed upstream while tumwater held them open",
   );
   // No age clause: a loss says the same thing however fresh or stale the scan is.
   assert.equal(githubUpstreamClosedSentence("acme/widgets", 2).includes("ago"), false);
+  // A lost issue may have had a fix merged on main but not yet pushed (the scan drops that
+  // waitingPush record), so the sentence claims only that tumwater held it open.
+  assert.equal(githubUpstreamClosedSentence("acme/widgets", 2).includes("no fix"), false);
 });
