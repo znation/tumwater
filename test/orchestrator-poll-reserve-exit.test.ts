@@ -34,8 +34,9 @@ function ctx(root: string, active: boolean, semaphore = new Semaphore(1)): PollC
 /** The two `readMergePins`-reachable subprocesses a no-roles-named read spawns: the ref listing
  * (a `for-each-ref` under the merge prefix) and, per resolved pin, one `git log -1` that peels
  * the pinned rev to a commit (`<sha>^{commit}`) and reads its date and message in the same call.
- * `pinRead` counts every spawn that peels the pin, so a poll that probed existence separately
- * (a `cat-file -e <sha>^{commit}` beside the log read) would count 2. */
+ * `pinRead` counts every log/cat-file spawn that names the pin, peeled or not, so both the old
+ * shape (a `cat-file -e <sha>^{commit}` beside a raw-`<sha>` log) and a probe added beside the
+ * peeled log read count 2. */
 function spawnCount(logFile: string, pinSha: string): { list: number; pinRead: number } {
   const lines = readCapture(logFile).trimEnd().split("\n").filter((l) => l !== "");
   let list = 0;
@@ -43,7 +44,8 @@ function spawnCount(logFile: string, pinSha: string): { list: number; pinRead: n
   for (const line of lines) {
     const args = line.split(/\s+/);
     if (args[0] === "for-each-ref" && args.includes("refs/tumwater/merge/")) list++;
-    if (args.includes(`${pinSha}^{commit}`)) pinRead++;
+    const namesPin = args.includes(pinSha) || args.includes(`${pinSha}^{commit}`);
+    if ((args[0] === "log" || args[0] === "cat-file") && namesPin) pinRead++;
   }
   return { list, pinRead };
 }
