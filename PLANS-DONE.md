@@ -5,6 +5,52 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard role drawer reports its lessons store's count and byte usage under the Lessons heading (planned 2026-12-01 by the plan role; touches src/ui/gui/gui-client-drawer.ts test/gui-client-drawer.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** `tumwater role <id>` and the run prompt both name how full a role's lessons store
+stands, but the dashboard's role drawer still paints only the lesson rows, so an operator
+watching the team cannot see that a role's next `tumwater-notes lesson add` is about to be
+refused without opening the CLI. Show the same figures in the drawer's Lessons section, read
+from the same `lessonsUsage` field the role view already returns, so the drawer, the CLI and
+the run prompt read one number.
+
+**Approach.**
+- src/ui/gui/gui-client-drawer.ts: import `ROLE_LESSONS_MAX_COUNT` and
+  `ROLE_LESSONS_MAX_BYTES` from `../../roles/role-notes-write.js`, and inject them into the
+  client script as build-time constants next to `let drawer = null` (the same interpolation
+  `gui-client-composer.ts` uses for its prompt caps), so the rendered caps cannot drift from
+  the ones `role-render.ts` prints.
+- In `drawerRoleSection`, after `const lessons = …`, read `view.lessonsUsage` only when it is
+  an object whose `lessons` and `bytes` are finite, non-negative integers. When the Lessons
+  section is painted and that usage holds at least one lesson, append one muted line after the
+  lesson rows (not in the section head, which keeps the Clear button): `<p class='muted'
+  style='font-size:13px'>Lessons store: N of 12 lessons, B of 2048 bytes</p>` with the caps
+  from the injected constants and `N`/`B` exactly as the payload reports them. The client
+  never recomputes the byte count.
+- A missing or malformed `lessonsUsage`, a null `lessons`, or a zero-lesson usage adds no
+  line, so a lesson-less or older role payload paints the drawer exactly as today.
+- docs/how-it-works.md: in the paragraph on notes and lessons, beside the sentence that
+  `tumwater role <id>` shows the same two figures as the run prompt, add that the dashboard's
+  role drawer shows them under its Lessons heading too.
+
+**Files touched:** src/ui/gui/gui-client-drawer.ts, test/gui-client-drawer.test.ts,
+docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given `/api/role?role=feature` returning `lessons` for L1 and L2 with
+  `lessonsUsage: { lessons: 2, bytes: 137 }`, the painted `drawerrole` HTML holds both lesson
+  rows followed by one line whose text is `Lessons store: 2 of 12 lessons, 137 of 2048
+  bytes`, where 12 and 2048 are `ROLE_LESSONS_MAX_COUNT` / `ROLE_LESSONS_MAX_BYTES`.
+- Given the same lessons with no `lessonsUsage`, a null `lessons`, `lessonsUsage: { lessons:
+  0, bytes: 0 }`, or a usage whose `bytes` is a string or `NaN`, the drawer paints no usage
+  line and does not throw.
+- test/gui-client-drawer.test.ts's existing Lessons-section test still passes with its
+  no-usage payload, and the new cases assert the line's exact text against the imported caps.
+- `node scripts/tsc.mjs --incremental` and `test/gui-client-drawer.test.ts` pass.
+
+**Do not:** change `rolePayload`, `RoleViewPayload`, `inspectLessonsLines`, the run prompt or
+`notes-cli.ts`; add a server route or endpoint; recompute the byte figure in the browser.
+
 ### `tumwater role <id>` reports its lessons store's count and byte usage under the Lessons section (planned 2026-12-01 by the plan role; touches src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts test/role-view.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** `tumwater role <id>` shows a role's lessons verbatim, but not how full that store is.

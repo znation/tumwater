@@ -1,3 +1,5 @@
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../../roles/role-notes-write.js";
+
 /** The dashboard's detail drawer, browser-side: a sheet on the right that opens over the page
  * without losing it. For a role it shows the state, the role's controls (prompt, wake now or later,
  * pause/resume, abort), what it is working on, its last result, the metrics the team table
@@ -12,7 +14,9 @@
  * (/api/backlog-retire). Esc, the close button, or clicking the
  * same row again closes it. Spliced into gui-client.ts's script, reaching its helpers through
  * that concatenation. */
-export const GUI_CLIENT_DRAWER_JS = String.raw`  let drawer = null; // { kind: "role", role } | { kind: "entry", file, index } while open
+export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = ${ROLE_LESSONS_MAX_COUNT};
+  const ROLE_LESSONS_MAX_BYTES = ${ROLE_LESSONS_MAX_BYTES};
+  let drawer = null; // { kind: "role", role } | { kind: "entry", file, index } while open
   let drawerRuns = null; // the open role's recent history rows (null until fetched)
   let drawerRunsAt = 0;
   let drawerChangeStat = false;
@@ -325,7 +329,15 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  let drawer = null; // { kind: "
       // no section at all, so the drawer is byte-identical to one without it.
       const lessonsButtons = !canEdit || !lessons ? "" : "<span style='margin-left:auto'><button type='button' class='btn btn-sm btn-danger' data-act='lesson-clear' data-arg='" + esc(r.role) + "'>" + (lessonsClearArmed(r.role) ? "Click again to clear" : "Clear") + "</button></span>";
       const lessonsSection = lessons ? "<div class='sec-head'><h3>Lessons</h3>" + lessonsButtons + "</div>" + lessons.split("\n").filter((line) => line !== "").map((line) => lessonRowHtml(r.role, line, canEdit)).join("") : "";
-      body = lessonsSection + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
+      // The lessons store's count/byte usage (role-view's lessonsUsage, the same figure the
+      // CLI and the run prompt print): one muted line after the lesson rows, not in the
+      // section head, so the Clear button keeps its spot. A missing or malformed usage, or
+      // a zero-lesson usage, adds nothing.
+      const usage = view.lessonsUsage;
+      const usageLine = lessons && usage && typeof usage === "object" && Number.isInteger(usage.lessons) && Number.isInteger(usage.bytes) && usage.lessons >= 0 && usage.bytes >= 0 && usage.lessons > 0
+        ? "<p class='muted' style='font-size:13px'>Lessons store: " + usage.lessons + " of " + ROLE_LESSONS_MAX_COUNT + " lessons, " + usage.bytes + " of " + ROLE_LESSONS_MAX_BYTES + " bytes</p>"
+        : "";
+      body = lessonsSection + usageLine + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
         "<details><summary>Next run's prompt</summary>" + (nextPrompt ? "<pre class='mono'>" + esc(nextPrompt) + "</pre>" : "<p class='muted'>Nothing to run (empty inbox).</p>") + "</details>" +
         // The qa flow-coverage ledger (rolePayload's flowCoverage), the drawer twin of the
         // CLI's "## Flow coverage" section — each flow's last exercise and result in coverageRows

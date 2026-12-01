@@ -788,6 +788,31 @@ test("the drawer's Lessons section paints one row per lesson, each with a Retire
   assert.doesNotMatch(bare, /lesson-retire/);
 });
 
+test("the drawer paints the lessons store usage line under the Lessons rows", async () => {
+  const lessons = "- L1 (2026-11-21): first lesson\n- L2 (2026-11-22): second lesson";
+  const responses: Record<string, unknown> = { "/api/role?role=feature": { lessons, notes: null, nextPrompt: null, lessonsUsage: { lessons: 2, bytes: 137 } } };
+  const t = openDrawer(["toggleRole", "renderRoleDrawer", "loadDrawerRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("feature");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /Lessons store: 2 of 12 lessons, 137 of 2048 bytes/);
+  assert.ok(role.indexOf("lesson-retire") < role.indexOf("Lessons store:"), "the usage line follows the lesson rows");
+
+  // No lessonsUsage, a null lessons, a zero-lesson usage, or a malformed usage: no line.
+  for (const payload of [
+    { lessons, notes: null, nextPrompt: null },
+    { lessons: null, notes: null, nextPrompt: null, lessonsUsage: { lessons: 2, bytes: 137 } },
+    { lessons, notes: null, nextPrompt: null, lessonsUsage: { lessons: 0, bytes: 0 } },
+    { lessons, notes: null, nextPrompt: null, lessonsUsage: { lessons: 2, bytes: "137" } },
+    { lessons, notes: null, nextPrompt: null, lessonsUsage: { lessons: 2, bytes: NaN } },
+  ]) {
+    responses["/api/role?role=feature"] = payload;
+    await t.scope.loadDrawerRole("feature");
+    t.scope.renderRoleDrawer(workingStatus());
+    assert.doesNotMatch(t.paintedFor("drawerrole"), /Lessons store:/);
+  }
+});
+
 // Recent run outcomes (the `tumwater role <id>` section) ripple into the role drawer's
 // role panel: the payload's recentOutcomes render as a Recent outcomes list with each
 // outcome's relative age, result label, summary, and duration.
