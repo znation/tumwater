@@ -244,7 +244,9 @@ async function bugsFindings(wt: string, mainBranch: string, base: StageBase): Pr
   const findings = [
     baseMd === undefined ? undefined : ungroundedRefusalFinding("BUGS.md", head, baseMd),
     malformedNeedsReviewFinding("BUGS.md", head, baseMd ?? ""),
-    refiledFixedBugFinding(head, baseMd ?? "", archive),
+    // Without a merge-base there is no way to tell a newly filed copy from a pre-existing open
+    // twin, and this finding only counts entries the change adds: a failed base read yields none.
+    baseMd === undefined ? undefined : refiledFixedBugFinding(head, baseMd, archive),
   ];
   return findings.filter((f): f is string => f !== undefined);
 }
