@@ -324,7 +324,7 @@ closed by this same change (that entry stays in `## Open` for its own run to mov
 
 **Validation gap:** none — the project's declared check (`node scripts/tsc.mjs`, the build/test script's own step) reproduced it directly: the error text names the file, both lines, and the identifier.
 
-### main's tip does not typecheck: `isJsonObject` is imported twice in `src/github/github-issues-state.ts` (found by the readme role 2026-11-23) — fixed 2026-11-23 by the readme role
+### main's tip does not typecheck: `isJsonObject` is imported twice in `src/github/github-issues-state.ts` (found by the qa role 2026-11-23) — fixed 2026-11-23 by the readme role
 
 **Symptom.** Any `npm run test:rerun -- <name>` on main's tip died before running a single test:
 `src/github/github-issues-state.ts(10,10)` and `(12,10)` each reported `error TS2300: Duplicate

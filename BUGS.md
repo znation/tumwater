@@ -16,7 +16,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 **Fix direction.** Extend `normalizeFixedHeading` to strip both `— fixed …` / `, fixed …` trailing tails (the role-attribution clause included) so a heading compares equal across an attribution rewrite. Pin it with a normalize test over the exact `— fixed 2026-11-21 by the feature role` shape and a gate case that an attribution-only rewrite of an already-Fixed entry's heading passes the false-fix check.
 
-
 ## Fixed
 
 ## Verified

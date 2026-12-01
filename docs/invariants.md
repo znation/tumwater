@@ -6429,10 +6429,11 @@ subscription-window hold). Per-role holds take their label in the gate order, so
 `--json` consumer reads names the hold that declined the run first, and only the pauses
 `tumwater resume` actually lifts keep bare `paused`. Whenever a pause, a quiet window (the
 team's or the role's own) and a budget pause stand at once, their label takes that order —
-user intent outranks spend state, and a scheduled window outranks spend state too — the same
-precedence the idle role rows of both dashboards take (`heldPhase` in
-`src/ui/status-model.ts`, which `roleRowCells` feeds to `tumwater status` and the GUI
-payload). A run held by quiet hours while the team is also budget-paused therefore settles
+user intent outranks spend state, and a scheduled window outranks spend state too — matching
+the precedence the idle role rows of both dashboards take for a pause and a role's own quiet
+window (`heldPhase` in `src/ui/status-model.ts`, which `roleRowCells` feeds to `tumwater
+status` and the GUI payload; the team's own quiet window rides the header badge, not the role
+rows). A run held by quiet hours while the team is also budget-paused therefore settles
 `held: quiet hours`, never `budget paused`, whichever arm declined it. An arm with no label leaves
 its runner unsettled, and the round idle-polls while the hold stands: a starting hold declines the
 run before the due check, so no deferral episode opens and no cap times the wait out — the round
