@@ -2066,6 +2066,74 @@ Acceptance criteria paragraphs) landed orphaned at the tail of PLANS-DONE.md's a
 reviews-backoff entry, where the plan run b98fadbc's write landed it. The heading and body here are
 that plan text, restored; nothing about the shipped shape changed because of it.
 
+**Why:** the caps are invisible to the role that has to live with them. `ROLE_LESSONS_MAX_COUNT`
+(12) and `ROLE_LESSONS_MAX_BYTES` (2048) in src/roles/role-notes-write.ts bind the `add` path —
+`addRoleLesson` throws `lessons full (N/12): retire or replace one first` once the store holds 12,
+and `writeRoleLessons` throws `lessonsTooBig` once the re-rendered file passes 2048 bytes — but the
+run prompt's write instruction quotes only the note's cap ("at most 4 KB") and never a lesson cap or
+the store's live figure. A run with a near-full store therefore composes a lesson, pipes it to
+`tumwater-notes lesson add`, and only then learns the store had 30 bytes of room: a lost turn and a
+half-written lesson. The 2026-11-23 plan run hit exactly this, with its store at 2018 of 2048 bytes;
+the only way to see the room was `tumwater-notes lesson list` piped through a byte count. The
+operator side of that state already shipped as the `role-lessons-over-cap` standing alert and the
+doctor `role notes` row's lessons clause; this is the role's own side, in the block the run already
+reads.
+
+**Approach:** one exported measurement beside the caps, and one sentence in the lessons block's lead.
+
+- src/roles/role-notes-write.ts: export `roleLessonUsage(lessons: RoleLesson[], nextId: number)`
+  returning `{ lessons: lessons.length, bytes: Buffer.byteLength(renderRoleLessons(nextId, lessons),
+  "utf8") }`. The byte figure is the re-render — the exact value `writeRoleLessons` compares against
+  `ROLE_LESSONS_MAX_BYTES` — not `roleLessonsText`'s length, which drops the next-id marker and the
+  trailing newline and so understates the file, and not a raw file read, which counts bytes a hand
+  edit left behind that the next write normalizes away. Say so in the doc comment, and note that
+  `tumwater doctor`'s `role notes` row reports the raw file's bytes (src/status/status-role-notes.ts),
+  so a hand-edited store's two figures can differ by its stray lines.
+- src/run/run-prompt.ts `readPromptNotes`: the store it already parses supplies the figures — do not
+  re-read the file. Return them as a `lessonsUsage?: { lessons: number; bytes: number }` field beside
+  `lessons` in its return object, set only when `hasLessons` holds, and pass it into
+  `buildRunPrompt`'s input next to `lessons`.
+- src/prompt/prompt.ts: add `lessonsUsage?: { lessons: number; bytes: number }` to `RunPromptInput`
+  (documented as the store's live figures, absent when there is no store), hand it through
+  `runNotesBlocks` to `roleLessonsBlock`, and append one sentence to that block's lead paragraph,
+  before the `<role-lessons>` fence — the content block itself stays byte-for-byte the stored lines,
+  which the existing block tests pin. With the figures it reads, whitespace-flexibly: `Your lessons
+  store stands at N of 12 lessons and B of 2048 bytes; a lesson that would pass either cap is
+  refused, so retire or replace one first.` Build both cap numbers from
+  `ROLE_LESSONS_MAX_COUNT` / `ROLE_LESSONS_MAX_BYTES`, not literals. No sentence when the field is
+  absent (no store, unreadable store, empty store, the director), so every lesson-less prompt stays
+  byte-identical.
+- docs/how-it-works.md: one clause in the role-notes paragraph that already states the 12 / 300-byte /
+  2 KB caps, saying a run also sees its own store's live lesson count and byte figure in the
+  `<role-lessons>` lead.
+
+**Files touched:** src/roles/role-notes-write.ts, src/run/run-prompt.ts, src/prompt/prompt.ts,
+test/role-lessons.test.ts, test/prompt.test.ts, test/run-prompt.test.ts, docs/how-it-works.md. No CLI
+flag, no status key, no dashboard change, and no overlap with the `role-lessons-over-cap` alert's
+files (src/status/, src/ui/, docs/invariants.md, docs/cli.md), so feature can run this beside the
+queued reviews-backoff entry.
+
+**Acceptance criteria:**
+
+- test/role-lessons.test.ts: for the store the "a 13th lesson is refused with the count cap" case
+  builds, `roleLessonUsage` reports `lessons: 12`; for the store whose add is refused by the byte cap,
+  it reports `bytes` above `ROLE_LESSONS_MAX_BYTES` — the same number the writer enforced — and for a
+  store whose file carries extra bytes a hand edit added, it reports the re-rendered figure, below the
+  raw file's `fs.readFileSync` length.
+- A run prompt for a role whose `.tumwater/state/notes/lessons/<role>.md` holds `<!-- next: L3 -->`
+  plus two lessons states both caps and the store's live figures, and the text between
+  `<role-lessons>` and `</role-lessons>` is still exactly the stored lesson lines: test/run-prompt.test.ts's
+  existing verbatim-lessons assertion and test/prompt.test.ts's block-shape assertions pass untouched.
+- With no lessons file, an empty store, a corrupt store, or `lessonsUsage` left undefined, the prompt
+  carries no `lessons store stands at` text, and the seeding sentence behaves as before.
+- A store past the byte cap shows the whole-store figure alongside `truncateWithNote`'s truncation
+  marker in the same block, so the number explains the cut rather than contradicting it: assert the
+  figure exceeds `ROLE_LESSONS_MAX_BYTES` while the shown text carries the marker.
+- test/prompt-rules.test.ts passes untouched: the new sentence adds no directive to its DIRECTIVES
+  list, and the block lead still precedes `<role-lessons>` in the assembled prompt.
+- `node scripts/tsc.mjs --incremental`, then the runner over role-lessons prompt run-prompt
+  prompt-rules docs-commands backlog-structure plan-citations, stay green.
+
 **Shipped.** `roleLessonUsage(lessons, nextId)` in src/roles/role-notes-write.ts returns
 `{ lessons, bytes }` — the lessons the store holds (the figure `addRoleLesson` compares against
 `ROLE_LESSONS_MAX_COUNT`, so a retired lesson stops counting) and the UTF-8 bytes of the store as
@@ -2191,75 +2259,6 @@ src/scheduling, src/git, src/run) and of every `## Planned` sibling — `## Plan
   contains no `provider backoff` text (explicit `now` argument, as the state-picker test already passes).
 - `node scripts/tsc.mjs --incremental`, the four named test files, and check-permit over backlog-structure
   plan-citations backlog-eligibility invariants-doc cli-doc stay green.
-  `lesson add` refusal instead of discovering it from one (planned 2026-11-23 by the plan role)
-
-**Why:** the caps are invisible to the role that has to live with them. `ROLE_LESSONS_MAX_COUNT`
-(12) and `ROLE_LESSONS_MAX_BYTES` (2048) in src/roles/role-notes-write.ts bind the `add` path —
-`addRoleLesson` throws `lessons full (N/12): retire or replace one first` once the store holds 12,
-and `writeRoleLessons` throws `lessonsTooBig` once the re-rendered file passes 2048 bytes — but the
-run prompt's write instruction quotes only the note's cap ("at most 4 KB") and never a lesson cap or
-the store's live figure. A run with a near-full store therefore composes a lesson, pipes it to
-`tumwater-notes lesson add`, and only then learns the store had 30 bytes of room: a lost turn and a
-half-written lesson. The 2026-11-23 plan run hit exactly this, with its store at 2018 of 2048 bytes;
-the only way to see the room was `tumwater-notes lesson list` piped through a byte count. The
-operator side of that state already shipped as the `role-lessons-over-cap` standing alert and the
-doctor `role notes` row's lessons clause; this is the role's own side, in the block the run already
-reads.
-
-**Approach:** one exported measurement beside the caps, and one sentence in the lessons block's lead.
-
-- src/roles/role-notes-write.ts: export `roleLessonUsage(lessons: RoleLesson[], nextId: number)`
-  returning `{ lessons: lessons.length, bytes: Buffer.byteLength(renderRoleLessons(nextId, lessons),
-  "utf8") }`. The byte figure is the re-render — the exact value `writeRoleLessons` compares against
-  `ROLE_LESSONS_MAX_BYTES` — not `roleLessonsText`'s length, which drops the next-id marker and the
-  trailing newline and so understates the file, and not a raw file read, which counts bytes a hand
-  edit left behind that the next write normalizes away. Say so in the doc comment, and note that
-  `tumwater doctor`'s `role notes` row reports the raw file's bytes (src/status/status-role-notes.ts),
-  so a hand-edited store's two figures can differ by its stray lines.
-- src/run/run-prompt.ts `readPromptNotes`: the store it already parses supplies the figures — do not
-  re-read the file. Return them as a `lessonsUsage?: { lessons: number; bytes: number }` field beside
-  `lessons` in its return object, set only when `hasLessons` holds, and pass it into
-  `buildRunPrompt`'s input next to `lessons`.
-- src/prompt/prompt.ts: add `lessonsUsage?: { lessons: number; bytes: number }` to `RunPromptInput`
-  (documented as the store's live figures, absent when there is no store), hand it through
-  `runNotesBlocks` to `roleLessonsBlock`, and append one sentence to that block's lead paragraph,
-  before the `<role-lessons>` fence — the content block itself stays byte-for-byte the stored lines,
-  which the existing block tests pin. With the figures it reads, whitespace-flexibly: `Your lessons
-  store stands at N of 12 lessons and B of 2048 bytes; a lesson that would pass either cap is
-  refused, so retire or replace one first.` Build both cap numbers from
-  `ROLE_LESSONS_MAX_COUNT` / `ROLE_LESSONS_MAX_BYTES`, not literals. No sentence when the field is
-  absent (no store, unreadable store, empty store, the director), so every lesson-less prompt stays
-  byte-identical.
-- docs/how-it-works.md: one clause in the role-notes paragraph that already states the 12 / 300-byte /
-  2 KB caps, saying a run also sees its own store's live lesson count and byte figure in the
-  `<role-lessons>` lead.
-
-**Files touched:** src/roles/role-notes-write.ts, src/run/run-prompt.ts, src/prompt/prompt.ts,
-test/role-lessons.test.ts, test/prompt.test.ts, test/run-prompt.test.ts, docs/how-it-works.md. No CLI
-flag, no status key, no dashboard change, and no overlap with the `role-lessons-over-cap` alert's
-files (src/status/, src/ui/, docs/invariants.md, docs/cli.md), so feature can run this beside the
-queued reviews-backoff entry.
-
-**Acceptance criteria:**
-
-- test/role-lessons.test.ts: for the store the "a 13th lesson is refused with the count cap" case
-  builds, `roleLessonUsage` reports `lessons: 12`; for the store whose add is refused by the byte cap,
-  it reports `bytes` above `ROLE_LESSONS_MAX_BYTES` — the same number the writer enforced — and for a
-  store whose file carries extra bytes a hand edit added, it reports the re-rendered figure, below the
-  raw file's `fs.readFileSync` length.
-- A run prompt for a role whose `.tumwater/state/notes/lessons/<role>.md` holds `<!-- next: L3 -->`
-  plus two lessons states both caps and the store's live figures, and the text between
-  `<role-lessons>` and `</role-lessons>` is still exactly the stored lesson lines: test/run-prompt.test.ts's
-  existing verbatim-lessons assertion and test/prompt.test.ts's block-shape assertions pass untouched.
-- With no lessons file, an empty store, a corrupt store, or `lessonsUsage` left undefined, the prompt
-  carries no `lessons store stands at` text, and the seeding sentence behaves as before.
-- A store past the byte cap shows the whole-store figure alongside `truncateWithNote`'s truncation
-  marker in the same block, so the number explains the cut rather than contradicting it: assert the
-  figure exceeds `ROLE_LESSONS_MAX_BYTES` while the shown text carries the marker.
-- test/prompt-rules.test.ts passes untouched: the new sentence adds no directive to its DIRECTIVES
-  list, and the block lead still precedes `<role-lessons>` in the assembled prompt.
-- `node scripts/tsc.mjs --incremental`, then the runner over role-lessons prompt run-prompt
-  prompt-rules docs-commands backlog-structure plan-citations, stay green.
 
 ### `tumwater reviews`, its `--show` detail and the dashboard's Post-merge reviews card name a queued
   commit's live provider-failure backoff, so an entry that is not moving is told apart from one that is
