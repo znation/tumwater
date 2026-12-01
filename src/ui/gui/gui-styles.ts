@@ -166,9 +166,10 @@ export const GUI_STYLES = String.raw`
   .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px;
           background: var(--t-bg); color: var(--t); font-size: 12px; font-weight: 600; white-space: nowrap; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
-  .dot.live { animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent); }
-                     50% { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 0%, transparent); } }
+  .dot.live { position: relative; }
+  .dot.live::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+                     background: currentColor; animation: ring 1.6s ease-out infinite; }
+  @keyframes ring { from { transform: scale(1); opacity: .45; } to { transform: scale(2.2); opacity: 0; } }
   .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; font-weight: 500;
          background: var(--t-bg, var(--surface-3)); color: var(--t, var(--text-3)); white-space: nowrap; }
   .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 6px;
@@ -534,6 +535,6 @@ export const GUI_STYLES = String.raw`
     .md { padding: 4px 16px 16px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dot.live, .drawer, .toast { animation: none; }
+    .dot.live::after, .drawer, .toast { animation: none; }
   }
 `;
