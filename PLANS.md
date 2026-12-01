@@ -147,4 +147,61 @@ the same `roleLessonUsage` the prompt uses, so the two cannot disagree.
   green).
 - `node scripts/tsc.mjs --incremental` and `test/notes-cli.test.ts` pass.
 
+
+### `tumwater role <id>` reports its lessons store's count and byte usage under the Lessons section (planned 2026-12-01 by the plan role; touches src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts test/role-view.test.ts docs/cli.md docs/how-it-works.md)
+
+**Goal.** `tumwater role <id>` shows a role's lessons verbatim, but not how full that store is.
+The run prompt's `<role-lessons>` lead already names the count and bytes against the caps
+(`roleLessonUsage` in src/roles/role-notes-write.ts, reported by `run-prompt.ts`), and
+`tumwater doctor`'s `role notes` row warns only once a store is already over them. An operator
+inspecting a role therefore cannot see that its next `lesson add` is about to be refused without
+counting the lines or piping a file through `wc -c`. Show the same figures on the operator
+surface, from the same parsed store, so the role view, the run prompt and a refusal cannot
+disagree.
+
+**Approach.**
+- src/roles/role-view.ts: have `roleLessons` keep the parsed store it already reads instead of
+  discarding it. Return `{ text: string; usage: RoleLessonUsage } | null` — `text` is
+  `roleLessonsText(store.lessons)` as today and `usage` is `roleLessonUsage(store.lessons,
+  store.nextId)` (imported from `./role-notes-write.js`). `notesAndWindowsOf` returns
+  `lessons` (the text) and `lessonsUsage` (the figures) beside it; `contextFields` adds
+  `lessonsUsage` to the payload only when it is non-null, so a lesson-less role's `--json`
+  document gains no key and stays as it is. `assemblePayload`'s key order is unchanged apart
+  from the added field.
+- src/roles/role-view-types.ts: add the optional `lessonsUsage?: { lessons: number; bytes:
+  number }` field beside `lessons`, documented as the same count and whole-file byte figure
+  `roleLessonUsage` reports (marker line included), present exactly when `lessons` is non-null
+  and absent for the director, which has no lessons.
+- src/roles/role-render.ts: `inspectLessonsLines` appends one italic line after the closing
+  fence, built from `p.lessonsUsage` and the imported `ROLE_LESSONS_MAX_COUNT` /
+  `ROLE_LESSONS_MAX_BYTES`: `_Lessons store: N of 12 lessons, B of 2048 bytes._`. A role with
+  no lessons (`p.lessons === null`) still gets no section and no line.
+- docs/cli.md: in the `Watch one role` row's description of what the view shows, add the
+  lessons store's count and byte usage beside the lessons. docs/how-it-works.md: in the
+  paragraph that explains a run sees how full its own lessons store stands, add that
+  `tumwater role <id>` shows the same two figures, so the operator and the run read one
+  number.
+
+**Files touched:** src/roles/role-view.ts, src/roles/role-view-types.ts,
+src/roles/role-render.ts, test/role-view.test.ts, docs/cli.md, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a `feature` store whose text is the marker line `<!-- next: L3 -->` then `- L1
+  (2026-11-12): first` and `- L2 (2026-11-13): second`, each line ending in a newline,
+  `tumwater role feature` prints the Lessons fence as today, then exactly `_Lessons store: 2
+  of 12 lessons, <B> of 2048 bytes._`, where `<B>` is the UTF-8 byte length of that store text
+  (marker and trailing newline included). `tumwater role feature --json` carries
+  `"lessonsUsage": {"lessons": 2, "bytes": <B>}`.
+- A role with no lessons file, and the director, render no Lessons section and no usage line;
+  their `--json` object has no `lessonsUsage` key.
+- A corrupted lessons file (a lesson line with no next-id marker) still degrades to no Lessons
+  section, no usage field and exit 0, never a throw.
+- A store holding 12 lessons prints `12 of 12 lessons`; a hand-edited store whose rendered
+  bytes exceed 2048 prints the actual byte figure, not a clamped one.
+- `node scripts/tsc.mjs --incremental` and `test/role-view.test.ts` pass.
+
+**Do not:** change `roleLessonsText`, `roleLessonUsage`, `readRoleLessons` or the run prompt;
+change the Lessons section's rendered lesson text; add a dashboard drawer change (the drawer
+keeps ignoring the extra payload field).
+
 ## Done
