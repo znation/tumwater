@@ -2380,9 +2380,11 @@ already uses there stay in one place.
 **Files touched.** src/ui/gui/gui-client-settings.ts (renderIssues, paintIssues, fetchIssues, a new
 `issuesFilter` and `setIssuesFilter`); src/ui/gui/gui-client-boot.ts (the existing document `change`
 delegate that already routes `input[data-action='doctor-problems']`); docs/how-it-works.md;
-test/gui-client-settings.test.ts. No server, CLI, status-payload, or invariant change: docs/cli.md and
-docs/invariants.md keep their wording, and the endpoint's `?state=`/`?q=` behaviour stays pinned by the
-guard's `state must be one of open, closed, lost (got "x")` message.
+docs/invariants.md (the INV-DE source and pinned-by lists gain `issuesFilter`/`setIssuesFilter` and the
+new tests, and the paragraph says the card paints from its own filter, never the payload's);
+test/gui-client-settings.test.ts. No server, CLI, status-payload, or invariant-rule change: docs/cli.md
+keeps its wording, and the endpoint's `?state=`/`?q=` behaviour stays pinned by the guard's
+`state must be one of open, closed, lost (got "x")` message.
 
 **Acceptance criteria.**
 - Given a payload of 2 open and 1 closed issue and an empty filter, the card's controls carry
