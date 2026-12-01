@@ -177,6 +177,7 @@ export function buildStampPhrase(build: Pick<BuildStatus, "sha" | "release"> | n
  * has not answered yet, the staged build of it is compiling, then the built update waits while
  * the runs already in flight finish. */
 export const RESTART_HOLD_STAGES = ["checking", "compiling", "finishing"] as const;
+/** The step a self-redeploy's hold is in — one of RESTART_HOLD_STAGES. */
 export type RestartHoldStage = (typeof RESTART_HOLD_STAGES)[number];
 
 /** BuildStatus.restartHold: the step a self-redeploy's hold is in. */

@@ -45,6 +45,9 @@ export interface GithubIssueRow {
   closedAt?: number;
 }
 
+/** The GitHub issues ledger: the last gh scan's view of open issues plus the team's own
+ * notes on each (trusted/untrusted, fixed-but-unclosed bookkeeping). Persisted to
+ * `.tumwater/state/github-issues.json`. */
 export interface GithubIssuesLedger {
   repo: string;
   branch: string;

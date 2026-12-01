@@ -12,6 +12,10 @@ import type { CoverageRow } from "../observer/qa-coverage.js";
 import type { FilingRow } from "../observer/feedback-filings.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 
+/** The payload the role page renders: the persisted RunnerState plus the display-only
+ * fields the role collector derives (model/backend wiring, tier, context window, queue,
+ * instructions and notes). One shape shared by the CLI `roles view` and the dashboard's
+ * role pages. */
 export interface RoleViewPayload {
   /** The role's id as the caller named it. */
   id: string;

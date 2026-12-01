@@ -26,6 +26,7 @@ import { buildBacklogAlerts } from "./team-alert-backlog.js";
 import { buildStandingAlerts } from "./team-alert-standings.js";
 import { buildTailAlerts } from "./team-alert-tail.js";
 
+/** The shared alert types, re-exported so consumers keep importing them from this path. */
 export type { TeamAlert, AlertRole } from "./team-alert-shared.js";
 
 /** The standing doctor-twin alerts' inputs (team-alert-standings.ts): the observer's

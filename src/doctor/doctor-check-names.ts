@@ -88,4 +88,5 @@ export const DOCTOR_CHECK_NAMES = [
   "macOS port leak",
 ] as const;
 
+/** One of the doctor's row names — the CLI `doctor <check>` argument. */
 export type DoctorCheckName = (typeof DOCTOR_CHECK_NAMES)[number];

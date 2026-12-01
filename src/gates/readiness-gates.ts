@@ -5,11 +5,15 @@
  * `GIT_MISSING_MESSAGE` (git/git-run.ts) is the sibling for a machine with no git binary; the
  * agent-binary preconditions (resolveBackendBin, findBackendBinary, piMissingMessage) live beside
  * the spawn in agent/backend-bin.ts. */
+/** Message for a directory that is not a git repository. */
 export const NOT_A_REPO_MESSAGE = "not a git repository (run `git init` first)";
+/** Message for a repository with no commits yet. */
 export const NO_COMMITS_MESSAGE =
   "the repo has no commits yet; `tumwater init` creates the first one";
+/** Message for a detached HEAD checkout. */
 export const DETACHED_HEAD_MESSAGE =
   "your checkout is detached; check out your main branch first";
+/** Message for a checkout that has not been initialized with `tumwater init`. */
 export const NOT_INITIALIZED_MESSAGE =
   "not initialized (run `tumwater init <prompt>` first — or a bare `tumwater init` when the project brief (TUMWATER.md or README.md) already carries the prompt)";
 

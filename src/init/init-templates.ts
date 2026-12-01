@@ -137,6 +137,8 @@ _None yet._
 _None yet._
 `;
 
+/** The seed file for `tumwater init`'s BUGS.md: only open bugs live here — fixed bugs move
+ * to BUGS-FIXED.md once recorded with their validation gap. */
 export const BUGS_TEMPLATE = `# Bugs
 
 Known bugs, recorded by you or any role and fixed by the bugfix role.
@@ -154,6 +156,8 @@ _None yet._
 _None yet._
 `;
 
+/** The seed file for `tumwater init`'s QUESTIONS.md: open questions await an operator's
+ * decision; answered entries move to `## Answered`. */
 export const QUESTIONS_TEMPLATE = `# Questions
 
 Open questions roles have posted for a human decision — each with context, the options, and the
@@ -169,6 +173,8 @@ _None yet._
 _None yet._
 `;
 
+/** The seed file for `tumwater init`'s PRINCIPLES.md: the design principles every role's
+ * instructions carry. */
 export const PRINCIPLES_TEMPLATE = `# Principles
 
 Design principles this project holds — the codified answer to "what would a senior engineer on

@@ -14,6 +14,8 @@ import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import { allRoleIds } from "../roles/roles.js";
 import { didYouMean, suggestClosest, typoSuffix } from "../text/suggest.js";
 import { gotSuffix } from "../text/text.js";
+/** The declarative spec of one CLI flag: accepted spellings, the value parser, and the
+ * repeat-rejection and unknown-argument gates a command's argument gate runs over it. */
 export interface FlagSpec {
   /** Every accepted spelling, e.g. ["-f", "--follow"]. */
   names: string[];

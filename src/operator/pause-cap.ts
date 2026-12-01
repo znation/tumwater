@@ -8,4 +8,6 @@
  * every surface shares, so no new `--for` consumer can outgrow it unnoticed. */
 import { DAY_MS } from "../text/datetime.js";
 
+/** Upper bound for `tumwater pause --for <duration>` in ms (90 days) — the same bound the
+ * report's day windows enforce. */
 export const PAUSE_FOR_MAX_MS = 90 * DAY_MS;

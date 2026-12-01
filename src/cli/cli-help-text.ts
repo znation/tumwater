@@ -8,6 +8,8 @@
 /* The role-grouped summary’s JSON keys, quoted verbatim in `history --summary --json` help
  * (its `--by model` twin is the hardcoded `{ models, total }` beside it). */
 const SUMMARY_JSON_KEYS = "{ roles, total }";
+/** The full help text: the single source of truth the parsers and the shell completion
+ * derive their behavior from (see the module doc above). */
 export const HELP = `tumwater — a development team you steer, running on pi, Claude Code, OpenCode or Codex
 
 Usage:

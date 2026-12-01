@@ -24,9 +24,15 @@ import type { SalvagePatch } from "./status-salvage.js";
 import type { MaintenanceMarker } from "../orchestrator/retention.js";
 import type { GithubIssuesSummary } from "../github/github-issues-state.js";
 
+/** Everything `tumwater status`, `status --json`, the dashboard payload and the team-alert
+ * readers consume: the running harness's state plus the derived attention data. See the
+ * module doc for the layout of the sub-blocks this shape carries. */
 export interface StatusSnapshot {
+  /** Whether the orchestrator is currently running. */
   running: boolean;
+  /** Pid of the running orchestrator, when one is running. Absent otherwise. */
   pid?: number;
+  /** Number of prompts in the director queue. */
   inbox: number;
   /** Previews of those queued prompts in execution order, each via promptPreview (the shared
    * one-line preview width also used by the event previews) — full text would bloat the GUI
@@ -74,7 +80,9 @@ export interface StatusSnapshot {
    * configured AND pi's definitions price it at zero, i.e. exactly when the gate would engage
    * it rather than pausing, so the dashboards' three-valued gate matches the scheduler's. */
   budget: {
+    /** The spend to date, in USD (the running team's materialized total). */
     spentUsd: number;
+    /** The configured daily cap, in USD, or 0 when no cap is set. */
     capUsd: number;
     /** When today's linear burn will reach the cap (epoch ms, the badge's `~cap at HH:MM`
      * forecast), or null when no forecast may be stated — no cap, no spend yet, the cap
@@ -84,7 +92,10 @@ export interface StatusSnapshot {
      * computed fact rather than three derivations. `status --json` and `/api/status` carry it
      * to scripts through the snapshot's own serialization. */
     capHitAt: number | null;
+    /** True when no cap is reached (the budget gate is not in its over-cap state). */
     free: boolean;
+    /** The fallback model pair the budget gate has demoted to (see the `tiers` block below);
+     * null when no demotion is in effect. */
     fallback: { backend?: string; provider?: string; model?: string } | null;
     /** The per-tier fallback labels (part 7b/8): tier → `provider/model[ (from <tier>)]` —
      * non-null ONLY while the cap is reached and the tiers resolve to two or more distinct
@@ -250,6 +261,7 @@ export interface StatusSnapshot {
    * keeps just the records whose entry is still queued and displays while one is not yet
    * `done`. */
   mergeQueue: {
+    /** Number of committed-but-unmerged changes in the merge pipeline (0 when empty). */
     depth: number;
     /** Each queued change in execution order (oldest first) for `status --json` readers —
      * position, role, summary, sha, age. Filled from the same
@@ -259,6 +271,8 @@ export interface StatusSnapshot {
      * common empty case carries no field. (`depth` can be positive with `entries` absent: it
      * also counts the unreadable files the reader skips.) */
     entries?: Array<{ role: string; sha: string; run: number; summary: string; enqueuedAt: number; revisionRound?: number; priorObjections?: number; retry?: string; notBefore?: number; highFriction?: true; retryCount?: number }>;
+    /** The single change currently on the merge path — set only while a merge is actually
+     * running. Absent otherwise. */
     inFlight?: MergeInFlight;
   };
   /** Main's newest merge-scope build check:

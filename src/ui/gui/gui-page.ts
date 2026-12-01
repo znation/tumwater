@@ -15,6 +15,8 @@ import { iconSvg, LOGO_SVG } from "./gui-icons.js";
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(LOGO_SVG.replace(' class="logo"', ""))}`;
 
+/** The dashboard's HTML page, served by gui-server.ts: one template literal with the
+ * styles, the client JS and the FAVICON inlined. */
 export const GUI_PAGE = `<!doctype html>
 <html lang="en">
 <head>

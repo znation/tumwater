@@ -25,6 +25,7 @@ import { nonNegativeNumber } from "../files/json-object.js";
  * team; the ceiling bounds how much log one ask re-reads — more rows only re-read more log
  * with no added signal, so an explicit flag above it fails fast (the report's --days pattern). */
 export const HISTORY_DEFAULT_RUNS = 20;
+/** Upper bound for `history --limit`: the ceiling of how many rows one ask can re-read. */
 export const HISTORY_MAX_RUNS = 200;
 
 /** The outcome classes `tumwater history --result` and the dashboard's History filter both
@@ -39,6 +40,7 @@ export const HISTORY_RESULT_CLASSES = ["changes", "none", "refused", "problems"]
 export type HistoryResultClass = (typeof HISTORY_RESULT_CLASSES)[number];
 
 /** The spelling each class has on `--result`: `changes` reads `merged`. */
+/** The spelling each outcome class has on the `--result` flag (changes → `merged`). */
 export const HISTORY_RESULT_FLAG_NAMES: Readonly<Record<HistoryResultClass, string>> = { changes: "merged", none: "none", refused: "refused", problems: "problems" };
 
 /** Parse a `--result` value: a flag name, or a class name (so `changes` stays a hidden alias). */
@@ -120,8 +122,9 @@ export function summarizeRunRows(rows: RunRow[]): { roles: HistorySummaryRow[]; 
 /** What `history --summary --by` accepts: the default per-role grouping or per-model. */
 export const HISTORY_SUMMARY_GROUPS = ["role", "model"] as const;
 
-/** One model's tally: HistorySummaryRow's counts keyed by `model` instead of `role`. `null` is the
- * bucket of rows with no model (their start sat outside the scanned window or carried none). */
+/** One model's tally: HistorySummaryRow's counts keyed by `model` instead of `role`. `null`
+ * is the bucket of rows with no model (their start sat outside the scanned window or carried
+ * none). */
 export type HistoryModelSummaryRow = Omit<HistorySummaryRow, "role"> & { model: string | null };
 
 /** Sentinel group key for rows whose model is null; no model selector can equal it. */

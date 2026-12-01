@@ -10,18 +10,22 @@ import { baseRoleOf } from "./runner-ids.js";
 import { typoSuffix } from "../text/suggest.js";
 import { squash } from "../text/text.js";
 
+/** The full role catalog, re-exported from role-catalog.ts (see the module doc). */
 export { ROLES };
+/** The role record shape, re-exported from role-catalog.ts. */
 export type { Role };
 
 /** The director role's id — a target that is not in ROLES (allRoleIds appends it) and is
  * driven by operator prompts, not a find prompt: an un-targeted `tumwater prompt` queues
  * there. It keeps running through a team-wide `pause` (which stops only the roles);
  * an un-targeted `stop` signals the whole orchestrator, director included. */
+/** The id of the director role — the one role that steers the team. */
 export const DIRECTOR_ROLE = "director";
 
 /** The bugfix role's id. It is the one work role that also defers like a maintenance role while its
  * backlog (BUGS.md `## Open`) is empty — see deferRun in src/scheduling/scheduling.ts. With open
  * bugs it never defers, but pollRunnerReasons stands it down while all of them are held. */
+/** The id of the bugfix role. */
 export const BUGFIX_ROLE = "bugfix";
 
 /** Work-tier roles (need-based prioritization): they

@@ -43,6 +43,7 @@ const DARK_TOKENS = String.raw`
     --gray: #a1a1aa; --gray-bg: rgba(161, 161, 170, 0.1); --gray-line: rgba(161, 161, 170, 0.24);
 `;
 
+/** The dashboard's stylesheet, inlined into GUI_PAGE — one `String.raw` template literal. */
 export const GUI_STYLES = String.raw`
   :root {
     color-scheme: light;

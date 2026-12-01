@@ -55,6 +55,9 @@ export function maintenanceFloorCount(maxConcurrent: number): number {
   return maxConcurrent >= 2 ? Math.max(1, Math.floor(maxConcurrent / 3)) : 0;
 }
 
+/** The in-process counting semaphore: admitted runs take a team permit here (see the module
+ * doc above) and release it on completion. The orchestrator, the check permit pool and the
+ * merge pipeline all share this class. */
 export class Semaphore {
   /** A parked WAITING (admission) waiter: its scheduling tier, the clock tick at which it
    * parked, and the resolver that hands it the permit. */

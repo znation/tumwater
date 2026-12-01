@@ -8,7 +8,9 @@ import { errorMessage, truncateWithNote } from "../text/text.js";
  * compatibility path — plans/portability.md §7a/7): marker constants, the templates a fresh
  * repo gets, and reading the project's brief text back out. */
 
+/** Opening marker of the managed brief block (see managedSections and readBriefText). */
 export const PROMPT_START = "<!-- tumwater:prompt:start -->";
+/** Closing marker of the managed brief block. */
 export const PROMPT_END = "<!-- tumwater:prompt:end -->";
 
 /** Cap on the brief text (see readBriefText). The prompt is the project's reason to
@@ -17,10 +19,11 @@ export const PROMPT_END = "<!-- tumwater:prompt:end -->";
  * held to. `tumwater init` rejects an over-long prompt before it is committed (init.ts); this
  * constant is the shared bound so the read path and the init check cannot drift. */
 export const BRIEF_TEXT_MAX_CHARS = 4096;
-// The status markers stay exported too: the readme role targets the resolved brief file, not
-// a hardcoded README.md, and doctor's brief check reports which file holds the sections. The
-// prompt markers above stay exported because init.ts names them in its error message.
+// The readme role and doctor's brief check target the resolved brief file, not a
+// hardcoded README.md, so the status markers stay exported too.
+/** Opening marker of the managed status block. */
 export const STATUS_START = "<!-- tumwater:status:start -->";
+/** Closing marker of the managed status block. */
 export const STATUS_END = "<!-- tumwater:status:end -->";
 
 /** The placeholder every fresh template seeds between the status markers. A brief still
