@@ -292,6 +292,8 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // the server's message, and the row's Apply and Drop buttons are untouched — reading a patch
   // never arms or posts an action.
   async function salvageViewClick(position) {
+    // The file name travels with the body so a refetch that renumbers the rows (a drop) can
+    // never slide one patch's body under another patch's row.
     return rowViewClick(position, salvageOpen, (next) => { salvageOpen = next; }, paintSalvage, "/api/salvage-show",
       (d) => ({ file: d ? d.file : null }));
   }
