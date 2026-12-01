@@ -156,11 +156,11 @@ function applyRunStreaks(s: RunnerState, outcome: RunOutcome): void {
   // idle maintenance role with an empty backlog can hold a long streak and that is expected.
   s.noChangeStreak = bumpOrResetStreak(s.noChangeStreak, outcome.result === "no_change");
   // The skip streak counts consecutive runs that DECLINED to run (`skipped`: nothing worth
-  // doing, a deliberate deferral, a skip gate). It is the skipped arm's escalation counter —
-  // scheduleSkippedOutcome climbs the idle ladder off it — and any completed result other than
-  // `skipped` resets it, so a role that does real work (or fails, or is rejected) is back at the
-  // bottom of the ladder on its next skip. Observational for the dashboards like noChangeStreak:
-  // nothing warns off it, since a legitimately empty backlog makes skipping expected.
+  // doing, a deliberate deferral, a skip gate). The skipped arm's clock escalates on the shared
+  // backoff ladder (scheduleSkippedOutcome), not off this count; any completed result other than
+  // `skipped` resets it, so the count still lines up with the ladder's reset arms. Observational
+  // like noChangeStreak: nothing warns off it, since a legitimately empty backlog makes skipping
+  // expected.
   s.skippedStreak = bumpOrResetStreak(s.skippedStreak, outcome.result === "skipped");
   // The yield ring records the result beside the streaks: a merge or a counted empty
   // stretches the role's min-run gap (yieldMultiplier, read by isEligible), an error-class

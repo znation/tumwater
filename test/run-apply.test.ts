@@ -317,7 +317,11 @@ test("applyRunOutcome: the director's skipped run still schedules at exactly the
     const before = Date.now();
     applyRunOutcome(s, cfg, s.role, { result: "skipped" });
     assert.equal(s.backoffSeconds, 0, `director skip ${i + 1} raises no ladder`);
-    assert.ok(s.nextRunAt >= before && s.nextRunAt <= before + cfg.minRunIntervalSeconds * 1000 + 500);
+    assert.ok(
+      s.nextRunAt >= before + cfg.minRunIntervalSeconds * 1000 &&
+        s.nextRunAt <= Date.now() + cfg.minRunIntervalSeconds * 1000 + 500,
+      `director skip ${i + 1} waits the minimum interval`,
+    );
   }
 });
 
