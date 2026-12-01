@@ -511,6 +511,6 @@ test("buildSalvageRestoreNote names a single cut file in the singular", () => {
     Array.from({ length: 5 }, (_, i) => ({ path: `f${i}.md`, diff: diff(1_200) })),
     "/r/p.patch",
   )!;
-  assert.match(note, /\(1 more file not shown: they are in the patch below\.\)/);
+  assert.match(note, /\(1 more file not shown: it is in the patch below\.\)/);
   assert.doesNotMatch(note, /more files not shown/, "one cut file never takes the plural");
 });
