@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitError, committerIdentArgs, git, gitCouldNotStart, gitTry, runGit } from "../git/git-run.js";
 import { readRegularTextOrEmpty, writeBytesAtomic } from "../files/files.js";
-import { currentBranch, gitLines, headOf } from "../git/git.js";
+import { currentBranch, gitLines, headOf, refShaFromFiles } from "../git/git.js";
 import { treeDiffFiles, unquotePorcelainPath } from "../git/git-diff.js";
 import { errCode, isErrAbsent } from "../errno.js";
 import { CONFIG_BASENAME, configPath } from "../paths.js";
@@ -83,6 +83,38 @@ export async function mainCommitsTouching(
   return { commits, omitted };
 }
 
+/** Bounded in-process memo of succeeded rebases, keyed by worktree path: `{ head, main }`.
+ * A rebase whose branch and main have not moved since it last succeeded is a guaranteed
+ * no-op, so it is skipped without spawning git. Oldest entries evict at the cap. */
+const REBASE_MEMO_CAP = 256;
+const rebaseMemo = new Map<string, { head: string; main: string }>();
+
+/** True when the worktree's HEAD and main match what a previous successful rebase left, or
+ * when HEAD equals main's tip — either way a new rebase is a guaranteed no-op. Anything
+ * unresolvable from files answers false (the caller then spawns git). */
+export function rebaseAlreadyCurrent(wt: string, mainBranch: string): boolean {
+  const head = refShaFromFiles(wt, "HEAD");
+  const main = refShaFromFiles(wt, mainBranch);
+  if (head === undefined || main === undefined) return false;
+  const memo = rebaseMemo.get(wt);
+  return memo?.head === head && memo?.main === main;
+}
+
+function recordRebaseMemo(wt: string, main: string): void {
+  const head = refShaFromFiles(wt, "HEAD");
+  if (head === undefined) {
+    rebaseMemo.delete(wt);
+    return;
+  }
+  rebaseMemo.delete(wt);
+  rebaseMemo.set(wt, { head, main });
+  while (rebaseMemo.size > REBASE_MEMO_CAP) {
+    const oldest = rebaseMemo.keys().next().value;
+    if (oldest === undefined) break;
+    rebaseMemo.delete(oldest);
+  }
+}
+
 /** Attempt to rebase the worktree branch onto main and classify the outcome WITHOUT
  * cleaning up: "rebased" (including already up to date), "conflict" (the rebase stopped on
  * unmerged paths, which remain in the worktree for a resolver), or "other" (any other
@@ -95,14 +127,18 @@ async function attemptRebase(
   wt: string,
   mainBranch: string,
 ): Promise<"rebased" | "conflict" | "other"> {
+  if (rebaseAlreadyCurrent(wt, mainBranch)) return "rebased";
+  const mainBefore = refShaFromFiles(wt, mainBranch);
   try {
     // The -c ident is needed for the rewritten committer identity. diff3 carries the base
     // section of every conflict, which the deterministic backlog resolver reads
     // (plans/parallel-work-instances.md, part 3/7); rebaseOntoMain aborts on conflict, so the
     // marker style only matters to its leave-conflicts sibling.
     await runGit(wt, [...(await committerIdentArgs(wt)), "-c", "merge.conflictStyle=diff3", "rebase", mainBranch]);
+    if (mainBefore !== undefined) recordRebaseMemo(wt, mainBefore);
     return "rebased";
   } catch (err) {
+    rebaseMemo.delete(wt);
     if (gitCouldNotStart(err)) throw err;
     return (await conflictedFiles(wt)).length > 0 ? "conflict" : "other";
   }

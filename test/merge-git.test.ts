@@ -355,3 +355,42 @@ test("primaryCheckoutBlockers names a dirty non-ASCII path the merge changes", a
     untracked: ["café.txt"],
   });
 });
+
+test("rebaseAlreadyCurrent is true after a successful rebase and false after main or the branch moves", async () => {
+  const { root, wt } = await initializedWorktree();
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "branch work");
+  assert.equal(await rebaseOntoMainLeaveConflicts(wt, "main"), "clean");
+  const { rebaseAlreadyCurrent } = await import("../src/merge/merge-git.js");
+  assert.equal(rebaseAlreadyCurrent(wt, "main"), true);
+  // main moves: predicate goes false
+  fs.writeFileSync(path.join(root, "other.txt"), "main work\n");
+  commitIn(root, "main work");
+  assert.equal(rebaseAlreadyCurrent(wt, "main"), false);
+  // branch moves after main moved: new commit on branch with main unchanged
+  const { wt: wt2 } = await initializedWorktree();
+  fs.writeFileSync(path.join(wt2, "branch.txt"), "b\n");
+  commitIn(wt2, "branch work");
+  assert.equal(await rebaseOntoMainLeaveConflicts(wt2, "main"), "clean");
+  assert.equal(rebaseAlreadyCurrent(wt2, "main"), true);
+  fs.writeFileSync(path.join(wt2, "branch2.txt"), "b2\n");
+  commitIn(wt2, "branch work 2");
+  assert.equal(rebaseAlreadyCurrent(wt2, "main"), false);
+});
+
+test("a second rebaseOntoMain return is true and leaves HEAD unchanged", async () => {
+  const { wt } = await initializedWorktree();
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "branch work");
+  assert.equal(await rebaseOntoMain(wt, "main"), true);
+  const before = headSha(wt);
+  assert.equal(await rebaseOntoMain(wt, "main"), true);
+  assert.equal(headSha(wt), before);
+});
+
+test("a conflicted rebase is never short-circuited on the next attempt", async () => {
+  const { wt } = await conflictingSetup();
+  assert.equal(await rebaseOntoMain(wt, "main"), false);
+  const { rebaseAlreadyCurrent } = await import("../src/merge/merge-git.js");
+  assert.equal(rebaseAlreadyCurrent(wt, "main"), false);
+});

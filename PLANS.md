@@ -46,35 +46,6 @@ about 12 ms, and `ps -wwE -p <pids>` for a handful of pids about 4 ms.
 - Measured with the appendix's census on the unit tier: no full-table `ps -wwE -U` remains on
   darwin when a start time is known.
 
-### CPU hot paths, part 8/10: a rebase whose branch and main have not moved since it last succeeded is skipped (planned 2026-11-29 by the operator; touches src/merge/merge-git.ts test/merge-git.test.ts)
-
-**Goal.** `attemptRebase` (src/merge/merge-git.ts) spawns the identity lookup and `git rebase
-<main>` on every call. Re-syncing a queued change's pin (`syncPinToMain`) and merge retries call it
-again and again for the same branch onto the same main. In a unit-tier run, 188 of 355 rebases
-exactly repeat an earlier rebase in the same process and worktree, and each costs three spawns
-(two after part 3/10). If neither HEAD nor main moved since a rebase succeeded, HEAD already
-contains main, and a new rebase is a guaranteed no-op.
-
-**Approach.**
-- Keep a bounded in-process memo (at most 256 worktrees, oldest evicted), keyed by worktree path,
-  holding `{ head, main }`. After an attempt returns `"rebased"`, record the worktree's HEAD sha
-  read from files (`refShaFromFiles(wt, "HEAD")`). Also record the main sha read from files
-  *before* the rebase spawned, because main may move during it.
-- On entry, read both shas from files. If both resolve and match the memo, return `"rebased"`
-  without spawning. If both resolve and are equal (HEAD sits on main's tip), also return
-  `"rebased"`. Any `undefined` from the files, any mismatch, or any other outcome means the
-  normal spawn path. A `"conflict"` or `"other"` outcome clears the worktree's memo entry.
-- Export a small predicate (e.g. `rebaseAlreadyCurrent(wt, mainBranch)`) so the test can pin the
-  rule without counting spawns.
-
-**Acceptance criteria.**
-- In a real repo: after a successful rebase, the predicate is true. It turns false after a new
-  commit on main, after a new commit on the branch, and after `git reset` moves HEAD. A second
-  `rebaseOntoMain` with nothing moved returns true and leaves HEAD unchanged.
-- A branch whose rebase conflicted is never short-circuited on the next attempt.
-- The merge tests (test/merge-to-main.test.ts, test/commit-identity.test.ts,
-  test/merge-backlog-conflicts.test.ts) pass untouched.
-
 ### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts)
 
 **Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes

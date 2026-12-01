@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 8/10: a rebase whose branch and main have not moved since it last succeeded is skipped (planned 2026-11-29 by the operator; touches src/merge/merge-git.ts test/merge-git.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `attemptRebase` (src/merge/merge-git.ts) spawns the identity lookup and `git rebase
+<main>` on every call. Re-syncing a queued change's pin (`syncPinToMain`) and merge retries call it
+again and again for the same branch onto the same main. In a unit-tier run, 188 of 355 rebases
+exactly repeat an earlier rebase in the same process and worktree, and each costs three spawns
+(two after part 3/10). If neither HEAD nor main moved since a rebase succeeded, HEAD already
+contains main, and a new rebase is a guaranteed no-op.
+
+**Approach.**
+- Keep a bounded in-process memo (at most 256 worktrees, oldest evicted), keyed by worktree path,
+  holding `{ head, main }`. After an attempt returns `"rebased"`, record the worktree's HEAD sha
+  read from files (`refShaFromFiles(wt, "HEAD")`). Also record the main sha read from files
+  *before* the rebase spawned, because main may move during it.
+- On entry, read both shas from files. If both resolve and match the memo, return `"rebased"`
+  without spawning. (No `head === main` shortcut: a dirty worktree whose HEAD sits on main's
+  tip is refused by the rebase, and skipping that spawn would report a clean rebase.) Any
+  `undefined` from the files, any mismatch, or any other outcome means the normal spawn path.
+  A `"conflict"` or `"other"` outcome clears the worktree's memo entry.
+- Export a small predicate (e.g. `rebaseAlreadyCurrent(wt, mainBranch)`) so the test can pin the
+  rule without counting spawns.
+
+**Acceptance criteria.**
+- In a real repo: after a successful rebase, the predicate is true. It turns false after a new
+  commit on main, after a new commit on the branch, and after `git reset` moves HEAD. A second
+  `rebaseOntoMain` with nothing moved returns true and leaves HEAD unchanged.
+- A branch whose rebase conflicted is never short-circuited on the next attempt.
+- The merge tests (test/merge-to-main.test.ts, test/commit-identity.test.ts,
+  test/merge-backlog-conflicts.test.ts) pass untouched.
+
 ### CPU hot paths, part 9/10: the main watch reads a mirror's HEAD from files instead of spawning `git rev-parse` (planned 2026-11-29 by the operator; touches src/baseline/main-watch-state.ts test/main-watch.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** src/baseline/main-watch-state.ts has its own `headOf(wt)`, which always spawns
