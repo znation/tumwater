@@ -175,9 +175,9 @@ export interface FallbackModelConfig {
 /** Idle backoff: how long a role sleeps after an unproductive run — one that changed nothing,
  * or declined to run (`skipped`). */
 export interface BackoffConfig {
-  /** Seconds to sleep after the first no-change run. */
+  /** Seconds to sleep after the first unproductive run. */
   initialSeconds: number;
-  /** Multiplier applied on each consecutive no-change run. */
+  /** Multiplier applied on each consecutive unproductive run. */
   factor: number;
   /** Ceiling in seconds. */
   maxSeconds: number;
