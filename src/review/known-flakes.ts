@@ -142,11 +142,33 @@ function openBugsOf(root: string): Set<string> | null {
   );
 }
 
+/** The quarantine list, stat-keyed like openBugsOf (the same writer-poll family): the main
+ * watch runs settleQuarantine on a 2 s cadence, the CLI's --list/--quarantine views and the
+ * GUI's report endpoint read the list on each request, so an unchanged file costs one stat
+ * per call instead of a re-read plus a JSON parse and an entry rebuild. Any write bumps
+ * dev/ino/mtime/size, so a refresh invalidates exactly like any edit. Bounded inside
+ * cachedByStat. */
+const quarantineCache = new Map<string, StatKeyedValue<QuarantineEntry[]>>();
+
 /** The quarantine list, a malformed file or entry reading as no data. */
 export function loadQuarantine(root: string): QuarantineEntry[] {
-  const stored = readJsonFile<{ tests?: unknown }>(quarantinePath(root));
+  const file = quarantinePath(root);
+  return (
+    cachedByStat(
+      quarantineCache,
+      file,
+      file,
+      () => parseQuarantineFile(file),
+      (entries) => entries.map((e) => ({ ...e })),
+    ) ?? []
+  );
+}
+
+function parseQuarantineFile(file: string): QuarantineEntry[] | null {
+  const stored = readJsonFile<{ tests?: unknown }>(file);
+  if (stored === null) return null;
   const out: QuarantineEntry[] = [];
-  for (const e of Array.isArray(stored?.tests) ? stored.tests : []) {
+  for (const e of Array.isArray(stored.tests) ? stored.tests : []) {
     if (!isJsonObject(e) || typeof e.test !== "string") continue;
     const num = (v: unknown): number => (typeof v === "number" ? v : 0);
     out.push({
