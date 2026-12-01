@@ -137,6 +137,28 @@ export interface BuildCheckRun {
   sleptMs?: number;
 }
 
+/** How long an "ok" probe answer is remembered per process, so a unit-tier run that probes
+ * repeatedly (528 probes, 480 of which repeat one the same process already passed) does not
+ * re-spawn `git --version` before every check. Only "ok" is remembered: "broken" and "missing"
+ * are never remembered, so a toolchain that breaks and then recovers inside the TTL is re-probed
+ * on the next check and recovery is seen at once. The trade-off: a license invalidated inside
+ * the TTL makes the check itself fail (as it would have if git broke mid-check) rather than
+ * read as a toolchain skip. */
+export const TOOLCHAIN_OK_TTL_MS = 10 * 60_000;
+
+let toolchainOkUntil = 0;
+let nowFn: () => number = Date.now;
+
+/** Test-only: replace the clock read by probeToolchain, or restore it with null. */
+export function setToolchainClockForTest(fn: (() => number) | null): void {
+  nowFn = fn ?? Date.now;
+}
+
+/** Test-only: clear the remembered "ok". */
+export function resetToolchainProbeForTest(): void {
+  toolchainOkUntil = 0;
+}
+
 /** Probe the check's environment BEFORE spending a run on it: `git --version`, unambiguous
  * and fast, and it exercises the same binary (and the same xcrun shim on macOS) a
  * git-dependent check would. "broken" — git ran and refused to work, e.g. exit 69 on an
@@ -147,8 +169,10 @@ export interface BuildCheckRun {
  * "missing" (git absent from PATH) is NOT broken: a check whose script never touches git runs
  * fine without it, so the check proceeds. Never throws. */
 async function probeToolchain(): Promise<"ok" | "broken" | "missing"> {
+  if (nowFn() < toolchainOkUntil) return "ok";
   try {
     await execFileAsync("git", ["--version"], { timeout: 10_000 });
+    toolchainOkUntil = nowFn() + TOOLCHAIN_OK_TTL_MS;
     return "ok";
   } catch (err) {
     const code = (err as { code?: number | string }).code;

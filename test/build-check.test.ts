@@ -1,4 +1,4 @@
-import test, { type TestContext } from "node:test";
+import test, { beforeEach, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,6 +26,12 @@ import { flushImmediate, waitFor, waitForFile } from "./helpers/wait.js";
 // reviewAheadOfMain end-to-end.
 
 const ROLE = "improve";
+
+beforeEach(async () => {
+  const { resetToolchainProbeForTest, setToolchainClockForTest } = await import("../src/build/build-check.js");
+  setToolchainClockForTest(null);
+  resetToolchainProbeForTest();
+});
 
 test("runBuildCheck resolves the toolchain from the installed root when the worktree has no node_modules", async () => {
   const { root, wt } = buildCheckFixture();
@@ -854,4 +860,63 @@ test("a retry that also slept is recorded as unverified, not as the change's own
     readEvents(root).some((e) => e.type === "warning" && /host slept 119s mid-run.*rejecting the merge/.test(String(e.message))),
     "the operator sees the sleep, not a flaky test",
   );
+});
+
+// The toolchain probe memo: an "ok" answer is remembered for TOOLCHAIN_OK_TTL_MS; "broken" and
+// "missing" are never remembered (a broken toolchain re-probes on the next check).
+test("the toolchain probe is memoized for the TTL and only for an ok answer", async () => {
+  const { resetToolchainProbeForTest, setToolchainClockForTest, TOOLCHAIN_OK_TTL_MS } = await import("../src/build/build-check.js");
+  const { root, wt } = buildCheckFixture();
+  const realGit = sh(wt, "which", "git").trim();
+  const bin = tmpdir("ok-git-");
+  const log = path.join(bin, "git-calls");
+  // A real git shim that logs each invocation then execs the real git.
+  writeScript(
+    path.join(bin, "git"),
+    `echo "$@" >> ${log}\nexec ${realGit} "$@"`,
+  );
+  let now = 1_000_000;
+  setToolchainClockForTest(() => now);
+  resetToolchainProbeForTest();
+  const restore = pathPrepend(bin);
+  try {
+    const outcome1 = await runBuildCheck(wt, { kind: "npm", rootDir: root, script: "build" }, 30_000);
+    assert.equal(outcome1.status, "passed");
+    const outcome2 = await runBuildCheck(wt, { kind: "npm", rootDir: root, script: "build" }, 30_000);
+    assert.equal(outcome2.status, "passed");
+    const lines = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(lines.length, 1, "two checks inside the TTL probe git once");
+    now += TOOLCHAIN_OK_TTL_MS + 1;
+    await runBuildCheck(wt, { kind: "npm", rootDir: root, script: "build" }, 30_000);
+    const lines2 = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(lines2.length, 2, "a call after the TTL probes again");
+  } finally {
+    resetToolchainProbeForTest();
+    setToolchainClockForTest(null);
+    restore();
+  }
+});
+
+test("a broken toolchain is never memoized: the next check re-probes", async () => {
+  const { resetToolchainProbeForTest } = await import("../src/build/build-check.js");
+  const { root, wt } = buildCheckFixture();
+  const bin = tmpdir("broken-git-count-");
+  const log = path.join(bin, "git-calls");
+  writeScript(
+    path.join(bin, "git"),
+    `echo "$@" >> ${log}\nexit 69`,
+  );
+  resetToolchainProbeForTest();
+  const restore = pathPrepend(bin);
+  try {
+    const outcome1 = await runBuildCheck(wt, { kind: "npm", rootDir: root, script: "build" }, 30_000);
+    const outcome2 = await runBuildCheck(wt, { kind: "npm", rootDir: root, script: "build" }, 30_000);
+    assert.equal(outcome1.skipReason, "toolchain");
+    assert.equal(outcome2.skipReason, "toolchain");
+    const lines = fs.readFileSync(log, "utf8").trim().split("\n");
+    assert.equal(lines.length, 2, "a broken probe is re-probed on every check");
+  } finally {
+    resetToolchainProbeForTest();
+    restore();
+  }
 });

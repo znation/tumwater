@@ -9,7 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-
 ### CPU hot paths, part 5/10: the end-of-run marker sweep reads environments only of processes started during the run (planned 2026-11-29 by the operator; touches src/process/run-marker.ts src/process/process-table.ts src/agent/agent-settle.ts test/run-marker.test.ts test/process.test.ts)
 
 **Goal.** Every agent run ends with `sweepRunMarker` (src/process/run-marker.ts), and on macOS that
@@ -46,33 +45,6 @@ about 12 ms, and `ps -wwE -p <pids>` for a handful of pids about 4 ms.
   pids" passes against the `-p` read, and `runMarkers([])` still spawns nothing.
 - Measured with the appendix's census on the unit tier: no full-table `ps -wwE -U` remains on
   darwin when a start time is known.
-
-### CPU hot paths, part 7/10: a build check probes `git --version` once per ten minutes, not before every check (planned 2026-11-29 by the operator; touches src/build/build-check.ts test/build-check.test.ts)
-
-**Goal.** `runBuildCheck` (src/build/build-check.ts) calls `probeToolchain` before every check. It
-spawns `git --version` by name through PATH, which on macOS is the xcode-select shim (about 10 ms
-more than the real binary). The probe exists to catch a git that runs and refuses, such as exit
-69 on an invalidated Xcode license, and read the check as a toolchain skip instead of a false red
-(BUGS.md 2026-09-15). A unit-tier run probes 528 times, and 480 of those exactly repeat a probe
-the same process already passed. A live team probes before every gate, watch and full check.
-
-**Approach.**
-- Remember only an `"ok"` answer, per process, for `TOOLCHAIN_OK_TTL_MS = 10 * 60_000`, through
-  a module-level `okUntil` timestamp. `"broken"` and `"missing"` are never remembered, so a
-  broken toolchain is re-probed on the very next check and recovery is seen at once. A license
-  invalidated within the TTL makes the check itself fail, as it would have if git broke
-  mid-check. Note that trade-off in the docblock.
-- Keep the probe exactly as it is otherwise: by name, through PATH, same timeout, same
-  classification.
-- Give tests a way to reset the memo or inject a clock, following the module's existing seams.
-
-**Acceptance criteria.**
-- With a PATH shim `git` that logs each invocation and then execs the real git, two
-  `runBuildCheck` calls inside the TTL log one `--version`, and a call after the TTL logs a
-  second.
-- When the shim exits 69 on `--version`, the check is skipped as `toolchain` both times. The
-  broken answer is not remembered: two checks log two probes.
-- The existing build-check tests pass, including the toolchain-skip case.
 
 ### CPU hot paths, part 8/10: a rebase whose branch and main have not moved since it last succeeded is skipped (planned 2026-11-29 by the operator; touches src/merge/merge-git.ts test/merge-git.test.ts)
 

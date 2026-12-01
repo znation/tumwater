@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 7/10: a build check probes `git --version` once per ten minutes, not before every check (planned 2026-11-29 by the operator; touches src/build/build-check.ts test/build-check.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `runBuildCheck` (src/build/build-check.ts) calls `probeToolchain` before every check. It
+spawns `git --version` by name through PATH, which on macOS is the xcode-select shim (about 10 ms
+more than the real binary). The probe exists to catch a git that runs and refuses, such as exit
+69 on an invalidated Xcode license, and read the check as a toolchain skip instead of a false red
+(BUGS.md 2026-09-15). A unit-tier run probes 528 times, and 480 of those exactly repeat a probe
+the same process already passed. A live team probes before every gate, watch and full check.
+
+**Approach.**
+- Remember only an `"ok"` answer, per process, for `TOOLCHAIN_OK_TTL_MS = 10 * 60_000`, through
+  a module-level `okUntil` timestamp. `"broken"` and `"missing"` are never remembered, so a
+  broken toolchain is re-probed on the very next check and recovery is seen at once. A license
+  invalidated within the TTL makes the check itself fail, as it would have if git broke
+  mid-check. Note that trade-off in the docblock.
+- Keep the probe exactly as it is otherwise: by name, through PATH, same timeout, same
+  classification.
+- Give tests a way to reset the memo or inject a clock, following the module's existing seams.
+
+**Acceptance criteria.**
+- With a PATH shim `git` that logs each invocation and then execs the real git, two
+  `runBuildCheck` calls inside the TTL log one `--version`, and a call after the TTL logs a
+  second.
+- When the shim exits 69 on `--version`, the check is skipped as `toolchain` both times. The
+  broken answer is not remembered: two checks log two probes.
+- The existing build-check tests pass, including the toolchain-skip case.
+
 ### CPU hot paths, part 6/10: `tumwater init`'s seed commit drops its staged-index probe (planned 2026-11-29 by the operator; touches src/init/init.ts test/init.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** `commitSeeded` (src/init/init.ts) spends five git spawns on the seed commit: `git add`,
