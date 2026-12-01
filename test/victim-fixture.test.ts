@@ -83,9 +83,11 @@ test("a child spawned through spawnReadyChild is stamped with the owner env and 
     "const fs = require('node:fs');",
     `fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify({ NODE_OPTIONS: process.env.NODE_OPTIONS, OWNER: process.env.TUMWATER_TEST_OWNER_PID }));`,
   ].join("\n");
-  const handle = spawnReadyChild(source, () => fs.existsSync(envFile), "the ready child never wrote its env");
+  const handle = spawnReadyChild(source, () => fs.existsSync(envFile), "the ready child never wrote its env", 1500);
   t.after(() => stopChild(handle));
-  await waitFor(() => fs.existsSync(envFile), "the child to write its env", 10_000);
+  // Await the readiness promise: it rejects after ~15 s if the child never reports ready, and a
+  // rejection unhandled here would fail the file with an unhandled rejection after the test passed.
+  await handle.ready;
   const seen = JSON.parse(fs.readFileSync(envFile, "utf8")) as { NODE_OPTIONS?: string; OWNER?: string };
   assert.match(seen.NODE_OPTIONS ?? "", /--import=file:\/\/\S+\/exit-with-owner\.js/, "the child carries the owner preload flag");
   assert.equal(seen.OWNER, String(process.pid), "the child is stamped with the test process's owner pid");

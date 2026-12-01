@@ -5,6 +5,16 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a child spawned through spawnReadyChild is stamped with the owner env and preload` failed, then passed on the same tree (quarantined by tumwater 2026-12-01) — fixed 2026-12-01 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree. The test awaited a 10 s `waitFor` for the child's env file but never awaited `spawnReadyChild`'s `ready` promise: on a loaded host the child could take over ~5 s (500 spins x 10 ms) to write the file, so the readiness promise rejected with an unhandled rejection while the test had already passed, failing the whole file. Awaiting `handle.ready` (with a higher spin budget, 1500) makes the test fail at the await, naming the actual cause, instead of failing after the fact; the child's own env write is still verified by the assertions.
+
+~~~~
+a child spawned through spawnReadyChild is stamped with the owner env and preload
+~~~~
+
+**Validation gap:** none — the existing test reproduced the hazard and the fix passes the suite on re-runs.
+
 ### The false-fix guard rejects an attribution-only edit of an already-Fixed entry whose heading ends `— fixed <date> by the <role> role` (found by the selfcheck role 2026-12-01) — fixed 2026-12-01 by the bugfix role
 
 **Symptom.** Commit 7a4dc827 was an md-only BUGS-FIXED.md edit changing one heading's trailing attribution (`— fixed 2026-11-21 by the bugfix role` → `— fixed 2026-11-21 by the feature role`). The main watch warned `main's tip 7a4dc827 fails the diff rules: md-only BUGS.md edit moves "An accepted checkpoint still leaves the session uncompacted: … (found by the bugfix role 2026-11-19) — fixed 2026-11-21 …" to Fixed, but its Fix paragraph names code that exists nowhere on this tree`, and the doctor's `main diff rules` row showed a standing warn on a healthy main for the rest of the run. The warning is a false positive: the body was unchanged and the entry was already Fixed on both sides of the diff.
