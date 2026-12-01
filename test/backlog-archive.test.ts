@@ -700,6 +700,38 @@ test("a mixed already-open/new quarantine batch files only the new entries and s
   assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
 });
 
+test("one parametrized flake filed in one call stamps one entry, not one per variant", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const commits = sh(root, "git", "rev-list", "--count", "HEAD");
+  const a = "test_the_keypad_cells_pin_the_raised_frames (test_render_surface.TestRender.test_the_keypad_cells_pin_the_raised_frames) (cell=(10, 83, 62, 26))";
+  const b = "test_the_keypad_cells_pin_the_raised_frames (test_render_surface.TestRender.test_the_keypad_cells_pin_the_raised_frames) (cell=(76, 83, 63, 26))";
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: a }, { test: b }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 1, "both variants collapse to one entry");
+  assert.match(text, /\(cell=\(10, 83, 62, 26\)\)/, "the first variant's full id is kept in the filed title");
+  assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
+});
+
+test("a later variant of a flake reuses the earlier entry instead of appending a second", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const commits = sh(root, "git", "rev-list", "--count", "HEAD");
+  const a = "test_the_keypad_cells_pin_the_raised_frames (test_render_surface.TestRender.test_the_keypad_cells_pin_the_raised_frames) (cell=(10, 83, 62, 26))";
+  const b = "test_the_keypad_cells_pin_the_raised_frames (test_render_surface.TestRender.test_the_keypad_cells_pin_the_raised_frames) (cell=(76, 83, 63, 26))";
+  const first = await fileQuarantineBugsOnMain(root, [{ test: a }]);
+  assert.equal(first.status, "filed");
+  const second = await fileQuarantineBugsOnMain(root, [{ test: b }]);
+  assert.equal(second.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 1, "the second variant reuses the first entry");
+  assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
+  assert.doesNotMatch(text, /\(cell=\(76, 83, 63, 26\)\)/, "a reused entry is not rewritten without a wait to lift");
+});
+
 test("archiveFinishedOnMain skips and leaves the archive intact when an archive file cannot be read", async () => {
   const root = makeRepo();
   seedCommit(root, "PLANS.md", plans("### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n"), "seed plans");

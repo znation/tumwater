@@ -47,6 +47,21 @@ interface BugEntry {
   amend?: (md: string, heading: string) => string | null;
 }
 
+/** The dedupe key for a quarantine id: the test id with its trailing parametrize group (the last
+ * space-separated ` (…)` group, when the id has more than one parenthesized group) stripped, so
+ * every variant of one parametrized test dedupes to the same entry. A plain test name with a single
+ * parenthesized phrase (e.g. `test_the_shape (a phrase)`) keeps its id — it carries no parametrize
+ * group of its own to strip. */
+function quarantineDedupeKey(test: string): string {
+  const t = collapseWhitespace(test);
+  if ((t.match(/\(/g) ?? []).length < 2) return t;
+  const idx = t.lastIndexOf(" (");
+  if (idx === -1) return t;
+  const tail = t.slice(idx + 1);
+  if (!tail.startsWith("(") || !tail.endsWith(")")) return t;
+  return t.slice(0, idx).trim();
+}
+
 /** The start of a quarantine entry's title for `test`, up to the date. appendBugEntryLocked
  * collapses whitespace in the title, so the test part is collapsed the same way; collapsing the
  * whole prefix would trim its trailing space. */
@@ -127,12 +142,13 @@ async function applyFilingEntries(
   entries: readonly BugEntry[],
 ): Promise<{ headings: string[]; appended: number; amended: number } | { status: "skipped"; reason: string }> {
   const headings: string[] = [];
+  const openSoFar = [...open];
   let appended = 0;
   let amended = 0;
   try {
     for (const entry of entries) {
       if (entry.ifOpen !== undefined) {
-        const existing = entry.ifOpen(open);
+        const existing = entry.ifOpen(openSoFar);
         if (existing !== undefined) {
           headings.push(existing);
           const next = entry.amend?.(readTextIfExists(file) ?? "", existing) ?? null;
@@ -143,7 +159,9 @@ async function applyFilingEntries(
           continue;
         }
       }
-      headings.push(appendBugEntryLocked(root, entry.title, entry.body));
+      const heading = appendBugEntryLocked(root, entry.title, entry.body);
+      headings.push(heading);
+      openSoFar.push(heading);
       appended++;
     }
   } catch (err) {
@@ -232,6 +250,7 @@ export async function fileQuarantineBugsOnMain(
   const toFile: BugEntry[] = [];
   for (const { test, tail } of tests) {
     const prefix = quarantineTitlePrefix(test);
+    const dedupeKey = quarantineDedupeKey(test);
     const body = [
       `The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves \`## Open\`. Find why it is unstable and fix it.`,
       ...(tail ? ["", fencedTail(tail)] : []),
@@ -240,9 +259,12 @@ export async function fileQuarantineBugsOnMain(
       title: `${prefix}${date})`,
       body,
       // Dedupe under the lock, against the headings fileBugsOnMain reads: the reused heading
-      // (not a duplicate) is returned in headings and zipped back to this test below.
+      // (not a duplicate) is returned in headings and zipped back to this test below. The key
+      // matches the quoted prefix of a filed title (the full id follows it in the same backtick),
+      // so a variant's entry is found by the shared prefix; the quoted-id lookup covers headings
+      // that quote the id in prose.
       ifOpen: (open: string[]) =>
-        open.find((t) => t.startsWith(prefix)) ?? open.find((t) => t.includes(`"${test}"`) || t.includes(`\`${test}\``)),
+        open.find((t) => t.startsWith(`\`${dedupeKey}`)) ?? open.find((t) => t.includes(`"${dedupeKey}"`) || t.includes(`\`${dedupeKey}`)),
       amend: (md: string, heading: string) => recordRecurrence(md, heading, test, date, tail),
     });
   }
