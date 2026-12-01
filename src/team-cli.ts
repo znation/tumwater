@@ -6,13 +6,13 @@
  *
  * Subcommands:
  *   status                            the team header, one line per role, one line per queued merge
- *   runs [--role <id>] [--limit <n>]  the newest runs, one line each (default 10, at most 30);
+ *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     a base id --role also takes its instances' runs
  *
  * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
  * `… (<k> more lines)`. Nothing here writes — no subcommand or flag changes a role's state.
  *
- * Exits 0 on success, 1 on a refusal (no team root, an unknown role, a bad --limit), and 2 with
+ * Exits 0 on success, 1 on a refusal (no team root, an unknown role, a bad -n), and 2 with
  * usage for an unknown subcommand or flag. */
 
 import { snapshotForStatus } from "./status/status-data.js";
@@ -34,7 +34,7 @@ const RUNS_DEFAULT = 10;
 const RUNS_MAX = 30;
 
 const USAGE = [
-  "usage: tumwater-team <status | runs [--role <id>] [--limit <n>]>",
+  "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
   "  status shows the team state, main's check, the merge queue and each role's claim",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
@@ -102,7 +102,7 @@ function cmdStatus(root: string, args: string[]): number {
   return 0;
 }
 
-/** The runs subcommand: `--role <id>` keeps one role's runs and `--limit <n>` sets how many show.
+/** The runs subcommand: `--role <id>` keeps one role's runs and `-n <n>` sets how many show.
  * Any other flag is a usage error; a bad value refuses. */
 function cmdRuns(root: string, args: string[]): number {
   let role: string | null = null;
@@ -112,14 +112,14 @@ function cmdRuns(root: string, args: string[]): number {
     const value = args[i + 1];
     if (flag === "--role" && value !== undefined) {
       role = value;
-    } else if (flag === "--limit" && value !== undefined) {
-      if (!/^\d+$/.test(value)) return refuse(`--limit takes a whole number, not ${value}`);
+    } else if (flag === "-n" && value !== undefined) {
+      if (!/^\d+$/.test(value)) return refuse(`-n takes a whole number, not ${value}`);
       limit = Number(value);
     } else {
       return usageError();
     }
   }
-  if (limit < 1 || limit > RUNS_MAX) return refuse(`--limit must be from 1 to ${RUNS_MAX}, not ${limit}`);
+  if (limit < 1 || limit > RUNS_MAX) return refuse(`-n must be from 1 to ${RUNS_MAX}, not ${limit}`);
   if (role !== null && !runnerIds(configStateForStatus(root).config).includes(role)) {
     return refuse(`no role named ${role} on this team`);
   }

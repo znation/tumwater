@@ -1,6 +1,6 @@
 /** The `tumwater-team` command (Team context, part 2/2), run as a child process against a fixture
  * team root: the status view's header, role lines and queued lines; the runs view's role filter,
- * newest-first order and --limit bounds; the 4,096-byte cap; the refusals; and the guarantee that
+ * newest-first order and -n bounds; the 4,096-byte cap; the refusals; and the guarantee that
  * neither view writes under `<root>/.tumwater`. Runs only the compiled bin — never a real model
  * (see PRINCIPLES.md). */
 
@@ -109,7 +109,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.equal(lines[lines.length - 1], `queued: bugfix — ${summary}`, "the queued line names the role and the summary");
 });
 
-test("runs --role feature --limit 2 prints exactly the two newest feature runs, newest first", async () => {
+test("runs --role feature -n 2 prints exactly the two newest feature runs, newest first", async () => {
   const root = tmpdir();
   await initProject(root, "team runs fixture");
   const base = Date.UTC(2026, 10, 20, 12, 0, 0);
@@ -122,7 +122,7 @@ test("runs --role feature --limit 2 prints exactly the two newest feature runs, 
   }
   writeEvents(root, events);
 
-  const res = run(["runs", "--role", "feature", "--limit", "2"], root);
+  const res = run(["runs", "--role", "feature", "-n", "2"], root);
   assert.equal(res.status, 0, res.stderr);
   assert.equal(
     res.stdout,
@@ -160,20 +160,30 @@ test("runs --role feature also prints feature-2's runs; runs --role feature-2 pr
   assert.equal(own.stdout, `${localStamp(base + 120_000)} feature-2 #1 changed — second instance\n`);
 });
 
-test("runs --limit 31 exits 1 naming the cap", async () => {
+test("runs -n 31 exits 1 naming the cap", async () => {
   const root = tmpdir();
   await initProject(root, "team runs cap");
-  const res = run(["runs", "--limit", "31"], root);
+  const res = run(["runs", "-n", "31"], root);
   assert.equal(res.status, 1);
-  assert.match(res.stderr, /--limit must be from 1 to 30, not 31/);
+  assert.match(res.stderr, /-n must be from 1 to 30, not 31/);
 });
 
-test("runs --limit that is not a number exits 1, and an unknown role exits 1 naming it", async () => {
+test("runs --limit is not a flag: it exits 2 with the usage naming -n <n>", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs old flag");
+  const res = run(["runs", "--limit", "2"], root);
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /^usage: tumwater-team /);
+  assert.match(res.stderr, /runs \[--role <id>\] \[-n <n>\]/);
+  assert.doesNotMatch(res.stderr, /--limit/);
+});
+
+test("runs -n that is not a number exits 1, and an unknown role exits 1 naming it", async () => {
   const root = tmpdir();
   await initProject(root, "team runs refusals");
-  const badLimit = run(["runs", "--limit", "many"], root);
+  const badLimit = run(["runs", "-n", "many"], root);
   assert.equal(badLimit.status, 1);
-  assert.match(badLimit.stderr, /--limit takes a whole number, not many/);
+  assert.match(badLimit.stderr, /-n takes a whole number, not many/);
 
   const badRole = run(["runs", "--role", "nosuchrole"], root);
   assert.equal(badRole.status, 1);

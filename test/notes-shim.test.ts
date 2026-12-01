@@ -88,7 +88,7 @@ test("ensureNotesShim writes both shims executable, the team shim with its root 
   // No TUMWATER_TEAM_ROOT in the env: the shim's own export is the only root it can read.
   const env = { ...process.env };
   delete env.TUMWATER_TEAM_ROOT;
-  const res = spawnSync(teamShim, ["runs", "--limit", "1"], { env, encoding: "utf8" });
+  const res = spawnSync(teamShim, ["runs", "-n", "1"], { env, encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.stdout, "", "a fresh team has no runs, and the shim reached the team's root");
 });
