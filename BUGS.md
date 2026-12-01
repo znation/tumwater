@@ -6,7 +6,13 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `a child spawned through spawnReadyChild is stamped with the owner env and preload` failed, then passed on the same tree (quarantined by tumwater 2026-12-01)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+a child spawned through spawnReadyChild is stamped with the owner env and preload
+~~~~
 
 ## Fixed
 
