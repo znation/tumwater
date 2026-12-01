@@ -522,7 +522,7 @@ test("an abort for the verifying role discards its pin and the next queued chang
     writeMarker(markerFile, { at: Date.now() });
 
     // The settle's merge_failed is the hand-off point (INV-F3) — see the abort test above — so
-    // the deepEqual below reads a settled queue, not one still mid-write.
+    // the deepEqual below reads a settled event log, not one still mid-write.
     const aborted = await awaitMergeSettled(repo, "clean", "its aborted verify", 60_000);
     assert.equal(aborted.result, "aborted", "the verify's merge settled aborted, not merged");
     await waitFor(

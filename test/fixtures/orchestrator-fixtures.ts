@@ -342,8 +342,9 @@ export async function awaitSettledRun(
 }
 
 /** The role's latest merge-queue settle event, or undefined while its merge is still queued.
- * Source-keyed (INV-F3): a merge event's `source` is the role whose change is merging, so a
- * leftover settle from an earlier round or another role can never answer for this one. */
+ * Source-keyed (INV-F3): a merge event's `source` is the role whose change is merging, so another
+ * role's settle never answers. It returns the role's latest settle, so a caller that could see an
+ * earlier same-role settle must not mistake it for the current merge's. */
 function mergeSettlement(repo: string, role: string): HarnessEvent | undefined {
   return readEvents(repo)
     .filter((e) => (e.type === "merge_done" || e.type === "merge_failed") && e.source === role)
@@ -352,12 +353,13 @@ function mergeSettlement(repo: string, role: string): HarnessEvent | undefined {
 
 /** Waits for `role`'s merge of a change to settle and returns the settle's terminal event — the
  * one seam the live-orchestrator tests hand off on (INV-F3). A role's run ends and releases its
- * permit before the merge it queued lands, and the merge's pin delete, runner-state save and
- * queue-entry drop all reach disk before `settleMergeOutcome` appends the `merge_done` /
- * `merge_failed` event — so a caller that waits on a ref-, state-, or queue-shaped effect and
- * then counts merge events reads them short; that window is today's merge-queue flake. Wait on
- * the settle itself: this polls the log for the role's `merge_done`/`merge_failed` event, so the
- * hand-off costs one poll interval and the assertions after it read a settled queue. Read the
+ * permit before the merge it queued lands, and the merge's pin delete (for a landed change) and
+ * runner-state save reach disk before `settleMergeOutcome` appends the `merge_done` /
+ * `merge_failed` event — so a caller that waits on a ref- or state-shaped effect and then counts
+ * merge events reads them short; that window is today's merge-queue flake. (The queue entry's drop
+ * follows the event, so waiting on it is already past the settle.) Wait on the settle itself: this
+ * polls the log for the role's latest `merge_done`/`merge_failed` event, so the hand-off costs one
+ * poll interval and the assertions after it read a settled event log. Read the
  * event's `result` (the RunResult the merge reached — `"changed"` landed, `"aborted"` was
  * stopped, `"rejected"` failed the gate) and its `type` off the returned event, so an exact
  * count and a field pin come from one read. Pass `clock` (test/fakes/time.ts) to unit-test the

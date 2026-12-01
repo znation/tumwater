@@ -709,15 +709,17 @@ tier because its name carries no `.e2e.` part) asserts a merge's queue events
 (`merge_done`/`merge_failed`) or their fields only after `test/fixtures/orchestrator-fixtures.ts`'
 `awaitMergeSettled` has seen that role's terminal settle event, never immediately after a ref-,
 runner-state-, or queue-shaped wait. The ordering is fixed by the code: a merged change's pin is
-deleted inside the merge on `result === "changed"` (`src/merge/merge-core.ts`), the role's runner
-state is saved in `settleMergeOutcome` (`src/merge/merge-slot.ts`) and the queue entry is dropped
-there, and only then is the `merge_done`/`merge_failed` event appended — the merge marker's removal
-is the one write that follows the event. So each of those effects can be true while the event is
-still unwritten, and on a loaded host the gap widens past a poll cycle: an exact event count or a
-`deepEqual` over the settle events is the first thing to notice (six BUGS.md records in this area,
-most closed by hand-writing a wait for the settle's event at one site each). The waiter is
-source-keyed, so a leftover settle from an earlier round or another role can never answer for this
-merge, and it returns the settle event so a caller takes its count and its `result` from one read.
+deleted inside the merge on `result === "changed"` (`src/merge/merge-core.ts`), and the role's
+runner state is saved in `settleMergeOutcome` (`src/merge/merge-slot.ts`) before the
+`merge_done`/`merge_failed` event is appended. The queue entry is dropped by `writeMergeOutcome`
+(`dropMerge`) and the merge marker is removed by `removeMergeChange` after that event. So a ref- or
+state-shaped effect can be true while the event is still unwritten, and on a loaded host the gap
+widens past a poll cycle: an exact event count or a `deepEqual` over the settle events is the first
+thing to notice (six BUGS.md records in this area, most closed by hand-writing a wait for the
+settle's event at one site each). A wait on the queue entry's drop is already past the event. The
+waiter keys on the role's `source`, so another role's settle never answers; it returns the role's
+latest settle, so a caller that could see an earlier same-role settle must not mistake it for the
+current merge's (the unit test pins latest-settle behavior).
 No production behaviour depends on it; the fix stays in the tests — the pin is deleted at the gate
 on purpose so a restart cannot re-merge a change whose merge already ran, and the settle's later
 event stays the record of the outcome. A wait for a marker's removal needs no converter: the
