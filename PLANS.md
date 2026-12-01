@@ -164,6 +164,55 @@ test/notes-cli.test.ts, docs/how-it-works.md.
 `lesson list`/run-prompt/role-view usage lines, or the success output of `add`/`replace`/`retire`;
 add a CLI flag, a `--json` field, a status key or a dashboard change.
 
+### `tumwater-notes show` prints the lessons-store usage line between the lessons and the note, so a run reading its own store sees how full it stands (planned 2026-12-01 by the plan role; touches src/notes-cli.ts test/notes-cli.test.ts docs/how-it-works.md)
+
+**Goal.** The run prompt, `tumwater role <id>`, the dashboard drawer and `tumwater-notes lesson
+list` all name a lessons store's live lesson count and byte usage against its caps, and the
+pending refusal plan adds the same line to a refused whole-store write. `tumwater-notes show` —
+the command a run uses to read back the lessons it keeps, and the operator's fuller view of a
+store — still prints only the lesson lines and the note, so the one view that shows the whole
+store hides whether another lesson fits. Print the same
+`lessons store: N of 12 lessons, B of 2048 bytes` line after the lessons and before the blank
+line that separates them from the note.
+
+**Approach.**
+- src/notes-cli.ts `readLessonsText`: return the rendered lesson text together with
+  `roleLessonUsage(store.lessons, store.nextId)` when the store holds at least one lesson, and no
+  usage for an empty store. Keep the existing `readTextIfExists`/`parseRoleLessonsText` read, so a
+  malformed or unreadable lessons file still throws and `cmdShow` still refuses with `could not
+  read the lessons: <error>` and exit 1.
+- `cmdShow` and `writeLessonsSection`: write the terminal-control-stripped lesson lines exactly
+  as today, then, when the store holds at least one lesson, the usage line built from
+  `ROLE_LESSONS_MAX_COUNT` and `ROLE_LESSONS_MAX_BYTES` with the same wording and spelling
+  `lessonList` uses, then the blank separator and the note as today. An empty or missing store
+  still prints no lessons section and no usage line. The usage line is generated text, not
+  model-authored, so it needs no stripping; keep the stripping of the lesson text unchanged.
+- Update the module and helper doc comments that say `show` prints the lessons then the note so
+  they name the usage line, and add `show` to docs/how-it-works.md's sentence about the
+  `tumwater-notes lesson` commands that print the live count and bytes.
+
+**Files touched:** src/notes-cli.ts, test/notes-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a lessons file holding exactly the text `<!-- next: L3 -->\n- L1 (2026-11-13): first\n- L2
+  (2026-11-14): second\n` and a note `Note body.\n`, `show` exits 0 and prints exactly the two
+  lesson lines in file order, then `lessons store: 2 of 12 lessons, <B> of 2048 bytes\n`, then a
+  blank line, then `Note body.\n`, where `<B>` is the UTF-8 byte length of that store text
+  (marker and trailing newline included).
+- With the same lessons and no note, `show` prints the lessons and usage line, then the same
+  separating blank line it has always left (no stale note text appears).
+- With a missing or empty lessons store, `show` prints only the note and no `lessons store:` line;
+  with neither store nor note it prints nothing and exits 0.
+- `show` never writes: after every case the lessons file and note file are byte-identical to
+  their pre-run contents.
+- `tumwater-notes lesson list` output, the run-prompt line, the role-view line, the dashboard
+  drawer line and every refusal wording are unchanged.
+- `node scripts/tsc.mjs --incremental` and `test/notes-cli.test.ts` pass.
+
+**Do not:** change `roleLessonUsage`, `roleLessonsText`, `roleLessonLine`, the caps, `add`,
+`replace`, `retire`, `lessonList`, the note read/write path, the stripping rules or the usage
+wordings on any other surface; add a CLI flag, a `--json` field or a dashboard change.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
