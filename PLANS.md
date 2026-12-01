@@ -157,4 +157,9 @@ docs/how-it-works.md.
 **Do not:** change `rolePayload`, `RoleViewPayload`, `inspectLessonsLines`, the run prompt or
 `notes-cli.ts`; add a server route or endpoint; recompute the byte figure in the browser.
 
+
+## Objections
+
+- 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
+
 ## Done
