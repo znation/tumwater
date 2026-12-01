@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 2/10: flag parsing stops importing the operator's intent module for one constant (planned 2026-11-29 by the operator; requires CPU hot paths part 1/10 landed; touches src/operator/pause-cap.ts src/operator/operator-intent.ts src/cli/cli-flag-specs.ts src/cli/cli-command-args.ts test/cli-startup-imports.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** After part 1/10, the CLI's static closure still holds operator/operator-intent.ts and
+the inbox, question-answer, runner-state, reclaim and backoff modules behind it. They are there
+because cli-flag-specs.ts and cli-command-args.ts import one constant from it,
+`PAUSE_FOR_MAX_MS` (90 days). Cutting the edge drops 48 more modules, from about 107 to 59.
+The same edge dominates `tumwater doctor`'s closure (56 of 107 modules in
+cli-doctor-command.js's). Part 1/10 and this part together cut about 89 ms of CPU from every CLI
+start, about 190 CPU-s (18%) of one unit-tier run (plans/cpu-hot-paths.md).
+
+**Approach.**
+- New src/operator/pause-cap.ts holding `PAUSE_FOR_MAX_MS` and its docblock. Its only import is
+  `DAY_MS` from src/text/datetime.ts.
+- src/operator/operator-intent.ts: import the constant from pause-cap.ts and re-export it, so
+  cli-operator-commands.ts, cli-start-summary.ts, the gui command modules and
+  test/operator-intent.test.ts keep their imports.
+- src/cli/cli-flag-specs.ts and src/cli/cli-command-args.ts import `PAUSE_FOR_MAX_MS` from
+  pause-cap.ts.
+- test/cli-startup-imports.test.ts: also forbid `operator/operator-intent.js`,
+  `inbox/inbox-submit.js` and `backlog/backlog-question-answer.js` in the closure, and lower the
+  size bound to 65.
+
+**Acceptance criteria.**
+- `tumwater --help` loads at most 65 `dist/src` modules, measured with the appendix's load hook.
+- With a build from before part 1/10 and a build after this part, each in its own frozen tree,
+  25 interleaved `--help` starts per side over four rounds show at least 60 ms less CPU
+  (user+sys) per start on the new side.
+- Every `--for`, `--in` and `--at` cap message is unchanged, with the 90-day cap
+  (test/operator-intent.test.ts and the CLI duration-cap tests pass untouched).
+
 ### CPU hot paths, part 4/10: one `sysctl` spawn per host-sleep sample, shared by callers that ask at the same moment (planned 2026-11-29 by the operator; touches src/build/host-sleep.ts test/host-sleep.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** `sampleSleepClock` (src/build/host-sleep.ts) reads macOS's `kern.waketime` and

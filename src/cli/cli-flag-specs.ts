@@ -10,7 +10,7 @@
  * actionable message instead of the command silently running with default behavior. */
 import { fail } from "../terminal.js";
 import { BRANCH_VALUE_ERROR, failOverDurationCap, parseCountFlag, parseDurationFlag, parsePositionFlag, parsePortFlag, rejectRepeatFlag, ROLE_VALUE_ERROR, TOKEN_VALUE_ERROR } from "./cli-args.js";
-import { PAUSE_FOR_MAX_MS } from "../operator/operator-intent.js";
+import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import { allRoleIds } from "../roles/roles.js";
 import { didYouMean, suggestClosest, typoSuffix } from "../text/suggest.js";
 import { gotSuffix } from "../text/text.js";

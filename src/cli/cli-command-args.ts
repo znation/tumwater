@@ -13,7 +13,7 @@
 
 import { failOverDurationCap, parseBranchFlag, parseDurationFlag, parseGrepFlag, parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag } from "./cli-args.js";
 import { promptFileValue, readPromptFileArg, readPromptFileChecked } from "./cli-prompt-file.js";
-import { PAUSE_FOR_MAX_MS } from "../operator/operator-intent.js";
+import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import {
   type FlagSpec,
   FILE_FLAG,
