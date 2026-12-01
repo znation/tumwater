@@ -160,27 +160,37 @@ export function readTailTextWithEnd(
  * leading partial line dropped, since that window starts mid-line — or the whole file when it is
  * at or under `maxBytes`. Without it such a reader decodes a multi-hundred-MB log whole and the
  * process runs out of memory. The returned text is never longer than `maxBytes`; the scan that
- * fills the window stops at the first chunk that reaches the bound, so the read costs about the
- * same. Returns `""` for a missing, empty or unreadable file, and for a window holding no whole
- * line. Prefer it over `readTailText` when the caller has only a byte bound, no stop condition of
- * its own. */
+ * fills the window stops at the first chunk that passes the bound, so the read costs about the
+ * same and the byte just before the window is in hand. Returns `""` for a missing, empty or
+ * unreadable file, and for a window holding no whole line. Prefer it over `readTailText` when the
+ * caller has only a byte bound, no stop condition of its own. */
 export function readBoundedTailText(file: string, maxBytes: number): string {
   const parts: Buffer[] = [];
   let have = 0;
   let coveredEnd = 0;
-  forEachTailChunk(file, (chunk, end) => {
-    parts.unshift(chunk);
-    have += chunk.length;
-    coveredEnd = end;
-    return have >= maxBytes; // stop as soon as the window is in hand.
-  });
+  try {
+    forEachTailChunk(file, (chunk, end) => {
+      parts.unshift(chunk);
+      have += chunk.length;
+      coveredEnd = end;
+      // Stop just past the bound so the window's head byte is in hand: reading the byte before
+      // it is what distinguishes a torn first line from one that starts exactly at the window.
+      return have > maxBytes;
+    });
+  } catch {
+    return ""; // An unreadable file is no data, exactly like a missing one.
+  }
   const raw = Buffer.concat(parts);
   if (raw.length === 0) return "";
   // The small-file leg of forEachTailChunk hands over the whole file in one chunk however small
   // the bound, so trim to it here rather than return more than the caller bounded.
   const window = raw.length > maxBytes ? raw.subarray(raw.length - maxBytes) : raw;
-  // A window reaching the scan's EOF starts at the file's own start: no torn head to drop.
-  if (window.length >= coveredEnd) return window.toString("utf8");
+  const start = raw.length - window.length;
+  // A window at the file's own start is whole, and one whose preceding byte is a newline begins
+  // on a line boundary: neither has a torn head to drop.
+  if (coveredEnd - window.length === 0 || (start > 0 && raw[start - 1] === 10)) {
+    return window.toString("utf8");
+  }
   const cut = window.indexOf(10);
   return cut === -1 ? "" : window.subarray(cut + 1).toString("utf8");
 }

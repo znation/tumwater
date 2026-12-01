@@ -336,6 +336,15 @@ test("readBoundedTailText returns a small file whole and a large file's last max
   assert.equal(window, '{"want":"first"}\n{"want":"last"}\n', "only whole lines of the newest bytes come back");
 });
 
+test("readBoundedTailText keeps a window that starts exactly on a line boundary", () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "aligned.jsonl");
+  fs.writeFileSync(file, "aaaa\nbbbb\n");
+  // The last 5 bytes are exactly the second line, whose preceding byte is a newline: the window
+  // has no torn head, so dropping through its first newline would wrongly lose a whole line.
+  assert.equal(readBoundedTailText(file, 5), "bbbb\n");
+});
+
 test("readBoundedTailText bounds a single-line file at or under the bound and returns nothing above", () => {
   const dir = tmpdir();
   const file = path.join(dir, "one-line.jsonl");
