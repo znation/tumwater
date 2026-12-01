@@ -693,6 +693,38 @@ test("the drawer's Notes section names when the note was last saved, and a note-
   assert.doesNotMatch(role2, /Last saved/);
 });
 
+test("the drawer reports the note's byte usage against the cap, beside the Last saved line", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: "a note", nextPrompt: null, noteSavedAt: Date.now() - 6 * 60_000, noteBytes: 31 } },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /Note: 31 of 4096 bytes/);
+  assert.match(role, /Last saved /);
+  assert.ok(role.indexOf("Note: 31 of 4096 bytes") < role.indexOf("Last saved"));
+
+  // A note-less payload carries no usage line.
+  const t2 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null } },
+  });
+  t2.scope.toggleRole("clean");
+  await flush();
+  const role2 = t2.paintedFor("drawerrole");
+  assert.doesNotMatch(role2, /Note: \d/);
+
+  // A malformed noteBytes is ignored.
+  const t3 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: "a note", nextPrompt: null, noteBytes: "31" } },
+  });
+  t3.scope.toggleRole("clean");
+  await flush();
+  assert.doesNotMatch(t3.paintedFor("drawerrole"), /Note: \d/);
+});
+
 test("the role drawer renders its notes and next prompt, refetching when the drawer switches roles", async () => {
   const statusRow = (role: string) => ({
     role, phase: "sleeping", inFlight: false, currentWork: "", lastResult: "changed", lastSummary: "x",

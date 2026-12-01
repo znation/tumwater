@@ -8,7 +8,7 @@ import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
-import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "./role-notes-write.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "./role-notes-write.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
  * from the payload role-view.ts's rolePayload collects (the same document `--json` prints).
@@ -79,6 +79,9 @@ function inspectNotesLines(p: RoleViewPayload, now: number): string[] {
       "none yet — the role's own earlier runs write them, and the director has none",
     ),
   ];
+  if (p.noteBytes !== null) {
+    lines.push(`_Note: ${p.noteBytes} of ${ROLE_NOTES_MAX_BYTES} bytes._`);
+  }
   if (p.noteSavedAt !== null) {
     lines.push(
       `_Last saved ${formatTimestamp(p.noteSavedAt)} (${humanAgo(

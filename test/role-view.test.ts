@@ -502,6 +502,30 @@ test("rolePayload carries the note's save time, and null without a note", () => 
   assert.equal(rolePayload(dir, "director", NO_MODELS).noteSavedAt, null);
 });
 
+test("rolePayload reports the note's byte length, null without a note", () => {
+  const dir = root();
+  const notes = roleNotesPath(dir, "feature");
+  writeFileDeep(notes, "the scheduler lives in team.ts\n");
+  assert.equal(rolePayload(dir, "feature", NO_MODELS).noteBytes, 31);
+  const md = renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS));
+  assert.match(md, /_Note: 31 of 4096 bytes\._/);
+  const usageAt = md.indexOf("_Note: 31 of 4096 bytes._");
+  const lastSavedAt = md.indexOf("_Last saved");
+  assert.ok(usageAt >= 0 && (lastSavedAt < 0 || usageAt < lastSavedAt));
+
+  // A multi-byte character: the figure is UTF-8 bytes, not characters.
+  writeFileDeep(notes, "é\n");
+  assert.equal(rolePayload(dir, "feature", NO_MODELS).noteBytes, 3);
+  assert.match(renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS)), /_Note: 3 of 4096 bytes\._/);
+
+  fs.writeFileSync(notes, "");
+  assert.equal(rolePayload(dir, "feature", NO_MODELS).noteBytes, null);
+  assert.doesNotMatch(renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS)), /Note: \d/);
+  fs.rmSync(notes, { force: true });
+  assert.equal(rolePayload(dir, "feature", NO_MODELS).noteBytes, null);
+  assert.equal(rolePayload(dir, "director", NO_MODELS).noteBytes, null);
+});
+
 test("the State line distinguishes disabled from paused, alone and together", () => {
   const dir = root();
   writeConfig(dir, { roles: { qa: { enabled: false } } });

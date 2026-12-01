@@ -1,4 +1,4 @@
-import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../../roles/role-notes-write.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "../../roles/role-notes-write.js";
 
 /** The dashboard's detail drawer, browser-side: a sheet on the right that opens over the page
  * without losing it. For a role it shows the state, the role's controls (prompt, wake now or later,
@@ -16,6 +16,7 @@ import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../../roles/role
  * that concatenation. */
 export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = ${ROLE_LESSONS_MAX_COUNT};
   const ROLE_LESSONS_MAX_BYTES = ${ROLE_LESSONS_MAX_BYTES};
+  const ROLE_NOTES_MAX_BYTES = ${ROLE_NOTES_MAX_BYTES};
   let drawer = null; // { kind: "role", role } | { kind: "entry", file, index } while open
   let drawerRuns = null; // the open role's recent history rows (null until fetched)
   let drawerRunsAt = 0;
@@ -304,6 +305,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
       // as stale. A non-numeric/missing field adds nothing, so a no-note drawer stays as today.
       const noteSavedAt = typeof view.noteSavedAt === "number" && Number.isFinite(view.noteSavedAt) ? view.noteSavedAt : null;
       const noteAgeLine = noteSavedAt !== null ? " " + esc(fmtLastRun(noteSavedAt)) : "";
+      const noteBytes = typeof view.noteBytes === "number" && Number.isInteger(view.noteBytes) && view.noteBytes >= 0 ? view.noteBytes : null;
       const nextPrompt = typeof view.nextPrompt === "string" && view.nextPrompt.trim() !== "" ? view.nextPrompt : null;
       const outcomes = Array.isArray(view.recentOutcomes) ? view.recentOutcomes : [];
       // The qa observer's flow-coverage ledger (rolePayload's flowCoverage, the same coverageRows
@@ -323,7 +325,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         ? "<textarea id='noteedittext' rows='12' class='mono' style='width:100%'>" + esc(noteEditing.text) + "</textarea>" +
           "<div><button type='button' class='btn btn-sm btn-primary' data-act='note-save' data-arg='" + esc(r.role) + "'>Save</button> " +
           "<button type='button' class='btn btn-sm' data-act='note-discard' data-arg='" + esc(r.role) + "'>Discard</button></div>"
-        : note ? "<pre class='mono'>" + esc(note) + "</pre>" + (editing || !noteAgeLine ? "" : "<p class='muted' style='font-size:13px'>Last saved " + noteAgeLine + "</p>") : "<p class='muted'>No notes yet.</p>";
+        : note ? "<pre class='mono'>" + esc(note) + "</pre>" + (editing ? "" : (noteBytes !== null ? "<p class='muted' style='font-size:13px'>Note: " + noteBytes + " of " + ROLE_NOTES_MAX_BYTES + " bytes</p>" : "") + (noteAgeLine ? "<p class='muted' style='font-size:13px'>Last saved " + noteAgeLine + "</p>" : "")) : "<p class='muted'>No notes yet.</p>";
       // The Lessons section, above the note: read-only, with a two-click Clear beside the note's
       // own (the lessons and the note clear independently). A lesson-less role (lessons null) gets
       // no section at all, so the drawer is byte-identical to one without it.

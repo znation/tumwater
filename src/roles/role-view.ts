@@ -374,13 +374,14 @@ function dailyCapOf(
  * as absent, so an outside file's text is never pulled in — INV-G3), then a missing, empty, or
  * whitespace-only file is "no note yet" (null) rather than an error. The same path is stat'd
  * once for the save instant (mtimeMs), null when there is no note. The director carries none. */
-function roleNoteAndSavedAt(root: string, role: string): { note: string | null; noteSavedAt: number | null } {
-  if (role === DIRECTOR_ROLE) return { note: null, noteSavedAt: null };
+function roleNoteAndSavedAt(root: string, role: string): { note: string | null; noteSavedAt: number | null; noteBytes: number | null } {
+  if (role === DIRECTOR_ROLE) return { note: null, noteSavedAt: null, noteBytes: null };
   const notesPath = roleNotesPath(root, role);
   const text = readRegularTextOrNull(notesPath);
   const note = text !== null && text.trim() !== "" ? text : null;
   const noteSavedAt = note !== null ? statOrNull(notesPath)?.mtimeMs ?? null : null;
-  return { note, noteSavedAt };
+  const noteBytes = note !== null ? Buffer.byteLength(note, "utf8") : null;
+  return { note, noteSavedAt, noteBytes };
 }
 
 /** The role's persisted lessons, rendered whole for display: "what lessons does the role
@@ -434,12 +435,13 @@ function notesAndWindowsOf(
 ): {
   note: string | null;
   noteSavedAt: number | null;
+  noteBytes: number | null;
   lessons: string | null;
   lessonsUsage: RoleLessonUsage | null;
   quietHours: NonNullable<RoleViewPayload["quietHours"]>;
   contextWindow: number | null;
 } {
-  const { note, noteSavedAt } = roleNoteAndSavedAt(root, role);
+  const { note, noteSavedAt, noteBytes } = roleNoteAndSavedAt(root, role);
   const lessonsRead = roleLessons(root, role);
   const lessons = lessonsRead === null ? null : lessonsRead.text;
   const lessonsUsage = lessonsRead === null ? null : lessonsRead.usage;
@@ -447,7 +449,7 @@ function notesAndWindowsOf(
   // The resolved primary seam's declared context window. A run currently on the model
   // fallback may use a different window, which is the fallback's own documented state.
   const contextWindow = seamContextWindowForRole(cfg, role, root, modelsPath);
-  return { note, noteSavedAt, lessons, lessonsUsage, quietHours, contextWindow };
+  return { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow };
 }
 
 /** The role's persisted schedule (runner-state-types.ts) surfaced read-only in the payload: the
@@ -559,6 +561,7 @@ interface AssemblePayloadParams {
   base: string;
   note: string | null;
   noteSavedAt: number | null;
+  noteBytes: number | null;
   lessons: string | null;
   lessonsUsage?: RoleLessonUsage | null;
   flowCoverage?: CoverageRow[];
@@ -629,11 +632,12 @@ function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 // The payload's role context: the search text, notes, observer ledgers, and the next-run
 // preview seam.
 function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, root } = p;
+  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, root } = p;
   return {
     find: role === DIRECTOR_ROLE ? null : resolved.find,
     notes: note,
     noteSavedAt,
+    noteBytes,
     lessons,
     ...(lessonsUsage ? { lessonsUsage } : {}),
     ...(flowCoverage !== undefined ? { flowCoverage } : {}),
@@ -714,7 +718,7 @@ export function rolePayload(
   const { state, nextPrompt, schedule } = preview;
   const { recentOutcomes, usage } = historyOf(root, role);
   const { dailyCap, dailyCapHitAt } = dailyCapOf(root, cfg, role, now, state);
-  const { note, noteSavedAt, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
+  const { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
   const overrides = overrideFieldsOf(root, base);
   const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride } = overrides;
   const ledgers = observerLedgers(role, root, now);
@@ -742,6 +746,7 @@ export function rolePayload(
     base,
     note,
     noteSavedAt,
+    noteBytes,
     lessons,
     lessonsUsage,
     flowCoverage,

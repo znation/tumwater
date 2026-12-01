@@ -122,6 +122,10 @@ export interface RoleViewPayload {
    * or unreadable note is still "no note yet"). Always null for the director, which has no
    * note. The stat shares the one note path with the read; no second file read. */
   noteSavedAt: number | null;
+  /** The UTF-8 byte length of the note text the payload carries (`Buffer.byteLength`),
+   * null exactly when `notes` is null (missing, empty or whitespace-only). The figure the
+   * operator surfaces report against the 4 KB cap. */
+  noteBytes: number | null;
   /** Prompts currently queued for this role (the director's count includes the shared
    * inbox, which IS its queue). */
   inboxCount: number;
