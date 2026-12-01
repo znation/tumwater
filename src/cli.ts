@@ -688,7 +688,20 @@ async function runCliPass(argv: string[], io: CliIo): Promise<number> {
   // A fresh in-process call starts from the same empty state a fresh process does.
   resetProcessCaches();
   const restoreCwd = process.cwd();
-  process.chdir(io.cwd);
+  try {
+    process.chdir(io.cwd);
+  } catch (err) {
+    // The caller handed us a cwd the process cannot enter: report it as the CLI's one error
+    // path would, never a raw ENOENT rejection out of the in-process boundary.
+    return runInCliIo(io, async () => {
+      try {
+        fail(errorMessage(err));
+      } catch (failErr) {
+        if (failErr instanceof CliExit) return failErr.code;
+        throw failErr;
+      }
+    });
+  }
   try {
     return await runInCliIo(io, async () => {
       try {

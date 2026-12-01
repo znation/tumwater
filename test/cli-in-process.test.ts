@@ -104,3 +104,10 @@ test("two concurrent runCli calls in different repos restore the original cwd", 
   await Promise.all([runCli(["version"], h(repoA)), runCli(["version"], h(repoB))]);
   assert.equal(process.cwd(), beforeCwd);
 });
+
+test("an unreachable io.cwd resolves 1 with a tumwater: stderr line, not a rejection", async () => {
+  const h = harness("/nonexistent-dir-xyz-12345");
+  const code = await runCli(["version"], h.io);
+  assert.equal(code, 1);
+  assert.match(h.errText(), /^tumwater: .*ENOENT/);
+});
