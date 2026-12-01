@@ -42,7 +42,7 @@ test("the dispatcher's static import closure stays repo-gate-and-help only", () 
   const offenders: string[] = [];
   for (const f of seen.keys()) {
     const rel = path.relative(SRC_ROOT, f);
-    if (rel === "gates/startup-gates.js" || rel === "agent/agent-run.js" || rel.startsWith("orchestrator/")) {
+    if (rel === "gates/startup-gates.js" || rel === "agent/agent-run.js" || rel.startsWith("orchestrator/") || rel === "operator/operator-intent.js" || rel === "inbox/inbox-submit.js" || rel === "backlog/backlog-question-answer.js") {
       offenders.push(`${rel} (via ${seen.get(f)!.join(" → ")})`);
     }
   }
