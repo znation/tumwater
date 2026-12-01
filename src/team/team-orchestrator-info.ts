@@ -245,6 +245,7 @@ function parseModelCheck(v: unknown): ModelCheckInfo | undefined {
   if (v.status !== "checking" && v.status !== "verified" && v.status !== "failed") return undefined;
   if (!Array.isArray(v.seams) || !v.seams.every((s) => typeof s === "string")) return undefined;
   const out: ModelCheckInfo = { pair: v.pair, status: v.status, seams: v.seams };
+  if (typeof v.label === "string") out.label = v.label;
   if (isFiniteNumber(v.failures)) out.failures = v.failures;
   if (typeof v.reason === "string") out.reason = v.reason;
   if (typeof v.reply === "string") out.reply = v.reply;

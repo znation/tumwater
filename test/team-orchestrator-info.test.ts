@@ -7,7 +7,7 @@ import {
   readOrchestratorInfo,
   writeOrchestratorInfo,
 } from "../src/team/team-orchestrator-info.js";
-import type { OrchestratorInfo } from "../src/team/team-orchestrator-info-types.js";
+import type { ModelCheckInfo, OrchestratorInfo } from "../src/team/team-orchestrator-info-types.js";
 import { orchestratorStatePath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
@@ -225,6 +225,18 @@ test("readOrchestratorInfo round-trips a well-formed providerHolds and drops for
   assert.deepEqual(readOrchestratorInfo(root)?.providerHolds, [
     { provider: "openai", until: 1_700_000_000_000, kind: "rate-limit" },
   ]);
+});
+
+test("readOrchestratorInfo keeps a model check's display label and reads an older row without one", () => {
+  const root = tmpdir();
+  const checks: ModelCheckInfo[] = [
+    { pair: "?/?", label: "pi default", status: "failed", seams: ["feature"] },
+    { pair: "hf/deepseek", status: "verified", seams: [] },
+  ];
+  writeOrchestratorInfo(root, { pid: 1, startedAt: 1, roles: [], modelChecks: checks });
+  // The label rides the published info file to the alert and the doctor row; the older row
+  // without one still reads, and its surfaces fall back to `pair`.
+  assert.deepEqual(readOrchestratorInfo(root)?.modelChecks, checks);
 });
 
 test("readOrchestratorInfo keeps a numeric stopsAt and drops a string one", () => {
