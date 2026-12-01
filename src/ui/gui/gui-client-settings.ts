@@ -37,6 +37,33 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   function clientErrorMessage(err) {
     return errMessage(err, String(err));
   }
+  // The one two-click View-button shape both show cards share (salvage patches and GitHub
+  // issues): a first click on an unarmed row fetches <endpoint>?position=<n> and opens that
+  // row's slot; a second click on the same row collapses it without refetching; a refetch of
+  // the card never refetches the body. setOpen replaces the module-level slot (callers assign
+  // it); the open-state check reads the passed value at click time, so a collapse never goes
+  // stale. The success slot carries makeSlot(d, n) — salvage keeps the file beside the body
+  // so a renumbered row can never slide one patch's body under another; issues needs no extra
+  // field. A refused read ({ ok: false, message }) keeps the row open with the server's own
+  // sentence; a transport failure lands in the catch. clientErrorMessage is the one read
+  // every message gets, so the wording cannot drift between the two cards.
+  async function rowViewClick(position, open, setOpen, paint, path, makeSlot) {
+    const n = Number(position);
+    if (open !== null && open !== undefined && open.position === n) {
+      setOpen(null);
+      paint();
+      return;
+    }
+    try {
+      const d = await getJson(path + "?position=" + encodeURIComponent(String(n)));
+      setOpen(d && d.ok === false
+        ? { position: n, body: { error: clientErrorMessage(d) }, ...makeSlot(null, n) }
+        : { position: n, body: d, ...makeSlot(d, n) });
+    } catch (err) {
+      setOpen({ position: n, body: { error: clientErrorMessage(err) }, ...makeSlot(null, n) });
+    }
+    paint();
+  }
   // The curated keys, in display order: [key, label]. Mirrors the server's
   // EDITABLE_CONFIG_KEYS (src/config/config-editable-keys.ts) by hand — the settings test pins
   // this list's keys and order to that constant.
@@ -265,29 +292,8 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // the server's message, and the row's Apply and Drop buttons are untouched — reading a patch
   // never arms or posts an action.
   async function salvageViewClick(position) {
-    const n = Number(position);
-    if (salvageOpen !== null && salvageOpen.position === n) {
-      salvageOpen = null;
-      paintSalvage();
-      return;
-    }
-    try {
-      const d = await getJson("/api/salvage-show?position=" + encodeURIComponent(String(n)));
-      // A read the endpoint refused (an off-list position, a vanished file) answers 200
-      // { ok: false, message } — the same shape apply and drop answer for that case — so its
-      // sentence reaches the slot as the error line; a transport failure lands in the catch.
-      // The endpoint answers an off-list position or a vanished file 200 { ok: false, message },
-      // the shape apply and drop answer for the same case, so that sentence goes in the slot;
-      // clientErrorMessage is the one read every message gets here, so the wording cannot drift.
-      // The file name travels with the body so a refetch that renumbers the rows (a drop) can
-      // never slide one patch's body under another patch's row.
-      salvageOpen = d && d.ok === false
-        ? { position: n, file: null, body: { error: clientErrorMessage(d) } }
-        : { position: n, file: d.file, body: d };
-    } catch (err) {
-      salvageOpen = { position: n, file: null, body: { error: clientErrorMessage(err) } };
-    }
-    paintSalvage();
+    return rowViewClick(position, salvageOpen, (next) => { salvageOpen = next; }, paintSalvage, "/api/salvage-show",
+      (d) => ({ file: d ? d.file : null }));
   }
   // The Disabled roles card: every role set to enabled: false (GET /api/retire), each with an
   // Enable button (POST /api/role-enable) and — for a role that still keeps a worktree, branch,
@@ -709,26 +715,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // the endpoint refused keeps the row open with the server's message; the card is read-only, so
   // reading a detail never posts anything.
   async function issueViewClick(position) {
-    const n = Number(position);
-    if (issuesOpen !== null && issuesOpen.position === n) {
-      issuesOpen = null;
-      paintIssues();
-      return;
-    }
-    try {
-      const d = await getJson("/api/issues-show?position=" + encodeURIComponent(String(n)));
-      // A read the endpoint refused (a position off the list, no ledger at all) answers 200
-      // { ok: false, message } — the shape the salvage show endpoint answers for the same case —
-      // so that sentence reaches the slot as the error line, and a transport failure lands in the
-      // catch. clientErrorMessage is the one read every message gets here, so the wording cannot
-      // drift between the two paths.
-      issuesOpen = d && d.ok === false
-        ? { position: n, body: { error: clientErrorMessage(d) } }
-        : { position: n, body: d };
-    } catch (err) {
-      issuesOpen = { position: n, body: { error: clientErrorMessage(err) } };
-    }
-    paintIssues();
+    return rowViewClick(position, issuesOpen, (next) => { issuesOpen = next; }, paintIssues, "/api/issues-show", () => ({}));
   }
   async function fetchIssues() {
     buildSettingsView();
