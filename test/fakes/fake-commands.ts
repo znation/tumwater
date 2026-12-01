@@ -58,7 +58,9 @@ export function writeScript(file: string, body: string): void {
  * the suite, with the caller's npm scripts. Single-homed so a shape change (a new field, a
  * different project name) lands in all ~30 fixture sites at once instead of one at a time. */
 export function projManifest(scripts: Record<string, string | null>): string {
-  return JSON.stringify({ name: "proj", version: "1.0.0", scripts });
+  const manifest = JSON.stringify({ name: "proj", version: "1.0.0", scripts });
+  registerTestNpmManifest(manifest);
+  return manifest;
 }
 
 /** The run-block marker the fake-command shims delimit each recorded run with: fake-pi's
@@ -98,4 +100,59 @@ export function pathPrepend(dir: string): () => void {
  * rest) cannot drift per site. Returns a restore function for the caller's finally. */
 export function pathReplace(value: string | undefined): () => void {
   return setEnv("PATH", value);
+}
+
+/** The POSIX `cksum` algorithm (IEEE 1003.2): CRC-32 with polynomial 0x04C11DB7 (the 32-bit
+ * lower half of x^32 + x^26 + x^23 + x^22 + x^16 + x^12 + x^11 + x^10 + x^8 + x^7 + x^5
+ * + x^4 + x^2 + x + 1),
+ * MSB-first, init 0 and complemented at the end — over the file bytes with the file's byte length
+ * appended as a least-significant-octet-first binary little-endian integer (one byte for a zero
+ * length). Exported so the fake `npm` (test/fixtures/fake-npm.sh) computes the same key with the
+ * `cksum` binary. */
+export function cksumKey(manifest: string): string {
+  const buf = Buffer.from(manifest, "utf8");
+  const lb = [];
+  if (buf.length === 0) lb.push(0);
+  else {
+    let n = buf.length;
+    while (n > 0) {
+      lb.push(n & 0xff);
+      n >>= 8;
+    }
+  }
+  const full = Buffer.concat([buf, Buffer.from(lb)]);
+  const G = 0x04c11db7;
+  let reg = 0;
+  for (const b of full) {
+    reg ^= b << 24;
+    for (let i = 0; i < 8; i++) {
+      if (reg & 0x80000000) reg = ((reg << 1) ^ G) >>> 0;
+      else reg = (reg << 1) >>> 0;
+    }
+  }
+  return ((~reg) >>> 0).toString(10);
+}
+
+/** Register a `projManifest` manifest with the fake-npm registry: writes
+ * `<registry>/<key>/package.json` (the exact string) and one `<registry>/<key>/scripts/<name>`
+ * file per non-null script body, where `<key>` is `cksumKey(manifest)`. The fake `npm`
+ * (suiteEnv's scratch `fake-npm/npm`, see test/fixtures/fake-npm.sh) reads the key the same
+ * way — with the `cksum` binary — and dispatches registered manifests to the scripts here
+ * instead of the real npm. Returns the key, or null when `TUMWATER_TEST_NPM_REGISTRY` is unset
+ * (a test file run directly with `node --test` gets no registry and keeps real npm, which is
+ * correct, just slower). */
+export function registerTestNpmManifest(manifest: string): string | null {
+  const registry = process.env.TUMWATER_TEST_NPM_REGISTRY;
+  if (!registry) return null;
+  const key = cksumKey(manifest);
+  const dir = path.join(registry, key);
+  fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "package.json"), manifest);
+  const scripts = JSON.parse(manifest).scripts ?? {};
+  for (const [name, body] of Object.entries(scripts)) {
+    if (typeof body === "string" && body !== "") {
+      fs.writeFileSync(path.join(dir, "scripts", name), body);
+    }
+  }
+  return key;
 }

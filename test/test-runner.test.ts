@@ -838,3 +838,30 @@ test("the spawned runner's --repeat really runs the filtered test again", () => 
   assert.equal(r.status, 0, `stderr: ${r.stderr}`);
   assert.match(r.stdout, /^repeat: 2 of 2 runs passed$/m);
 });
+
+test("suiteEnv installs the fake npm first on PATH and records the real npm it replaced", () => {
+  // The fake npm is the shim suiteEnv installs: a registered manifest's `run <name>` reaches the
+  // shim instead of npm -- the point of this whole part of the plan. The recorded real npm is
+  // the PATH-resolved binary before the prepend, so a test that writes its own manifest keeps
+  // real-npm behaviour.
+  const scratch = tmpdir("suite-env-npm-");
+  const binDir = tmpdir("bin-");
+  const realBin = path.join(binDir, "npm");
+  fs.writeFileSync(realBin, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const base: NodeJS.ProcessEnv = {
+    // No git on PATH: the macOS workaround leaves PATH alone.
+    PATH: binDir,
+    HOME: "/home/operator",
+  };
+  const env = suiteEnv(scratch, base, 777);
+  const fakeDir = path.join(scratch, "fake-npm");
+  const first = (env.PATH ?? "").split(path.delimiter)[0]!;
+  const realNpm = env.TUMWATER_TEST_REAL_NPM;
+  assert.equal(first, fakeDir, "the fake npm dir is first on PATH");
+  assert.ok(fs.existsSync(path.join(first, "npm")), "the fake npm shim is installed");
+  assert.equal(env.TUMWATER_TEST_NPM_REGISTRY, path.join(scratch, "npm-registry"));
+  assert.ok(fs.existsSync(env.TUMWATER_TEST_NPM_REGISTRY), "the registry dir is created");
+  assert.ok(realNpm, "the real npm is recorded");
+  assert.notEqual(realNpm, first, "the recorded real npm is not the fake");
+  assert.equal(realNpm, realBin, "the recorded real npm is the PATH-resolved one");
+});

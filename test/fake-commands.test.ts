@@ -40,3 +40,187 @@ test("a compiled fake-commands copied outside the checkout refuses to import ins
   assert.match(child.stderr, /dangling symlink/);
   assert.match(child.stderr, /inside the checkout/);
 });
+
+// ── cksumKey + the projManifest registry (the fake npm tests) ────────────────────────────────
+
+import { cksumKey, projManifest, registerTestNpmManifest } from "./fakes/fake-commands.js";
+import { setEnv } from "./helpers/env.js";
+import { writeScript } from "./fakes/fake-commands.js";
+
+function runFakeNpm(
+  args: string[],
+  { cwd, env: extraEnv }: { cwd: string; env?: Record<string, string | undefined> },
+) {
+  // The fake npm is the same script suiteEnv installs (test/fixtures/fake-npm.sh), written once
+  // per call into a scratch dir; a stand-in real npm at a sibling dir logs that it ran, so tests
+  // can tell "fell through to real npm" from "ran the fake" without needing the real npm.
+  const fakeDir = tmpdir("fake-npm-bin-");
+  writeScript(
+    path.join(fakeDir, "npm"),
+    fs.readFileSync(fileURLToPath(new URL("../../test/fixtures/fake-npm.sh", import.meta.url)), "utf8"),
+  );
+  const binDir = tmpdir("bin-");
+  const realNpm = path.join(binDir, "npm");
+  fs.writeFileSync(realNpm, "#!/bin/sh\necho real-npm-called-with:\"$@\"\n", { mode: 0o755 });
+  const registry = tmpdir("npm-registry-");
+  const env: NodeJS.ProcessEnv = {
+    PATH: `${fakeDir}${path.delimiter}${binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+    TUMWATER_TEST_REAL_NPM: realNpm,
+    TUMWATER_TEST_NPM_REGISTRY: registry,
+    ...extraEnv,
+  };
+  const child = spawnSync(path.join(fakeDir, "npm"), args, {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  return {
+    status: child.status,
+    stdout: child.stdout ?? "",
+    stderr: child.stderr ?? "",
+    registry,
+  };
+}
+
+// registerTestNpmManifest is exercised directly; the registry lives in the test's own scratch.
+test("cksumKey matches the cksum binary for ASCII, non-ASCII and empty strings", () => {
+  for (const s of ["x\n", "hello", "héllo", ""]) {
+    const expected = spawnSync("cksum", [], { input: s, encoding: "utf8" }).stdout.trim().split(/\s+/)[0];
+    assert.equal(cksumKey(s), expected, `cksumKey(${JSON.stringify(s)}) must match cksum`);
+  }
+});
+
+test("projManifest registers the manifest in the registry (byte-equal, one script file per non-null body)", () => {
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try {
+    const manifest = projManifest({ test: "echo hello\n", build: null });
+    const key = cksumKey(manifest);
+    assert.equal(registerTestNpmManifest(manifest), key);
+    const dir = path.join(registry, key);
+    assert.equal(fs.readFileSync(path.join(dir, "package.json"), "utf8"), manifest);
+    // One file per non-null script body; a null body leaves no file. The trailing newline in
+    // the body is written verbatim (reg_script file == the body string).
+    assert.equal(fs.readFileSync(path.join(dir, "scripts", "test"), "utf8"), "echo hello\n");
+    assert.equal(fs.existsSync(path.join(dir, "scripts", "build")), false);
+  } finally {
+    restore();
+  }
+});
+
+test("the fake npm runs a registered script with ancestor node_modules/.bin on PATH", () => {
+  const root = tmpdir("fake-npm-root-");
+  const project = path.join(root, "project");
+  fs.mkdirSync(project, { recursive: true });
+  const binDir = path.join(root, "node_modules", ".bin");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(path.join(binDir, "tool"), "#!/bin/sh\necho tool-called\n", { mode: 0o755 });
+  const manifest = projManifest({ test: "tool" });
+  fs.writeFileSync(path.join(project, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const key = (() => {
+    const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+    try { return registerTestNpmManifest(manifest); } finally { restore(); }
+  })();
+  assert.ok(key);
+  const r = runFakeNpm(["run", "test"], {
+    cwd: project,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 0, `fake npm failed: ${r.stderr}`);
+  assert.match(r.stdout, /tool-called/, "the ancestor .bin dir is on PATH for the script");
+});
+
+test("`-- extra` args reach the script", () => {
+  const root = tmpdir("fake-npm-args-");
+  const manifest = projManifest({ test: "echo got-args:\"$1.$2.$3\"" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const r = runFakeNpm(["run", "test", "--", "a", "b", "c"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 0, `fake npm failed: ${r.stderr}`);
+  assert.match(r.stdout, /got-args:a.b.c/, "extra args reach the script");
+});
+
+test("exit 3 exits 3 and kill -9 $$ exits 137", () => {
+  const root = tmpdir("fake-npm-exit-");
+  const manifest = projManifest({ test: "exit 3" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const r = runFakeNpm(["run", "test"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 3);
+
+  const root2 = tmpdir("fake-npm-kill-");
+  const manifest2 = projManifest({ test: "kill -9 $$" });
+  fs.writeFileSync(path.join(root2, "package.json"), manifest2);
+  const registry2 = tmpdir("registry-");
+  const restore2 = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry2);
+  try { registerTestNpmManifest(manifest2); } finally { restore2(); }
+  const r2 = runFakeNpm(["run", "test"], {
+    cwd: root2,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry2 },
+  });
+  assert.equal(r2.status, 137, `killed script must exit 137, got ${r2.status} (${r2.stdout}\n${r2.stderr})`);
+});
+
+test("the banner is printed and suppressed by --silent", () => {
+  const root = tmpdir("fake-npm-banner-");
+  const manifest = projManifest({ test: "echo ran" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const bang = runFakeNpm(["run", "test"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.match(bang.stdout, /^\n> proj@1\.0\.0 test\n> echo ran/, "banner printed");
+  const silent = runFakeNpm(["run", "test", "--silent"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.doesNotMatch(silent.stdout, /proj@1\.0\.0/, "--silent suppresses the banner");
+});
+
+test("a missing script prints npm's line and exits 1", () => {
+  const root = tmpdir("fake-npm-missing-");
+  const manifest = projManifest({ test: "echo ran" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const r = runFakeNpm(["run", "nonexistent"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /npm error Missing script: "nonexistent"/);
+});
+
+test("a manifest changed after registration falls through to real npm", () => {
+  const root = tmpdir("fake-npm-changed-");
+  const manifest = projManifest({ test: "echo ran" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  // Changed after registration: the fake recomputes the same key (same file), but the
+  // registered copy is byte-different.
+  fs.writeFileSync(path.join(root, "package.json"), manifest.replace("echo ran", "echo changed"));
+  const r = runFakeNpm(["run", "test"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 0, `fell through to real npm (${r.stderr})`);
+  assert.match(r.stdout, /real-npm-called-with/, "the unchanged manifest falls through to the real npm");
+});

@@ -16,6 +16,15 @@ import { realGitFromXcrun } from "../src/git/xcrun-git.js";
 import { SUPERVISED_ENV, SUPERVISOR_PID_ENV } from "../src/process/supervisor.js";
 import { DASHBOARD_CHILD_ENV } from "../src/redeploy/self-reload.js";
 import { typoSuffix } from "../src/text/suggest.js";
+import { writeScript } from "./fakes/fake-commands.js";
+
+/** Read the fake-npm shim body: the one committed shell script (test/fixtures/fake-npm.sh) that
+ * suiteEnv installs as the fake `npm` on PATH. Resolved from the compiled file the same way
+ * fake-commands.ts resolves the script-shim, which only exists when the compiled tests sit
+ * inside the checkout. */
+function fakeNpmScript(): string {
+  return fs.readFileSync(fileURLToPath(new URL("../../test/fixtures/fake-npm.sh", import.meta.url)), "utf8");
+}
 
 /** Run the compiled unit tests with node:test — the target of package.json's `test` script.
  * With no arguments it runs every dist/test/*.test.js EXCEPT the `*.e2e.test.js` tier — the
@@ -392,6 +401,22 @@ export function suiteEnv(
   delete env.TUMWATER_NOTES_PATH;
   delete env[DASHBOARD_CHILD_ENV];
   env.PI_CODING_AGENT_DIR = path.join(scratch, "pi-agent");
+  // A fake `npm` shim first on PATH: projManifest registers each fixture manifest under
+  // <scratch>/npm-registry, and the shim dispatches `run <name>` for that manifest to the
+  // registered script — like npm 11 does, without the real npm process (~150 ms of CPU per
+  // run). The recorded real npm (`TUMWATER_TEST_REAL_NPM`) is the PATH-resolved binary before
+  // the prepend, so a test that writes its own manifest (one projManifest never saw) keeps today's
+  // real-npm behaviour.
+  const fakeNpmBin = path.join(scratch, "fake-npm");
+  fs.mkdirSync(fakeNpmBin);
+  const realNpm = findOnPath("npm", env.PATH ?? "");
+  if (realNpm) {
+    writeScript(path.join(fakeNpmBin, "npm"), fakeNpmScript());
+    env.PATH = `${fakeNpmBin}${path.delimiter}${env.PATH ?? ""}`;
+    env.TUMWATER_TEST_REAL_NPM = realNpm;
+    env.TUMWATER_TEST_NPM_REGISTRY = path.join(scratch, "npm-registry");
+    fs.mkdirSync(env.TUMWATER_TEST_NPM_REGISTRY);
+  }
   const templates = path.join(scratch, "git-templates");
   fs.mkdirSync(templates);
   env.GIT_TEMPLATE_DIR = templates;

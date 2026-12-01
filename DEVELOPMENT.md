@@ -239,6 +239,16 @@ and starts files longest-first by the durations it records in `.git/tumwater-tes
   `chmod`ing a new executable. macOS scans every newly created executable on its first exec
   (~150 ms, much more under load). `writeScript` symlinks the one committed
   `test/fixtures/script-shim` instead.
+- Declare a manifest through `projManifest` (`./fakes/fake-commands.js`), never by writing
+  `package.json` by hand: the same manifest is registered in the per-process fake-npm
+  registry (`registerTestNpmManifest`, cksum-keyed), so a test that runs `npm run <script>`
+  through a manifest projManifest made reaches a fake npm (`test/fixtures/fake-npm.sh`, prepended
+  to PATH by `suiteEnv`), not the real one. The fake prints the same npm-11 banner and
+  `--silent` suppression, adds ancestor `node_modules/.bin` dirs to PATH and exports
+  `npm_lifecycle_event`; a script killed with `kill -9` exits 137, exit 3 exits 3. A manifest
+  a test writes by hand, or one changed after `projManifest` returned, falls through to the real
+  npm (`suiteEnv` records it as `TUMWATER_TEST_REAL_NPM`). `projManifest` never runs npm;
+  `npm run <name>` is what spawns it.
 - Put timing on logical time rather than real sleeps. `watchdogClock` drives runPi's stall
   watchdog, stall warning and (with `timeouts`) run timeout; `waitForLogLines` waits until the
   run's raw log shows the output the test is about to act on.

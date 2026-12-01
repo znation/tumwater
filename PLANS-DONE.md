@@ -5,6 +5,64 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Test CPU, part 3/4: projManifest's fixture checks run a registered shell `npm`, not the real one (planned 2026-11-30 by the operator; touches test/fakes/fake-commands.ts test/test-runner.ts test/fake-commands.test.ts test/test-runner.test.ts DEVELOPMENT.md) — done 2026-12-01 by the feature role
+
+**Goal.** runner-fixtures.ts already states the rule: "the repo's real npm must never run in unit
+tests". Yet a unit-tier run starts 345 real npm processes, counted in the CPU profiles by their
+`node_modules/npm/lib/cli` frames. They come from fixture build checks declared as npm scripts:
+`runDeclaredCheck` spawns `npm run test|build` against a package.json that `projManifest`
+(test/fakes/fake-commands.ts) rendered. One `npm run` of a trivial script costs 128–166 ms of CPU,
+against 3 ms for `sh -c`. That is about 40 CPU-s per run. They are spread over 34 files: main-watch
+(50), main-watch-spells (32), build-check (29), review-precheck-green (28), main-watch-failures
+(25), review-precheck (19) and others. Some reach npm through fixture builders and some write
+their manifests directly (build-check.test.ts has 16 `projManifest` sites, redeploy-wiring 15). So
+the fix belongs where every manifest is made, not at each fixture.
+
+**Approach.**
+- test/test-runner.ts `suiteEnv`: put a scratch `fake-npm/` dir first on PATH, holding a
+  `writeScript` shim named `npm`. Export `TUMWATER_TEST_NPM_REGISTRY=<scratch>/npm-registry` and
+  `TUMWATER_TEST_REAL_NPM=<the npm findOnPath resolved before the prepend>`. A test file run
+  directly with `node --test` gets none of this and keeps real npm, which is correct, just slower.
+- test/fakes/fake-commands.ts `projManifest`: when `TUMWATER_TEST_NPM_REGISTRY` is set, register
+  the exact manifest string it returns. Write `<registry>/<key>/package.json` (the string itself)
+  and one `<registry>/<key>/scripts/<name>` file per non-null script body. `<key>` is the POSIX
+  `cksum` of the string: CRC-32 with polynomial 0x04C11DB7, the byte length appended, the result
+  inverted. Add a small exported implementation, so the fake can compute the same key with the
+  `cksum` binary. For example, `printf 'x\n' | cksum` prints `2192966820 2`.
+- The fake `npm` (`/bin/sh`, no JSON parsing):
+  - It finds package.json walking up from `$PWD`, as npm does, and computes its key with
+    `cksum`.
+  - If `<registry>/<key>/package.json` exists, is byte-equal (`cmp -s`), and the command is
+    `run <name>` (with optional `--silent`/`-s` and `-- <args>`), it acts like npm 11 does for
+    that script. It prints npm's banner (`\n> proj@1.0.0 <name>\n> <body>\n\n`) to stdout unless
+    silent, then prepends every `node_modules/.bin` from the package dir up to `/` to PATH and
+    exports `npm_lifecycle_event=<name>`. It runs `sh -c "<body>" npm <args>` and exits with that
+    status: 137 for a script killed by SIGKILL, as npm exits.
+  - A registered manifest without that script prints `npm error Missing script: "<name>"` to
+    stderr and exits 1.
+  - Everything else execs `$TUMWATER_TEST_REAL_NPM "$@"`: unregistered manifests, `install`,
+    `ci`, `--version`. A manifest the fixtures did not make through `projManifest` therefore
+    keeps today's behaviour by construction.
+- Tests that install their own `npm` first on PATH (`fakeNpm` in runner-fixtures.ts) are
+  untouched: theirs still wins.
+- DEVELOPMENT.md: one paragraph next to the fake-command notes.
+
+**Acceptance criteria.**
+- The full unit tier passes.
+- Counted in a profiled unit-tier run, real npm processes number at most 40 (345 before). Each
+  remaining one is an `install`/`ci`/`--version`, a release.mjs run, or a manifest not made by
+  `projManifest`.
+- test/fake-commands.test.ts:
+  - the JS key matches the `cksum` binary for an ASCII, a non-ASCII and an empty string;
+  - a registered manifest's script runs with a parent dir's `node_modules/.bin` on PATH;
+  - `-- extra` args reach the script;
+  - `exit 3` exits 3 and `kill -9 $$` exits 137;
+  - the banner is printed and suppressed by `--silent`;
+  - a missing script prints npm's line and exits 1;
+  - a manifest changed after registration (`cmp` mismatch) falls through to real npm.
+- test/test-runner.test.ts pins that `suiteEnv` adds the fake dir first on PATH and sets both
+  variables, and that the recorded real npm is not the fake.
+
 ### `tumwater role <id>` and the dashboard role drawer report the note's byte usage against its 4 KB cap, so an operator editing a note sees how much room is left (planned 2026-12-01 by the plan role; touches src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts src/ui/gui/gui-client-drawer.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** A role's note is capped at `ROLE_NOTES_MAX_BYTES` (4096 bytes): `tumwater-notes write`
