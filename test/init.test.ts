@@ -712,3 +712,11 @@ test("initProject refuses an unknown template before the team-workspace refusal"
   assert.equal(fs.existsSync(path.join(slot, "tumwater.json")), false);
   assert.equal(commits(), before);
 });
+
+test("initProject fails with git's error when a pre-commit hook exits 1", async () => {
+  const repo = makeRepo();
+  fs.mkdirSync(path.join(repo, ".git", "hooks"), { recursive: true });
+  fs.writeFileSync(path.join(repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
+  fs.chmodSync(path.join(repo, ".git", "hooks", "pre-commit"), 0o755);
+  await assert.rejects(initProject(repo, "Build a todo CLI."), /commit .* failed/);
+});

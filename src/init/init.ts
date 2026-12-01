@@ -3,7 +3,7 @@ import path from "node:path";
 import { saveConfig } from "../config/config.js";
 import { seedConfig } from "../config/config-example.js";
 import { ensureDir, findOnPath, readTextIfExists, writeTextAtomic } from "../files/files.js";
-import { GIT_MISSING_MESSAGE, commitAuthorArgs, committerIdentArgs, git, gitTry } from "../git/git-run.js";
+import { GIT_MISSING_MESSAGE, commitAuthorArgs, committerIdentArgs, git, gitCouldNotStart, gitTry } from "../git/git-run.js";
 import { hasCommits, isGitRepo } from "../git/git.js";
 import {
   BRIEF_TEXT_MAX_CHARS,
@@ -532,10 +532,8 @@ async function commitSeeded(
   let committed = false;
   if (!plan.dryRun && committable.length > 0) {
     await git(root, "add", "--", ...committable);
-    const staged = await gitTry(root, "diff", "--cached", "--quiet");
-    if (staged === null) {
-      // Non-zero exit = something is staged.
-      const message = withCommits ? "tumwater: init files" : "tumwater: init";
+    const message = withCommits ? "tumwater: init files" : "tumwater: init";
+    try {
       await git(
         root,
         ...(await committerIdentArgs(root)),
@@ -547,6 +545,14 @@ async function commitSeeded(
         ...committable,
       );
       committed = true;
+    } catch (err) {
+      if (gitCouldNotStart(err)) throw err;
+      // Nothing staged makes `git commit` exit 1; the probe confirms the common case.
+      const staged = await gitTry(root, "diff", "--cached", "--quiet");
+      if (staged === null) {
+        // Something is staged but the commit failed: rethrow the original error.
+        throw err;
+      }
     }
   }
   return [committed, committable];

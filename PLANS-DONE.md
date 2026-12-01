@@ -5,6 +5,34 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### CPU hot paths, part 6/10: `tumwater init`'s seed commit drops its staged-index probe (planned 2026-11-29 by the operator; touches src/init/init.ts test/init.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** `commitSeeded` (src/init/init.ts) spends five git spawns on the seed commit: `git add`,
+`git diff --cached --quiet` to learn whether anything is staged, two identity `git config` reads
+(part 3/10 makes that one) and `git commit`. `isFreshProject` adds a `git ls-files`. One
+unit-tier run calls `initProject` about 1,400 times, so the seed path is 30% of all src-started
+git spawns. The probe answers a question the commit itself answers: `git commit` with nothing
+staged exits 1. Dropping the probe from the common path saves 1,394 spawns, about 11 CPU-s per
+suite.
+
+**Approach.**
+- After `git add -- <committable>`, run the commit directly through `git(...)` (the throwing
+  runner). On a `GitError`: rethrow when `gitCouldNotStart(err)`. Otherwise run the old probe
+  (`gitTry(root, "diff", "--cached", "--quiet")`). A non-null result means nothing was staged:
+  return `committed = false`, exactly as today. A null result means something was staged and the
+  commit really failed: rethrow the original error.
+- Keep everything else: the pathspec, the messages ("tumwater: init" / "tumwater: init files"),
+  the author/committer args and `isFreshProject`.
+
+**Acceptance criteria.**
+- test/init.test.ts passes untouched. That covers a fresh repo's seed commit, re-running init in
+  an initialized repo (nothing to commit, `committed: false`), a repo with prior commits and the
+  dry run.
+- New case: a pre-commit hook that exits 1 makes `initProject` fail with git's error, as before,
+  instead of reporting `committed: false`.
+- A unit-tier census counts no `diff --cached --quiet` spawn from `commitSeeded` on the
+  committing path.
+
 ### CPU hot paths, part 2/10: flag parsing stops importing the operator's intent module for one constant (planned 2026-11-29 by the operator; requires CPU hot paths part 1/10 landed; touches src/operator/pause-cap.ts src/operator/operator-intent.ts src/cli/cli-flag-specs.ts src/cli/cli-command-args.ts test/cli-startup-imports.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** After part 1/10, the CLI's static closure still holds operator/operator-intent.ts and
