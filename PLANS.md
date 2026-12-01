@@ -9,43 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### CPU hot paths, part 5/10: the end-of-run marker sweep reads environments only of processes started during the run (planned 2026-11-29 by the operator; touches src/process/run-marker.ts src/process/process-table.ts src/agent/agent-settle.ts test/run-marker.test.ts test/process.test.ts)
-
-**Goal.** Every agent run ends with `sweepRunMarker` (src/process/run-marker.ts), and on macOS that
-runs `ps -wwE -U <uid> -o pid=,command=`. That prints every same-user process with its whole
-launch environment, about 330 KB on the team's host, and the sweep parses all of it in JS to find
-the run's `TUMWATER_RUN` mark. It costs 24–46 ms of CPU per run, and a unit-tier run does it 562
-times. The orphan scan's `runMarkers(pids)` probe (src/process/process-table.ts) reads the same
-full table and then keeps only the pids it asked about (98 more per suite). Only a process started
-after the run began can carry the run's fresh mark. A cheap `ps -U <uid> -o pid=,etime=` costs
-about 12 ms, and `ps -wwE -p <pids>` for a handful of pids about 4 ms.
-
-**Approach.**
-- `sweepRunMarker(marker, startedAtMs?)`: on darwin with `startedAtMs` given, first list
-  `ps -U <uid> -o pid=,etime=`. Parse etime's `[[dd-]hh:]mm:ss`. Keep the pids (other than this
-  process) whose elapsed time is at most `(now - startedAtMs) / 1000 + 2` seconds. With no
-  candidates, return 0 and spawn nothing more. Otherwise read only them:
-  `ps -wwE -p <pid,pid,…> -o pid=,command=`, in chunks of at most 200 pids. `ps -p` exits 1
-  when a listed pid is gone, but its stdout still holds the rest, so a numeric exit with stdout
-  is an answer (the `readLsofCwds` rule). Parse with `pidsMarkedInPs` as today. Without
-  `startedAtMs`, or on Linux, behave exactly as now.
-- src/agent/agent-settle.ts `settleExit`: pass the run's spawn time. Take it from the settle
-  state, or add a `startedAt` field where the run marker is minted.
-- src/process/process-table.ts `runMarkers(pids)` on darwin: read `ps -wwE -p <pids>` (same
-  chunking and exit rule) instead of the full table.
-- Keep the fire-and-forget contract and the never-throws degradation.
-
-**Acceptance criteria.**
-- test/run-marker.test.ts "sweepRunMarker signals the marked orphan and spares the unmarked
-  neighbor" passes with a start time given and without one.
-- New: a marked process started *before* the given start time is not signalled. An etime parser
-  test covers `05:07`, `01:02:03` and `2-01:02:03`. A list whose pids all exited before the
-  second `ps` reads as zero victims, not an error.
-- test/process.test.ts "systemProcessProbe.runMarkers reads a live child's mark and skips vanished
-  pids" passes against the `-p` read, and `runMarkers([])` still spawns nothing.
-- Measured with the appendix's census on the unit tier: no full-table `ps -wwE -U` remains on
-  darwin when a start time is known.
-
 ### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts)
 
 **Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes

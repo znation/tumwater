@@ -60,6 +60,7 @@ function makeState(overrides: {
       resolved: overrides.resolved ?? { bin: "pi", source: "default" },
       backend,
       runMarker: "run-marker",
+      startedAtMs: Date.now(),
       parser,
       translator: { translate: (line: string) => [line] },
       decoder: new StringDecoder("utf8"),

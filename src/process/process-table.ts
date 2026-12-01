@@ -12,7 +12,12 @@
 import fs from "node:fs";
 
 import { execFileAsync } from "./process.js";
-import { psEnvironTable, readProcEnvironEntries, runMarkersInEnviron, runMarkersInPs } from "./run-marker.js";
+import {
+  readPsEnvironForPids,
+  readProcEnvironEntries,
+  runMarkersInEnviron,
+  runMarkersInPs,
+} from "./run-marker.js";
 
 /** One row of the host's process table. `etime` (wall-clock since start) and `time`
  * (cumulative CPU) stay ps's own strings: BSD and procps format them differently, and the one
@@ -186,7 +191,7 @@ export const systemProcessProbe: ProcessProbe = {
       return marks;
     }
     try {
-      const marks = runMarkersInPs(await psEnvironTable());
+      const marks = runMarkersInPs(await readPsEnvironForPids(pids));
       return new Map(pids.flatMap((p): Array<[number, string[]]> => (marks.has(p) ? [[p, marks.get(p) as string[]]] : [])));
     } catch {
       // No ps, a wedged table: a miss, never a failed doctor — the argv/cwd half still ran.

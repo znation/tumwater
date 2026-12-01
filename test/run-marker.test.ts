@@ -6,11 +6,13 @@ import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 
 import { pidAlive } from "../src/process/process.js";
+import { pathPrepend, writeScript } from "./fakes/fake-commands.js";
 import { systemProcessProbe } from "../src/process/process-table.js";
 import {
   backendBaseEnv,
   leftoversSweptMessage,
   makeRunMarker,
+  parseEtime,
   pidsMarkedInPs,
   procEnvironCarriesMarker,
   rootToken,
@@ -457,4 +459,82 @@ test("sweepRunMarker reports 0 and throws nothing when the process table cannot 
   } finally {
     if (original) Object.defineProperty(process, "platform", original);
   }
+});
+
+test("parseEtime reads [[dd-]hh:]mm:ss into seconds", () => {
+  assert.equal(parseEtime("05:07"), 5 * 60 + 7);
+  assert.equal(parseEtime("01:02:03"), 3600 + 2 * 60 + 3);
+  assert.equal(parseEtime("2-01:02:03"), 2 * 86400 + 3600 + 2 * 60 + 3);
+  assert.equal(parseEtime("1:02:03"), 3600 + 2 * 60 + 3);
+  assert.equal(parseEtime("garbage"), null);
+  assert.equal(parseEtime(""), null);
+});
+
+test("a process started before the sweep's start time is not a candidate", async () => {
+  // Fake ps: the cheap read lists one old process (elapsed far beyond the run's window) and
+  // one recent one. The sweep must read only the recent one — never the old process's full
+  // environment — so the full read's ps invocation names only the recent pid.
+  const dir = tmpdir("old-ps-");
+  const log = path.join(dir, "ps-args.log");
+  const marker = "4242-aaaaaaaaaaaa";
+  const body = [
+    "echo \"$*\" >> " + JSON.stringify(log),
+    "if [ \"$1\" = \"-wwE\" ]; then",
+    "  echo '  2000000000 node test TUMWATER_RUN=" + marker + "'",
+    "else",
+    "  echo '  4242000000 02-07:05:04'",
+    "  echo '  2000000000 00:00:05'",
+    "fi",
+  ].join("\n");
+  writeScript(path.join(dir, "ps"), body);
+  const restore = pathPrepend(dir);
+  try {
+    const signaled = await sweepRunMarker(marker, Date.now() - 5000);
+    assert.equal(signaled, 0, "the recent candidate has no real process to signal");
+    const calls = fs.readFileSync(log, "utf8").trim().split("\n");
+    const fullReads = calls.filter((c) => c.includes("-wwE"));
+    assert.deepEqual(fullReads, [`-wwE -p 2000000000 -o pid=,command=`]);
+    // The cheap read never names the old pid either.
+    const cheapReads = calls.filter((c) => c.includes("etime="));
+    assert.equal(cheapReads.length, 1, "one cheap read");
+  } finally {
+    restore();
+  }
+});
+
+test("a list whose pids all exited before the second ps reads as zero victims, not an error", async () => {
+  // Fake ps: the cheap read lists one live candidate, the full read exits 1 with no stdout —
+  // ps's exit-1 partial-answer rule sees empty stdout and answers zero victims, not an error.
+  const dir = tmpdir("vanished-ps-");
+  const body = [
+    "if [ \"$1\" = \"-wwE\" ]; then",
+    "  echo 'ps: process id too large: 2000000000' >&2",
+    "  exit 1",
+    "fi",
+    "echo '  2000000000 00:00:05'",
+  ].join("\n");
+  writeScript(path.join(dir, "ps"), body);
+  const restore = pathPrepend(dir);
+  try {
+    const signaled = await sweepRunMarker(makeRunMarker(), Date.now() - 5000);
+    assert.equal(signaled, 0, "an empty full read degrades to zero victims, not an error");
+  } finally {
+    restore();
+  }
+});
+
+test("sweepRunMarker with a start time given still signals the marked victim", async (t) => {
+  // Same real-spawn shape as the no-start-time test, but the sweep is handed the run's
+  // spawn time: the etime filter keeps the just-started victim and signals it.
+  const dir = tmpdir();
+  const writePid = "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1 << 30)";
+  const own = makeRunMarker();
+  const ours = spawnMarkedVictim(t, own, path.join(dir, "ours.pid"), writePid);
+  const recordDeadline = Date.now() + 10_000;
+  while (!fs.existsSync(path.join(dir, "ours.pid")) && Date.now() < recordDeadline) await sleep(25);
+  const oursPid = ours.pid as number;
+  assert.ok(oursPid > 0, "the victim recorded its pid");
+  const signaled = await sweepRunMarker(own, Date.now());
+  assert.ok(signaled >= 1, "the sweep found the marked victim");
+  await waitFor(() => !pidAlive(oursPid), "the marked victim to be gone", 10_000);
 });

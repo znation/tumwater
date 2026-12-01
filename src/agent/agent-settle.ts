@@ -162,7 +162,7 @@ export function settleError(state: RunSettleState, err: Error): void {
  */
 export function settleExit(state: RunSettleState): void {
   terminateChild(state.child);
-  void sweepRunMarker(state.runMarker)
+  void sweepRunMarker(state.runMarker, state.startedAtMs)
     .then((n) => {
       const msg = leftoversSweptMessage(state.kind, n, state.wasKilled());
       if (msg) state.onLeftoversSwept?.(msg);

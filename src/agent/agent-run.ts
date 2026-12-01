@@ -61,6 +61,7 @@ export interface RunSettleState {
   resolved: ResolvedBackendBin;
   backend: AgentBackend;
   runMarker: string;
+  startedAtMs: number;
   parser: PiStreamParser;
   translator: StreamTranslator;
   decoder: StringDecoder;
@@ -219,6 +220,7 @@ function buildSettleState(input: {
     resolved: spawned.resolved,
     backend,
     runMarker: spawned.runMarker,
+    startedAtMs: spawned.startedAtMs,
     parser: spawned.parser,
     translator: spawned.translator,
     decoder: spawned.decoder,

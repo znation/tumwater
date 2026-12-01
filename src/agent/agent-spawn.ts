@@ -121,6 +121,7 @@ export interface SpawnedRun {
   decoder: StringDecoder;
   stderrDecoder: StringDecoder;
   runMarker: string;
+  startedAtMs: number;
   preSpawnSessionId: string;
   blindRead: () => string | undefined;
 }
@@ -204,6 +205,7 @@ function buildAndSpawn(backend: AgentBackend, opts: PiRunOptions, pre: SpawnInpu
     decoder,
     stderrDecoder,
     runMarker,
+    startedAtMs: Date.now(),
     preSpawnSessionId,
     blindRead: () => blind.read,
   };
