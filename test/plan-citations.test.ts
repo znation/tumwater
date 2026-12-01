@@ -96,15 +96,24 @@ function citedLabels(line: string): string[] {
  * label. Empty means every pointer resolves. Pure: the one place the rule lives, so the planted
  * cases and the tree scan below cannot drift. */
 function danglingCitations(source: string, entries: readonly string[]): { line: number; label: string }[] {
-  const lowered = entries.map((e) => e.toLowerCase());
   const out: { line: number; label: string }[] = [];
   source.split("\n").forEach((line, i) => {
     if (!/^\s*(?:\/\/|\/\*|\*)/.test(line)) return; // A string literal mentioning the file is code.
     for (const label of citedLabels(line)) {
-      if (!lowered.some((entry) => entry.includes(label.toLowerCase()))) out.push({ line: i + 1, label });
+      const needle = label.toLowerCase();
+      if (!loweredEntries(entries).some((entry) => entry.includes(needle))) out.push({ line: i + 1, label });
     }
   });
   return out;
+}
+
+/** `entries` lowercased, computed once per list: the tree scan passes the same ~10k archived
+ * titles for each of ~1,200 files, and lowercasing them per file was 6 of the scan's 8 CPU-s. */
+const loweredCache = new WeakMap<readonly string[], string[]>();
+function loweredEntries(entries: readonly string[]): string[] {
+  let lowered = loweredCache.get(entries);
+  if (lowered === undefined) loweredCache.set(entries, (lowered = entries.map((e) => e.toLowerCase())));
+  return lowered;
 }
 
 function tsFiles(dir: string): string[] {

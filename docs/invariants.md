@@ -3115,18 +3115,18 @@ started inside the run".
 
 ### INV-AL6: a non-e2e suite sizes its concurrency by the suites in flight and degrades to node's default on a failed census
 
-**Guarantee.** main() asks a non-e2e suite for `--test-concurrency=floor(parallelism / inFlight)`
-workers, where `inFlight` is the project's runner processes currently in the host's process table
-(each running suite, its own runner included, counted once: the shell and `check-permit.mjs`
-wrappers an npm script puts around a runner name it too, and are not runners) and `parallelism` is
+**Guarantee.** main() asks a non-e2e suite for
+`--test-concurrency=floor(2 × parallelism / inFlight)` workers (two slots per core, because a suite
+file waits about as much as it computes), where `inFlight` is the project's runner processes currently in the host's process table (each
+running suite, its own runner included, counted once: the shell and `check-permit.mjs` wrappers an
+npm script puts around a runner name it too, and are not runners) and `parallelism` is
 `os.availableParallelism()`, never below one worker. So N suites running at once each take a fair
-slice of the cores instead of every suite grabbing node's default `parallelism - 1` workers and
-overloading the host. The pure
-census and math (`suitesInFlight`, `sizeTestConcurrency`) run against a fake process table in
-tests. When node predates `--test-concurrency` (v20.10, `nodeSupportsTestConcurrency`) or the
-table cannot be read, the suite falls back to node's default concurrency — a census failure
-degrades a suite, never breaks it. The pure e2e tier is unaffected: it still runs one file at a
-time (`--test-concurrency=1`).
+slice of the worker slots instead of every suite grabbing node's default `parallelism - 1` workers
+and overloading the host. The pure census and math (`suitesInFlight`, `sizeTestConcurrency`) run
+against a fake process table in tests. When node predates `--test-concurrency` (v20.10,
+`nodeSupportsTestConcurrency`) or the table cannot be read, the suite falls back to node's default
+concurrency — a census failure degrades a suite, never breaks it. The pure e2e tier is unaffected:
+it still runs one file at a time (`--test-concurrency=1`).
 
 **Binds.** `test/test-runner.ts` (`suitesInFlight`, `sizeTestConcurrency`, `sharedSuiteConcurrency`, main's non-e2e concurrency).
 

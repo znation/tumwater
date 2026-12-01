@@ -189,26 +189,32 @@ function literalCommand(arg: string | undefined, inArray: boolean): string | nul
  * literals too, so a word inside either cannot read as code. Lengths are kept, so an index into
  * the result is an index into `text`. */
 function codeOnly(text: string, blankStrings: boolean): string {
-  let out = "";
+  // Verbatim runs are copied as slices, not a character at a time: appending each character
+  // made this most of the gate's dependency-graph time.
+  const parts: string[] = [];
+  let verbatimFrom = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
     const next = text[i + 1];
     if (c === "/" && (next === "/" || next === "*")) {
       const end = next === "/" ? text.indexOf("\n", i) : text.indexOf("*/", i + 2) + 2;
       const stop = end <= 0 || end - 2 < i ? text.length : end;
-      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      parts.push(text.slice(verbatimFrom, i), text.slice(i, stop).replace(/[^\n]/g, " "));
       i = stop - 1;
+      verbatimFrom = stop;
     } else if (c === '"' || c === "'" || c === "`") {
       let j = i + 1;
       for (; j < text.length && text[j] !== c; j++) if (text[j] === "\\") j++;
-      const literal = text.slice(i, j + 1);
-      out += blankStrings ? c + literal.slice(1, -1).replace(/[^\n]/g, " ") + (j < text.length ? c : "") : literal;
+      if (blankStrings) {
+        const literal = text.slice(i, j + 1);
+        parts.push(text.slice(verbatimFrom, i), c + literal.slice(1, -1).replace(/[^\n]/g, " ") + (j < text.length ? c : ""));
+        verbatimFrom = j + 1;
+      }
       i = j;
-    } else {
-      out += c;
     }
   }
-  return out;
+  parts.push(text.slice(verbatimFrom));
+  return parts.join("");
 }
 
 /** The CLI commands `text` (a module that imports the CLI harness) runs, or undefined when one of

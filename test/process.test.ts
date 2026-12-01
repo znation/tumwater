@@ -541,10 +541,16 @@ test("terminateChild takes a live process group down promptly with the SIGTERM l
   const exit = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
     child.once("exit", (code, signal) => resolve({ code, signal })),
   );
+  // The bound is cleared once the race settles: left armed, it held the file's worker open for its
+  // whole 5 s after the last test.
+  let bound: NodeJS.Timeout | undefined;
   const outcome = await Promise.race([
     exit,
-    new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 5_000)),
+    new Promise<"timeout">((r) => {
+      bound = setTimeout(() => r("timeout"), 5_000);
+    }),
   ]);
+  clearTimeout(bound);
   if (outcome === "timeout") assert.fail("the child was left running after terminateChild");
   assert.equal(outcome.signal, "SIGTERM", "the SIGTERM leg did the killing");
 });

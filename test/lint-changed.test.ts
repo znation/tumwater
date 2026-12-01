@@ -18,7 +18,7 @@ const SCRIPT = fileURLToPath(new URL("../../scripts/lint-changed.mjs", import.me
 
 /** A checkout-shaped temp dir holding the script, its two dist/ imports as stubs (the changed
  * files come from LINT_TEST_CHANGED), and a fake eslint that drops `$LINT_MARK`, prints its argv
- * and exits `$LINT_EXIT`. */
+ * (and the narrowed tsconfig it was handed, if any) and exits `$LINT_EXIT`. */
 function lintRoot(): { script: string; bin: string; mark: string } {
   const root = tmpdir();
   fs.mkdirSync(path.join(root, "scripts"));
@@ -31,7 +31,12 @@ function lintRoot(): { script: string; bin: string; mark: string } {
     path.join(root, "dist", "test", "test-runner.js"),
     'export const changedSinceBase = () => ({ files: JSON.parse(process.env.LINT_TEST_CHANGED ?? "[]") });\n',
   );
-  writeScript(path.join(root, "bin", "eslint"), 'touch "$LINT_MARK"\necho "eslint-report $*"\nexit "${LINT_EXIT:-0}"');
+  writeScript(
+    path.join(root, "bin", "eslint"),
+    'touch "$LINT_MARK"\necho "eslint-report $*"\n' +
+      '[ -n "$TUMWATER_LINT_TSCONFIG" ] && echo "tsconfig $TUMWATER_LINT_TSCONFIG $(cat "$TUMWATER_LINT_TSCONFIG")"\n' +
+      'exit "${LINT_EXIT:-0}"',
+  );
   return { script: path.join(root, "scripts", "lint-changed.mjs"), bin: path.join(root, "bin"), mark: path.join(root, "linted") };
 }
 
@@ -58,6 +63,26 @@ test("lint-changed --alongside runs eslint while the command runs and prints its
   assert.equal(r.status, 0, r.stdout);
   const lines = r.stdout.trim().split("\n");
   assert.deepEqual(lines, ["lint: 1 changed file(s)", "tests-output", "eslint-report --cache --no-warn-ignored a.ts", "lint: clean"]);
+});
+
+test("lint-changed hands eslint a tsconfig rooted at the changed src/test TypeScript files only", () => {
+  const r = runAlongside({ LINT_TEST_CHANGED: '["src/a.ts","README.md","test/b.test.ts","scripts/c.mjs"]' });
+  assert.equal(r.status, 0, r.stdout);
+  const line = r.stdout.split("\n").find((l) => l.startsWith("tsconfig "));
+  assert.ok(line, r.stdout);
+  const [, file, ...json] = line.split(" ");
+  assert.match(file!, /[/\\]dist[/\\]lint-tsconfig\.json$/, "a fixed path beside the build, so eslint's config-hashed cache stays warm");
+  assert.deepEqual(JSON.parse(json.join(" ")), {
+    extends: "../tsconfig.json",
+    include: [],
+    files: ["../src/a.ts", "../test/b.test.ts"],
+  });
+});
+
+test("lint-changed hands eslint no tsconfig when no changed file is src/test TypeScript", () => {
+  const r = runAlongside({ LINT_TEST_CHANGED: '["README.md"]', TUMWATER_LINT_TSCONFIG: "/inherited/tsconfig.json" });
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /^tsconfig /m, "an inherited path is dropped, so eslint uses its project service");
 });
 
 test("lint-changed --alongside exits with the command's status when it failed, else with eslint's", () => {

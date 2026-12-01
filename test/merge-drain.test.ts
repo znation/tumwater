@@ -80,7 +80,9 @@ test("overlapping merge drains start at most one task for the same kept pin (sin
   } finally {
     fs.writeFileSync(path.join(flags, "alpha-release"), "");
     await bg.stop();
-    await Promise.allSettled(mergeTasks(pipeline).map((t) => t.promise));
+    // allTasks, not just the merge: a post-merge review the background drain started must finish
+    // under the fake pi, never outlive the restore against the real one.
+    await Promise.allSettled(allTasks(pipeline));
     restore();
   }
 });
@@ -95,7 +97,16 @@ test("a merged change's pin is deleted — the ref files settle drained", async 
   const done = pinDrained(root, pipeline, ["alpha"]);
   assert.equal(queueDepth(root), 0, "no queue file was written");
   assert.equal(done(), false, "a kept pin is not drained even with no queue file");
-  await pumpUntil(ctx, pipeline, done, "alpha's merge");
+  // The merge queues a post-merge review, which the next drain starts: under the fake pi, and
+  // awaited before the fake leaves PATH. Without it the review ran the real pi binary past the
+  // test's end and held this file's worker open ~25 s after its last test (2026-11-29).
+  await withPi(APPROVE(), async () => {
+    try {
+      await pumpUntil(ctx, pipeline, done, "alpha's merge");
+    } finally {
+      await Promise.allSettled(allTasks(pipeline));
+    }
+  });
   assert.equal(await refSha(root, mergeRefName("alpha")), null, "a merged change deletes its pin");
 });
 

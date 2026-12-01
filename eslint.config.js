@@ -52,13 +52,20 @@
 // reassignment into a compile error rather than a silently shared mutation.
 import tseslint from "typescript-eslint";
 
+// The gate's lint of a few changed files (scripts/lint-changed.mjs) names a tsconfig rooted at
+// just those files, so the type-aware program holds them and what they import instead of the
+// whole tree; every other lint uses the project service over tsconfig.json.
+const narrowedTsconfig = process.env.TUMWATER_LINT_TSCONFIG;
+
 export default tseslint.config(
   { ignores: ["dist/**", "node_modules/**", ".tumwater/**", ".claude/**"] },
   {
     files: ["src/**/*.ts", "test/**/*.ts"],
     languageOptions: {
       parser: tseslint.parser,
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: narrowedTsconfig
+        ? { project: [narrowedTsconfig], tsconfigRootDir: import.meta.dirname }
+        : { projectService: true, tsconfigRootDir: import.meta.dirname },
     },
     plugins: { "@typescript-eslint": tseslint.plugin },
     linterOptions: { reportUnusedDisableDirectives: "error" },

@@ -45,10 +45,16 @@ function declarations(text: string): string[] {
   return names;
 }
 
-function userRegex(name: string): RegExp {
-  // Whole-word: nothing identifier-shaped may touch the name on either side (lookarounds rather
-  // than \b, because \b misbehaves around `$` in names like `$fetch`).
-  return new RegExp(`(?<![A-Za-z0-9_$])${name}(?![A-Za-z0-9_$])`);
+/** How many of `texts` use each identifier-shaped word, as a whole word: a maximal run of
+ * identifier characters, so nothing identifier-shaped touches it on either side (`$` included,
+ * which \b would misread in names like `$fetch`). One pass per file instead of one regex per
+ * exported name per file, which cost ~6 CPU-s a run. */
+function filesUsingWord(texts: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const text of texts) {
+    for (const word of new Set(text.match(/[A-Za-z0-9_$]+/g) ?? [])) counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return counts;
 }
 
 function rel(file: string): string {
@@ -80,13 +86,11 @@ test(POLICY_TITLE, () => {
   const files = SCAN_ROOTS.flatMap((root) => (fs.existsSync(root) ? tsFiles(root) : []));
   assert.ok(files.length > 0, "the scan found TypeScript files under src/, test/, scripts/");
   const texts = new Map(files.map((file) => [file, fs.readFileSync(file, "utf8")]));
+  const users = filesUsingWord(texts.values());
   const offenders: string[] = [];
   for (const [file, text] of texts) {
-    for (const name of declarations(text)) {
-      const re = userRegex(name);
-      const used = [...texts].some(([other, otherText]) => other !== file && re.test(otherText));
-      if (!used) offenders.push(`${rel(file)}: ${name}`);
-    }
+    // The declaring file always holds the name, so any second file holding it is a user.
+    for (const name of declarations(text)) if ((users.get(name) ?? 0) < 2) offenders.push(`${rel(file)}: ${name}`);
   }
   const unexpected = offenders.filter((entry) => !ALLOWED.has(entry));
   // Name each offender as its own failing test, so a new offender on a red main is

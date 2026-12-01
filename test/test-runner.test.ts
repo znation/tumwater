@@ -338,13 +338,15 @@ test("suitesInFlight counts an npm-launched suite once, not once per wrapper nam
 });
 
 test("sizeTestConcurrency shares the cores across the suites in flight, never below 1", () => {
-  // 18 cores, 9 suites: 2 workers each — the whole point of sizing by in-flight count.
-  assert.equal(sizeTestConcurrency(9, 18), 2);
-  // More suites than cores still gets one worker, never zero.
-  assert.equal(sizeTestConcurrency(18, 18), 1);
-  assert.equal(sizeTestConcurrency(30, 18), 1);
-  // A lone suite keeps a healthy share (10 of 18), still under node's default 17.
-  assert.equal(sizeTestConcurrency(1, 18), 18);
+  // 18 cores, 9 suites: two slots per core shared, 4 workers each — the whole point of sizing by
+  // in-flight count.
+  assert.equal(sizeTestConcurrency(9, 18), 4);
+  assert.equal(sizeTestConcurrency(18, 18), 2);
+  // More suites than worker slots still gets one worker, never zero.
+  assert.equal(sizeTestConcurrency(36, 18), 1);
+  assert.equal(sizeTestConcurrency(50, 18), 1);
+  // A lone suite takes two workers per core: its files wait about as much as they compute.
+  assert.equal(sizeTestConcurrency(1, 18), 36);
 });
 
 test("sharedSuiteConcurrency sizes non-e2e concurrency from a fake table, degrading on census failure", async () => {

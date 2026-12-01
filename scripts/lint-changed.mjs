@@ -32,9 +32,30 @@ const targets = "error" in changed ? null : gateLintTargets(changed.files, (f) =
 const lintArgs = targets !== null && targets.length === 0 ? null : ["--cache", "--no-warn-ignored", ...(targets ?? ["."])];
 console.log(lintArgs === null ? "lint: no changed file to lint" : targets === null ? "lint: the whole tree" : `lint: ${targets.length} changed file(s)`);
 
+/** The tsconfig the type-aware lint builds its program from when it lints a list of files, in
+ * TUMWATER_LINT_TSCONFIG (eslint.config.js reads it). Under the default projectService the program
+ * is the whole tree's ~1,600 files, about 1 s of a one-file lint; this one roots it at the linted
+ * src/test files alone, and tsc pulls in what they import. No file in the tree declares globals,
+ * so each linted file sees the same types and the lint reports the same findings (2026-11-29:
+ * identical on a 125-file sample with planted offenders), in about half the time. It lives at a
+ * fixed path in dist/ so eslint's cache, which hashes the config, stays warm between gates, and
+ * so tsc finds @types/node by walking up from it, as from tsconfig.json. */
+function narrowedTsconfig(files) {
+  const typed = (files ?? []).filter((f) => /^(?:src|test)\/.*\.ts$/.test(f));
+  if (typed.length === 0) return null;
+  const file = path.join(root, "dist", "lint-tsconfig.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ extends: "../tsconfig.json", include: [], files: typed.map((f) => `../${f}`) })}\n`);
+  return file;
+}
+const lintEnv = { ...process.env };
+delete lintEnv.TUMWATER_LINT_TSCONFIG;
+const tsconfig = lintArgs === null ? null : narrowedTsconfig(targets);
+if (tsconfig !== null) lintEnv.TUMWATER_LINT_TSCONFIG = tsconfig;
+
 if (alongside === null) {
   if (lintArgs === null) process.exit(0);
-  const r = spawnSync("eslint", lintArgs, { cwd: root, stdio: "inherit" });
+  const r = spawnSync("eslint", lintArgs, { cwd: root, env: lintEnv, stdio: "inherit" });
   if (r.error) process.stderr.write(`tumwater: could not start eslint: ${r.error.message}\n`);
   process.exit(r.status ?? 1);
 }
@@ -53,7 +74,7 @@ let lintOut = "";
 const lint =
   lintArgs === null
     ? null
-    : spawn("eslint", lintArgs, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    : spawn("eslint", lintArgs, { cwd: root, env: lintEnv, stdio: ["ignore", "pipe", "pipe"] });
 lint?.stdout.on("data", (d) => (lintOut += d));
 lint?.stderr.on("data", (d) => (lintOut += d));
 const lintDone = lint === null ? Promise.resolve(0) : exited(lint, (err) => (lintOut += `tumwater: could not start eslint: ${err.message}\n`));

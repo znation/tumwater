@@ -582,11 +582,19 @@ export function suitesInFlight(rows: readonly ProcessRow[]): number {
   return rows.filter((r) => RUNNER_ARGV.test(r.command)).length;
 }
 
+/** Worker slots per core. A suite file spends much of its time waiting rather than computing —
+ * on its fixed sleeps and polls, and on the git, CLI and fake-agent children it starts — so a
+ * worker per core left cores idle: on 18 cores a lone full suite took 125 s with 18 workers, 89 s
+ * with 32, 94 s with 48 and 98 s with 64 (2026-11-29), past which contention costs more than the
+ * idle slots it fills. */
+const WORKERS_PER_CORE = 2;
+
 /** How many parallel node --test workers one suite should ask for when `inFlight` suites are
- * contending for `parallelism` cores: the cores shared evenly, at least 1. With 18 cores and 9
- * suites in flight each gets 2, rather than all 9 piling onto node's default 17. */
+ * contending for `parallelism` cores: WORKERS_PER_CORE slots per core shared evenly, at least 1.
+ * With 18 cores and 9 suites in flight each gets 4, rather than all 9 piling onto node's default
+ * 17. */
 export function sizeTestConcurrency(inFlight: number, parallelism: number): number {
-  return Math.max(1, Math.floor(parallelism / inFlight));
+  return Math.max(1, Math.floor((parallelism * WORKERS_PER_CORE) / inFlight));
 }
 
 /** The concurrency this non-e2e suite should run under — the host's cores shared with the suites

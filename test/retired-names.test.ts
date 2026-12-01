@@ -106,27 +106,64 @@ function identWords(name: string): string[] {
   return (name.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g) ?? []).map((w) => w.toLowerCase());
 }
 
+/** A cheap superset test: false only when `text` cannot hold a retired identifier, because no
+ * family word appears in it even as a case-insensitive substring and no exact identifier appears
+ * at all. Every identifier is spelled out in the source, so a file that fails this has no
+ * finding, and the scan skips parsing it (about half the tree, half the scan's time). */
+function mayHoldRetired(text: string, families: readonly RetiredFamily[]): boolean {
+  let tests = prefilters.get(families);
+  if (tests === undefined) {
+    const alternation = (names: string[]) => names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const words = families.flatMap((f) => f.words);
+    const ids = families.flatMap((f) => f.identifiers ?? []);
+    tests = [
+      ...(words.length > 0 ? [new RegExp(alternation(words), "i")] : []),
+      ...(ids.length > 0 ? [new RegExp(alternation(ids))] : []),
+    ];
+    prefilters.set(families, tests);
+  }
+  return tests.some((re) => re.test(text));
+}
+const prefilters = new WeakMap<readonly RetiredFamily[], RegExp[]>();
+
 /** `path:line identifier (family)` for each retired identifier word in the file's code. */
 function identifierFindings(rel: string, text: string, families: readonly RetiredFamily[] = RETIRED): string[] {
+  if (!mayHoldRetired(text, families)) return [];
   const kind = rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, kind);
   const lines = text.split("\n");
   const exempt = exemptLines(lines);
   const out: string[] = [];
-  const check = (name: string, line: number): void => {
-    if (exempt.has(line)) return;
+  // The families an identifier hits depend on its name alone, and names repeat throughout a file.
+  const hitsByName = new Map<string, string[]>();
+  const familiesHit = (name: string): string[] => {
+    let hit = hitsByName.get(name);
+    if (hit !== undefined) return hit;
+    hit = [];
     const words = identWords(name);
-    if (words[0] === "legacy") return;
-    for (const fam of families) {
-      if (fam.allow.includes(name)) continue;
-      if (fam.identifiers?.includes(name)) out.push(`${rel}:${line} ${name} (${fam.family})`);
-      if (words.some((w) => fam.words.includes(w))) out.push(`${rel}:${line} ${name} (${fam.family})`);
+    if (words[0] !== "legacy") {
+      for (const fam of families) {
+        if (fam.allow.includes(name)) continue;
+        if (fam.identifiers?.includes(name)) hit.push(fam.family);
+        if (words.some((w) => fam.words.includes(w))) hit.push(fam.family);
+      }
     }
+    hitsByName.set(name, hit);
+    return hit;
   };
-  const lineOf = (s: ts.SourceFile, pos: number): number => s.getLineAndCharacterOfPosition(pos).line + 1;
+  // The line is looked up only for an identifier that hits: most hit nothing.
+  const check = (name: string, line: () => number): void => {
+    const hit = familiesHit(name);
+    if (hit.length === 0) return;
+    const at = line();
+    if (exempt.has(at)) return;
+    for (const family of hit) out.push(`${rel}:${at} ${name} (${family})`);
+  };
+  const lineOf = (s: ts.SourceFile, node: ts.Node) => (): number =>
+    s.getLineAndCharacterOfPosition(node.getStart(s)).line + 1;
   const collect = (root: ts.Node, s: ts.SourceFile): void => {
     const visit = (node: ts.Node): void => {
-      if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) check(node.text, lineOf(s, node.getStart(s)));
+      if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) check(node.text, lineOf(s, node));
       ts.forEachChild(node, visit);
     };
     visit(root);
@@ -137,7 +174,7 @@ function identifierFindings(rel: string, text: string, families: readonly Retire
       blobs.push(node.template);
       return;
     }
-    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) check(node.text, lineOf(sf, node.getStart(sf)));
+    if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) check(node.text, lineOf(sf, node));
     ts.forEachChild(node, visitMain);
   };
   visitMain(sf);
