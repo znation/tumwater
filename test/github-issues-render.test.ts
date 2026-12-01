@@ -195,7 +195,7 @@ test("grepIssueRows keeps whole-list positions and issueRowAt addresses the unfi
 test("stateIssueRows splits on wasClosed, not on a stale closed marker, keeping positions", () => {
   // #2 sits in closedRows and #10 is open but still carries the `closed` marker a reopen leaves
   // behind. Filtering on that marker instead of `wasClosed` would drop #10 from "open" and put it
-  // in "closed"; the positions come from the whole list, so `--closed --show 3` names #2.
+  // in "closed"; the closed subset keeps #2's whole-list position 2, not a renumbered 1.
   const closedAt = NOW - 3 * DAY_MS;
   const l = ledger({
     open: [ledger().open[0]!],
@@ -218,7 +218,7 @@ test("stateIssueRows keeps a lost row out of --open and --closed and alone under
   // The third state, and the rule the two older ones now share: a row from `upstreamClosed` is
   // neither still open nor closed by tumwater, so it answers none of the older filters and its own
   // alone. The positions come from the whole list — open #10, closed #9, lost #8 and #12 — so
-  // `--lost --show 3` addresses the same issue the unfiltered list numbers 3.
+  // the lost subset keeps those whole-list positions 3 and 4, not a renumbered 1 and 2.
   const closedAt = NOW - 3 * DAY_MS;
   const l = ledger({
     open: [ledger().open[0]!],

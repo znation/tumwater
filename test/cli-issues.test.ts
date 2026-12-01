@@ -400,8 +400,8 @@ test("issues reads a ledger with no closedRows key, and one whose closedRows hol
 
 test("issues --open and --closed each keep one state, under whole-list positions", async () => {
   // The same ledger the closed-rows test writes: #7 and #8 open, #9 closed. The closed row keeps
-  // position 3, so `--closed --show 3` still addresses it; the header keeps naming the ledger's
-  // own counts, not the kept rows.
+  // position 3, which the filtered list keeps; the header keeps naming the ledger's own counts,
+  // not the kept rows.
   const repo = await issuesRepo("issues state filter test");
   const closedAt = Date.parse("2026-11-10T12:00:00.000Z");
   writeLedger(repo, {
@@ -622,8 +622,8 @@ test("issues lists issues GitHub closed upstream last, under a header counting t
 test("issues --lost keeps only the upstream-closed rows, at their whole-list positions", async () => {
   // Four rows: open #7 (1), closedRows #9 (2), upstreamClosed #8 (3) and #10 (4). Each state
   // filter keeps exactly one group, the header always names the mirror's own three counts, and
-  // the numbering never follows the filter — so `--lost --show 3` names the same #8 the
-  // unfiltered list does. Ages are asserted as a span, since they read off the real clock.
+  // the numbering never follows the filter — so #8 stays at whole-list position 3. Ages are
+  // asserted as a span, since they read off the real clock.
   const repo = await issuesRepo("issues lost filter test");
   const seenAt = Date.parse("2026-11-17T12:00:00.000Z");
   writeLedger(repo, lostLedger(seenAt));
