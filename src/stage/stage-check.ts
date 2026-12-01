@@ -167,7 +167,8 @@ async function plansFindings(wt: string, mainBranch: string, pending: readonly P
   const { head, base: baseMd } = await base.both("PLANS.md");
   // Finished plans are archived in PLANS-DONE.md (plans/backlog-archive.md): a requires clause
   // naming a merged part resolves there, on both sides of the comparison alike.
-  const archived = parseEntryDetails(base.headOf(PLANS_ARCHIVE), "Done").map((e) => e.title);
+  const plansDone = base.headOf(PLANS_ARCHIVE);
+  const archived = parseEntryDetails(plansDone, "Done").map((e) => e.title);
   if (baseMd === undefined) return [];
   // The duplicate finding's known set is main's tip at staging, not the merge-base: a plan a
   // sibling merged while this run worked is on main but not in the run's base, and is exactly
@@ -180,13 +181,13 @@ async function plansFindings(wt: string, mainBranch: string, pending: readonly P
   // follows a merge lands in main's PLANS-DONE.md while a plan run works, so the run's own
   // worktree never sees it. A failed or missing read falls back to the worktree's copy; an
   // archive absent there reads as empty.
-  const mainArchive = (await fileContentAt(wt, mainBranch, PLANS_ARCHIVE).catch(() => "")) || base.headOf(PLANS_ARCHIVE);
+  const mainArchive = (await fileContentAt(wt, mainBranch, PLANS_ARCHIVE).catch(() => "")) || plansDone;
   const findings = [
     planDependencyFinding(head, baseMd, archived),
     ungroundedRefusalFinding("PLANS.md", head, baseMd),
     malformedNeedsReviewFinding("PLANS.md", head, baseMd),
     duplicatePlanFinding(head, baseMd, pending, mainPlans, mainArchive),
-    await retireEvidenceFinding(wt, mainBranch, head, baseMd).catch(() => undefined),
+    await retireEvidenceFinding(wt, mainBranch, head, baseMd, plansDone).catch(() => undefined),
   ];
   return findings.filter((f): f is string => f !== undefined);
 }

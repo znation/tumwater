@@ -451,15 +451,18 @@ function retiredNoteLine(body: string): string | null {
  * finding gives the author one fix-up turn. Evidence with neither a SHA nor a quoted title
  * passes: the post-merge review judges prose. `wt` is the worktree (the git checks run in it,
  * against `mainBranch`'s tip); `base` is PLANS.md's text at the merge-base, so a retire already
- * on main is not this change's to judge. At most one finding: the first bad retire in file
- * order. A git hiccup yields no finding, like every other staging check. */
+ * on main is not this change's to judge. `plansDone` is PLANS-DONE.md's worktree text when the
+ * caller already holds it (the stage check's StageBase does); otherwise this reads it here. At
+ * most one finding: the first bad retire in file order. A git hiccup yields no finding, like
+ * every other staging check. */
 export async function retireEvidenceFinding(
   wt: string,
   mainBranch: string,
   head: string,
   base: string,
+  plansDone?: string,
 ): Promise<string | undefined> {
-  const survivors = retireSurvivorKeys(wt, head);
+  const survivors = retireSurvivorKeys(wt, head, plansDone);
   for (const { title, note } of newlyRetiredEvidence(head, base)) {
     const finding = await retireNoteFinding(wt, mainBranch, title, note, survivors);
     if (finding !== undefined) return finding;
@@ -474,11 +477,12 @@ const finishedKeyOf = (title: string): string => finishedKey(title, FINISHED_PLA
 /** The headings that count as survivors of a retire: the `## Planned` entries of `head`
  * (the edited PLANS.md) first, then the done, not retired, entries of the worktree's
  * PLANS-DONE.md — a quoted title matched by finishedKey against either survives. A retired
- * archive heading never counts. */
-function retireSurvivorKeys(wt: string, head: string): string[] {
+ * archive heading never counts. `plansDone` is that archive's text when the caller has already
+ * read it. */
+function retireSurvivorKeys(wt: string, head: string, plansDone?: string): string[] {
   return [
     ...parseEntryDetails(head, "Planned").map((e) => finishedKeyOf(e.title)),
-    ...parseEntryDetails(readDirTextOrEmpty(wt, "PLANS-DONE.md"), "Done")
+    ...parseEntryDetails(plansDone ?? readDirTextOrEmpty(wt, "PLANS-DONE.md"), "Done")
       .filter((e) => !isRetiredTitle(e.title))
       .map((e) => finishedKeyOf(e.title)),
   ];
