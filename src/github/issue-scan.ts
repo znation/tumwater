@@ -44,7 +44,7 @@ const DEFAULT_SCAN_INTERVAL_MINUTES = 60;
 const WAITING_PUSH_RECHECK_MS = 5 * MS_PER_MINUTE;
 
 /** The scan's clock: the time the next scan is due, and the time the next re-check of the
- * `waitingPush` records is due (absent until the first close pass has run). */
+ * `waitingPush` records is due (absent until the first close pass or re-check has run). */
 export interface IssueScanClock {
   nextAt: number;
   nextCloseAt?: number;

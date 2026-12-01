@@ -6269,7 +6269,7 @@ refused shows that sentence in the row and leaves the card intact".
 
 ### INV-DE7: a `waitingPush` record is re-checked within minutes of its fix reaching GitHub, not only on the next scan
 
-**Guarantee.** While the ledger holds a `waitingPush` record, `pollGithubIssues` (src/github/issue-scan.ts) re-runs the close pass (`closeFixedIssues`) on its own clock, `WAITING_PUSH_RECHECK_MS` (5 minutes) after the last close pass, independent of `scanIntervalMinutes`. The scan clock is not moved by that re-check. A poll with no record, or with `close` off, makes no `gh` call. So a fix pushed to GitHub closes its issue at the next re-check, not at the next hourly scan.
+**Guarantee.** While the ledger holds a `waitingPush` record, `pollGithubIssues` (src/github/issue-scan.ts) re-runs the close pass (`closeFixedIssues`) on its own clock, `WAITING_PUSH_RECHECK_MS` (5 minutes) after the last close pass, independent of `scanIntervalMinutes`. The scan clock is not moved by that re-check. A re-check with no `waitingPush` record, or with `close` off, makes no `gh` call. So a fix pushed to GitHub closes its issue at the next re-check, not at the next hourly scan.
 
 **Binds.** `src/github/issue-scan.ts` (`pollGithubIssues`, `recheckWaitingPush`, `WAITING_PUSH_RECHECK_MS`, `IssueScanClock.nextCloseAt`), `src/github/issue-close.ts` (`closeFixedIssues`).
 
