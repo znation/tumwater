@@ -12,6 +12,7 @@ import { githubTarget } from "../observer/remote-ci.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { errorMessage } from "../text/text.js";
 import { closeFixedIssues } from "./issue-close.js";
+import { registerProcessCache } from "../process/process-caches.js";
 import { ghReadiness, ghRunner, type GhRunner } from "./gh.js";
 import { mirrorsAtTip } from "./issue-mirrors.js";
 import { nextIssuePrompt, type QueuedIssue } from "./issue-queue.js";
@@ -96,6 +97,8 @@ export async function githubTargetForPoll(
 export function resetGithubTargetCache(): void {
   targetCache.clear();
 }
+
+registerProcessCache(resetGithubTargetCache);
 
 /** Whether an open issue is one a maintainer stands behind (decision 4): its author association
  * is OWNER, MEMBER or COLLABORATOR, it carries the mirror label, or every issue counts. */

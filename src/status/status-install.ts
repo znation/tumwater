@@ -1,4 +1,5 @@
 import { installDrift } from "../build/dep-install.js";
+import { registerProcessCache } from "../process/process-caches.js";
 
 /** How long a computed drift answer is reused. The answer depends on two files (the lockfile and
  * each installed manifest), so it is throttled by time rather than keyed by stat: the dashboard
@@ -27,3 +28,5 @@ export function collectRootInstallDrift(root: string, now: number): string[] {
 export function resetRootInstallCache(): void {
   cache.clear();
 }
+
+registerProcessCache(resetRootInstallCache);

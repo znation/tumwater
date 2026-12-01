@@ -7,7 +7,7 @@
  * operator-intent helpers, each with its own broken-config policy — so the command lives
  * beside the queue module it drives. The team-side half — the dequeue and requeue a role
  * performs — is inbox.ts and pending-prompt.ts. */
-import { fail, say, sayJson } from "../terminal.js";
+import { fail, say, sayJson, stderrLine } from "../terminal.js";
 import path from "node:path";
 import { parsePromptArgs } from "../cli/cli-command-args.js";
 import {
@@ -34,7 +34,7 @@ import { durationLabel } from "../text/duration.js";
 import { failFollowJsonRival, parseRoleListFlag } from "../cli/cli-args.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { knownRoleIds, knownRoleIdsCached, loadConfig } from "../config/config.js";
-import { errorMessage, stripTerminalControls } from "../text/text.js";
+import { errorMessage } from "../text/text.js";
 import { plural, validPositionRange } from "../text/phrases.js";
 import { readPromptImageFiles, type PromptImageInput } from "./inbox-attachments.js";
 import { DIRECTOR_ROLE, unknownRoleMessage } from "../roles/roles.js";
@@ -293,7 +293,7 @@ function runPromptImageGate(root: string, target: string, json = false): void {
   if (guidance.notice === undefined) return;
   // say() sanitizes terminal controls; the notice carries config-written role/model ids, so
   // the stderr twin keeps the same boundary rather than writing them raw.
-  if (json) process.stderr.write(`${stripTerminalControls(guidance.notice)}\n`);
+  if (json) stderrLine(guidance.notice);
   else say(guidance.notice);
 }
 

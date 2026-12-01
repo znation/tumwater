@@ -1,3 +1,4 @@
+import { registerProcessCache } from "../process/process-caches.js";
 import { findOrphans, ORPHAN_REAP_INTERVAL_MS, orphanFailDetail, type OrphanScan } from "../doctor/doctor-orphans.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import { type ProcessProbe, systemProcessProbe } from "../process/process-table.js";
@@ -121,3 +122,8 @@ export function resetOrphanAlertForTest(value: OrphanAlert | null = null, at = 0
   orphanCache = { value, at };
   orphanLoading = false;
 }
+
+registerProcessCache(() => {
+  orphanCache = null;
+  orphanLoading = false;
+});

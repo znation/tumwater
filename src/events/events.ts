@@ -2,7 +2,8 @@ import fs from "node:fs";
 import { eventsLogPath } from "../paths.js";
 import { ensureParentDir, rotateIfLarge, sameStatIdentity, statOrNull, terminateTornTail } from "../files/files.js";
 import { normalizeLegacyEvent } from "./event-legacy.js";
-import { errorMessage, stripTerminalControls } from "../text/text.js";
+import { errorMessage } from "../text/text.js";
+import { stderrLine } from "../terminal.js";
 
 type EventListener = (event: HarnessEvent) => void;
 const listeners = new Set<EventListener>();
@@ -195,9 +196,7 @@ export function logEvent(root: string, event: HarnessEventInput): HarnessEvent {
     try {
       listener(full);
     } catch (err) {
-      process.stderr.write(
-        `tumwater: event subscriber failed: ${stripTerminalControls(errorMessage(err))}\n`,
-      );
+      stderrLine(`tumwater: event subscriber failed: ${errorMessage(err)}`);
     }
   }
   return full;
@@ -222,7 +221,7 @@ export function logEventBestEffort(root: string, event: HarnessEventInput): void
     // error text can carry model- or subprocess-supplied bytes, and stderr is a terminal. Strip
     // the control characters the same way so a fallback line cannot drive the operator's shell.
     const detail = `${event.source}: could not log ${event.type} event: ${errorMessage(err)}`;
-    process.stderr.write(`tumwater: ${stripTerminalControls(detail)}\n`);
+    stderrLine(`tumwater: ${detail}`);
   }
 }
 
@@ -256,7 +255,7 @@ export function warnEventBestEffort(root: string, source: string, message: strin
     // lastError) and the role id can be a custom one, so this fallback is a terminal boundary:
     // sanitize exactly as say()/fail() do before the line reaches the operator's terminal.
     const detail = `${source}: ${message} (warning log unwritable: ${errorMessage(err)})`;
-    process.stderr.write(`tumwater: ${stripTerminalControls(detail)}\n`);
+    stderrLine(`tumwater: ${detail}`);
   }
 }
 

@@ -5,6 +5,64 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Test CPU, part 1/4: the CLI can run as a function, returning an exit code and writing to a per-call sink, as well as a process (planned 2026-11-30 by the operator; requires CPU hot paths part 1/10 landed; touches src/cli.ts src/terminal.ts src/process/process-caches.ts src/ui/alert-feeds.ts src/status/status-install.ts src/github/issue-scan.ts src/build/build-check-poll.ts src/git/git-run.ts test/cli-in-process.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** The suite starts 2,159 `tumwater` CLI processes per unit-tier run, one per `cli()` call
+in test/helpers/cli-harness.ts. Each costs 235 ms of CPU today, and still about 146 ms once CPU
+hot paths 1–2 trim the imports. Most of what remains is node's own bootstrap, so only running the
+command without a new process removes it (plans/test-cpu.md). That is about 230 CPU-s, roughly a
+fifth of a run. This part makes it possible: src/cli.ts can run a command as a function, against
+an explicit cwd and output sink, and return its exit code without ending the process. Nothing in
+production changes: the `tumwater` binary still runs `main()` exactly as today. Part 2/4 switches
+the test harness over.
+
+**Approach.**
+- src/cli.ts: export `runCli(argv: string[], io: CliIo): Promise<number>`, where `CliIo` is
+  `{ cwd: string; out(text: string): void; err(text: string): void }`. It runs today's `main()`
+  body with `argv` in place of `process.argv.slice(2)` and `io.cwd` in place of `process.cwd()`.
+  It resolves to the code `fail()` or a command exits with, and to 0 when the command returns.
+  It never calls `process.exit`. The module-level `main().catch(…)` runs only when this file is
+  the process entry: compare `fs.realpathSync(process.argv[1])` with
+  `fileURLToPath(import.meta.url)` (realpaths, since npm's `bin` is a symlink), the way
+  test/test-runner.ts guards its own `main()`. The bin's behaviour (exit codes, stdout/stderr
+  bytes, `TUMWATER_DEBUG` stacks) is unchanged.
+- src/terminal.ts: keep one output boundary. Hold the active `CliIo` in an `AsyncLocalStorage`.
+  With none active, every helper writes to `process.stdout`/`process.stderr` exactly as now.
+  Inside a `runCli` scope, `writeLine` and the stderr writers go to `io.out`/`io.err`, and
+  `fail()` writes its line and throws a `CliExit` (exported, carrying the code) instead of calling
+  `process.exit`. The `never` return type still holds.
+- Every direct `process.stdout.write`/`process.stderr.write` on the path of a command that part
+  2/4 can run in-process goes through terminal.ts. Today that is src/inbox/prompt-commands.ts,
+  src/gates/bootstrap-gates.ts and src/events/events.ts's stderr echo, if they are reachable from
+  such a command. Long-running paths (start/run, follow, gui, the supervisor) are excluded from
+  in-process use and keep their direct writes.
+- New src/process/process-caches.ts: `registerProcessCache(reset: () => void)` and
+  `resetProcessCaches()`. Each time-throttled or resolve-once module cache registers its reset,
+  so a fresh in-process call starts from the same empty state a fresh process does:
+  `orphanCache` (src/ui/alert-feeds.ts), the drift cache in src/status/status-install.ts,
+  `targetCache` (src/github/issue-scan.ts), `buildCheckCache` (src/build/build-check-poll.ts) and
+  `resolvedGit` (src/git/git-run.ts). `runCli` calls `resetProcessCaches()` first.
+  Content-keyed and stat-keyed caches need nothing: a long-lived orchestrator already relies on
+  them.
+- `runCli` must not leave process-wide state changed: `process.exitCode`, `process.title`, cwd,
+  `process.env`, and signal or `exit` listeners. A command path that sets any of these
+  disqualifies itself from in-process use. List those commands in a docblock beside `runCli`;
+  part 2/4's allowlist reads that list.
+
+**Acceptance criteria.**
+- New test/cli-in-process.test.ts. `runCli(["--help"], io)` resolves 0 and `io.out` receives
+  exactly the bytes `node dist/src/cli.js --help` prints. `runCli(["nosuchcommand"], io)` resolves
+  1, and `io.err` holds the `unknown command` line the child prints. Two `runCli` calls started
+  together under `Promise.all` keep their outputs apart.
+- After a `runCli` call, `process.exitCode`, `process.title`, `process.cwd()`, the
+  `process.env` keys and `process.listenerCount("exit")`/`("SIGINT")`/`("SIGTERM")` are unchanged.
+- A cache registered with `registerProcessCache` is reset when the next `runCli` starts (pinned
+  with a test-registered cache).
+- The bin is unchanged: the existing CLI tests (all children today) pass untouched, including
+  exit-code and stderr assertions and the `TUMWATER_DEBUG` stack echo.
+- test/cli-startup-imports.test.ts (CPU hot paths part 1/10) still passes. `node:async_hooks` is a
+  builtin, so the static closure does not grow.
+
 ### CPU hot paths, part 10/10: `githubTarget` reads its two git config keys with one spawn (planned 2026-11-29 by the operator; touches src/observer/remote-ci.ts test/remote-ci.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** `githubTarget` (src/observer/remote-ci.ts) finds the GitHub repo the base branch pushes

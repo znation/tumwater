@@ -1,4 +1,5 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
+import { registerProcessCache } from "../process/process-caches.js";
 import { detectBuildCheck, type BuildCheck } from "./build-check-detect.js";
 
 /** The throttled reader of a project's declared check, beside the detection it caches. Split out
@@ -23,6 +24,12 @@ const CHECK_POLL_MS = 15_000;
 const MAX_CHECKS_CACHED = 64;
 
 const buildCheckCache = new Map<string, { at: number; value: BuildCheck | null; key: string }>();
+
+function resetBuildCheckCache(): void {
+  buildCheckCache.clear();
+}
+
+registerProcessCache(resetBuildCheckCache);
 
 /** This poll's view of the project's declared check: `detectBuildCheck` against the live
  * last-known-good config, recomputed at most once per CHECK_POLL_MS per root. Keyed on the

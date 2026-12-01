@@ -52,7 +52,10 @@ import {
   STOP_IN_FLAG,
   modeNamed,
 } from "./cli/cli-flag-specs.js";
-import { fail, say } from "./terminal.js";
+import { fail, CliExit, rawOut, runInCliIo, say, type CliIo } from "./terminal.js";
+import { resetProcessCaches } from "./process/process-caches.js";
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { parsePromptArgs } from "./cli/cli-command-args.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli/cli-repo-gate.js";
 import { repoToplevel } from "./git/git.js";
@@ -492,7 +495,7 @@ async function cmdHelpCase(args: string[]): Promise<void> {
     }
     say(topic);
   } else {
-    process.stdout.write(HELP);
+    rawOut(HELP);
   }
 }
 
@@ -603,28 +606,12 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   "-h": helpCaseRow,
 };
 
-/** The CLI's entry point: the shared prelude (Node-floor gate, the `--help` topic answer,
- * repo-root resolution) and then the COMMAND_HANDLERS table, which is the dispatch — one row
- * per token, aliases as repeated keys, the marker tokens sharing one arrow. A new command
- * adds its row to the table here and its usage stanza in cli-help-text.ts. */
-async function main(): Promise<void> {
-  const [, , command, ...args] = process.argv;
-  // A reader that closes the pipe a command writes into — `status | head -1`, a follow view
-  // piped to a `grep` the operator quits, or a `start | tee` whose tee died — makes the next
-  // stdout/stderr write fail
-  // EPIPE. With no 'error' listener Node throws that failure from the event loop as an uncaught
-  // exception: a stack trace and a crash exit where the reader deliberately closed the pipe —
-  // and on `tumwater start` the crash takes the whole team process down. The CLI's output is
-  // the command's contract with the operator, and once the reader is gone there is nothing left
-  // to say, so exit 0 quietly: the output up to the close was delivered. Any other write error
-  // (ENOSPC on a full disk, EIO on a closed TTY) still surfaces through the normal
-  // uncaught-exception path, so a real failure is never turned silent.
-  for (const stream of [process.stdout, process.stderr]) {
-    stream.on("error", (err: unknown) => {
-      if (errCode(err) === "EPIPE") process.exit(0);
-      throw err;
-    });
-  }
+/** The CLI's shared prelude (Node-floor gate, the `--help` topic answer, repo-root resolution)
+ * and the COMMAND_HANDLERS-table dispatch, parameterized by argv and cwd so it can run as a
+ * function (`runCli`) or as a process (`main()`). One copy of the sequence so the two cannot
+ * drift on order, gating, or failure wording. */
+async function runCliBody(argv: string[], io: CliIo): Promise<void> {
+  const [command, ...args] = argv;
   // The Node-floor gate, before any command does work: package.json's engines spec is the
   // declared minimum, and a runtime below it fails with the fix instead of whatever the
   // first unsupported API call happens to throw. A floor the package read cannot supply
@@ -650,7 +637,7 @@ async function main(): Promise<void> {
   // readBranchHead's ref-file fast path needs a root that actually holds .git). Outside a
   // repository the probe fails and cwd is used as before, so doctor outside a repo still
   // reports why the environment is not ready.
-  const root = (await repoToplevel(process.cwd())) ?? process.cwd();
+  const root = (await repoToplevel(io.cwd)) ?? io.cwd;
   // No token at all answers the help row directly — the old `case undefined` arm — and a
   // token the table does not hold falls to the unknown-command failure below. The hasOwn
   // check, not a plain lookup, keeps prototype names such as `constructor` out of the table
@@ -671,13 +658,91 @@ async function main(): Promise<void> {
   await handler(root, command, args);
 }
 
-main().catch((err: unknown) => {
-  // An error reaches this catch when a command body throws it, rather than reporting through
-  // fail() like the arg parsers and the repo gate do. Its message is what the operator needs,
-  // but a genuine bug's stack is the only clue to where it was thrown, and fail() below drops
-  // it. TUMWATER_DEBUG (a developer aid, not a supported feature) echoes the stack first,
-  // through the same terminal-control strip fail() applies so a value in the trace cannot
-  // drive the terminal.
+/** The CLI as a function: run one command against an explicit cwd and output sink, returning
+ * the exit code the process would have used (0 when the command returns, 1 when fail() fires).
+ * It never calls process.exit and never ends the process: cwd is restored before it resolves,
+ * and no process-wide state outlives the call. Command paths that keep process-wide state are
+ * excluded from in-process use — the part 2/4 allowlist owns the exact list; in-process use is
+ * only safe for commands that neither set nor read process.exitCode/process.title/process.env
+ * or process.argv membership, nor add signal or `exit` listeners, nor start a follow loop or
+ * server. The excluded families: the supervisor (`start`/`run` — SIGINT/SIGTERM handlers,
+ * process.exit(130)/(0), the `--token` argv scrub), the GUI server (`gui` — token env write,
+ * argv scrub, serve), every follow view (`logs -f`, `history -f`, and the `-f` forms of
+ * `status`/`report`/`diff`/`role`/`backlog`/`questions`/`reviews`/`salvage`/`doctor`), and the
+ * one-shot commands that set process.exitCode (`notify`, `salvage`, `revert`, `land`, `doctor`). */
+export async function runCli(argv: string[], io: CliIo): Promise<number> {
+  // A fresh in-process call starts from the same empty state a fresh process does.
+  resetProcessCaches();
+  const restoreCwd = process.cwd();
+  process.chdir(io.cwd);
+  try {
+    return await runInCliIo(io, async () => {
+      try {
+        await runCliBody(argv, io);
+        return 0;
+      } catch (err) {
+        if (err instanceof CliExit) return err.code;
+        if (errCode(err) === "EPIPE") return 0;
+        // An error escaping the handler, exactly like the process path: TUMWATER_DEBUG echoes
+        // the stack (through the same sanitize boundary), then the message becomes fail()'s.
+        if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
+          io.err(stripTerminalControls(err.stack) + "\n");
+        try {
+          fail(errorMessage(err));
+        } catch (failErr) {
+          if (failErr instanceof CliExit) return failErr.code;
+          throw failErr;
+        }
+      }
+    });
+  } finally {
+    process.chdir(restoreCwd);
+  }
+}
+
+/** The CLI's entry point: the process form of runCli — same prelude and dispatch, with the
+ * process's own argv, cwd and streams. main() runs only when this file is the process entry
+ * (realpaths, since npm's bin is a symlink), the way test/test-runner.ts guards its own main(). */
+async function main(): Promise<void> {
+  // The process form keeps its own EPIPE guard: a reader that closes the pipe makes the next
+  // stdout/stderr write fail, and with no 'error' listener Node throws that failure from the
+  // event loop as an uncaught exception — a stack trace and a crash exit where the reader
+  // deliberately closed the pipe — and on `tumwater start` the crash takes the whole team
+  // process down. Once the reader is gone there is nothing left to say, so exit 0 quietly.
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (err: unknown) => {
+      if (errCode(err) === "EPIPE") process.exit(0);
+      throw err;
+    });
+  }
+  const [, , command, ...args] = process.argv;
+  const cwd = process.cwd();
+  const io = { cwd, out: (t: string) => process.stdout.write(t), err: (t: string) => process.stderr.write(t) };
+  try {
+    await runInCliIo(io, async () => {
+      await runCliBody([command as string, ...args], io);
+    });
+  } catch (err) {
+    if (err instanceof CliExit) process.exit(err.code);
+    // An error reaches this catch when a command body throws it, rather than reporting through
+    // fail() like the arg parsers and the repo gate do. Its message is what the operator needs,
+    // but a genuine bug's stack is the only clue to where it was thrown, and fail() below drops
+    // it. TUMWATER_DEBUG (a developer aid, not a supported feature) echoes the stack first,
+    // through the same terminal-control strip fail() applies so a value in the trace cannot
+    // drive the terminal.
+    if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
+      process.stderr.write(stripTerminalControls(err.stack) + "\n");
+    fail(errorMessage(err));
+  }
+}
+
+const invokedDirectly =
+  process.argv[1] !== undefined &&
+  fs.existsSync(process.argv[1]) &&
+  pathToFileURL(fs.realpathSync(process.argv[1])).href === import.meta.url;
+if (invokedDirectly) main().catch((err: unknown) => {
+  // An error that never reaches the command body (e.g. a synchronous throw in the prelude)
+  // funnels through the same debug-echo + fail() shape.
   if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
     process.stderr.write(stripTerminalControls(err.stack) + "\n");
   fail(errorMessage(err));

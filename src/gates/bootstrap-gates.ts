@@ -27,7 +27,8 @@ import { donePlans, openBugs } from "../backlog/backlog.js";
 import { bootstrapLatchPath } from "../paths.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
-import { errorMessage, stripTerminalControls } from "../text/text.js";
+import { errorMessage } from "../text/text.js";
+import { stderrLine } from "../terminal.js";
 import { BUGFIX_ROLE, DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 
@@ -99,9 +100,7 @@ export function pollBootstrapGate(
       } catch (err) {
         // A terminal boundary: the error can name a path carrying control characters. Sanitize
         // like terminal.ts's say()/fail(), so the fallback line cannot drive the operator's shell.
-        process.stderr.write(
-          `tumwater: could not write bootstrap latch: ${stripTerminalControls(errorMessage(err))}\n`,
-        );
+        stderrLine(`tumwater: could not write bootstrap latch: ${errorMessage(err)}`);
       }
       logEventBestEffort(root, {
         source: TUMWATER_SOURCE,

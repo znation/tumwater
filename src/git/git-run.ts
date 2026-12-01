@@ -67,6 +67,7 @@ export async function commitOnlyArgs(cwd: string, subject: string, paths: string
   return [...(await committerIdentArgs(cwd)), "commit", ...commitAuthorArgs(), "--only", "-m", subject, "--", ...paths];
 }
 
+import { registerProcessCache } from "../process/process-caches.js";
 import { spawn, type PromiseWithChild } from "node:child_process";
 import { findOnPath } from "../files/files.js";
 import { realGitFromXcrun } from "./xcrun-git.js";
@@ -124,6 +125,12 @@ export const GIT_MISSING_MESSAGE =
   "git not found on PATH — install git first, or add its bin directory to your PATH";
 
 let resolvedGit: string | null | undefined;
+
+function resetResolvedGit(): void {
+  resolvedGit = undefined;
+}
+
+registerProcessCache(resetResolvedGit);
 
 /** Wall-clock bound on the one-time macOS `xcrun --find git` probe. Unlike a git command, the
  * probe is a synchronous spawnSync, so a wedged xcrun (an Xcode license prompt, a corrupt
