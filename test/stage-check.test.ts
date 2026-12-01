@@ -1630,18 +1630,22 @@ test("an open entry that cites only some of a closed heading's names stays quiet
 });
 
 test("a closed heading citing no file never matches, and a reworded twin already on the base stays quiet", async () => {
-  // A heading whose citations are all symbols cannot pin a finding to a place in the tree.
+  // A heading whose citations are all symbols cannot pin a finding to a place in the tree. Give it
+  // two symbols (so the `length < 2` guard is not what quiets it) and have the open entry cite
+  // both: only the file guard can keep this quiet, so dropping that guard makes the test fail.
   const symbolOnly = await repoWith({
     "BUGS.md": bugsRecord("_None yet._\n"),
     "BUGS-FIXED.md":
       "# Fixed bugs\n\n## Fixed\n\n### The guard `heldFromStarting` returns the wrong reason " +
-      "(found by the reviewer role 2026-11-20) — fixed 2026-11-21 by the bugfix role\n\n**Fix:** it reads the arm.\n",
+      "(found by the reviewer role 2026-11-20) — fixed 2026-11-21 by the bugfix role\n\n**Fix:** it reads the arm.\n\n" +
+      "### The guards `heldFromStarting` and `finishedKey` disagree on the reason " +
+      "(found by the reviewer role 2026-11-21) — fixed 2026-11-22 by the bugfix role\n\n**Fix:** it reads the arm.\n",
   });
   fs.writeFileSync(
     path.join(symbolOnly.wt, "BUGS.md"),
     bugsRecord(
-      "### Something else about that guard (found by the qa role 2026-11-23)\n\n" +
-        "**Symptom:** `heldFromStarting` is slow.\n",
+      "### Something else about those guards (found by the qa role 2026-11-23)\n\n" +
+        "**Symptom:** `heldFromStarting` and `finishedKey` are slow.\n",
     ),
   );
   assert.deepEqual(await stageCheckFindings(symbolOnly.wt, "main", "bugfix"), []);
