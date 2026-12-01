@@ -184,8 +184,7 @@ function snapshotPauseFields(
 
 /** The merge-queue and doctor health fields of the snapshot (main-check, ci-parity and the
  * build-check/brief/principles flags, plus the role notes over cap and the role lessons over cap).
- * `now` is the poll's clock,
- * passed through so the GitHub mirror's stall is decided where its ledger is already open. */
+ * `now` is the poll's clock, passed through to the qa-coverage age read. */
 function snapshotHealthFields(
   root: string,
   cfg: ReturnType<typeof configForStatus>,

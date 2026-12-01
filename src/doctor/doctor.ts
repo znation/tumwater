@@ -244,6 +244,8 @@ function doctorSteps(
     { name: "remote CI", run: () => checkRemoteCi(root, config) },
     // The GitHub issues mirror's read check (plans/github-issues.md, part 1/5): null omits the
     // row when the project has no GitHub remote or githubIssues is disabled, and no gh runs then.
+    // The row also reads the mirror's ledger for its upstream-close clause, so the runner is
+    // explicit like every other ledger-backed row's.
     { name: "github issues", run: () => checkGithubIssues(root, config, pathEnv, ghRunner(pathEnv)) },
     { name: "qa coverage", run: () => checkQaCoverage(root, Date.now()) },
     // The role-notes read gap (plans/role-notes): every operator surface reads a role's notes

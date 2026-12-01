@@ -64,7 +64,7 @@ test("a failed scan with an old checkedAt raises the gray and blue scan banners 
   // four-day-old checkedAt raises no amber banner, and no `github-gh` banner, since the ledger
   // reads gh ok.
   const now = Date.UTC(2026, 10, 21, 10, 0, 0);
-  const stalled = {
+  const oldScan = {
     ...base,
     githubIssues: {
       repo: "acme/widgets",
@@ -79,7 +79,7 @@ test("a failed scan with an old checkedAt raises the gray and blue scan banners 
     },
   };
   assert.deepEqual(
-    teamAlerts(stalled, [], [], now).map((a) => [a.key, a.tone]),
+    teamAlerts(oldScan, [], [], now).map((a) => [a.key, a.tone]),
     [["github-error", "gray"], ["github-mirror", "blue"]],
   );
 });

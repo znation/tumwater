@@ -537,7 +537,7 @@ export async function checkRemoteCi(
 }
 
 /** The doctor's `github issues` row (plans/github-issues.md, part 1/5): can the operator's `gh`
- * read the project's GitHub repo, and has the issues mirror's scan kept running? Omitted (null)
+ * read the project's GitHub repo? Omitted (null)
  * when the project pushes to no GitHub repo (githubTarget is null) or `githubIssues.enabled` is
  * false — the way the remote CI row omits itself — and no gh call is made then. A missing or
  * logged-out gh is a warn naming the fix, or turning the mirror off; otherwise ok naming the

@@ -593,10 +593,9 @@ test("the snapshot counts only the screened rows of a hand-edited upstreamClosed
   assert.equal((await snapshot(repo)).githubIssues?.upstreamClosed, 1);
 });
 
-// The mirror's stall onto the snapshot (the standing-banner plan): the poll decides it where the
-// ledger is already open, so both dashboards render a banner instead of leaving the quiet mirror to
-// `tumwater doctor`.
-const stallLedger = (repo: string, checkedAt: number): void => {
+// A mirror ledger written into the snapshot: the poll reads it where the file is already open, and
+// an old `checkedAt` no longer adds a banner field.
+const issuesLedger = (repo: string, checkedAt: number): void => {
   writeGithubIssues(repo, {
     repo: "a/b",
     branch: "main",
@@ -613,7 +612,7 @@ test("an old scan still reads the ledger field", async () => {
   // Thirty days old: the scan's age is not a fault, so the ledger reads as it always did.
   const old = makeRepo();
   await initProject(old, "test project");
-  stallLedger(old, now - 30 * DAY_MS);
+  issuesLedger(old, now - 30 * DAY_MS);
   const oldSnap = await snapshot(old, undefined, now);
   assert.equal(oldSnap.githubIssues?.repo, "a/b");
 });
@@ -635,7 +634,7 @@ test("the snapshot omits the ledger field for no ledger, a foreign shape, or the
   // githubIssues.enabled: false — no ledger field.
   const off = makeRepo();
   await initProject(off, "test project");
-  stallLedger(off, now - 4 * 86_400_000);
+  issuesLedger(off, now - 4 * 86_400_000);
   writeConfig(off, { githubIssues: { enabled: false } });
   assert.equal((await snapshot(off, undefined, now)).githubIssues, undefined);
 });

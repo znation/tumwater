@@ -453,7 +453,7 @@ test("checkGithubIssues is ok naming the repo when gh is present and logged in",
 });
 
 /** Write the mirror's ledger into a fixture with the given `checkedAt`, the shape the hourly scan
- * leaves behind (empty `open`, `gh` ok). The stall half reads only `checkedAt`. */
+ * leaves behind (empty `open`, `gh` ok). The row's age-independence reads only `checkedAt`. */
 function writeIssuesLedger(repo: string, checkedAt: number): void {
   writeFileDeep(githubIssuesPath(repo), JSON.stringify({
     repo: "znation/tumwater",
