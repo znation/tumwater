@@ -1031,3 +1031,30 @@ test("sourceHaystack skips build-output dirs and oversized files at any depth", 
   assert.ok(!haystack.includes("hugeMarker"), "an oversized file is not read");
   assert.ok(haystack.includes("realMarker"), "ordinary source is still walked");
 });
+
+test("normalizeFixedHeading strips the em-dash role-attribution tail", () => {
+  const open = "An old bug: details (found by qa 2026-09-20)";
+  const em = "An old bug: details (found by qa 2026-09-20) — fixed 2026-09-21 by the bugfix role";
+  const comma = "An old bug: details (found by qa 2026-09-20, fixed 2026-09-21)";
+  assert.equal(normalizeFixedHeading(em), normalizeFixedHeading(open));
+  assert.equal(normalizeFixedHeading(em), normalizeFixedHeading(comma));
+});
+
+test("falseFixReason does not flag an attribution-only rewrite of an already-Fixed entry", async () => {
+  const root = makeRepo();
+  fs.mkdirSync(path.join(root, "src"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src", "wait.ts"), "export function realFix() {}\n");
+  fs.writeFileSync(
+    path.join(root, "BUGS.md"),
+    "## Fixed\n\n### A flake (found 2026-11-20) — fixed 2026-11-21 by the bugfix role\n\n" +
+      "**Symptom.** x.\n\n**Fix:** `phantomFixedSymbol` re-samples the host.\n",
+  );
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "-m", "seed fixed entry");
+  fs.writeFileSync(
+    path.join(root, "BUGS.md"),
+    "## Fixed\n\n### A flake (found 2026-11-20) — fixed 2026-11-21 by the feature role\n\n" +
+      "**Symptom.** x.\n\n**Fix:** `phantomFixedSymbol` re-samples the host.\n",
+  );
+  assert.equal(await falseFixReason(root, "main", ["BUGS.md"]), undefined);
+});
