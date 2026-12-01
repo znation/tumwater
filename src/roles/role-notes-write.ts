@@ -192,8 +192,13 @@ export function validateRoleLesson(text: string): string | null {
 
 /** The whole-file byte bound as a refusal, naming the overage and the curation fix. Enforced
  * by writeRoleLessons against the rendered store — its one home. */
-function lessonsTooBig(bytes: number): string {
-  return `the lessons file is ${bytes} bytes — shorten it to at most ${ROLE_LESSONS_MAX_BYTES} bytes (retire or replace one first)`;
+function lessonsUsageLine(lessons: readonly RoleLesson[], nextId: number): string {
+  const usage = roleLessonUsage(lessons, nextId);
+  return `lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`;
+}
+
+function lessonsTooBig(bytes: number, usageLine: string): string {
+  return `the lessons file is ${bytes} bytes — shorten it to at most ${ROLE_LESSONS_MAX_BYTES} bytes (retire or replace one first) — ${usageLine}`;
 }
 
 /** The one write path for a role's lessons store, shared by every surface that touches it:
@@ -209,7 +214,7 @@ function lessonsTooBig(bytes: number): string {
 export function writeRoleLessons(lessonsPath: string, nextId: number, lessons: RoleLesson[]): void {
   const rendered = renderRoleLessons(nextId, lessons);
   if (Buffer.byteLength(rendered, "utf8") > ROLE_LESSONS_MAX_BYTES) {
-    throw new Error(lessonsTooBig(Buffer.byteLength(rendered, "utf8")));
+    throw new Error(lessonsTooBig(Buffer.byteLength(rendered, "utf8"), lessonsUsageLine(lessons, nextId)));
   }
   writeTextAtomic(lessonsPath, rendered);
 }
@@ -255,7 +260,7 @@ export function parseRoleLessonsText(text: string): { nextId: number; lessons: R
 export function addRoleLesson(lessonsPath: string, text: string, date: string): string {
   const { nextId, lessons } = readRoleLessons(lessonsPath);
   if (lessons.length >= ROLE_LESSONS_MAX_COUNT) {
-    throw new Error(`lessons full (${lessons.length}/${ROLE_LESSONS_MAX_COUNT}): retire or replace one first`);
+    throw new Error(`lessons full (${lessons.length}/${ROLE_LESSONS_MAX_COUNT}): retire or replace one first — ${lessonsUsageLine(lessons, nextId)}`);
   }
   const error = validateRoleLesson(text);
   if (error) throw new Error(error);

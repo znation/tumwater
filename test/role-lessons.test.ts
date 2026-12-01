@@ -244,7 +244,17 @@ test("a 13th lesson is refused with the count cap, and the file is left unchange
   const file = lessonsFile();
   for (let n = 1; n <= ROLE_LESSONS_MAX_COUNT; n++) addRoleLesson(file, `lesson ${n}`, "2026-11-12");
   const before = fs.readFileSync(file, "utf8");
-  assert.throws(() => addRoleLesson(file, "one more", "2026-11-12"), /lessons full \(12\/12\)/);
+  const store = readRoleLessons(file);
+  const usage = roleLessonUsage(store.lessons, store.nextId);
+  assert.throws(
+    () => addRoleLesson(file, "one more", "2026-11-12"),
+    (err: Error) => {
+      assert.match(err.message, /lessons full \(12\/12\)/);
+      assert.match(err.message, /retire or replace one first/);
+      assert.ok(err.message.includes(`lessons store: 12 of 12 lessons, ${usage.bytes} of 2048 bytes`), err.message);
+      return true;
+    },
+  );
   assert.equal(fs.readFileSync(file, "utf8"), before);
 });
 
@@ -256,8 +266,46 @@ test("a lesson that would push the whole file past the byte cap is refused and t
   for (let n = 1; n <= 6; n++) addRoleLesson(file, "a".repeat(290), "2026-11-12");
   const before = fs.readFileSync(file, "utf8");
   assert.ok(Buffer.byteLength(before, "utf8") < ROLE_LESSONS_MAX_BYTES, "six lessons fit under the cap");
-  assert.throws(() => addRoleLesson(file, "a".repeat(290), "2026-11-12"), /shorten it to at most 2048 bytes/);
+  const line = (n: number): string => `- L${n} (2026-11-12): ${"a".repeat(290)}`;
+  const over = `<!-- next: L8 -->\n${[1, 2, 3, 4, 5, 6, 7].map(line).join("\n")}\n`;
+  const overBytes = Buffer.byteLength(over, "utf8");
+  const after = [...readRoleLessons(file).lessons, { id: "L7", date: "2026-11-12", text: "a".repeat(290) }];
+  assert.equal(roleLessonUsage(after, 8).bytes, overBytes);
+  assert.throws(
+    () => addRoleLesson(file, "a".repeat(290), "2026-11-12"),
+    (err: Error) => {
+      assert.match(err.message, /the lessons file is \d+ bytes/);
+      assert.match(err.message, /shorten it to at most 2048 bytes/);
+      assert.ok(err.message.includes(`lessons store: 7 of 12 lessons, ${overBytes} of 2048 bytes`), err.message);
+      return true;
+    },
+  );
   assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
+test("replaceRoleLesson whose new text pushes the store past 2048 bytes names the attempted store", () => {
+  const file = lessonsFile();
+  for (let n = 1; n <= 7; n++) addRoleLesson(file, "a".repeat(270), "2026-11-12"); // L1..L7
+  const before = fs.readFileSync(file, "utf8");
+  // Seven 270-byte lessons render to exactly the 2 KB cap; replacing one with a 300-byte
+  // text — still under the 300 per-lesson cap — pushes the store past it.
+  const big = "a".repeat(300);
+  const nextLines = [
+    `<!-- next: L8 -->`,
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => `- L${n} (2026-11-12): ${n === 1 ? big : "a".repeat(270)}`),
+    "",
+  ].join("\n");
+  const overBytes = Buffer.byteLength(nextLines, "utf8");
+  assert.ok(overBytes > ROLE_LESSONS_MAX_BYTES, "the replacement store should exceed the cap");
+  assert.throws(
+    () => replaceRoleLesson(file, "L1", big, "2026-11-12"),
+    (err: Error) => {
+      assert.match(err.message, /the lessons file is \d+ bytes/);
+      assert.ok(err.message.includes(`lessons store: 7 of 12 lessons, ${overBytes} of 2048 bytes`), err.message);
+      return true;
+    },
+  );
+  assert.equal(fs.readFileSync(file, "utf8"), before, "a refused replace leaves the file untouched");
 });
 
 test("writeRoleLessons writes through the atomic path and leaves no temp remnant in the lessons dir", () => {

@@ -643,7 +643,7 @@ from a refused `lesson add`. `tumwater role <id>` shows the same two figures und
 section, as does the dashboard's role drawer, so the operator and the run read one number. A run sees the note
 when one exists, along with the day it was last saved and how many days ago that was, and may replace it
 by running `tumwater-notes write` on every backend; it may add, replace, or retire a lesson with
-`tumwater-notes lesson add` / `replace` / `retire` / `list` (which also prints the live lessons-store count and byte size, e.g. `lessons store: 2 of 12 lessons, 96 of 2048 bytes`), and sees its stored lessons in the run prompt
+`tumwater-notes lesson add` / `replace` / `retire` / `list` (which also prints the live lessons-store count and byte size, e.g. `lessons store: 2 of 12 lessons, 96 of 2048 bytes`, and a refused whole-store write prints the same line naming the cap it hit), and sees its stored lessons in the run prompt
 before the note. The director, whose work is your prompt rather
 than a recurring search, has neither. A run also reads the team through `tumwater-team`, a read-only command with two views: `tumwater-team status` (each role's claimed entry, main's check and the merge queue) and `tumwater-team runs` (recent runs and their results). Each view stays within 4 KB, and the command never writes. When a note runs past the 4 KB bound (a hand edit or an old
 build), the next run sees only its head plus a truncation marker while every operator surface reads

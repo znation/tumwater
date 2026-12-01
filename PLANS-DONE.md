@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The lessons-store refusals name the store's live lesson count and byte usage, so a run whose `lesson add` or `replace` is refused sees which cap it hit and how full the store stands (planned 2026-12-01 by the plan role; touches src/roles/role-notes-write.ts test/role-lessons.test.ts test/notes-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** The run prompt, `tumwater role <id>` and `tumwater-notes lesson list` now all name a
+lessons store's live count and bytes against its caps, but the two refusals a write can hit
+still print only one side of that fact: `addRoleLesson` says `lessons full (12/12): retire or
+replace one first`, and `writeRoleLessons`' whole-file refusal says `the lessons file is <B>
+bytes — shorten it to at most 2048 bytes (retire or replace one first)`. A run that has just
+composed a lesson therefore cannot tell from the refusal whether the count or the bytes are the
+obstacle, or how far over the store stands. Append the same live usage line `lesson list`
+prints to both whole-store refusals, so the refusal and the listing cannot disagree.
+
+**Approach.**
+- src/roles/role-notes-write.ts: add one module-private helper that renders
+  `roleLessonUsage(lessons, nextId)` against `ROLE_LESSONS_MAX_COUNT` / `ROLE_LESSONS_MAX_BYTES`
+  as `lessons store: N of 12 lessons, B of 2048 bytes` — the exact wording and spelling
+  `lessonList` prints today. Use it in both whole-store refusals; keep the per-lesson 300-byte
+  refusal in `validateRoleLesson` unchanged, since it is about one lesson, not the store.
+- `addRoleLesson`'s count refusal keeps `lessons full (N/12): retire or replace one first` and
+  appends ` — <the usage line>` for the store as it stands (12 lessons). `writeRoleLessons`'
+  byte refusal keeps `the lessons file is <B> bytes — shorten it to at most 2048 bytes (retire
+  or replace one first)` and appends the same line for the store it was about to write, so a
+  refused `add` names the attempted 7th lesson and its over-cap byte total, while a refused
+  `replace` names the attempted replacement's total. `lessonsTooBig` takes the usage it needs
+  from its caller rather than re-reading the file; `roleLessonUsage`, `renderRoleLessons` and
+  the caps stay unchanged.
+- docs/how-it-works.md: in the role-notes paragraph that already says the prompt, the role view
+  and `lesson list` carry the live figures, add that a refused whole-store write prints the same
+  line, naming the cap it hit.
+
+**Files touched:** src/roles/role-notes-write.ts, test/role-lessons.test.ts,
+test/notes-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- On a store holding 12 lessons, `addRoleLesson` still throws an error containing `lessons full
+  (12/12)` and `retire or replace one first`, and also contains `lessons store: 12 of 12
+  lessons, <B> of 2048 bytes`, where `<B>` is the `roleLessonUsage` byte figure for that store;
+  the file is unchanged.
+- On the six-290-byte store the existing byte-cap case builds, a seventh add still throws an
+  error containing `the lessons file is <B> bytes` and `shorten it to at most 2048 bytes`,
+  and also contains `lessons store: 7 of 12 lessons, <B> of 2048 bytes` with `<B>` above 2048;
+  the file is unchanged.
+- A `replaceRoleLesson` whose new text would push the rendered store past 2048 bytes names the
+  attempted store's count and bytes in the same way, and leaves the file unchanged.
+- `tumwater-notes lesson add` over the count cap and over the byte cap exits 1 with stderr
+  carrying those same lines, empty stdout, and a byte-identical lessons file; the existing
+  `lesson list` output, run prompt line and role-view line are unchanged.
+- `node scripts/tsc.mjs --incremental` and `test/role-lessons.test.ts` + `test/notes-cli.test.ts`
+  pass.
+
+**Do not:** change `validateRoleLesson`'s per-lesson wording, `roleLessonUsage`, the caps, the
+`lesson list`/run-prompt/role-view usage lines, or the success output of `add`/`replace`/`retire`;
+add a CLI flag, a `--json` field, a status key or a dashboard change.
+
 ### The dashboard role drawer reports its lessons store's count and byte usage under the Lessons heading (planned 2026-12-01 by the plan role; touches src/ui/gui/gui-client-drawer.ts test/gui-client-drawer.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** `tumwater role <id>` and the run prompt both name how full a role's lessons store

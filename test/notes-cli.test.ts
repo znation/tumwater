@@ -438,6 +438,7 @@ test("a 13th lesson is refused with the count cap and the file is left unchanged
   assert.equal(res.status, 1);
   assert.match(res.stderr, /lessons full \(12\/12\)/);
   assert.match(res.stderr, /retire or replace one first/);
+  assert.match(res.stderr, /lessons store: 12 of 12 lessons, \d+ of 2048 bytes/);
   assert.equal(res.stdout, "");
   assert.equal(lessonsText(lessonsPath), before, "the file is untouched");
 });
@@ -462,6 +463,8 @@ test("a lesson that would push the file past 2 KB is refused with the byte cap, 
   const res = run(["lesson", "add"], notesPath, "a".repeat(290) + "\n");
   assert.equal(res.status, 1);
   assert.match(res.stderr, /shorten it to at most 2048 bytes/);
+  assert.match(res.stderr, /lessons store: 7 of 12 lessons, \d+ of 2048 bytes/);
+  assert.equal(res.stdout, "");
   assert.equal(lessonsText(lessonsPath), before);
 });
 
