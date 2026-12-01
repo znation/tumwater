@@ -658,6 +658,11 @@ async function runCliBody(argv: string[], io: CliIo): Promise<void> {
   await handler(root, command, args);
 }
 
+
+
+
+let runCliQueue: Promise<unknown> = Promise.resolve();
+
 /** The CLI as a function: run one command against an explicit cwd and output sink, returning
  * the exit code the process would have used (0 when the command returns, 1 when fail() fires).
  * It never calls process.exit and never ends the process: cwd is restored before it resolves,
@@ -671,6 +676,15 @@ async function runCliBody(argv: string[], io: CliIo): Promise<void> {
  * `status`/`report`/`diff`/`role`/`backlog`/`questions`/`reviews`/`salvage`/`doctor`), and the
  * one-shot commands that set process.exitCode (`notify`, `salvage`, `revert`, `land`, `doctor`). */
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
+  // Commands read process.cwd() and mutate process.chdir, so concurrent runCli calls would
+  // race on cwd (and on the reset caches). Serialize the whole pass through a promise chain:
+  // each call runs against the previous one's restore.
+  const ticket = runCliQueue.then(() => runCliPass(argv, io));
+  runCliQueue = ticket.then(() => undefined, () => undefined);
+  return ticket;
+}
+
+async function runCliPass(argv: string[], io: CliIo): Promise<number> {
   // A fresh in-process call starts from the same empty state a fresh process does.
   resetProcessCaches();
   const restoreCwd = process.cwd();

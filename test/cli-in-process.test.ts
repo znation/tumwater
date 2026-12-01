@@ -95,3 +95,12 @@ test("a cache registered with registerProcessCache is reset when the next runCli
   // The second pass called this test's reset, which set hits back to 0.
   assert.equal(hits, 0, `expected the test-registered cache to be reset, got ${hits} (${unique})`);
 });
+
+test("two concurrent runCli calls in different repos restore the original cwd", async () => {
+  const repoA = makeRepo();
+  const repoB = makeRepo();
+  const beforeCwd = process.cwd();
+  const h = (cwd: string) => ({ cwd, out: () => {}, err: () => {} });
+  await Promise.all([runCli(["version"], h(repoA)), runCli(["version"], h(repoB))]);
+  assert.equal(process.cwd(), beforeCwd);
+});
