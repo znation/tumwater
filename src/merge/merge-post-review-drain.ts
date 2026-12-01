@@ -324,11 +324,19 @@ async function mergeReviewerFix(ctx: MergePipelineContext, entry: PostReview, fi
     await settleMergedReviewerFix(ctx, entry, outcome.merged);
     return;
   }
-  // The merged-tree check over the rebased tree held the merge back (BUGS.md 2026-11-23): a
-  // `rejected` verdict already settled the entry open with its failure counted in the reject
-  // closure, and an unverified check counts nothing — both stay untouched here so the failure is
-  // not spent twice.
-  if (outcome.mergedTreeWithheld) return;
+  // The merged-tree check over the rebased tree held the merge back (BUGS.md 2026-11-23). The
+  // check ran under the merge lock, so its settle was deferred to here: at the drop limit a settle
+  // files a BUGS.md entry, and fileBugsOnMain takes the merge lock — settling from inside
+  // tryMerge's lock would re-enter it and stall every merge until the lock timeout. A `rejected`
+  // verdict settles the entry open with its failure counted now; an unverified check counts
+  // nothing and leaves the entry untouched. Neither may reach settleFailedReviewerFix (one attempt
+  // spends one failure, not two).
+  if (outcome.mergedTreeWithheld) {
+    if (outcome.mergedTreeWithheld === "rejected") {
+      await settleWithheldReviewerFix(ctx, entry, finding, outcome.mergedTreeWithheldReasons ?? []);
+    }
+    return;
+  }
   await settleFailedReviewerFix(ctx, entry, outcome.result);
 }
 
@@ -457,8 +465,8 @@ async function precheckReviewerFix(ctx: MergePipelineContext, entry: PostReview,
  * Resolves `merged` to the commit that actually landed — from our own `merged` event (not the
  * pre-rebase `fix`), falling back to main's head — and unsubscribes in `finally`. A failed merge
  * returns a non-terminal RunResult and names no merged commit, so it never reads main's head.
- * `mergedTreeWithheld` says the merge's own check over the REBASED tree rejected it and the
- * entry was already settled open with its failure counted (BUGS.md 2026-11-23). */
+ * `mergedTreeWithheld` says the merge's own check over the REBASED tree rejected it; the entry's
+ * settle is the caller's, deferred out of the merge lock (BUGS.md 2026-11-23). */
 async function mergeReviewerFixCommit(
   ctx: MergePipelineContext,
   entry: PostReview,
@@ -471,10 +479,13 @@ async function mergeReviewerFixCommit(
       result: Exclude<RunResult, "changed">;
       merged: null;
       /** Set when the merged-tree check over the REBASED tree held the merge back: "rejected" means
-       * the reject closure already settled the entry open with its failure counted, "unverified"
-       * means the check made no verdict about the tree, so the entry stays exactly as it was for
-       * the next poll's retry. Either way the caller must not settle the entry again. */
+       * the caller must settle the entry open with its failure counted (deferred out of the merge
+       * lock, which a drop-limit settle would re-enter), "unverified" means the check made no
+       * verdict about the tree, so the entry stays exactly as it was for the next poll's retry.
+       * Either way the caller must not reach settleFailedReviewerFix. */
       mergedTreeWithheld?: "rejected" | "unverified";
+      /** The merged-tree check's reasons, for the caller's deferred settle. */
+      mergedTreeWithheldReasons?: string[];
     }
 > {
   const runPi = async (wt: string, prompt: string, sessionName: string, config?: Parameters<typeof author.runMergePi>[3]) => {
@@ -515,6 +526,7 @@ async function mergeReviewerFixCommit(
   // fix that landed on an unmoved main pays no extra check. The worktree stands at the merged head
   // here, so the gate check runs in place over the tree that would land.
   let mergedTreeWithheld: "rejected" | "unverified" | undefined;
+  let mergedTreeWithheldReasons: string[] | undefined;
   const verifyMergedTree = async (mergeWt: string, mergedHead: string): Promise<boolean> => {
     const pre = await gateBuildPrecheck(
       {
@@ -537,6 +549,7 @@ async function mergeReviewerFixCommit(
         // sha as `withheldFix` (INV-BT8), and the entry stays OPEN with its finding kept. Here
         // `withheldFix` names the MERGED head — the tree that actually failed — not the pinned fix.
         mergedTreeWithheld = "rejected";
+        mergedTreeWithheldReasons = reasons;
         recordReview(author.state, "reject", [...finding, ...reasons], mergedHead);
         saveRunnerStateBestEffort(ctx.root, author.state);
         logEventBestEffort(ctx.root, {
@@ -549,7 +562,8 @@ async function mergeReviewerFixCommit(
           afterMerge: true,
         });
         warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its merged-tree check on the rebased tree and was withheld: ${firstReason(reasons)}`);
-        await settleWithheldReviewerFix(ctx, entry, finding, reasons);
+        // The entry's settle is deferred to mergeReviewerFix, after tryMerge's merge lock is
+        // released: a drop-limit settle files a BUGS.md entry, and fileBugsOnMain takes that lock.
         return { decision: "rejected" as const, detail: firstReason(reasons) };
       },
     );
@@ -631,7 +645,12 @@ async function mergeReviewerFixCommit(
     const merged = mergedMine.get(entry.role) ?? (await headOf(ctx.root, ctx.mainBranch));
     return { result, merged };
   }
-  return { result, merged: null, ...(mergedTreeWithheld ? { mergedTreeWithheld } : {}) };
+  return {
+    result,
+    merged: null,
+    ...(mergedTreeWithheld ? { mergedTreeWithheld } : {}),
+    ...(mergedTreeWithheldReasons ? { mergedTreeWithheldReasons } : {}),
+  };
 }
 
 /** Settle a fix that landed on main as `fixed`: delete the fix ref, settle the entry naming the

@@ -5393,15 +5393,18 @@ the post-rebase worktree (deterministic, no model run, no reviewer budget). On a
 it records the same shared shape INV-BT8 pins — the author's rejection, a `review_rejected` event
 whose `head` stays the reviewed commit and whose `withheldFix` names the MERGED head (the bytes that
 actually failed), the entry kept open with its finding — and returns `mergedTreeWithheld`, which tells
-`mergeReviewerFix` not to settle the entry again: one attempt spends one failure, not two. A
+`mergeReviewerFix` to settle the entry open exactly once after the merge lock is released (a
+drop-limit settle files a BUGS.md entry, which takes that same lock) and never through
+`settleFailedReviewerFix`: one attempt spends one failure, not two. A
 `failed` verdict (sleep- or signal-killed check) makes no claim about the tree, so it withholds the
 landing, counts nothing, and leaves the entry and its fix ref for the next poll's retry. The synced
 pre-check stays as the cheap early withhold, outside the lock; this hook covers the window between
-it and the in-lock rebase. Contrast the merge slot (`mergeApprovedChangeIn`):
-`syncPinToMain` rebases the pin onto main BEFORE its gate, so that gate already judges the tree that
-lands — which is exactly what the reviewer-fix path lacked (BUGS.md 2026-11-23: main's tip
-`1706a712`, a duplicated import, TS2300, reached main unchecked and the main watch blamed the wrong
-role).
+it and the in-lock rebase. The merge slot (`mergeApprovedChangeIn`) does not pass this hook:
+`syncPinToMain` rebases the pin onto main BEFORE its gate, but only for the main tip of that moment,
+so the same window between that sync and the in-lock rebase remains there (BUGS-FIXED.md's "second
+face" note) and is outside this invariant's scope. The reviewer-fix path lacked even that sync
+(BUGS.md 2026-11-23: main's tip `1706a712`, a duplicated import, TS2300, reached main unchecked and
+the main watch blamed the wrong role).
 
 **Binds.** `src/merge/merge-to-main.ts` (`MergeContext.verifyMergedTree` and `tryMerge`'s gate
 between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-drain.ts`
