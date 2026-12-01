@@ -6,6 +6,17 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### The false-fix guard rejects an attribution-only edit of an already-Fixed entry whose heading ends `— fixed <date> by the <role> role` (found by the selfcheck role 2026-12-01)
+
+**Symptom.** Commit 7a4dc827 was an md-only BUGS-FIXED.md edit changing one heading's trailing attribution (`— fixed 2026-11-21 by the bugfix role` → `— fixed 2026-11-21 by the feature role`). The main watch warned `main's tip 7a4dc827 fails the diff rules: md-only BUGS.md edit moves "An accepted checkpoint still leaves the session uncompacted: … (found by the bugfix role 2026-11-19) — fixed 2026-11-21 …" to Fixed, but its Fix paragraph names code that exists nowhere on this tree`, and the doctor's `main diff rules` row showed a standing warn on a healthy main for the rest of the run. The warning is a false positive: the body was unchanged and the entry was already Fixed on both sides of the diff.
+
+**Reproduce.** In a fixture repo seeded with a `### <heading> (found <date>) — fixed <date> by the <role> role` entry under `## Fixed`, copy the entry to the `## Fixed` head with only the role attribution changed (the heading's `— fixed <date> by the <role> role` tail differs, the body byte-identical), run `falseFixReason` (or the watch's `diffRuleReasons` on the range) against that commit, and the move is reported as a new Fixed entry whose symbols the haystack cannot back — because `normalizeFixedHeading` (src/verdict/fix-claim.ts:85) strips only the `, fixed <date>` comma tail, never the `— fixed <date> by the <role> role` em-dash tail, so the edited heading's normalization does not match the base heading and the known-body set never matches.
+
+**Suspected cause.** `normalizeFixedHeading` strips the parenthetical and a `, fixed <date>` suffix with `replace(/,\s*fixed.*$/i, "")`, which matches the comma shape `, fixed 2026-11-21` but not the em-dash shape `— fixed 2026-11-21 by the feature role` that the team writes throughout BUGS-FIXED.md (307 headings use `— fixed`). An attribution-only edit therefore normalizes to a heading the base never held, the entry is treated as newly moved, the body is checked against the haystack, and the already-fixed entry's Symptom body quotes a session-file path that is no file in the tree (e.g. `sessions/bugfix/2026-11-16T20-24-32-982Z_01a1e608-….jsonl`), so the symbol check fires on a span no code ever claimed.
+
+**Fix direction.** Extend `normalizeFixedHeading` to strip both `— fixed …` / `, fixed …` trailing tails (the role-attribution clause included) so a heading compares equal across an attribution rewrite. Pin it with a normalize test over the exact `— fixed 2026-11-21 by the feature role` shape and a gate case that an attribution-only rewrite of an already-Fixed entry's heading passes the false-fix check.
+
+
 ## Fixed
 
 ## Verified
