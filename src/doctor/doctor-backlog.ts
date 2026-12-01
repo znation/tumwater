@@ -285,16 +285,18 @@ export function parkedPostReviews(root: string, now: number): ParkedPostReview[]
 /** The doctor's one sentence naming a post-merge review parked by provider failures, modelled on
  * atRiskPostReviewsPhrase: the first in full — role, short commit, quoted summary, the streak and
  * the countdown to its deadline through humanUntil — the rest folded through andMore, so the
- * wording lives in one place. The `(notBeforeMs ?? 0) > now` filter holds by construction, so
- * humanUntil's past-instant `0s` clamp can never show here. null for an empty list. */
+ * wording lives in one place. The advice is about this entry, not the whole queue: INV-BT6 lets a
+ * later entry's review run while one waits, so a single parked review is not proof that every
+ * review has stopped. The `(notBeforeMs ?? 0) > now` filter holds by construction, so humanUntil's
+ * past-instant `0s` clamp can never show here. null for an empty list. */
 export function parkedPostReviewsPhrase(rows: readonly ParkedPostReview[], now: number): string | null {
   const [first, ...rest] = rows;
   if (!first) return null;
   const more = andMore(rest, (r) => `${roleLabel(r.role)} ${shortSha(r.commit)}`);
   return `the post-merge review of ${roleLabel(first.role)} ${shortSha(first.commit)} — ${quoteHeading(first.summary)} — ` +
     `is parked by ${first.consecutiveTransientFailures} consecutive provider failures and resumes in ` +
-    `${humanUntil(first.notBeforeMs, now)}${more}; the queue is not moving because the reviewer backend ` +
-    `cannot be reached — fix it or accept the commit unreviewed deliberately`;
+    `${humanUntil(first.notBeforeMs, now)}${more}; the reviewer backend cannot complete it — ` +
+    `fix the reviewer backend or accept the commit unreviewed deliberately`;
 }
 
 /** A post-merge review one failed run from being dropped (src/review/post-merge-review.ts, the

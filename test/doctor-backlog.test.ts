@@ -1293,8 +1293,8 @@ test("parkedPostReviewsPhrase names the first parked review with its streak and 
   assert.equal(
     one,
     "the post-merge review of feature ab12cd3e — \"add the parser\" — is parked by 3 consecutive provider " +
-      "failures and resumes in 4m; the queue is not moving because the reviewer backend cannot be reached " +
-      "— fix it or accept the commit unreviewed deliberately",
+      "failures and resumes in 4m; the reviewer backend cannot complete it — fix the reviewer backend or " +
+      "accept the commit unreviewed deliberately",
   );
   const two = parkedPostReviewsPhrase(
     [
