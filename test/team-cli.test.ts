@@ -255,3 +255,25 @@ test("no subcommand, an unknown subcommand, or an extra flag prints usage and ex
     assert.match(res.stderr, /^usage: tumwater-team /, "usage goes to stderr");
   }
 });
+
+test("runs --role missing or flag-shaped value refuses naming the token", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs missing value");
+  const missing = run(["runs", "--role"], root);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /--role needs a value/);
+  const slipped = run(["runs", "--role", "--json"], root);
+  assert.equal(slipped.status, 1);
+  assert.match(slipped.stderr, /--role needs a value.*"--json"/);
+});
+
+test("runs -n missing or flag-shaped value refuses naming the token", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs -n missing value");
+  const missing = run(["runs", "-n"], root);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /-n needs a value/);
+  const slipped = run(["runs", "-n", "--role"], root);
+  assert.equal(slipped.status, 1);
+  assert.match(slipped.stderr, /-n needs a value.*"--role"/);
+});

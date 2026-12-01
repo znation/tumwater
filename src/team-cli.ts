@@ -104,20 +104,25 @@ function cmdStatus(root: string, args: string[]): number {
 }
 
 /** The runs subcommand: `--role <id>` keeps one role's runs and `-n <n>` sets how many show.
- * Any other flag is a usage error; a bad value refuses. */
+ * Any other flag is a usage error; a bad value refuses. A missing value and a flag-shaped
+ * value both refuse with the flag's own line rather than the bare usage text, so a slipped
+ * `--role --json` names what is missing, not the whole usage list. */
 function cmdRuns(root: string, args: string[]): number {
   let role: string | null = null;
   let limit = RUNS_DEFAULT;
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i];
     const value = args[i + 1];
-    if (flag === "--role" && value !== undefined) {
+    if (flag !== "--role" && flag !== "-n") return usageError();
+    if (value === undefined || value.startsWith("--")) {
+      const token = value === undefined ? "end of the arguments" : JSON.stringify(value);
+      return refuse(`${flag} needs a value (the next token ${token} is not a value)`);
+    }
+    if (flag === "--role") {
       role = value;
-    } else if (flag === "-n" && value !== undefined) {
+    } else {
       if (!/^\d+$/.test(value)) return refuse(`-n takes a whole number, not ${value}`);
       limit = Number(value);
-    } else {
-      return usageError();
     }
   }
   if (limit < 1 || limit > RUNS_MAX) return refuse(`-n must be from 1 to ${RUNS_MAX}, not ${limit}`);
