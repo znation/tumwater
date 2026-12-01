@@ -9,52 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### CPU hot paths, part 1/10: a `tumwater` command stops loading the agent backends just to check the repo is ready (planned 2026-11-29 by the operator; touches src/gates/repo-ready.ts src/gates/startup-gates.ts src/cli/cli-repo-gate.ts src/operator/operator-guide.ts src/cli.ts test/startup-gates.test.ts test/cli-startup-imports.test.ts)
-
-**Goal.** Most of tumwater's CPU goes to starting processes (plans/cpu-hot-paths.md). The biggest
-single cost is the CLI's own startup: one unit-tier run starts 2,165 `tumwater` processes, and 79%
-of their sampled CPU is the module loader. `tumwater --help` loads 141 `dist/src` modules,
-although cli.ts's header promises the dispatcher loads only argument parsing, output, the repo gate
-and help. The repo gate is what breaks that promise. cli-repo-gate.ts imports `repoNotReady` from
-startup-gates.ts. That module imports both backend account seeders and, for its side effect,
-agent/agent-run.ts, which registers the pi and claude adapters. That one edge adds 34 modules to
-every command. `repoNotReady` itself needs only files.ts, git-run.ts, git.ts, paths.ts and
-readiness-gates.ts. Measured on a scratch `dist/` with this edge and part 2/10's edge cut, a CLI
-start went from 141 to 59 modules and from about 235 to 146 ms of CPU, with identical output.
-
-**Approach.**
-- New src/gates/repo-ready.ts: move `repoNotReady` here unchanged (same checks, same order, same
-  messages from readiness-gates.ts). Import only what it uses. It must not import startup-gates.ts,
-  any `agent/` module or any config module. Keep the docblock, pointing at the new home.
-- src/gates/startup-gates.ts: import `repoNotReady` from repo-ready.ts for `runStartupCheck` and
-  stop exporting it. Leave the `import "../agent/agent-run.js"` side-effect registration where it
-  is: `tumwater start` and the redeployer still need it.
-- src/cli/cli-repo-gate.ts and src/operator/operator-guide.ts import from repo-ready.ts. Update
-  the comments that name "startup-gates.ts's repoNotReady".
-- src/cli.ts header: replace the stale "compiled all 169 modules every time" sentence with the
-  rule the new test pins (no command module, no agent backend, no orchestrator on the dispatcher's
-  static path).
-- test/startup-gates.test.ts: import `repoNotReady` from repo-ready.ts. Its three cases (ready
-  repo, uninitialized, not a repo) keep passing unchanged.
-- New test/cli-startup-imports.test.ts: walk the *static* import closure of the compiled
-  `dist/src/cli.js`. Read each compiled file and follow `import … from "./x.js"`,
-  `export … from` and bare `import "./x.js"` specifiers. Do not follow `import(…)` calls; they
-  are the lazy rows. Assert the closure contains no `gates/startup-gates.js`, no
-  `agent/agent-run.js` and no `orchestrator/` module, and assert its size is at most 110. On
-  failure, name each offending module and the import chain that reached it, so the next author
-  sees which edge to cut. Do not use test/affected-tests.ts's `buildDepGraph`: it follows
-  dynamic imports on purpose.
-
-**Acceptance criteria.**
-- `node --import <hook> dist/src/cli.js --help` loads at most 110 `dist/src` modules (141 before),
-  counted with the `registerHooks` load hook in plans/cpu-hot-paths.md's appendix.
-- test/cli-startup-imports.test.ts passes, and fails when an `import "../agent/agent-run.js"` line
-  is added to cli-repo-gate.ts.
-- `tumwater status` in a non-repo, an uninitialized repo, a team workspace and a repo with no
-  commits prints the same message and exit code as before. Covered by the moved
-  test/startup-gates.test.ts cases plus the existing CLI tests.
-- `tumwater start` still refuses an unregistered backend (startup-gates' existing tests).
-
 ### CPU hot paths, part 2/10: flag parsing stops importing the operator's intent module for one constant (planned 2026-11-29 by the operator; requires CPU hot paths part 1/10 landed; touches src/operator/pause-cap.ts src/operator/operator-intent.ts src/cli/cli-flag-specs.ts src/cli/cli-command-args.ts test/cli-startup-imports.test.ts)
 
 **Goal.** After part 1/10, the CLI's static closure still holds operator/operator-intent.ts and

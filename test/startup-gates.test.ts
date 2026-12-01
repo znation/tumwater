@@ -12,7 +12,8 @@ import {
   teamWorkspaceMessage,
   NO_COMMITS_MESSAGE,
 } from "../src/gates/readiness-gates.js";
-import { newOpencodeCatalogRefresh, OPENCODE_CATALOG_RETRY_MS, opencodeProviders, repoNotReady, runStartupCheck, runStartupProblem, unregisteredBackendInUse, type OpenCodeSeedOptions } from "../src/gates/startup-gates.js";
+import { newOpencodeCatalogRefresh, OPENCODE_CATALOG_RETRY_MS, opencodeProviders, runStartupCheck, runStartupProblem, unregisteredBackendInUse, type OpenCodeSeedOptions } from "../src/gates/startup-gates.js";
+import { repoNotReady } from "../src/gates/repo-ready.js";
 import { registerAgentBackend, type AgentBackend } from "../src/agent/agent-backend.js";
 import { gitInit, makeRepo, sh, teamWorkspace, tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi, withPi } from "./fakes/fake-pi.js";

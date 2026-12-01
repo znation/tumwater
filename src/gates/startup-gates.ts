@@ -1,20 +1,12 @@
-import fs from "node:fs";
-import path from "node:path";
 import { loadConfigSafe } from "../config/config.js";
 import { seamsInUse } from "../config/config-fallbacks.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
-import { findOnPath } from "../files/files.js";
-import { GIT_MISSING_MESSAGE, gitTry } from "../git/git-run.js";
-import { branchesPhrase, branchExists, currentBranch, hasCommits, isGitRepo } from "../git/git.js";
+import { gitTry } from "../git/git-run.js";
+import { branchesPhrase, branchExists, currentBranch } from "../git/git.js";
 import {
   DETACHED_HEAD_MESSAGE,
-  NOT_A_REPO_MESSAGE,
-  NOT_INITIALIZED_MESSAGE,
-  NO_COMMITS_MESSAGE,
   INVALID_BRANCH_NAME_RULES,
-  teamWorkspaceMessage,
 } from "./readiness-gates.js";
-import { owningTeamRoot } from "../paths.js";
 import { backendMissingMessage, findBackendBinary, resolveBackendBin } from "../agent/backend-bin.js";
 import { seedClaudeAccount } from "../agent/claude/claude-account.js";
 import { codexApiKeyRefusalMessage, seedCodexAccount } from "../agent/codex/codex-account.js";
@@ -32,6 +24,7 @@ import { backendById } from "../agent/agent-backend.js";
 // Register the built-in pi and claude adapters into the registry this module reads (see
 // unregisteredBackendInUse) — importing agent-run.ts is the one place they register.
 import "../agent/agent-run.js";
+import { repoNotReady } from "./repo-ready.js";
 
 /** The startup gate of `tumwater start` as one function: every precondition an orchestrator
  * generation checks before it starts. "Can a generation boot in this repo's current state?" has
@@ -58,24 +51,6 @@ export interface OpenCodeSeedOptions {
   fetch?: CatalogFetch;
   /** Overrides Date.now, for a deterministic freshness check. */
   now?: () => number;
-}
-
-/** The repo-level preconditions every repo-bound command shares (requireReadyRepo in
- * cli/cli-repo-gate.ts): git
- * on PATH, a repository, tumwater.json present, at least one commit. The first unmet one's
- * message, or null when the repo is ready. A missing tumwater.json is "not initialized" here,
- * never "use defaults": starting a team is the moment an operator's config must exist. */
-export async function repoNotReady(root: string): Promise<string | null> {
-  // Fail fast on a missing binary: without this, the probe below reads as "not a git
-  // repository" — pointing at the wrong fix for a machine with no git installed.
-  if (!findOnPath("git")) return GIT_MISSING_MESSAGE;
-  if (!(await isGitRepo(root))) return NOT_A_REPO_MESSAGE;
-  if (!fs.existsSync(path.join(root, "tumwater.json"))) {
-    const owner = owningTeamRoot(root);
-    return owner === undefined ? NOT_INITIALIZED_MESSAGE : teamWorkspaceMessage(owner);
-  }
-  if (!(await hasCommits(root))) return NO_COMMITS_MESSAGE;
-  return null;
 }
 
 /** A passed startup gate: the config the generation starts on and the branch it targets. */

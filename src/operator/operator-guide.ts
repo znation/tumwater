@@ -16,7 +16,7 @@ import { detectBuildCheck, type BuildCheck } from "../build/build-check-detect.j
 import { describeCheck } from "../build/build-check-report.js";
 import { loadConfigSafe } from "../config/config.js";
 import { currentBranch, targetBranch } from "../git/git.js";
-import { repoNotReady } from "../gates/startup-gates.js";
+import { repoNotReady } from "../gates/repo-ready.js";
 import { orchestratorAlive } from "../team/team-orchestrator-info.js";
 import { VALIDATION_GAP_TAGS } from "../roles/role-guidance.js";
 import { say } from "../terminal.js";
@@ -166,7 +166,7 @@ export function guideText(project?: GuideProject): string {
 }
 
 /** The repo's own guide facts, or null when `root` is not a ready tumwater repo — the same
- * preconditions `tumwater start` checks (startup-gates.ts's repoNotReady), read without failing,
+ * preconditions `tumwater start` checks (repo-ready.ts's repoNotReady), read without failing,
  * so the command prints the static body outside a repo like `help` does. */
 async function projectFacts(root: string): Promise<GuideProject | null> {
   if ((await repoNotReady(root)) !== null) return null;
