@@ -4,7 +4,7 @@
  * reads — so the byte bound argued at collection holds here unchanged. The selfcheck role's
  * evidence wrapper (selfcheckDigest, SELFCHECK_DIGEST_MS) lives in observer/selfcheck-digest.ts. */
 import type { RunResult } from "../run/run-outcome.js";
-import type { ClusterSection, FailureReportData, OutcomeRow } from "./failure-data.js";
+import type { ClusterSection, FailureReportData, OutcomeRow } from "./failure-types.js";
 import type { LossCause, SpendCell } from "./failure-time-spend.js";
 import { agree, plural } from "../text/phrases.js";
 import { shortSha, usd } from "../text/format.js";

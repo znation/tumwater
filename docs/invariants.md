@@ -311,7 +311,7 @@ newline-less trailing fragment remains a write in flight and never by itself mak
 unreadable.
 
 **Binds.** `src/events/event-window.ts` (`readWindowEvents`, `scanEventsFile`, `eventLogState`,
-`EventLogState`), `src/failure/failure-data.ts` (`FailureReportData.logState`),
+`EventLogState`), `src/failure/failure-types.ts` (`FailureReportData.logState`),
 `src/failure/failure-render.ts` (`renderFailureMarkdown`), `src/doctor/doctor-project-checks.ts`
 (`checkEventLog`).
 
@@ -523,8 +523,8 @@ review-failure and rejection clusters, the top-`LOSS_TOP` loss-cause ranking, th
 line whose dropped count is derived from the same list the section itemized, so a cut section
 never reads as a complete itemization of the window.
 
-**Binds.** `src/failure/failure-data.ts` (the `*_TOP` caps, and the `hiddenClusters` /
-`lossCausesHidden` / `stateChangesTotal` / `mergedTotal` fields the render reads),
+**Binds.** `src/failure/failure-data.ts` (the `*_TOP` caps) and `src/failure/failure-types.ts`
+(the `hiddenClusters` / `lossCausesHidden` / `stateChangesTotal` / `mergedTotal` fields the render reads),
 `src/failure/failure-render.ts` (`renderFailureMarkdown`, `renderClusters`), `src/failure/failure-time-spend.ts`
 (`LOSS_TOP`), `src/failure/failure-state-change.ts` (`STATE_CHANGE_TOP`).
 
