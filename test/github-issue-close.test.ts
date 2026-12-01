@@ -514,6 +514,39 @@ test("the walk attributes a heading to its own numbers: #12 is never a fix for #
   }
 });
 
+test("a later heading rewrite is not a fix: it cannot park an issue on a local-only archive commit", async () => {
+  // `-S` counted phrase occurrences, so rewriting a heading in place (same issue number, different
+  // words) was never a fix. A diff-grep walk sees that changed line too; citing it would make
+  // closeOne check a local-only archive commit and leave the issue in waitingPush even though
+  // GitHub already has the real fix.
+  const repo = githubRepo();
+  try {
+    commitFiles(repo.dir, repo.git, { "BUGS.md": `## Open\n\n${MIRROR_HEADING}\n\nBody.\n`, "BUGS-FIXED.md": "## Fixed\n\n" }, "init");
+    const fix = commitFiles(
+      repo.dir,
+      repo.git,
+      { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
+      FIX_SUBJECT,
+    );
+    const rewrite = commitFiles(
+      repo.dir,
+      repo.git,
+      { "BUGS-FIXED.md": `## Fixed\n\n### Heap OOM after the GUI starts, revisited (mirrors GitHub issue #1)\n\nBody.\n` },
+      "tumwater(docs): Reword the archived heading",
+    );
+    const gh = fakeGh({ issues: [[issue(1)]], compare: { [fix]: "ahead" } });
+    await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
+    const closes = gh.calls.filter((args) => args[0] === "issue");
+    assert.equal(closes.length, 1, "the pushed fix still closes the issue");
+    const comment = String(closes[0]?.[8] ?? "");
+    assert.ok(comment.includes(fix.slice(0, 8)), `the close cites the fix commit: ${comment}`);
+    assert.ok(!comment.includes(rewrite.slice(0, 8)), `the close cites a local-only heading rewrite: ${comment}`);
+    assert.equal(readGithubIssues(repo.dir)?.waitingPush?.["1"], undefined, "the rewrite does not park the issue");
+  } finally {
+    repo.cleanup();
+  }
+});
+
 test("the fix walk runs once per branch tip: passes at an unchanged tip re-walk nothing and still cite the fix", async () => {
   const repo = githubRepo();
   try {

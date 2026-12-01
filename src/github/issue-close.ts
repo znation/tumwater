@@ -71,13 +71,13 @@ export function closeCandidates(
  *
  * The old shape walked once per issue with `--pickaxe-regex -S`, and a pickaxe walk diffs every
  * commit against the archives: 62-66 s measured per issue on this repo's 11.5 MB of finished
- * archives as of 2026-11-23, retried per candidate on every close pass at an unchanged tip — five
- * open issues, all `waitingPush`, was ~5.5 minutes of blocked orchestrator per hourly scan. The
- * single `-G` diff-grep walk over the same commits costs 0.95 s, and it attributes the same commits
- * to the same issues in the same order (checked issue by issue against the pickaxe output). It
- * groups by the numbers `mirroredNumbersOf` reads, the mirror's own numbering, so `#1` never
- * matches `#12`. A hit hands back a fresh array, so a caller's filter or prepend never touches the
- * cached list. */
+ * archives as of 2026-11-23. The per-issue cache kept later passes at an unchanged tip free, but
+ * the first close pass at each new tip paid it for every candidate — five open issues, all
+ * `waitingPush`, was ~5.5 minutes of blocked orchestrator. The single `-G` diff-grep walk over the
+ * same commits costs 0.95 s, and it attributes the same commits to the same issues in the same
+ * order (checked issue by issue against the pickaxe output). It groups by the numbers
+ * `mirroredNumbersOf` reads, the mirror's own numbering, so `#1` never matches `#12`. A hit hands
+ * back a fresh array, so a caller's filter or prepend never touches the cached list. */
 async function fixCommits(root: string, branch: string, n: number, since?: number): Promise<FixCommit[]> {
   const head = await branchHead(root, branch);
   let byIssue: Map<number, FixCommit[]> | null;
@@ -123,18 +123,18 @@ function newerThan(commits: FixCommit[], since?: number): FixCommit[] {
   return since === undefined ? [...commits] : commits.filter((commit) => commit.at > since);
 }
 
-/** The uncached walk: every commit on `branch` whose change to a finished archive added or removed
- * a `### ` heading holding the mirror phrase, grouped by the issue numbers those headings name,
- * newest first and unfiltered by date. One `git log -p -G` over the archives; `--no-color
- * --no-ext-diff --no-textconv` keep a user's diff config out of the patch this parses, and `-U0`
- * keeps the patch to its changed lines — the heading is all the walk reads.
+/** The uncached walk: every commit on `branch` that changed the number of finished-archive
+ * `### ` headings holding the mirror phrase for an issue, grouped by the issue numbers those
+ * headings name, newest first and unfiltered by date. One `git log -p -G` over the archives;
+ * `--no-color --no-ext-diff --no-textconv` keep a user's diff config out of the patch this parses,
+ * and `-U0` keeps the patch to its changed lines — the heading is all the walk reads.
  *
- * One walk answers every issue where the pickaxe shape answered one. They agree on this repo's
- * whole history, commit for commit; they differ in one case the wider walk reports and `-S`
- * misses: a commit that moves a mirroring heading from one archive to the other changes no
- * count, so the pickaxe sees no difference. Moving the heading is exactly the event decision 7
- * calls a fix, and every sha this walk cites is a commit on the branch it walked, so the extra
- * commit cannot park an issue the old shape closed. */
+ * One walk answers every issue where the pickaxe shape answered one, and it keeps the pickaxe's
+ * count rule: a commit counts only when the phrase's occurrence count for the issue changes. A
+ * heading rewritten in place or moved between the archives adds one and removes one, so it nets
+ * to no change and is not cited. That matters beyond matching the old shape — citing such a
+ * commit would let a local-only archive edit hold the issue in `waitingPush` even after GitHub
+ * has the fix, the failure mode the heading anchor already closes for prose quotes. */
 async function fixWalkByIssue(root: string, branch: string): Promise<Map<number, FixCommit[]> | null> {
   const out = await gitTry(
     root,
@@ -153,35 +153,44 @@ async function fixWalkByIssue(root: string, branch: string): Promise<Map<number,
   return groupFixWalk(out);
 }
 
-/** Group the walk's output by issue number: a `%x01`-led line opens a commit, and a changed line
- * that is a `### ` heading names the issues that heading mirrors. Null when git failed, so a
- * failed walk is told apart from an archive that holds no fix. */
+/** Group the walk's output by issue number: a `%x01`-led line opens a commit, and a changed
+ * `### ` heading adds to or removes from that issue's count. A commit is cited only when its
+ * added and removed counts differ, the pickaxe's rule (an in-place rewrite nets to zero). Null
+ * when git failed, so a failed walk is told apart from an archive that holds no fix. */
 function groupFixWalk(out: string | null): Map<number, FixCommit[]> | null {
   const byIssue = new Map<number, FixCommit[]>();
   if (out === null) return null;
   let commit: FixCommit | null = null;
-  let issues = new Set<number>();
+  let added = new Map<number, number>();
+  let removed = new Map<number, number>();
+  const bump = (counts: Map<number, number>, n: number): void => {
+    counts.set(n, (counts.get(n) ?? 0) + 1);
+  };
   const flush = (): void => {
     if (commit === null) return;
-    for (const n of issues) byIssue.set(n, [...(byIssue.get(n) ?? []), commit]);
+    for (const n of new Set([...added.keys(), ...removed.keys()])) {
+      if ((added.get(n) ?? 0) === (removed.get(n) ?? 0)) continue;
+      byIssue.set(n, [...(byIssue.get(n) ?? []), commit]);
+    }
+    added = new Map();
+    removed = new Map();
   };
   for (const line of out.split("\n")) {
     if (line.startsWith("\x01")) {
       flush();
-      issues = new Set<number>();
       const [sha = "", seconds = "", subject = ""] = line.slice(1).split("\0");
       commit = { sha, subject, at: Number(seconds) * 1000 };
       continue;
     }
     if (commit === null) continue;
-    // `-U0` leaves no context lines, so every other line in the patch is a changed one. Strip its
-    // `+`/`-` diff marker and read the issue numbers from a `### ` heading, so the test does not
-    // depend on the marker's presence. File-header lines (`diff --git`, `index`, `--- a/`,
-    // `+++ b/`, `@@`) never read as a heading once the marker is stripped.
-    const text = line.startsWith("+") || line.startsWith("-") ? line.slice(1) : line;
-    if (text.startsWith("### ")) {
-      for (const n of mirroredNumbersOf(text.slice(4))) issues.add(n);
-    }
+    // `-U0` leaves no context lines, so every content line carries a `+`/`-` diff marker. Read
+    // only those, because a context line is not a change. File-header lines (`diff --git`,
+    // `index`, `--- a/`, `+++ b/`, `@@`) never read as a heading once the marker is stripped.
+    const counts = line.startsWith("+") ? added : line.startsWith("-") ? removed : null;
+    if (counts === null) continue;
+    const text = line.slice(1);
+    if (!text.startsWith("### ")) continue;
+    for (const n of mirroredNumbersOf(text.slice(4))) bump(counts, n);
   }
   flush();
   return byIssue;
