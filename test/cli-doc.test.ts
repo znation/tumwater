@@ -72,6 +72,8 @@ test("the cap scan sees the caps the help states", () => {
   assert.ok(caps.includes("logs 7d"), caps.join(" | "));
   assert.ok(caps.includes("history 7d"), caps.join(" | "));
   assert.ok(caps.includes("report 7d"), caps.join(" | "));
+  assert.ok(caps.includes("prompt 90d"), caps.join(" | "));
+  assert.ok(caps.includes("pause 90d"), caps.join(" | "));
 });
 
 test("docs/cli.md names every long flag `tumwater help` lists", () => {
