@@ -8,6 +8,7 @@ import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "./role-notes-write.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
  * from the payload role-view.ts's rolePayload collects (the same document `--json` prints).
@@ -57,7 +58,12 @@ function inspectBodyLines(p: RoleViewPayload, now: number): string[] {
 function inspectLessonsLines(p: RoleViewPayload): string[] {
   if (p.lessons === null || p.lessons.trim() === "") return [];
   const fence = fenceFor(p.lessons);
-  return [`## Lessons`, "", fence, p.lessons.replace(/\n+$/, ""), fence, ""];
+  const lines = [`## Lessons`, "", fence, p.lessons.replace(/\n+$/, ""), fence];
+  if (p.lessonsUsage && p.lessonsUsage.lessons > 0) {
+    lines.push(`_Lessons store: ${p.lessonsUsage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${p.lessonsUsage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes._`);
+  }
+  lines.push("");
+  return lines;
 }
 
 /** The Notes fence plus the note's save-age line — the operator twin of the `<role-notes>`

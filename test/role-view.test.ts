@@ -404,6 +404,52 @@ test("rolePayload reads the role's lessons whole, one line each, null with none 
   assert.equal(rolePayload(dir, "director", NO_MODELS).lessons, null);
 });
 
+test("rolePayload reports lessonsUsage beside lessons; the render prints the store line", () => {
+  const dir = root();
+  const lessons = roleLessonsPath(dir, "feature");
+  const text = "<!-- next: L3 -->\n- L1 (2026-11-12): first\n- L2 (2026-11-13): second\n";
+  writeFileDeep(lessons, text);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  const expectedBytes = Buffer.byteLength(text, "utf8");
+  assert.equal(p.lessons, "- L1 (2026-11-12): first\n- L2 (2026-11-13): second");
+  assert.deepEqual(p.lessonsUsage, { lessons: 2, bytes: expectedBytes });
+  const md = renderRoleMarkdown(p);
+  assert.match(md, new RegExp(`_Lessons store: 2 of 12 lessons, ${expectedBytes} of 2048 bytes\._`));
+
+  // Missing file and the director: no usage field, no line.
+  assert.equal(rolePayload(dir, "clean", NO_MODELS).lessonsUsage, undefined);
+  assert.equal(rolePayload(dir, "director", NO_MODELS).lessonsUsage, undefined);
+  assert.doesNotMatch(renderRoleMarkdown(rolePayload(dir, "clean", NO_MODELS)), /Lessons store/);
+});
+
+test("a corrupted lessons file degrades to null lessons and no usage, never a throw", () => {
+  const dir = root();
+  writeFileDeep(roleLessonsPath(dir, "feature"), "- L1 (2026-11-12): no marker above me\n");
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.lessons, null);
+  assert.equal(p.lessonsUsage, undefined);
+  assert.doesNotMatch(renderRoleMarkdown(p), /Lessons store/);
+});
+
+test("a 12-lesson store prints 12 of 12 and a hand-edited store shows raw rendered bytes", () => {
+  const dir = root();
+  const lessons = roleLessonsPath(dir, "feature");
+  const lines = ["<!-- next: L13 -->"];
+  for (let i = 1; i <= 12; i++) lines.push(`- L${i} (2026-11-12): lesson ${i}`);
+  writeFileDeep(lessons, lines.join("\n") + "\n");
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.deepEqual(p.lessonsUsage, { lessons: 12, bytes: Buffer.byteLength(lines.join("\n") + "\n", "utf8") });
+  const md = renderRoleMarkdown(p);
+  assert.match(md, /_Lessons store: 12 of 12 lessons, \d+ of 2048 bytes\._/);
+
+  // A hand-edited store whose rendered bytes exceed the cap prints the actual figure.
+  const overText = "<!-- next: L2 -->\n- L1 (2026-11-12): " + "x".repeat(2100) + "\n";
+  writeFileDeep(lessons, overText);
+  const over = renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS));
+  const expectedOver = Buffer.byteLength(overText, "utf8");
+  assert.match(over, new RegExp(`_Lessons store: 1 of 12 lessons, ${expectedOver} of 2048 bytes\._`));
+});
+
 test("a corrupted lessons file degrades to null, never a throw", () => {
   const dir = root();
   // A hand-corrupted file (no next-id marker) throws on parse; the collector degrades to

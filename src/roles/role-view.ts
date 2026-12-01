@@ -34,7 +34,7 @@ import { piSettingsPath, readPiDefaultModel } from "../pi/pi-settings.js";
 import { readClaudeAccount, type ClaudeBilling } from "../agent/claude/claude-account.js";
 import { readAccount, windowEntries } from "../agent/subscription-account.js";
 import { CONFIG_BASENAME, configPath, roleLessonsPath, roleNotesPath } from "../paths.js";
-import { parseRoleLessonsText, roleLessonsText } from "./role-notes-write.js";
+import { parseRoleLessonsText, roleLessonUsage, roleLessonsText, type RoleLessonUsage } from "./role-notes-write.js";
 import { coverageRows, readQaCoverage, type CoverageRow } from "../observer/qa-coverage.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { filingRows, readFeedbackFilings, type FilingRow } from "../observer/feedback-filings.js";
@@ -389,12 +389,13 @@ function roleNoteAndSavedAt(root: string, role: string): { note: string | null; 
  * text is never pulled into the operator surface — INV-G3). A missing or empty store is "no
  * lessons" (null); a corrupted file degrades to null rather than failing the inspection, the
  * same tolerance the note read gives a torn note. The director carries none. */
-function roleLessons(root: string, role: string): string | null {
+function roleLessons(root: string, role: string): { text: string; usage: RoleLessonUsage } | null {
   if (role === DIRECTOR_ROLE) return null;
   const lessonsText = readRegularTextOrNull(roleLessonsPath(root, role));
   try {
     const store = parseRoleLessonsText(lessonsText ?? "");
-    return store.lessons.length > 0 ? roleLessonsText(store.lessons) : null;
+    if (store.lessons.length === 0) return null;
+    return { text: roleLessonsText(store.lessons), usage: roleLessonUsage(store.lessons, store.nextId) };
   } catch {
     return null;
   }
@@ -434,16 +435,19 @@ function notesAndWindowsOf(
   note: string | null;
   noteSavedAt: number | null;
   lessons: string | null;
+  lessonsUsage: RoleLessonUsage | null;
   quietHours: NonNullable<RoleViewPayload["quietHours"]>;
   contextWindow: number | null;
 } {
   const { note, noteSavedAt } = roleNoteAndSavedAt(root, role);
-  const lessons = roleLessons(root, role);
+  const lessonsRead = roleLessons(root, role);
+  const lessons = lessonsRead === null ? null : lessonsRead.text;
+  const lessonsUsage = lessonsRead === null ? null : lessonsRead.usage;
   const quietHours = roleQuietHours(cfg, role, now);
   // The resolved primary seam's declared context window. A run currently on the model
   // fallback may use a different window, which is the fallback's own documented state.
   const contextWindow = seamContextWindowForRole(cfg, role, root, modelsPath);
-  return { note, noteSavedAt, lessons, quietHours, contextWindow };
+  return { note, noteSavedAt, lessons, lessonsUsage, quietHours, contextWindow };
 }
 
 /** The role's persisted schedule (runner-state-types.ts) surfaced read-only in the payload: the
@@ -556,6 +560,7 @@ interface AssemblePayloadParams {
   note: string | null;
   noteSavedAt: number | null;
   lessons: string | null;
+  lessonsUsage?: RoleLessonUsage | null;
   flowCoverage?: CoverageRow[];
   filings?: FilingRow[];
   contextWindow: number | null;
@@ -624,12 +629,13 @@ function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 // The payload's role context: the search text, notes, observer ledgers, and the next-run
 // preview seam.
 function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, lessons, flowCoverage, filings, contextWindow, nextPrompt, root } = p;
+  const { role, resolved, note, noteSavedAt, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, root } = p;
   return {
     find: role === DIRECTOR_ROLE ? null : resolved.find,
     notes: note,
     noteSavedAt,
     lessons,
+    ...(lessonsUsage ? { lessonsUsage } : {}),
     ...(flowCoverage !== undefined ? { flowCoverage } : {}),
     ...(filings !== undefined ? { filings } : {}),
     inboxCount: queuedRolePromptCount(root, role),
@@ -708,7 +714,7 @@ export function rolePayload(
   const { state, nextPrompt, schedule } = preview;
   const { recentOutcomes, usage } = historyOf(root, role);
   const { dailyCap, dailyCapHitAt } = dailyCapOf(root, cfg, role, now, state);
-  const { note, noteSavedAt, lessons, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
+  const { note, noteSavedAt, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
   const overrides = overrideFieldsOf(root, base);
   const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride } = overrides;
   const ledgers = observerLedgers(role, root, now);
@@ -737,6 +743,7 @@ export function rolePayload(
     note,
     noteSavedAt,
     lessons,
+    lessonsUsage,
     flowCoverage,
     filings,
     contextWindow,

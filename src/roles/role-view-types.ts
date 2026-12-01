@@ -112,6 +112,10 @@ export interface RoleViewPayload {
    * lessons (its work is the operator's prompt). Read whole for display, like the note; a
    * corrupted file degrades to null rather than failing the inspection. */
   lessons: string | null;
+  /** How full the lessons store stands — the same count and whole-file byte figure
+   * `roleLessonUsage` reports (marker line included), present exactly when `lessons` is
+   * non-null and absent for the director, which has no lessons. */
+  lessonsUsage?: { lessons: number; bytes: number };
   /** The epoch-ms instant the note file was last modified (`fs.statSync(...).mtimeMs`) — the
    * operator twin of the `<role-notes>` prompt block's `last saved <day>` age, so the role
    * view can name how stale a note is. Null exactly when `notes` is null (a missing, empty
