@@ -274,8 +274,6 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         fetchView();
       });
       container.addEventListener("click", (ev) => {
-        const qg = clickClosest(ev, "input[data-action='quarantine-grep']");
-        if (qg) return; // the change listener below handles it
         // The flake-quarantine card's Release buttons (Failures view): the first click arms,
         // the second posts and re-fetches only after the post resolves (quarantineReleaseClick)
         // so the released row disappears; any other click disarms.
