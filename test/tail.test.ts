@@ -343,6 +343,13 @@ test("readBoundedTailText keeps a window that starts exactly on a line boundary"
   // The last 5 bytes are exactly the second line, whose preceding byte is a newline: the window
   // has no torn head, so dropping through its first newline would wrongly lose a whole line.
   assert.equal(readBoundedTailText(file, 5), "bbbb\n");
+
+  // Past the small-file threshold the scan is chunked, and this bound is one chunk, so the
+  // window's head byte is only in hand because the scan stops just past the bound.
+  const big = path.join(dir, "aligned-large.jsonl");
+  const line = `${"z".repeat(31)}\n`; // 32 bytes; 600 lines is 19,200 bytes, past the threshold.
+  fs.writeFileSync(big, line.repeat(600));
+  assert.equal(readBoundedTailText(big, 8192), line.repeat(256), "the chunked window keeps its whole first line");
 });
 
 test("readBoundedTailText bounds a single-line file at or under the bound and returns nothing above", () => {
