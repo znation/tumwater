@@ -182,6 +182,29 @@ test/status-payload.test.ts, test/gui-client-team.test.ts, docs/how-it-works.md,
 payload contents or order, the other tabs' pickers, or the Search matching rule. Do not add a role to the `--json` question payload or change `answeredQuestionSummaries`'s
 return shape.
 
+### `tumwater backlog --json` rows carry the `since`/`ageDays` waiting-age pair the per-list `plan --list --json`, `bug --list --json` and `questions --json` already carry, so a script reading the combined backlog can name a stale entry without parsing its heading (planned 2026-12-02 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; the `tumwater-notes show` entry takes src/notes-cli.ts, test/notes-cli.test.ts and docs/how-it-works.md's role-notes paragraph; the Questions-tab Role picker entry takes src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts, test/status-payload.test.ts, test/gui-client-team.test.ts, docs/how-it-works.md and docs/cli.md's questions row; none names src/backlog/backlog-render.ts, test/backlog-render.test.ts, src/cli/cli-help-text.ts's backlog stanza or docs/cli.md's backlog row; touches src/backlog/backlog-render.ts src/cli/cli-help-text.ts test/backlog-render.test.ts docs/cli.md)
+
+**Goal.** `tumwater backlog --json` prints the three open entry arrays with each row's `position`, `title` and `body`, and its `--ready`/`--held`/`--grep` filters keep each kept row's unfiltered position. The per-list JSON forms already name waiting time too: `plan --list --json` and `bug --list --json` rows carry `since` (the heading's filing `YYYY-MM-DD`) and `ageDays` (whole days waited, floored at 0), and `questions --json` rows carry the same pair from the heading's `(asked by … YYYY-MM-DD)` clause. The combined form drops that pair, so a script reading one filtered backlog document must re-parse each heading to answer "how long has this waited?". Add the pair to each combined `--json` row, using the same parsing and wording rules the per-list forms already apply.
+
+**Approach.**
+- src/backlog/backlog-render.ts: extend `PositionedEntry` to `BacklogEntry & { position: number; since?: string; ageDays?: number }`. Import `ageInDays` and `filingDate` from `./backlog.js` and `questionFilingDate` from `./backlog-question-answer.js`.
+- Give `positionBacklog(view, now = Date.now())` the optional `now` seam and map each section through a small private helper: plans and bugs read the heading with `filingDate`, questions with `questionFilingDate`; when the heading has no parsed stamp the row gains neither key, and when it does the row gains `since: <YYYY-MM-DD>` and `ageDays: ageInDays(since, now)`. Keep `position` first and the existing `title`/`body` fields untouched, so a filtered row keeps both its number and its age fields.
+- Leave `renderBacklogMarkdown` and `backlogPayload` unchanged: the Markdown view ignores the new fields, so the text output stays byte-identical, and the GUI's `/api/backlog` payload still carries `{title, body}` entries.
+- src/cli/cli-help-text.ts: in the `tumwater backlog` stanza, extend the `--json` row description from `position, title and body` to also name `since`/`ageDays` on a row whose heading carries a filing stamp, saying they are the same pair the entry's own list prints and that filters preserve them.
+- docs/cli.md: extend the `tumwater backlog` row's `--json` prose the same way.
+
+**Files touched.** src/backlog/backlog-render.ts, src/cli/cli-help-text.ts, test/backlog-render.test.ts, docs/cli.md.
+
+**Acceptance criteria.**
+- Given a plan headed `### Show open bugs (planned 2026-09-25)`, `tumwater backlog --json` prints its plan row with `position: 1`, the same `title`/`body`, `since: "2026-09-25"` and `ageDays` equal to `ageInDays("2026-09-25")`; a bug headed `### Logs rotate (reported 2026-09-25)` prints the same pair in its bug row.
+- An undated heading gains neither `since` nor `ageDays`, and the bare-root `--json` document keeps its exact empty arrays and `holds`/`inProgress` shape.
+- An open question headed `### Which backend? (asked by director 2026-10-01)` carries `since: "2026-10-01"` and its computed `ageDays` in the `questions` array, while a question without an `asked by` stamp carries neither key.
+- `tumwater backlog --json --grep <text keeping only the dated second plan>` prints that plan at `position: 2` with its `since`/`ageDays` intact; `--ready` and `--held` likewise keep the pair on each kept row and omit it from held/unheld rows they drop.
+- The text output of `tumwater backlog`, `--ready`, `--held`, `--grep` and `-f/--follow` is unchanged, and the GUI's `/api/backlog` payload is unchanged.
+- `tumwater help backlog` and docs/cli.md name `since`/`ageDays` in the combined `--json` row shape and say filters preserve them.
+
+**Do not.** Change `renderBacklogMarkdown`, `renderEntry`, the Markdown title lines, the hold/in-progress marks, the hidden-count line, `backlogPayload`, the GUI `/api/backlog` payload, the per-list JSON shapes, the age wording helpers (`ageInDays`, `ageText`, `ageSuffix`) or the date-parsing rules; add a `since`/`ageDays` field when the heading carries no filing stamp; or add server-side filtering to `/api/backlog`.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
