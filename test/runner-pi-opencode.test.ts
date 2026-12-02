@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { defaultConfig } from "../src/config/config.js";
 import { writeOpencodeCache, opencodeModelFree, type OpencodeCatalogCache } from "../src/agent/opencode/opencode-catalog.js";
 import { opencodeModelsPath } from "../src/paths.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { tmpdir, skipIfRoot } from "./fixtures/repo-fixtures.js";
+import fs from "node:fs";
+import path from "node:path";
 import { withOpencodeReplay } from "./fakes/fake-opencode.js";
 import { opencodeCaptures } from "./fixtures/opencode-events.js";
 import { makeHost } from "./fixtures/runner-pi-fixtures.js";
@@ -59,4 +61,28 @@ test("a $0 opencode run leaves the cached free model free through the runner", a
     assert.equal(cache.models[FREE_KEY]?.billedAt, undefined, "a $0 run leaves the model free");
     assert.equal(opencodeModelFree(cache, FREE_KEY), true);
   });
+});
+
+test("a priced opencode run whose cache write fails still returns the run", async (t) => {
+  // The observeFreeModelCost catch-all (src/runner/runner-pi.ts): an unwritable .tumwater/state
+  // makes the demotion write fail, and the run must survive it — the catch-all is the line the
+  // coverage table flags, and no test drove it until now.
+  if (skipIfRoot(t)) return;
+  const root = tmpdir();
+  writeOpencodeCache(root, { fetchedAt: 1, cliVersion: "2.0.32", models: { [FREE_KEY]: { free: true } } });
+  const config = defaultConfig();
+  config.backend = "opencode";
+  config.model = FREE_KEY.replace("opencode/", "");
+  const stateDir = path.join(root, ".tumwater", "state");
+  fs.chmodSync(stateDir, 0o555);
+  try {
+    await withOpencodeReplay(opencodeCaptures.editRun, { cannedExport: pricedExport() }, async () => {
+      const { runnerPi } = makeHost(root, config);
+      const result = await runnerPi.runRolePi(root, "work", "tumwater-feature-1-author");
+      assert.equal(result.ok, true, `a best-effort demotion must not fail the agent run: ${result.errorMessage}`);
+      assert.equal(result.costUsd, 0.05, "the run's own cost is unchanged by the failed write");
+    });
+  } finally {
+    fs.chmodSync(stateDir, 0o755);
+  }
 });
