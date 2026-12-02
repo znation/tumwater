@@ -351,11 +351,20 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
       // CLI and the run prompt print): one muted line after the lesson rows, not in the
       // section head, so the Clear button keeps its spot. A missing or malformed usage, or
       // a zero-lesson usage, adds nothing.
+      // The claim line (role-view's claim, the same title/file/stamp the CLI's claim line
+      // and the status surfaces read): one muted line naming the entry the role holds
+      // and how long it has held it. A missing or malformed claim adds nothing.
+      const claim = view.claim && typeof view.claim === "object"
+        ? view.claim
+        : null;
+      const claimLine = claim && typeof claim.title === "string" && typeof claim.file === "string" && Number.isFinite(Number(claim.at))
+        ? "<p class='muted' style='font-size:13px'>Claim: \"" + esc(claim.title) + "\" (" + esc(claim.file) + (Number(claim.at) > 0 ? ", held " + esc(fmtAgo(Number(claim.at))) : "") + ")</p>"
+        : "";
       const usage = view.lessonsUsage;
       const usageLine = lessons && usage && typeof usage === "object" && Number.isInteger(usage.lessons) && Number.isInteger(usage.bytes) && usage.lessons >= 0 && usage.bytes >= 0 && usage.lessons > 0
         ? "<p class='muted' style='font-size:13px'>Lessons store: " + usage.lessons + " of " + ROLE_LESSONS_MAX_COUNT + " lessons, " + usage.bytes + " of " + ROLE_LESSONS_MAX_BYTES + " bytes</p>"
         : "";
-      body = lessonsSection + usageLine + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
+      body = claimLine + lessonsSection + usageLine + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
         "<details><summary>Next run's prompt</summary>" + (nextPrompt ? "<pre class='mono'>" + esc(nextPrompt) + "</pre>" : (deferredLine || "<p class='muted'>Nothing to run (empty inbox).</p>")) + "</details>" +
         (nextPrompt && deferredLine ? deferredLine : "") +
         // The qa flow-coverage ledger (rolePayload's flowCoverage), the drawer twin of the

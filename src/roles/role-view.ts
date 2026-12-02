@@ -596,6 +596,7 @@ interface AssemblePayloadParams {
   nextPrompt: string | null;
   deferredInbox: { count: number; nextAt: number } | null;
   schedule: RoleScheduleView;
+  claim: RunnerState["claim"] | undefined;
   quietHours: NonNullable<RoleViewPayload["quietHours"]>;
   recentOutcomes: NonNullable<RoleViewPayload["recentOutcomes"]>;
   usage: NonNullable<RoleViewPayload["usage"]>;
@@ -697,6 +698,14 @@ function scheduleFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
   };
 }
 
+// The payload's claim: the backlog entry the role currently holds, or an empty spread when it
+// holds none (a claim-less role renders no Claim line).
+function claimFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
+  const claim = p.claim;
+  if (!claim) return {};
+  return { claim: { title: claim.title, file: claim.file, at: claim.at } };
+}
+
 // The payload's usage: the run-outcome history, the token/cost fold, and the daily cap.
 function usageFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
   const { recentOutcomes, usage, dailyCap, dailyCapHitAt } = p;
@@ -711,8 +720,9 @@ function usageFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 /** Assemble the returned `RoleViewPayload` object literal in today's key order, so the `--json`
  * document and the Markdown renderer (one shape, two surfaces) stay byte-identical. Every field
  * is spread from the named builders' results in exactly the order `rolePayload` produces today:
- * `identityFields`, `modelFields`, `overrideFields`, `contextFields`, `scheduleFields`, and
- * `usageFields`; nothing moves or disappears, so the split never changes a payload. */
+ * `identityFields`, `modelFields`, `overrideFields`, `contextFields`, `scheduleFields`,
+ * `claimFields`, and `usageFields`; nothing moves or disappears, so the split never
+ * changes a payload. */
 function assemblePayload(p: AssemblePayloadParams): RoleViewPayload {
   return {
     ...identityFields(p),
@@ -720,6 +730,7 @@ function assemblePayload(p: AssemblePayloadParams): RoleViewPayload {
     ...overrideFields(p),
     ...contextFields(p),
     ...scheduleFields(p),
+    ...claimFields(p),
     ...usageFields(p),
   } as RoleViewPayload;
 }
@@ -787,6 +798,7 @@ export function rolePayload(
     nextPrompt,
     deferredInbox,
     schedule,
+    claim: state.claim,
     quietHours,
     recentOutcomes,
     usage,

@@ -1266,3 +1266,28 @@ test("rolePayload carries ci's parity ledger and no other role's", () => {
   assert.equal(rolePayload(dir, "clean", NO_MODELS).ciParity, undefined);
   assert.equal(rolePayload(dir, "qa", NO_MODELS).ciParity, undefined);
 });
+
+test("role payload and render name the claim the role holds, with its age", () => {
+  const dir = root();
+  const NOW = 1_800_000_000_000;
+  const state = freshRunnerState("feature");
+  state.claim = { file: "PLANS.md", key: "plan-a", title: "Plan A", at: NOW - 2 * 60 * 60_000, source: "assigned" };
+  saveRunnerState(dir, state);
+  const p = rolePayload(dir, "feature", NO_MODELS, new Date(NOW));
+  assert.deepEqual(p.claim, { title: "Plan A", file: "PLANS.md", at: NOW - 2 * 60 * 60_000 });
+  const md = renderRoleMarkdown(p, NOW);
+  assert.match(md, /- Claim: "Plan A" \(PLANS\.md, held 2h ago\)/);
+
+  // A healed foreign-stamp value (at 0) drops the held clause.
+  state.claim = { file: "PLANS.md", key: "plan-a", title: "Plan A", at: 0, source: "assigned" };
+  saveRunnerState(dir, state);
+  const md0 = renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS, new Date(NOW)), NOW);
+  assert.match(md0, /- Claim: "Plan A" \(PLANS\.md\)/);
+  assert.doesNotMatch(md0, /held/);
+
+  // A claim-less role carries no claim key and no Claim line.
+  const freshDir = root();
+  const fresh = rolePayload(freshDir, "feature", NO_MODELS, new Date(NOW));
+  assert.equal(fresh.claim, undefined);
+  assert.doesNotMatch(renderRoleMarkdown(fresh, NOW), /- Claim:/);
+});

@@ -143,6 +143,11 @@ export interface RoleViewPayload {
    * unchanged. A deferred prompt is still not deliverable: `inboxCount` and `nextPrompt`
    * report only deliverable prompts. */
   deferredInbox?: { count: number; nextAt: number };
+  /** The backlog entry the role currently holds, or absent when the role holds no claim (a
+   * claim-less role renders no Claim line). `file` names the document (`PLANS.md` or
+   * `BUGS.md`); `title` is the entry's heading; `at` is the assignment stamp (`0` after the
+   * foreign-stamp heal in `healNestedRecords`). */
+  claim?: { title: string; file: "PLANS.md" | "BUGS.md"; at: number };
   /** The role's persisted schedule (runner-state-types.ts): the epoch-ms instant before which it
    * must not run again and the backoff in seconds it is currently serving (0 when not
    * backing off) — the same two fields the status `next run` cell reads. `nextRunAt` is 0

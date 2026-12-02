@@ -454,6 +454,18 @@ function scheduleLine(p: RoleViewPayload, now: number): string[] {
   return [`- Next run: ${next}`, `- Last run: ${last}`, ...(p.quietHours ?? []).map(quietHoursLine)];
 }
 
+/** The claim line: the backlog entry the role currently holds and how long it has held it —
+ * `- Claim: "<title>" (<file>, held <humanAgo(at, now)>)`, dropping the `, held …` clause when
+ * `at` is not finite or is `0` (the healed foreign-stamp value). `[]` when the payload carries
+ * no claim, so a claim-less role's render is unchanged. One home for "what is this role
+ * currently holding?". */
+function claimLine(p: RoleViewPayload, now: number): string[] {
+  const claim = p.claim;
+  if (!claim) return [];
+  const held = Number.isFinite(claim.at) && claim.at > 0 ? `, held ${humanAgo(claim.at, now)}` : "";
+  return [`- Claim: "${claim.title}" (${claim.file}${held})`];
+}
+
 /** Render one role's inspection payload as Markdown. `now` is injected (default Date.now())
  * so the schedule lines stay a pure function of the payload — the test pins a fixed clock. */
 export function renderRoleMarkdown(p: RoleViewPayload, now = Date.now()): string {
@@ -469,6 +481,7 @@ export function renderRoleMarkdown(p: RoleViewPayload, now = Date.now()): string
     ...spendLine(p),
     ...dailyCapLine(p),
     ...scheduleLine(p, now),
+    ...claimLine(p, now),
     ...recentRunsSection(p),
     "",
     ...fencedOrNone("Instructions override", p.instructions),

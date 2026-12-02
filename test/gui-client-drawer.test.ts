@@ -1727,3 +1727,23 @@ test("the drawer renders the ci parity and shows none without it", async () => {
   await flush();
   assert.doesNotMatch(t3.paintedFor("drawerrole"), /CI parity/);
 });
+
+test("the role drawer renders the claim the role holds, with its age", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, claim: { title: "Plan A", file: "PLANS.md", at: Date.now() - 2 * 60 * 60_000 } } },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /Claim: "Plan A" \(PLANS\.md, held 2h ago\)/);
+
+  // A payload with no claim paints no Claim line.
+  const t2 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null } },
+  });
+  t2.scope.toggleRole("clean");
+  await flush();
+  assert.doesNotMatch(t2.paintedFor("drawerrole"), /Claim:/);
+});
