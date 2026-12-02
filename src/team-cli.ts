@@ -5,8 +5,9 @@
  * root never comes from an argument or the cwd — a run cannot be pointed at another team.
  *
  * Subcommands:
- *   status                            the team header (pause/stop markers, main's check with
- *                                    its first failing tests when red), one line per role
+ *   status                            the team header (pause/stop markers, the new-project
+ *                                    bootstrap's progress while the hold is active, main's check
+ *                                    with its first failing tests when red), one line per role
  *                                    (paused state; a claimed role names how long it has held
  *                                    the claim, a claim-less role also names its last outcome
  *                                    and how long ago), one line per queued merge
@@ -32,7 +33,7 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { buildBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
+import { bootstrapBadge, buildBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -46,7 +47,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
+  "  status shows the team state (paused and scheduled-stop markers), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -134,7 +135,10 @@ function statusLines(root: string, now: number): string[] {
   const stop = runWindowBadge(snap.runStopsAt, now);
   const quiet = quietBadge(snap.quietHours, snap.inQuietHours);
   const build = buildText(snap.build, now);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  // The bootstrap fragment carries its own leading ` · ` and returns "" when inactive, so it
+  // drops cleanly beside the build fragment exactly like the build one.
+  const bootstrap = bootstrapBadge(snap.bootstrap);
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"

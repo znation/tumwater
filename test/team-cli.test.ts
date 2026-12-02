@@ -90,7 +90,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
 
-  assert.match(lines[0]!, /^team: stopped · main check not run yet/, "the header names the team state and the main check");
+  assert.match(lines[0]!, /^team: stopped · bootstrap: 0\/5 plans done · main check not run yet/, "the header names the team state, the bootstrap progress and the main check");
   assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
 
   const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued "));
@@ -112,6 +112,27 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.match(lines[lines.length - 1]!, new RegExp(`^queued 1/1: bugfix — ${summary} · waiting \\d+[smh]$`), "the queued line names position, role, summary and wait");
 });
 
+
+test("the header names the bootstrap progress as done plans land", async () => {
+  const { root } = await fixtureTeam();
+  const plans = path.join(root, "PLANS.md");
+  fs.appendFileSync(plans, "\n### Planned feature one (planned 2026-12-01 by the plan role)\n\n### Planned feature two (planned 2026-12-02 by the plan role)\n");
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout.trimEnd().split("\n")[0]!, /bootstrap: 2\/5 plans done/, "two done plans move the badge to 2/5");
+});
+
+test("a project with no bootstrap config prints today's header, with no bootstrap fragment", async () => {
+  const { root } = await fixtureTeam();
+  const cfg = structuredClone(loadConfig(root)) as unknown as Record<string, unknown>;
+  delete cfg.bootstrap;
+  writeConfig(root, cfg as never);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines[0]!, /^team: stopped · main check not run yet/, "the header is byte-identical to today's");
+  assert.ok(!lines[0]!.includes("bootstrap:"), "no bootstrap fragment");
+});
 
 test("a healed claim stamp of 0 renders the bare line, with no claimed-age suffix", async () => {
   const root = tmpdir();
@@ -403,7 +424,7 @@ test("status header names an indefinite team pause, and roles read paused", asyn
   pauseTeam(root);
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /team: \w+ · paused · (main check|full check) /, "an indefinite pause with no reason renders a bare paused marker");
+  assert.match(res.stdout, /team: \w+ · paused · bootstrap: 0\/5 plans done · (main check|full check) /, "an indefinite pause with no reason renders a bare paused marker");
   const lines = res.stdout.trimEnd().split("\n");
   assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — paused/);
 });
@@ -623,7 +644,7 @@ test("a running team with a checkout build names it in the header", async () => 
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.split("\n")[0]!;
-  assert.match(header, /^team: running · build aaaaaaaa · main check/, "the checkout build leads with its short sha");
+  assert.match(header, /^team: running · build aaaaaaaa · bootstrap: 0\/5 plans done · main check/, "the checkout build leads with its short sha");
 });
 
 test("a running team with a release build names the version with the commit in a parenthetical", async () => {
@@ -653,6 +674,6 @@ test("a running team with no build stamp prints the header it prints today", asy
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.split("\n")[0]!;
-  assert.match(header, /^team: running · main check/, "no build stamp leaves no empty separator");
+  assert.match(header, /^team: running · bootstrap: 0\/5 plans done · main check/, "no build stamp leaves no empty separator");
   assert.doesNotMatch(header, / ·  · /, "no doubled separator");
 });
