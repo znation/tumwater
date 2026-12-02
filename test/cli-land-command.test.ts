@@ -169,3 +169,12 @@ test("land refuses a dirty checkout before it writes, and names the uncommitted 
   assert.match(r.stderr, /your checkout has uncommitted changes/);
   assert.equal(sh(repo, "git", "rev-parse", "main"), mainBefore);
 });
+
+test("land with no ref resolves HEAD and refuses when it is already on main", async () => {
+  const { repo } = await rootWithFeat("cli land default ref");
+  const mainBefore = sh(repo, "git", "rev-parse", "main");
+  const r = await cli(repo, "land");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /nothing to land: [0-9a-f]{7,} is already on main/);
+  assert.equal(sh(repo, "git", "rev-parse", "main"), mainBefore);
+});
