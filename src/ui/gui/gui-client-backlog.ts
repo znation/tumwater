@@ -24,6 +24,9 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   let backlogMatchAt = 0;
   let queuedEdit = null;
   let queuedEditPainted = false;
+  // The base roles the Inbox Role picker last painted its options from, so the 1s poll
+  // rewrites them only when the roster changes (paintPanel's rule for a panel's markup).
+  let backlogRoleOptions = null;
   // The Plans/Bugs tabs' New form: { kind: "plan" | "bug" } or null, with the same painted
   // guard so a poll does not repaint over the typed title.
   let backlogNew = null;
@@ -167,10 +170,17 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
     }
     const activeRole = (key === "queued" || key === "questions") && backlogRole && presentBases.includes(backlogRole) ? backlogRole : "";
     if (roleTabs) {
+      // Paint the options only when the present bases change, and the value only when it
+      // differs: an unconditional rewrite every poll would close an open dropdown and reset
+      // the choice the operator is still making, the same rule syncRolePicker follows.
       const roleSelect = $("backlogrole");
-      roleSelect.innerHTML = "<option value=\"\">All roles</option>" +
-        presentBases.map((b) => "<option value='" + esc(b) + "'>" + esc(roleLabel(b)) + "</option>").join("");
-      roleSelect.value = activeRole;
+      const basesKey = presentBases.join(",");
+      if (basesKey !== backlogRoleOptions) {
+        backlogRoleOptions = basesKey;
+        roleSelect.innerHTML = "<option value=\"\">All roles</option>" +
+          presentBases.map((b) => "<option value='" + esc(b) + "'>" + esc(roleLabel(b)) + "</option>").join("");
+      }
+      if (roleSelect.value !== activeRole) roleSelect.value = activeRole;
     }
     let shown = 0;
     let html;

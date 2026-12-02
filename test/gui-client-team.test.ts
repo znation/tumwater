@@ -1872,3 +1872,24 @@ test("the Queued tab appends the length suffix after a deferred countdown", () =
   const html = panels["backlog"] ?? "";
   assert.match(html, /for the director · delivers in \S+ · 3 of 4096 chars/);
 });
+
+test("the Inbox Role picker leaves its options alone when the present roles do not change", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["director one"], inboxFiles: ["a.md"], inboxQueuedAt: [null],
+    roleInboxPrompts: { qa: [{ file: "q.md", preview: "qa one", queuedAtMs: null }] },
+  };
+  const { scope, els } = backlogScope("queued");
+  scope.renderBacklog(status);
+  const select = els["backlogrole"];
+  assert.ok(select, "the picker element exists");
+  // An identical next poll must not rewrite the options or the value: that would close an open
+  // dropdown and reset a selection the operator is still making.
+  select.innerHTML = "untouched";
+  scope.renderBacklog(status);
+  assert.equal(select.innerHTML, "untouched", "an unchanged roster does not repaint the options");
+  // A base role joining the queue does repaint them.
+  scope.renderBacklog({ ...status, roleInboxPrompts: { ...status.roleInboxPrompts, bugfix: [{ file: "b.md", preview: "bug one", queuedAtMs: null }] } });
+  assert.match(select.innerHTML ?? "", /value='bugfix'>bugfix<\/option>/);
+  assert.match(select.innerHTML ?? "", /value='qa'>qa<\/option>/);
+});
