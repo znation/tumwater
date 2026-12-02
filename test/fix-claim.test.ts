@@ -1061,6 +1061,12 @@ test("normalizeFixedHeading strips the em-dash role-attribution tail", () => {
   assert.equal(normalizeFixedHeading(em), normalizeFixedHeading(comma));
 });
 
+test("normalizeFixedHeading leaves a hyphenated word ending in fixed intact", () => {
+  const heading =
+    "An already-fixed bug: details (found by qa 2026-09-20) — fixed 2026-09-21 by the bugfix role";
+  assert.equal(normalizeFixedHeading(heading), "An already-fixed bug: details");
+});
+
 test("falseFixReason does not flag an attribution-only rewrite of an already-Fixed entry", async () => {
   const root = makeRepo();
   fs.mkdirSync(path.join(root, "src"), { recursive: true });

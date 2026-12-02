@@ -78,14 +78,15 @@ const RECORD_QUOTE_MAX = 160;
 
 /** Strip the provenance parentheticals and the `, fixed <date>` / `— fixed <date>
  * by the <role> role` suffixes a bugfix run appends when it moves an entry, so a heading
- * compares equal across the Open→Fixed move. The
- * whitespace-normalize tail is text.ts's collapseWhitespace — the one home for that step,
+ * compares equal across the Open→Fixed move. A dash form requires whitespace before the
+ * dash, so a hyphenated word such as `already-fixed` is title text, not a provenance tail.
+ * The whitespace-normalize tail is text.ts's collapseWhitespace — the one home for that step,
  * shared with planHeadingKey's PLANS.md counterpart in backlog-structure.ts. */
 export function normalizeFixedHeading(heading: string): string {
   return collapseWhitespace(
     heading
       .replace(/\([^)]*\)/g, "")
-      .replace(/[,—\u2013-]\s*fixed.*$/i, ""),
+      .replace(/(?:,\s*|\s[-—–]\s*)fixed.*$/i, ""),
   );
 }
 
