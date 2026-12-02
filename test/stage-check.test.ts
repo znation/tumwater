@@ -1558,13 +1558,16 @@ test("a re-filed entry main archived while the change ran is flagged from main's
 
 test("a failed base read yields no re-filed finding", async () => {
   // A failed base read must not collapse to an empty base, which would make every `## Open`
-  // entry look newly added. Drop the base tree object so only the merge-base read fails: main's
-  // newer archive commit, and so BUGS-FIXED.md at main's tip, still reads.
+  // entry look newly added. Drop the base BUGS.md blob so only the base read fails: the
+  // merge-base still resolves, `git status` (which finds the changed BUGS.md) still answers, and
+  // main's newer archive commit, and so BUGS-FIXED.md at main's tip, still reads. Dropping the
+  // base commit itself instead would break HEAD and take the whole check out before it read
+  // anything, passing with or without the repair.
   const { root, wt } = await repoWith({ "BUGS.md": bugsRecord("_None yet._\n") });
   writeFileDeep(path.join(root, "BUGS-FIXED.md"), `# Fixed bugs\n\n## Fixed\n\n### ${REFILED_TITLE} — fixed 2026-11-23 by the bugfix role\n\n**Fix:** it works now.\n`);
   sh(root, "git", "add", "-A");
   sh(root, "git", "commit", "-m", "archive the fix");
-  dropLooseObject(root, "HEAD^");
+  dropLooseObject(root, "HEAD:BUGS.md");
   fs.writeFileSync(path.join(wt, "BUGS.md"), bugsRecord(`### ${REFILED_TITLE}\n\n**Symptom:** it filed twice.\n`));
 
   assert.deepEqual(await stageCheckFindings(wt, "main", "selfcheck"), []);
