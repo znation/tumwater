@@ -92,6 +92,56 @@ is measured the way validation measures it, in UTF-16 code units (`text.length`)
 - The existing role-view and drawer tests pass, plus new cases for a custom role's line and a
   built-in role's absence of it.
 
+### The dashboard's Inbox tab names each queued prompt's length against the 4096-character prefill cap, the browser twin of `tumwater prompt --list`, so an operator choosing which steering message to trim sees how much of the next run's prefill it spends instead of only its 80-character preview (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the `tumwater role <id>` task-length entry, which takes src/roles/role-render.ts, src/ui/gui/gui-client-drawer-config.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; neither names the files below, and this entry edits docs/how-it-works.md's Inbox-tab sentence, a different paragraph; touches src/inbox/inbox.ts src/status/status-inbox.ts src/status/status-types.ts src/status/status-data.ts src/ui/status-payload.ts src/ui/gui/gui-client-model.ts src/ui/gui/gui-client-backlog.ts test/status-inbox.test.ts test/status-data-inbox.test.ts test/status-payload.test.ts test/gui-client-team.test.ts test/fixtures/status-fixtures.ts docs/how-it-works.md)
+
+**Goal.** `tumwater prompt --list` now prints each queued steering prompt's length as
+`[N of 4096 chars]` (`DIRECTOR_PROMPT_MAX_CHARS`, measured in UTF-16 code units), but the
+dashboard's Inbox tab still shows only the 80-character preview, its role, and its age or
+delivery countdown. Add the same length against the cap to each Inbox row's metadata, so an
+operator deciding which queued message to trim can see the cost from the page instead of
+rerunning the CLI.
+
+**Approach.**
+- src/inbox/inbox.ts: `QueuedPromptEntry` gains `chars: number`, and `queuedRolePromptEntries`
+  fills it from the full cached text (`e.text.length`, before `promptPreview` truncates), the
+  same measurement `promptLengthProblem` and `prompt --list` use. Update its doc comment.
+- src/status/status-inbox.ts: `InboxCollectResult` gains `inboxChars: number[]`, returned as
+  `queued.map((e) => e.chars)` in parallel with `inboxPrompts`; the per-role entries carry the
+  new field through unchanged.
+- src/status/status-types.ts: `StatusSnapshot` gains `inboxChars: number[]` beside
+  `inboxNotBefore` (one comment naming its parallel order and unit), and the
+  `roleInboxPrompts` entry shape gains `chars: number`.
+- src/status/status-data.ts: destructure `inboxChars` from `collectInboxes` and pass it through
+  `snapshotInboxFields`.
+- src/ui/status-payload.ts: `inboxFields` forwards `inboxChars`; `roleInboxPrompts` already
+  rides whole, so its entries' `chars` needs no extra field.
+- src/ui/gui/gui-client-model.ts: `queuedPrompts` copies `chars` onto every row — the director's
+  from `(d.inboxChars || [])[i] ?? null`, each role's from `e.chars ?? null`.
+- src/ui/gui/gui-client-backlog.ts: import `DIRECTOR_PROMPT_MAX_CHARS` and interpolate it as
+  `INBOX_PROMPT_MAX` (the composer already owns `PROMPT_MAX` in the shared browser scope, so a
+  second `PROMPT_MAX` would collide). When a row's `chars` is a finite number, append
+  ` · N of 4096 chars` to the end of its `li-meta` span, after the existing role/age or
+  delivery-countdown text; otherwise render the meta exactly as today. Keep the new suffix
+  outside the search text, like the existing age metadata.
+- docs/how-it-works.md: the Inbox-tab sentence ("lists each queued prompt and how long it has
+  waited") also names the prompt's length against the 4096-character prefill cap.
+
+**Acceptance criteria.**
+- Given a queued director prompt `hello` (5 UTF-16 units), `/api/status` (and
+  `tumwater status --json`) carries `inboxChars: [5]` parallel to `inboxPrompts`, and the
+  Inbox tab's row metadata ends with ` · 5 of 4096 chars`.
+- Given a queued prompt `café` for role `clean`, `roleInboxPrompts.clean[0].chars` is `4` (not
+  `5` bytes), and that role's Inbox row metadata ends with ` · 4 of 4096 chars`.
+- A deferred prompt keeps its `delivers in <duration>` text and appends the same suffix after
+  it; a hand-placed queue file with no enqueue stamp keeps its row and gains the suffix.
+- A row whose payload has no `chars` (an older document or a fixture that omits it) renders
+  exactly the markup it renders today, with no suffix.
+- `tumwater status --json` gains only the `inboxChars` array and each role-inbox entry's
+  `chars`; every existing key keeps its value, and no CLI text output changes.
+- The existing status-inbox, status-data-inbox, status-payload and dashboard backlog tests pass
+  after their expected `roleInboxPrompts` objects gain `chars`, plus new cases for a director
+  row, a role row, a deferred row, and a row with no `chars`.
+
 
 ## Objections
 
