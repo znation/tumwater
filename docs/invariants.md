@@ -3040,8 +3040,10 @@ extension, the list alone otherwise".
 ## Run markers: a mark names exactly one run, and the exit sweep signals only that run's processes and never fails a run
 
 Process groups cannot attribute a detached grandchild to its run (the `RUN_MARKER_VAR` doc comment
-explains why), so an environment mark does. One module, `src/process/run-marker.ts`, writes the
-mark, reads it and sweeps by it.
+explains why), so an environment mark does. Two modules, `src/process/run-marker.ts` and
+`src/process/run-marker-sweep.ts`, write the mark, read it and sweep by it: the first mints and
+exports the env composition and the pure parsers, the second owns the ps/proc reads and the
+SIGTERM/SIGKILL escalation.
 
 ### INV-AL1: a fresh mark is <harness pid>-<12 hex>, unique per run, and a nested run appends its mark to the inherited one
 
@@ -3079,7 +3081,7 @@ Linux, one `ps -wwE -U <uid>` pass elsewhere), sends each SIGTERM and returns ho
 Unmarked neighbors are left alone. A survivor gets SIGKILL 10 s later on an unref'd timer. When the
 table cannot be read, the sweep returns 0 and throws nothing.
 
-**Binds.** `src/process/run-marker.ts` (`sweepRunMarker`, the private `findMarkedPids`,
+**Binds.** `src/process/run-marker-sweep.ts` (`sweepRunMarker`, the private `findMarkedPids`,
 `readProcEnvironEntries` and `psEnvironTable`).
 
 **Pinned by.** `test/run-marker.test.ts` — "sweepRunMarker signals the marked orphan and spares the

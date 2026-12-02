@@ -12,12 +12,8 @@
 import fs from "node:fs";
 
 import { execFileAsync } from "./process.js";
-import {
-  readPsEnvironForPids,
-  readProcEnvironEntries,
-  runMarkersInEnviron,
-  runMarkersInPs,
-} from "./run-marker.js";
+import { runMarkersInEnviron, runMarkersInPs } from "./run-marker.js";
+import { readPsEnvironForPids, readProcEnvironEntries } from "./run-marker-sweep.js";
 
 /** One row of the host's process table. `etime` (wall-clock since start) and `time`
  * (cumulative CPU) stay ps's own strings: BSD and procps format them differently, and the one

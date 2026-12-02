@@ -12,23 +12,22 @@ import {
   backendBaseEnv,
   leftoversSweptMessage,
   makeRunMarker,
-  parseEtime,
   pidsMarkedInPs,
   procEnvironCarriesMarker,
   rootToken,
   runMarkerEnv,
   runMarkersInEnviron,
   runMarkersInPs,
-  sweepRunMarker,
 } from "../src/process/run-marker.js";
+import { parseEtime, sweepRunMarker } from "../src/process/run-marker-sweep.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { errnoError } from "./helpers/fs-faults.js";
 
-// The TUMWATER_RUN markers runPi stamps on its process tree (src/process/run-marker.ts): the
-// parsers over environment-entry lists and ps -E output, and the sweep that reaps this
-// run's cross-group leftovers at exit. The probe-level reads (systemProcessProbe.runMarkers)
-// stay pinned in process.test.ts; here the marker plumbing itself is under test, and the
-// probe only observes the victim fixture's marks.
+// The TUMWATER_RUN markers runPi stamps on its process tree (src/process/run-marker.ts and
+// src/process/run-marker-sweep.ts): the mint/env/parsers in the former, the sweep that reaps
+// this run's cross-group leftovers at exit in the latter. The probe-level reads
+// (systemProcessProbe.runMarkers) stay pinned in process.test.ts; here the marker plumbing
+// itself is under test, and the probe only observes the victim fixture's marks.
 import { armVictimKill, exitWithOwnerEnv, spawnMarkedVictim, spawnVictim } from "./fixtures/victim-fixture.js";
 
 // A stable non-existent path is not needed — rootToken hashes the realpath of a scratch dir —
