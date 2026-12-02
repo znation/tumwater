@@ -702,3 +702,54 @@ test("a running team with no build stamp prints the header it prints today", asy
   assert.match(header, /^team: running · bootstrap: 0\/5 plans done · main check/, "no build stamp leaves no empty separator");
   assert.doesNotMatch(header, / ·  · /, "no doubled separator");
 });
+
+test("a claim-less idle role names its next run; a due role gains nothing", async () => {
+  const root = tmpdir();
+  await initProject(root, "team next-run fixture");
+  writeOrchestratorMarker(root, []);
+  const base = Date.now();
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, nextRunAt: base + 10 * 60_000, backoffSeconds: 10 });
+  saveRunnerState(root, { ...freshRunnerState("improve"), nextRunAt: base - 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("readme"), recentOutcomes: "n".repeat(15), nextRunAt: base - 60_000 });
+  saveRunnerState(root, freshRunnerState("plan"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("feature — ")), "feature — idle — last: no change 5m ago · next run: 10m");
+  assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle — last: no change 5m ago · next run: sleeping 10m");
+  assert.equal(lines.find((l) => l.startsWith("improve — ")), "improve — idle", "a nextRunAt in the past with no yield gap gains no suffix");
+  assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle · next run: now ×4", "a due-but-yield-stretched role keeps the suffix");
+  assert.equal(lines.find((l) => l.startsWith("plan — ")), "plan — idle", "a due role with no lastResult gains nothing");
+});
+
+test("a claim-holding, running or paused role gains no next-run suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team next-run hold fixture");
+  writeOrchestratorMarker(root, []);
+  const title = "a claimed title";
+  saveRunnerState(root, { ...freshRunnerState("feature"), claim: { file: "PLANS.md", key: "k", title, at: Date.now() - 60_000, source: "assigned" }, nextRunAt: Date.now() + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), nextRunAt: Date.now() + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("improve"), running: true, nextRunAt: Date.now() + 10 * 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("feature — ")), `feature — idle — ${title} · claimed 1m ago`, "a claim-holding role line is unchanged");
+  assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle · next run: 10m", "a claim-less idle role line gains the suffix");
+  assert.match(lines.find((l) => l.startsWith("improve — "))!, /^improve — running/, "a running role gains no suffix");
+});
+
+test("a stopped team renders every role line byte-identically, with no next-run suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team stopped next-run fixture");
+  const base = Date.now();
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "changed", lastRunEndedAt: base - 5 * 60_000, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, freshRunnerState("readme"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — idle — last: merged 5m ago$/);
+  assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle");
+  assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle");
+});

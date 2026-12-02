@@ -36,6 +36,7 @@ import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
 import { bootstrapBadge, buildBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
+import { nextRunCell } from "./ui/status-render.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -154,7 +155,12 @@ function statusLines(root: string, now: number): string[] {
       return `${row.role} — ${state} — ${displayText(row.claim.title)}${held}`;
     }
     const last = lastOutcomeText(row, now);
-    return last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
+    const line = last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
+    if (state === "idle") {
+      const next = nextRunCell(row, state, now, snap.running);
+      if (next !== "-" && next !== "now") return `${line} · next run: ${next}`;
+    }
+    return line;
   });
   const entries = snap.mergeQueue.entries ?? [];
   const queued = entries.map((e, i) => {
