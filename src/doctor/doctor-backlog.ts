@@ -251,9 +251,10 @@ export const POST_REVIEW_PARKED_STREAK = 2;
 
 /** A post-merge review parked inside its transient-provider-failure backoff (INV-BT6: the drain
  * skips an entry whose `notBeforeMs` is in the future) that has also failed transiently
- * POST_REVIEW_PARKED_STREAK times or more — the queue stopped moving because the reviewer backend
- * cannot be reached, not because a change is hard. `notBeforeMs` is the deadline the drain waits
- * for and `consecutiveTransientFailures` how many runs in a row ended on the wall. */
+ * POST_REVIEW_PARKED_STREAK times or more — this review is waiting on the reviewer backend's wall,
+ * not because a change is hard. The advice is about this entry, not the whole queue: INV-BT6 lets a
+ * later entry's review run while one waits. `notBeforeMs` is the deadline the drain waits for and
+ * `consecutiveTransientFailures` how many runs in a row ended on the wall. */
 interface ParkedPostReview {
   commit: string;
   role: string;
