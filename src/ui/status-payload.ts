@@ -1,4 +1,4 @@
-import { answeredQuestionSummaries, questionFilingDate } from "../backlog/backlog-question-answer.js";
+import { answeredQuestionSummaries, questionAsker, questionFilingDate } from "../backlog/backlog-question-answer.js";
 import { ageText, completionDate, donePlanEntries, DONE_DATE_RE, FIXED_DATE_RE, filingDate, fixedBugEntries, openBugs, openQuestions, plannedPlans, type BacklogEntry } from "../backlog/backlog.js";
 import { backlogHolds, backlogInProgress, backlogMarks, refusedEntries } from "../backlog/backlog-eligibility.js";
 import { finishedTitle } from "../backlog/backlog-md.js";
@@ -539,6 +539,7 @@ function backlogFields(
   now: number,
 ) {
   const bugs = openBugs(root);
+  const answered = answeredQuestionSummaries(root, DASHBOARD_ANSWERED_QUESTIONS);
   const stampAgeText = (title: string) => {
     const date = filingDate(title);
     return date === null ? "" : ageText(date, now);
@@ -558,6 +559,11 @@ function backlogFields(
       const date = questionFilingDate(t);
       return date === null ? "" : ageText(date, now);
     }),
+    // Parallel to the open/answered question lists: the role id named in each heading's
+    // `(asked by …)` clause, null for a heading with no clause — the dashboard's Questions
+    // tab Role picker reads these to scope rows.
+    questionRoles: questions.map((t) => questionAsker(t)),
+    answeredQuestionRoles: answered.map((a) => questionAsker(a.title)),
     // The holds and working-on-it marks beside those titles, index-for-index parallel
     // (backlogMarks and plannedPlans/openBugs walk the same sectionEntries file order): an
     // eligible entry nobody is working on is the empty string, so a client can append the
@@ -574,7 +580,7 @@ function backlogFields(
     questions,
     // The newest answered questions, newest first, read fresh each poll like the other backlog
     // lists. Alerts and badges keep counting open questions only.
-    answeredQuestions: answeredQuestionSummaries(root, DASHBOARD_ANSWERED_QUESTIONS),
+    answeredQuestions: answered,
     // The newest done plans and fixed bugs, newest first: cleaned titles only, no bodies, read
     // fresh each poll. Badges and alerts keep counting open entries only.
     donePlans: recentFinished(donePlanEntries(root, DASHBOARD_RECENT_FINISHED), DONE_DATE_RE),

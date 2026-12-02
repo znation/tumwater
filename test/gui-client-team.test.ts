@@ -1739,6 +1739,9 @@ test("setBacklogRole trims, stores and repaints; the picker is hidden off the In
   const plans = backlogScope("plans", { backlogRole: "qa" });
   plans.scope.renderBacklog({ questions: [], plans: ["A"], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {} });
   assert.equal(plans.els["backlogrolewrap"]?.hidden, true, "the wrapper is hidden on the Plans tab");
+  const q = backlogScope("questions");
+  q.scope.renderBacklog({ questions: [], plans: [], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {} });
+  assert.equal(q.els["backlogrolewrap"]?.hidden, false, "the wrapper is visible on the Questions tab");
 });
 
 test("the Inbox Role picker paints the All-roles option with the current selection hidden", () => {
@@ -1755,4 +1758,81 @@ test("the Inbox Role picker paints the All-roles option with the current selecti
   assert.match(opts, /value='director'>director<\/option>/);
   // Director is the only role present, so the option list is All roles + Director.
   assert.equal(els["backlogrole"]?.value, "");
+});
+
+// The Questions tab shares the Inbox Role picker: options are the base ids present in the
+// open + answered roles, in first-appearance order; the remembered selection narrows rows;
+// a question with no asker clause survives All roles but is dropped under any role.
+test("the Questions tab Role picker narrows open and answered rows to one base role", () => {
+  const status = {
+    questions: ["Director q (asked by director 2026-10-14)", "Feature-2 q (asked by feature-2 2026-10-15)", "No clause q"],
+    questionRoles: ["director", "feature-2", null],
+    answeredQuestions: [{ title: "Plan a? (asked by plan 2026-10-15)", decision: "d" }],
+    answeredQuestionRoles: ["plan"],
+    plans: [], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {},
+  };
+  const { scope, panels, els } = backlogScope("questions", { backlogRole: "feature" });
+  scope.renderBacklog(status);
+  const opts = els["backlogrole"]?.innerHTML ?? "";
+  assert.match(opts, /value="">All roles<\/option>/);
+  assert.match(opts, /value='director'>director<\/option>/);
+  assert.match(opts, /value='feature'>feature<\/option>/);
+  assert.match(opts, /value='plan'>plan<\/option>/);
+  assert.equal(els["backlogrole"]?.value, "feature");
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /Feature-2 q/);
+  assert.doesNotMatch(html, /Director q/);
+  assert.doesNotMatch(html, /No clause q/);
+  assert.doesNotMatch(html, /Plan a\?/);
+  // All roles restores everything.
+  const all = backlogScope("questions");
+  all.scope.renderBacklog(status);
+  const ahtml = all.panels["backlog"] ?? "";
+  assert.match(ahtml, /Director q/);
+  assert.match(ahtml, /Feature-2 q/);
+  assert.match(ahtml, /No clause q/);
+  assert.match(ahtml, /Plan a\?/);
+  // Director keeps only the director question and drops the feature and plan-scoped rows.
+  const dir = backlogScope("questions", { backlogRole: "director" });
+  dir.scope.renderBacklog(status);
+  const dhtml = dir.panels["backlog"] ?? "";
+  assert.match(dhtml, /Director q/);
+  assert.doesNotMatch(dhtml, /Feature-2 q/);
+  assert.doesNotMatch(dhtml, /Plan a\?/);
+  // Plan keeps only the answered row.
+  const plan = backlogScope("questions", { backlogRole: "plan" });
+  plan.scope.renderBacklog(status);
+  const ph = plan.panels["backlog"] ?? "";
+  assert.match(ph, /Plan a\?/);
+  assert.doesNotMatch(ph, /Director q/);
+});
+
+test("the Questions tab Role picker keeps unfiltered indexes and Answer buttons", () => {
+  const status = {
+    questions: ["Director q (asked by director 2026-10-14)", "Feature q (asked by feature 2026-10-15)"],
+    questionRoles: ["director", "feature"],
+    answeredQuestions: [],
+    answeredQuestionRoles: [],
+    plans: [], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {},
+  };
+  const { scope, panels } = backlogScope("questions", { backlogRole: "director" });
+  scope.renderBacklog(status);
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /data-file='questions' data-index='0'>Answer<\/button>/);
+  assert.doesNotMatch(html, /data-index='1'/);
+});
+
+test("the Questions tab Role picker composes with the search box", () => {
+  const status = {
+    questions: ["Director q (asked by director 2026-10-14)", "Other q (asked by director 2026-10-15)"],
+    questionRoles: ["director", "director"],
+    answeredQuestions: [],
+    answeredQuestionRoles: [],
+    plans: [], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {},
+  };
+  const { scope, panels } = backlogScope("questions", { backlogRole: "director", backlogGrep: "zzz" });
+  scope.renderBacklog(status);
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /Nothing matches this search and role/);
+  assert.match(html, /Clear the search box or pick All roles/);
 });

@@ -139,7 +139,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
     $("backlogready").checked = backlogReady;
     $("backlogheldwrap").hidden = !readyTabs;
     $("backlogheld").checked = backlogHeld;
-    const roleTabs = key === "queued";
+    const roleTabs = key === "queued" || key === "questions";
     $("backlogrolewrap").hidden = !roleTabs;
     // Search narrows rows by the text each one shows, or by a body match from /api/backlog-match;
     // indexes stay the payload's own. Inbox rows also match their full text there (the queued key).
@@ -156,9 +156,14 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
     const presentBases = [];
     if (key === "queued") {
       for (const q of list) { const base = baseRole(q.role); if (!presentBases.includes(base)) presentBases.push(base); }
+    } else if (key === "questions") {
+      const roles = d.questionRoles || [];
+      const answeredRoles = d.answeredQuestionRoles || [];
+      for (const asker of roles) { const base = asker && baseRole(asker); if (base && !presentBases.includes(base)) presentBases.push(base); }
+      for (const asker of answeredRoles) { const base = asker && baseRole(asker); if (base && !presentBases.includes(base)) presentBases.push(base); }
     }
-    const activeRole = key === "queued" && backlogRole && presentBases.includes(backlogRole) ? backlogRole : "";
-    if (key === "queued") {
+    const activeRole = (key === "queued" || key === "questions") && backlogRole && presentBases.includes(backlogRole) ? backlogRole : "";
+    if (roleTabs) {
       const roleSelect = $("backlogrole");
       roleSelect.innerHTML = "<option value=\"\">All roles</option>" +
         presentBases.map((b) => "<option value='" + esc(b) + "'>" + esc(roleLabel(b)) + "</option>").join("");
@@ -229,6 +234,10 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       const rows = list.map((title, i) => {
         const t = splitTitle(title);
         const mark = holds[i] || "";
+        if (key === "questions" && activeRole) {
+          const asker = (d.questionRoles || [])[i];
+          if (!asker || baseRole(asker) !== activeRole) return "";
+        }
         if (!hit(t.title + " " + t.meta + " " + mark, key, i)) return "";
         // Count only the rows this view paints: the plain list paints every rendered row, Ready
         // only the eligible (un-blocked) rows, and Held only the blocked ones — so a search that
@@ -263,7 +272,14 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         + (readyOnly ? "" : heldCount ? "<div class='list-item list-divider'><span class='li-meta'>Blocked (" + heldCount + ")</span></div>" + held.join("") : "")
         + (heldOnly && !heldCount ? "<div class='empty'><strong>No held " + (key === "plans" ? "plans" : "bugs") + "</strong>No entry is held.</div>" : "");
     }
-    const answered = (key === "questions" ? (d.answeredQuestions || []) : []).map((a, i) => ({ a, i })).filter((x) => hit(x.a.title + " " + (x.a.decision || ""), "answered", x.i));
+    const answered = (key === "questions" ? (d.answeredQuestions || []) : []).map((a, i) => ({ a, i }))
+      .filter((x) => {
+        if (activeRole) {
+          const asker = (d.answeredQuestionRoles || [])[x.i];
+          if (!asker || baseRole(asker) !== activeRole) return false;
+        }
+        return hit(x.a.title + " " + (x.a.decision || ""), "answered", x.i);
+      });
     // The answered/finished rows paint outside the held list, so only Held only suppresses them
     // (and their shown contribution); they are untouched on every other tab/view.
     if (!heldOnly) shown += answered.length;
@@ -282,7 +298,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           (f.completedOn ? "<span class='li-meta'>" + esc((key === "plans" ? "done " : "fixed ") + f.completedOn) + "</span>" : "") + "</button></div>";
       }).join("");
     }
-    const roleActive = key === "queued" && !!activeRole;
+    const roleActive = (key === "queued" || key === "questions") && !!activeRole;
     if ((needle || roleActive) && list.length && !shown) html = "<div class='empty'><strong>" +
       (roleActive ? "Nothing matches this search and role" : "Nothing matches this search") +
       "</strong>" +

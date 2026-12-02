@@ -1316,3 +1316,17 @@ test("status payload carries planAges, bugAges and questionAges parallel to the 
   assert.deepEqual(payload.questionAges, ["since 2026-10-14 (1d)"]);
   assert.deepEqual(payload.questionAges.length, payload.questions.length);
 });
+
+test("status payload carries questionRoles and answeredQuestionRoles parallel to the question lists", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "question roles test");
+  writeBacklogFile(repo, "QUESTIONS.md", [
+    { heading: "## Open", body: "### One (asked by director 2026-10-14)\n\nContext.\n\n### Two\n\nNo asker clause." },
+    { heading: "## Answered", body: "### Answered one (asked by plan 2026-10-15)\n\n**Answered 2026-10-15 by plan:** done" },
+  ]);
+  const payload = (await statusPayload(repo)) as { questions: string[]; answeredQuestions: { title: string }[]; questionRoles: (string | null)[]; answeredQuestionRoles: (string | null)[] };
+  assert.deepEqual(payload.questionRoles, ["director", null]);
+  assert.deepEqual(payload.answeredQuestionRoles, ["plan"]);
+  assert.equal(payload.questionRoles.length, payload.questions.length);
+  assert.equal(payload.answeredQuestionRoles.length, payload.answeredQuestions.length);
+});

@@ -5,6 +5,86 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's Questions tab gets the same Role picker the Inbox tab carries, keeping only the open and recently answered questions whose heading's `(asked by <role> …)` clause names one role (a base id includes its instances), the browser twin of the landed `tumwater questions --role`, so an operator reading a long outbox sees one role's decisions without scanning every question (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; the `tumwater doctor --grep` entry, which takes src/cli/cli-doctor-command.ts, src/cli/cli-help-text.ts, src/ui/gui/gui-client-settings.ts, src/ui/gui/gui-client-boot.ts, test/doctor.test.ts, test/gui-client-settings.test.ts and docs/cli.md's doctor row; and the `tumwater-notes show` entry, which takes src/notes-cli.ts, test/notes-cli.test.ts and docs/how-it-works.md's role-notes paragraph. None names src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts, test/status-payload.test.ts or test/gui-client-team.test.ts; this entry edits docs/cli.md's questions row, not the doctor row, and docs/how-it-works.md's Questions-tab sentence, not the role-notes paragraph; touches src/ui/status-payload.ts src/ui/gui/gui-client-backlog.ts test/status-payload.test.ts test/gui-client-team.test.ts docs/how-it-works.md docs/cli.md) — done 2026-12-02 by the feature role
+
+**Goal.** `tumwater questions` and `tumwater questions --answered` now take `--role <id>[,<id>...]`
+and keep only the questions whose heading's `(asked by <role> …)` clause names a listed role, a
+base id taking its instances. The dashboard's Questions tab still lists every open question and
+the five newest answered ones with no role scope, even though its Inbox tab already has a Role
+picker (`#backlogrole`) beside the Search box. Extend that same picker to the Questions tab so the
+browser can read one role's questions, open and answered, without scanning the outbox.
+
+**Approach.**
+- src/ui/status-payload.ts: import `questionAsker` beside `questionFilingDate` from
+  `../backlog/backlog-question-answer.js`. In `backlogFields`, bind the answered summaries once
+  (`const answered = answeredQuestionSummaries(root, DASHBOARD_ANSWERED_QUESTIONS);`) and add two
+  arrays parallel to the existing lists: `questionRoles: questions.map((t) => questionAsker(t))`
+  (null for a heading with no clause) and
+  `answeredQuestionRoles: answered.map((a) => questionAsker(a.title))`. Leave `questions`,
+  `answeredQuestions`, `questionAges` and the other payload fields unchanged.
+- src/ui/gui/gui-client-backlog.ts: keep the existing `backlogRole` state and `backlog-role`
+  storage key. In `renderBacklog`:
+  - Make the picker visible on the Questions tab as well as Inbox (`roleTabs = key === "queued" ||
+    key === "questions"`), still hidden on Plans and Bugs.
+  - For Questions, build `presentBases` from the non-null `d.questionRoles` entries in open-question
+    order, then the non-null `d.answeredQuestionRoles` entries, mapping each through `baseRole` and
+    keeping first appearance, so `feature` and `feature-2` share one Feature option. Fill
+    `#backlogrole` with `All roles` plus those bases for both tabs, and keep `activeRole` empty
+    when the remembered role is not present.
+  - In the open-row map, when `key === "questions"` and `activeRole` is set, drop the row before the
+    search test when `d.questionRoles[i]` is null or `baseRole(asker) !== activeRole`; otherwise
+    keep it. The row's `data-index` stays the unfiltered Questions-tab position, so its Answer
+    button still addresses the same question.
+  - In the answered-row map, apply the same base-role test from `d.answeredQuestionRoles[i]`
+    before the search test; an unanswered/absent role is excluded by any role scope.
+  - Treat a Questions role scope like the Inbox one for the empty state (`roleActive` also true for
+    Questions), so a selected role with no matching rows shows `Nothing matches this search and
+    role` and the `Clear the search box or pick All roles …` hint.
+- test/gui-client-team.test.ts: update the Inbox picker test that asserts the wrapper is hidden off
+  the Inbox tab, so it instead asserts visible on Questions and hidden on Plans/Bugs. Add cases
+  driven by payloads with open questions asked by `director` and `feature-2` and an answered
+  question asked by `plan`: the options are `All roles`, Director, Feature, Plan; choosing Feature
+  keeps only the `feature-2` open question and the `feature`-scoped answered row; All roles restores
+  both lists; a question with no asker clause survives All roles but is excluded under a role; and
+  the role scope composes with the Search box and the empty-state wording.
+- test/status-payload.test.ts: a test over a QUESTIONS.md with open questions asked by `director`
+  and (no clause), and an answered question asked by `plan`, asserts `questionRoles` equals
+  `["director", null]` and `answeredQuestionRoles` equals `["plan"]`, each parallel to its list.
+- docs/how-it-works.md: after the Inbox-tab Role picker sentence, say the Questions tab carries the
+  same Role picker, keeping the questions whose heading's `(asked by …)` clause names one role (a
+  base id includes its instances) and narrowing the Answered recently rows the same way, the
+  browser twin of `tumwater questions --role`.
+- docs/cli.md: in the questions row's `--role` sentence, name the dashboard Questions tab's Role
+  picker as the same role scope, as the Inbox entry does for `prompt --list --role`.
+
+**Files touched.** src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts,
+test/status-payload.test.ts, test/gui-client-team.test.ts, docs/how-it-works.md, docs/cli.md.
+
+**Acceptance criteria.**
+- Given a payload whose `questions` are `[director question, unasked question]` with
+  `questionRoles: ["director", null]` and an answered list with
+  `answeredQuestionRoles: ["plan"]`, the Questions tab's Role picker offers `All roles`, Director
+  and Plan, in that order.
+- Given open questions asked by `director` and `feature-2`, choosing Feature paints only the
+  `feature-2` question, and choosing Director paints only the director question; choosing All roles
+  paints both again. The Answer buttons still carry each row's original unfiltered index.
+- Given an answered question asked by `plan`, choosing Plan keeps it under Answered recently;
+  choosing Director drops it.
+- A question whose heading has no `(asked by …)` clause shows under All roles and is dropped once
+  any role is selected.
+- The Questions picker composes with the Search box: a selected role plus a non-matching search
+  shows `Nothing matches this search and role` and the `Clear the search box or pick All roles`
+  hint; with no role selected the existing search-only wording is unchanged.
+- The picker wrapper is visible on Inbox and Questions and hidden on Plans and Bugs, and the
+  selected base role survives a repaint through the remembered `backlog-role` value.
+- test/gui-client-team.test.ts and test/status-payload.test.ts pass, and
+  `node scripts/tsc.mjs --incremental` passes.
+
+**Do not.** Change `questionAsker`'s parsing, the CLI's `questions --role` behavior or help text,
+`--show`/`questions answer` numbering, the `questions`, `answeredQuestions` or `questionAges`
+payload contents or order, the other tabs' pickers, or the Search matching rule. Do not add a role to the `--json` question payload or change `answeredQuestionSummaries`'s
+return shape.
+
 ### `tumwater doctor` takes `--grep <text>` to keep only the checks whose name contains the text, and the dashboard's Health check card gets a Search box that does the same, so an operator can audit one family of checks (codex, backlog, merge, stale) without naming each one (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; touches src/cli/cli-doctor-command.ts src/cli/cli-help-text.ts src/ui/gui/gui-client-settings.ts src/ui/gui/gui-client-boot.ts test/doctor.test.ts test/gui-client-settings.test.ts docs/cli.md — done 2026-12-02 by the feature role)
 
 **Goal.** `DOCTOR_CHECK_NAMES` (src/doctor/doctor-check-names.ts) holds 83 row names, and
