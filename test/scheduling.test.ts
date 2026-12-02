@@ -429,7 +429,7 @@ test("a work role's self-requeued inbox waits its min-run clock; a fresh prompt 
   const r = runner("ci");
   r.state.runs = 1;
   r.state.lastRunEndedAt = end;
-  r.state.nextRunAt = end + 7_200_000; // a future next-run clock (a skipped run's idle backoff also lands here)
+  r.state.nextRunAt = end + 7_200_000; // an arbitrary future next-run clock (a skipped run now schedules the shorter idle ladder)
   const selfRequeued = { inboxSelfRequeued: true };
   assert.deepEqual(isEligible(r, end + 1_000, "abc", 1, selfRequeued), { run: false }, "the next poll");
   assert.deepEqual(isEligible(r, end + 7_200_000, "abc", 1, selfRequeued), { run: true, reason: "inbox" }, "on the clock");
