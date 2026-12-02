@@ -319,7 +319,7 @@ test("renderRoleMarkdown renders the payload's sections, with verbatim text fenc
   assert.match(md, /- Over-cap model: fp\/fm \(priced\)/); // no definitions file in the fixture
   assert.match(md, /- Min run interval: 20s/);
   assert.match(md, /- Inbox: 1/);
-  assert.match(md, /## Instructions override\n\n```\nBe terse\.\nThen terser\.\n```/); // verbatim, fenced
+  assert.match(md, /## Instructions override\n\ninstructions: 22 of 4096 chars\n\n```\nBe terse\.\nThen terser\.\n```/); // usage line, then verbatim, fenced
   assert.match(md, /## Find text/);
   assert.match(md, /check the scheduler first/); // the queued prompt rides in the preview
   assert.match(md, /## Next run's prompt/);

@@ -9,6 +9,7 @@ import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "./role-notes-write.js";
+import { ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
  * from the payload role-view.ts's rolePayload collects (the same document `--json` prints).
@@ -35,6 +36,24 @@ function fencedOrNone(label: string, text: string | null, noneNote = "none"): st
   if (text === null || text.trim() === "") return [`## ${label}`, "", `_(${noneNote})_`, ""];
   const fence = fenceFor(text);
   return [`## ${label}`, "", fence, text.replace(/\n+$/, ""), fence, ""];
+}
+
+/** The Instructions override section: the fenced block plus the length-against-cap line,
+ * measured the same way config-validation-roles.ts measures it (text.length, UTF-16 code units).
+ * Null or blank keeps fencedOrNone's placeholder pair, with no usage line. */
+function instructionsSection(text: string | null): string[] {
+  if (text === null || text.trim() === "") return fencedOrNone("Instructions override", text);
+  const fence = fenceFor(text);
+  return [
+    "## Instructions override",
+    "",
+    `instructions: ${text.length} of ${ROLE_INSTRUCTIONS_MAX_CHARS} chars`,
+    "",
+    fence,
+    text.replace(/\n+$/, ""),
+    fence,
+    "",
+  ];
 }
 
 /** The notes, prompt and disclosure blocks alone — what renderRoleMarkdown splices after
@@ -484,7 +503,7 @@ export function renderRoleMarkdown(p: RoleViewPayload, now = Date.now()): string
     ...claimLine(p, now),
     ...recentRunsSection(p),
     "",
-    ...fencedOrNone("Instructions override", p.instructions),
+    ...instructionsSection(p.instructions),
     ...fencedOrNone(
       "Find text",
       p.find,

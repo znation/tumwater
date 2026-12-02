@@ -622,6 +622,10 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   $("scrim").addEventListener("click", closeDrawer);
   $("drawer").addEventListener("input", (ev) => {
     if (ev.target && ev.target.id === "transcriptgrep") setTranscriptGrep(ev.target.value);
+    else if (ev.target && ev.target.id === "instructionsedittext") {
+      const usage = $("instructions-usage");
+      if (usage) usage.textContent = instructionsUsageText(ev.target.value);
+    }
   });
   $("drawer").addEventListener("click", (ev) => {
     if (clickClosest(ev, "button[data-transcript-prompts]")) {

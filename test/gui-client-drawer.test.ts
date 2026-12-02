@@ -1280,8 +1280,12 @@ test("the instructions row always renders and its editor prefills the override, 
   withInst.scope.startInstructionsEdit("clean", "Stay small.\nBe terse.");
   role = withInst.paintedFor("drawerrole");
   assert.match(role, /<textarea id='instructionsedittext' rows='10' class='mono'/);
+  assert.match(role, /<div class='settings-key' id='instructions-usage'>21 of 4096 chars<\/div>/);
   assert.match(role, /data-act='instructions-save' data-arg='clean'/);
   assert.match(role, /data-act='instructions-discard' data-arg='clean'/);
+  // Typing rewrites the usage line.
+  withInst.el("drawer").listeners["input"]!({ target: { id: "instructionsedittext", value: "Stay small.\nBe terser." } });
+  assert.equal(withInst.el("instructions-usage").textContent, "22 of 4096 chars");
   // Discarding restores the sentence and button.
   withInst.scope.stopInstructionsEdit();
   role = withInst.paintedFor("drawerrole");

@@ -5,6 +5,75 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater role <id>` and the dashboard role drawer's instructions editor report the standing instructions' length against the 4096-char cap, so an operator editing them sees how full they stand instead of discovering the cap from a refused save (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which touches only test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md; touches src/roles/role-render.ts src/ui/gui/gui-client-drawer-config.ts src/ui/gui/gui-client-drawer.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md) — done 2026-12-02 by the feature role
+
+**Goal.** `roles.<base>.instructions` is capped at `ROLE_INSTRUCTIONS_MAX_CHARS` (4096) by
+`config-validation-roles.ts`'s `checkPromptLength`, and a refused save names the cap, but the two
+read surfaces hide it: `tumwater role <id>` renders the override as a bare fenced block, and the
+role drawer's editor seeds a textarea with no count. Show the same
+`instructions: N of 4096 chars` on both, measured the way the cap is measured (`text.length`,
+UTF-16 code units), so an operator writing a long override sees the room left before Save. The
+drawer's count updates as the operator types.
+
+**Approach.**
+- src/roles/role-render.ts: import `ROLE_INSTRUCTIONS_MAX_CHARS` from
+  `../config/config-schema.js` (config-schema imports only `json-object.js` at runtime, so no
+  cycle). Replace `...fencedOrNone("Instructions override", p.instructions)` in
+  `renderRoleMarkdown` with a dedicated local helper, e.g. `instructionsSection(text)`, leaving
+  `fencedOrNone` untouched for the Find text and Next run's prompt blocks. With a non-null,
+  non-blank text it returns `## Instructions override`, a blank line,
+  `instructions: <text.length> of <ROLE_INSTRUCTIONS_MAX_CHARS> chars`, a blank line, then the
+  fenced block built with `fenceFor` exactly as `fencedOrNone` builds it today (display still
+  trims trailing newlines; the count is on the raw stored text). Null or blank keeps today's
+  `## Instructions override` / `_(none)_` pair and prints no usage line.
+- src/ui/gui/gui-client-drawer-config.ts: import the same constant. Inside the `String.raw`
+  template add `const INSTRUCTIONS_MAX = ${ROLE_INSTRUCTIONS_MAX_CHARS};` and a function
+  declaration `function instructionsUsageText(text) { return text.length + " of " + INSTRUCTIONS_MAX + " chars"; }`.
+  In `drawerConfigHtml`'s `instEditing` branch, between the `#instructionsedittext` textarea and
+  `saveDiscard("instructions")`, render
+  `<div class='settings-key' id='instructions-usage'>` + `instructionsUsageText(instructionsEditing.text)` + `</div>`.
+  The read-only clamped row stays unchanged.
+- src/ui/gui/gui-client-drawer.ts: extend the existing delegated
+  `$("drawer").addEventListener("input", ...)` (today only `transcriptgrep`) with a branch: when
+  `ev.target.id === "instructionsedittext"`, set `#instructions-usage`'s `textContent` to
+  `instructionsUsageText(ev.target.value)` when that element exists. The helper is a function
+  declaration in the drawer-config region spliced after this region into the same script, so it
+  is in scope for the listener; no second listener is added.
+- docs/cli.md: in the Watch one role row, say the `## Instructions override` block names
+  `instructions: N of 4096 chars` and that the dashboard drawer's editor shows the same count and
+  updates as you type.
+- Tests: test/role-view.test.ts's `renderRoleMarkdown renders the payload's sections` case gains
+  the usage line between the heading and the fence (the fixture text `Be terse.\nThen terser.`
+  is 22 units); the unset case's `_(none)_` expectation stays. test/gui-client-drawer.test.ts's
+  `the instructions row always renders and its editor prefills the override` case asserts the
+  usage div after the textarea (`Stay small.\nBe terse.` is 21 units), then calls the drawer
+  element's `input` listener with `{ target: { id: "instructionsedittext", value: "Stay small.\nBe terser." } }`
+  and asserts `#instructions-usage` reads `22 of 4096 chars`.
+
+**Acceptance criteria.**
+- Given `roles.feature.instructions` set to `Be terse.\nThen terser.` (22 UTF-16 units),
+  `tumwater role feature` prints, in order, `## Instructions override`, a blank line,
+  `instructions: 22 of 4096 chars`, a blank line, then the fenced `Be terse.\nThen terser.`
+  block.
+- An instructions override of one astral emoji prints `instructions: 2 of 4096 chars`, the same
+  `.length` the over-cap refusal counts.
+- A role with no instructions override still prints `## Instructions override` followed by
+  `_(none)_`, with no `instructions:` line.
+- `tumwater role feature --json` keeps today's shape (no new keys); the override string is
+  already carried there.
+- Opening the drawer's instructions editor for `Stay small.\nBe terse.` renders the textarea
+  followed by `<div class='settings-key' id='instructions-usage'>21 of 4096 chars</div>`, and
+  firing the drawer's input listener for a textarea holding `Stay small.\nBe terser.` rewrites
+  it to `22 of 4096 chars`. The read-only clamped row and the Save/Discard controls are
+  unchanged.
+- test/role-view.test.ts and test/gui-client-drawer.test.ts pass with those expectations, and
+  `node scripts/tsc.mjs --incremental` passes.
+
+**Do not.** Change the cap or its validation, the refusal wording, the write confirmations
+(`instructions saved (N chars)`), the stored text or its trailing-newline trimming, the fenced
+block's escaping, the `_(none — the director is driven by its inbox, not by instructions)_`
+find-text note, the drawer's read-only Instructions row, or any `--json` shape.
+
 ### `tumwater brief` and the dashboard's Brief card print the brief's length against its 4096-char cap, so an operator editing the brief sees how full it stands instead of discovering the cap from a refused save (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; touches src/brief/brief.ts src/cli/cli-brief-command.ts src/cli/cli-help-text.ts src/gui/gui-admin-endpoints.ts src/ui/gui/gui-client-settings.ts test/cli-brief-command.test.ts test/gui-endpoints.test.ts test/gui-client-settings.test.ts docs/cli.md) — done 2026-12-02 by the feature role
 
 **Goal.** The brief is capped at `BRIEF_TEXT_MAX_CHARS` (4096) and a write over it is refused

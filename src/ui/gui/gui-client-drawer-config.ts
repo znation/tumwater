@@ -4,7 +4,12 @@
  * open/close, the role and entry bodies, and the editing state this section reads. Spliced into
  * gui-client.ts's script straight after the drawer, reaching its helpers (esc, kvRow, the
  * *Editing state) through that concatenation. */
+import { ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
+
 export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
+  const INSTRUCTIONS_MAX = ${ROLE_INSTRUCTIONS_MAX_CHARS};
+  function instructionsUsageText(text) { return text.length + " of " + INSTRUCTIONS_MAX + " chars"; }
+
   // A Configuration section built from the same /api/role payload the CLI's tumwater role
   // <id> renders (rolePayload), so the drawer's and the terminal's rows read one document and
   // cannot drift: what the role RUNS ON (model/tier, image reading, the
@@ -250,6 +255,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     const instBody = instText.trim() !== "" ? clamp(instText) : "No standing instructions.";
     const instControl = instEditing
       ? "<textarea id='instructionsedittext' rows='10' class='mono' style='width:100%'>" + esc(instructionsEditing.text) + "</textarea>" +
+        "<div class='settings-key' id='instructions-usage'>" + instructionsUsageText(instructionsEditing.text) + "</div>" +
         saveDiscard("instructions")
       : editButton("instructions-edit", "Edit");
     rows.push(editableRow("Instructions override", instBody, instText, instControl));
