@@ -7,7 +7,8 @@
  * Subcommands:
  *   status                            the team header (pause/stop markers, main's check with
  *                                    its first failing tests when red), one line per role
- *                                    (paused state), one line per queued merge
+ *                                    (paused state; a claim-less role also names its last
+ *                                    outcome and how long ago), one line per queued merge
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     a base id --role also takes its instances' runs
  *
@@ -23,6 +24,7 @@ import { configStateForStatus } from "./status/status-polls.js";
 import { runnerIds } from "./roles/runner-ids.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
 import { clockHm, formatDate, humanAgo } from "./text/datetime.js";
+import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { pauseBadge, runWindowBadge } from "./ui/badges.js";
@@ -39,7 +41,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue and each role's claim (with its pause state)",
+  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue, each role's claim (with its pause state) and each claim-less role's last outcome and how long ago",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -65,6 +67,17 @@ function boundedView(lines: readonly string[]): string {
   return `… (${lines.length} more lines)\n`;
 }
 
+/** The last-outcome fragment for a claim-less row: `last: <label> <ago>` (the age omitted when
+ * `lastRunEndedAt` is not a number), or null when the row carries no lastResult. The label goes
+ * through the same displayText as a claim title, so a hand-edited state file cannot inject
+ * terminal controls. */
+function lastOutcomeText(row: { lastResult?: string; lastRunEndedAt?: number }, now: number): string | null {
+  if (!row.lastResult) return null;
+  const label = displayText(eventTypeLabel(row.lastResult));
+  const age = typeof row.lastRunEndedAt === "number" ? ` ${humanAgo(row.lastRunEndedAt, now)}` : "";
+  return `last: ${label}${age}`;
+}
+
 /** One line of display text: control characters stripped, then squashed to TEXT_MAX. */
 function displayText(s: string): string {
   return squash(stripTerminalControls(s), TEXT_MAX);
@@ -87,7 +100,8 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
- * claim field only when the role holds one), then one `queued:` line per queued merge. The
+ * claim field only when the role holds one, else the last outcome and its age when the row
+ * carries one), then one `queued:` line per queued merge. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
  * for an indefinite pause with no reason) and a scheduled stop (`runWindowBadge`) between the
  * team state and the main check, and a non-running role whose runner is paused reads
@@ -103,7 +117,9 @@ function statusLines(root: string, now: number): string[] {
       : snap.paused || snap.pausedRunners.includes(row.role)
         ? "paused"
         : "idle";
-    return row.claim ? `${row.role} — ${state} — ${displayText(row.claim.title)}` : `${row.role} — ${state}`;
+    if (row.claim) return `${row.role} — ${state} — ${displayText(row.claim.title)}`;
+    const last = lastOutcomeText(row, now);
+    return last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
   });
   const queued = (snap.mergeQueue.entries ?? []).map((e) => `queued: ${e.role} — ${displayText(e.summary)}`);
   return [header, ...roles, ...queued];

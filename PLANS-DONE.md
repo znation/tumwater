@@ -5,6 +5,48 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater-team status` names a role's last run outcome and how long ago when the role holds no claim, so a run reading its team sees an idle sibling's latest result without a second `runs` call (planned 2026-12-01 by the plan role; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** `statusLines` (src/team-cli.ts) prints a role line as `<id> — <state>` or, when
+the role holds a claim, `<id> — <state> — <claim title>`. A role with no claim therefore shows
+nothing about what it just did, so a run reading its team cannot tell an idle sibling that just
+merged from one whose last run errored or was refused without running `tumwater-team runs`. Put
+the last completed outcome on the claim-less line, with its age, while leaving claimed lines
+exactly as they read today.
+
+**Approach.**
+- Add a module-private `lastOutcomeText(row, now)` in src/team-cli.ts returning
+  `last: <label> <ago>` for a row whose runner state carries `lastResult`, and null otherwise.
+  The label is `eventTypeLabel(row.lastResult)` from src/events/event-labels.js, so it uses the
+  same words as the `tumwater status` result cell (`changed` → `merged`, `no_change` →
+  `no change`, `rejected` → `rejected in review`); run it through the existing `displayText` so
+  a hand-edited state file cannot inject terminal controls. The age is the existing
+  `humanAgo(row.lastRunEndedAt, now)` and is omitted when `lastRunEndedAt` is not a number, so
+  the field still renders for an old state file that predates the timestamp.
+- In `statusLines`, keep the claim branch unchanged. On the no-claim branch, append
+  ` — ${lastOutcomeText(...)}` only when the helper returns a string; otherwise emit today's
+  `<id> — <state>` line. A running role with no claim (transient) also takes the last outcome
+  when its state carries one.
+- Update the module doc comment's description of `status`, the `status` line in `USAGE`, and
+  the `tumwater-team status` parenthetical in docs/how-it-works.md to say a claim-less role
+  names its last outcome and how long ago.
+
+**Acceptance criteria.**
+- Given a fixture role with no claim whose saved state carries `lastResult: "changed"` and a
+  `lastRunEndedAt` in the past, its status line matches
+  `/^<id> — idle — last: merged .* ago$/`; with `lastResult: "no_change"` it reads
+  `last: no change ... ago`; with `lastResult: "rejected"` it reads
+  `last: rejected in review ... ago`.
+- Given the same role with a `lastResult` but no `lastRunEndedAt`, its line ends
+  `last: <label>` with no ` ago` suffix.
+- Given a role with no `lastResult` and no claim, its line is exactly `<id> — idle`, and a
+  claimed role's line is exactly today's `<id> — <state> — <cut title>` (the existing tests'
+  assertions pass unedited).
+- A last result whose raw code carries terminal control characters renders them stripped, like
+  a claim title, never as escape sequences.
+- The existing status tests pass, including the 4,096-byte cut test, and a status view built
+  from rows with last outcomes still cuts at a line boundary within the cap.
+
 ### `tumwater-team status` names main's failing tests when the check is red, so a run reading its team sees which tests failed instead of only that main is red (planned 2026-12-01 by the plan role; independent of both waiting entries — `grep -c 'src/team-cli.ts' PLANS.md` prints 0, the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and the deferred-inbox entry takes src/inbox/, src/roles/ and the drawer; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** `mainCheckText` in src/team-cli.ts prints `main check <green|red|skipped> [<short

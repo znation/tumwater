@@ -401,3 +401,33 @@ test("a 200-character failing test name renders cut to 100 characters ending in 
   assert.equal(name.length, 100, "the name is cut to 100 characters");
   assert.ok(name.endsWith("…"), "ends in an ellipsis");
 });
+
+test("a claim-less role names its last outcome and age; no timestamp drops the age", async () => {
+  const root = tmpdir();
+  await initProject(root, "team last-outcome fixture");
+  const base = Date.now() - 5 * 60_000;
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "changed", lastRunEndedAt: base });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base });
+  saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "rejected", lastRunEndedAt: base });
+  saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "changed" });
+  saveRunnerState(root, freshRunnerState("readme"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — idle — last: merged .* ago$/);
+  assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle — last: no change .* ago$/);
+  assert.match(lines.find((l) => l.startsWith("improve — "))!, /^improve — idle — last: rejected in review .* ago$/);
+  assert.match(lines.find((l) => l.startsWith("plan — "))!, /^plan — idle — last: merged$/, "no timestamp drops the age");
+  assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle", "no lastResult leaves today's line");
+});
+
+test("a last result with terminal control characters renders them stripped", async () => {
+  const root = tmpdir();
+  await initProject(root, "team last-outcome controls fixture");
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "error\x1b[31m" as never });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const line = res.stdout.trimEnd().split("\n").find((l) => l.startsWith("feature — "))!;
+  assert.ok(!line.includes("\x1b"), `escape stripped: ${JSON.stringify(line)}`);
+  assert.match(line, /^feature — idle — last: error/);
+});
