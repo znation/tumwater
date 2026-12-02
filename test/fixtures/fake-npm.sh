@@ -77,12 +77,22 @@ if [ -f "$MANIFEST_DIR/package.json" ] && cmp -s "$MANIFEST_DIR/package.json" "$
     PATH="$(printf '%s' "$BIN_DIRS" | sed 's/:$//')${PATH:+:$PATH}"
     export PATH
     export npm_lifecycle_event="$NAME"
+    # Real npm re-raises a script child that died on a signal (npm 11: the leader closes
+    # with the signal, not exit 128+n). `sh -c` cannot re-raise, so its exit code (128+n)
+    # is turned back into the signal and self-delivered, or the harness reads an environmental
+    # kill as a deterministic failure.
     if [ -n "$ARGS" ]; then
       sh -c "$BODY" npm $ARGS
     else
       sh -c "$BODY" npm
     fi
-    exit $?
+    rc=$?
+    if [ "$rc" -ge 128 ]; then
+      sig=$((rc - 128))
+      kill -s "$sig" "$$" 2>/dev/null
+      exit $rc
+    fi
+    exit $rc
   fi
   echo "npm error Missing script: \"$NAME\"" >&2
   exit 1

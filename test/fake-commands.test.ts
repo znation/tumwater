@@ -77,6 +77,7 @@ function runFakeNpm(
   });
   return {
     status: child.status,
+    signal: child.signal ?? undefined,
     stdout: child.stdout ?? "",
     stderr: child.stderr ?? "",
     registry,
@@ -147,7 +148,7 @@ test("`-- extra` args reach the script", () => {
   assert.match(r.stdout, /got-args:a.b.c/, "extra args reach the script");
 });
 
-test("exit 3 exits 3 and kill -9 $$ exits 137", () => {
+test("exit 3 exits 3 and kill -9 $$ reports SIGKILL", () => {
   const root = tmpdir("fake-npm-exit-");
   const manifest = projManifest({ test: "exit 3" });
   fs.writeFileSync(path.join(root, "package.json"), manifest);
@@ -170,7 +171,9 @@ test("exit 3 exits 3 and kill -9 $$ exits 137", () => {
     cwd: root2,
     env: { TUMWATER_TEST_NPM_REGISTRY: registry2 },
   });
-  assert.equal(r2.status, 137, `killed script must exit 137, got ${r2.status} (${r2.stdout}\n${r2.stderr})`);
+  // Real npm re-raises a child killed by a signal, so the harness reads the signal — exit 137 is
+  // not what a real npm caller sees.
+  assert.equal(r2.signal, "SIGKILL", `killed script must report SIGKILL, got status ${r2.status} signal ${r2.signal} (${r2.stdout}\n${r2.stderr})`);
 });
 
 test("the banner is printed and suppressed by --silent", () => {
