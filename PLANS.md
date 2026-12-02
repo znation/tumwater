@@ -108,6 +108,49 @@ test/gui-client-drawer.test.ts, docs/cli.md, docs/how-it-works.md.
 ci run prompt's parity block; add a second parity reader or a second current/stale decision;
 add a flag to `tumwater role`.
 
+### `tumwater-team status`'s queued lines name each waiting merge's whole-queue position and wait, and the change currently on the merge path, so a run reading its team can tell a stuck merge from a full queue (planned 2026-12-01 by the plan role; independent of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the ci-parity entry takes src/roles/, src/ui/gui/gui-client-drawer.ts and their tests, and neither names src/team-cli.ts or test/team-cli.test.ts; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** `tumwater-team status` (src/team-cli.ts) prints the header's `merge queue: <depth>`
+and then one `queued: <role> — <summary>` line per waiting merge. It names neither how long
+each change has waited nor which change is currently merging, while the dashboard's Merge queue
+card prints both (its `queueEntryLineHtml`). A run reading its team therefore cannot tell a
+queue of fresh entries from one stuck behind a long merge. Give each queued line its
+whole-queue position, its wait, and — for the change the merge marker holds — the same
+`merging <elapsed> · <stage>` label the dashboard uses.
+
+**Approach.**
+- In src/team-cli.ts, import `queueEntryMergeLabel` from `../merge/merge-slot.js` and
+  `humanSince` from `../text/datetime.js` (`humanAgo` is already imported from there).
+- In `statusLines`, build the queued lines from `snap.mergeQueue.entries ?? []` with the
+  entry's index: `queued <i+1>/<entries.length>: <role> — <displayText(summary)>`, then
+  ` · waiting <humanSince(enqueuedAt, now)>` when `enqueuedAt` is a finite number, then
+  ` · <queueEntryMergeLabel(e.sha, snap.mergeQueue.inFlight, now)>` when that label is
+  non-empty. The header's `merge queue: <depth>` and every role line stay as they are.
+- Update the file's docblock and the `USAGE` status line to say a queued line names its
+  position, wait and (while merging) the live merge stage.
+- docs/how-it-works.md's `tumwater-team` sentence (the `tumwater-team status` parenthetical
+  near the run-reads-the-team paragraph) says the queued lines name their position, wait and
+  the merging change's stage.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- With two queued merges (the first enqueued ten minutes ago, the second one minute ago), the
+  two lines read `queued 1/2: <role> — <summary> · waiting 10m` and
+  `queued 2/2: <role> — <summary> · waiting 1m`, in enqueue order, and the header still ends
+  `merge queue: 2`.
+- With a live orchestrator info file and a merge marker naming the first entry's sha
+  (`writeMergeMarker` with a `changes` record in `merging`, `startedAt` ten minutes before the
+  run, stage `build-check`), the first line ends ` · merging 10m · checking` and the second
+  line contains no `merging`; a marker naming a sha that is not queued leaves every line
+  without `merging`.
+- The existing status test's queued-line assertion is updated to the new shape; the role
+  lines, the header's main-check text, the 4,096-byte cap and the read-only guarantee (no file
+  under the team root's `.tumwater` changes) still pass unchanged.
+
+**Do not.** Change the dashboard, the status snapshot, `queueEntryMergeLabel`, or the header's
+`depth` semantics; add a flag or subcommand; write anything under the team root.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
