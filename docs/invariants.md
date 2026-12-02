@@ -1254,7 +1254,7 @@ lands while the run works; a git hiccup falls back to the worktree's copy. Only 
 newly retired entries count; evidence with
 neither a SHA nor a quoted title passes, for the post-merge review to judge. This is a staging
 finding only — a duplicate is repairable by a later edit, so it is never a merge-gate refusal.
-A git hiccup yields no finding.
+A read that yields nothing anywhere yields no finding.
 
 **Binds.** `src/stage/stage-backlog-checks.ts` (`duplicatePlanFinding`,
 `retireEvidenceFinding`), `src/stage/stage-check.ts` (`plansFindings`, `stageCheckFindings`),
