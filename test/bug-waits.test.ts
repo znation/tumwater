@@ -16,6 +16,7 @@ import { createMainWatch } from "../src/baseline/main-watch.js";
 import { defaultConfig } from "../src/config/config.js";
 import { fixSymbols } from "../src/verdict/fix-claim.js";
 import { loadQuarantine, markQuarantineFiled, quarantineTests } from "../src/review/known-flakes.js";
+import { worktreesDir } from "../src/paths.js";
 import { BUGFIX_WAIT_QUIET_DAYS } from "../src/roles/role-guidance.js";
 import { makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -218,4 +219,24 @@ test("a close whose record the project's own check refuses is withheld: nothing 
     ["Another bug (found by qa 2026-11-01)"],
   );
   assert.equal(fs.readFileSync(runs, "utf8").trim().split("\n").length, 1, "the green check ran elsewhere");
+});
+
+test("a close whose record cannot be checked because the gate mirror cannot be prepared still lands", async () => {
+  const root = repoWithBugs(bugsWith("flaky one", "**Needs review 2026-10-26 by bugfix: the message names the case.**"));
+  // The mirror's parent as a file: withMainTipWorktree cannot prepare it, so the record's
+  // check throws before running. The close keeps the close (a failed close must not stall the
+  // watch) and the write path reports any commit that fails.
+  fs.writeFileSync(worktreesDir(root), "not a directory");
+  const before = Number(sh(root, "git", "rev-list", "--count", "HEAD"));
+  const outcome = await closeQuietBugWaitsOnMain(root, { now: Date.parse("2026-11-03T12:00:00") });
+  assert.equal(outcome.status, "closed");
+  assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), before + 1, "the close is one commit");
+  assert.deepEqual(
+    parseEntryDetails(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), "Open").map((e) => e.title),
+    ["Another bug (found by qa 2026-11-01)"],
+  );
+  assert.match(
+    parseEntryDetails(fs.readFileSync(path.join(root, "BUGS-FIXED.md"), "utf8"), "Fixed")[0]?.title ?? "",
+    /closed 2026-11-03 by tumwater$/,
+  );
 });
