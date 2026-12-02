@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a check killed by an external signal is skipped as killed, naming the signal (regression)` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`; on a loaded host the `exit` could win the race, the shim closed with exit 137 instead of signal SIGKILL, and the harness classified the kill as a deterministic failure. The shim now `exec`s the self-kill (resolving the numeric signal to a name via `kill -l`), so it cannot reach its exit on the killed path — landed in 0abaa95c. The covering suite (`node --test dist/test/build-check.test.js dist/test/fake-commands.test.js`, 51 pass, 0 fail; build-check.test.js run 10x and 30x with 0 failures) confirms the kill path.
+
+**Validation gap:** none — the existing suite reproduces and confirms the kill path; the shim fix is pinned by its own tests plus direct shell reproduction of the shim under load (200/200 runs closing with signal SIGKILL).
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout (88.879ms)
+AssertionError [ERR_ASSERTION]: the gate stays fail-open on an environmental kill
+- 'skipped'
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/build-check.test.js:355:12)
+generatedMessage: false,
+code: 'ERR_ASSERTION',
+actual: 'failed',
+expected: 'skipped',
+operator: 'strictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
+
 ### `a gate check killed by an external signal is retried once, and the retry's verdict stands` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`.
