@@ -3897,8 +3897,10 @@ new one-line record that introduces a name the tree lacks".
 
 **Guarantee.** The code haystack covers the whole tree in any language and any layout — a project
 whose code lives in tools/ and tests/ rather than src/ backs its symbols like a src/ one — skips
-node_modules, dist, .git and .tumwater trees, excludes Markdown, and tolerates unreadable files. A
-deleted BUGS.md passes this check and leaves the report to the structure check.
+node_modules, dist, .git and .tumwater trees plus unambiguous build output (target, __pycache__,
+.next, .nuxt) at any depth, skips any file above 1 MiB so a build artifact is never decoded,
+excludes Markdown, and tolerates unreadable files. A deleted BUGS.md passes this check and leaves
+the report to the structure check.
 
 **Binds.** `src/verdict/fix-claim.ts` (`sourceHaystack`).
 
@@ -3909,6 +3911,7 @@ other subdirs", "sourceHaystack tolerates unreadable files and stays usable", "s
 non-JS source, so a Rust symbol backs a claim", "sourceHaystack still excludes markdown living under
 the walked source dirs", "sourceHaystack is layout-neutral: a tree whose code lives in tools/ and
 tests/ backs its symbols", "sourceHaystack skips .git and .tumwater trees at any depth",
+"sourceHaystack skips build-output dirs and oversized files at any depth",
 "falseFixReason passes an md-only Fixed edit in a non-JS (Rust) project"
 and "falseFixReason tolerates a deleted BUGS.md instead of throwing out of the gate".
 

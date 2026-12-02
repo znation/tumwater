@@ -1025,11 +1025,32 @@ test("sourceHaystack skips build-output dirs and oversized files at any depth", 
   fs.mkdirSync(path.join(root, "src"), { recursive: true });
   fs.writeFileSync(path.join(root, "src", "huge.ts"), "const hugeMarker = 1;\n" + "x".repeat(2 * 1024 * 1024));
   fs.writeFileSync(path.join(root, "src", "real.ts"), "const realMarker = 1;\n");
+  // A checked-in source tree merely named build/ or out/ is not build output (this repo keeps
+  // src/build), so it must still back its symbols.
+  fs.mkdirSync(path.join(root, "src", "build"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src", "build", "legit.ts"), "const buildDirMarker = 1;\n");
+  fs.mkdirSync(path.join(root, "src", "out"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src", "out", "legit.ts"), "const outDirMarker = 1;\n");
   const haystack = sourceHaystack(root);
   assert.ok(!haystack.includes("targetMarker"), "build-output tree is excluded");
   assert.ok(!haystack.includes("pyMarker"), "nested __pycache__ is excluded");
   assert.ok(!haystack.includes("hugeMarker"), "an oversized file is not read");
   assert.ok(haystack.includes("realMarker"), "ordinary source is still walked");
+  assert.ok(haystack.includes("buildDirMarker"), "a source dir named build is still walked");
+  assert.ok(haystack.includes("outDirMarker"), "a source dir named out is still walked");
+});
+
+test("cachedSourceHaystack still keys an oversized package.json, so its change is not stale", () => {
+  const root = makeRepo();
+  const pkg = path.join(root, "package.json");
+  const pad = " ".repeat(1024 * 1024);
+  fs.writeFileSync(pkg, JSON.stringify({ versionOne: true, pad }));
+  const first = cachedSourceHaystack(root);
+  assert.ok(first.includes("versionOne"));
+  fs.writeFileSync(pkg, JSON.stringify({ versionTwo: true, pad }) + "\n");
+  const second = cachedSourceHaystack(root);
+  assert.ok(second.includes("versionTwo"), "the oversized metadata file is re-read when it changes");
+  assert.ok(!second.includes("versionOne"));
 });
 
 test("normalizeFixedHeading strips the em-dash role-attribution tail", () => {

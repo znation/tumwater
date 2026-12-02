@@ -325,15 +325,19 @@ export function cachedSourceHaystack(root: string): string {
  * byte consistent shape, never stale text. */
 function sourceHaystackSignature(root: string): string {
   const sigs: string[] = [];
-  const add = (p: string): void => {
+  // Walks are bounded by the size ceiling because sourceHaystack skips an oversized file; the
+  // two metadata files are read unconditionally, so key them on their stat regardless of size —
+  // otherwise a package.json/tsconfig.json past the ceiling would leave the cache stale.
+  const add = (p: string, bounded = true): void => {
     const st = statOrNull(p);
-    if (st?.isFile() && st.size <= MAX_HAYSTACK_FILE_BYTES) sigs.push(`${p}:${st.mtimeMs}:${st.size}`);
+    if (st?.isFile() && (!bounded || st.size <= MAX_HAYSTACK_FILE_BYTES))
+      sigs.push(`${p}:${st.mtimeMs}:${st.size}`);
   };
   walkSourceFiles(root, (p, entry) => {
     if (isDocPath(entry)) return;
     add(p);
   });
-  for (const file of ["package.json", "tsconfig.json"]) add(join(root, file));
+  for (const file of ["package.json", "tsconfig.json"]) add(join(root, file), false);
   sigs.sort();
   return sigs.join("|");
 }
@@ -345,18 +349,18 @@ const MAX_HAYSTACK_FILE_BYTES = 1024 * 1024;
 /** Every file under the tree the haystack reads — the whole root, so a project whose code lives
  * outside src//test//scripts/ (tools/, tests/, lib/, …) backs its symbols like a src/ one — with
  * build output, vendored code, VCS and harness state skipped at any depth: node_modules, dist,
- * .git, .tumwater and known build-output dirs (target, build, __pycache__, out, .next, .nuxt). */
+ * .git, .tumwater and unambiguous build-output dirs (target, __pycache__, .next, .nuxt). A
+ * directory merely named build or out is left to the size ceiling: it is often checked-in source
+ * (this repo's own src/build), and dropping it would unback every symbol defined there. */
 function walkSourceFiles(root: string, visit: Parameters<typeof walkFiles>[1]): void {
   const skipDirs = new Set([
     "node_modules",
     "dist",
     ".git",
     ".tumwater",
-    // Build output at any depth: a Rust target/, a build/, a Python __pycache__, an out/.
+    // Build output at any depth: a Rust target/, a Python __pycache__, a Next/Nuxt output tree.
     "target",
-    "build",
     "__pycache__",
-    "out",
     ".next",
     ".nuxt",
   ]);
