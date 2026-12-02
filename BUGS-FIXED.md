@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout (88.879ms)
+AssertionError [ERR_ASSERTION]: the gate stays fail-open on an environmental kill
+- 'skipped'
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/build-check.test.js:355:12)
+generatedMessage: false,
+code: 'ERR_ASSERTION',
+actual: 'failed',
+expected: 'skipped',
+operator: 'strictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
+
+**Root cause and fix.** The test raced the same fake-npm shim race fixed in 0abaa95c/96562038 (the fake now `exec`s the body directly, so a body that self-kills dies with the signal the harness reads). After the fix the quarantined test passes 30/30 (repeat=30) and the full build-check file passes 20/20; no production code changed.
+
+**Validation gap:** no-repro — the failure never reproduced deterministically in this worktree (repeat=30/20 all green); the cause was identified from the identical quarantined merge-scope entry whose fix is already on main, and the suite re-ran after that fix.
+
 ### `a merge-scope check killed by an external signal rejects, naming the signal and real duration` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 **Symptom.** The merge-scope signal-kill test flipped failed→passed on a re-run of the same tree; tumwater quarantined it 2026-12-02. The same pasted failure block rides on the other three quarantined entries.
