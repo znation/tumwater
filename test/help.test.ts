@@ -23,6 +23,7 @@ const ALL_COMMANDS = [
   "archive",
   "bug",
   "plan",
+  "principles",
   "questions",
   "brief",
   "role",

@@ -573,6 +573,9 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   brief: async (root, _command, args) => {
     await (await import("./cli/cli-brief-command.js")).cmdBrief(root, args);
   },
+  principles: async (root, _command, args) => {
+    await (await import("./cli/cli-principles-command.js")).cmdPrinciples(root, args);
+  },
   role: async (root, _command, args) => {
     await (await import("./cli/cli-role-command.js")).cmdRole(root, args);
   },

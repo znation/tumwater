@@ -615,7 +615,7 @@ design guidance. The orchestrator then queues the director (the role allowed to 
 one-shot consolidation prompt — read the file whole, merge overlapping rules, drop superseded
 wording, keep every active rule in its positive voice and keep the measured Budgets facts, and
 land a version under the cap — one at a time, not one per poll, while `tumwater doctor`'s
-`principles` row still warns on the over-cap state.
+`principles` row still warns on the over-cap state. `tumwater principles` prints the same count `tumwater doctor`'s row warns on.
 The status table's `peak ctx` column reads each run against the role's declared window
 (`110.0k (84%)`), so an operator can see how close a run came to where pi compacts it.
 

@@ -685,6 +685,9 @@ Usage:
                                    file on main; no wake
   tumwater brief --edit [--json]   Open the brief in $VISUAL/$EDITOR and save it as
                                    --file would; an unchanged buffer writes nothing
+  tumwater principles [--json]     Show PRINCIPLES.md and its "principles: N of 4000 chars"
+                                   usage line against the prompt cap; the file is printed
+                                   whole (never truncated) and --json carries chars/maxChars
   tumwater role <id> [-f/--follow] [--json]
                                    Show one role's instructions and resolved
                                    settings — its built-in instructions, the roles.<id>.instructions override, the resolved
