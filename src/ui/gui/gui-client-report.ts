@@ -267,7 +267,15 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         store(o.roleKey, role);
         fetchView();
       });
+      container.addEventListener("change", (ev) => {
+        const box = clickClosest(ev, "input[data-action='quarantine-grep']");
+        if (!box) return;
+        setQuarantineGrep(box.value);
+        fetchView();
+      });
       container.addEventListener("click", (ev) => {
+        const qg = clickClosest(ev, "input[data-action='quarantine-grep']");
+        if (qg) return; // the change listener below handles it
         // The flake-quarantine card's Release buttons (Failures view): the first click arms,
         // the second posts and re-fetches only after the post resolves (quarantineReleaseClick)
         // so the released row disappears; any other click disarms.
@@ -412,6 +420,10 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   let quarantineReleaseArmed = null;
   // The one row whose View is open, as { test, body } (body is the fetched detail, or { error }).
   let quarantineOpen = null;
+  let quarantineGrep = "";
+  function setQuarantineGrep(text) {
+    quarantineGrep = String(text || "").trim();
+  }
   // Restore the armed button's label and clear the arm. Safe when nothing is armed, and safe
   // after a re-render rebuilds the Failures body (the armed element is detached then, so its
   // label is moot); keeps the card from showing a stale "Click again to release" on a button
@@ -437,9 +449,18 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     const rows = (q && q.rows) || [];
     if (quarantineOpen !== null && !rows.some((r) => r.test === quarantineOpen.test)) quarantineOpen = null;
     if (!rows || rows.length === 0) return "";
+    const needle = quarantineGrep.toLowerCase();
+    const kept = !needle
+      ? rows
+      : rows.filter((r) => r.test.toLowerCase().includes(needle) || String(r.bug || "").toLowerCase().includes(needle));
     return "<article class='card md'><h2>Flake quarantine</h2>" +
       (q.warning ? "<p>" + esc(q.warning) + "</p>" : "") +
-      "<ul>" + rows.map((r) =>
+      "<div class='settings-row'><label><span class='sr-only'>Search</span>" +
+      "<input class='field' data-action='quarantine-grep' type='search' placeholder='Search quarantine…'" +
+      " autocomplete='off' value='" + esc(quarantineGrep) + "'></label></div>" +
+      (kept.length === 0
+        ? "<p class='empty'>no quarantined tests match \"" + esc(quarantineGrep) + "\"</p>"
+        : "<ul>" + kept.map((r) =>
         "<li>" + esc(r.test) + " — " + esc(r.detail) +
         "<button type='button' class='btn btn-sm' data-action='quarantine-view' data-test='" +
         esc(r.test) + "'>View</button>" +
@@ -447,7 +468,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         esc(r.test) + "'>Release</button>" +
         (quarantineOpen !== null && quarantineOpen.test === r.test ? quarantineDetailHtml(quarantineOpen.body) : "") +
         "</li>",
-      ).join("") + "</ul></article>";
+      ).join("") + "</ul>") + "</article>";
   }
   // The View click on a card row: the first click on a row fetches its detail from
   // GET /api/quarantine-show?test=<path> and opens it (one row open at a time — opening another

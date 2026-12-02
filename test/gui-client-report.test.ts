@@ -1664,6 +1664,41 @@ test("quarantineCardHtml renders a Release button per entry and returns empty fo
   assert.equal(quarantineCardHtml({ warning: null, rows: [] }), "");
 });
 
+test("quarantineCardHtml narrows rows to the search box's match", () => {
+  // The Failures view's flake quarantine card: the Search box applies the same case-insensitive
+  // test-path-or-filed-bug match as `tumwater quarantine --grep`, keeps the box value across a
+  // repaint, and an empty match shows the "no quarantined tests match" line without rows.
+  const { quarantineCardHtml, setQuarantineGrep } = clientScope<{
+    quarantineCardHtml(q?: unknown): string;
+    setQuarantineGrep(text: string): void;
+  }>(["report-quarantine"], ["quarantineCardHtml", "setQuarantineGrep"]);
+  const rows = [
+    { position: 1, test: "test/a.test.ts", detail: "d a", bug: "" },
+    { position: 2, test: "test/b.test.ts", detail: "d b", bug: "A hidden zebra flake" },
+  ];
+  setQuarantineGrep("ZEBRA");
+  let html = quarantineCardHtml({ warning: null, rows });
+  assert.ok(html.includes("test/b.test.ts"));
+  assert.ok(!html.includes("test/a.test.ts"), "the non-matching row is dropped");
+  assert.ok(html.includes("data-action='quarantine-release' data-test='test/b.test.ts'"));
+  assert.ok(html.includes("value='ZEBRA'"));
+  setQuarantineGrep("test/A");
+  html = quarantineCardHtml({ warning: null, rows });
+  assert.ok(html.includes("test/a.test.ts"));
+  assert.ok(!html.includes("test/b.test.ts"));
+  setQuarantineGrep("nope");
+  html = quarantineCardHtml({ warning: null, rows });
+  assert.ok(html.includes('no quarantined tests match "nope"'));
+  assert.ok(!html.includes("quarantine-release"));
+  assert.ok(html.includes("value='nope'"));
+  setQuarantineGrep("  ");
+  html = quarantineCardHtml({ warning: null, rows });
+  assert.ok(html.includes("test/a.test.ts"));
+  assert.ok(html.includes("test/b.test.ts"));
+  setQuarantineGrep("zzz");
+  assert.equal(quarantineCardHtml({ warning: null, rows: [] }), "");
+});
+
 test("the Failures release click chain arms, posts, and refetches only after the release lands", async () => {
   // Drive quarantineReleaseClick the same way the card's wireClicks branch does: a first click
   // on a row arms it (relabelling to confirm, posting nothing); a second click on the same row

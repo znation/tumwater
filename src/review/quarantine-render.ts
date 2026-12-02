@@ -105,6 +105,7 @@ export interface QuarantineViewRow {
   position: number;
   test: string;
   detail: string;
+  bug: string;
 }
 
 /** Build the structured rows for the dashboard's quarantine card: one row per entry of the
@@ -115,6 +116,7 @@ export function quarantineViewRows(rows: readonly QuarantineRow[], now: number):
     return {
       position: r.position,
       test: r.test,
+      bug: r.bug,
       detail: `first seen ${humanAgo(r.firstSeen, now)}, ` +
         `last seen ${humanAgo(r.lastSeen, now)}, ${plural(r.count, "flake")} — ${filed}`,
     };

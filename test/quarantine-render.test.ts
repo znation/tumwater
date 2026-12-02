@@ -151,7 +151,18 @@ test("quarantineViewRows positions and details each entry", () => {
   );
   assert.equal(view[0]!.detail, "first seen 2d ago, last seen 1h ago, 3 flakes — filed: A hidden flake");
   assert.equal(view[1]!.detail, "first seen 1h ago, last seen 0s ago, 1 flake — not filed");
+  assert.equal(view[0]!.bug, "A hidden flake");
+  assert.equal(view[1]!.bug, "");
   assert.deepEqual(quarantineViewRows([], now), []);
+});
+
+test("quarantineViewRows keeps the whole filed-bug heading while detail stays squashed", () => {
+  const long = `A very long filed-bug heading ${"x".repeat(120)}`;
+  const rows = quarantineRows([entry({ test: "test/a.test.ts", firstSeen: now - 3_600_000, lastSeen: now, count: 1, bug: long })]);
+  const view = quarantineViewRows(rows, now);
+  assert.equal(view[0]!.bug, long);
+  assert.ok(view[0]!.detail.length < long.length + 40);
+  assert.ok(view[0]!.detail.includes("…"));
 });
 
 test("quarantineViewRows shows a test name over 80 chars in full, not squashed", () => {
