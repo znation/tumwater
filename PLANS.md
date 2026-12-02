@@ -53,55 +53,6 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-### `tumwater-team status` names how long each role has held its claimed entry, so a run reading its team can tell a fresh claim from one held for hours instead of only seeing the title (planned 2026-12-01 by the plan role; independent of the three waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the backlog-ages entry takes src/backlog/backlog.ts, src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts and their tests, and the note-size entry takes src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts, test/run-prompt.test.ts and docs/how-it-works.md's role-notes sentence; none names src/team-cli.ts or test/team-cli.test.ts, and this entry edits docs/how-it-works.md's team-status sentence, a different sentence from the note-size entry's role-notes sentence; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
-
-**Goal.** `statusLines` in src/team-cli.ts prints a claimed role's line as `<role> — <state> —
-<title>` and a claim-less role's as `<role> — <state> — last: <label> <age>` (or bare). The
-claim-less line names its age; the claimed line does not, so a run reading `tumwater-team status`
-cannot tell a claim assigned seconds ago from one held for hours. Append the claim's age, from the
-claim's own `at` stamp, so the team view answers "how long has this role been on this entry?"
-without a second read.
-
-**Approach.**
-- src/team-cli.ts: in `statusLines`'s `roles` map, replace the claim branch's one-line return
-  with one that appends a suffix when the stamp is usable:
-  `if (row.claim) { const held = Number.isFinite(row.claim.at) && row.claim.at > 0 ? ` · claimed ${humanAgo(row.claim.at, now)}` : ""; return `${row.role} — ${state} — ${displayText(row.claim.title)}${held}`; }`.
-  `humanAgo` is already imported for `lastOutcomeText`. The `> 0` guard covers the healed corrupt
-  stamp: `healNestedRecords` in src/runner/runner-state-load.ts rewrites a foreign `claim.at` to
-  0, and "claimed 20395d ago" would be a worse answer than today's bare title. Keep the title's
-  `displayText` squash first, so the 100-character cut is unchanged and the age rides after it.
-- Update the three doc homes that describe the status view: the module docblock's `status` bullet,
-  the `USAGE` `status` string, and `statusLines`'s own doc comment. Each says a claimed role names
-  how long it has held the claim, beside the existing claim-less last-outcome age.
-- docs/how-it-works.md's `tumwater-team status` sentence: change "each role's claimed entry and
-  pause state" to "each role's claimed entry, how long it has held it, and pause state". This is
-  the team-status sentence, not the role-notes sentence the waiting note-size entry edits.
-- test/team-cli.test.ts: give `fixtureTeam`'s claim `at: Date.now() - 2 * 60 * 60_000` and update
-  the first test's exact expected line to `feature — idle — ${cut} · claimed 2h ago`; add a test
-  seeding a claim with `at: 0` and assert the line is exactly `feature — idle — a plan` (no
-  `claimed` suffix). The 4,096-byte test's line-count math is unchanged; its claims use
-  `at: Date.now()` and now carry ` · claimed 0s ago`.
-
-**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
-
-**Acceptance criteria.**
-- Given a runner state whose `claim.at` is two hours before `tumwater-team status` runs, the
-  role's line is `<role> — <state> — <title cut to 100 characters> · claimed 2h ago`.
-- Given a claim whose `at` is `0` (the healed foreign-stamp value), the role's line is exactly
-  today's `<role> — <state> — <title>`, with no `claimed` suffix.
-- A claim-less role's line is unchanged: `last: <label> <age>` when it carries a last result and
-  timestamp, the bare `<role> — <state>` otherwise.
-- The status view still ends within 4,096 bytes and the existing "a status view that would pass
-  4,096 bytes…" test still passes; `tumwater-team status` still writes nothing under
-  `<root>/.tumwater`.
-- The existing "status prints the header…" test passes with its expected claimed line carrying
-  the new suffix; the new zero-stamp test passes.
-
-**Do not.** Change the claim store, assignment, release or `CLAIM_IDLE_MAX_MS`; change the
-last-outcome wording, the queued-line wording, or the 4,096-byte cap; add a CLI flag, subcommand
-or status field; touch the dashboard (this is the role-facing command, not a dashboard twin);
-change how a corrupt claim is healed.
-
 ### The dashboard's roles table names how long an idle or merging instance has held its claimed entry, the browser twin of the planned `tumwater-team status` claim-age suffix, so an operator sees a stale claim without opening the CLI (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the claim-age CLI entry takes src/team-cli.ts, test/team-cli.test.ts and docs/how-it-works.md's team-status sentence, and the note-size entry takes src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts, test/run-prompt.test.ts and docs/how-it-works.md's role-notes sentence; none names src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts, test/status-payload.test.ts or test/gui-client-roles.test.ts, and this entry edits docs/how-it-works.md's parallel-instances sentence, a different sentence from both; touches src/ui/status-payload.ts src/ui/gui/gui-client-roles.ts test/status-payload.test.ts test/gui-client-roles.test.ts docs/how-it-works.md)
 
 **Goal.** The dashboard's Roles card already shows the entry an idle or merging instance holds

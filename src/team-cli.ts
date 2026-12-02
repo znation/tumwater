@@ -7,8 +7,9 @@
  * Subcommands:
  *   status                            the team header (pause/stop markers, main's check with
  *                                    its first failing tests when red), one line per role
- *                                    (paused state; a claim-less role also names its last
- *                                    outcome and how long ago), one line per queued merge
+ *                                    (paused state; a claimed role names how long it has held
+ *                                    the claim, a claim-less role also names its last outcome
+ *                                    and how long ago), one line per queued merge
  *                                    (each line names its whole-queue position, its wait and, while
  *                                    merging, the live merge stage)
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
@@ -44,7 +45,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state) and each claim-less role's last outcome and how long ago",
+  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -103,8 +104,9 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
- * claim field only when the role holds one, else the last outcome and its age when the row
- * carries one), then one `queued <i>/<n>:` line per queued merge, naming its wait and, while
+ * claim field only when the role holds one (naming how long it has held it, beside the
+ * claim-less last outcome and its age when the row carries one), then one `queued <i>/<n>:`
+ * line per queued merge, naming its wait and, while
  * the merge marker holds the change, the live merge stage. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
  * for an indefinite pause with no reason) and a scheduled stop (`runWindowBadge`) between the
@@ -121,7 +123,12 @@ function statusLines(root: string, now: number): string[] {
       : snap.paused || snap.pausedRunners.includes(row.role)
         ? "paused"
         : "idle";
-    if (row.claim) return `${row.role} — ${state} — ${displayText(row.claim.title)}`;
+    if (row.claim) {
+      const held = Number.isFinite(row.claim.at) && row.claim.at > 0
+        ? ` · claimed ${humanAgo(row.claim.at, now)}`
+        : "";
+      return `${row.role} — ${state} — ${displayText(row.claim.title)}${held}`;
+    }
     const last = lastOutcomeText(row, now);
     return last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
   });

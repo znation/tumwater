@@ -75,7 +75,7 @@ async function fixtureTeam(): Promise<{ root: string; title: string; summary: st
   const summary = "a queued change summary";
   saveRunnerState(root, {
     ...freshRunnerState("feature"),
-    claim: { file: "PLANS.md", key: "feature-key", title, at: Date.now(), source: "assigned" },
+    claim: { file: "PLANS.md", key: "feature-key", title, at: Date.now() - 2 * 60 * 60_000, source: "assigned" },
   });
   saveRunnerState(root, freshRunnerState("bugfix"));
   saveRunnerState(root, freshRunnerState("reviewer"));
@@ -103,7 +103,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   }
   const feature = roleLines.find((line) => line.startsWith("feature — "))!;
   const cut = `${title.slice(0, 99)}…`;
-  assert.equal(feature, `feature — idle — ${cut}`, "the claimed title is cut to 100 characters");
+  assert.equal(feature, `feature — idle — ${cut} · claimed 2h ago`, "the claimed title is cut to 100 characters and its age rides after it");
   const bugfix = roleLines.find((line) => line.startsWith("bugfix — "))!;
   assert.equal(bugfix, "bugfix — idle", "a row with no claim drops the third field");
 
@@ -112,6 +112,21 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.match(lines[lines.length - 1]!, new RegExp(`^queued 1/1: bugfix — ${summary} · waiting \\d+s$`), "the queued line names position, role, summary and wait");
 });
 
+
+test("a healed claim stamp of 0 renders the bare line, with no claimed-age suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "zero-stamp claim fixture");
+  saveRunnerState(root, {
+    ...freshRunnerState("feature"),
+    claim: { file: "PLANS.md", key: "feature-key", title: "a plan", at: 0, source: "assigned" },
+  });
+  saveRunnerState(root, freshRunnerState("bugfix"));
+  saveRunnerState(root, freshRunnerState("reviewer"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const feature = res.stdout.trimEnd().split("\n").find((l) => l.startsWith("feature — "))!;
+  assert.equal(feature, "feature — idle — a plan", "no claimed-age suffix rides after an at-0 stamp");
+});
 
 test("queued lines name whole-queue position, wait and live merge stage; marker for a non-queued sha stays quiet", async () => {
   const root = tmpdir();
