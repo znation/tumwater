@@ -6,7 +6,13 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `diff --path limits the view to one file's commits, patch and uncommitted edits` failed, then passed on the same tree (quarantined by tumwater 2026-12-02)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+diff --path limits the view to one file's commits, patch and uncommitted edits
+~~~~
 
 ## Fixed
 
