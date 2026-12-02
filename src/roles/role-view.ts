@@ -38,6 +38,8 @@ import { parseRoleLessonsText, roleLessonUsage, roleLessonsText, type RoleLesson
 import { coverageRows, readQaCoverage, type CoverageRow } from "../observer/qa-coverage.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { filingRows, readFeedbackFilings, type FilingRow } from "../observer/feedback-filings.js";
+import { ciParityForPoll } from "../status/status-polls.js";
+import type { CiParityStatus } from "../status/status-polls.js";
 import { readRegularTextOrNull, statOrNull } from "../files/files.js";
 import { eventRole, eventUsage, readEvents } from "../events/event-read.js";
 import { finiteNumber, objectOrEmpty } from "../files/json-object.js";
@@ -510,16 +512,26 @@ function previewRun(
   };
 }
 
+/** The ci parity arm: ciParityForPoll's verdict, or an empty spread when there is no ledger
+ * (a never-run ci carries no field). Guarded to the canonical ci id by the caller. */
+function ciParityArm(root: string, cfg: TumwaterConfig): { ciParity?: CiParityStatus } {
+  const parity = ciParityForPoll(root, cfg);
+  return parity === undefined ? {} : { ciParity: parity };
+}
+
 /** The per-role observer ledgers — "what did the observer roles record?": the qa flow-coverage
- * block and the feedback filings block, each guarded to its canonical role id, so the
- * qa/feedback ledgers read from one helper and every other role's payload stays byte-identical. */
+ * block, the feedback filings block and the ci parity block, each guarded to its canonical
+ * role id, so the qa/feedback/ci ledgers read from one helper and every other role's payload
+ * stays byte-identical. */
 function observerLedgers(
   role: string,
   root: string,
   now: Date,
+  cfg: TumwaterConfig,
 ): {
   flowCoverage?: CoverageRow[];
   filings?: FilingRow[];
+  ciParity?: CiParityStatus;
 } {
   return {
     // The qa observer's flow-coverage ledger (plans/observer-roles.md 2/2) — each flow's last
@@ -535,6 +547,10 @@ function observerLedgers(
     // byte-identical. The ledger read degrades to an empty list on a missing or torn file
     // exactly as readFeedbackFilings already does.
     ...(role === "feedback" ? { filings: filingRows(readFeedbackFilings(root)) } : {}),
+    // The ci observer's parity ledger (plans/observer-roles.md 1/2) — the same ciParityForPoll
+    // the status badge and the doctor row read, so the three surfaces answer with one verdict.
+    // Present only for the canonical ci id, so every other role's payload stays byte-identical.
+    ...(role === "ci" ? ciParityArm(root, cfg) : {}),
   };
 }
 
@@ -575,6 +591,7 @@ interface AssemblePayloadParams {
   lessonsUsage?: RoleLessonUsage | null;
   flowCoverage?: CoverageRow[];
   filings?: FilingRow[];
+  ciParity?: CiParityStatus;
   contextWindow: number | null;
   nextPrompt: string | null;
   deferredInbox: { count: number; nextAt: number } | null;
@@ -642,7 +659,7 @@ function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 // The payload's role context: the search text, notes, observer ledgers, and the next-run
 // preview seam.
 function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, deferredInbox, root } = p;
+  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, ciParity, contextWindow, nextPrompt, deferredInbox, root } = p;
   return {
     find: role === DIRECTOR_ROLE ? null : resolved.find,
     notes: note,
@@ -652,6 +669,7 @@ function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
     ...(lessonsUsage ? { lessonsUsage } : {}),
     ...(flowCoverage !== undefined ? { flowCoverage } : {}),
     ...(filings !== undefined ? { filings } : {}),
+    ...(ciParity !== undefined ? { ciParity } : {}),
     inboxCount: queuedRolePromptCount(root, role),
     // The resolved primary seam's declared context window in tokens, or null when it cannot
     // be known (a non-pi seam, an unresolvable provider/model pair, or a model with no
@@ -734,8 +752,8 @@ export function rolePayload(
   const { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
   const overrides = overrideFieldsOf(root, base);
   const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride } = overrides;
-  const ledgers = observerLedgers(role, root, now);
-  const { flowCoverage, filings } = ledgers;
+  const ledgers = observerLedgers(role, root, now, cfg);
+  const { flowCoverage, filings, ciParity } = ledgers;
   return assemblePayload({
     role,
     resolved,
@@ -764,6 +782,7 @@ export function rolePayload(
     lessonsUsage,
     flowCoverage,
     filings,
+    ciParity,
     contextWindow,
     nextPrompt,
     deferredInbox,

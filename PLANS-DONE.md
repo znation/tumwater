@@ -5,6 +5,61 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater role ci` and the dashboard role drawer report the ci observer's parity ledger, so an operator sees what the last full-suite run covered and whether main has moved without reading the assembled prompt (planned 2026-12-01 by the plan role; independent of every waiting entry in code — none names `ciParity` or takes src/roles/ or the drawer; the two team-status entries take only src/team-cli.ts and test/team-cli.test.ts, the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and all three share only docs/how-it-works.md, at different sentences; touches src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts src/ui/gui/gui-client-drawer.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** `tumwater role qa` shows its flow-coverage ledger (`flowCoverage`) and `tumwater role
+feedback` its filing ledger (`filings`), but the `ci` role's parity ledger has no drill-down:
+the operator sees it only inside the role view's "Next run's prompt" block or through the
+`CI:` badge and the doctor `ci parity` row. Add a `ciParity` field to the ci role's payload,
+read through `ciParityForPoll` — the same helper the `tumwater status` badge uses — so the role
+view, the badge and the doctor row answer with one verdict.
+
+**Approach.**
+- In `src/roles/role-view.ts`'s `observerLedgers`, take the loaded config (the caller
+  `rolePayload` already has `cfg`) and add `...(role === "ci" ? { ciParity:
+  ciParityForPoll(root, cfg) } : {})` beside the qa and feedback arms, so every other role's
+  payload stays byte-identical. `ciParityForPoll` (src/status/status-polls.ts) returns
+  `undefined` when no ledger exists, so a never-run ci carries no field.
+- In `src/roles/role-view-types.ts`, add an optional `ciParity?: CiParityStatus` (the status
+  poll's `{ state: "current" | "stale" | "failed"; covered: string; lastRunAt: number }`,
+  imported as a type) with a doc comment naming it the operator twin of the ci prompt's
+  parity block.
+- In `src/roles/role-render.ts`, add `inspectCiParityLines(p, now)` to `inspectBodyLines`
+  after the filings section: `## CI parity`, one bullet naming the state and the covered
+  tip's first seven characters (`covered.slice(0, 7)`, the whole string when shorter) plus
+  `formatAge(now - lastRunAt)` — `current` says the last green run covers this tip, `stale`
+  says main has moved since, `failed` says the last full-suite run failed. No section when
+  `p.ciParity` is absent.
+- In `src/ui/gui/gui-client-drawer.ts`, read `view.ciParity` as an object with those three
+  fields and paint a `countedListSection("CI parity", ...)` after the Filings section, one
+  row with the state, covered tip and `fmtAgo` age; a missing or malformed field adds nothing.
+- docs/cli.md's `tumwater role` row and the observer-ledger sentence in
+  docs/how-it-works.md (beside the feedback filings sentence) name the ci parity read.
+
+**Files touched.** src/roles/role-view.ts, src/roles/role-view-types.ts,
+src/roles/role-render.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts,
+test/gui-client-drawer.test.ts, docs/cli.md, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- In a repo fixture whose main tip is covered by a passing record (`recordParity(root,
+  mainSha(root), "passed", <stamp>)`, the shape test/status-polls.test.ts's
+  "ciParityForPoll reads current, stale, failed and none" builds), `tumwater role ci --json`
+  carries `ciParity` equal to `{ state: "current", covered: <that sha>, lastRunAt: <stamp> }`,
+  and the rendered view has a `## CI parity` section with a line containing `current` and
+  the sha's first seven characters.
+- After another commit moves main, the same view's `ciParity.state` and section say `stale`
+  and still name the covered tip; a record written as `failed` says `failed`.
+- With no parity ledger, the ci payload's `ciParity` is undefined and the render has no `## CI
+  parity` section; a non-ci role's payload has no `ciParity` field even when a ledger exists
+  in the same tree.
+- A role drawer payload carrying `ciParity` paints a CI parity section naming the state and
+  covered tip; one without it paints no such section.
+- The existing role-view, role-render and drawer tests pass unchanged.
+
+**Do not.** Change the status snapshot, the `CI:` badge, the doctor `ci parity` row, or the
+ci run prompt's parity block; add a second parity reader or a second current/stale decision;
+add a flag to `tumwater role`.
+
 ### `tumwater-team status` names a role's last run outcome and how long ago when the role holds no claim, so a run reading its team sees an idle sibling's latest result without a second `runs` call (planned 2026-12-01 by the plan role; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** `statusLines` (src/team-cli.ts) prints a role line as `<id> — <state>` or, when

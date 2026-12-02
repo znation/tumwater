@@ -324,6 +324,15 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
       // install filed, newest-first, its number, title, and age. Ages ride fmtAgo like the other
       // list rows.
       const filings = Array.isArray(view.filings) ? view.filings : null;
+      // The ci parity ledger (rolePayload's ciParity, the same ciParityForPoll the CLI's
+      // "## CI parity" section and the status badge read): the state, the covered tip and the
+      // last run's age — one row. A missing or malformed field adds nothing.
+      const ciParity = view.ciParity && typeof view.ciParity === "object"
+        ? view.ciParity
+        : null;
+      const ciParityRow = ciParity && typeof ciParity.state === "string" && typeof ciParity.covered === "string" && Number.isFinite(Number(ciParity.lastRunAt))
+        ? { state: ciParity.state, covered: ciParity.covered, lastRunAt: Number(ciParity.lastRunAt) }
+        : null;
       const canEdit = r.role !== "director";
       const editing = canEdit && noteEditing && noteEditing.role === r.role;
       const buttons = !canEdit ? "" : "<span style='margin-left:auto'><button type='button' class='btn btn-sm' data-act='note-edit' data-arg='" + esc(r.role) + "'>Edit</button>" +
@@ -377,6 +386,13 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         // label, summary, and duration. Mirrors the Recent run outcomes section of
         // tumwater role <id> — no backticks allowed here (this whole script is one big
         // String.raw template), so the page and the CLI read one role's outcomes identically.
+        // The ci parity ledger (rolePayload's ciParity), the drawer twin of the CLI's
+        // "## CI parity" section — one row naming the state, the covered tip and its age.
+        // No backticks allowed here (this whole script is one big String.raw template).
+        countedListSection("CI parity", ciParityRow ? [
+          "<li><span class='when'>" + esc(fmtAgo(ciParityRow.lastRunAt)) + "</span>" +
+            "<span class='clamp1'>" + esc(ciParityRow.state) + " — covered " + esc(ciParityRow.covered) + "</span></li>",
+        ] : []) +
         countedListSection("Recent outcomes", outcomes.map((o) => {
           const info = resultInfo(o.result);
           const detail = typeof o.summary === "string" && o.summary.trim() !== "" ? o.summary : "";

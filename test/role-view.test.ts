@@ -20,7 +20,8 @@ import { pausedRolesPath, roleLessonsPath, roleNotesPath } from "../src/paths.js
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { readmeTemplate } from "../src/brief/brief.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
-import { writeConfig, tmpdir } from "./fixtures/repo-fixtures.js";
+import { writeConfig, tmpdir, makeRepo, mainSha, commitIn } from "./fixtures/repo-fixtures.js";
+import { recordParity } from "../src/observer/ci-parity.js";
 import { writeModelsFile, writeOpencodeCache } from "./fixtures/models-fixtures.js";
 import { writeClaudeAccount } from "../src/agent/claude/claude-account.js";
 import { writeAccount } from "../src/agent/subscription-account.js";
@@ -1233,4 +1234,35 @@ test("an empty inbox carries no deferredInbox key", () => {
   const dir = root();
   const p = rolePayload(dir, "feature", NO_MODELS);
   assert.equal("deferredInbox" in p, false);
+});
+
+test("rolePayload carries ci's parity ledger and no other role's", () => {
+  const dir = makeRepo();
+  const tip = mainSha(dir);
+  recordParity(dir, tip, "passed", NOW);
+  const ci = rolePayload(dir, "ci", NO_MODELS);
+  assert.deepEqual(ci.ciParity, { state: "current", covered: tip, lastRunAt: NOW });
+  const md = renderRoleMarkdown(ci, NOW);
+  assert.match(md, /## CI parity/);
+  assert.match(md, /current/);
+  assert.match(md, new RegExp(tip.slice(0, 7)));
+
+  // A new commit moves main: the same record reads stale and still names the covered tip.
+  commitIn(dir, "move main");
+  const stale = rolePayload(dir, "ci", NO_MODELS);
+  assert.equal(stale.ciParity?.state, "stale");
+  assert.equal(stale.ciParity?.covered, tip);
+
+  // A failed last run reads failed regardless of the tip.
+  recordParity(dir, mainSha(dir), "failed", NOW);
+  assert.equal(rolePayload(dir, "ci", NO_MODELS).ciParity?.state, "failed");
+
+  // A ci with no ledger carries no field and no section.
+  const bare = makeRepo();
+  assert.equal(rolePayload(bare, "ci", NO_MODELS).ciParity, undefined);
+  assert.doesNotMatch(renderRoleMarkdown(rolePayload(bare, "ci", NO_MODELS)), /## CI parity/);
+
+  // Every other role carries no ciParity field even with a ledger present.
+  assert.equal(rolePayload(dir, "clean", NO_MODELS).ciParity, undefined);
+  assert.equal(rolePayload(dir, "qa", NO_MODELS).ciParity, undefined);
 });

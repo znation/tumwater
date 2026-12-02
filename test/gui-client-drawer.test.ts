@@ -1686,3 +1686,44 @@ test("the drawer names a deferred prompt instead of an empty queue", async () =>
   const role3 = t3.paintedFor("drawerrole");
   assert.match(role3, /Nothing to run \(empty inbox\)\./);
 });
+
+// The ci parity ledger (rolePayload's ciParity) ripples into the role drawer like the other
+// observer sections: a CI parity section naming the state and the covered tip.
+test("the drawer renders the ci parity and shows none without it", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=ci": {
+        notes: null,
+        nextPrompt: null,
+        ciParity: { state: "current", covered: "a1b2c3d4e5f6", lastRunAt: Date.now() - 60_000 },
+      },
+    },
+  });
+  t.scope.toggleRole("ci");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /<h3>CI parity/);
+  assert.match(role, /current/);
+  assert.match(role, /a1b2c3d4e5f6/);
+
+  // A payload without ciParity renders no such section.
+  const t2 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: "a note", nextPrompt: null } },
+  });
+  t2.scope.toggleRole("clean");
+  await flush();
+  assert.doesNotMatch(t2.paintedFor("drawerrole"), /CI parity/);
+
+  // A malformed field adds nothing.
+  const t3 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=ci": { notes: null, nextPrompt: null, ciParity: { state: "current" } },
+    },
+  });
+  t3.scope.toggleRole("ci");
+  await flush();
+  assert.doesNotMatch(t3.paintedFor("drawerrole"), /CI parity/);
+});

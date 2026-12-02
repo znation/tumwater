@@ -325,6 +325,8 @@ never has to wait a parked check out.
   header and the dashboard's team panel, while the doctor row stays the exact surface. The
   `feedback` observer's per-install filing ledger gets the same operator read: the
   issues it filed are visible in `tumwater role feedback` and the dashboards' role detail.
+  The ci observer's parity ledger gets the same read too: `tumwater role ci` names the state
+  and the covered tip, and the dashboard role drawer paints the same one row.
 - A main watch runs the full check on main's tip in the background (one run
   at a time, covering every commit since the last watched head; the full check runs at most once per
   `check.fullIntervalMinutes` — default 60 — on main's latest tip, only while a non-exempt code

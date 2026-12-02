@@ -11,6 +11,7 @@ import type { ClaudeBilling } from "../agent/claude/claude-account.js";
 import type { CoverageRow } from "../observer/qa-coverage.js";
 import type { FilingRow } from "../observer/feedback-filings.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
+import type { CiParityStatus } from "../status/status-polls.js";
 
 /** The payload the role page renders: the persisted RunnerState plus the display-only
  * fields the role collector derives (model/backend wiring, tier, context window, queue,
@@ -184,6 +185,12 @@ export interface RoleViewPayload {
    * byte-identical. The ledger read degrades to an empty list on a missing or torn file
    * exactly as `readFeedbackFilings` already does. */
   filings?: FilingRow[];
+  /** The `ci` observer's parity ledger (the same `ciParityForPoll` the status badge and
+   * the doctor `ci parity` row read), surfaced to its one reader: the state, the covered
+   * tip and the last run stamp — the operator twin of the ci prompt's parity block.
+   * Present only for the canonical `ci` id, so every other role's `--json` payload and
+   * Markdown render stay byte-identical; absent when no ledger exists. */
+  ciParity?: CiParityStatus;
   /** The role's own spend over its retained event window — tokens, real cost, and notional
    * (subscription) cost summed from the same `run_end` events `recentOutcomes` reads, each
    * folded through the shared `eventUsage` finiteness guard so a torn field contributes 0.

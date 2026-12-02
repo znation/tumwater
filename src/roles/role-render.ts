@@ -46,6 +46,7 @@ function inspectBodyLines(p: RoleViewPayload, now: number): string[] {
     ...inspectNotesLines(p, now),
     ...inspectFlowCoverageLines(p, now),
     ...inspectFilingLines(p, now),
+    ...inspectCiParityLines(p, now),
     ...inspectNextPromptLines(p, now),
   ];
 }
@@ -135,6 +136,27 @@ function inspectFilingLines(p: RoleViewPayload, now: number): string[] {
   }
   lines.push("");
   return lines;
+}
+
+/** The ci observer's parity ledger (role-view.ts's ciParity, the same ciParityForPoll the
+ * status badge and the doctor row read): one bullet naming the state and the covered tip's
+ * first seven characters, the operator twin of the ci prompt's parity block. Present only
+ * for ci and only when a ledger exists, so every other role's render stays byte-identical. */
+function inspectCiParityLines(p: RoleViewPayload, now: number): string[] {
+  if (!p.ciParity) return [];
+  const age = formatAge(now - p.ciParity.lastRunAt);
+  const covered = p.ciParity.covered.length > 7 ? p.ciParity.covered.slice(0, 7) : p.ciParity.covered;
+  const verdict = p.ciParity.state === "current"
+    ? "the last green run covers this tip"
+    : p.ciParity.state === "stale"
+      ? "main has moved since"
+      : "the last full-suite run failed";
+  return [
+    "## CI parity",
+    "",
+    `- ${p.ciParity.state} — covered ${covered} (${age} ago) — ${verdict}`,
+    "",
+  ];
 }
 
 /** The Next run's prompt fence plus the multi-prompt queue suffix. run-prompt.ts dequeues
