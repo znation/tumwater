@@ -132,6 +132,9 @@ interface SpawnInput {
   runSpec: AgentRunSpec;
   parser: PiStreamParser;
   runMarker: string;
+  /** When the run's marker was minted — before any backend `prepare` work that spawns under
+   * the run's marked environment, so the exit sweep's start-time filter never excludes those. */
+  startedAtMs: number;
   resolved: ResolvedBackendBin;
   blind: { read?: string; terminate?: () => void };
   runTmp: string;
@@ -139,7 +142,7 @@ interface SpawnInput {
 
 /** Invoke the backend and spawn the child from the pre-spawn pieces, returning the bundle. */
 function buildAndSpawn(backend: AgentBackend, opts: PiRunOptions, pre: SpawnInput): SpawnedRun {
-  const { runSpec, parser, runMarker, resolved, blind, runTmp } = pre;
+  const { runSpec, parser, runMarker, startedAtMs, resolved, blind, runTmp } = pre;
   const invocation = backend.invocation(runSpec);
   // The id the pre-spawn ledger record carries: a backend that mints one ahead of the run
   // (claude, a codex resume), else the session name (pi, a fresh codex run — its id is born in
@@ -205,7 +208,7 @@ function buildAndSpawn(backend: AgentBackend, opts: PiRunOptions, pre: SpawnInpu
     decoder,
     stderrDecoder,
     runMarker,
-    startedAtMs: Date.now(),
+    startedAtMs,
     preSpawnSessionId,
     blindRead: () => blind.read,
   };
@@ -284,6 +287,7 @@ export function spawnPiRun(
   // and never reaped as another team's (BUGS.md, "Reap the doctor's orphans, part 1/3"); a
   // session with no team root (a lab script, a smoke run, a prompt-lab replay) stays rootless.
   const markerRoot = nearestTumwaterRoot(opts.sessionDir);
+  const startedAtMs = Date.now();
   const runMarker = makeRunMarker(process.pid, markerRoot);
   const resolved = backend.resolveBin(opts.config);
   // Install the notes shim under the team root's `.tumwater/bin` so every backend's run finds
@@ -336,7 +340,7 @@ export function spawnPiRun(
   if (prepared === undefined) {
     // No `prepare` step: build and spawn synchronously and hand the bundle straight back, so
     // the coordinator's watchdog start lands in the same synchronous step (see the doc comment).
-    return buildAndSpawn(backend, opts, { runSpec, parser, runMarker, resolved, blind, runTmp });
+    return buildAndSpawn(backend, opts, { runSpec, parser, runMarker, startedAtMs, resolved, blind, runTmp });
   }
   // Only a backend with a `prepare` step (codex) awaits it, then builds and spawns.
   return (async () => {
@@ -345,6 +349,6 @@ export function spawnPiRun(
     } catch (error) {
       warnPrepareFailed(warnRoot, error);
     }
-    return buildAndSpawn(backend, opts, { runSpec, parser, runMarker, resolved, blind, runTmp });
+    return buildAndSpawn(backend, opts, { runSpec, parser, runMarker, startedAtMs, resolved, blind, runTmp });
   })();
 }

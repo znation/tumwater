@@ -528,12 +528,13 @@ test("sweepRunMarker with a start time given still signals the marked victim", a
   const dir = tmpdir();
   const writePid = "require('node:fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1 << 30)";
   const own = makeRunMarker();
+  const startedAtMs = Date.now();
   const ours = spawnMarkedVictim(t, own, path.join(dir, "ours.pid"), writePid);
   const recordDeadline = Date.now() + 10_000;
   while (!fs.existsSync(path.join(dir, "ours.pid")) && Date.now() < recordDeadline) await sleep(25);
   const oursPid = ours.pid as number;
   assert.ok(oursPid > 0, "the victim recorded its pid");
-  const signaled = await sweepRunMarker(own, Date.now());
+  const signaled = await sweepRunMarker(own, startedAtMs);
   assert.ok(signaled >= 1, "the sweep found the marked victim");
   await waitFor(() => !pidAlive(oursPid), "the marked victim to be gone", 10_000);
 });
