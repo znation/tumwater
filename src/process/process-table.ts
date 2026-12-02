@@ -5,8 +5,9 @@
  * it never spawns or signals one, and its consumers (doctor's checks, the team's port watch)
  * share none of process.ts's child-management concerns. Acting on the table — the
  * TUMWATER_RUN environment markers every run stamps on its process tree and the cross-group
- * sweep that reaps them at exit — lives beside it in run-marker.ts, whose parsers this
- * probe's runMarkers check reads marks through. All table reads go through process.ts's
+ * sweep that reaps them at exit — lives beside it in run-marker.ts (the mint and parsers)
+ * and run-marker-sweep.ts (the ps/proc reads and the sweep), whose parsers this probe's
+ * runMarkers check reads marks through. All table reads go through process.ts's
  * execFileAsync so the shared output ceiling applies. */
 
 import fs from "node:fs";

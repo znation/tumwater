@@ -8,8 +8,8 @@ import { errCode } from "../errno.js";
  * team/team-orchestrator-info.ts), the group-signal helpers behind every teardown, the
  * register/abort race helper the spawns and merge's shutdown wiring share, and the child
  * environment that keeps the harness's Node processes out of LaunchServices on macOS. Reading the
- * host's process table and the per-run TUMWATER_RUN marks and sweep built on it live in
- * process-table.ts, on top of the exec helper here. */
+ * host's process table lives in process-table.ts; the per-run TUMWATER_RUN marks live in
+ * run-marker.ts and the sweep in run-marker-sweep.ts, all on top of the exec helper here. */
 
 const execFileRaw = promisify(execFile);
 
@@ -20,7 +20,8 @@ export const EXEC_MAX_BUFFER = 32 * 1024 * 1024;
 
 /** The harness's one execFile helper: promisify(execFile) with the shared output ceiling baked
  * in as the default. Every execFile the harness runs goes through this: build/host-sleep.ts,
- * build/build-stage.ts, build/build-check.ts, process/run-marker.ts and process/process-table.ts.
+ * build/build-stage.ts, build/build-check.ts, process/run-marker-sweep.ts and
+ * process/process-table.ts.
  * The ceiling and the returned child handle therefore behave the same everywhere. */
 export function execFileAsync(
   file: string,

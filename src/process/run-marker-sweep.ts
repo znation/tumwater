@@ -2,7 +2,7 @@
  * SIGTERM/SIGKILL escalation that signal every same-user process carrying a run's mark —
  * what a tool call backgrounded into its own detached group, which the process-group sweep
  * cannot reach. Split from run-marker.ts, which keeps the mint/environment helpers and the
- * pure parsers; this half does every real fs/ps read. */
+ * pure parsers; this half does every real ps/proc read. */
 
 import fs from "node:fs";
 
@@ -109,7 +109,7 @@ export async function readPsEnvironForPids(pids: number[]): Promise<string> {
 
 /** One `/proc/<pid>/environ` read as its NUL-separated `VAR=value` entry list, or null when
  * the read fails (exited meanwhile, or another user's process: absent, per the contract).
- * The shared read for both Linux marker readers — run-marker's pid sweep and
+ * The shared read for both Linux marker readers — this module's pid sweep and
  * process-table's runMarkers — so neither re-stakes the ENOENT-tolerance contract. */
 export function readProcEnvironEntries(pid: number): string[] | null {
   try {

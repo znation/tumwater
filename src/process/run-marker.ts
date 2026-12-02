@@ -2,7 +2,7 @@
  * variable runPi puts in pi's environment, the mint/environment helpers that build it, and
  * the pure parsers over environment-entry lists and ps -E output. Split out of
  * run-marker.ts's own sweep half — the cross-group reap that SIGTERMs this run's leftovers
- * at exit — into run-marker-sweep.ts, which owns every ps/proc/fs read; this half does
+ * at exit — into run-marker-sweep.ts, which owns every ps/proc read; this half does
  * neither, so the readers and the mint share no launch concern with the sweep. */
 
 import crypto from "node:crypto";

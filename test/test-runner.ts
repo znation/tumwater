@@ -369,7 +369,7 @@ const SUITE_XCRUN_TIMEOUT_MS = 10_000;
  *
  * Two things deliberately reach the suite, so it can never outlive whoever started it:
  * - TUMWATER_RUN is kept. A suite a pi run starts carries that run's mark, and the run's exit
- *   sweep (run-marker.ts) reaps whatever of it is still alive when the run ends. A nested run
+ *   sweep (run-marker-sweep.ts) reaps whatever of it is still alive when the run ends. A nested run
  *   inside the suite appends its own mark and sweeps only that, so the outer mark changes
  *   nothing the tests see. Dropping it (2026-10-06) hid every orphaned suite from the sweep: on
  *   2026-10-21 an agent stopped hung runs with `kill $PID`, which killed only this runner, and the
