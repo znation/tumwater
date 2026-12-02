@@ -47,19 +47,18 @@ import { canonicalRoleId } from "./legacy-role-ids.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 
-/** The roles.<base>.<field> value the FILE actually holds, or undefined when the file never
- * set that field. Needed only for the seeded per-role fields: overlayDefaults fills every
+/** The roles.<base> entry the FILE actually holds, or undefined when the file never set
+ * that role. Needed only for the seeded per-role fields: overlayDefaults fills every
  * built-in role's minRunIntervalSeconds from config.ts's catalog, so the merged config cannot
  * tell an operator-set override from a seeded default. This reads the same raw file view
  * unsetConfigKey judges presence against (configPath + CONFIG_BASENAME + objectOrEmpty), so
- * the override tag and the drawer's clear path agree with what unsetting can actually remove. */
-function rawRoleField(root: string, roleId: string, field: string): unknown {
+ * the override tag and the drawer's clear path agree with what unsetting can actually remove.
+ * One read + parse per call, not one per field. */
+function rawRoleEntry(root: string, roleId: string): Record<string, unknown> | undefined {
   const { raw } = parseJsonConfig(configPath(root), CONFIG_BASENAME);
   const rawRoles = objectOrEmpty(raw).roles as Record<string, unknown> | undefined;
   const entry = rawRoles && typeof rawRoles === "object" ? rawRoles[roleId] : undefined;
-  const obj = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : undefined;
-  if (!obj) return undefined;
-  return obj[field];
+  return entry && typeof entry === "object" ? (entry as Record<string, unknown>) : undefined;
 }
 
 /** "Which id resolves, and which id is unknown?": the catalog/custom/DIRECTOR resolution and
@@ -165,7 +164,7 @@ function resolveRoleConfig(
 
 /** The raw per-role override fields — "what does the role's FILE override on its own?": the
  * roles.<base>.minRunIntervalSeconds/provider/model/thinking/backend values read from the raw
- * file (rawRoleField), presence judged against the FILE not the merged cfg — overlayDefaults
+ * file (rawRoleEntry), presence judged against the FILE not the merged cfg — overlayDefaults
  * seeds every built-in role's minRunIntervalSeconds from the catalog, so the merged value
  * would make steward/qa/... always look overridden and the drawer's clear a no-op. Each is
  * present only when the file sets it, so a payload with no overrides stays byte-identical. */
@@ -178,24 +177,25 @@ function overrideFieldsOf(root: string, base: string): {
 } {
   // The roles.<base>.minRunIntervalSeconds override, resolved through the base role like the
   // cap, quiet hours and instructions — an instance id shows (and can edit) the override its
-  // runs carry. Presence is judged against the FILE (rawRoleField), not the merged cfg:
+  // runs carry. Presence is judged against the FILE (rawRoleEntry), not the merged cfg:
   // overlayDefaults seeds every built-in role's minRunIntervalSeconds from config.ts's catalog,
   // so the merged value would make steward/qa/... always look overridden and the drawer's
   // clear a no-op. undefined when unset, so the spread below drops it (the payload stays
   // byte-identical when there is no override).
-  const rawInterval = rawRoleField(root, base, "minRunIntervalSeconds");
+  const rawEntry = rawRoleEntry(root, base);
+  const rawInterval = rawEntry?.minRunIntervalSeconds;
   const minRunIntervalOverride = typeof rawInterval === "number" ? rawInterval : undefined;
   // The raw provider/model/thinking/backend the FILE holds (roles.<base>), distinct from
   // the resolved provider/model/thinking/backend fields configForRole merges with the top
   // level — the drawer's Model overrides editor prefills from these, empty when unset.
-  // Presence is judged against the FILE (rawRoleField) like minRunIntervalOverride, so a
+  // Presence is judged against the FILE (rawRoleEntry) like minRunIntervalOverride, so a
   // config that relies on the top level or a tier name carries no override. Each is spread
   // only when a string, so a file with no overrides yields a payload byte-identical to
   // today's.
-  const providerOverrideRaw = rawRoleField(root, base, "provider");
-  const modelOverrideRaw = rawRoleField(root, base, "model");
-  const thinkingOverrideRaw = rawRoleField(root, base, "thinking");
-  const backendOverrideRaw = rawRoleField(root, base, "backend");
+  const providerOverrideRaw = rawEntry?.provider;
+  const modelOverrideRaw = rawEntry?.model;
+  const thinkingOverrideRaw = rawEntry?.thinking;
+  const backendOverrideRaw = rawEntry?.backend;
   const providerOverride = typeof providerOverrideRaw === "string" ? providerOverrideRaw : undefined;
   const modelOverride = typeof modelOverrideRaw === "string" ? modelOverrideRaw : undefined;
   const thinkingOverride = typeof thinkingOverrideRaw === "string" ? thinkingOverrideRaw : undefined;
