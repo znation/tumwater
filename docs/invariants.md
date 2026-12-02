@@ -4606,9 +4606,10 @@ The record is checked before any of it is written: the gate's declared check run
 `_gate-main` clone of the base tip carrying the two rendered files (`closeRecordCheckReason`), and
 a `failed` verdict withholds the close — `BUGS.md` untouched, `BUGS-FIXED.md` uncreated, no
 commit — with one `skipped` reason naming the failing check, so an auto-close can never be the
-commit that turns main red. A skipped run, a repo declaring no check, and an unreadable base ref
-keep the close (a failed close must not stall the watch); the withheld verdict is remembered per
-base tip, so a poll of the same entry at the same tip runs the check once.
+commit that turns main red. A skipped run, a repo declaring no check, an unreadable base ref, and
+a `_gate-main` mirror that cannot be prepared keep the close (a failed close must not stall the
+watch); the withheld verdict is remembered per base tip, so a poll of the same entry at the same
+tip runs the check once.
 
 **Binds.** `src/backlog/backlog-bug-waits.ts` (`closeQuietWaitsText`, `closeQuietBugWaitsOnMain`,
 `closeRecordCheckReason`), `src/roles/role-guidance.ts` (`BUGFIX_WAIT_QUIET_DAYS`),
@@ -4616,9 +4617,10 @@ base tip, so a poll of the same entry at the same tip runs the check once.
 
 **Pinned by.** `test/bug-waits.test.ts` — "closeQuietWaitsText closes only a bugfix wait past the
 quiet days, into the archive with a Fix and a validation-gap line", "closeQuietBugWaitsOnMain
-commits the close on main, does nothing while every wait is young, and skips a dirty BUGS.md", and
+commits the close on main, does nothing while every wait is young, and skips a dirty BUGS.md",
 "a close whose record the project's own check refuses is withheld: nothing written, no commit, one
-verdict per tip, and it lands once the tip goes green".
+verdict per tip, and it lands once the tip goes green", and "a close whose record cannot be checked
+because the gate mirror cannot be prepared still lands".
 
 ## Review verdict and revision finality: a reply without a verdict never approves, a rejected change revises until one objection survives two revisions or the backstop, and a git that could not start never drops a revision
 
