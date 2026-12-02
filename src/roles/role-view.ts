@@ -12,24 +12,22 @@
 
 import type { FallbackModelConfig, TumwaterConfig } from "../config/config-schema.js";
 import type { RoleViewPayload } from "./role-view-types.js";
-import { defaultConfig, enabledRoleIds, isCustomRole, knownRoleIds, loadConfigSafe, parseJsonConfig } from "../config/config.js";
-import { DIRECTOR_ROLE, customRole, roleById, roleTier, unknownRoleMessage } from "./roles.js";
-import { queuedRolePromptCount, deferredRolePrompts } from "../inbox/inbox.js";
-import { pausedRoles } from "../team/team-state.js";
+import { assemblePayload, type RoleScheduleView } from "./role-view-payload.js";
+import { defaultConfig, knownRoleIds, loadConfigSafe, parseJsonConfig } from "../config/config.js";
+import { DIRECTOR_ROLE, customRole, roleById, unknownRoleMessage } from "./roles.js";
+import { deferredRolePrompts } from "../inbox/inbox.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
-import { baseRoleOf, runnerIds, runnerPaused } from "./runner-ids.js";
+import { baseRoleOf, runnerIds } from "./runner-ids.js";
 import { roleCapVerdicts } from "../gates/role-cap-gates.js";
 import { projectCapHit } from "../budget/budget.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
 import { quietHoursStatus } from "../scheduling/quiet-hours.js";
 import { assembleRunPrompt } from "../run/run-prompt.js";
-import { configForRole, resolvedModelFields, reviewRunConfig, roleSeamTier, type ResolvedModelConfig } from "../config/config-views.js";
+import { configForRole, reviewRunConfig, roleSeamTier, type ResolvedModelConfig } from "../config/config-views.js";
 import { fallbackPair } from "../config/config-fallbacks.js";
 import { fallbackModelPair, piModelsPath, seamContextWindowForRole } from "../pi/pi-models.js";
 import { readOpencodeCache } from "../agent/opencode/opencode-catalog.js";
 import { formatModelSelector } from "../config/config-model-selector.js";
-import { roleImageInfo } from "../agent/image-input.js";
-import { readPiListedModels } from "../pi/pi-listed-models.js";
 import { piSettingsPath, readPiDefaultModel } from "../pi/pi-settings.js";
 import { readClaudeAccount, type ClaudeBilling } from "../agent/claude/claude-account.js";
 import { readAccount, windowEntries } from "../agent/subscription-account.js";
@@ -456,18 +454,6 @@ function notesAndWindowsOf(
   return { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow };
 }
 
-/** The role's persisted schedule (runner-state-types.ts) surfaced read-only in the payload: the
- * epoch-ms instant before which it must not run again, the backoff it is currently serving
- * (0 when not), the yield multiplier its recent-yield ring earns right now, and — absent until
- * the role has run — when its last run ended. One shape, shared by `previewRun`'s return and
- * `AssemblePayloadParams`, so the two read the same four fields. */
-interface RoleScheduleView {
-  nextRunAt: number;
-  backoffSeconds: number;
-  yieldMultiplier: number;
-  lastRunEndedAt?: number;
-}
-
 /** The run preview and schedule half — "what will its next run look like?": the one
  * loadRunnerState read for this role (its own state file, shared with the cap helper's sibling
  * set), the prompt assembled through the preview seam (read, never consumed, so an inspection
@@ -555,186 +541,6 @@ function observerLedgers(
   };
 }
 
-/** Collect one role's inspection payload. `modelsPath` overrides pi's model definitions location
- * — a test seam, like status/status-data.ts's snapshot — consulted only when a fallback pair is
- * configured (the freeness verdict needs the definitions; nothing else does). The collector is a
- * thin spread of named helpers, one per concern: identity/config resolution, the model seam and
- * fallback story, the run-outcomes+usage fold, the cap/notes/quiet-hours posture, the run preview
- * and schedule, and the observer ledgers. Each read happens exactly once (one loadConfigSafe, one
- * readEvents, one loadRunnerState for the role), and the helpers return exactly the pieces the
- * assembly spread needs. */
-/** The pieces `rolePayload`'s collectors resolve, passed whole to the payload builders. */
-interface AssemblePayloadParams {
-  role: string;
-  resolved: { title: string; find: string };
-  cfg: TumwaterConfig;
-  root: string;
-  effective: ResolvedModelConfig;
-  piDefault?: string;
-  backend: string;
-  fallback: FallbackModelConfig | null;
-  fallbackFree: boolean;
-  account: { billing: ClaudeBilling } | null;
-  billingBackend?: string;
-  billingWindow?: string;
-  chainStep: ChainTierInfo | null;
-  modelsPath: string;
-  minRunIntervalOverride?: number;
-  providerOverride?: string;
-  modelOverride?: string;
-  thinkingOverride?: string;
-  backendOverride?: string;
-  base: string;
-  note: string | null;
-  noteSavedAt: number | null;
-  noteBytes: number | null;
-  lessons: string | null;
-  lessonsUsage?: RoleLessonUsage | null;
-  flowCoverage?: CoverageRow[];
-  filings?: FilingRow[];
-  ciParity?: CiParityStatus;
-  contextWindow: number | null;
-  nextPrompt: string | null;
-  deferredInbox: { count: number; nextAt: number } | null;
-  schedule: RoleScheduleView;
-  claim: RunnerState["claim"] | undefined;
-  quietHours: NonNullable<RoleViewPayload["quietHours"]>;
-  recentOutcomes: NonNullable<RoleViewPayload["recentOutcomes"]>;
-  usage: NonNullable<RoleViewPayload["usage"]>;
-  dailyCap: RoleViewPayload["dailyCap"];
-  dailyCapHitAt?: number;
-}
-
-// The payload's identity: who the role is and where it sits in the config.
-function identityFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, cfg, root } = p;
-  return {
-    id: role,
-    title: resolved.title,
-    custom: isCustomRole(cfg, role),
-    enabled: enabledRoleIds(cfg).includes(role),
-    paused: runnerPaused(new Set(pausedRoles(root)), role),
-    tier: roleTier(role),
-    modelTier: roleSeamTier(cfg, role),
-  };
-}
-
-// The payload's model seam: the resolved seam and its fallback, billing, and image story.
-function modelFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { effective, piDefault, backend, fallback, fallbackFree, account, billingBackend, billingWindow, chainStep, cfg, role, modelsPath, root } = p;
-  return {
-    ...resolvedModelFields(effective.provider, effective.model, effective.thinking),
-    ...(piDefault ? { piDefault } : {}),
-    backend,
-    fallback,
-    fallbackFree,
-    ...(account !== null ? { billing: account.billing, billingBackend } : {}),
-    ...(billingWindow !== undefined ? { billingWindow } : {}),
-    chainStep,
-    ...roleImageInfo(cfg, role, modelsPath, readPiListedModels(root)),
-    minRunIntervalSeconds: effective.minRunIntervalSeconds,
-  };
-}
-
-// The payload's role overrides: the per-role knobs and the base role's instances and
-// instructions, each present only when the config sets it.
-function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride, cfg, base, role } = p;
-  return {
-    ...(minRunIntervalOverride !== undefined ? { minRunIntervalOverride } : {}),
-    ...(providerOverride !== undefined ? { providerOverride } : {}),
-    ...(modelOverride !== undefined ? { modelOverride } : {}),
-    ...(thinkingOverride !== undefined ? { thinkingOverride } : {}),
-    ...(backendOverride !== undefined ? { backendOverride } : {}),
-    // The configured parallel-runner count (roles.<base>.instances), present only when the
-    // config sets it — unlike minRunIntervalSeconds no catalog seed fills built-ins' counts,
-    // so the merged cfg tells presence exactly. Resolved through the base role like the
-    // instructions and min-run-interval override.
-    ...(cfg.roles[base]?.instances !== undefined ? { instances: cfg.roles[base].instances } : {}),
-    // The roles.<base>.instructions override verbatim — resolved through the base role like
-    // the cap and quiet hours, so an instance id shows (and can edit) the override its runs
-    // carry (run-prompt reads config.roles[base]); null when unset.
-    instructions: cfg.roles[baseRoleOf(role)]?.instructions ?? null,
-  };
-}
-
-// The payload's role context: the search text, notes, observer ledgers, and the next-run
-// preview seam.
-function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, ciParity, contextWindow, nextPrompt, deferredInbox, root } = p;
-  return {
-    find: role === DIRECTOR_ROLE ? null : resolved.find,
-    notes: note,
-    noteSavedAt,
-    noteBytes,
-    lessons,
-    ...(lessonsUsage ? { lessonsUsage } : {}),
-    ...(flowCoverage !== undefined ? { flowCoverage } : {}),
-    ...(filings !== undefined ? { filings } : {}),
-    ...(ciParity !== undefined ? { ciParity } : {}),
-    inboxCount: queuedRolePromptCount(root, role),
-    // The resolved primary seam's declared context window in tokens, or null when it cannot
-    // be known (a non-pi seam, an unresolvable provider/model pair, or a model with no
-    // declared window) — the same seam `- Next run:` previews. Independent of the fallback.
-    contextWindow,
-    // The preview seam: the queued prompt (if any) is read, not consumed, so an inspection
-    // never costs the role its queued work — the property the run-prompt test pins.
-    nextPrompt,
-    // Deferred inbox prompts (still not deliverable): named so an idle-looking role with
-    // a message waiting until tomorrow does not read as empty. Spread only when non-null.
-    ...(deferredInbox ? { deferredInbox } : {}),
-  };
-}
-
-// The payload's schedule: the role's persisted run schedule and its quiet hours.
-function scheduleFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { schedule, quietHours } = p;
-  return {
-    // The role's schedule — surfaced read-only from the same persisted state rolePayload
-    // already loaded for the next-run preview, so no new read path exists and the collector
-    // stays one loadRunnerState per role. `lastRunEndedAt`
-    // is omitted (JSON unchanged) until the role has actually run.
-    ...schedule,
-    ...(quietHours.length > 0 ? { quietHours } : {}),
-  };
-}
-
-// The payload's claim: the backlog entry the role currently holds, or an empty spread when it
-// holds none (a claim-less role renders no Claim line).
-function claimFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const claim = p.claim;
-  if (!claim) return {};
-  return { claim: { title: claim.title, file: claim.file, at: claim.at } };
-}
-
-// The payload's usage: the run-outcome history, the token/cost fold, and the daily cap.
-function usageFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { recentOutcomes, usage, dailyCap, dailyCapHitAt } = p;
-  return {
-    ...(recentOutcomes.length > 0 ? { recentOutcomes } : {}),
-    ...(usage.tokens !== 0 || usage.costUsd !== 0 || usage.notionalCostUsd !== 0 ? { usage } : {}),
-    ...(dailyCap ? { dailyCap } : {}),
-    ...(dailyCapHitAt !== undefined ? { dailyCapHitAt } : {}),
-  };
-}
-
-/** Assemble the returned `RoleViewPayload` object literal in today's key order, so the `--json`
- * document and the Markdown renderer (one shape, two surfaces) stay byte-identical. Every field
- * is spread from the named builders' results in exactly the order `rolePayload` produces today:
- * `identityFields`, `modelFields`, `overrideFields`, `contextFields`, `scheduleFields`,
- * `claimFields`, and `usageFields`; nothing moves or disappears, so the split never
- * changes a payload. */
-function assemblePayload(p: AssemblePayloadParams): RoleViewPayload {
-  return {
-    ...identityFields(p),
-    ...modelFields(p),
-    ...overrideFields(p),
-    ...contextFields(p),
-    ...scheduleFields(p),
-    ...claimFields(p),
-    ...usageFields(p),
-  } as RoleViewPayload;
-}
 
 /** Collect one role's inspection payload. `modelsPath` overrides pi's model definitions location
  * — a test seam, like status/status-data.ts's snapshot — consulted only when a fallback pair is

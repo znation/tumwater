@@ -135,8 +135,9 @@ function inspectNotesLines(p: RoleViewPayload, now: number): string[] {
   return lines;
 }
 
-/** The qa observer's flow-coverage ledger (role-view.ts's flowCoverage, observer/qa-coverage.ts's
- * coverageRows): each flow's last exercise and result, in the same order and wording family
+/** The qa observer's flow-coverage ledger (role-view-payload.ts's flowCoverage,
+ * observer/qa-coverage.ts's coverageRows): each flow's last exercise and result, in the
+ * same order and wording family
  * as the prompt block (never-exercised first, then stalest-first), without the prompt's
  * intro sentence — the operator twin of the ledger that is otherwise the observer's only
  * memory. Present only for qa, so every other role's render stays byte-identical. */
@@ -159,7 +160,7 @@ function inspectFlowCoverageLines(p: RoleViewPayload, now: number): string[] {
   return lines;
 }
 
-/** The feedback observer's per-install filing ledger (role-view.ts's filings,
+/** The feedback observer's per-install filing ledger (role-view-payload.ts's filings,
  * observer/feedback-filings.ts's filingRows): each issue this install filed, newest-first,
  * its number, title, and age — the operator twin of the ledger that is otherwise the
  * observer's only memory. Present only for feedback, so every other role's render stays
@@ -179,7 +180,7 @@ function inspectFilingLines(p: RoleViewPayload, now: number): string[] {
   return lines;
 }
 
-/** The ci observer's parity ledger (role-view.ts's ciParity, the same ciParityForPoll the
+/** The ci observer's parity ledger (role-view-payload.ts's ciParity, the same ciParityForPoll the
  * status badge and the doctor row read): one bullet naming the state and the covered tip's
  * first seven characters, the operator twin of the ci prompt's parity block. Present only
  * for ci and only when a ledger exists, so every other role's render stays byte-identical. */
@@ -417,8 +418,9 @@ function inboxLine(p: RoleViewPayload): string[] {
   return [`- Inbox: ${p.inboxCount}${suffix}`];
 }
 
-/** The role's own spend over its retained event window (role-view.ts's usage, summed from the
- * same run_end events recentOutcomes reads): how much the role burned on tokens and cost,
+/** The role's own spend over its retained event window (role-view-payload.ts's usage,
+ * summed from the same run_end events recentOutcomes reads): how much the role burned on
+ * tokens and cost,
  * with a notional suffix only when a claude-subscription seam burned non-zero notional spend
  * (plans/agent-backends.md part 6a). Absent for a never-costly role, so old `tumwater role`
  * goldens are byte-identical. Guarded on `p.usage`. One home for "how much has this role
@@ -430,8 +432,9 @@ function spendLine(p: RoleViewPayload): string[] {
   return [spend];
 }
 
-/** The per-role daily cap (role-view.ts's dailyCap): today's spend against the cap and whether
- * it holds the role now, carrying the shared-by and ~cap-at suffixes. Absent without a cap,
+/** The per-role daily cap (role-view-payload.ts's dailyCap): today's spend against the cap
+ * and whether it holds the role now, carrying the shared-by and ~cap-at suffixes. Absent
+ * without a cap,
  * so old goldens are unchanged. Guarded on `p.dailyCap`. One home for "is this role held by a
  * cap today?". */
 function dailyCapLine(p: RoleViewPayload): string[] {
@@ -443,7 +446,8 @@ function dailyCapLine(p: RoleViewPayload): string[] {
   return [cap];
 }
 
-/** The role's recent run outcomes (role-view.ts's recentOutcomes, read from the event log):
+/** The role's recent run outcomes (role-view-payload.ts's recentOutcomes, read from the
+ * event log):
  * the `## Recent runs` heading plus one bullet per outcome, so `tumwater role <id>` shows what
  * the role has been DOING, not just what it is. Absent (never run) renders nothing new, so old
  * goldens are byte-identical. Guarded on a non-empty `p.recentOutcomes`. One home for "what
