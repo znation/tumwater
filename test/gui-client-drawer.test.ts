@@ -989,6 +989,28 @@ test("the role drawer renders the Configuration section from the role payload", 
   assert.match(role, /<dt>Find text<\/dt><dd title='look for redundant code'>look for redundant code<\/dd>/);
 });
 
+// A custom role's Find text row names its task length against the prefill cap — the same
+// usage line the CLI prints — while a built-in role's row is unchanged.
+test("a custom role's Find text row names its task length against the cap", async () => {
+  const responses: Record<string, unknown> = {
+    "/api/role?role=greeter": {
+      notes: null, nextPrompt: null, custom: true, find: "Say hello to the project.",
+    },
+    "/api/role?role=clean": {
+      notes: null, nextPrompt: null, custom: false, find: "look for redundant code",
+    },
+  };
+  const t = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("greeter");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /<dt>Find text<\/dt><dd title='Say hello to the project\.'>Say hello to the project\.<div class='settings-key' id='find-usage'>task: 25 of 4096 chars<\/div><\/dd>/);
+  const t2 = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t2.scope.toggleRole("clean");
+  await flush();
+  assert.doesNotMatch(t2.paintedFor("drawerrole"), /find-usage/);
+});
+
 // The drawer's Configuration fallback row names a non-pi fallback's backend namespace the same
 // way role-render's fallback line does (fallbackPairLabel), so the page and `tumwater role <id>`
 // agree on which model a claude seam's budget fallback runs: a non-pi budget pair keeps its

@@ -645,7 +645,7 @@ the lead of its `<role-lessons>` block, so a run nearing the cap curates instead
 from a refused `lesson add`. The run prompt also names its note's byte size against the 4 KB
 cap in the lead of its `<role-notes>` block, so a run shortens the note before a refused write.
 `tumwater role <id>` shows the same two figures under its Lessons
-section, as does the dashboard's role drawer, so the operator and the run read one number; `tumwater role <id>` and the dashboard's role drawer name the note's byte size against the 4 KB cap too, beside the note line. Both also report a deferred inbox prompt (`tumwater prompt --at`) as a deferred count and its earliest delivery time — so a role whose only queued message is deferred does not read as empty. A run sees the note
+section, as does the dashboard's role drawer, so the operator and the run read one number; `tumwater role <id>` and the dashboard's role drawer name the note's byte size against the 4 KB cap too, beside the note line. For a custom role, `tumwater role <id>` and the dashboard drawer also name the task's length against the 4096-character prefill cap (`task: N of 4096 chars`), beside the fenced text / the Find text row. Both also report a deferred inbox prompt (`tumwater prompt --at`) as a deferred count and its earliest delivery time — so a role whose only queued message is deferred does not read as empty. A run sees the note
 when one exists, along with the day it was last saved and how many days ago that was, and may replace it
 by running `tumwater-notes write` on every backend; it may add, replace, or retire a lesson with
 `tumwater-notes lesson add` / `replace` / `retire` / `list` (which also prints each listed lesson's own

@@ -4,11 +4,13 @@
  * open/close, the role and entry bodies, and the editing state this section reads. Spliced into
  * gui-client.ts's script straight after the drawer, reaching its helpers (esc, kvRow, the
  * *Editing state) through that concatenation. */
-import { ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
+import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
 
 export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
   const INSTRUCTIONS_MAX = ${ROLE_INSTRUCTIONS_MAX_CHARS};
+  const TASK_MAX = ${CUSTOM_TASK_MAX_CHARS};
   function instructionsUsageText(text) { return text.length + " of " + INSTRUCTIONS_MAX + " chars"; }
+  function taskUsageText(text) { return "task: " + text.length + " of " + TASK_MAX + " chars"; }
 
   // A Configuration section built from the same /api/role payload the CLI's tumwater role
   // <id> renders (rolePayload), so the drawer's and the terminal's rows read one document and
@@ -259,7 +261,14 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         saveDiscard("instructions")
       : editButton("instructions-edit", "Edit");
     rows.push(editableRow("Instructions override", instBody, instText, instControl));
-    if (typeof view.find === "string" && view.find.trim() !== "") rows.push(kvRow("Find text", clamp(view.find), view.find));
+    if (typeof view.find === "string" && view.find.trim() !== "") {
+      const findRow = kvRow("Find text", clamp(view.find), view.find);
+      // A custom role's task rides the run prefill (config-schema's CUSTOM_TASK_MAX_CHARS);
+      // name how much of the cap it spends, the same line the CLI role <id> prints.
+      rows.push(view.custom === true
+        ? findRow.replace("</dd>", "<div class='settings-key' id='find-usage'>" + taskUsageText(view.find) + "</div></dd>")
+        : findRow);
+    }
     return rows.length ? "<section><div class='sec-head'><h3>Configuration</h3></div><dl class='kv'>" + rows.join("") + "</dl></section>" : "";
   }
 `;

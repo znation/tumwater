@@ -252,6 +252,15 @@ test("a custom role's task is its find text, and it reads as enabled and custom"
   assert.equal(p.tier, 1); // customs are not catalog work roles
 });
 
+test("a custom role renders the task length against its 4096-char cap", () => {
+  const dir = root();
+  writeConfig(dir, { customRoles: [{ name: "greeter", task: "Say hello to the project." }] });
+  const md = renderRoleMarkdown(rolePayload(dir, "greeter", NO_MODELS));
+  assert.match(md, /## Find text\n\ntask: 25 of 4096 chars\n\n/);
+  const built = renderRoleMarkdown(rolePayload(root(), "feature", NO_MODELS));
+  assert.doesNotMatch(built, /task: \d+ of 4096 chars/);
+});
+
 test("the director is special-cased: no find text, and its inbox is its queue", () => {
   const dir = root();
   const idle = rolePayload(dir, "director", NO_MODELS);

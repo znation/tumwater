@@ -9,7 +9,7 @@ import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "./role-notes-write.js";
-import { ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
+import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
  * from the payload role-view.ts's rolePayload collects (the same document `--json` prints).
@@ -36,6 +36,28 @@ function fencedOrNone(label: string, text: string | null, noneNote = "none"): st
   if (text === null || text.trim() === "") return [`## ${label}`, "", `_(${noneNote})_`, ""];
   const fence = fenceFor(text);
   return [`## ${label}`, "", fence, text.replace(/\n+$/, ""), fence, ""];
+}
+
+/** The Find text section: the fenced verbatim text plus the length-against-cap line for a
+ * custom role's task, measured the same way config-validation-roles.ts measures the cap
+ * (text.length, UTF-16 code units). Null or blank keeps fencedOrNone's placeholder pair,
+ * with no usage line. The director's placeholder and built-in roles keep fencedOrNone's exact
+ * output. */
+function findSection(p: RoleViewPayload): string[] {
+  if (!p.custom || p.find === null || p.find.trim() === "") {
+    return fencedOrNone("Find text", p.find, "none — the director is driven by its inbox, not by instructions");
+  }
+  const fence = fenceFor(p.find);
+  return [
+    "## Find text",
+    "",
+    `task: ${p.find.length} of ${CUSTOM_TASK_MAX_CHARS} chars`,
+    "",
+    fence,
+    p.find.replace(/\n+$/, ""),
+    fence,
+    "",
+  ];
 }
 
 /** The Instructions override section: the fenced block plus the length-against-cap line,
@@ -504,11 +526,7 @@ export function renderRoleMarkdown(p: RoleViewPayload, now = Date.now()): string
     ...recentRunsSection(p),
     "",
     ...instructionsSection(p.instructions),
-    ...fencedOrNone(
-      "Find text",
-      p.find,
-      "none — the director is driven by its inbox, not by instructions",
-    ),
+    ...findSection(p),
     ...inspectBodyLines(p, now),
   ];
   return lines.join("\n").trimEnd();
