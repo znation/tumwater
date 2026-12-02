@@ -412,7 +412,7 @@ test("runs -n missing or flag-shaped value refuses naming the token", async () =
   assert.match(slipped.stderr, /-n needs a value.*"--role" is a flag, not a value/);
   const negative = run(["runs", "-n", "-5"], root);
   assert.equal(negative.status, 1);
-  assert.match(negative.stderr, /-n needs a value.*"-5" is not a value/);
+  assert.match(negative.stderr, /-n takes a whole number, not -5/);
 });
 
 test("runs refuses a repeated --role or -n", async () => {

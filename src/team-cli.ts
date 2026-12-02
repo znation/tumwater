@@ -193,7 +193,9 @@ function cmdStatus(root: string, args: string[]): number {
 /** The runs subcommand: `--role <id>` keeps one role's runs and `-n <n>` sets how many show.
  * Any other flag is a usage error; a bad value refuses. A missing value and a flag-shaped
  * value both refuse with the flag's own line rather than the bare usage text, so a slipped
- * `--role --json` names what is missing, not the whole usage list. */
+ * `--role --json` names what is missing, not the whole usage list. A role id never starts
+ * with `-`, so `--role -n` is a slipped flag rather than an id; `-n -5` is a malformed count
+ * and keeps `-n takes a whole number`. */
 function cmdRuns(root: string, args: string[]): number {
   let role: string | null = null;
   let limit = RUNS_DEFAULT;
@@ -207,7 +209,11 @@ function cmdRuns(root: string, args: string[]): number {
     if (value === undefined) {
       return refuse(`${flag} needs a value (the next token end of the arguments is not a value)`);
     }
-    if (value.startsWith("-")) {
+    // A `--` token is a slipped flag, never a value. A role id never starts with `-`, so a
+    // single-dash token in --role's slot is a rival flag too; a single-dash token in -n's slot
+    // is a malformed count (`-5`), so it falls through to the count's own refusal rather than
+    // claiming the operator gave no value.
+    if (value.startsWith("-") && (flag === "--role" || value.startsWith("--"))) {
       const why = value.startsWith("--") ? "is a flag, not a value" : "is not a value";
       return refuse(`${flag} needs a value (the next token ${JSON.stringify(value)} ${why})`);
     }
