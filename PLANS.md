@@ -53,6 +53,45 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
+### `tumwater role <id>` and the dashboard role drawer report a custom role's task length against its 4096-character prefill cap under `Find text`, so an operator editing `customRoles[].task` sees how much of every run's prefill it spends instead of discovering the cap only from a refused config load (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the unmerged `tumwater prompt --list` size entry, which takes src/inbox/ and the prompt row of docs/cli.md; this entry takes none of those and edits docs/cli.md's role row and docs/how-it-works.md's role-inspection paragraph; touches src/roles/role-render.ts src/ui/gui/gui-client-drawer-config.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md)
+
+**Goal.** A custom role's `task` is capped at `CUSTOM_TASK_MAX_CHARS` (4096) because it rides into
+that role's run prefill (src/config/config-schema.ts). `tumwater role <id>` already prints the
+task verbatim as `## Find text`, and the dashboard drawer prints it as a `Find text` row, but
+neither names its length, so an operator editing `tumwater.json` learns the cap only when
+`validateConfig` refuses the file. Show the same `N of 4096 chars` usage line the
+`## Instructions override` section and the drawer's instructions editor already show. The cap
+is measured the way validation measures it, in UTF-16 code units (`text.length`).
+
+**Approach.**
+- `renderRoleMarkdown` (src/roles/role-render.ts) currently splices `fencedOrNone("Find text",
+  p.find, …)`. Add a small `findSection(p)` that, when `p.custom` is true and `p.find` is
+  non-blank, emits `## Find text`, a blank line, `task: <p.find.length> of
+  ${CUSTOM_TASK_MAX_CHARS} chars`, a blank line, and then the existing fenced verbatim text.
+  Every other case (a built-in role, the director's placeholder) keeps `fencedOrNone`'s exact
+  output, so no existing rendering changes.
+- `drawerConfigHtml` (src/ui/gui/gui-client-drawer-config.ts) renders the Find text row through
+  `editableRow`, and when `view.custom` is true and `view.find` is non-empty appends the same
+  usage sentence inside that row (a `settings-key` div after the clamped body, as the
+  instructions editor's usage line is). Built-in roles and absent find text render the row byte
+  for byte as today.
+- No payload or `--json` change: `custom` and `find` are already on `RoleViewPayload`, so the
+  CLI and the drawer read the same document.
+- docs/cli.md's `tumwater role <id>` row and docs/how-it-works.md's role-inspection paragraph
+  (the notes/lessons sentence family) name the new usage line beside the existing instructions
+  one.
+
+**Acceptance criteria.**
+- With `customRoles: [{ name: "greeter", task: "Say hello to the project." }]`, `tumwater role
+  greeter` prints, between `## Find text` and its fenced text, the line `task: 25 of 4096 chars`.
+- `tumwater role clean` and `tumwater role feature` (built-in find texts) print no such line,
+  and the director's `Find text` placeholder is unchanged.
+- The dashboard drawer's Configuration section for that custom role shows the same `task: 25 of
+  4096 chars` sentence inside its `Find text` row; a built-in role's row is unchanged.
+- `tumwater role greeter --json` gains no new key.
+- The existing role-view and drawer tests pass, plus new cases for a custom role's line and a
+  built-in role's absence of it.
+
 ### `tumwater prompt --list` names each queued prompt's length against the 4096-character prefill cap, so an operator choosing which steering message to trim sees how much of the next run's prefill each one spends instead of reading only its 80-character preview (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the in-flight lesson-size entry, which takes src/roles/role-notes-write.ts, src/notes-cli.ts, test/role-lessons.test.ts, test/notes-cli.test.ts and docs/how-it-works.md's role-notes paragraph; neither names src/inbox/, test/prompt-commands.test.ts, test/cli-prompt-queue.test.ts, test/cli-prompt-follow.test.ts or docs/cli.md's prompt row; touches src/inbox/inbox.ts src/inbox/prompt-commands.ts test/prompt-commands.test.ts test/cli-prompt-queue.test.ts test/cli-prompt-follow.test.ts docs/cli.md)
 
 **Goal.** Every queued steering prompt is capped at 4096 characters by `DIRECTOR_PROMPT_MAX_CHARS`
