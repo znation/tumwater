@@ -7,7 +7,8 @@ import type { Role } from "../roles/roles.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 
 /** One enabled role in the roster: the catalog or custom role, and how many parallel instances
- * its config runs (1 unless `roles.<id>.instances` says more). */
+ * it runs. The run prompt reads an instance role's count through `configuredInstances` (its unset
+ * default included) and gives every other role 1. */
 export interface TeamMember {
   role: Role;
   instances: number;
