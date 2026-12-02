@@ -1487,7 +1487,10 @@ test("report tallies review_dropped events per role in day and --since reports",
   assert.deepEqual(scopedJson.droppedReviewsByRole, { feature: 2 });
 
   const dayScoped = await runCli(root, "report", "--role", "feature", "--days", "1");
-  assert.match(dayScoped.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2/);
+  assert.match(dayScoped.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2\n/);
+  assert.doesNotMatch(dayScoped.out, /bugfix/, "a role-scoped day report drops the other roles' entries");
+  const dayScopedJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--days", "1")).out);
+  assert.deepEqual(dayScopedJson.series[0].droppedReviewsByRole, { feature: 2 });
 });
 
 test("report prints no Dropped post-merge reviews line on a drop-free report", async () => {
