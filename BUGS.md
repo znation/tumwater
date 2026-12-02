@@ -6,7 +6,24 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `BUGS.md Fixed entries fixed since the guard carry a validation-gap trace` failed, then passed on the same tree (quarantined by tumwater 2026-12-02)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ BUGS.md Fixed entries fixed since the guard carry a validation-gap trace (123.945167ms)
+AssertionError [ERR_ASSERTION]: Fixed entries fixed on/after 2026-09-21 must carry `**Validation gap:** <tag> — <one sentence>` with a tag from the closed vocabulary (none, no-repro, no-fake, real-run-needed, no-observability, slow-check, unclear-invariant). Missing or invalid:
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/validation-gap.test.js:83:12)
+at Test.runInAsyncScope (node:async_hooks:226:14)
+generatedMessage: false,
+code: 'ERR_ASSERTION',
+actual: 1,
+expected: 0,
+operator: 'strictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
 
 ## Fixed
 
