@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { errCode } from "../errno.js";
 import { gotSuffix } from "../text/text.js";
+import { didYouMean, suggestClosest } from "../text/suggest.js";
 
 /** The cap on a role's note, in UTF-8 bytes. Small enough to cost little on every turn, large
  * enough for the codebase facts a role wants to keep. */
@@ -276,7 +277,7 @@ export function replaceRoleLesson(lessonsPath: string, id: string, text: string,
   const { nextId, lessons } = readRoleLessons(lessonsPath);
   const i = lessons.findIndex((l) => l.id === id);
   if (i === -1) {
-    throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids`);
+    throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
   }
   const error = validateRoleLesson(text);
   if (error) throw new Error(error);
@@ -300,7 +301,7 @@ export function clearRoleLessons(lessonsPath: string): void {
 export function retireRoleLesson(lessonsPath: string, id: string): void {
   const { nextId, lessons } = readRoleLessons(lessonsPath);
   if (!lessons.some((l) => l.id === id)) {
-    throw new Error(`no lesson ${id} to retire — tumwater-notes lesson list shows the stored ids`);
+    throw new Error(`no lesson ${id} to retire — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
   }
   writeRoleLessons(lessonsPath, nextId, lessons.filter((l) => l.id !== id));
 }

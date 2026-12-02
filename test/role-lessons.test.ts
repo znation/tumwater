@@ -353,3 +353,14 @@ test("readRoleLessons never follows a symlink at the path (reads the empty store
   assert.equal(fs.lstatSync(file).isSymbolicLink(), true, "the symlink is left in place");
   assert.match(fs.readFileSync(outside, "utf8"), /outside store lesson/);
 });
+
+test("replace and retire name a near-miss lesson id with a did-you-mean hint", () => {
+  const file = lessonsFile();
+  addRoleLesson(file, "first lesson", "2026-11-12"); // L1
+  addRoleLesson(file, "second lesson", "2026-11-12"); // L2
+  // L1- is within the suggestion distance of L1, so the refusal points at the near id.
+  assert.throws(() => retireRoleLesson(file, "L1-"), /did you mean `L1`/);
+  // zzz is far from both stored ids, so there is no hint — the plain refusal stands.
+  assert.throws(() => retireRoleLesson(file, "zzz"), /no lesson zzz to retire — tumwater-notes lesson list shows the stored ids$/);
+  assert.throws(() => replaceRoleLesson(file, "L1-", "x", "2026-11-12"), /did you mean `L1`/);
+});
