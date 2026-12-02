@@ -107,7 +107,9 @@ test("status prints the header, one line per role in runner order with a cut tit
   const bugfix = roleLines.find((line) => line.startsWith("bugfix — "))!;
   assert.equal(bugfix, "bugfix — idle", "a row with no claim drops the third field");
 
-  assert.equal(lines[lines.length - 1], `queued 1/1: bugfix — ${summary} · waiting 0s`, "the queued line names position, role, summary and wait");
+  // The child process runs after the fixture enqueues, so the wait is at least 0s and can reach 1s;
+  // only the shape is the contract, not the exact second.
+  assert.match(lines[lines.length - 1]!, new RegExp(`^queued 1/1: bugfix — ${summary} · waiting \\d+s$`), "the queued line names position, role, summary and wait");
 });
 
 
