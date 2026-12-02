@@ -237,6 +237,10 @@ export interface SinceReport {
   toIso?: string; // ISO string of the window end; set only with untilMs
   role?: string; // the scoped base roles, comma-joined; set by the role-scoped collector; absent on the team report
   totals: ReportTotals;
+  /** The totals over the equal-length window immediately before the reported one (the prior
+   * window ending at the reported window's start). Absent when the retained log cannot cover
+   * the whole prior span, so a partial read never claims a prior number. */
+  priorTotals?: ReportTotals;
   runsByRole: Record<string, number>;
   costByRole: Record<string, number>; // zero-cost roles leave no key, as in collectReport
   /** review_rejected events per role id; empty when the window has none. */

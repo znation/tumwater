@@ -61,8 +61,19 @@ function pushSinceSummary(lines: string[], data: SinceReport): void {
   // Same totals voice as the day report, minus the features/bugs and filing cells: those tallies
   // come from day-granular backlog-file dates that cannot subdivide a sub-day window, so the
   // final line below states the omission instead of showing a day-rounded number.
-  pushReportSummary(lines, t, "", data.role !== undefined);
+  pushReportSummary(lines, t, "", data.role !== undefined, comparisonLine(data));
   lines.push("");
+}
+
+/** The prior-window comparison line, printed directly under the `**Totals:**` line when the
+ * collector carried the equal-length prior window's totals (absent when the retained log cannot
+ * cover the whole prior span). Uses the totals line's own `compactTokens`/`usd` formatting and
+ * `durationLabel` for the span. */
+function comparisonLine(data: SinceReport): string | undefined {
+  if (data.priorTotals === undefined) return undefined;
+  const prior = data.priorTotals;
+  const cur = data.totals;
+  return `**Compared with the ${durationLabel(data.sinceMs)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
 }
 
 /** Runs / tokens / prompt-tokens / cost breakdowns by role. */

@@ -239,8 +239,15 @@ const ROLE_SCOPE_NOTE =
  * nonzero (zero means absent, so an API-only or merge-free window renders as before), and the
  * role-scope note when the report is scoped. One home so the day report and the --since window
  * cannot drift on the order, the omission predicates, or the scope note. */
-export function pushReportSummary(lines: string[], t: ReportTotals, tail = "", scoped = false): void {
+export function pushReportSummary(
+  lines: string[],
+  t: ReportTotals,
+  tail = "",
+  scoped = false,
+  priorLine?: string,
+): void {
   lines.push(totalsLine(t, tail));
+  if (priorLine !== undefined) lines.push(priorLine);
   if (t.mergeRuns > 0) lines.push(mergeShareLine(t));
   if ((t.notionalCostUsd ?? 0) > 0) lines.push(...notionalLines(t));
   if (scoped) lines.push(ROLE_SCOPE_NOTE);

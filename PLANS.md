@@ -8,6 +8,7 @@ Refusals carry a note so the record shows an entry was
 considered and set aside on purpose, and every state change is dated so staleness is visible.
 
 ## Planned
+
 ### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
 **Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
 test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
@@ -48,52 +49,7 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
   least 150 CPU-s from the same build in child mode, interleaved over two runs per mode.
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
-### `tumwater report --since` and the dashboard's window report compare the window's totals with the equal-length window before it, so an operator reading a trailing week sees whether runs, tokens, commits and spend rose or fell instead of running a second command (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `bug --list` wait-days entry (src/backlog/backlog-eligibility.ts, src/cli/cli-backlog-view.ts and its tests, docs/cli.md's bug list row) and the `tumwater-team runs` duration entry (src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md); none names src/report/ or test/report-scope.test.ts, and this entry edits docs/cli.md's `report` row and cli-help-text.ts's `report --since` prose, different rows and lines; touches src/report/report-types.ts src/report/report-since-data.ts src/report/report-since-render.ts src/report/report-render.ts test/report-scope.test.ts test/report-data.test.ts docs/cli.md src/cli/cli-help-text.ts)
-**Goal.** A `--since` window answers "how much did the team do"; the operator's next question is
-whether that is more or less than the window before. `tumwater report --failures --since` already
-compares its digest against the equal-length window immediately before it
-(src/failure/failure-data.ts), but the usage report's `**Totals:**` line stands alone. Name the same
-comparison for the window's headline totals: output tokens, runs, commits and cost, prior → current.
-The dashboard's Usage view renders the same `renderSinceReportMarkdown` from /api/report, so the
-browser gains the line with no GUI change, the same way the CLI and browser share the day report.
-**Approach.**
-- `SinceReport` (src/report/report-types.ts) gains an optional `priorTotals?: ReportTotals`,
-  documented as the totals over the equal-length window immediately before the reported one. It is
-  absent when the retained log cannot cover the whole prior span, so a partial read never claims a
-  prior number (the same honesty rule as `coversFullWindow`). Optional keeps the day-report and
-  hand-built test literals typechecking unchanged.
-- `collectReportSince` (src/report/report-since-data.ts) folds the prior span with the one existing
-  `foldSinceWindow` reader and turns its accumulator through `sinceScopedTotals` with the same base
-  roles the current window used. The prior span is `[cutoff − sinceMs, cutoff)`, where `cutoff` is
-  `sinceWindowTiming`'s current window start; with `--until` that is
-  `[now − until − since, now − until)`. Set `priorTotals` only when
-  `eventWindowCovers(prior.raw, priorCutoff)` holds. One extra window read, no new read path and no
-  new flag.
-- `pushSinceSummary` (src/report/report-since-render.ts) prints one line directly under
-  `**Totals:**` when `priorTotals` is present:
-  `**Compared with the 6h before:** 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · $0.00 → $0.25`,
-  using the totals line's own `compactTokens`/`usd` formatting and `durationLabel` for the span.
-  `pushReportSummary` (src/report/report-render.ts) gains an optional line slot after
-  `totalsLine` so the day report passes nothing and its output stays byte-identical.
-- docs/cli.md's `report --since` row and the `tumwater report --since` prose in
-  src/cli/cli-help-text.ts name the comparison line and the `priorTotals` JSON key.
-**Acceptance criteria.**
-- With test/report-scope.test.ts's `seedWindowEvents` (a 999-token run 8h old, 555 at 3h with
-  `costUsd` 0.25, 777 at 30m), `tumwater report --since 6h` prints
-  `**Compared with the 6h before:** 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · $0.00 → $0.25`
-  directly under its `**Totals:**` line (`compactTokens` keeps four low digits exact; it only
-  shortens at 10,000).
-- `tumwater report --since 6h --until 1h` compares against the 6h ending 7h ago, so its prior side
-  names the 8h run and its current side the 3h run: `999 → 555 output tokens`.
-- `tumwater report --since 6h --json` carries `priorTotals.tokensOut`, `.runs`, `.commits` and
-  `.costUsd` with the prior window's figures; `--role feature --since 6h` scopes `priorTotals` the
-  same way it scopes `totals`.
-- When the retained log does not reach back over the prior span, the report prints no comparison
-  line and its JSON carries no `priorTotals` key; the existing rotation case in
-  test/report-data.test.ts can seed that partial log.
-- The day report is unchanged: test/report.test.ts's exact `**Totals:**` assertions pass unedited.
-**Do not.** Add a flag or knob, change the `--failures` digest, touch src/failure/, or change the
-  day report's totals line or ordering.
+
 ### `tumwater-team status` names today's spend against the daily cap in its header, so a run reading its team sees the budget standing before it spends more instead of only the dashboards and `tumwater status` carrying it (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md's `report` row, src/cli/cli-help-text.ts); neither names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md's `tumwater-team` sentence, and this entry changes no status snapshot, config key or badge; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
 **Goal.** A run already sees its team's claims, main's check and the merge queue through
 `tumwater-team status`, but not the money state: `tumwater status` and both dashboards render

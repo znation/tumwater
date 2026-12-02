@@ -5,6 +5,58 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater report --since` and the dashboard's window report compare the window's totals with the equal-length window before it, so an operator reading a trailing week sees whether runs, tokens, commits and spend rose or fell instead of running a second command (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `bug --list` wait-days entry (src/backlog/backlog-eligibility.ts, src/cli/cli-backlog-view.ts and its tests, docs/cli.md's bug list row) and the `tumwater-team runs` duration entry (src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md); none names src/report/ or test/report-scope.test.ts, and this entry edits docs/cli.md's `report` row and cli-help-text.ts's `report --since` prose, different rows and lines; touches src/report/report-types.ts src/report/report-since-data.ts src/report/report-since-render.ts src/report/report-render.ts test/report-scope.test.ts test/report-data.test.ts docs/cli.md src/cli/cli-help-text.ts) — done 2026-12-02 by the feature role
+
+**Goal.** A `--since` window answers "how much did the team do"; the operator's next question is
+whether that is more or less than the window before. `tumwater report --failures --since` already
+compares its digest against the equal-length window immediately before it
+(src/failure/failure-data.ts), but the usage report's `**Totals:**` line stands alone. Name the same
+comparison for the window's headline totals: output tokens, runs, commits and cost, prior → current.
+
+The dashboard's Usage view renders the same `renderSinceReportMarkdown` from /api/report, so the
+browser gains the line with no GUI change, the same way the CLI and browser share the day report.
+
+**Approach.**
+- `SinceReport` (src/report/report-types.ts) gains an optional `priorTotals?: ReportTotals`,
+  documented as the totals over the equal-length window immediately before the reported one. It is
+  absent when the retained log cannot cover the whole prior span, so a partial read never claims a
+  prior number (the same honesty rule as `coversFullWindow`). Optional keeps the day-report and
+  hand-built test literals typechecking unchanged.
+- `collectReportSince` (src/report/report-since-data.ts) folds the prior span with the one existing
+  `foldSinceWindow` reader and turns its accumulator through `sinceScopedTotals` with the same base
+  roles the current window used. The prior span is `[cutoff − sinceMs, cutoff)`, where `cutoff` is
+  `sinceWindowTiming`'s current window start; with `--until` that is
+  `[now − until − since, now − until)`. Set `priorTotals` only when
+  `eventWindowCovers(prior.raw, priorCutoff)` holds. One extra window read, no new read path and no
+  new flag.
+- `pushSinceSummary` (src/report/report-since-render.ts) prints one line directly under
+  `**Totals:**` when `priorTotals` is present:
+  `**Compared with the 6h before:** 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · $0.00 → $0.25`,
+  using the totals line's own `compactTokens`/`usd` formatting and `durationLabel` for the span.
+  `pushReportSummary` (src/report/report-render.ts) gains an optional line slot after
+  `totalsLine` so the day report passes nothing and its output stays byte-identical.
+- docs/cli.md's `report --since` row and the `tumwater report --since` prose in
+  src/cli/cli-help-text.ts name the comparison line and the `priorTotals` JSON key.
+
+**Acceptance criteria.**
+- With test/report-scope.test.ts's `seedWindowEvents` (a 999-token run 8h old, 555 at 3h with
+  `costUsd` 0.25, 777 at 30m), `tumwater report --since 6h` prints
+  `**Compared with the 6h before:** 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · $0.00 → $0.25`
+  directly under its `**Totals:**` line (`compactTokens` keeps four low digits exact; it only
+  shortens at 10,000).
+- `tumwater report --since 6h --until 1h` compares against the 6h ending 7h ago, so its prior side
+  names the 8h run and its current side the 3h run: `999 → 555 output tokens`.
+- `tumwater report --since 6h --json` carries `priorTotals.tokensOut`, `.runs`, `.commits` and
+  `.costUsd` with the prior window's figures; `--role feature --since 6h` scopes `priorTotals` the
+  same way it scopes `totals`.
+- When the retained log does not reach back over the prior span, the report prints no comparison
+  line and its JSON carries no `priorTotals` key; the existing rotation case in
+  test/report-data.test.ts can seed that partial log.
+- The day report is unchanged: test/report.test.ts's exact `**Totals:**` assertions pass unedited.
+
+**Do not.** Add a flag or knob, change the `--failures` digest, touch src/failure/, or change the
+  day report's totals line or ordering.
+
 ### The Pending view and `tumwater diff` name how long each unmerged commit has waited, so an operator sees a role's branch holding work for hours instead of only its subject (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the dashboard claim-age entry (src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts, test/status-payload.test.ts, test/gui-client-roles.test.ts, docs/how-it-works.md) and the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md's `report` row, src/cli/cli-help-text.ts); none names src/change/, src/cli/cli-query-commands.ts, src/ui/gui/gui-client.ts or test/gui-client-pending.test.ts, this entry edits docs/cli.md's `diff` row (a different row from that entry's `report` row), and it adds no invariant; touches src/change/change-data.ts src/change/change-render.ts src/cli/cli-query-commands.ts src/ui/gui/gui-client.ts test/change-data.test.ts test/change-render.test.ts test/gui-client-pending.test.ts docs/cli.md) — done 2026-12-02 by the feature role
 **Goal.** The dashboard's Pending roster, its role drawer's Pending change section, and
 `tumwater diff --role` all list each unmerged commit as a sha and subject. None names when the

@@ -91,7 +91,10 @@ Usage:
                                    resolution); --role <id>[,<id>...] scopes the totals to the listed roles
                                    (merge runs and backlog tallies omitted); --until <duration>
                                    ends that window the given duration ago (requires --since);
-                                   not combinable with --days
+                                   not combinable with --days; prints a comparison line under
+                                   the Totals line naming the equal-length window before the
+                                   reported one (prior → current tokens/runs/commits/cost), and
+                                   carries the same figures as the priorTotals key in --json
   tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak

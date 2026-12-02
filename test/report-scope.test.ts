@@ -145,6 +145,7 @@ test("report --role rejects an unknown id and an empty list in a comma list", as
 
 function seedWindowEvents(root: string): void {
   writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
     JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 999 }), // retired-name-ok: legacy event field in a fixture
     JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 555, costUsd: 0.25 }), // retired-name-ok: legacy event field in a fixture
     JSON.stringify({ ts: ago(HOUR / 2), loop: "feature", type: "run_end", run: 3, result: "changed", tokens: 777 }), // retired-name-ok: legacy event field in a fixture
@@ -158,7 +159,10 @@ test("report --since --until totals only the events between the two edges", asyn
   assert.equal(md.code, 0);
   assert.match(md.out, /window: 6h to 1h ago \(since .*, until .*\)/);
   assert.match(md.out, /555 output tokens/);
-  assert.doesNotMatch(md.out, /777|999/);
+  assert.doesNotMatch(md.out, /\*\*Totals:\*\*[^\n]*777|\*\*Totals:\*\*[^\n]*999/);
+  // The comparison line is the one place the prior window's events appear; everywhere else the
+  // 30m and 8h-old runs must not leak in.
+  assert.doesNotMatch(md.out.replace(/\*\*Compared with[^\n]*/, ""), /777|999/);
   const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--until", "1h", "--json")).out);
   assert.equal(json.untilMs, HOUR);
   assert.equal(typeof json.toIso, "string");
@@ -227,4 +231,57 @@ test("collectFailureReportSince with untilMs drops events at or after the window
   const unbounded = collectFailureReportSince(root, 6 * HOUR);
   assert.equal(unbounded.runs, 2);
   assert.ok(!("untilMs" in unbounded));
+});
+
+test("report --since names the prior equal-length window under the Totals line", async () => {
+  const root = makeRepo();
+  seedWindowEvents(root);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · \$0\.00 → \$0\.25/);
+  // The comparison line prints directly under the totals line.
+  const totalsIdx = md.out.indexOf("**Totals:**");
+  const comparedIdx = md.out.indexOf("**Compared with");
+  assert.ok(comparedIdx > totalsIdx, "comparison line follows the totals line");
+  const totalsLine = md.out.split("\n").find((l) => l.startsWith("**Totals:**"))!;
+  const afterTotals = md.out.slice(md.out.indexOf(totalsLine) + totalsLine.length + 1).trimStart();
+  assert.ok(afterTotals.startsWith("**Compared with"), "comparison line immediately follows totals");
+
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.priorTotals.tokensOut, 999);
+  assert.equal(json.priorTotals.runs, 1);
+  assert.equal(json.priorTotals.commits, 0);
+  assert.ok(Math.abs(json.priorTotals.costUsd - 0) < 1e-9);
+  assert.equal(json.totals.tokensOut, 1332);
+});
+
+test("report --since --until compares against the 6h ending 7h ago", async () => {
+  const root = makeRepo();
+  seedWindowEvents(root);
+  const md = await runCli(root, "report", "--since", "6h", "--until", "1h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 999 → 555 output tokens · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.25/);
+});
+
+test("report --since scopes priorTotals the same way it scopes totals", async () => {
+  const root = makeRepo();
+  seedWindowEvents(root);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--role", "feature", "--json")).out);
+  assert.equal(json.priorTotals.tokensOut, 999);
+  assert.equal(json.totals.tokensOut, 1332);
+});
+
+test("report --since omits the comparison line when the log cannot cover the prior span", async () => {
+  const root = makeRepo();
+  // Only the 3h and 30m runs retained: nothing reaches back before the 6h window, so the
+  // prior span's read is not provably complete — no comparison line, no priorTotals key.
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 555, costUsd: 0.25 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(HOUR / 2), loop: "feature", type: "run_end", run: 3, result: "changed", tokens: 777 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.ok(!md.out.includes("Compared with"), "no comparison line over an unprovable prior span");
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.ok(!("priorTotals" in json), "no priorTotals key when the prior span is unproven");
 });

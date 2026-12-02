@@ -39,21 +39,31 @@ export function collectReportSince(
   assertReportSinceMs(sinceMs);
   const { now, cutoff, end, slice } = sinceWindowTiming(sinceMs, untilMs);
   const { raw, acc } = foldSinceWindow(root, cutoff, now, end, untilMs);
+  const coversFullWindow = eventWindowCovers(raw, cutoff);
+  const bases = scopeBases(role);
+  // The prior span is the equal-length window immediately before the reported one: `[cutoff -
+  // sinceMs, cutoff)`, where `cutoff` is the reported window's start (with `--until`, the
+  // window ends `untilMs` ago and starts `untilMs + sinceMs` ago). One more window read, through
+  // the same fold, no new read path.
+  const priorCutoff = cutoff - sinceMs;
+  const prior = foldSinceWindow(root, priorCutoff, now, cutoff, now - cutoff);
+  const priorTotals = eventWindowCovers(prior.raw, priorCutoff)
+    ? sinceScopedTotals(prior.acc, bases)
+    : undefined;
   // The empty-window branch of the shared proof matters here: with no retained events nothing
   // can have rotated away, and printing a rotation note over a fresh install would claim a
   // history that never existed. When neither proof holds, the oldest retained event lies inside
   // the window and the render notes the possible truncation.
-  const coversFullWindow = eventWindowCovers(raw, cutoff);
   // Role scope: every map and total below derives from the fold's per-role maps for the named
   // base roles alone — merge usage (the merge slot's, not the role's) and the team-only
   // fields stay out, so a scoped --since report sums exactly the same events the scoped day
   // report would. The scope is the base roles, so instances (`feature-2`) aggregate into their
   // group as the cap does.
-  const bases = scopeBases(role);
   return {
     ...slice,
     ...(bases === undefined ? {} : { role: bases.join(",") }),
     totals: sinceScopedTotals(acc, bases),
+    ...(priorTotals !== undefined ? { priorTotals } : {}),
     ...sinceRoleMaps(acc, bases),
     // Main's red time is main's own (G1's rule), not any role's, so a role-scoped window
     // carries 0 — the type's always-present default for the team-only field.
