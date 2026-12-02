@@ -79,6 +79,7 @@ export const GUI_PAGE = `<!doctype html>
     <section class="card" aria-labelledby="roles-title">
       <header class="card-head">
         <h2 id="roles-title">Roles</h2>
+        <label class="roles-grep"><span class="sr-only">Search roles</span><input class="field" id="rolesgrep" type="search" placeholder="Search roles…" autocomplete="off"></label>
         <div class="spacer"></div>
         <button type="button" class="btn btn-sm" id="resetall" title="Zero every role's runs, commits, tokens, and cost — scheduling is untouched">${iconSvg("refresh")}<span>Reset counters</span></button>
         <div class="menu-anchor" id="wakelaterwrap"><button type="button" class="btn btn-sm" id="wakelater" aria-haspopup="menu" title="Wake every role later">${iconSvg("clock")}<span>Wake later</span></button></div>

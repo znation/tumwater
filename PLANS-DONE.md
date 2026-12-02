@@ -5,6 +5,66 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's Roles card gets a Search box that narrows the grouped table to the roles whose id or label contains the text, so an operator finds one role without scanning every group (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md; the role-claim entry takes src/roles/role-view-types.ts, src/roles/role-view.ts, src/roles/role-render.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; the Usage model-charts entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts; the Post-merge reviews search entry takes src/gui/gui-operator-commands.ts, src/gui/gui-endpoint-commands.ts, src/gui/gui-server.ts, src/ui/gui/gui-client-pending.ts, test/gui-post-review-accept.test.ts, test/gui-client-pending.test.ts and docs/cli.md's reviews row; none names src/ui/gui/gui-page.ts, src/ui/gui/gui-client-roles.ts, test/gui-client-roles.test.ts or docs/how-it-works.md; touches src/ui/gui/gui-page.ts src/ui/gui/gui-client-roles.ts test/gui-client-roles.test.ts docs/how-it-works.md — done 2026-12-01 by the feature role)
+
+**Goal.** The Roles card is the one long dashboard table with no text filter: it groups about
+thirty role rows by state and offers per-row controls, but an operator looking for one role — or
+for every instance of one — scans each group. Add a Search box to the card header that keeps only
+the roles whose id or displayed label contains the text, case-insensitively, and keeps the group
+headers and their counts in step with the kept rows. The filter is remembered across reloads like
+the other card searches and is never touched by the one-second status poll.
+
+**Approach.**
+- src/ui/gui/gui-page.ts: in the Roles card's `<header class="card-head">` (the one holding
+  `roles-title`, Reset counters, Wake later and Wake all), add
+  `<label class="roles-grep"><span class="sr-only">Search roles</span><input class="field"
+  id="rolesgrep" type="search" placeholder="Search roles…" autocomplete="off"></label>` before the
+  Reset counters button. It lives in the static shell, so no poll rewrites it.
+- src/ui/gui/gui-client-roles.ts:
+  - Inside the `roles-table` region, add `let roleGrep = "";` beside `roleKeys`.
+  - Extract the row assembly from `renderRoles` into
+    `function roleTableRows(d, needle, selected)`: it runs today's `sortRoles`/`ROLE_GROUPS`
+    bucketing, but skips a role whose `` `${l.role} ${roleLabel(l.role)}` `` lowercased does not
+    include the trimmed lowercased `needle`, and emits a group header only when that group kept
+    at least one row, with the kept count. When `d.roles` is non-empty but every group is empty,
+    return one group-styled row whose single cell reads `No roles match "<needle>"` (escaped);
+    when `d.roles` is empty, keep today's `No roles are enabled in tumwater.json` row.
+    `renderRoles(d)` becomes the `rolestable` class toggle plus
+    `patchRoles(roleTableRows(d, roleGrep, openRoleId()))`.
+  - After the region (beside the existing `$("rolerows")` listener), initialise
+    `roleGrep = recall("roles-grep") || ""`, set `$("rolesgrep").value = roleGrep`, and on the
+    input's `input` event set `roleGrep = ev.target.value`, `store("roles-grep", roleGrep)` and
+    call `rerender()`. A changed needle changes `patchRoles`' key string and repaints; an
+    unchanged one keeps the cell-by-cell patching (a working row's elapsed time keeps ticking).
+- test/gui-client-roles.test.ts: add `roleTableRows` to the scope's returned names and its
+  interface. Add cases: an empty needle yields every role under today's groups with full counts;
+  `feat` keeps feature, feature-2 and feature-3 (case-insensitively) under their own state groups
+  and drops qa, clean and any group left empty; `#2` keeps feature-2 through its displayed label;
+  `zzz` yields the single `No roles match "zzz"` row; an empty `roles` list yields
+  `No roles are enabled in tumwater.json`.
+- docs/how-it-works.md: in the Team-view paragraph that describes "the roles grouped by what they
+  are doing", add that the Roles card's Search box narrows the rows to the roles whose id or
+  label contains the text, case-insensitively, that the group counts follow the kept rows, and
+  that the filter is remembered across reloads.
+
+**Files touched.** src/ui/gui/gui-page.ts, src/ui/gui/gui-client-roles.ts,
+  test/gui-client-roles.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given the Roles card shows feature, feature-2, qa and clean, typing `feat` leaves only the
+  feature rows under their state groups; each header counts only its kept rows, and the qa and
+  clean rows and any group left empty disappear.
+- Given `zzz`, the table shows `No roles match "zzz"` and no group headers; a team with no enabled
+  roles still shows `No roles are enabled in tumwater.json`.
+- The search is case-insensitive and matches the label shown in the row (so `#2` keeps
+  feature #2) as well as the role id.
+- The text is still in the box after a reload, and a status poll while a role works leaves the
+  box's text and focus alone and keeps the kept rows' live cells patching.
+- `tumwater status` output is unchanged.
+
+**Do not.** Change the role ordering, group names or membership rules, the role rows' cells or
+  actions, the role drawer, `tumwater status`, or add a route, a CLI flag, a new poll or a timer.
+
 ### The dashboard's Post-merge reviews card gets a Search box matching `tumwater reviews --grep`, the browser twin of the queue's text filter, so an operator finds a review by role, summary, rejection reason or verdict body without scanning every row (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md; the role-claim entry takes src/roles/role-view-types.ts, src/roles/role-view.ts, src/roles/role-render.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; the Usage model-charts entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts; none names src/gui/gui-operator-commands.ts, src/gui/gui-endpoint-commands.ts, src/gui/gui-server.ts, src/ui/gui/gui-client-pending.ts, test/gui-client-pending.test.ts or test/gui-post-review-accept.test.ts, and this entry edits docs/cli.md's reviews row; touches src/gui/gui-operator-commands.ts src/gui/gui-endpoint-commands.ts src/gui/gui-server.ts src/ui/gui/gui-client-pending.ts test/gui-post-review-accept.test.ts test/gui-client-pending.test.ts docs/cli.md) — done 2026-12-01 by the feature role
 
 **Goal.** The Pending view's Post-merge reviews card renders the queue from `/api/status`'s

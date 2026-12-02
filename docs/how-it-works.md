@@ -733,7 +733,7 @@ stale settings.
   has alerts — shows one `Open Health check` control next to it that routes through the existing
   view/hash path to the Settings view's Health check card (`#doctorcard`), which keeps each
   alert's detail as a `tumwater doctor` row. Then the prompt
-  box, today's progress, the roles grouped by what they are doing,
+  box, today's progress, the roles grouped by what they are doing — the Roles card's Search box narrows the rows to the roles whose id or label contains the text, case-insensitively, and the group headers and their counts follow the kept rows, remembered across reloads like the other card searches —
   the backlog, and the notable activity — a `Role picker` and a case-insensitive Search box narrow
   the events the card carries, and an active picker or Search filter also searches the log's
   recent slice through `/api/logs` (well past the events a status poll carries), persisted like

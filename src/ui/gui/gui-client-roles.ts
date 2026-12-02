@@ -205,8 +205,8 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     } else actions += b("pause", "pause", "Pause " + roleLabel(l.role)) + b("pause-for", "clock", "Pause " + roleLabel(l.role) + " for a duration");
     return { info, cells: [name, status, activity, spent, "<div class='actions'>" + actions + "</div>"] };
   }
-  // roles-table:end
   const ROLE_TDS = ["c-role", "c-status", "c-activity", "c-today num", "c-actions"];
+  let roleGrep = "";
   let roleKeys = "";
   // Rows are patched cell by cell: a working role's elapsed time changes every second, and
   // rewriting only that cell keeps focus and hover on the row's buttons.
@@ -229,14 +229,14 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
       });
     });
   }
-  function renderRoles(d) {
-    $("rolestable").classList.toggle("free", Boolean(d.budget && d.budget.free));
+  function roleTableRows(d, needle, selected) {
+    const keep = needle ? needle.trim().toLowerCase() : "";
     const byGroup = ROLE_GROUPS.map(() => []);
     for (const l of sortRoles(d.roles || [])) {
+      if (keep && !((l.role + " " + roleLabel(l.role)).toLowerCase()).includes(keep)) continue;
       const rank = roleRank(l.phase);
       byGroup[ROLE_GROUPS.findIndex((g) => g.slice(1).includes(rank))].push(l);
     }
-    const selected = openRoleId();
     const rows = [];
     ROLE_GROUPS.forEach((g, gi) => {
       if (!byGroup[gi].length) return;
@@ -246,14 +246,29 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
         rows.push({ key: "l:" + l.role, role: l.role, cls: "role-row clickable" + (info.live ? " live" : "") + (selected === l.role ? " selected" : ""), cells });
       }
     });
-    if (!rows.length) rows.push({ key: "empty", cls: "group", group: true, cells: ["No roles are enabled in tumwater.json"] });
-    patchRoles(rows);
+    if (!rows.length) {
+      if (!(d.roles || []).length) rows.push({ key: "empty", cls: "group", group: true, cells: ["No roles are enabled in tumwater.json"] });
+      else rows.push({ key: "none", cls: "group", group: true, cells: ['No roles match "' + esc(needle.trim()) + '"'] });
+    }
+    return rows;
   }
+  function renderRoles(d) {
+    $("rolestable").classList.toggle("free", Boolean(d.budget && d.budget.free));
+    patchRoles(roleTableRows(d, roleGrep, openRoleId()));
+  }
+  // roles-table:end
   $("rolerows").addEventListener("click", (ev) => {
     const b = clickClosest(ev, "button.rowaction");
     if (b) { ev.preventDefault(); rowAction(b.dataset.action, b.dataset.role, b.dataset.for === undefined ? undefined : Number(b.dataset.for)); return; }
     const tr = clickClosest(ev, "tr[data-role]");
     if (tr) toggleRole(tr.dataset.role);
+  });
+  roleGrep = recall("roles-grep") || "";
+  $("rolesgrep").value = roleGrep;
+  $("rolesgrep").addEventListener("input", (ev) => {
+    roleGrep = ev.target.value;
+    store("roles-grep", roleGrep);
+    rerender();
   });
   $("resetall").addEventListener("click", () =>
     postAction("/api/reset-counters", {}, (d) => (d && typeof d.message === "string" ? d.message : "counters reset")));

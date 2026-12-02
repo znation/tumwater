@@ -13,9 +13,10 @@ interface RolesScope {
   phaseDetail(l: object, info: PhaseInfo, d: object): string;
   roleCells(l: object, d: object): { info: PhaseInfo; cells: string[] };
   phaseInfo(l: string | null | undefined): PhaseInfo;
+  roleTableRows(d: object, needle: string, selected: string | null): { key: string; cls: string; group?: boolean; role?: string; cells: string[] }[];
 }
-const { phaseDetail, roleCells, phaseInfo } = clientScope<RolesScope>(
-  ["format", "labels", "view-model", "roles-table"], ["phaseInfo", "phaseDetail", "roleCells"], {
+const { phaseDetail, roleCells, phaseInfo, roleTableRows } = clientScope<RolesScope>(
+  ["format", "labels", "view-model", "roles-table"], ["phaseInfo", "phaseDetail", "roleCells", "roleTableRows"], {
     icon: iconStub,
     pill: (info: PhaseInfo) => "<span class='pill t-" + info.tone + "'>" + info.label + "</span>",
     mergeSummary: (d: { merge?: Record<string, string> }, role: string) => d.merge?.[role] || "",
@@ -285,4 +286,63 @@ test("the name cell carries the role's label", () => {
   for (const role of ["steward", "feature-2", "nightly"]) {
     assert.ok(name(role).includes(role === "feature-2" ? "feature #2" : role), role);
   }
+});
+
+function rolesData(roles: object[]): object { return { roles }; }
+function groupOf(rows: { key: string; cls: string; group?: boolean; role?: string; cells: string[] }[], name: string): string[] {
+  const gi = rows.findIndex((r) => r.group && (r.cells[0] ?? "").includes(name));
+  if (gi < 0) return [];
+  const out: string[] = [];
+  for (let i = gi + 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r) continue;
+    if (r.group) break;
+    out.push(r.role ?? "");
+  }
+  return out;
+}
+
+test("roleTableRows keeps every role under today's groups with an empty needle", () => {
+  const d = rolesData([
+    { role: "feature", phase: "working", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "director", phase: "idle", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+  ]);
+  const rows = roleTableRows(d, "", null);
+  assert.deepEqual(groupOf(rows, "Director"), []);
+  assert.ok(rows.some((r) => r.group && (r.cells[0] ?? "").includes("In progress") && (r.cells[0] ?? "").includes("1")));
+  assert.ok(rows.some((r) => r.role === "director"));
+});
+
+test("roleTableRows narrows to id-or-label match, case-insensitively, and drops empty groups", () => {
+  const d = rolesData([
+    { role: "feature", phase: "working", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "feature-2", phase: "idle", instanceOf: "feature", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "feature-3", phase: "idle", instanceOf: "feature", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "qa", phase: "idle", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "clean", phase: "idle", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+  ]);
+  const rows = roleTableRows(d, "feat", null);
+  const kept = rows.filter((r) => r.role).map((r) => r.role);
+  assert.deepEqual(kept, ["feature", "feature-2", "feature-3"]);
+  assert.ok(!rows.some((r) => r.group && (r.cells[0] ?? "").includes("qa")));
+});
+
+test("roleTableRows matches the displayed label, so #2 keeps feature #2", () => {
+  const d = rolesData([
+    { role: "feature", phase: "working", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "feature-2", phase: "idle", instanceOf: "feature", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+    { role: "qa", phase: "idle", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 },
+  ]);
+  const kept = roleTableRows(d, "#2", null).filter((r) => r.role).map((r) => r.role as string);
+  assert.deepEqual(kept, ["feature-2"]);
+});
+
+test("roleTableRows shows a no-match row for an unmatched needle and an empty-team row for no roles", () => {
+  const d = rolesData([{ role: "qa", phase: "idle", commits: 0, runs: 1, todayUsd: 0, costUsd: 0 }]);
+  const noMatch = roleTableRows(d, "zzz", null);
+  assert.equal(noMatch.length, 1);
+  assert.match(noMatch[0]?.cells[0] ?? "", /No roles match "zzz"/);
+  const empty = roleTableRows({ roles: [] }, "", null);
+  assert.equal(empty.length, 1);
+  assert.match(empty[0]?.cells[0] ?? "", /No roles are enabled in tumwater.json/);
 });
