@@ -10,17 +10,17 @@ const COMMIT_AUTHOR = "tumwater <tumwater@localhost>";
 
 /** Parse one `git config -z --get-regexp` result: records are `key\nvalue\0`, and the last
  * record per key wins (git's own last-one-wins answer when a key is set in several scopes).
- * Reads an empty value as blank and any record without a newline as ignored. When either
- * side is blank it returns the same tumwater fallback rule committerIdent used before. */
+ * A record with no newline is a key set with no value (`key\0`), which `git config <key>`
+ * reads as blank, so it overrides an earlier value. Reads an empty value as blank. When
+ * either side is blank it returns the same tumwater fallback rule committerIdent used before. */
 export function parseCommitterIdent(raw: string): { name: string; email: string } {
   let name = "";
   let email = "";
   for (const record of raw.split("\0")) {
     if (record === "") continue;
     const nl = record.indexOf("\n");
-    if (nl === -1) continue;
-    const key = record.slice(0, nl);
-    const value = record.slice(nl + 1).trim();
+    const key = nl === -1 ? record : record.slice(0, nl);
+    const value = nl === -1 ? "" : record.slice(nl + 1).trim();
     if (key === "user.name") name = value;
     else if (key === "user.email") email = value;
   }

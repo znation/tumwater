@@ -135,3 +135,12 @@ test("parseCommitterIdent falls back when either side is blank", () => {
   assert.equal(name, "tumwater");
   assert.equal(email, "tumwater@localhost");
 });
+
+test("parseCommitterIdent reads a no-value record as blank, overriding an earlier value", () => {
+  // git prints a key set with no value as just `key\0` (no newline). git config <key> reads
+  // that higher-priority key as blank, so it must not expose the earlier global name.
+  const raw = "user.name\nGlobal Name\0user.email\nglobal@example.com\0user.name\0";
+  const { name, email } = parseCommitterIdent(raw);
+  assert.equal(name, "tumwater");
+  assert.equal(email, "tumwater@localhost");
+});
