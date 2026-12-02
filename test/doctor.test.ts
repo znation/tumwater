@@ -640,3 +640,55 @@ test("runDoctorCheck turns a throwing or rejecting check into a fail row and pas
   assert.equal(await runDoctorCheck(() => null), null);
   assert.deepEqual(await runDoctorCheck(() => okOutcome("fine")), okOutcome("fine"));
 });
+
+test("doctor --grep prints only matching check names without running a check", async () => {
+  const dir = tmpdir();
+  const text = await cli(dir, "doctor", "--list-checks", "--grep", "codex");
+  assert.equal(text.code, 0, `${text.stdout}\n${text.stderr}`);
+  assert.equal(text.stdout, "codex version\ncodex login\ncodex home\ncodex models\ncodex account\ncodex leaks\ncodex sessions\ncodex write guard\n");
+
+  const json = await cli(dir, "doctor", "--list-checks", "--grep", "CODEX", "--json");
+  assert.equal(json.code, 0, `${json.stdout}\n${json.stderr}`);
+  assert.deepEqual(JSON.parse(json.stdout), { checks: ["codex version", "codex login", "codex home", "codex models", "codex account", "codex leaks", "codex sessions", "codex write guard"] });
+
+  const miss = await cli(dir, "doctor", "--list-checks", "--grep", "nonexistent");
+  assert.equal(miss.code, 0, `${miss.stdout}\n${miss.stderr}`);
+  assert.equal(miss.stdout, "no doctor check names match \"nonexistent\"\n");
+});
+
+test("doctor --grep prints no-match line (exit 0) on --list-checks, fails a run (exit 1)", async () => {
+  const dir = tmpdir();
+  // The run path uses the full check pipeline; a grep miss must fail before any check runs.
+  const miss = await cli(dir, "doctor", "--grep", "nonexistent-name-xyz");
+  assert.equal(miss.code, 1, `${miss.stdout}\n${miss.stderr}`);
+  assert.match(miss.stderr, /no doctor check names match/);
+});
+
+test("doctor --grep narrows a named-check run to the intersection", async () => {
+  // Two names, one of which does not match the grep; the narrowed run must exit 1 (no checks)
+  // before any check runs.
+  const dir = tmpdir();
+  const r = await cli(dir, "doctor", "node", "--grep", "git");
+  assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /no doctor check names match/);
+});
+
+test("doctor --grep composes with check names", async () => {
+  const dir = tmpdir();
+  // The grep matches "git" only among check names; both named checks stay in the run, and the
+  // git binary check is the only one that must report ok (no ready repo needed for it).
+  const r = await cli(dir, "doctor", "git binary", "--grep", "git", "--json");
+  assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
+  const report = JSON.parse(r.stdout);
+  assert.deepEqual(report.checks.map((c: { name: string }) => c.name), ["git binary"]);
+});
+
+test("doctor --grep is refused when it has no value or when it repeats", async () => {
+  const dir = tmpdir();
+  const missing = await cli(dir, "doctor", "--grep");
+  assert.equal(missing.code, 1, `${missing.stdout}\n${missing.stderr}`);
+  assert.match(missing.stderr, /--grep needs a pattern/);
+  const repeat = await cli(dir, "doctor", "--grep", "git", "--grep", "node");
+  assert.equal(repeat.code, 1, `${repeat.stdout}\n${repeat.stderr}`);
+  assert.match(repeat.stderr, /--grep may only be given once/);
+});

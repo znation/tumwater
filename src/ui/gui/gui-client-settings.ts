@@ -119,6 +119,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       "<div class='card' id='doctorcard'><div class='settings-row'><strong>Health</strong>" +
       "<span>The same checks as <code>tumwater doctor</code>.</span>" +
       "<label><input type='checkbox' data-action='doctor-problems'> Problems only</label>" +
+      "<label><span class='sr-only'>Search checks</span><input class='field' data-action='doctor-grep' type='search' placeholder='Search checks…' autocomplete='off'></label>" +
       "<button type='button' class='btn btn-sm' data-action='doctor-rerun'>Re-run</button>" +
       "<button type='button' class='btn btn-sm' data-action='doctor-kill-orphans'>Kill orphans</button>" +
       "<button type='button' class='btn btn-sm' data-action='doctor-drop-broken-pins' title=\"Drops each refs/tumwater/ pin whose commit is gone - the manual git update-ref -d the tumwater pins row names, like tumwater doctor --drop-broken-pins\">Drop broken pins</button>" +
@@ -137,16 +138,22 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // this region). A missing checks array renders no rows. With problems (the Problems only
   // checkbox), only the warn and fail rows render and a hidden-count line names how many ok
   // rows were cut, mirroring tumwater doctor --problems's problemsOnly/renderDoctorProblems.
-  function renderDoctorReport(d, problems) {
+  function renderDoctorReport(d, problems, grep) {
     const tones = { ok: "green", warn: "amber", fail: "red" };
     const all = Array.isArray(d.checks) ? d.checks : [];
-    const checks = problems ? all.filter((c) => c.level !== "ok") : all;
+    const needle = String(grep === null || grep === undefined ? "" : grep).trim().toLowerCase();
+    const searched = needle ? all.filter((c) => String(c.name).toLowerCase().includes(needle)) : all;
+    const checks = problems ? searched.filter((c) => c.level !== "ok") : searched;
     const hidden = all.length - checks.length;
     const rows = checks.map((c) =>
       "<div class='settings-row'><span class='pill t-" + (tones[c.level] || "amber") + "'>" + esc(c.level) + "</span>" +
       "<strong>" + esc(c.name) + "</strong><span>" + esc(c.detail) + "</span></div>").join("");
-    return "<p>" + esc(d.header) + "</p>" + rows +
-      (problems && hidden > 0 ? "<p class='empty'>" + plural(hidden, "ok check") + " hidden</p>" : "") +
+    const hiddenLine = hidden > 0
+      ? (problems && !needle ? "<p class='empty'>" + plural(hidden, "ok check") + " hidden</p>"
+        : "<p class='empty'>" + plural(hidden, "check") + " hidden</p>")
+      : "";
+    const emptyLine = needle && checks.length === 0 ? "<p class='empty'>no checks match \"" + esc(grep.trim()) + "\"</p>" : "";
+    return "<p>" + esc(d.header) + "</p>" + rows + hiddenLine + emptyLine +
       "<p>" + esc(d.verdict) + "</p>";
   }
   // The last resolved doctor report and whether the card paints only its problems; the
@@ -154,6 +161,14 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // the checks.
   let lastDoctor = null;
   let doctorProblems = false;
+  let doctorGrep = "";
+  function setDoctorGrep(text) {
+    doctorGrep = String(text === null || text === undefined ? "" : text).trim();
+    if (lastDoctor !== null) {
+      const body = $("doctorbody");
+      body.innerHTML = renderDoctorReport(lastDoctor, doctorProblems, doctorGrep);
+    }
+  }
   async function fetchDoctor() {
     buildSettingsView();
     const body = $("doctorbody");
@@ -161,7 +176,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     try {
       const report = await getJson("/api/doctor");
       lastDoctor = report;
-      body.innerHTML = renderDoctorReport(report, doctorProblems);
+      body.innerHTML = renderDoctorReport(report, doctorProblems, doctorGrep);
     } catch (err) {
       body.innerHTML = errorPanel("Health checks could not run", err, "empty");
     }
@@ -169,7 +184,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   function toggleDoctorProblems(checked) {
     doctorProblems = checked;
     const body = $("doctorbody");
-    if (lastDoctor !== null) body.innerHTML = renderDoctorReport(lastDoctor, doctorProblems);
+    if (lastDoctor !== null) body.innerHTML = renderDoctorReport(lastDoctor, doctorProblems, doctorGrep);
   }
   // The Salvaged patches card: every workspace patch kept for the operator under
   // .tumwater/salvage/ (GET /api/salvage, the same collectSalvagePatches the CLI list prints)

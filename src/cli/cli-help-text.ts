@@ -92,13 +92,16 @@ Usage:
                                    (merge runs and backlog tallies omitted); --until <duration>
                                    ends that window the given duration ago (requires --since);
                                    not combinable with --days
-  tumwater doctor [<check>...] [--list-checks [--json]] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
+  tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak
                                    (-f/--follow reruns the named checks (or all) and repaints the report
                                    every couple of seconds until Ctrl+C or its parent exits, composing with
-                                   check names and --problems; it refuses --json and every repair flag —
-                                   the live form is read-only);
+                                   check names and --problems; it refuses --json and every repair flag (--grep <text>
+                                   keeps only the checks whose name contains the text, case-insensitively, composing
+                                   with check names (the intersection), --problems, --json, -f/--follow and the repair
+                                   flags, and with --list-checks — where a text miss prints \`no doctor check names match
+                                   "<text>"\` and exits 0, while the run path exits 1); the live form is read-only);
                                    (read-only unless --kill-orphans, --commit-backlog
                                    or --resync-install or --drop-broken-pins or --retire-leftovers:
                                    --kill-orphans first kills the orphaned processes the orphans

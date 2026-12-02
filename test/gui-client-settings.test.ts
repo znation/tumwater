@@ -22,9 +22,10 @@ interface SettingsFns {
   renderSettingsPanel(d: unknown): void;
   saveSetting(form: { dataset: Record<string, string>; querySelector(sel: string): { value: string } }): Promise<void>;
   clearSetting(form: { dataset: Record<string, string> }): Promise<void>;
-  renderDoctorReport(d: unknown, problems?: boolean): string;
+  renderDoctorReport(d: unknown, problems?: boolean, grep?: string): string;
   fetchDoctor(): Promise<void>;
   toggleDoctorProblems(checked: boolean): void;
+  setDoctorGrep(text: string): void;
   testNotify(): Promise<void>;
   fetchBrief(): Promise<void>;
   saveBrief(form: { querySelector(sel: string): { value: string } }): Promise<void>;
@@ -60,7 +61,7 @@ interface SettingsFns {
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
     ["panel-build", "err-message", "settings-view", "format"],
-    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "testNotify", "fetchBrief", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
+    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
     {
       confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
       // The Changed-from-defaults card's reads: a stub card and an empty list, so a test that does
@@ -423,6 +424,63 @@ test("renderDoctorReport esc's every field and maps levels to tones; a missing c
   const bare = renderDoctorReport({ header: "h", verdict: "v" });
   assert.match(bare, /h/);
   assert.match(bare, /v/);
+});
+
+test("renderDoctorReport filters to the grep match, composed with problems", () => {
+  const { renderDoctorReport } = settingsScope();
+  const report = {
+    header: "h",
+    checks: [
+      { name: "codex version", level: "ok", detail: "x" },
+      { name: "codex leaks", level: "warn", detail: "y" },
+      { name: "git binary", level: "ok", detail: "z" },
+    ],
+    verdict: "v",
+  };
+  const codex = renderDoctorReport(report, false, "codex");
+  assert.match(codex, /codex version/);
+  assert.match(codex, /codex leaks/);
+  assert.doesNotMatch(codex, /git binary/);
+  assert.match(codex, /1 check hidden/);
+  const codexProblems = renderDoctorReport(report, true, "codex");
+  assert.doesNotMatch(codexProblems, /codex version/);
+  assert.match(codexProblems, /codex leaks/);
+  assert.match(codexProblems, /2 checks hidden/);
+  const miss = renderDoctorReport(report, false, "nonexistent");
+  assert.match(miss, /no checks match/);
+  assert.doesNotMatch(miss, /codex version/);
+  const bare = renderDoctorReport({ header: "h", verdict: "v" }, false, "x");
+  assert.match(bare, /no checks match/);
+});
+
+test("setDoctorGrep stores the text and repaints from the cached report without rerunning", async () => {
+  const report = {
+    header: "h",
+    checks: [
+      { name: "codex version", level: "ok", detail: "x" },
+      { name: "git binary", level: "ok", detail: "z" },
+    ],
+    verdict: "v",
+  };
+  const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {
+    "settings-view": { innerHTML: "", dataset: {} },
+    doctorbody: { innerHTML: "", dataset: {} },
+  };
+  const fetches: string[] = [];
+  const { fetchDoctor, setDoctorGrep } = settingsScope({
+    errorPanel: (title: string, err: { message: string }) => "<div>" + title + " " + err.message + "</div>",
+    $: (id: string) => els[id],
+    getJson: async () => { fetches.push("fetch"); return report; },
+  });
+  await fetchDoctor();
+  assert.match(els.doctorbody!.innerHTML, /codex version/);
+  setDoctorGrep("git");
+  assert.doesNotMatch(els.doctorbody!.innerHTML, /codex version/);
+  assert.match(els.doctorbody!.innerHTML, /git binary/);
+  // setDoctorGrep never refetches: the filter runs on the cached body.
+  assert.deepEqual(fetches, ["fetch"]);
+  setDoctorGrep("  ");
+  assert.match(els.doctorbody!.innerHTML, /codex version/);
 });
 
 test("fetchDoctor paints the error panel into doctorbody when the fetch rejects", async () => {

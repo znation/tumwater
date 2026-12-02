@@ -132,6 +132,8 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
   document.addEventListener("change", (ev) => {
     const box = clickClosest(ev, "input[data-action='doctor-problems']");
     if (box) toggleDoctorProblems(box.checked);
+    const docGrep = clickClosest(ev, "input[data-action='doctor-grep']");
+    if (docGrep) setDoctorGrep(docGrep.value);
     const grep = clickClosest(ev, "input[data-action='salvage-grep']");
     if (grep) setSalvageFilter(grep.value.trim());
     const issState = clickClosest(ev, "select[data-action='issues-state']");

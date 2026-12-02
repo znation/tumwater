@@ -19,7 +19,7 @@ import { DOCTOR_CHECK_NAMES, type DoctorCheckName } from "../doctor/doctor-check
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { loadConfigSafe } from "../config/config.js";
-import { failFollowJsonRival, peelPositionals } from "./cli-args.js";
+import { failFollowJsonRival, parseGrepFlag, peelPositionals } from "./cli-args.js";
 import { typoSuffix } from "../text/suggest.js";
 
 /** Map `tumwater doctor`'s bare tokens to check names (case-insensitive, deduplicated, in the
@@ -127,6 +127,14 @@ function doctorPayload<T extends object>(payload: T, parts: DoctorOptionalParts)
  * only with `--json` beside it. */
 const LIST_CHECKS_RIVALS = ["--problems", "-f", "--follow", "--kill-orphans", "--commit-backlog", "--resync-install", "--drop-broken-pins", "--retire-leftovers"] as const;
 
+const DOCTOR_GREP_VALUE_ERROR = "tumwater doctor --grep needs a pattern";
+const DOCTOR_GREP_FLAG = { names: ["--grep"] };
+
+/** The checks whose name contains `needle` (already lowercased), in report order. */
+function grepDoctorChecks(needle: string): DoctorCheckName[] {
+  return DOCTOR_CHECK_NAMES.filter((n) => n.toLowerCase().includes(needle));
+}
+
 /** `tumwater doctor`: report what in the environment is keeping the team from running, and
  * run the optional repair side-effects. No ready-repo gate: doctor's job is to report WHY the
  * environment isn't ready, so it must run outside a git repo and print fail lines rather than
@@ -138,17 +146,20 @@ const LIST_CHECKS_RIVALS = ["--problems", "-f", "--follow", "--kill-orphans", "-
  * with it (the repaint can never repair anything). `seams` is the follow view's test seam
  * (interval and parent-death watch), unused by the one-shot forms. */
 export async function cmdDoctor(root: string, args: string[], seams: FollowViewSeams = {}): Promise<void> {
-  const { positionals: checkNames, rest: doctorFlags } = peelPositionals(args);
-  rejectUnknownArgs("doctor", doctorFlags, [JSON_FLAG, LIST_CHECKS_FLAG, PROBLEMS_FLAG, KILL_ORPHANS_FLAG, COMMIT_BACKLOG_FLAG, RESYNC_INSTALL_FLAG, DROP_BROKEN_PINS_FLAG, RETIRE_LEFTOVERS_FLAG, FOLLOW_FLAG]);
+  const { rest: noGrepValue, pattern: grepRaw } = parseGrepFlag(args, DOCTOR_GREP_VALUE_ERROR);
+  const { positionals: checkNames, rest: doctorFlags } = peelPositionals(noGrepValue);
+  rejectUnknownArgs("doctor", doctorFlags, [JSON_FLAG, LIST_CHECKS_FLAG, PROBLEMS_FLAG, KILL_ORPHANS_FLAG, COMMIT_BACKLOG_FLAG, RESYNC_INSTALL_FLAG, DROP_BROKEN_PINS_FLAG, RETIRE_LEFTOVERS_FLAG, FOLLOW_FLAG, DOCTOR_GREP_FLAG]);
+  const grepLower = grepRaw === null ? null : grepRaw.toLowerCase();
   // The names-only listing mode, before parseDoctorChecks so it never imports the check
   // modules or touches the repo: text prints each name on its own line in array order with
   // no header, verdict or blank line; --json prints the same names as one `checks` array.
   if (args.includes("--list-checks")) {
-    runDoctorListChecks(args, checkNames);
+    runDoctorListChecks(noGrepValue, checkNames, grepLower, grepRaw);
     return;
   }
   const follow = hasFollowFlag(args);
-  const only = parseDoctorChecks(checkNames);
+  const parsed = parseDoctorChecks(checkNames);
+  const only = grepLower === null ? parsed : grepNarrow(parsed, grepLower, grepRaw);
   if (follow) {
     await runDoctorFollow(root, args, only, seams);
     return; // A Ctrl+C or parent-death end leaves process.exitCode untouched (the one-shot exit contract below is the one-shot's).
@@ -156,16 +167,28 @@ export async function cmdDoctor(root: string, args: string[], seams: FollowViewS
   await runDoctorOnce(root, args, only);
 }
 
+/** Narrow a parsed check-name list to the grep intersection (or the grep matches alone when
+ * no check names were given). Fails (exit 1) before any check runs when the narrowed list is
+ * empty — an empty `only` would otherwise run zero checks and report `ready to run`. */
+function grepNarrow(parsed: DoctorCheckName[] | undefined, grepLower: string, grepRaw: string | null): DoctorCheckName[] {
+  const matched = grepDoctorChecks(grepLower);
+  const narrowed = parsed === undefined ? matched : parsed.filter((n) => matched.includes(n));
+  if (narrowed.length === 0) fail(`no doctor check names match "${grepRaw}"`);
+  return narrowed;
+}
+
 /** The `--list-checks` mode: refuse a check name (the listing is names-only) and each of the
  * flags that rival it, then print every check name in report order — one per line in text
  * form with no header, verdict or blank line, or one `checks` array under `--json`. Runs
  * before `parseDoctorChecks` so it never imports the check modules or touches the repo. */
-function runDoctorListChecks(args: string[], checkNames: string[]): void {
+function runDoctorListChecks(args: string[], checkNames: string[], grepLower: string | null, grepRaw: string | null): void {
   if (checkNames.length > 0) fail("tumwater doctor --list-checks takes no check names");
   const rival = LIST_CHECKS_RIVALS.find((f) => args.includes(f));
   if (rival !== undefined) fail(`tumwater doctor --list-checks takes no ${rival}`);
-  if (args.includes("--json")) sayJson({ checks: [...DOCTOR_CHECK_NAMES] });
-  else for (const name of DOCTOR_CHECK_NAMES) say(name);
+  const names = grepLower === null ? [...DOCTOR_CHECK_NAMES] : grepDoctorChecks(grepLower);
+  if (args.includes("--json")) sayJson({ checks: names });
+  else if (names.length === 0) say(`no doctor check names match "${grepRaw}"`);
+  else for (const name of names) say(name);
 }
 
 /** The `-f/--follow` mode: repaint the one-shot report live. The live form is read-only, so
