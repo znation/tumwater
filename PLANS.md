@@ -112,6 +112,62 @@ input, so the size is visible before the save.
 path; count UTF-16 characters instead of UTF-8 bytes; repaint the whole drawer on each
 keystroke; or add a live count to the read-only note (the server figure stays its source).
 
+### `tumwater-team status` names the new-project bootstrap's progress in its header — `bootstrap: 2/5 plans done` — so a run reading its team sees maintenance roles held on purpose instead of idle for no stated reason (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the dashboard notes-editor entry, which takes src/ui/gui/gui-client-drawer.ts, test/gui-client-drawer.test.ts, docs/cli.md and docs/how-it-works.md's role-notes paragraph; the header already carries the running build's `buildText` fragment from the recent build-header entry, and this adds the bootstrap fragment beside it; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** `tumwater status` and the dashboard name the new-project bootstrap while it holds
+maintenance roles (`bootstrap: 2/5 plans done`, `bootstrapBadge` in src/ui/badges.ts), but
+`tumwater-team status` — the read-only view a run uses to see its own team — does not. A run on
+a fresh project sees those roles idle and cannot tell a deliberate bootstrap hold from a
+stalled or disabled team, so its header should carry the same fragment the status header
+shows, after the running build and before main's check.
+
+**Approach.**
+- src/team-cli.ts: import `bootstrapBadge` beside `buildBadge`/`mainCheckBadge` from
+  `./ui/badges.js`. In `statusLines` the header's build fragment is already
+  `${build ? ` · ${build}` : ""}` between `${quiet}` and ` · ${mainCheckText(...)}`; insert
+  `${bootstrapBadge(snap.bootstrap)}` immediately after that build fragment and before the
+  main-check separator. The badge already carries its leading ` · ` and returns `""` when
+  `snap.bootstrap` is undefined (no configured bootstrap, or the latch has completed it), so a
+  project without an active bootstrap prints today's header byte for byte, with no doubled
+  separator. The snapshot's `bootstrap` (filled by `bootstrapStatus` in
+  src/status/status-data.ts) is present only while the hold is active.
+- Use the badge's own wording rather than a new one, so `tumwater status`, the dashboard sidebar
+  and `tumwater-team status` name bootstrap progress identically. Do not add role-row hold
+  labels in this change.
+- Update the module docblock's `status` subcommand description and the `USAGE` status line to
+  say the header names bootstrap progress while the hold is active.
+- test/team-cli.test.ts: `fixtureTeam` calls `initProject` on a fresh root, so its config
+  carries `bootstrap: { untilPlansDone: 5 }` and PLANS.md has no done plans. Update the first
+  test's header assertion to `^team: stopped · bootstrap: 0/5 plans done · main check not run
+  yet`, and keep its `merge queue: 1` suffix assertion. Add a test that appends two `### `
+  headings under PLANS.md's `## Done` and asserts the header reads
+  `bootstrap: 2/5 plans done`. Add a test that removes the `bootstrap` key from the fixture's
+  loaded config and writes it back (`loadConfig`, `delete cfg.bootstrap`, `writeConfig`) and
+  asserts the first line is `team: stopped · main check not run yet` with no `bootstrap:`
+  substring — today's output.
+- docs/how-it-works.md: in the `tumwater-team status` parenthetical, after the running build
+  and before main's check, name the new-project bootstrap's progress
+  (`bootstrap: 2/5 plans done`) while it holds maintenance roles.
+
+**Acceptance criteria.**
+- Given a fresh initialized project with `bootstrap.untilPlansDone` 5 and no done plans, the
+  first line of `tumwater-team status` begins
+  `team: stopped · bootstrap: 0/5 plans done · main check not run yet`, and the
+  `merge queue:` suffix still ends the line.
+- After two plan headings are added under PLANS.md's `## Done`, the same line names
+  `bootstrap: 2/5 plans done`.
+- Given a config with no `bootstrap` key (or a completed latch), the first line carries no
+  `bootstrap:` text and is byte-identical to today's first line.
+- `tumwater-team runs` output is unchanged, and `tumwater-team status` still writes nothing
+  under the team root (the INV-CS2 read-only guarantee).
+- test/team-cli.test.ts's existing header, pause, quiet-hours, main-check, run and read-only
+  cases pass beside the new bootstrap cases.
+
+**Do not.** Change the bootstrap gate, its latch, `bootstrapBadge`, `tumwater status` or the
+  dashboard; add a role-row hold label; read `tumwater.json` or the latch directly in
+  src/team-cli.ts (use the snapshot's `bootstrap`); or print the bootstrap fragment while the
+  hold is inactive.
+
 ## Objections
 
 
