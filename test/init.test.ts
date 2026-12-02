@@ -16,7 +16,7 @@ import { VALIDATION_GAP_TAGS } from "../src/roles/role-guidance.js";
 import { exampleConfigPath } from "../src/paths.js";
 import { teamWorkspace } from "./fixtures/repo-fixtures.js";
 import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
-import { assertClean, headSha, makeRepo, sh, tmpdir, writeMalformedJson } from "./fixtures/repo-fixtures.js";
+import { assertClean, headSha, loggingGit, makeRepo, sh, tmpdir, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { patchFsMethod } from "./helpers/fs-faults.js";
 import { setEnv } from "./helpers/env.js";
 
@@ -719,4 +719,23 @@ test("initProject fails with git's error when a pre-commit hook exits 1", async 
   fs.writeFileSync(path.join(repo, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 1\n");
   fs.chmodSync(path.join(repo, ".git", "hooks", "pre-commit"), 0o755);
   await assert.rejects(initProject(repo, "Build a todo CLI."), /commit .* failed/);
+});
+
+test("a successful seed commit never runs the staged-index probe", async () => {
+  const repo = makeRepo();
+  const logFile = path.join(tmpdir("init-git-log-"), "git.log");
+  const restore = loggingGit(logFile);
+  try {
+    const result = await initProject(repo, "Build a todo CLI.");
+    assert.ok(result.committed);
+  } finally {
+    restore();
+  }
+  const calls = fs.readFileSync(logFile, "utf8").split("\n").filter(Boolean);
+  assert.ok(calls.some((line) => /(?:^| )commit /.test(line)), "the logging shim saw the seed's git calls");
+  assert.equal(
+    calls.filter((line) => line.includes("diff --cached --quiet")).length,
+    0,
+    "the commit is its own staged check; the probe runs only after a failed commit",
+  );
 });
