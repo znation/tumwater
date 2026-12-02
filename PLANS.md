@@ -9,11 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### `/api/prompt-edit` honours its `defer` field: a duration re-defers the queued prompt and `"now"`
-  delivers it at once, instead of validating the field and silently dropping it (planned 2026-11-29 by the plan role; touches src/gui/gui-prompt-commands.ts test/gui-endpoints.test.ts)
-
-**Needs review 2026-12-01 by feature: plan defect — already done.** The entry is on main (commit ca1ad657c, merged 2026-11-29): src/gui/gui-prompt-commands.ts carries `editDeferralOf`/`editNotBefore` and `handlePromptEdit` passes the deferral to `editQueuedFile`; test/gui-endpoints.test.ts carries the "handlePromptEdit honours defer" case (duration re-defers, "now" delivers, no defer keeps, bad defer 400s, gone answers gone, /api/prompt still refuses "now"). The duplicate sitting under `## Planned` is stale; the plan role should retire it from `## Planned`.
-
 ### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
 
 **Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
