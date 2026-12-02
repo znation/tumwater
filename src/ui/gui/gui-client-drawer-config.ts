@@ -57,6 +57,14 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     // open row's input + Save/Discard pair is the saveDiscard helper above.
     const editButton = (action, label) =>
       "<button type='button' class='btn btn-sm' data-act='" + action + "' data-arg='" + esc(role) + "'>" + label + "</button>";
+    // The editable row every config-field editor renders (Model overrides, Min run interval,
+    // Instances, Quiet hours, Daily cap, Instructions override): an always-shown <dt>/<dd>
+    // pair whose body is the shown value with a title tooltip, plus the field's control.
+    // One home for the shell so the six rows cannot drift markup; the caller passes the
+    // tooltip text separately because the instructions row tooltip is the raw text, not
+    // the clamped body.
+    const editableRow = (key, body, tooltip, control) =>
+      "<div><dt>" + key + "</dt><dd title='" + esc(tooltip) + "'>" + esc(body) + control + "</dd></div>";
     const rows = [];
     // A role that runs on pi's own saved default carries no provider/model but a piDefault
     // selector (rolePayload's resolvedModelFields leaves both undefined), and the CLI's
@@ -102,7 +110,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         "<input id='modeleditbackend' type='text' placeholder='backend' value='" + esc(modelEditing.backend) + "'>" +
         saveDiscard("model")
       : editButton("model-edit", rawTriple.length ? "Edit" : "Set model");
-    rows.push("<div><dt>Model overrides</dt><dd title='" + esc(modelBody) + "'>" + esc(modelBody) + modelControl + "</dd></div>");
+    rows.push(editableRow("Model overrides", modelBody, modelBody, modelControl));
     // Context window: the resolved primary seam's declared window - the same seam '- Next run:'
     // previews. Guard optional to keep an older payload that lacks the field rendering as before.
     if (view.contextWindow !== undefined) {
@@ -140,7 +148,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         ? "<input id='intervaleditinput' type='number' min='0' step='1' value='" + (seed === "" || seed == null ? "" : String(seed)) + "' placeholder='team default'>" +
           saveDiscard("interval")
         : editButton("interval-edit", typeof view.minRunIntervalOverride === "number" ? "Edit" : "Set interval");
-      rows.push("<div><dt>Min run interval</dt><dd title='" + esc(intervalBody) + "'>" + esc(intervalBody) + intervalControl + "</dd></div>");
+      rows.push(editableRow("Min run interval", intervalBody, intervalBody, intervalControl));
     }
     // The parallel-runner count (roles.<base>.instances), worded like role-render.ts's
     // Instances line — the last per-role hold the drawer edits. Rendered only for a role that
@@ -165,7 +173,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         ? "<input id='instanceseditinput' type='number' min='1' max='8' step='1' value='" + (seed === "" || seed == null ? "" : String(seed)) + "' placeholder='default " + DEFAULT_INSTANCES + "'>" +
           saveDiscard("instances")
         : editButton("instances-edit", hasInstances ? "Edit" : "Set instances");
-      rows.push("<div><dt>Instances</dt><dd title='" + esc(instBody) + "'>" + esc(instBody) + instControl + "</dd></div>");
+      rows.push(editableRow("Instances", instBody, instBody, instControl));
     }
     // The windows governing the role, worded like role-render.ts's Quiet hours line; the end time
     // mirrors quietWindowEnd (browser code cannot import it). A non-director role's own window
@@ -185,7 +193,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         ? "<input id='quieteditinput' type='text' placeholder='23:00-07:00' value='" + esc(quietEditing.window) + "'>" +
           saveDiscard("quiet")
         : editButton("quiet-edit", ownWindow !== "" ? "Edit" : "Set quiet hours");
-      rows.push("<div><dt>Quiet hours</dt><dd title='" + esc(quietBody) + "'>" + esc(quietBody) + quietControl + "</dd></div>");
+      rows.push(editableRow("Quiet hours", quietBody, quietBody, quietControl));
     }
     if (Array.isArray(view.quietHours)) view.quietHours.forEach(function (w) {
       if (!w || w.scope === "role" || typeof w.window !== "string") return;
@@ -227,7 +235,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
         ? "<input id='capeditinput' type='number' min='0' step='0.01' value='" + (capEditing.value ? String(capEditing.value) : "") + "' placeholder='no cap'>" +
           saveDiscard("cap")
         : editButton("cap-edit", dc ? "Edit cap" : "Set a cap");
-      rows.push("<div><dt>Daily cap</dt><dd title='" + esc(capBody) + "'>" + esc(capBody) + capControl + "</dd></div>");
+      rows.push(editableRow("Daily cap", capBody, capBody, capControl));
     }
     // The standing instructions (roles.<base>.instructions, resolved through the base role),
     // worded like role-render.ts's Instructions override. Shown for every role — always,
@@ -244,7 +252,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       ? "<textarea id='instructionsedittext' rows='10' class='mono' style='width:100%'>" + esc(instructionsEditing.text) + "</textarea>" +
         saveDiscard("instructions")
       : editButton("instructions-edit", "Edit");
-    rows.push("<div><dt>Instructions override</dt><dd title='" + esc(instText) + "'>" + esc(instBody) + instControl + "</dd></div>");
+    rows.push(editableRow("Instructions override", instBody, instText, instControl));
     if (typeof view.find === "string" && view.find.trim() !== "") rows.push(kvRow("Find text", clamp(view.find), view.find));
     return rows.length ? "<section><div class='sec-head'><h3>Configuration</h3></div><dl class='kv'>" + rows.join("") + "</dl></section>" : "";
   }
