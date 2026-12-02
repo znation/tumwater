@@ -4,7 +4,8 @@
 
 - The dashboard's Roles, Post-merge reviews and Flake quarantine cards each have a Search box.
   Roles narrows the grouped table by id or label. The other two match what `tumwater reviews
-  --grep` and `tumwater quarantine --grep` match.
+  --grep` and `tumwater quarantine --grep` match. The Inbox tab has a Role picker that narrows
+  queued messages to one role, like `tumwater prompt --list --role`.
 - The Usage view charts output tokens, real spend and estimated spend for each model selector,
   so a mixed-provider team sees which exact model used the tokens and money. It also charts
   each day's dropped post-merge reviews by role.
@@ -34,6 +35,8 @@
 - A run's prompt names its note's size against the 4 KB cap. `tumwater-notes show` and
   `tumwater-notes lesson list` print the lessons store's usage. A refused `lesson add`,
   `replace` or `retire` names the store's usage and suggests the closest lesson id for a typo.
+- `tumwater questions` and `tumwater questions --answered` take `--role` to list one role's
+  questions.
 - `tumwater history <role> <n>` names the post-merge review state of the commit the run merged.
 - `tumwater doctor` has a `stale plans` row for planned entries that have waited 14 days or more.
 - `tumwater report` and `tumwater report --since` count the post-merge reviews dropped without
@@ -44,6 +47,10 @@
 
 ## Fixes
 
+- A maintenance role whose change is rejected while another of its runs is finding nothing to
+  do now runs its fix right away. Before, it waited for unrelated work to merge, for up to
+  3 hours.
+- The `<team>` block in run prompts counts the default 3 feature and bugfix instances, not 1.
 - `tumwater run` no longer runs out of JavaScript heap ~12 s after startup on a repo with large
   build output (GitHub issue #6). The code index skips `target/`, `__pycache__`, `.next` and
   `.nuxt` trees, and any file over 1 MiB.
@@ -67,4 +74,4 @@
 - Two flaky tests are fixed: team-cli's queued-line test and the `spawnReadyChild` victim
   fixture.
 
-269 files changed, +9429 / −1484 over 218 commits since v0.12.0
+277 files changed, +10172 / −1592 over 230 commits since v0.12.0
