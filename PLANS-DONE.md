@@ -1576,7 +1576,7 @@ test/run-detail-data.test.ts, test/run-detail.test.ts, docs/cli.md.
 - Given `rejected: ["a.test.ts fails", "b.test.ts fails"]`, it ends with
   `· post-merge review rejected — a.test.ts fails`; `rejected: []` reads
   `· post-merge review rejected`.
-- Given `fixed: "<40-hex sha>"`, it ends with `· post-merge review fixed as <first 7 chars>`.
+- Given `fixed: "<40-hex sha>"`, it ends with `· post-merge review fixed as <first 8 chars>`.
 - Given no matching queue entry, or a missing or torn `post-review.json`, the header's first line
   is byte-identical to today's and the `--json` payload has no `postReview` key.
 - `tumwater history <role> <n> --json` carries `postReview` `{ state, failures, reasons, fixed }`
