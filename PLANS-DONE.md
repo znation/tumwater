@@ -5,6 +5,57 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater-team status` names the configured quiet-hours window in its header — `quiet 23:00-07:00`, or `quiet until 07:00` while it holds — so a run reading its team sees why idle roles start no new runs instead of reading a bare `running` header (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the `tumwater role <id>` instructions-length entry, which takes src/roles/role-render.ts, src/ui/gui/gui-client-drawer-config.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row, and the `tumwater principles` entry, which takes src/cli/cli-principles-command.ts, src/cli.ts, src/cli/cli-help-text.ts, test/cli-principles-command.test.ts, docs/cli.md's new row and docs/how-it-works.md's Prompts paragraph; this entry takes none of those files and edits a different docs/how-it-works.md paragraph; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
+
+**Goal.** `tumwater-team status` already names the two team-wide holds an operator sets from
+outside — a team pause (`paused`, with its countdown and reason) and a scheduled stop — but
+not the third: a configured `quietHours` window, during which the gate starts no new role
+runs. Both surfaces that show the team header do not agree today: `tumwater status` renders
+`quietBadge` (`· quiet 23:00-07:00` standing, `· quiet until 07:00` while the hold is on),
+while `tumwater-team status` omits it entirely. A run that reads `tumwater-team status` to see
+why its colleagues are idle sees only `team: running · main check …` and has to infer the
+schedule. Add the same fragment to the team view's header, from the same snapshot fields and
+the same badge helper, so the two headers cannot disagree.
+
+**Approach.**
+- src/team-cli.ts: import `quietBadge` from `./ui/badges.js` (the same helper
+  `src/ui/status-render.ts` uses) and, in `statusLines`, compute
+  `const quiet = quietBadge(snap.quietHours, snap.inQuietHours);`. Insert `${quiet}` in the
+  header between `${stop}` and the ` · ${mainCheckText(...)}` segment, so a configured window
+  reads `team: running · quiet 23:00-07:00 · main check …` and an active one reads
+  `team: running · quiet until 07:00 · main check …`. With quiet hours off (the default),
+  `quietBadge` returns `""`, so the header is byte-identical to today. Update the
+  `statusLines` doc comment to list the quiet-hours fragment with the pause and stop markers.
+- test/team-cli.test.ts: two new cases against `fixtureTeam()`-style initialized roots whose
+  `tumwater.json` sets `quietHours`. Derive each window from the test's own local clock, never
+  from the code under test: for the standing case use a same-day window starting 90 minutes
+  from now and ending 150 minutes later, and assert the header carries
+  `quiet <start>-<end>` (formatted `HH:MM` by the test's own pad helper); for the active case
+  use a window starting 30 minutes before now and ending 30 minutes after, and assert it
+  carries `quiet until <end>`. Both windows are far from their boundaries, so a test that runs
+  across a minute tick still lands inside/outside as intended. Leave the existing header
+  assertion (`/^team: stopped · main check not run yet/`) unchanged — it pins the unset
+  header.
+- docs/how-it-works.md's `tumwater-team` paragraph: beside "the team's pause and a scheduled
+  stop", name the configured quiet-hours window and the two readings (`quiet 23:00-07:00`
+  standing, `quiet until 07:00` while it holds), the same words `tumwater status` shows.
+
+**Acceptance criteria.**
+- On an initialized repo with `"quietHours": "23:00-07:00"` and the local clock outside the
+  window, `tumwater-team status`'s first line contains ` · quiet 23:00-07:00 · ` between the
+  team state and main's check; with the local clock inside the window it contains
+  ` · quiet until 07:00 · ` there instead.
+- With no `quietHours` in `tumwater.json`, the first line is unchanged from today's output
+  (`team: <state> · main check …`), with no extra separator.
+- The role lines, merge-queue lines, `tumwater-team runs` view, 4 KB bound and read-only rule
+  are unchanged; the command still never writes under `<root>/.tumwater`.
+- `test/team-cli.test.ts` passes with the new cases, and `node scripts/tsc.mjs --incremental`
+  passes.
+
+**Do not.** Change `quietBadge`, `quietHoursStatus`, the quiet-hours gate or its events, the
+`tumwater status` header, per-role quiet hours (`quietHoursPerRole`), or add quiet-hours
+fields to `tumwater-team runs`.
+
 ### `tumwater principles [--json]` prints PRINCIPLES.md and its `principles: N of 4000 chars` usage line, the read twin of `tumwater brief`, so an operator or the director editing the principles sees how full the file stands against the prompt cap instead of discovering it from a doctor warning or a run's truncated `<principles>` block (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the `tumwater role <id>` instructions-length entry, which takes src/roles/role-render.ts, src/ui/gui/gui-client-drawer-config.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; this entry takes none of those code files and edits docs/cli.md at a new table row; touches src/cli/cli-principles-command.ts src/cli.ts src/cli/cli-help-text.ts test/cli-principles-command.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-02 by the feature role
 
 **Goal.** `PRINCIPLES.md` is the one prompt-injected text with no read command. Every run's

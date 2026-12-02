@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sh, tmpdir } from "./fixtures/repo-fixtures.js";
+import { sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { writeEvents, writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { writeMergeMarker } from "../src/merge/merge-slot.js";
 import { initProject } from "../src/init/init.js";
@@ -126,6 +126,37 @@ test("a healed claim stamp of 0 renders the bare line, with no claimed-age suffi
   assert.equal(res.status, 0, res.stderr);
   const feature = res.stdout.trimEnd().split("\n").find((l) => l.startsWith("feature — "))!;
   assert.equal(feature, "feature — idle — a plan", "no claimed-age suffix rides after an at-0 stamp");
+});
+
+
+test("the header names a configured quiet-hours window, standing or active", async () => {
+  const now = Date.now();
+  const hm = (d: Date): string => {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  // Standing: the window starts 90 minutes from now and ends 150 minutes after it, so the
+  // local clock is well outside it; the header carries the raw window string.
+  const standingRoot = tmpdir();
+  await initProject(standingRoot, "quiet hours standing fixture");
+  const start = new Date(now + 90 * 60_000);
+  const end = new Date(now + 240 * 60_000);
+  const window = `${hm(start)}-${hm(end)}`;
+  writeConfig(standingRoot, { quietHours: window });
+  const standing = run(["status"], standingRoot);
+  assert.equal(standing.status, 0, standing.stderr);
+  assert.match(standing.stdout.trimEnd().split("\n")[0]!, new RegExp(`^team: \\w+ · quiet ${window.replace("-", "\\-")} · `), "a configured window renders standing as the raw string");
+
+  // Active: the window started 30 minutes ago and ends 30 minutes from now, so the clock sits
+  // inside it; the header names when the hold ends.
+  const activeRoot = tmpdir();
+  await initProject(activeRoot, "quiet hours active fixture");
+  const activeStart = new Date(now - 30 * 60_000);
+  const activeEnd = new Date(now + 30 * 60_000);
+  writeConfig(activeRoot, { quietHours: `${hm(activeStart)}-${hm(activeEnd)}` });
+  const active = run(["status"], activeRoot);
+  assert.equal(active.status, 0, active.stderr);
+  assert.match(active.stdout.trimEnd().split("\n")[0]!, new RegExp(`^team: \\w+ · quiet until ${hm(activeEnd).replace(":", "\\:")} · `), "an active window renders the end time");
 });
 
 test("queued lines name whole-queue position, wait and live merge stage; marker for a non-queued sha stays quiet", async () => {

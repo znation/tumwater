@@ -31,7 +31,7 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { mainCheckBadge, pauseBadge, runWindowBadge } from "./ui/badges.js";
+import { mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -111,9 +111,9 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
  * line per queued merge, naming its wait and, while
  * the merge marker holds the change, the live merge stage. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
- * for an indefinite pause with no reason) and a scheduled stop (`runWindowBadge`) between the
- * team state and the main check, and a non-running role whose runner is paused reads
- * `paused` instead of `idle`. */
+ * for an indefinite pause with no reason), a scheduled stop (`runWindowBadge`) and a configured
+ * quiet-hours window (`quietBadge`) between the team state and the main check, and a non-running
+ * role whose runner is paused reads `paused` instead of `idle`. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
   // The reason is operator text (or a hand-edited marker), so it crosses this view's terminal
@@ -123,7 +123,8 @@ function statusLines(root: string, now: number): string[] {
   const reason = snap.pauseReason === undefined ? undefined : stripTerminalControls(snap.pauseReason);
   const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, reason) || " · paused" : "";
   const stop = runWindowBadge(snap.runStopsAt, now);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const quiet = quietBadge(snap.quietHours, snap.inQuietHours);
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"
