@@ -16,7 +16,7 @@ import { quarantineTests } from "../src/review/known-flakes.js";
 import { defaultConfig } from "../src/config/config.js";
 import type { CheckConfig } from "../src/config/config-schema.js";
 import { baselineFixture, runsOf } from "./fixtures/runner-fixtures.js";
-import { headSha, makeRepo, sh, tmpdir, worktreeAt } from "./fixtures/repo-fixtures.js";
+import { headSha, loggingGit, makeRepo, sh, tmpdir, worktreeAt } from "./fixtures/repo-fixtures.js";
 import { eventsOfType, warningMessages } from "./fixtures/log-fixtures.js";
 import { change, clockAt, culpritFixture, FAILING_OUTPUT, watchAt, watchAtWith } from "./fixtures/main-watch-fixtures.js";
 
@@ -530,15 +530,21 @@ test("idle() drains a slow full run", async () => {
   assert.equal(runsOf(counter), 2);
 });
 
-test("headOf reads a detached mirror's HEAD from files, and a branch mirror's HEAD too", async () => {
+test("headOf reads a detached mirror's HEAD from files, and a branch mirror's HEAD too", async (t) => {
   const { headOf } = await import("../src/baseline/main-watch-state.js");
   const root = makeRepo();
   const detached = tmpdir();
   sh(root, "git", "worktree", "add", "--detach", detached);
   const detachedSha = headSha(root);
-  assert.equal(await headOf(detached), detachedSha);
   const branch = worktreeAt(root, "feature");
-  assert.equal(await headOf(branch), headSha(branch));
+  const branchSha = headSha(branch);
+  // Log every git spawn from here on: the two file-readable heads must not spawn one.
+  const spawns = path.join(tmpdir(), "git-spawns");
+  t.after(loggingGit(spawns));
+  assert.equal(await headOf(detached), detachedSha);
+  assert.equal(await headOf(branch), branchSha);
+  assert.equal(fs.existsSync(spawns), false, "both heads came from files, with no git spawn");
   const notAWorktree = tmpdir();
   assert.equal(await headOf(notAWorktree), "");
+  assert.match(fs.readFileSync(spawns, "utf8"), /rev-parse HEAD/, "a path that is not a worktree falls back to git");
 });
