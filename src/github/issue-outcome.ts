@@ -66,22 +66,31 @@ export async function recordIssueOutcome(
  * for 24 h, a rule written for a prompt that is still sitting in the director's inbox; a run that
  * dequeued the prompt and died without recording a verdict (a checkpoint abort, an error, an
  * abort) leaves the issue neither mirrored nor declined and waits the full day for its next
- * offer, one issue at a time. This shortens that record's hold to `ISSUE_RETRY_HOLD_MS` so the
- * next scan interval can re-offer it. `userPrompt` is the prompt the run ran (null for a role
- * runner); only a prompt the mirror composed — one opening `GitHub issue #<n>` — names an issue,
- * so a director run on any other request changes nothing. The caller calls this only for a run
- * that recorded no verdict — a recorded decline or fix already holds the issue by its own record.
- * Nothing is written when there is no ledger, or when the issue has no `queued` record — a record
- * `queueOneIssue` rewrites fresh on the next queue, so a shortened hold never outlives the
- * re-queue. Returns whether a record was shortened. */
-export function releaseIssueRetryHold(root: string, userPrompt: string | null): boolean {
+ * offer, one issue at a time. This restarts that record's hold at `now` and shortens it to
+ * `ISSUE_RETRY_HOLD_MS`: the next poll after one retry interval can re-offer the issue, while the
+ * returned prompt is being retried the restarted hold keeps the poll from queueing a duplicate.
+ * `userPrompt` is the prompt the run ran (null for a role runner); only a prompt the mirror
+ * composed — one opening `GitHub issue #<n>` — names an issue, so a director run on any other
+ * request changes nothing. The caller calls this only for a run that recorded no verdict — a
+ * recorded decline or fix already holds the issue by its own record. Nothing is written when
+ * there is no ledger, or when the issue has no `queued` record — a record `queueOneIssue`
+ * rewrites fresh on the next queue, so a shortened hold never outlives the re-queue. Returns
+ * whether a record was shortened. */
+export function releaseIssueRetryHold(
+  root: string,
+  userPrompt: string | null,
+  now: number = Date.now(),
+): boolean {
   const issue = queuedIssueNumber(userPrompt ?? "");
   if (issue === null) return false;
   const key = String(issue);
   return updateGithubIssuesLedger(root, (current) => {
     const queued = current?.queued?.[key];
     if (!current || queued === undefined) return null;
-    current.queued = { ...current.queued, [key]: { ...queued, recheckAfterMs: ISSUE_RETRY_HOLD_MS } };
+    current.queued = {
+      ...current.queued,
+      [key]: { ...queued, at: now, recheckAfterMs: ISSUE_RETRY_HOLD_MS },
+    };
     return current;
   }) !== null;
 }

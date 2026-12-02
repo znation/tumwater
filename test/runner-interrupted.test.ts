@@ -208,12 +208,21 @@ test("a checkpoint-aborted director run on an issue prompt returns it and shorte
       assert.equal(inboxSize(repo), 1, "the unfulfilled issue prompt is back in the inbox");
       assert.equal(dequeuePrompt(repo), prompt, "and it is the same prompt, rerun fresh");
       assert.ok(!runner.state.resumePending, "an uncompacted session is never resumed");
-      // The mirror's own hold: the queue offers issue 12 again now instead of after 24 h.
-      assert.equal(readGithubIssues(repo)?.queued?.["12"]?.recheckAfterMs, ISSUE_RETRY_HOLD_MS);
+      // The mirror's hold restarts at the release and shortens to one retry interval: not the
+      // 24 h default, and not immediately either — the returned prompt is being retried, so
+      // re-offering now would queue a second copy of the same issue.
+      const held = readGithubIssues(repo)?.queued?.["12"];
+      assert.equal(held?.recheckAfterMs, ISSUE_RETRY_HOLD_MS);
+      assert.ok(held !== undefined && held.at >= now, "the hold restarts at the release");
       assert.equal(
-        nextIssuePrompt(readGithubIssues(repo)!, new Set(), [], Date.now())?.issue,
+        nextIssuePrompt(readGithubIssues(repo)!, new Set(), [], held!.at),
+        null,
+        "the issue waits the retry interval",
+      );
+      assert.equal(
+        nextIssuePrompt(readGithubIssues(repo)!, new Set(), [], held!.at + ISSUE_RETRY_HOLD_MS)?.issue,
         12,
-        "the next poll can re-offer the issue",
+        "then the next poll can re-offer it",
       );
     },
   );

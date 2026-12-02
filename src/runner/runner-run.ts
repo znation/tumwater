@@ -515,9 +515,9 @@ async function runWithWorktreePhase(
     }
   } else if (ctx.baseRole === DIRECTOR_ROLE && !DIRECTOR_PINNED_RESULTS.has(outcome.result)) {
     // The mirror's 24 h hold on a queued issue was written for a prompt still waiting in the
-    // inbox. This run took that prompt and recorded no verdict, so hold the issue only for one
-    // scan interval (BUGS.md 2026-11-22: five checkpoint-aborted director runs left five issues
-    // a day each, and the dashboard alert could not clear).
+    // inbox. This run took that prompt and recorded no verdict, so restart the hold at now for
+    // only one retry interval (BUGS.md 2026-11-22: five checkpoint-aborted director runs left
+    // five issues a day each, and the dashboard alert could not clear).
     releaseIssueRetryHold(ctx.root, plan.userPrompt);
   }
   return outcome;

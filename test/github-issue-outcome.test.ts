@@ -87,18 +87,28 @@ test("an unsettled director run releases the 24 h hold to one retry interval, an
     assert.equal(nextIssuePrompt(readGithubIssues(repo.dir)!, new Set(), [], now), null);
 
     assert.equal(
-      releaseIssueRetryHold(repo.dir, `GitHub issue #12 on o/r is open and no backlog entry mirrors it`),
+      releaseIssueRetryHold(
+        repo.dir,
+        `GitHub issue #12 on o/r is open and no backlog entry mirrors it`,
+        now,
+      ),
       true,
       "an issue prompt names its issue",
     );
 
     const shortened = readGithubIssues(repo.dir)!.queued!["12"]!;
-    assert.equal(shortened.recheckAfterMs, ISSUE_RETRY_HOLD_MS, "the hold is one scan interval");
+    assert.equal(shortened.recheckAfterMs, ISSUE_RETRY_HOLD_MS, "the hold is one retry interval");
+    assert.equal(shortened.at, now, "a stale queued time cannot make the issue due at once");
     assert.equal(shortened.updatedAt, UPDATED_AT, "the record's other fields survive");
     assert.equal(
-      nextIssuePrompt(readGithubIssues(repo.dir)!, new Set(), [], now)?.issue,
+      nextIssuePrompt(readGithubIssues(repo.dir)!, new Set(), [], now),
+      null,
+      "the issue waits the retry interval, not the day",
+    );
+    assert.equal(
+      nextIssuePrompt(readGithubIssues(repo.dir)!, new Set(), [], now + ISSUE_RETRY_HOLD_MS)?.issue,
       12,
-      "the queue offers the issue again now",
+      "and is offered again when it elapses",
     );
   } finally {
     repo.cleanup();

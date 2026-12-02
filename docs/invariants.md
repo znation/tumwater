@@ -6078,17 +6078,18 @@ transcript renders".
 
 **Guarantee.** A director run that dequeued a mirror-composed issue prompt and recorded no verdict
 — a checkpoint abort, an error, an abort — is unfulfilled on both sides of the mirror. Its prompt
-must go back to the inbox: `noChangeArm` re-queues on `cutOff` *or* `checkpointAborted`
-(`src/run/run-verdict.ts`), and a director's re-queue always routes to the fresh-rerun path
-(`requeueForResume` → `requeueUnfulfilled`), never a resume — a checkpoint abort is deliberately
-not a cut-off, because the session was never compacted (INV-DD1), so `resumePending` stays unset.
-And the ledger's `queued` record must not keep the issue out of the next offer: the record's 24 h
-hold is the default only, and `issueQueueHoldMs` (src/github/github-issues-state.ts) is the one
-place that reads a record's own `recheckAfterMs`, falling back to the default for anything that is
-not a finite non-negative number so a hand-edited ledger cannot turn the hold into a per-poll retry
-loop. `releaseIssueRetryHold` (src/github/issue-outcome.ts) writes that shortened span
-(`ISSUE_RETRY_HOLD_MS`, one scan interval — never 0) for a director run that recorded no verdict
-and left no pinned change (`DIRECTOR_PINNED_RESULTS` in src/runner/runner-run.ts: a run that
+must go back to the inbox: `noChangeArm` re-queues a cut-off through `requeueForResume` and a
+checkpoint abort through `requeueUnfulfilled` (`src/run/run-verdict.ts`). A checkpoint abort is
+deliberately not a cut-off, because the session was never compacted (INV-DD1), so no resume is
+armed for it — `resumePending` and `resumePromptFile` stay unset, even for a role's per-role
+prompt. And the ledger's `queued` record must not keep the issue out of the next offer: the
+record's 24 h hold is the default only, and `issueQueueHoldMs`
+(src/github/github-issues-state.ts) is the one place that reads a record's own
+`recheckAfterMs`, falling back to the default for anything that is not a finite non-negative
+number so a hand-edited ledger cannot turn the hold into a per-poll retry loop.
+`releaseIssueRetryHold` (src/github/issue-outcome.ts) restarts the record's hold at the release
+time and writes that shortened span (`ISSUE_RETRY_HOLD_MS`, an hour — never 0) for a director run
+that recorded no verdict and left no pinned change (`DIRECTOR_PINNED_RESULTS` in src/runner/runner-run.ts: a run that
 committed its mirroring entry keeps the timed hold, because that entry reaches the mirror's
 `mirrors` set when the merge lands and a re-offer in between would mirror the issue twice),
 and only for a prompt opening `GitHub issue #<n>` (`queuedIssueNumber` in src/github/issue-queue.ts
@@ -6105,8 +6106,9 @@ outlives the next queue.
 (`DIRECTOR_SUCCESS_RESULTS`, `DIRECTOR_PINNED_RESULTS`).
 
 **Pinned by.** `test/run-verdict.test.ts` — "a checkpoint-abort director run puts its issue prompt
-back in the queue and arms no resume" and "a checkpoint-abort no_change is not a cut-off and its
-warning names the real cause"; `test/runner-interrupted.test.ts` — "a checkpoint-aborted director
+back in the queue and arms no resume", "a checkpoint-abort role run returns its per-role prompt
+without arming a resume" and "a checkpoint-abort no_change is not a cut-off and its warning names
+the real cause"; `test/runner-interrupted.test.ts` — "a checkpoint-aborted director
 run on an issue prompt returns it and shortens the mirror's hold", "a director run that commits
 without an ISSUE line keeps the mirror's timed hold" and "a checkpoint abort whose compaction
 never completed is not a cut-off and arms no resume"; `test/github-issue-queue.test.ts`

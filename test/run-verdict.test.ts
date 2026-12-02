@@ -294,6 +294,28 @@ test("a checkpoint-abort director run puts its issue prompt back in the queue an
   assert.equal(state.resumePromptFile, undefined, "and no resume prompt is recorded");
 });
 
+test("a checkpoint-abort role run returns its per-role prompt without arming a resume", async () => {
+  const { root, wt } = await initializedWorktree("improve");
+  // A role runner CAN carry a per-role user prompt (`tumwater prompt --role improve`). A
+  // checkpoint abort is still unfulfilled work, so the prompt must come back — but the
+  // session was never compacted, so it goes through the plain re-queue: no resume flag and no
+  // resumePromptFile tying it to a session that must never be resumed.
+  const pi: PiRunResult = piRunResult({
+    nothingToDo: false,
+    finalText: "",
+    finalMessageContentless: true,
+    stopReason: "aborted",
+  });
+  const prompt = "fix the flaky gate";
+  const { ctx, state } = makeCtx(root, wt, "improve", { pi, userPrompt: prompt });
+  const outcome = await resolveRunVerdict(ctx);
+
+  assert.equal(outcome?.result, "no_change");
+  assert.deepEqual(queuedRolePrompts(root, "improve"), [prompt], "the prompt is back in the role's queue");
+  assert.ok(!state.resumePending, "an uncompacted session is never resumed");
+  assert.equal(state.resumePromptFile, undefined, "and no resume prompt file is recorded");
+});
+
 test("a context-ceiling cut-off no_change arms a cut-off resume and blames the ceiling", async () => {
   const { root, wt } = await initializedWorktree("improve");
   // The opposite arm of the same fix: a ceiling cut-off ALSO ends contentless, but stops

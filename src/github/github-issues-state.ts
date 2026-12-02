@@ -85,12 +85,12 @@ export interface GithubIssuesLedger {
   /** Director-declined issues (part 4b/5), by issue number: when declined, the issue's `updatedAt`
    * at that time (the queue offers the issue again only once GitHub's copy changes), and why. */
   declined?: Record<string, { at: number; updatedAt: string; reason: string }>;
-  /** Issues whose director prompt was queued (part 4c/5), by issue number: when it was queued, and
-   * the issue's `updatedAt` then. The queue offers the issue again once this record is 24 h old
-   * (decision 5), or once its hold is shortened — see `recheckAfterMs`.
+  /** Issues whose director prompt was queued (part 4c/5), by issue number: when its current
+   * hold started (the queue, or a retry release), and the issue's `updatedAt` then. The queue
+   * offers the issue again once this record is 24 h old (decision 5), or once its hold is
+   * shortened — see `recheckAfterMs`.
    * An optional third field, `recheckAfterMs`, shortens that hold: `releaseIssueRetryHold`
-   * (src/github/issue-outcome.ts) writes it when the director run the queue started ended
-   * without settling the issue (no
+   * writes it when the director run the queue started ended without settling the issue (no
    * `ISSUE:` line recorded), so a run that died on a checkpoint abort does not cost the issue a
    * full day. An absent field means the full 24 h; so does any value that is not a finite
    * non-negative number (a hand-edited ledger), which falls back to the timed hold rather than
@@ -281,13 +281,14 @@ export function githubUpstreamClosedSentence(repo: string, count: number): strin
   );
 }
 
-/** The shortest hold one issue's `queued` record may impose: one scan interval. A director run
- * that left its issue unsettled gets this instead of the queue's 24 h, so the next poll retries
- * it (BUGS.md 2026-11-22); it never drops to 0, which would offer the issue on every poll and
- * burn a director run per poll. The queue cannot read the outcome itself: the prompt it composes
- * is deleted from the queue as soon as the run dequeues it, and a run that dies before it replies
- * records no verdict, so the ledger record carries the shortened span instead — see
- * `releaseIssueRetryHold` (src/github/issue-outcome.ts). */
+/** The shortest hold one issue's `queued` record may impose: an hour, the default scan interval.
+ * A director run that left its issue unsettled gets this instead of the queue's 24 h, so the
+ * next poll after one retry interval can re-offer it (BUGS.md 2026-11-22); it never drops to 0,
+ * which would offer the issue on every poll and burn a director run per poll. The queue cannot
+ * read the outcome itself: the prompt it composes is deleted from the queue as soon as the run
+ * dequeues it, and a run that dies before it replies records no verdict, so the ledger record
+ * carries the shortened span instead — see `releaseIssueRetryHold`
+ * (src/github/issue-outcome.ts). */
 export const ISSUE_RETRY_HOLD_MS = 60 * 60 * 1000;
 
 /** How long an issue's `queued` record holds the queue from offering it again: the record's own
