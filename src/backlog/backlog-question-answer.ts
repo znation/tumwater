@@ -23,6 +23,7 @@ import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { numberedList } from "../text/markdown.js";
 import { topAndHidden } from "../collections.js";
+import { roleInScope } from "../roles/runner-ids.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
 /** Cap on a question's one-line body preview, so one very long first line cannot dominate
  * the `questions` list. */
@@ -60,6 +61,34 @@ export function questionAsker(title: string): string | null {
   return m === null ? null : (m[1] as string);
 }
 
+
+/** Whether a question entry passes a role scope: the asker named in its heading's `(asked by …)`
+ * clause is in scope (a base id takes its instances). A heading with no asker clause is
+ * excluded by any role scope. */
+function rolesMatch(entry: { title: string }, roles: readonly string[]): boolean {
+  const asker = questionAsker(entry.title);
+  return asker !== null && roleInScope(asker, roles);
+}
+
+function rolesLabel(roles: readonly string[]): string {
+  return `for role "${roles.join(",")}"`;
+}
+
+/** The open questions narrowed by an optional `roles` scope and `pattern` (each keeps the
+ * unfiltered file-order numbering grep already keeps): the `questions` list's shared filter. */
+function filterOpen(questions: BacklogEntry[], roles: readonly string[] | undefined, pattern: string | undefined): { entry: BacklogEntry; position: number }[] {
+  return questions
+    .map((entry, i) => ({ entry, position: i + 1 }))
+    .filter((e) => (roles === undefined || rolesMatch(e.entry, roles)) && (pattern === undefined || entryMatches(e.entry, pattern)));
+}
+
+function emptyOpenLine(roles: readonly string[] | undefined, pattern: string | undefined): string {
+  if (roles === undefined && pattern === undefined) return "no open questions";
+  if (roles === undefined) return `no open questions match "${pattern}"`;
+  if (pattern === undefined) return `no open questions ${rolesLabel(roles)}`;
+  return `no open questions match "${pattern}" ${rolesLabel(roles)}`;
+}
+
 /** The ` · since <date> (…)` suffix naming how long an open question has waited for an answer,
  * from its heading's stamp (see questionFilingDate), or "" when the heading is undated —
  * rendered through backlog.ts's ageSuffix (built on ageText, the one wording home), shared with
@@ -75,13 +104,13 @@ export function questionAgeSuffix(title: string, now: number = Date.now()): stri
  * openQuestionEntries, so a missing or unreadable QUESTIONS.md degrades to "no open
  * questions" like every backlog reader. A `pattern` keeps the entries whose heading or body
  * contains it (entryMatches), under their unfiltered numbers. */
-export function openQuestionList(root: string, pattern?: string): string {
+export function openQuestionList(root: string, pattern?: string, roles?: readonly string[]): string {
   const questions = openQuestionEntries(root);
-  if (questions.length === 0) return pattern === undefined ? "no open questions" : `no open questions match "${pattern}"`;
+  if (questions.length === 0) return emptyOpenLine(roles, pattern);
   const line = (q: { title: string; body: string }): string => `${q.title}${questionAgeSuffix(q.title)}${firstBodySuffix(q.body)}`;
-  if (pattern === undefined) return numberedList(questions.map(line));
-  const kept = questions.map((entry, i) => ({ entry, position: i + 1 })).filter((e) => entryMatches(e.entry, pattern));
-  if (kept.length === 0) return `no open questions match "${pattern}"`;
+  if (pattern === undefined && roles === undefined) return numberedList(questions.map(line));
+  const kept = filterOpen(questions, roles, pattern);
+  if (kept.length === 0) return emptyOpenLine(roles, pattern);
   return kept.map((e) => `${e.position}. ${line(e.entry)}`).join("\n");
 }
 
@@ -100,24 +129,24 @@ export function renderShownQuestion(q: { title: string; body: string }): string 
 /** The same list as data for `--json` (the backlog --json pattern: a JSON document in every
  * exit-0 case, never prose): each entry's 1-based position (the number `answer` consumes),
  * its verbatim heading text, and its full body. */
-export function questionListPayload(root: string, pattern?: string): {
+export function questionListPayload(root: string, pattern?: string, roles?: readonly string[]): {
   questions: { position: number; title: string; body: string; since?: string; ageDays?: number }[];
 } {
   const entries = openQuestionEntries(root);
   return {
-    questions: entries.map((q, i) => {
+    questions: filterOpen(entries, roles, pattern).map(({ entry, position }) => {
       const sent: { position: number; title: string; body: string; since?: string; ageDays?: number } = {
-        position: i + 1,
-        title: q.title,
-        body: q.body,
+        position,
+        title: entry.title,
+        body: entry.body,
       };
-      const since = questionFilingDate(q.title);
+      const since = questionFilingDate(entry.title);
       if (since !== null) {
         sent.since = since;
         sent.ageDays = ageInDays(since);
       }
       return sent;
-    }).filter((_, i) => pattern === undefined || entryMatches(entries[i] as BacklogEntry, pattern)),
+    }),
   };
 }
 
@@ -146,22 +175,32 @@ function answeredQuestionsNewestFirst(
   root: string,
   count: number,
   pattern?: string,
+  roles?: readonly string[],
 ): { entries: (BacklogEntry & { position: number })[]; older: number } {
   const numbered = answeredQuestionEntries(root).reverse().map((e, i) => ({ ...e, position: i + 1 }));
-  const all = pattern === undefined ? numbered : numbered.filter((e) => entryMatches(e, pattern));
+  const all = numbered.filter((e) => (roles === undefined || rolesMatch(e, roles)) && (pattern === undefined || entryMatches(e, pattern)));
   const { visible: entries, hidden: older } = topAndHidden(all, count);
   return { entries, older };
 }
 
 /** `tumwater questions --answered`: lines numbered by `--show <n> --answered` position, newest
  * first — a numbering separate from the `## Open` positions `questions answer <n>` takes. */
-export function answeredQuestionList(root: string, count: number, pattern?: string): string {
-  const { entries, older } = answeredQuestionsNewestFirst(root, count, pattern);
-  if (entries.length === 0) return pattern === undefined ? "no answered questions" : `no answered questions match "${pattern}"`;
+export function answeredQuestionList(root: string, count: number, pattern?: string, roles?: readonly string[]): string {
+  const { entries, older } = answeredQuestionsNewestFirst(root, count, pattern, roles);
+  if (entries.length === 0) {
+    if (roles === undefined && pattern === undefined) return "no answered questions";
+    if (roles === undefined) return `no answered questions match "${pattern}"`;
+    if (pattern === undefined) return `no answered questions ${rolesLabel(roles)}`;
+    return `no answered questions match "${pattern}" ${rolesLabel(roles)}`;
+  }
   const lines = [
-    pattern === undefined
-      ? "answered questions in QUESTIONS.md, newest first:"
-      : `answered questions in QUESTIONS.md matching "${pattern}", newest first:`,
+    roles === undefined
+      ? (pattern === undefined
+        ? "answered questions in QUESTIONS.md, newest first:"
+        : `answered questions in QUESTIONS.md matching "${pattern}", newest first:`)
+      : (pattern === undefined
+        ? `answered questions in QUESTIONS.md ${rolesLabel(roles)}, newest first:`
+        : `answered questions in QUESTIONS.md matching "${pattern}" ${rolesLabel(roles)}, newest first:`),
   ];
   for (const e of entries) {
     const preview = answerPreview(e.body);
@@ -191,8 +230,9 @@ export function answeredQuestionPayload(
   root: string,
   count: number,
   pattern?: string,
+  roles?: readonly string[],
 ): { questions: { position: number; title: string; body: string; answeredOn: string | null }[]; older: number } {
-  const { entries, older } = answeredQuestionsNewestFirst(root, count, pattern);
+  const { entries, older } = answeredQuestionsNewestFirst(root, count, pattern, roles);
   return {
     questions: entries.map((e) => ({ position: e.position, title: e.title, body: e.body, answeredOn: answerDate(e.body) })),
     older,

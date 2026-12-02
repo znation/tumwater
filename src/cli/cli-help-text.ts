@@ -621,22 +621,28 @@ Usage:
   tumwater plan --show <n> --done [--json]
                                    Print the Nth entry of \`plan --list --done\` (newest first) in
                                    full; --json prints {position, title, body, completedOn}
-  tumwater questions [-f/--follow] [--grep <text>] [--json]
+  tumwater questions [-f/--follow] [--grep <text>] [--role <id>[,<id>...]] [--json]
                                    List open questions numbered (the read half of the
                                    question outbox); --grep keeps the questions whose
                                    heading or body contains the text, case-insensitively,
-                                   numbered as without it; --json prints the {questions}
+                                   numbered as without it; --role keeps only the questions whose
+                                   heading's "(asked by <role> …)" clause names a listed role
+                                   (a base id includes its instances), composing with --grep,
+                                   -n and -f; --json prints the {questions}
                                    array — position, title, body — as data
                                    -f/--follow repaints the outbox every couple of seconds
                                    until Ctrl+C or the process that started it exits, so a
                                    backgrounded follow does not outlive its parent; it refuses
                                    --json, --show and the answer form
-  tumwater questions --answered [-f/--follow] [-n <count>] [--grep <text>] [--json]
+  tumwater questions --answered [-f/--follow] [-n <count>] [--grep <text>] [--role <id>[,<id>...]] [--json]
                                    List the newest answered questions, numbered, newest first
                                    (default 10), each with its answer line; --json prints {questions,
                                    older}, each with position, title, body, answeredOn
                                    --grep keeps the questions whose heading or body contains the
-                                   text, case-insensitively, numbered as without it
+                                   text, case-insensitively, numbered as without it; --role keeps
+                                   only the questions whose heading's "(asked by <role> …)" clause
+                                   names a listed role (a base id includes its instances), and
+                                   composes with --grep, -n and -f
                                    -f/--follow repaints the list every couple of seconds until
                                    Ctrl+C or the process that started it exits, so a backgrounded
                                    follow does not outlive its parent; it refuses --json, --show

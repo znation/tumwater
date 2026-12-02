@@ -226,3 +226,69 @@ test("questions --show refuses misuse", async () => {
     assert.match(r.stderr, re, args.join(" "));
   }
 });
+
+test("questions --role lists only the questions one role asked, under unfiltered numbers", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions role");
+  fs.writeFileSync(
+    path.join(repo, "QUESTIONS.md"),
+    "# q\n\n## Open\n\n### Director one (asked by director, 2026-10-01)\n\nbody one\n\n### Feature one (asked by feature-2, 2026-10-02)\n\nbackend thing\n\n### No asker\n\nbody\n\n### Plan one (asked by plan, 2026-10-03)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  const r = await cli(repo, "questions", "--role", "feature");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /Feature one/);
+  assert.doesNotMatch(r.stdout, /Director one/);
+  assert.match(r.stdout, /^2\. /m);
+  assert.doesNotMatch(r.stdout, /No asker/);
+  const both = await cli(repo, "questions", "--role", "feature,plan");
+  assert.match(both.stdout, /Feature one/);
+  assert.match(both.stdout, /Plan one/);
+  const j = JSON.parse((await cli(repo, "questions", "--role", "feature", "--json")).stdout) as {
+    questions: { position: number; title: string }[];
+  };
+  assert.deepEqual(j.questions.map((q) => q.position), [2]);
+  assert.equal(j.questions[0]?.title, "Feature one (asked by feature-2, 2026-10-02)");
+  const composed = await cli(repo, "questions", "--role", "feature", "--grep", "backend");
+  assert.match(composed.stdout, /Feature one/);
+  const miss = await cli(repo, "questions", "--role", "bugfix");
+  assert.equal(miss.stdout, 'no open questions for role "bugfix"\n');
+  const unknown = await cli(repo, "questions", "--role", "frobnicator");
+  assert.equal(unknown.code, 1);
+  const show = await cli(repo, "questions", "--show", "1", "--role", "qa");
+  assert.equal(show.code, 1);
+  assert.match(show.stderr, /--role does not apply to --show/);
+  const ans = await cli(repo, "questions", "--role", "qa", "answer", "1", "d");
+  assert.equal(ans.code, 1);
+  assert.match(ans.stderr, /--role only applies to listing questions/);
+  const dup = await cli(repo, "questions", "--role", "qa", "--role", "plan");
+  assert.equal(dup.code, 1);
+  assert.match(dup.stderr, /--role may only be given once/);
+  const flag = await cli(repo, "questions", "--role", "--json");
+  assert.equal(flag.code, 1);
+  assert.match(flag.stderr, /--role needs a value/);
+});
+
+test("questions --answered --role lists the role-matching answers with unfiltered numbers", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions answered role");
+  fs.writeFileSync(
+    path.join(repo, "QUESTIONS.md"),
+    "# q\n\n## Open\n\n### Open one\n\nbody\n\n## Answered\n\n### A (asked by bugfix, 2026-10-01)\n\n**Answered 2026-10-01 by operator:** a\n\n### B (asked by director, 2026-10-02)\n\n**Answered 2026-10-02 by operator:** b\n\n### C (asked by bugfix, 2026-10-03)\n\n**Answered 2026-10-03 by operator:** c\n\n### D (no asker)\n\n**Answered 2026-10-04 by operator:** d\n",
+  );
+  const r = await cli(repo, "questions", "--answered", "--role", "bugfix", "-n", "1");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /answered questions in QUESTIONS\.md for role "bugfix", newest first:/);
+  assert.match(r.stdout, /^2\. C/m);
+  assert.doesNotMatch(r.stdout, /^4\. A/m);
+  assert.match(r.stdout, /\(1 older; -n <count> shows more\)/);
+  const j = JSON.parse((await cli(repo, "questions", "--answered", "--role", "bugfix", "-n", "1", "--json")).stdout) as {
+    questions: { position: number; title: string }[];
+    older: number;
+  };
+  assert.deepEqual(j.questions.map((q) => q.title), ["C (asked by bugfix, 2026-10-03)"]);
+  assert.equal(j.older, 1);
+  const miss = await cli(repo, "questions", "--answered", "--role", "plan");
+  assert.equal(miss.stdout, 'no answered questions for role "plan"\n');
+  const both = await cli(repo, "questions", "--answered", "--role", "bugfix", "--grep", "a");
+  assert.match(both.stdout, /matching "a" for role "bugfix", newest first:/);
+});
