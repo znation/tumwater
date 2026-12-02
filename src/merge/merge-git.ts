@@ -89,9 +89,8 @@ export async function mainCommitsTouching(
 const REBASE_MEMO_CAP = 256;
 const rebaseMemo = new Map<string, { head: string; main: string }>();
 
-/** True when the worktree's HEAD and main match what a previous successful rebase left, or
- * when HEAD equals main's tip — either way a new rebase is a guaranteed no-op. Anything
- * unresolvable from files answers false (the caller then spawns git). */
+/** True when the worktree's HEAD and main match what a previous successful rebase left.
+ * Anything unresolvable from files answers false (the caller then spawns git). */
 export function rebaseAlreadyCurrent(wt: string, mainBranch: string): boolean {
   const head = refShaFromFiles(wt, "HEAD");
   const main = refShaFromFiles(wt, mainBranch);
