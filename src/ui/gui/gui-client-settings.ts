@@ -673,8 +673,13 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     const filtered = issuesFilterOn(f);
     const rows = (d.issues || []).map((r) => {
       const isOpen = issuesSlotOpen(open, r);
+      // The url is unvalidated ledger text; esc() handles markup but not the scheme, so a
+      // hand-edited or foreign-generation row carrying a non-http scheme would render a
+      // clickable script or data link. Only an http(s) url becomes a link; anything else
+      // renders as plain text.
+      const linkable = typeof r.url === "string" && /^https?:\/\//i.test(r.url.trim());
       return "<div class='settings-row'><strong>" + r.position + ". #" + r.number + " " +
-        (r.url ? "<a rel='noopener' target='_blank' href='" + esc(r.url) + "'>" + esc(r.title) + "</a>"
+        (linkable ? "<a rel='noopener' target='_blank' href='" + esc(r.url) + "'>" + esc(r.title) + "</a>"
           : esc(r.title)) + "</strong>" +
         "<span>" + (r.mirrored ? "mirrored" : "not mirrored") + "</span>" +
         (r.trusted ? "<span>trusted</span>" : "<span class='pill t-amber'>untrusted</span>") +

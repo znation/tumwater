@@ -1654,3 +1654,16 @@ test("a filtered card's View button still reads its whole-list position", async 
   assert.match(els.issuescard!.innerHTML, /<pre class='mono'>issue 3: #2 — Second[\s\S]*closed 30m ago: abc1234<\/pre>/);
   assert.match(els.issuescard!.innerHTML, /Showing 1 of 3 issues matching this filter\./, "the detail opens above the filtered list");
 });
+
+test("renderIssues renders a non-http url as plain escaped text, never a link", () => {
+  const now = Date.now();
+  const { renderIssues } = settingsScope();
+  const html = renderIssues({
+    ...ISSUES_DOC(now),
+    issues: [{ position: 1, number: 9, title: "Evil", url: "javascript:alert(1)", author: "x", trusted: true, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString() }],
+  });
+  assert.doesNotMatch(html, /href=/);
+  assert.match(html, /<strong>1\. #9 Evil<\/strong>/);
+  const https = renderIssues({ ...ISSUES_DOC(now), issues: [{ position: 1, number: 1, title: "T", url: "https://example.com/x", author: "x", trusted: true, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString() }] });
+  assert.match(https, /href='https:\/\/example\.com\/x'/);
+});
