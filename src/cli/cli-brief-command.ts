@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readBrief, renderBrief } from "../brief/brief.js";
+import { BRIEF_TEXT_MAX_CHARS, readBrief, renderBrief } from "../brief/brief.js";
 import { editBriefText } from "../brief/brief-edit.js";
 import { editInEditor } from "../editor.js";
 import { promptFileValue, readPromptFileArg } from "./cli-prompt-file.js";
@@ -23,7 +23,7 @@ export async function cmdBrief(root: string, args: string[]): Promise<void> {
   const brief = readBrief(root);
   if (brief === null) fail("no project brief with a prompt block found — run `tumwater init` first");
   if (fileIdx < 0 && !edit) {
-    if (json) sayJson({ file: brief.file, prompt: brief.prompt });
+    if (json) sayJson({ file: brief.file, prompt: brief.prompt, chars: brief.prompt.length, maxChars: BRIEF_TEXT_MAX_CHARS });
     else say(renderBrief(brief));
     return;
   }

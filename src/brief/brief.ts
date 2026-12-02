@@ -276,8 +276,9 @@ export function readBrief(root: string): { file: string; prompt: string } | null
   return found ? { file: found.file, prompt: extractPrompt(found.text) ?? "" } : null;
 }
 
-/** The brief's plain-text form: its file name, then the brief text — what `tumwater brief`
- * prints and the Brief tab shows, so the two cannot drift. */
+/** The brief's plain-text form: its file name, the usage line (`brief: N of 4096 chars`,
+ * measured the same way the over-cap refusal measures it — `prompt.length`), then the brief
+ * text — what `tumwater brief` prints and the Brief tab shows, so the two cannot drift. */
 export function renderBrief(brief: { file: string; prompt: string }): string {
-  return `${brief.file}\n${brief.prompt}`;
+  return `${brief.file}\nbrief: ${brief.prompt.length} of ${BRIEF_TEXT_MAX_CHARS} chars\n${brief.prompt}`;
 }

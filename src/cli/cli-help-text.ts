@@ -675,7 +675,9 @@ Usage:
   tumwater questions answer [--json] <n>
                                    With no decision, open the question in $VISUAL/$EDITOR;
                                    only the text above the marker line is recorded
-  tumwater brief [--json]          Show the project's brief and the file that holds it
+  tumwater brief [--json]          Show the project's brief and the file that holds it; the
+                                   read form prints a "brief: N of 4096 chars" usage line and
+                                   --json carries chars/maxChars alongside file and prompt
   tumwater brief --file <path> [--json]
                                    Replace the brief with the file's text (- for
                                    stdin), refused when empty, over the length cap, or

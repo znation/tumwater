@@ -13,7 +13,7 @@ import { configuredInstances, runnerEnabled } from "../roles/runner-ids.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { artifactPhrase, previewRetire } from "../operator/operator-retire.js";
 import { EDITABLE_CONFIG_KEYS } from "../config/config-editable-keys.js";
-import { readBrief } from "../brief/brief.js";
+import { BRIEF_TEXT_MAX_CHARS, readBrief } from "../brief/brief.js";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
 import { rejectBadQueueFileName, rejectBadRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -117,5 +117,5 @@ export async function handleRetireList(res: http.ServerResponse, root: string): 
 export function handleBrief(res: http.ServerResponse, root: string): void {
   const brief = readBrief(root);
   if (brief === null) return sendJson(res, 404, { error: "no project brief with a prompt block found — run `tumwater init` first" });
-  sendJson(res, 200, { file: brief.file, prompt: brief.prompt });
+  sendJson(res, 200, { file: brief.file, prompt: brief.prompt, chars: brief.prompt.length, maxChars: BRIEF_TEXT_MAX_CHARS });
 }

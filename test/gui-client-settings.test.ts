@@ -541,21 +541,38 @@ test("renderDoctorReport filters to problems with the flag, and toggleDoctorProb
 });
 
 test("the Brief card: built by the view, filled esc'd, saved with the textarea's text", async () => {
-  const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {
-    "settings-view": { innerHTML: "", dataset: {} },
-    briefcard: { innerHTML: "", dataset: {} },
+  const els: Record<string, {
+    innerHTML: string;
+    dataset: Record<string, string>;
+    value: string;
+    textContent: string;
+    addEventListener(ev: string, cb: () => void): void;
+  }> = {
+    "settings-view": { innerHTML: "", dataset: {}, value: "", textContent: "", addEventListener: () => {} },
+    briefcard: { innerHTML: "", dataset: {}, value: "", textContent: "", addEventListener: () => {} },
+    "brief-text": { innerHTML: "", dataset: {}, value: "Build a better thing.", textContent: "", addEventListener: () => {} },
+    "brief-usage": { innerHTML: "", dataset: {}, value: "", textContent: "", addEventListener: () => {} },
   };
+  const listeners: Record<string, Array<() => void>> = {};
+  for (const el of Object.values(els)) {
+    el.addEventListener = (ev: string, cb: () => void) => { (listeners[ev] ??= []).push(cb); };
+  }
   const errorPanel = (title: string, err: { message: string }) => "<div>" + title + " " + err.message + "</div>";
   const { fetchBrief } = settingsScope({
     errorPanel,
     $: (id: string) => els[id],
-    getJson: async () => ({ file: "README.md", prompt: "a <b> & c" }),
+    getJson: async () => ({ file: "README.md", prompt: "a <b> & c", chars: 21, maxChars: 4096 }),
   });
   await fetchBrief();
   assert.match(els["settings-view"]!.innerHTML, /id='briefcard'/);
   assert.match(els.briefcard!.innerHTML, /<form class='brief-form'>/);
   assert.match(els.briefcard!.innerHTML, /id='brief-text'[^>]*>a &lt;b&gt; &amp; c<\/textarea>/);
   assert.match(els.briefcard!.innerHTML, /README\.md/);
+  assert.match(els.briefcard!.innerHTML, /id='brief-usage'>21 of 4096 chars<\/div>/);
+  // Firing `input` after setting the textarea's value rewrites the usage line without a save.
+  els["brief-text"]!.value = "x".repeat(22);
+  for (const cb of listeners.input ?? []) cb();
+  assert.equal(els["brief-usage"]!.textContent, "22 of 4096 chars");
   const { fetchBrief: fetchFail } = settingsScope({
     errorPanel,
     $: (id: string) => els[id],

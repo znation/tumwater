@@ -53,66 +53,8 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-### `tumwater brief` and the dashboard's Brief card print the brief's length against its 4096-char cap, so an operator editing the brief sees how full it stands instead of discovering the cap from a refused save (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; touches src/brief/brief.ts src/cli/cli-brief-command.ts src/cli/cli-help-text.ts src/gui/gui-admin-endpoints.ts src/ui/gui/gui-client-settings.ts test/cli-brief-command.test.ts test/gui-endpoints.test.ts test/gui-client-settings.test.ts docs/cli.md)
-
-**Goal.** The brief is capped at `BRIEF_TEXT_MAX_CHARS` (4096) and a write over it is refused
-with `the new brief is N chars — shorten it to at most 4096: …`. But both read surfaces —
-`tumwater brief` and the dashboard's Settings Brief card — show the text alone, so the operator
-learns the cap only from a refused save. Print the brief's length against the same cap on both
-reads, measured the same way the refusal measures it (`prompt.length`).
-
-**Approach.**
-- src/brief/brief.ts: `renderBrief` becomes `${brief.file}\nbrief: ${brief.prompt.length} of
-  ${BRIEF_TEXT_MAX_CHARS} chars\n${brief.prompt}` (the constant is in this module). Update its
-  doc comment to name the file, the usage line, then the text.
-- src/cli/cli-brief-command.ts: import `BRIEF_TEXT_MAX_CHARS`; in the read form (`fileIdx < 0 &&
-  !edit`), the `--json` object gains `chars: brief.prompt.length` and `maxChars:
-  BRIEF_TEXT_MAX_CHARS` beside `file` and `prompt`. The `--file`/`--edit` JSON shapes stay
-  `{ file, changed, committed }`.
-- src/cli/cli-help-text.ts: the `tumwater brief [--json]` stanza says the read form prints the
-  brief's length against the 4096-char cap and that `--json` carries `chars`/`maxChars`.
-- src/gui/gui-admin-endpoints.ts: `handleBrief`'s 200 body gains `chars: brief.prompt.length` and
-  `maxChars: BRIEF_TEXT_MAX_CHARS`; import the constant.
-- src/ui/gui/gui-client-settings.ts: `fetchBrief` renders the textarea followed by `<div
-  class='settings-key' id='brief-usage'>N of 4096 chars</div>` (`N` from `d.chars`, the cap from
-  `d.maxChars`), then attaches an `input` listener to `#brief-text` that rewrites `#brief-usage`
-  from `textarea.value.length` and the same cap, so an unsaved edit shows its length. The
-  listener is attached once per card paint (the card is rebuilt on each open), like
-  `gui-client-composer.ts`'s `updateCount`.
-- docs/cli.md: extend the `tumwater brief [--json]` row with the usage line and the
-  `chars`/`maxChars` JSON pair, and say the dashboard's Brief card shows the same count and
-  updates as you type.
-- Tests: test/cli-brief-command.test.ts's read-form deep-equal gains `chars`/`maxChars`;
-  test/gui-endpoints.test.ts's `GET /api/brief` deep-equal gains them too; test/gui-client-settings.test.ts's
-  fake `/api/brief` payload gains them and its fake DOM gains `brief-text` (with
-  `addEventListener`) and `brief-usage` (with `textContent`), so the test can fire `input`.
-
-**Acceptance criteria.**
-- Given a brief whose prompt is exactly `Build a better thing.` (21 chars), `tumwater brief`
-  exits 0 and prints the three lines `README.md`, `brief: 21 of 4096 chars`, `Build a better
-  thing.` in that order.
-- `tumwater brief --json` prints `{ file: "README.md", prompt: "Build a better thing.", chars:
-  21, maxChars: 4096 }`; the existing deep-equal expectation in test/cli-brief-command.test.ts
-  is updated to it.
-- A prompt holding `é` (one UTF-16 code unit) prints `brief: 1 of 4096 chars`; a prompt holding
-  one astral emoji (two UTF-16 code units) prints `brief: 2 of 4096 chars` — the same `.length`
-  the over-cap refusal names, so the read and the refusal cannot disagree.
-- `GET /api/brief` answers `{ file, prompt, chars, maxChars }` for the same brief; a repo with no
-  prompt block still 404s.
-- The dashboard Brief card renders the textarea followed by `21 of 4096 chars`, and firing the
-  textarea's `input` after setting its value to 22 characters rewrites it to `22 of 4096 chars`
-  without a save.
-- An over-cap `tumwater brief --file` still refuses with the existing `the new brief is N chars —
-  shorten it to at most 4096` message, and the `--file`/`--edit` JSON shapes are unchanged.
-- test/cli-brief-command.test.ts, test/gui-endpoints.test.ts and
-  test/gui-client-settings.test.ts pass, and `node scripts/tsc.mjs --incremental` passes.
-
-**Do not.** Change the cap or the `.length` measure, the refusal wording, the write paths
-(`editBriefText`, `replaceBriefText`, `commitOperatorBacklogEdit`), the brief's read/truncation
-rules, the `no-brief`/`brief-truncated` alerts, the textarea's rows/escaping, or the
-`--file`/`--edit` JSON shapes.
-
 ## Objections
+
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
 

@@ -802,7 +802,13 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       const d = await getJson("/api/brief");
       card.innerHTML = "<form class='brief-form'><strong>Brief</strong> <span class='settings-key'>" + esc(d.file) + "</span>" +
         "<textarea class='field' id='brief-text' rows='12'>" + esc(d.prompt) + "</textarea>" +
+        "<div class='settings-key' id='brief-usage'>" + d.chars + " of " + d.maxChars + " chars</div>" +
         "<button type='submit' class='btn btn-sm'>Save</button></form>";
+      const usage = $("brief-usage");
+      const textarea = $("brief-text");
+      textarea.addEventListener("input", () => {
+        usage.textContent = textarea.value.length + " of " + d.maxChars + " chars";
+      });
     } catch (err) {
       card.innerHTML = errorPanel("Brief could not load", err, "empty");
     }

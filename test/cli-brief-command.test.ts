@@ -26,7 +26,7 @@ test("brief --file replaces the prompt, commits on main, and a repeat is a no-op
   const shown = await cli(repo, "brief");
   assert.match(shown.stdout, /Build a better thing\./);
   const json = JSON.parse((await cli(repo, "brief", "--json")).stdout);
-  assert.deepEqual(json, { file: "README.md", prompt: "Build a better thing." });
+  assert.deepEqual(json, { file: "README.md", prompt: "Build a better thing.", chars: 21, maxChars: BRIEF_TEXT_MAX_CHARS });
   const head = sh(repo, "git", "rev-parse", "HEAD");
   const again = await cli(repo, "brief", "--file", file);
   assert.equal(again.code, 0);
@@ -188,4 +188,24 @@ test("brief --edit refuses an empty buffer, a failing editor, no editor, and --f
   r = await cliWithEnv(repo, editorStub("nf", "").env, ["brief", "--edit", "--file", "x"]);
   assert.match(r.stderr, /pass --edit or --file, not both/);
   assert.equal(fs.readFileSync(path.join(repo, "README.md"), "utf8"), readme);
+});
+
+test("brief prints the file, the usage line, and the prompt", async () => {
+  const repo = await initializedRepo();
+  const file = promptFile("Build a better thing.\n");
+  const r = await cli(repo, "brief", "--file", file);
+  assert.equal(r.code, 0);
+  const shown = await cli(repo, "brief");
+  assert.equal(shown.code, 0);
+  assert.equal(shown.stdout, `README.md\nbrief: 21 of 4096 chars\nBuild a better thing.\n`);
+});
+
+test("brief prints the usage line for a prompt with a non-ASCII char and astral emoji", async () => {
+  const repo = await initializedRepo();
+  await cli(repo, "brief", "--file", promptFile("é\n"));
+  let shown = await cli(repo, "brief");
+  assert.match(shown.stdout, /brief: 1 of 4096 chars/);
+  await cli(repo, "brief", "--file", promptFile("😀\n"));
+  shown = await cli(repo, "brief");
+  assert.match(shown.stdout, /brief: 2 of 4096 chars/);
 });

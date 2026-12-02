@@ -3104,7 +3104,7 @@ test("GET /api/brief serves the brief file and prompt; a repo without a prompt b
   const repo = await initializedRepo();
   const ok = await captureJson((res) => handleBrief(res, repo));
   assert.equal(ok.captured.status, 200);
-  assert.deepEqual(ok.data, { file: "README.md", prompt: "A test project." });
+  assert.deepEqual(ok.data, { file: "README.md", prompt: "A test project.", chars: 15, maxChars: BRIEF_TEXT_MAX_CHARS });
   const bare = await captureJson((res) => handleBrief(res, makeRepo()));
   assert.equal(bare.captured.status, 404);
   assert.match((bare.data as { error: string }).error, /tumwater init/);
