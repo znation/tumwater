@@ -658,9 +658,6 @@ async function runCliBody(argv: string[], io: CliIo): Promise<void> {
   await handler(root, command, args);
 }
 
-
-
-
 let runCliQueue: Promise<unknown> = Promise.resolve();
 
 /** The CLI as a function: run one command against an explicit cwd and output sink, returning
