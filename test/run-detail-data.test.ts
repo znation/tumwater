@@ -463,11 +463,17 @@ test("postReview names the live queue entry for the run's landed sha, or is abse
   // No queue entry for the landed sha: absent.
   const lone = tmpdir();
   writeEvents(lone, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 1100, run: 1, result: "changed" })]);
-  assert.equal(readRunDetail(lone, "feature", 1)!.postReview, undefined);
+  const loneDetail = readRunDetail(lone, "feature", 1)!;
+  assert.equal(loneDetail.postReview, undefined);
+  // Absent means the key is omitted, not present with an undefined value: a deep-equal against
+  // the payload's old shape must see the same keys it saw before postReview existed.
+  assert.ok(!("postReview" in loneDetail));
   // A torn queue degrades to absent, not a throw.
   const torn = tmpdir();
   writeEvents(torn, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 1100, run: 1, result: "changed" })]);
   fs.mkdirSync(path.dirname(postReviewPath(torn)), { recursive: true });
   fs.writeFileSync(postReviewPath(torn), "{ not json");
-  assert.equal(readRunDetail(torn, "feature", 1)!.postReview, undefined);
+  const tornDetail = readRunDetail(torn, "feature", 1)!;
+  assert.equal(tornDetail.postReview, undefined);
+  assert.ok(!("postReview" in tornDetail));
 });
