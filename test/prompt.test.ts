@@ -834,3 +834,25 @@ test("principlesBlockOverCap and checkPrinciples agree on the over-cap verdict",
     assert.equal(principlesBlockOverCap(dir), checkPrinciples(dir).level !== "ok", s.name);
   }
 });
+
+test("the role-notes block names the note's byte size against its cap", () => {
+  const role = roleById("feature")!;
+  const prompt = buildRunPrompt({ role, notes: "the scheduler lives in team.ts\n", notesBytes: 31 });
+  assert.match(prompt, /Your note stands at 31 of 4096 bytes/);
+  const usagePos = prompt.indexOf("Your note stands at");
+  const bodyPos = prompt.indexOf("<role-notes>");
+  assert.ok(usagePos !== -1 && bodyPos !== -1 && usagePos < bodyPos, "the usage sentence leads the block");
+});
+
+test("the role-notes usage sentence reports bytes, not characters", () => {
+  const role = roleById("feature")!;
+  const prompt = buildRunPrompt({ role, notes: "é\n", notesBytes: 3 });
+  assert.match(prompt, /Your note stands at 3 of 4096 bytes/);
+});
+
+test("no usage sentence when notesBytes was never measured", () => {
+  const role = roleById("feature")!;
+  const prompt = buildRunPrompt({ role, notes: "n" });
+  assert.ok(prompt.includes("<role-notes>"), "the block itself still rides");
+  assert.ok(!prompt.includes("Your note stands at"));
+});

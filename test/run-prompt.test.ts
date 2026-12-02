@@ -1220,3 +1220,37 @@ test("a symlinked PRINCIPLES.md never injects the outside file's text into the r
   assert.ok(!result.prompt.includes("SECRET HOST KEY MATERIAL"), "the outside file's text must not reach the prompt");
   assert.ok(!result.prompt.includes("<principles>"), "a symlinked principles file reads as empty: no principles block");
 });
+
+test("the role-notes lead names the note's real byte size, not its truncated text", () => {
+  const dir = root();
+  const notes = roleNotesPath(dir, "coverage");
+  writeFileDeep(notes, "the scheduler lives in team.ts\n");
+  const exact = promptFor(dir, "coverage");
+  assert.ok(exact);
+  assert.match(exact.prompt, /Your note stands at 31 of 4096 bytes/);
+  assert.match(exact.prompt, /<role-notes>\nthe scheduler lives in team\.ts\n<\/role-notes>/);
+
+  fs.writeFileSync(notes, "é\n");
+  assert.match(promptFor(dir, "coverage")!.prompt, /Your note stands at 3 of 4096 bytes/);
+
+  fs.writeFileSync(notes, "x".repeat(ROLE_NOTES_MAX_BYTES + 100));
+  const over = promptFor(dir, "coverage");
+  assert.ok(over);
+  assert.match(over.prompt, /Your note stands at 4196 of 4096 bytes/);
+  assert.ok(over.prompt.includes(NOTE_TRUNCATION_MARKER), "the truncation marker still rides");
+});
+
+test("a missing or empty note carries no role-notes block and no usage sentence", () => {
+  const dir = root();
+  const notes = roleNotesPath(dir, "coverage");
+  writeFileDeep(notes, "   \n");
+  const blank = promptFor(dir, "coverage");
+  assert.ok(blank);
+  assert.ok(!blank.prompt.includes("<role-notes>"), "no block for a whitespace-only note");
+  assert.ok(!blank.prompt.includes("Your note stands at"));
+  fs.rmSync(notes);
+  const missing = promptFor(dir, "coverage");
+  assert.ok(missing);
+  assert.ok(!missing.prompt.includes("<role-notes>"));
+  assert.ok(!missing.prompt.includes("Your note stands at"));
+});

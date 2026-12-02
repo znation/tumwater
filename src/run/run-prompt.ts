@@ -90,9 +90,10 @@ function missingEntryPaths(root: string, file: string, range: { start: number; e
  * marker naming the loss. A symlinked note file reads as absent (readRegularTextOrNull never
  * follows a symlink out of the worktree, INV-G3/G4's lstat policy): a hostile note that is a
  * symlink cannot pull an arbitrary host file's text into this role's prompt. */
-function readRoleNote(root: string, role: string): string | undefined {
+function readRoleNote(root: string, role: string): { text: string; bytes: number } | undefined {
   const text = readRegularTextOrNull(roleNotesPath(root, role));
-  return text === null ? undefined : truncateWithNote(text, ROLE_NOTES_MAX_BYTES, "role notes");
+  if (text === null) return undefined;
+  return { text: truncateWithNote(text, ROLE_NOTES_MAX_BYTES, "role notes"), bytes: Buffer.byteLength(text, "utf8") };
 }
 
 /** The bugfix run's tally of checks the merge gate excused as flaky in the last day, or
@@ -173,7 +174,7 @@ function buildRoleRunPrompt(
   const filings = collectFeedbackFilingsBlock(root, base);
   const backlogStructure = collectBacklogStructureBlock(root, base);
   const duplicatePlans = collectDuplicatePlansBlock(root, base);
-  const { notes, lessons, lessonsUsage, notesSavedDay, notesBacklog, lessonsSeeding } =
+  const { notes, notesBytes, lessons, lessonsUsage, notesSavedDay, notesBacklog, lessonsSeeding } =
     readPromptNotes(root, role);
   // What landed on main since this role's last run, from git (since-last-run.ts): one bounded
   // spawn, omitted for a first run or a git failure. Every run gets the
@@ -199,6 +200,7 @@ function buildRoleRunPrompt(
     duplicatePlans,
     backlogIndex: assigned ? undefined : backlogIndex,
     notes,
+    notesBytes,
     lessons,
     lessonsUsage,
     notesSavedDay,
@@ -366,12 +368,14 @@ function collectPendingPlansBlock(root: string, base: string): string | undefine
 function readPromptNotes(
   root: string,
   role: string,
-): { notes: string | undefined; lessons: string | undefined; lessonsUsage: RoleLessonUsage; notesSavedDay: string | undefined; notesBacklog: string | undefined; lessonsSeeding: boolean } {
+): { notes: string | undefined; notesBytes: number | undefined; lessons: string | undefined; lessonsUsage: RoleLessonUsage; notesSavedDay: string | undefined; notesBacklog: string | undefined; lessonsSeeding: boolean } {
   // The role's own notes (readRoleNote): its earlier runs' note. A missing,
   // empty, or unreadable file yields undefined, so the block is omitted; the write
   // instruction in buildRunPrompt is present either way. The director branch above never
   // reads this path, so it carries no notes.
-  const notes = readRoleNote(root, role);
+  const note = readRoleNote(root, role);
+  const notes = note?.text;
+  const notesBytes = note?.bytes;
   // The role's lessons (readRoleLessons): its own earlier runs' conclusions, kept verbatim.
   // A missing file yields the empty store, so no lessons block; an unreadable file swallows
   // to the empty store like the note, so a torn runtime-state file never fails a run. The
@@ -421,7 +425,7 @@ function readPromptNotes(
           openBugs: openBugEntries(root),
           donePlanTitles: donePlans(root),
         });
-  return { notes, lessons, lessonsUsage, notesSavedDay, notesBacklog, lessonsSeeding };
+  return { notes, notesBytes, lessons, lessonsUsage, notesSavedDay, notesBacklog, lessonsSeeding };
 }
 
 /** The directive notes a run may carry: the plan charter's stop target and the bugfix flake

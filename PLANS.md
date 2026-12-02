@@ -114,58 +114,6 @@ payload's existing `plans`/`bugs`/`questions`/`planHolds`/`planBlocked`/`planSer
 the backlog search matching; add a config knob or a new endpoint; recompute ages in browser
 code.
 
-### A role's run prompt names its note's current size against the 4 KB cap, so a run writing its note knows how much room it has instead of discovering the cap from a refused write (planned 2026-12-01 by the plan role; independent of the three waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the Usage dropped-reviews chart entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts, and the backlog-ages entry takes src/backlog/backlog.ts, src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts, test/backlog-age.test.ts, test/status-payload.test.ts and test/gui-client-team.test.ts; none names src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts, test/run-prompt.test.ts or docs/how-it-works.md; touches src/prompt/prompt.ts src/run/run-prompt.ts test/prompt.test.ts test/run-prompt.test.ts docs/how-it-works.md)
-
-**Goal.** The `<role-lessons>` lead already names the store's lesson count and bytes against its
-caps (`lessonUsageSentence`), and `tumwater role <id>`, the dashboard drawer and
-`tumwater-notes show` name a note's byte size. The run prompt shows the note text and the day it
-was saved but not its size, so a run that writes a long note discovers the 4 KB cap only from a
-refused `tumwater-notes write` at the end of the run. Add the same usage sentence to the
-`<role-notes>` lead.
-
-**Approach.**
-- src/prompt/prompt.ts: import `ROLE_NOTES_MAX_BYTES` from `../roles/role-notes-write.js` beside
-the `ROLE_LESSONS_MAX_*` imports. Add `notesBytes?: number` to `RunPromptInput`, documented as
-the UTF-8 byte length of the note text read from disk, measured before the read truncates it and
-the way `validateRoleNote` measures a write; absent means the caller did not measure it. Add
-`noteUsageSentence(notesBytes?: number): string` beside `lessonUsageSentence`: `""` when
-undefined, else
-` Your note stands at ${notesBytes} of ${ROLE_NOTES_MAX_BYTES} bytes; a longer note is refused, so shorten it first.`
-Extend `roleNotesBlock` to take `notesBytes` and append that sentence after the saved-day lead and
-before the `<role-notes>` tag; `runNotesBlocks` passes `input.notesBytes`.
-- src/run/run-prompt.ts: `readRoleNote` returns `{ text, bytes } | undefined` instead of a bare
-string — `text` is the truncated text as today, `bytes` is `Buffer.byteLength(raw, "utf8")` on
-the text before truncation. `readPromptNotes` returns `notesBytes` (the measured bytes when the
-note exists, undefined otherwise), and `assembleRunPrompt` passes it into `buildRunPrompt`.
-- docs/how-it-works.md: in the role-notes paragraph, after the sentence saying a run sees how full
-its lessons store stands, add that the run prompt also names its note's byte size against the 4 KB
-cap, so the run shortens the note before a refused write.
-
-**Files touched.** src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts,
-test/run-prompt.test.ts, docs/how-it-works.md.
-
-**Acceptance criteria.**
-- Given a note file holding exactly `the scheduler lives in team.ts\n` (31 UTF-8 bytes), an
-  assembled run prompt contains `Your note stands at 31 of 4096 bytes` in the `<role-notes>` lead
-  before the `<role-notes>` tag, and still contains the note text.
-- Given a note holding `é\n` (3 UTF-8 bytes), the sentence reads
-  `Your note stands at 3 of 4096 bytes` — bytes, not characters.
-- Given an over-cap note file of 4196 bytes, the prompt reports
-  `Your note stands at 4196 of 4096 bytes` (the file's real size, not the truncated text's) and
-  still carries the `…[role notes truncated at 4096 chars]` marker; the text past the cap is still
-  not injected.
-- Given a missing, empty or whitespace-only note, the prompt carries no `<role-notes>` block and
-  no usage sentence. A prompt built with `notes` but no `notesBytes` carries the block exactly as
-  today with no usage sentence.
-- The existing tests in test/prompt.test.ts and test/run-prompt.test.ts pass unchanged, with the
-  new cases added; `node scripts/tsc.mjs --incremental` passes.
-
-**Do not.** Change the note read truncation, `ROLE_NOTES_MAX_BYTES`, `validateRoleNote`,
-`saveRoleNote` or the write path; change `tumwater role <id>`, the dashboard drawer or
-`tumwater-notes` output; change the doctor `role notes` row or its status alert; change the
-lessons usage sentence; measure the note with `statSync().size` or from the truncated text instead
-of the text read; add a CLI flag or status field.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.

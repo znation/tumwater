@@ -3,7 +3,7 @@ import { describeCheck } from "../build/build-check-report.js";
 import type { BuildCheck } from "../build/build-check-detect.js";
 import type { Role } from "../roles/roles.js";
 import { DECOMPOSITION_GUIDANCE, NEEDS_REVIEW_NOTE, PLAN_QUEUE_GUIDANCE, PLAN_SIZING } from "../roles/role-guidance.js";
-import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, type RoleLessonUsage } from "../roles/role-notes-write.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES, type RoleLessonUsage } from "../roles/role-notes-write.js";
 import { CLAIMS_RULE, REPLY_ENDINGS } from "../verdict/reply-contract.js";
 import { todayStamp } from "../budget/budget.js";
 import { daysBetween } from "../text/datetime.js";
@@ -305,7 +305,7 @@ function savedClause(savedDay?: string, today?: string): string {
  * Rides only when there is a non-empty note; the standing instruction to write one is always
  * present (roleNotesInstruction), so a role's FIRST run — with no note yet — still learns the
  * command exists and can seed the notes. */
-function roleNotesBlock(notes: string, hasBacklogIndex: boolean, savedDay?: string, today?: string): string {
+function roleNotesBlock(notes: string, hasBacklogIndex: boolean, savedDay?: string, today?: string, notesBytes?: number): string {
   const liveSource = hasBacklogIndex
     ? `the <backlog-index> block above is the live
 source of what is currently true of each entry and series, so check it (and the entry itself) before acting on a
@@ -316,7 +316,7 @@ one, its line in the backlog) before acting on a note's say-so.`;
   return `Notes your role wrote in earlier runs (${savedClause(savedDay, today)}yours, unverified — check against the code before
 relying on them). A claim they make about an entry's backlog state — refused, blocked, abandoned,
 done, behind another entry — is a snapshot of the past, not the present: ${liveSource}
-A note that tells you to skip or never re-author an entry is always overridden by the backlog.
+A note that tells you to skip or never re-author an entry is always overridden by the backlog.${noteUsageSentence(notesBytes)}
 <role-notes>\n${notes.trim()}\n</role-notes>`;
 }
 
@@ -400,6 +400,10 @@ interface RunPromptInput {
    * store holding no lesson reports no lesson, and an absent value means the caller measured
    * nothing: either way the lead block carries no usage sentence. */
   lessonsUsage?: RoleLessonUsage;
+  /** The note file's UTF-8 byte length, measured before the read truncates it (readRoleNote's
+   * caller) — the byte size the write path refuses past 4 KB. Absent: the caller did not
+   * measure it, so the notes lead carries no usage sentence. */
+  notesBytes?: number;
   /** True while the role has a non-empty note but no lessons file yet: the one-time
    * seeding sentence in the write instruction asks the run to move its durable lessons out
    * of the note with `lesson add` (plans/typed-role-notes.md "Prompt"). Omitted: the role
@@ -555,6 +559,15 @@ backlog has lifted.${lessonUsageSentence(usage)}
 <role-lessons>\n${lessons.trim()}\n</role-lessons>`;
 }
 
+/** The usage sentence the role-notes lead ends with: the note file's real UTF-8 byte size
+ * against its cap, measured before the read truncates it — a run that writes a long note
+ * then shortens it before a refused `tumwater-notes write`. Absent: the caller measured
+ * nothing, so the lead block carries no usage sentence. */
+function noteUsageSentence(notesBytes: number | undefined): string {
+  if (notesBytes === undefined) return "";
+  return ` Your note stands at ${notesBytes} of ${ROLE_NOTES_MAX_BYTES} bytes; a longer note is refused, so shorten it first.`;
+}
+
 /** The usage sentence the lessons lead ends with: what the store stands at now and what a full
  * one does. Measured from the store as parsed on disk, never from the rendered block's length,
  * so an over-cap file cut by truncateWithNote reports its real size, not its truncation.
@@ -585,7 +598,7 @@ function runNotesBlocks(input: RunPromptInput, day: string): string[] {
   const parts: string[] = [];
   if (input.lessons && input.lessons.trim() !== "") parts.push(roleLessonsBlock(input.lessons, input.lessonsUsage));
   if (input.notes && input.notes.trim() !== "")
-    parts.push(roleNotesBlock(input.notes, Boolean(input.backlogIndex), input.notesSavedDay, day));
+    parts.push(roleNotesBlock(input.notes, Boolean(input.backlogIndex), input.notesSavedDay, day, input.notesBytes));
   if (input.sinceLastRun) parts.push(`<since-last-run>\n${input.sinceLastRun.trim()}\n</since-last-run>`);
   if (input.notesBacklog) parts.push(input.notesBacklog);
   return parts;
