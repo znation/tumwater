@@ -53,56 +53,6 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-### `tumwater role <id>` and the dashboard role drawer report a deferred inbox prompt and when it delivers, so a role whose only queued message is deferred no longer reads as empty (planned 2026-12-01 by the plan role; touches src/inbox/inbox.ts src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts src/ui/gui/gui-client-drawer.ts test/inbox.test.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md)
-
-**Goal.** A prompt queued with `tumwater prompt --role <id> --at <duration>` is deferred until
-its not-before time. Both inspection surfaces read it as absent, because `queuedRolePrompts`
-and `queuedRolePromptCount` exclude not-yet-deliverable prompts: the role shows `- Inbox: 0`,
-`Next run's prompt: nothing to do this run`, and the drawer says `Nothing to run (empty inbox).`
-An operator cannot tell an idle role from one with a message waiting until tomorrow. Name the
-deferred prompts and the next delivery time without making them deliverable.
-
-**Approach.**
-- `src/inbox/inbox.ts`: beside `queuedRolePrompts`, add an exported
-  `deferredRolePrompts(root, role, now)` that walks the same `queuedRolePromptRecords` pass,
-  keeps only records whose `notBeforeMs` is a number greater than `now`, and returns
-  `{ count, nextAt }` (the earliest deferred time) or null when none is deferred. It reads
-  through the existing stat-keyed prompt cache, so it adds no file read to a poll.
-- `src/roles/role-view-types.ts`: add optional `deferredInbox?: { count: number; nextAt: number }`
-  beside `inboxCount`, present only when at least one prompt is deferred.
-- `src/roles/role-view.ts`: give `previewRun` a `now: number` argument (rolePayload passes
-  `now.getTime()`), have it return `deferredInbox`, carry that through `AssemblePayloadParams`
-  and spread it from `contextFields` only when non-null. Leave `nextPrompt` and `inboxCount`
-  semantics unchanged: the preview still shows only the oldest deliverable prompt, and a
-  deferred prompt is still not dequeued.
-- `src/roles/role-render.ts`: append ` (N deferred)` to the `- Inbox:` line when the field is
-  present, and in `inspectNextPromptLines(p, now)` add one muted line naming the deferred
-  count and when the next one delivers, rendered with the existing `secondsUntil` plus
-  `humanSeconds`. Add nothing when no prompt is deferred, so existing goldens stay unchanged.
-- `src/ui/gui/gui-client-drawer.ts`: in `drawerRoleSection`, read `view.deferredInbox`. With a
-  null `nextPrompt` and a deferred count, replace `Nothing to run (empty inbox).` with a muted
-  line saying the next prompt is deferred and when it delivers; with a non-null `nextPrompt`,
-  append that muted line under the prompt. A missing or malformed field adds nothing.
-- `docs/cli.md`'s `tumwater role <id>` row and the matching sentence in
-  `docs/how-it-works.md` say a deferred inbox message and its delivery time are reported.
-
-**Acceptance criteria.**
-- Given a role with one prompt deferred an hour from the injected `now` and nothing deliverable,
-  `rolePayload` reports `inboxCount` 0, `nextPrompt` null, and
-  `deferredInbox` `{ count: 1, nextAt: <that time> }`; the rendered Markdown has
-  `- Inbox: 0 (1 deferred)` and a line matching `/deferred/` and `/delivers in/`.
-- Given one deliverable prompt and one deferred prompt, `inboxCount` is 1, `nextPrompt` previews
-  the deliverable prompt, and `deferredInbox.count` is 1; collecting again with a `now` past
-  `nextAt` reports `deferredInbox` absent and `inboxCount` 2.
-- Given no deferred prompt, `deferredInbox` is absent and the rendered Markdown is
-  byte-identical to today's (the existing goldens).
-- The dashboard role drawer with a null `nextPrompt` and a deferred `deferredInbox` renders a
-  muted line naming the deferral and its delivery time; without the field it still prints
-  `Nothing to run (empty inbox).`; with a prompt plus the field it renders the prompt and the
-  muted line.
-- `tumwater role qa --json` carries `deferredInbox` only when a prompt is deferred; the
-  existing role-view, inbox and drawer tests pass.
-
 ### `tumwater-team status` names a role's last run outcome and how long ago when the role holds no claim, so a run reading its team sees an idle sibling's latest result without a second `runs` call (planned 2026-12-01 by the plan role; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
 
 **Goal.** `statusLines` (src/team-cli.ts) prints a role line as `<id> — <state>` or, when

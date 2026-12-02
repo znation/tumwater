@@ -451,3 +451,21 @@ export function dequeuePrompt(root: string): string | null {
 export function queuedPrompts(root: string): string[] {
   return queuedRolePrompts(root, DIRECTOR_ROLE);
 }
+
+/** Deferred prompts queued for one role whose not-before time is still in the future (now),
+ * as `{ count, nextAt }` — the count and the earliest deferred delivery time, or null when
+ * nothing is deferred. Reads through the same stat-keyed prompt cache the other listing passes
+ * use, so a poll adds no file reads. Not part of the execution order: a deferred prompt is
+ * still not deliverable. */
+export function deferredRolePrompts(root: string, role: string, now: number): { count: number; nextAt: number } | null {
+  let count = 0;
+  let nextAt = Infinity;
+  for (const e of queuedRolePromptRecords(root, role)) {
+    if (typeof e.notBeforeMs === "number" && Number.isFinite(e.notBeforeMs) && e.notBeforeMs > now) {
+      count++;
+      if (e.notBeforeMs < nextAt) nextAt = e.notBeforeMs;
+    }
+  }
+  if (count === 0) return null;
+  return { count, nextAt };
+}

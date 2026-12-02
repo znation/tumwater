@@ -1653,3 +1653,36 @@ test("a transcript search with no match says so", async () => {
   assert.match(t.paintedFor("transcript"), /&lt;b&gt;/);
   assert.doesNotMatch(t.paintedFor("transcript"), /<b>/);
 });
+
+test("the drawer names a deferred prompt instead of an empty queue", async () => {
+  const t = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, deferredInbox: { count: 2, nextAt: Date.now() + 3600_000 } } },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /2 deferred — the next one delivers in /);
+  assert.doesNotMatch(role, /Nothing to run \(empty inbox\)\./);
+
+  // A deliverable nextPrompt rides with the deferred line (deferred prompts still exist).
+  const t2 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: "the clean next prompt", deferredInbox: { count: 1, nextAt: Date.now() + 3600_000 } } },
+  });
+  t2.scope.toggleRole("clean");
+  await flush();
+  const role2 = t2.paintedFor("drawerrole");
+  assert.match(role2, /the clean next prompt/);
+  assert.match(role2, /1 deferred — the next one delivers in /);
+
+  // Malformed deferredInbox adds nothing.
+  const t3 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, deferredInbox: { count: -1, nextAt: "later" } } },
+  });
+  t3.scope.toggleRole("clean");
+  await flush();
+  const role3 = t3.paintedFor("drawerrole");
+  assert.match(role3, /Nothing to run \(empty inbox\)\./);
+});

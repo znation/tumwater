@@ -136,6 +136,12 @@ export interface RoleViewPayload {
   /** The next run's assembled prompt, verbatim, through the preview seam — or null when
    * the role has nothing to run (a director with an empty inbox). */
   nextPrompt: string | null;
+  /** Prompts queued for the role whose not-before time is still in the future, as
+   * `{ count, nextAt }` — the deferred count and the earliest deferred delivery time.
+   * Present only when at least one prompt is deferred, so a non-deferred payload is
+   * unchanged. A deferred prompt is still not deliverable: `inboxCount` and `nextPrompt`
+   * report only deliverable prompts. */
+  deferredInbox?: { count: number; nextAt: number };
   /** The role's persisted schedule (runner-state-types.ts): the epoch-ms instant before which it
    * must not run again and the backoff in seconds it is currently serving (0 when not
    * backing off) — the same two fields the status `next run` cell reads. `nextRunAt` is 0

@@ -14,7 +14,7 @@ import type { FallbackModelConfig, TumwaterConfig } from "../config/config-schem
 import type { RoleViewPayload } from "./role-view-types.js";
 import { defaultConfig, enabledRoleIds, isCustomRole, knownRoleIds, loadConfigSafe, parseJsonConfig } from "../config/config.js";
 import { DIRECTOR_ROLE, customRole, roleById, roleTier, unknownRoleMessage } from "./roles.js";
-import { queuedRolePromptCount } from "../inbox/inbox.js";
+import { queuedRolePromptCount, deferredRolePrompts } from "../inbox/inbox.js";
 import { pausedRoles } from "../team/team-state.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
 import { baseRoleOf, runnerIds, runnerPaused } from "./runner-ids.js";
@@ -473,21 +473,29 @@ function previewRun(
   root: string,
   cfg: TumwaterConfig,
   role: string,
+  now: number,
 ): {
   state: RunnerState;
   nextPrompt: string | null;
   schedule: RoleScheduleView;
+  deferredInbox: { count: number; nextAt: number } | null;
 } {
   // One state read serves the next-run preview below.
   const state = loadRunnerState(root, role);
+  const deferredInbox = deferredRolePrompts(root, role, now);
+  // A role whose only queued prompts are deferred has nothing deliverable to run, and a
+  // claimless role has nothing to pick for itself either — the preview must not pretend the
+  // charter is what runs. Still named, via deferredInbox, so the deferred count shows.
   const nextPrompt =
-    assembleRunPrompt({
-      root,
-      config: cfg,
-      role,
-      state,
-      preview: true,
-    })?.prompt ?? null;
+    state.claim === undefined && queuedRolePromptCount(root, role) === 0 && deferredInbox
+      ? null
+      : assembleRunPrompt({
+          root,
+          config: cfg,
+          role,
+          state,
+          preview: true,
+        })?.prompt ?? null;
 
   return {
     state,
@@ -498,6 +506,7 @@ function previewRun(
       yieldMultiplier: yieldMultiplierFor(state),
       ...(state.lastRunEndedAt !== undefined ? { lastRunEndedAt: state.lastRunEndedAt } : {}),
     },
+    deferredInbox,
   };
 }
 
@@ -568,6 +577,7 @@ interface AssemblePayloadParams {
   filings?: FilingRow[];
   contextWindow: number | null;
   nextPrompt: string | null;
+  deferredInbox: { count: number; nextAt: number } | null;
   schedule: RoleScheduleView;
   quietHours: NonNullable<RoleViewPayload["quietHours"]>;
   recentOutcomes: NonNullable<RoleViewPayload["recentOutcomes"]>;
@@ -632,7 +642,7 @@ function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 // The payload's role context: the search text, notes, observer ledgers, and the next-run
 // preview seam.
 function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, root } = p;
+  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, contextWindow, nextPrompt, deferredInbox, root } = p;
   return {
     find: role === DIRECTOR_ROLE ? null : resolved.find,
     notes: note,
@@ -650,6 +660,9 @@ function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
     // The preview seam: the queued prompt (if any) is read, not consumed, so an inspection
     // never costs the role its queued work — the property the run-prompt test pins.
     nextPrompt,
+    // Deferred inbox prompts (still not deliverable): named so an idle-looking role with
+    // a message waiting until tomorrow does not read as empty. Spread only when non-null.
+    ...(deferredInbox ? { deferredInbox } : {}),
   };
 }
 
@@ -714,8 +727,8 @@ export function rolePayload(
   const { role, resolved, effective, billingBackend, account, billingWindow, chainStep, base } = identity;
   const { piDefault } = resolvePiDefault(root, modelsPath, effective);
   const { fallback, fallbackFree } = resolveFallbackStory(cfg, modelsPath, root);
-  const preview = previewRun(root, cfg, role);
-  const { state, nextPrompt, schedule } = preview;
+  const preview = previewRun(root, cfg, role, now.getTime());
+  const { state, nextPrompt, schedule, deferredInbox } = preview;
   const { recentOutcomes, usage } = historyOf(root, role);
   const { dailyCap, dailyCapHitAt } = dailyCapOf(root, cfg, role, now, state);
   const { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
@@ -753,6 +766,7 @@ export function rolePayload(
     filings,
     contextWindow,
     nextPrompt,
+    deferredInbox,
     schedule,
     quietHours,
     recentOutcomes,

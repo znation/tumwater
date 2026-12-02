@@ -12,6 +12,7 @@ import path from "node:path";import {
   queuedRowsMatching,
   queuedRolePromptEntries,
   queuedRolePrompts,
+  deferredRolePrompts,
 } from "../src/inbox/inbox.js";
 import {
   cancelPrompt,
@@ -493,4 +494,17 @@ test("queuedRowsMatching keeps case-insensitive matches under their unfiltered p
   const rows = [row("director", 1, "Fix Widget"), row("director", 2, "other"), row("clean", 1, "widget two")];
   assert.deepEqual(queuedRowsMatching(rows, "WIDGET").map((r) => `${r.role}#${r.position}`), ["director#1", "clean#1"]);
   assert.deepEqual(queuedRowsMatching(rows, null), rows);
+});
+
+test("deferredRolePrompts names the count and earliest delivery time, null when none deferred", (t) => {
+  const dir = tmpdir();
+  const clock = mockTimersForInbox(t);
+  const now = Date.now();
+  enqueueRolePrompt(dir, "feature", "later-2", now + 2 * 3600_000);
+  enqueueRolePrompt(dir, "feature", "later-1", now + 1 * 3600_000);
+  enqueueRolePrompt(dir, "feature", "now");
+  assert.deepEqual(deferredRolePrompts(dir, "feature", now), { count: 2, nextAt: now + 3600_000 });
+  // Past the deferral: nothing is deferred, reads as null.
+  clock.tick(2 * 3600_000); // retired-name-ok: node:test mock clock
+  assert.equal(deferredRolePrompts(dir, "feature", Date.now()), null);
 });

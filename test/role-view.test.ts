@@ -1214,3 +1214,23 @@ test("feature reads as paused when the marker holds its instance-1 key", () => {
   pauseRoles(dir, ["feature-1"]);
   assert.equal(rolePayload(dir, "feature", NO_MODELS).paused, true);
 });
+
+test("a deferred prompt is named in the payload and renders as a countdown, not as the next run", () => {
+  const dir = root();
+  const now = Date.now();
+  enqueueRolePrompt(dir, "feature", "later", now + 3600_000);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.inboxCount, 0, "the deferred prompt is not deliverable");
+  assert.equal(p.nextPrompt, null, "nothing is deliverable, so no next-run prompt");
+  assert.deepEqual(p.deferredInbox, { count: 1, nextAt: now + 3600_000 });
+  const md = renderRoleMarkdown(p);
+  assert.match(md, /- Inbox: 0 \(1 deferred\)/);
+  assert.match(md, /_\(1 deferred — the next one delivers in 1h\)_/);
+  assert.match(md, /## Next run's prompt\n\n_\(nothing to do this run\)_/);
+});
+
+test("an empty inbox carries no deferredInbox key", () => {
+  const dir = root();
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal("deferredInbox" in p, false);
+});

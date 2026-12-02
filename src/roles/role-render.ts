@@ -1,7 +1,7 @@
 import { joinParts } from "../text/text.js";
 import { agree, shortSpanPhrase } from "../text/phrases.js";
 import { compactTokens, usd } from "../text/format.js";
-import { clockHm, formatAge, formatTimestamp, humanAgo, nextRunPhrase, secondsUntil } from "../text/datetime.js";
+import { clockHm, formatAge, formatTimestamp, humanAgo, humanSeconds, nextRunPhrase, secondsUntil } from "../text/datetime.js";
 import { windowLabel } from "../agent/subscription-account.js";
 import { backendDefaultLabel, backendDisplayName } from "../agent/backend-traits.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
@@ -46,7 +46,7 @@ function inspectBodyLines(p: RoleViewPayload, now: number): string[] {
     ...inspectNotesLines(p, now),
     ...inspectFlowCoverageLines(p, now),
     ...inspectFilingLines(p, now),
-    ...inspectNextPromptLines(p),
+    ...inspectNextPromptLines(p, now),
   ];
 }
 
@@ -141,7 +141,7 @@ function inspectFilingLines(p: RoleViewPayload, now: number): string[] {
  * exactly one queued prompt per run, so with more than one waiting the fence shows only the
  * oldest — say so, so the count line and the block never read as a contradiction (the
  * 2026-10-04 BUGS.md entry under ## Fixed). */
-function inspectNextPromptLines(p: RoleViewPayload): string[] {
+function inspectNextPromptLines(p: RoleViewPayload, now: number): string[] {
   const lines: string[] = [
     ...fencedOrNone("Next run's prompt", p.nextPrompt, "nothing to do this run"),
   ];
@@ -149,6 +149,13 @@ function inspectNextPromptLines(p: RoleViewPayload): string[] {
     const more = p.inboxCount - 1;
     lines.push(
       `_(the next run's prompt embeds the oldest inbox message — one is taken per run; ${more} more ${agree(more, "waits", "wait")})_`,
+    );
+  }
+  // Deferred prompts (still not deliverable): name the count and when the next one delivers.
+  if (p.deferredInbox) {
+    const d = p.deferredInbox;
+    lines.push(
+      `_(${d.count} deferred — the next one delivers in ${humanSeconds(secondsUntil(d.nextAt, now))})_`,
     );
   }
   return lines;
@@ -343,7 +350,8 @@ function instancesLine(p: RoleViewPayload): string[] {
 /** The unconditional `- Inbox:` line. One home for "how many messages wait in this role's
  * inbox?". */
 function inboxLine(p: RoleViewPayload): string[] {
-  return [`- Inbox: ${p.inboxCount}`];
+  const suffix = p.deferredInbox ? ` (${p.deferredInbox.count} deferred)` : "";
+  return [`- Inbox: ${p.inboxCount}${suffix}`];
 }
 
 /** The role's own spend over its retained event window (role-view.ts's usage, summed from the

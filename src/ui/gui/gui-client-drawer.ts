@@ -307,6 +307,13 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
       const noteAgeLine = noteSavedAt !== null ? " " + esc(fmtLastRun(noteSavedAt)) : "";
       const noteBytes = typeof view.noteBytes === "number" && Number.isInteger(view.noteBytes) && view.noteBytes >= 0 ? view.noteBytes : null;
       const nextPrompt = typeof view.nextPrompt === "string" && view.nextPrompt.trim() !== "" ? view.nextPrompt : null;
+      // Deferred inbox prompts (role-view's deferredInbox): the deferred count and the earliest
+      // delivery time, so a role whose only queued message is deferred does not read as empty.
+      // A missing or malformed field adds nothing.
+      const deferredInbox = view.deferredInbox && typeof view.deferredInbox === "object" &&
+        Number.isInteger(view.deferredInbox.count) && view.deferredInbox.count > 0 &&
+        Number.isFinite(view.deferredInbox.nextAt) ? view.deferredInbox : null;
+      const deferredLine = deferredInbox ? "<p class='muted' style='font-size:13px'>" + deferredInbox.count + " deferred — the next one delivers in " + esc(humanSeconds(secsUntil(deferredInbox.nextAt, Date.now()))) + "</p>" : "";
       const outcomes = Array.isArray(view.recentOutcomes) ? view.recentOutcomes : [];
       // The qa observer's flow-coverage ledger (rolePayload's flowCoverage, the same coverageRows
       // order the prompt block and "tumwater role qa" use): each flow's last exercise and result.
@@ -340,7 +347,8 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         ? "<p class='muted' style='font-size:13px'>Lessons store: " + usage.lessons + " of " + ROLE_LESSONS_MAX_COUNT + " lessons, " + usage.bytes + " of " + ROLE_LESSONS_MAX_BYTES + " bytes</p>"
         : "";
       body = lessonsSection + usageLine + "<div class='sec-head'><h3>Notes</h3>" + (editing ? "" : buttons) + "</div>" + noteBody +
-        "<details><summary>Next run's prompt</summary>" + (nextPrompt ? "<pre class='mono'>" + esc(nextPrompt) + "</pre>" : "<p class='muted'>Nothing to run (empty inbox).</p>") + "</details>" +
+        "<details><summary>Next run's prompt</summary>" + (nextPrompt ? "<pre class='mono'>" + esc(nextPrompt) + "</pre>" : (deferredLine || "<p class='muted'>Nothing to run (empty inbox).</p>")) + "</details>" +
+        (nextPrompt && deferredLine ? deferredLine : "") +
         // The qa flow-coverage ledger (rolePayload's flowCoverage), the drawer twin of the
         // CLI's "## Flow coverage" section — each flow's last exercise and result in coverageRows
         // order. No backticks allowed here (this whole script is one big String.raw template).
