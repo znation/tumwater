@@ -114,7 +114,12 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
  * `paused` instead of `idle`. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
-  const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, snap.pauseReason) || " · paused" : "";
+  // The reason is operator text (or a hand-edited marker), so it crosses this view's terminal
+  // boundary like every other free-text field here: strip control bytes before the badge
+  // quotes it, or an OSC/CSI sequence reaches a run's tool output. Stripping first also lets
+  // an all-control reason fall through to the bare paused marker.
+  const reason = snap.pauseReason === undefined ? undefined : stripTerminalControls(snap.pauseReason);
+  const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, reason) || " · paused" : "";
   const stop = runWindowBadge(snap.runStopsAt, now);
   const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {

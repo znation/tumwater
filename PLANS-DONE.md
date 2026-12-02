@@ -1486,7 +1486,7 @@ deferred prompts and the next delivery time without making them deliverable.
 - `tumwater role qa --json` carries `deferredInbox` only when a prompt is deferred; the
   existing role-view, inbox and drawer tests pass.
 
-### `tumwater-team status` reports a paused team and a scheduled stop, and marks paused roles in their rows, so a run reading its team's state sees work held instead of a plain `running`/`stopped` header and `idle` rows (planned 2026-12-01 by the plan role; independent of every other entry — src/team-cli.ts and test/team-cli.test.ts are untouched by any waiting plan, and the deferred-inbox plan edits a different sentence in docs/how-it-works.md; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+### `tumwater-team status` reports a paused team and a scheduled stop, and marks paused roles in their rows, so a run reading its team's state sees work held instead of a plain `running`/`stopped` header and `idle` rows (planned 2026-12-01 by the plan role; independent of every other entry — src/team-cli.ts and test/team-cli.test.ts are untouched by any waiting plan, and the deferred-inbox plan edits a different sentence in docs/how-it-works.md; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md DEVELOPMENT.md test/layering.test.ts) — done 2026-12-01 by the feature role
 
 **Goal.** A team can be paused (`tumwater pause [--for <duration>] [--reason <text>]`, and
 `tumwater pause --role <id>`) or scheduled to stop (`tumwater stop --in <duration>`), but
@@ -1514,8 +1514,11 @@ them.
   status sentence to name the pause and scheduled-stop report.
 - `docs/how-it-works.md`: extend the `tumwater-team status` parenthetical to name each role's
   pause state, the team's pause, and a scheduled stop.
+- `test/layering.test.ts` and DEVELOPMENT.md: name `src/team-cli.ts` as an allowed command-body
+  importer of `src/ui/`, so the shared badge wording can stay in `src/ui/badges.ts`.
 
-**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md,
+DEVELOPMENT.md, test/layering.test.ts.
 
 **Acceptance criteria.**
 - With no pause or stop marker, the existing test/team-cli.test.ts cases pass unchanged: the

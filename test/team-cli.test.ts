@@ -387,6 +387,20 @@ test("status header names a per-role pause: the paused role reads paused, an unp
   assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle/);
 });
 
+test("status strips terminal controls from a pause reason before printing it", async () => {
+  const { root } = await fixtureTeam();
+  const { pauseTeam } = await import("../src/team/team-state.js");
+  const esc = "\u001b]52;c;AAAA\u0007\u009b";
+  pauseTeam(root, undefined, `maintenance ${esc} now`);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.ok(!/[\u001b\u0007\u009b]/.test(res.stdout), `status leaks control bytes: ${JSON.stringify(res.stdout)}`);
+  assert.ok(
+    res.stdout.includes('paused — "maintenance ]52;c;AAAA now"'),
+    "the visible reason survives with its control bytes removed",
+  );
+});
+
 test("status header names a scheduled stop: stops in <duration> while live, stopping once past", async () => {
   const { root } = await fixtureTeam();
   const { scheduleStop } = await import("../src/team/team-state.js");
