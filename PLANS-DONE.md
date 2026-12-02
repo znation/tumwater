@@ -1339,15 +1339,16 @@ add a CLI flag (the entry above carries it); add a lesson edit or replace contro
 
 ### The dashboard role drawer's Lessons section gets a two-click Retire per lesson, so an
   operator drops the one lesson that has proved wrong without emptying the store — the browser
-  twin of the planned `tumwater role <id> --retire-lesson L<n>` (planned 2026-11-29 by the plan role; touches src/gui/gui-operator-commands.ts src/gui/gui-endpoint-commands.ts src/gui/gui-server.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client-boot.ts test/gui-endpoints.test.ts test/gui-client-drawer.test.ts test/gui-client-boot.test.ts docs/how-it-works.md) — done 2026-11-29 by the feature role
+  twin of the `tumwater role <id> --retire-lesson L<n>` CLI flag (planned 2026-11-29 by the plan role; touches src/gui/gui-operator-commands.ts src/gui/gui-endpoint-commands.ts src/gui/gui-server.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client-boot.ts test/gui-endpoints.test.ts test/gui-client-drawer.test.ts test/gui-client-boot.test.ts docs/how-it-works.md) — done 2026-11-29 by the feature role
 
 **Goal.** The role drawer (src/ui/gui/gui-client-drawer.ts) shows a role's lessons as one `<pre>`
 block with a single two-click Clear (`data-act='lesson-clear'`, `POST /api/role-lessons`,
 `handleRoleLessons` in src/gui/gui-operator-commands.ts). Clear wipes every lesson, including the
 good ones. Steering a role means dropping the one lesson that has proved wrong, and the drawer has
 no way to do that. `retireRoleLesson` (src/roles/role-notes-write.ts) already drops one lesson
-atomically and keeps the next-id counter. The entry above adds the CLI flag for it, and this entry
-adds the drawer control. The two are independent: neither touches the other's files, and this one
+atomically and keeps the next-id counter. The CLI flag `--retire-lesson L<n>` has its own entry,
+and this entry adds the drawer control. The two are independent: neither touches the other's
+files, and this one
 calls `retireRoleLesson` directly, so it does not wait on the CLI flag.
 
 **Approach.**
@@ -1398,7 +1399,7 @@ calls `retireRoleLesson` directly, so it does not wait on the CLI flag.
   first call. The second call posts exactly `["/api/role-lesson-retire", { role: "feature", id: "L2" }]`.
 
 **Do not:** change `retireRoleLesson`, `handleRoleLessons` or the role view's `lessons` field shape;
-add a CLI flag (the entry above carries it); add a lesson edit or replace control.
+add a CLI flag (its own entry carries it); add a lesson edit or replace control.
 
 ### `tumwater role <id> --retire-lesson L<n>` drops one lesson from a role's store, so the
   over-cap lessons warning names a remedy the operator can run instead of the run-only

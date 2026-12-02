@@ -416,7 +416,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     const m = /^- (L[1-9]\d*) \(/.exec(line);
     const key = m ? role + ":" + m[1] : "";
     const retire = !canEdit || !m ? "" : " <button type='button' class='btn btn-sm btn-danger' data-act='lesson-retire' data-arg='" + esc(key) + "'>" + (lessonRetireArmed(key) ? "Click again to retire" : "Retire") + "</button>";
-    return "<div class='mono' style='display:flex;align-items:center;gap:8px'><span style='flex:1'>" + esc(line) + "</span>" + retire + "</div>";
+    return "<div class='mono' style='display:flex;align-items:center;gap:8px'><span style='flex:1;white-space:pre-wrap'>" + esc(line) + "</span>" + retire + "</div>";
   }
   function startNoteEdit(role, text) { noteEditing = { role, text }; disarmNoteClear(); repaintDrawerRole(); }
   function stopNoteEdit() { noteEditing = null; repaintDrawerRole(); }
