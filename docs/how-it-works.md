@@ -647,7 +647,11 @@ cap in the lead of its `<role-notes>` block, so a run shortens the note before a
 section, as does the dashboard's role drawer, so the operator and the run read one number; `tumwater role <id>` and the dashboard's role drawer name the note's byte size against the 4 KB cap too, beside the note line. Both also report a deferred inbox prompt (`tumwater prompt --at`) as a deferred count and its earliest delivery time — so a role whose only queued message is deferred does not read as empty. A run sees the note
 when one exists, along with the day it was last saved and how many days ago that was, and may replace it
 by running `tumwater-notes write` on every backend; it may add, replace, or retire a lesson with
-`tumwater-notes lesson add` / `replace` / `retire` / `list` (which also prints the live lessons-store count and byte size, e.g. `lessons store: 2 of 12 lessons, 96 of 2048 bytes`, and a refused whole-store write prints the same line naming the cap it hit), `tumwater-notes show` (which prints the same line between the lessons and the note), and sees its stored lessons in the run prompt
+`tumwater-notes lesson add` / `replace` / `retire` / `list` (which also prints the live
+lessons-store count and byte size, e.g. `lessons store: 2 of 12 lessons, 96 of 2048 bytes`,
+and a refused whole-store write prints the same line naming the cap it hit),
+`tumwater-notes show` (which prints the same line between the lessons and the note), and sees its
+stored lessons in the run prompt
 before the note. The director, whose work is your prompt rather
 than a recurring search, has neither. A run also reads the team through `tumwater-team`, a read-only command with two views: `tumwater-team status` (each role's claimed entry, how long it has held it, and pause state, each claim-less role's last outcome and how long ago, the team's pause and a scheduled stop, main's check — naming its first failing tests when red — and the merge queue, whose queued lines each name their whole-queue position, their wait and, while merging, the live merge stage) and `tumwater-team runs` (recent runs and their results). Each view stays within 4 KB, and the command never writes. When a note runs past the 4 KB bound (a hand edit or an old
 build), the next run sees only its head plus a truncation marker while every operator surface reads
