@@ -85,14 +85,16 @@ export async function mainCommitsTouching(
 
 /** Bounded in-process memo of succeeded rebases, keyed by worktree path: `{ head, main }`.
  * A rebase whose branch and main have not moved since it last succeeded is a guaranteed
- * no-op, so it is skipped without spawning git. Oldest entries evict at the cap. */
+ * no-op, so the rebase spawn is skipped; one status read confirms the worktree is still clean
+ * first (a dirty tree is not a no-op). Oldest entries evict at the cap. */
 const REBASE_MEMO_CAP = 256;
 const rebaseMemo = new Map<string, { head: string; main: string }>();
 
 /** True when the worktree's HEAD and main match what a previous successful rebase left and
- * the worktree is clean. A dirty tree (an unstaged or untracked edit) would make git refuse the
- * rebase, so it must not short-circuit into a phantom "rebased". Anything unresolvable from
- * files or any status read failure answers false (the caller then spawns git). */
+ * the worktree is clean. An uncommitted (staged or unstaged) edit makes git refuse the rebase,
+ * and an untracked path can be overwritten by one, so a non-empty status must not short-circuit
+ * into a phantom "rebased". Anything unresolvable from files or any status read failure answers
+ * false (the caller then spawns git). */
 export async function rebaseAlreadyCurrent(wt: string, mainBranch: string): Promise<boolean> {
   const head = refShaFromFiles(wt, "HEAD");
   const main = refShaFromFiles(wt, mainBranch);
