@@ -18,6 +18,10 @@
  * "model-load" — from src/pi/pi-failure.ts backendKind otherwise). Two roles hitting the provider
  * with two different failures are two unrelated incidents, each still answered by the per-run
  * retry; a hold is for the team collectively sustaining one failure. */
+import { getOrCreate } from "../collections.js";
+import { sortedRoles } from "../failure/failure-cluster.js";
+import { DIRECTOR_ROLE } from "../roles/roles.js";
+import type { BackendFailureKind } from "../pi/pi-failure.js";
 
 /** Distinct roles whose pi runs ended on the SAME failure kind within
  * HOLD_STORM_WINDOW_MS that trip the hold. Two, not one: a single role's failure is
@@ -27,11 +31,6 @@
  * perf 18 s apart on 09-22 05:50) had two roles in the window as often as three, while the six
  * isolated 429s logged since the retry landed sit 4–20 minutes apart and trip nothing. A false
  * trip costs one base hold; a missed storm costs the day. */
-import { getOrCreate } from "../collections.js";
-import { sortedRoles } from "../failure/failure-cluster.js";
-import { DIRECTOR_ROLE } from "../roles/roles.js";
-import type { BackendFailureKind } from "../pi/pi-failure.js";
-
 const HOLD_STORM_ROLES = 2;
 
 /** How recent a failure must be to count toward a storm. Two minutes: wide enough that roles
