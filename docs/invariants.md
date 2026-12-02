@@ -2352,12 +2352,12 @@ within each bucket. A count that rounds up to 60 minutes or 24 hours is shown in
 ### INV-Z6: a refused duration names its slip, and no spelling the grammar accepts gains one
 
 **Guarantee.** `durationSlipClause` answers a value `parseDurationMs` refused with one appended
-clause naming which slip it is (a missing unit, a unit spelled as a word, whitespace, a negative,
-a fractional or zero count, a repeated or out-of-order unit, or a final number left without a
-unit), or `""` when it cannot name one better than the grammar line does. It never quotes the value
-and never rewords the standing message, so both refusals keep their existing shape. No spelling the
-grammar accepts gains a clause — checked over a generated space of valid composites, which is what
-holds the branches in order.
+clause naming which slip it is (a missing unit, a unit spelled as a word or in the wrong case,
+whitespace, a negative, a fractional or zero count, a repeated or out-of-order unit, or a final
+number left without a unit), or `""` when it cannot name one better than the grammar line does. It
+never quotes the value and never rewords the standing message, so both refusals keep their existing
+shape. No spelling the grammar accepts gains a clause — checked over a generated space of valid
+composites, which is what holds the branches in order.
 
 **Binds.** `src/text/duration.ts` (`durationSlipClause`); consumers `src/cli/cli-args.ts`
 (`parseDurationFlag`, the `--since`/`--until`/`--for`/`--in`/`--at` family) and

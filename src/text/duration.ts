@@ -24,8 +24,8 @@ const DURATION_UNIT_ORDER = ["d", "h", "m", "s"];
  * for every slip: a value typed as `2hours`, as `1h 30m`, or as a bare `45` all came back as
  * "needs a duration like 45s, 90m, 1h30m, or 2d (got …)", leaving the operator to spot the slip
  * themselves in a value they had just typed. The clause names which slip it is — a missing unit,
- * a unit spelled as a word, whitespace, a negative, a fractional or zero count, a repeated or
- * out-of-order unit, or a final number left without one.
+ * a unit spelled as a word or in another case, whitespace, a negative, a fractional or zero count,
+ * a repeated or out-of-order unit, or a final number left without one.
  * It is a clause, not a report: it never quotes `raw` (every call site appends gotSuffix, which
  * does) and never rewords the standing message, so the existing prefix pins of that message still
  * match. The branches run most-specific first, so a value that matches two shapes names the one
@@ -45,9 +45,15 @@ export function durationSlipClause(raw: string): string {
   if (/^\s|\s$/.test(raw)) return " — it has leading or trailing whitespace";
   if (/\s/.test(raw)) return " — its components must touch, with no space between them";
   const runs = raw.match(/[a-z]+/gi) ?? [];
-  const misspelled = runs.find((run) => !/^[dhms]+$/i.test(run));
+  // The grammar is lowercase-only, so an uppercase run is a misspelling, not a unit: folding it
+  // here once made `1h2H` read as a repeated `h`, a slip the operator did not type. Quote the run
+  // only when it is part of a longer value; for a value that is just the bad run, gotSuffix has
+  // already quoted it and repeating it would print the value twice.
+  const misspelled = runs.find((run) => !/^[dhms]+$/.test(run));
   if (misspelled !== undefined)
-    return ` — the unit must be one of d, h, m, or s, not ${JSON.stringify(misspelled)}`;
+    return misspelled === raw
+      ? " — the unit must be one of d, h, m, or s"
+      : ` — the unit must be one of d, h, m, or s, not ${JSON.stringify(misspelled)}`;
   if (/^\d+$/.test(raw)) return " — it has no unit; the units are d, h, m, and s";
   if (/^[a-z]/i.test(raw)) return " — every unit needs a number before it";
   if (/^\d*\.\d/.test(raw)) return " — a component's count must be a whole number";

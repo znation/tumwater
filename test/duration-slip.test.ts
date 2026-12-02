@@ -49,7 +49,7 @@ test("durationSlipClause names a missing unit as the missing unit", () => {
   assertClause("1.5", " — a component's count must be a whole number");
 });
 
-test("durationSlipClause names a spelled-out or wrong unit letter, quoting that run", () => {
+test("durationSlipClause names a spelled-out or wrong-case unit, quoting that run", () => {
   // `--for 2hours` is the natural-language slip the CLI used to refuse with the grammar alone;
   // the clause quotes the whole unit run, not one letter, so `2hours` names `hours`.
   assertClause("2hours", ' — the unit must be one of d, h, m, or s, not "hours"');
@@ -58,8 +58,13 @@ test("durationSlipClause names a spelled-out or wrong unit letter, quoting that 
   assertClause("1h30minutes", ' — the unit must be one of d, h, m, or s, not "minutes"');
   // A unit run mixing a real letter with a wrong one names the whole run, which is what to fix.
   assertClause("1hour", ' — the unit must be one of d, h, m, or s, not "hour"');
-  // Junk carrying no digit at all is named by its letter run, the only part worth naming.
-  assertClause("abc", ' — the unit must be one of d, h, m, or s, not "abc"');
+  // The grammar is lowercase-only: an uppercase unit is refused for its case, and folding it to
+  // lowercase once made `1h2H` read as a repeated unit instead.
+  assertClause("1H", ' — the unit must be one of d, h, m, or s, not "H"');
+  assertClause("1h2H", ' — the unit must be one of d, h, m, or s, not "H"');
+  // Junk carrying no digit at all names the unit rule without quoting the value again: gotSuffix
+  // already printed it, so the clause names only what is wrong.
+  assertClause("abc", " — the unit must be one of d, h, m, or s");
   // Text with neither a digit nor a unit letter says so plainly.
   assertClause("???", " — it needs a number and a unit; the units are d, h, m, and s");
   // The empty value gains nothing: the grammar line already says everything there is to say.
@@ -128,7 +133,7 @@ test("durationSlipClause is always an appended clause, never a report of its own
   // space-em-dash, with no newline and no quote of the value (gotSuffix already appends that,
   // and a clause that repeated it would print the value twice).
   const malformed = [
-    "45", "2hours", "1h 30m", " 45s", "-1h", "1.5h", "h30m", "1h1h", "30m1h", "1h30", "0s", "???",
+    "45", "2hours", "1h 30m", " 45s", "-1h", "1.5h", "h30m", "1h1h", "30m1h", "1h30", "0s", "???", "bogus",
   ];
   for (const value of malformed) {
     const clause = durationSlipClause(value);
