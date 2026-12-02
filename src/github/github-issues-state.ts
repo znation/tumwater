@@ -327,17 +327,16 @@ const ledgerCache = new Map<string, StatKeyedValue<GithubIssuesLedger>>();
 
 /** Does this read carry what the fold reads? `readJsonFile` only checks "a plain object", so a
  * hand-edited or foreign-generation ledger can lack `open` (or hold a non-list), and the fold's
- * `open.filter` would throw out of the snapshot into the dashboard's 500 — and so a `null` or
- * scalar entry inside the list throws on its `trusted` read, the same hole
- * status-polls.ts's `liveMergeMarker` closes by filtering its records. A ledger that fails the
- * shape reads as no data — the same policy as `isRemoteCiEntry`/`isParityEntry`. */
+ * `open.filter` would throw out of the snapshot into the dashboard's 500. Every entry in the
+ * list is already screened by `readGithubIssues`'s `isGithubIssueRow` before this runs, so the
+ * fold's `trusted`/`mirrored` reads are safe from this read on. A ledger that fails the shape
+ * reads as no data — the same policy as `isRemoteCiEntry`/`isParityEntry`. */
 function isFoldableLedger(value: GithubIssuesLedger | null): value is GithubIssuesLedger {
   return (
     value !== null &&
     typeof value.repo === "string" &&
     typeof value.checkedAt === "number" &&
-    Array.isArray(value.open) &&
-    value.open.every((row) => isJsonObject(row))
+    Array.isArray(value.open)
   );
 }
 
