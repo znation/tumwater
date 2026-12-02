@@ -275,6 +275,15 @@ const FORMAT_JS = String.raw`  // format:start
   // squash the drawer-config verbatim value's single-line clamp and the pending view's status
   // suffix+clamp each spelled inline, so the two cannot drift on the collapse rule.
   const squash = (s) => String(s).replace(/\s+/g, " ").trim();
+  // The open row's whole-detail rendering shared by the three read-only View cards (the pending
+  // overlaps detail rows aside): an error body's server sentence in an empty panel, otherwise the
+  // CLI's whole text in the shared <pre class='mono'> the log drawer uses, escaped so markup in a
+  // body/text reaches the DOM as text. One home so the post-merge reviews, flake quarantine and
+  // GitHub issues cards cannot drift on the error-vs-text choice.
+  const detailBodyHtml = (body) => {
+    if (body && body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
+    return "<pre class='mono'>" + esc(body ? body.text : "") + "</pre>";
+  };
   // format:end
 `;
 

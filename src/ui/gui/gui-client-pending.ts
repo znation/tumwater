@@ -296,9 +296,10 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
   // The open row's detail: the server's whole text in the shared mono <pre>, escaped, or the
   // server's sentence (or a transport error) in an empty panel. Null body reads Loading….
   function postReviewDetailHtml(body) {
+    // The loading row is pending's own state (the read is in flight); the error/text split rides
+    // the shared detailBodyHtml so it cannot drift with the other two View cards'.
     if (body === null) return "<div class='empty'>Loading…</div>";
-    if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
-    return "<pre class='mono'>" + esc(body.text) + "</pre>";
+    return detailBodyHtml(body);
   }
   // The Requeue dropped date the operator picked, null until they change it (the default is the
   // day 7 days back, read at paint time), so a repaint keeps their pick.

@@ -439,8 +439,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // DOM as text. A read the server refused (or a transport failure) is its message in an empty
   // panel.
   function quarantineDetailHtml(body) {
-    if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
-    return "<pre class='mono'>" + esc(body.text) + "</pre>";
+    return detailBodyHtml(body);
   }
   // The card: one row per quarantined test, each with its View and Release buttons; the open row
   // (if any) shows its fetched detail under it. A render whose rows no longer hold the open test

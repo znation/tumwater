@@ -1647,7 +1647,7 @@ test("quarantineCardHtml renders a Release button per entry and returns empty fo
   // card below the digest, one Release button per row — the twin of `tumwater quarantine
   // --release <n>`.
   const { quarantineCardHtml } = clientScope<{ quarantineCardHtml(q?: unknown): string }>(
-    ["report-quarantine"],
+    ["format", "report-quarantine"],
     ["quarantineCardHtml"],
   );
   const html = quarantineCardHtml({
@@ -1671,7 +1671,7 @@ test("quarantineCardHtml narrows rows to the search box's match", () => {
   const { quarantineCardHtml, setQuarantineGrep } = clientScope<{
     quarantineCardHtml(q?: unknown): string;
     setQuarantineGrep(text: string): void;
-  }>(["report-quarantine"], ["quarantineCardHtml", "setQuarantineGrep"]);
+  }>(["format", "report-quarantine"], ["quarantineCardHtml", "setQuarantineGrep"]);
   const rows = [
     { position: 1, test: "test/a.test.ts", detail: "d a", bug: "" },
     { position: 2, test: "test/b.test.ts", detail: "d b", bug: "A hidden zebra flake" },
@@ -1706,7 +1706,7 @@ test("the Failures release click chain arms, posts, and refetches only after the
   // otherwise win the refetch's race; a row with no test id just disarms.
   const { quarantineReleaseClick } = clientScope<{
     quarantineReleaseClick(rel: unknown, post: (test: string) => Promise<unknown>, refetch: () => void): Promise<string>;
-  }>(["report-quarantine"], ["quarantineReleaseClick"]);
+  }>(["format", "report-quarantine"], ["quarantineReleaseClick"]);
   const row = { dataset: { test: "test/T.ts" }, textContent: "" };
   const postedTests: string[] = [];
   let fetches = 0;
@@ -1743,7 +1743,7 @@ test("the Failures quarantine View opens one row's detail, collapses it without 
   const { quarantineCardHtml, quarantineViewClick } = clientScope<{
     quarantineCardHtml(q?: unknown): string;
     quarantineViewClick(btn: unknown, get: (path: string) => Promise<unknown>, repaint: () => void): Promise<string>;
-  }>(["report-quarantine"], ["quarantineCardHtml", "quarantineViewClick"], {
+  }>(["format", "report-quarantine"], ["quarantineCardHtml", "quarantineViewClick"], {
     errMessage: (err: unknown, fallback: string) => ((err as { message?: string } | null)?.message ? (err as { message: string }).message : fallback),
   });
   const rows = [

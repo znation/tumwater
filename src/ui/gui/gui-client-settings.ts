@@ -756,8 +756,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // markup inside a title or an excerpt reaches the DOM as text. A read the server refused (a
   // position off the list, a mirror never read) is the server's own sentence in an empty panel.
   function issuesViewHtml(body) {
-    if (body.error) return "<div class='empty'>" + esc(body.error) + "</div>";
-    return "<pre class='mono'>" + esc(body.text) + "</pre>";
+    return detailBodyHtml(body);
   }
   // The row's View button: the browser twin of tumwater issues --show <n> — a read-only GET
   // /api/issues-show?position=<n> whose reply fills that row's slot. One row is open at a time
