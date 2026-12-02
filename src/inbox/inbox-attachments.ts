@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { dirEntryNames, removeQuiet, unlinkAllMissingTolerant } from "../files/files.js";
+import { dirEntryNames, removeQuiet, unlinkAllMissingTolerant, writeBytesAtomic } from "../files/files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { roleInboxDir } from "../paths.js";
 import { errorMessage, isNonBlankString } from "../text/text.js";
@@ -219,7 +219,7 @@ export function savePromptImages(
       const name = uniqueStemName(stem, ext, taken);
       const file = path.join(dir, name);
       inFlight = file;
-      fs.writeFileSync(file, Buffer.from(image.dataBase64, "base64"));
+      writeBytesAtomic(file, Buffer.from(image.dataBase64, "base64"));
       inFlight = null;
       paths.push(path.resolve(file));
     }

@@ -176,7 +176,7 @@ test("savePromptImages removes its partial writes when a later image's write fai
   // the second throws.
   const target = path.join(dir, `${stem}.jpg`);
   const restoreWrite = patchFsMethod("writeFileSync", (orig) => (file, data, ...rest) => {
-    if (String(file) === target) {
+    if (String(file).startsWith(target + ".tmp-")) {
       throw Object.assign(new Error("EISDIR: illegal operation on a directory, write"), { code: "EISDIR" });
     }
     return orig(file, data, ...rest);
@@ -199,8 +199,8 @@ test("savePromptImages removes the image whose own write throws after a partial 
   // list: leave a truncated file behind (as ENOSPC does) and throw. The pre-fix catch cleans
   // only earlier writes, so this partial file would survive in the inbox dir forever.
   const restoreWrite = patchFsMethod("writeFileSync", (orig) => (file, data, ...rest) => {
-    if (String(file) === target) {
-      orig(target, PNG.subarray(0, 4));
+    if (String(file).startsWith(target + ".tmp-")) {
+      orig(file, PNG.subarray(0, 4));
       throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
     }
     return orig(file, data, ...rest);
