@@ -5,11 +5,34 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `BUGS.md Fixed entries fixed since the guard carry a validation-gap trace` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ BUGS.md Fixed entries fixed since the guard carry a validation-gap trace (123.945167ms)
+AssertionError [ERR_ASSERTION]: Fixed entries fixed on/after 2026-09-21 must carry `**Validation gap:** <tag> — <one sentence>` with a tag from the closed vocabulary (none, no-repro, no-fake, real-run-needed, no-observability, slow-check, unclear-invariant). Missing or invalid:
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/validation-gap.test.js:83:12)
+at Test.runInAsyncScope (node:async_hooks:226:14)
+generatedMessage: false,
+code: 'ERR_ASSERTION',
+actual: 1,
+expected: 0,
+operator: 'strictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
+
+**Validation gap:** none — the existing test reproduced the failure (one Fixed entry reported missing), and the archived-trace line reformat made it pass.
+
 ### post-merge review of a9bfd9f0 never reached a verdict (found by the review role 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The post-merge review of commit `a9bfd9f0918ff4a2ce14ac2dce3d6933a5eebde2` (Warn in the GUI when gh cannot read GitHub issues, and show mirror backlog) never reached a verdict: fix pre-check withheld the repair: check failed (`npm run test:gate`): src/github/github-issues-state.ts(227,19): error TS18046: 'row' is of type 'unknown'.. The reviewer's finding on the reviewed change: `isFoldableLedger`'s new `value.open.every((row) => isJsonObject(row))` can never be false because `readGithubIssues` drops non-row entries first; the accompanying comment wrongly says null/scalar rows reach the fold and throw. Dead code plus a false rationale, contrary to the one-home row guard (`…. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
 
-**Fix:** Removed the dead `value.open.every((row) => isJsonObject(row))` clause from `isFoldableLedger` (`readGithubIssues` already drops non-row entries via `isGithubIssueRow` before the fold) and corrected the doc comment that claimed null/scalar rows reach the fold and throw; the one-home row guard now covers it. **Validation gap:** none — the status-data suite pins the fold over well-formed rows and confirmed the dead-code/false-comment pair against the code.
+**Fix:** Removed the dead `value.open.every((row) => isJsonObject(row))` clause from `isFoldableLedger` (`readGithubIssues` already drops non-row entries via `isGithubIssueRow` before the fold) and corrected the doc comment that claimed null/scalar rows reach the fold and throw; the one-home row guard now covers it.
+
+**Validation gap:** none — the status-data suite pins the fold over well-formed rows and confirmed the dead-code/false-comment pair against the code.
 
 ### `backlog titles split off their date notes; queued prompts list in execution order` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
