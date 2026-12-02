@@ -143,3 +143,24 @@ test("releaseQuarantinedTest drops the named test and warns once", () => {
   assert.equal(releaseQuarantinedTest(root, "nope"), false, "a name never quarantined is false");
   assert.deepEqual(loadQuarantine(root), neverSeen, "the file is unchanged");
 });
+
+test("quarantine: a cached read hands each caller its own copy, and a later write is seen", () => {
+  const root = tmpdir();
+  quarantineTests(root, ["a"], "out");
+  const first = loadQuarantine(root); // populates the stat-keyed cache
+  assert.equal(first[0]!.count, 1);
+  first[0]!.count = 99; // a caller's mutation must not reach the cached value
+  first.push({ test: "ghost", firstSeen: 0, lastSeen: 0, count: 1, bug: "" });
+  assert.deepEqual(
+    loadQuarantine(root).map((e) => [e.test, e.count]),
+    [["a", 1]],
+    "the cached list is unchanged by a caller's mutation",
+  );
+
+  quarantineTests(root, ["b"], "out"); // writeJsonAtomic's tmp+rename bumps the stat
+  assert.deepEqual(
+    loadQuarantine(root).map((e) => e.test).sort(),
+    ["a", "b"],
+    "the write invalidated the cached list",
+  );
+});
