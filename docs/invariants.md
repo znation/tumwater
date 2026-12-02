@@ -6226,7 +6226,8 @@ two states cannot be conflated.
 `src/gui/gui-server.ts` (the `GET /api/issues` and `GET /api/issues-show` routes),
 `src/gui/gui-endpoint-commands.ts` (their
 re-export), `src/github/github-issues-render.ts` (`issueRows`, `issuesHeader`, `stateIssueRows`,
-`grepIssueRows`, `issuesJson`, `issueAtPosition`, `renderIssueDetail`),
+`grepIssueRows`, `issuesJson`, `issueAtPosition`, `renderIssueDetail`, `ISSUE_STATES`,
+`isIssueState`),
 `src/cli/cli-query-commands.ts` (`cmdIssuesShow`),
 `src/ui/gui/gui-client-settings.ts` (`renderIssues`, `paintIssues`,
 `fetchIssues`, `issueViewClick`, `issuesFilter`, `setIssuesFilter`), `src/ui/gui/gui-client-boot.ts` (the Settings-open fetch
