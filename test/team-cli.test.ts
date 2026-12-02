@@ -277,3 +277,58 @@ test("runs -n missing or flag-shaped value refuses naming the token", async () =
   assert.equal(slipped.status, 1);
   assert.match(slipped.stderr, /-n needs a value.*"--role"/);
 });
+
+test("status header names a timed team pause with its countdown and reason, and roles read paused", async () => {
+  const { root } = await fixtureTeam();
+  const until = Date.now() + 5 * 60_000;
+  const { pauseTeam } = await import("../src/team/team-state.js");
+  pauseTeam(root, until, "maintenance");
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines[0]!, /paused/);
+  assert.match(lines[0]!, /auto-resumes in/);
+  assert.match(lines[0]!, /"maintenance"/);
+  const feature = lines.find((l) => l.startsWith("feature — "))!;
+  assert.match(feature, /^feature — paused — /, "a claimed paused role keeps its squashed title");
+  const bugfix = lines.find((l) => l.startsWith("bugfix — "))!;
+  assert.match(bugfix, /^bugfix — paused/);
+});
+
+test("status header names an indefinite team pause, and roles read paused", async () => {
+  const { root } = await fixtureTeam();
+  const { pauseTeam } = await import("../src/team/team-state.js");
+  pauseTeam(root);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /team: \w+ · paused · main check /, "an indefinite pause with no reason renders a bare paused marker");
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — paused/);
+});
+
+test("status header names a per-role pause: the paused role reads paused, an unpaused role still reads idle", async () => {
+  const { root } = await fixtureTeam();
+  const { pauseRole } = await import("../src/team/team-state.js");
+  pauseRole(root, "feature");
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — paused/);
+  assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle/);
+});
+
+test("status header names a scheduled stop: stops in <duration> while live, stopping once past", async () => {
+  const { root } = await fixtureTeam();
+  const { scheduleStop } = await import("../src/team/team-state.js");
+  const { writeOrchestratorInfo } = await import("../src/team/team-orchestrator-info.js");
+  writeOrchestratorInfo(root, { pid: process.pid, startedAt: Date.now(), roles: ["feature"] });
+  scheduleStop(root, Date.now() + 10 * 60_000);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /stops in /);
+
+  scheduleStop(root, Date.now() - 1000);
+  const past = run(["status"], root);
+  assert.equal(past.status, 0, past.stderr);
+  assert.match(past.stdout, /stopping/);
+});

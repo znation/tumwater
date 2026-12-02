@@ -342,7 +342,8 @@ Give any new spawn site that starts npm, pi or other title-setting Node programs
 - `src/ui/`: the shared status table, backlog report, and transcript rendering; `src/ui/gui/`
   holds the browser dashboard's page and client assets. Imported only by each other and the command layer that drives it — the `cli.ts`
   dispatcher, the read-only command bodies in `src/cli/`, `src/history/run-detail.ts` (the `tick`/`history`
-  command body, whose transcript it renders via `src/history/run-detail-render.ts`), and the dashboard transport in `src/gui/`; `test/layering.test.ts` pins that importer set.
+  command body, whose transcript it renders via `src/history/run-detail-render.ts`), the `tumwater-team`
+  command body (`src/team-cli.ts`), and the dashboard transport in `src/gui/`; `test/layering.test.ts` pins that importer set.
 - `src/history/history.ts`, `src/history/run-detail.ts`, `src/report/report.ts`: the `history`,
   `tick`, and `report` CLI command bodies, beside the collector modules (`history-data.ts`,
   `src/history/run-detail-data.ts`, `src/report/report-data.ts`, `src/report/report-since-data.ts`)

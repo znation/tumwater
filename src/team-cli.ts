@@ -5,7 +5,8 @@
  * root never comes from an argument or the cwd — a run cannot be pointed at another team.
  *
  * Subcommands:
- *   status                            the team header, one line per role, one line per queued merge
+ *   status                            the team header (pause/stop markers), one line per role
+ *                                    (paused state), one line per queued merge
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     a base id --role also takes its instances' runs
  *
@@ -23,6 +24,7 @@ import { readRunRows, type RunRow } from "./history/history-data.js";
 import { clockHm, formatDate, humanAgo } from "./text/datetime.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
+import { pauseBadge, runWindowBadge } from "./ui/badges.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -36,7 +38,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state, main's check, the merge queue and each role's claim",
+  "  status shows the team state (paused and scheduled-stop markers), main's check, the merge queue and each role's claim (with its pause state)",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -76,12 +78,22 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
- * claim field only when the role holds one), then one `queued:` line per queued merge. */
+ * claim field only when the role holds one), then one `queued:` line per queued merge. The
+ * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
+ * for an indefinite pause with no reason) and a scheduled stop (`runWindowBadge`) between the
+ * team state and the main check, and a non-running role whose runner is paused reads
+ * `paused` instead of `idle`. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
-  const header = `team: ${snap.running ? "running" : "stopped"} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, snap.pauseReason) || " · paused" : "";
+  const stop = runWindowBadge(snap.runStopsAt, now);
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
-    const state = row.running ? "running" : "idle";
+    const state = row.running
+      ? "running"
+      : snap.paused || snap.pausedRunners.includes(row.role)
+        ? "paused"
+        : "idle";
     return row.claim ? `${row.role} — ${state} — ${displayText(row.claim.title)}` : `${row.role} — ${state}`;
   });
   const queued = (snap.mergeQueue.entries ?? []).map((e) => `queued: ${e.role} — ${displayText(e.summary)}`);

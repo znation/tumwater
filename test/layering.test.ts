@@ -20,8 +20,10 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
  * `tumwater gui` HTTP server layer (gui/gui-server.ts, gui/gui-endpoints.ts and the per-family
  * GET endpoint modules it barrells) that
  * gui/gui-command.ts
- * delegates to. Anything else importing src/ui/ is a layering bug. */
+ * delegates to, and the `tumwater-team` command body in src/team-cli.ts. Anything else
+ * importing src/ui/ is a layering bug. */
 const COMMAND_LAYER = new Set([
+  "team-cli.ts",
   "cli/cli-query-commands.ts",
   "cli/cli-log-commands.ts",
   "history/run-detail.ts",
