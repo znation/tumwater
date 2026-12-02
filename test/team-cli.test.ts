@@ -79,7 +79,7 @@ async function fixtureTeam(): Promise<{ root: string; title: string; summary: st
   });
   saveRunnerState(root, freshRunnerState("bugfix"));
   saveRunnerState(root, freshRunnerState("reviewer"));
-  enqueueMerge(root, { role: "bugfix", sha: "b".repeat(40), run: 2, summary, enqueuedAt: Date.now() });
+  enqueueMerge(root, { role: "bugfix", sha: "b".repeat(40), run: 2, summary, enqueuedAt: Date.now() - 60_000 });
   return { root, title, summary };
 }
 
@@ -107,9 +107,9 @@ test("status prints the header, one line per role in runner order with a cut tit
   const bugfix = roleLines.find((line) => line.startsWith("bugfix — "))!;
   assert.equal(bugfix, "bugfix — idle", "a row with no claim drops the third field");
 
-  // The child process runs after the fixture enqueues, so the wait is at least 0s and can reach 1s;
-  // only the shape is the contract, not the exact second.
-  assert.match(lines[lines.length - 1]!, new RegExp(`^queued 1/1: bugfix — ${summary} · waiting \\d+s$`), "the queued line names position, role, summary and wait");
+  // The child process runs after the fixture enqueues a minute ago, so the wait rounds to 1m;
+  // only the shape is the contract, not the exact unit or count.
+  assert.match(lines[lines.length - 1]!, new RegExp(`^queued 1/1: bugfix — ${summary} · waiting \\d+[smh]$`), "the queued line names position, role, summary and wait");
 });
 
 
@@ -169,6 +169,7 @@ test("queued lines name whole-queue position, wait and live merge stage; marker 
   writeMergeMarker(root, { role: "feature", sha: "a".repeat(40), summary: "first change", startedAt: now - 10 * 60_000, stage: "build-check", changes: [{ role: "feature", sha: "a".repeat(40), summary: "first change", status: "merging", startedAt: now - 10 * 60_000, stage: "build-check" }] });
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout.split("\n")[0]!, /merge queue: 2$/, "the header still names the two-entry queue depth");
   const lines = res.stdout.trimEnd().split("\n").filter((l) => l.startsWith("queued "));
   assert.deepEqual(lines, [
     "queued 1/2: feature — first change · waiting 10m · merging 10m · checking",
