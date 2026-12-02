@@ -7,25 +7,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 ## Open
 
 
-### `a merge-scope check killed by an external signal rejects, naming the signal and real duration` failed, then passed on the same tree (quarantined by tumwater 2026-12-02)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-✖ a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout (88.879ms)
-AssertionError [ERR_ASSERTION]: the gate stays fail-open on an environmental kill
-- 'skipped'
-at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/build-check.test.js:355:12)
-generatedMessage: false,
-code: 'ERR_ASSERTION',
-actual: 'failed',
-expected: 'skipped',
-operator: 'strictEqual',
-diff: 'simple'
-}
-lint: clean
-~~~~
-
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02)
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.

@@ -5,6 +5,16 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a merge-scope check killed by an external signal rejects, naming the signal and real duration` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+**Symptom.** The merge-scope signal-kill test flipped failed→passed on a re-run of the same tree; tumwater quarantined it 2026-12-02. The same pasted failure block rides on the other three quarantined entries.
+
+**Root cause.** The fake `npm` fixture (`test/fixtures/fake-npm.sh`) re-raised the signal an `exec sh -c`-style body died on, by computing 128+n and self-killing with a short race between `kill` and `exit` — whether the kill landed before the script exited was non-deterministic, so the harness could sometimes read an environmental kill as a plain exit (status 137) and the kill verdict fell back to `failed`.
+
+**Fix.** The fake now `exec`s the registered body directly (`sh -c "$BODY" npm …`), so the shim process becomes the script and a body that kills itself dies with the signal the harness reads — no 128+n race. No production code changed; the fake's kill-re-raise contract is now structural rather than best-effort.
+
+**Validation gap:** no-repro — the flake never reproduced deterministically in this worktree (repeat=30 of build-check, repeat=20 of fake-commands, and 500/500 direct spawnSync signal checks all green); the race itself was confirmed by direct repro of the old shell shape (kill-then-exit losing). The suite re-ran after the fix.
+
 ### `a check killed by an external signal is skipped as killed, naming the signal (regression)` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`; on a loaded host the `exit` could win the race, the shim closed with exit 137 instead of signal SIGKILL, and the harness classified the kill as a deterministic failure. The shim now `exec`s the self-kill (resolving the numeric signal to a name via `kill -l`), so it cannot reach its exit on the killed path — landed in 0abaa95c. The covering suite (`node --test dist/test/build-check.test.js dist/test/fake-commands.test.js`, 51 pass, 0 fail; build-check.test.js run 10x and 30x with 0 failures) confirms the kill path.

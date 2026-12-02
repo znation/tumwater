@@ -80,25 +80,14 @@ if [ -f "$MANIFEST_DIR/package.json" ] && cmp -s "$MANIFEST_DIR/package.json" "$
     fi
     export npm_lifecycle_event="$NAME"
     # Real npm re-raises a script child that died on a signal (npm 11: the leader closes
-    # with the signal, not exit 128+n). `sh -c` cannot re-raise, so its exit code (128+n)
-    # is turned back into the signal and self-delivered, or the harness reads an environmental
-    # kill as a deterministic failure.
+    # with the signal, not exit 128+n). `sh -c` cannot re-raise, so the fake execs the script
+    # directly: the shim process becomes the script, and a body that kills itself dies with the
+    # signal the harness reads — no exit-128+n race between kill and exit.
     if [ -n "$ARGS" ]; then
-      sh -c "$BODY" npm $ARGS
+      exec sh -c "$BODY" npm $ARGS
     else
-      sh -c "$BODY" npm
+      exec sh -c "$BODY" npm
     fi
-    rc=$?
-    if [ "$rc" -ge 128 ]; then
-      sig=$((rc - 128))
-      sig_name=$(kill -l "$sig" 2>/dev/null)
-      if [ -n "$sig_name" ]; then
-        # exec the self-kill so the shim closes with the signal, not exit 128+n: a bare
-        # `kill` followed by `exit` can lose the race on a loaded host and report 137/143.
-        exec kill -s "$sig_name" "$$"
-      fi
-    fi
-    exit $rc
   fi
   echo "npm error Missing script: \"$NAME\"" >&2
   exit 1
