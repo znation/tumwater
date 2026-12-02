@@ -431,7 +431,7 @@ test("GET /api/issues-show refuses a missing or malformed position with the shar
   const zeroQuery = await show("?position=0", repo);
   assert.equal(zeroQuery.captured.status, 400, "position 0 is refused by the shared positive-integer rule, not read as a list position");
   assert.deepEqual(JSON.parse(zeroQuery.captured.body), {
-    error: "position must be a positive integer (got \"0\")",
+    error: "position must be a positive integer (got \"0\") — the count must be at least 1",
   });
 });
 

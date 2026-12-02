@@ -15,7 +15,7 @@ import { promptLengthProblem } from "../inbox/inbox-submit.js";
 import { queueFileNameProblem } from "../inbox/inbox-cancel.js";
 import { allRoleIds, DIRECTOR_ROLE } from "../roles/roles.js";
 import { oneOfMessage, typoSuffix } from "../text/suggest.js";
-import { gotSuffix, parseNonNegativeInt, parsePositiveInt, splitCommaListUnique } from "../text/text.js";
+import { decimalSlipClause, gotSuffix, parseNonNegativeInt, parsePositiveInt, splitCommaListUnique } from "../text/text.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import type http from "node:http";
 
@@ -114,8 +114,10 @@ export function requireSha(res: http.ServerResponse, sha: unknown): string | nul
  * count: absent → `fallback` (or, when no fallback is given, the parameter is required and
  * its absence is its own 400 — "<name> required"); present but not a plain decimal integer
  * of the requested kind → 400 with the shared wording ("<name> must be a … integer (got
- * …)"). The transcript's n, the backlog's index, and history's n all ride it, so their
- * 400 wording and their absent-vs-malformed split cannot drift. windowDays deliberately
+ * …)"), carrying the same decimalSlipClause hint the CLI's count/position/port parsers
+ * append, so a GUI operator sees which slip named their value. The transcript's n,
+ * the backlog's index, and history's n all ride it, so their 400 wording and their
+ * absent-vs-malformed split cannot drift. windowDays deliberately
  * does not come through here — a report URL typo degrades to the default window instead of
  * erroring. Returns the parsed value, or null once the 400 is sent. */
 export function intQuery(
@@ -137,7 +139,7 @@ export function intQuery(
       res,
       400,
       {
-        error: `${name} must be a ${kind === "positive" ? "positive" : "non-negative"} integer${gotSuffix(raw)}`,
+        error: `${name} must be a ${kind === "positive" ? "positive" : "non-negative"} integer${gotSuffix(raw)}${decimalSlipClause(raw, kind)}`,
       },
     );
     return null;

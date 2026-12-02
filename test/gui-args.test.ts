@@ -247,3 +247,17 @@ test("rejectBadQueueFileName refuses each unsafe shape with the shared 400", () 
     );
   }
 });
+
+test("intQuery names the count slip in its 400", () => {
+  for (const [raw, kind, clause] of [
+    ["0", "positive", "the count must be at least 1"],
+    ["1e3", "positive", "scientific notation"],
+    ["1,000", "non-negative", "grouped with , or ;"],
+    ["5 ", "non-negative", "leading or trailing whitespace"],
+  ] as const) {
+    const bad = fakeRes();
+    assert.equal(intQuery(new URLSearchParams(`n=${encodeURIComponent(raw)}`), bad.res, "n", kind), null);
+    assert.equal(bad.captured.status, 400);
+    assert.match(bad.captured.body, new RegExp(clause.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+});
