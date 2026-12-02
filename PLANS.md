@@ -85,6 +85,53 @@ Add the same badge fragment to the team header: `budget: $12.34/$50 today` while
 **Do not.** Change `budgetBadge` or `src/status/`, add a flag or config knob, hide the fragment
   when spend is zero, or move the existing build/bootstrap/main-check/merge-queue fragments.
 
+### `tumwater-team status` names the gate holding each idle role — its own daily cap, its own quiet hours, the team's budget pause, the disk floor, or the maintenance allowance — instead of a plain `idle`, so a run reading its team sees why a sibling starts no work (planned 2026-12-02 by the plan role; independent in deliverable of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; it shares src/team-cli.ts and the docs/how-it-works.md status sentence with the waiting team-status budget entry, which adds the header's `budget:` fragment there while this entry edits only `statusLines`' role lines and that sentence's role-hold clause, so whichever of the two lands second rebases; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+**Goal.** A run already reads its team's state through `tumwater-team status`, but a role that
+is not running reads only `idle`. The snapshot the view already loads carries the scheduler's own
+holds — `capPaused`, `roleQuietPaused`, `budgetPausedRoles`, `disk`, and `maintenanceQuota` — and
+`tumwater status` and both dashboards render their labels through `rolePhase`, while the team
+view ignores them. A sibling held by its own daily cap, its own quiet hours, the team budget, the
+disk floor or the maintenance allowance therefore looks like a role with nothing to do. Name the
+hold in that role's state cell, using the same labels the operator's status table shows.
+**Approach.**
+- In `statusLines` (src/team-cli.ts), keep the existing state choice (`running`, `paused`,
+  `idle`). When it resolves to `idle` and the team is running, call `rolePhase`
+  (src/ui/status-model.ts) with no live progress and no merge cell, the snapshot's
+  `budgetPausedRoles`, `capPaused`, `roleQuietPaused[row.role]`, `disk?.held === true`, and a
+  maintenance label built from `snap.maintenanceQuota` when it holds this role. Adopt the result
+  only when it is one of that ladder's gate labels — `waiting: daily cap spent`,
+  `quiet until <end>`, `waiting: budget spent`, `waiting: low disk`, or
+  `waiting: maintenance allowance used <used>/<allowance>` — so a stopped team, an unheld role
+  and any other phase keep today's `idle` byte-for-byte.
+- Pass `false` for the bootstrap gate and no restart hold: the header already carries the
+  bootstrap's progress and the build badge carries a restart hold, so this entry neither repeats
+  them nor changes the header. Pass no user-pause flag because the existing `paused` state is
+  checked first.
+- A held row keeps its claim field and last outcome exactly as today, but drops the `next run`
+  suffix: a gate that blocks the next start makes a sleeping countdown misleading. An unheld
+  `idle` row keeps its last outcome and next run unchanged.
+- docs/how-it-works.md's `tumwater-team status` sentence gains the role-hold clause: an idle role
+  names the gate holding it (its own daily cap or quiet hours, the team budget pause, the disk
+  floor, or the maintenance allowance), while bootstrap progress and restart holds stay in the
+  header.
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+**Acceptance criteria.**
+- With `maxDailyCostUsdPerRole.clean` below `spentRunnerState("clean", …)`'s today spend, the
+  team view's clean line reads `clean — waiting: daily cap spent — <its last outcome>` and carries
+  no `next run:` suffix; an unheld role's line in the same fixture still reads `bugfix — idle`
+  (plus its last outcome and next run when it has them).
+- With `quietHoursPerRole.clean` covering the current local time, its line reads
+  `clean — quiet until <HH:MM> — <its last outcome>`, the same end time `tumwater status` shows.
+- A stopped team still prints every non-running role as `idle`, a running role still reads
+  `running`, an operator-paused role still reads `paused`, and a bootstrap-held role still reads
+  `idle` (the header's `bootstrap: … plans done` fragment is unchanged).
+- The header, queued lines, claim and last-outcome fields, 4,096-byte cut, refusals and the
+  read-only guarantee are unchanged; test/team-cli.test.ts passes with only the new hold cases
+  and any header line unaffected.
+**Do not.** Change `rolePhase`, src/ui/status-model.ts, the header fragments or `budgetBadge`;
+  add a flag, config key, JSON form or dashboard twin; show bootstrap or restart holds on role
+  lines; or reword a role line the gates do not hold.
+
 ## Objections
 
 
