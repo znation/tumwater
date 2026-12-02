@@ -103,6 +103,59 @@ rendered line.
 canonical block), count the rendered line or the store total instead of the lesson text, or
 change the 300-byte per-lesson cap.
 
+### `tumwater-team status` names the build the team is running and how far main has moved past it, so a run reading its team sees which harness code is live instead of inferring it from the source it just read (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the in-flight lesson-size entry, which takes src/roles/role-notes-write.ts, src/roles/role-view.ts, src/roles/role-view-types.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts, docs/cli.md and docs/how-it-works.md's role-notes paragraph; neither names src/team-cli.ts, test/team-cli.test.ts or docs/invariants.md, and this entry edits docs/how-it-works.md's `tumwater-team` sentence, a different sentence; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md docs/invariants.md)
+
+**Goal.** Every operator surface that names which harness is running goes through `buildBadge`
+and `buildLabel` — `tumwater status`'s header, the dashboard sidebar's Version row, `doctor`'s
+running line, and `tumwater start`'s banner (INV-A8) — but `tumwater-team status`, the read-only
+view a run uses to see its own team, names no build at all. A run that inspects the source on
+disk cannot tell whether the harness executing it was compiled from that same commit, and a run
+that files a bug or a plan cannot quote the build it saw it on. Add the same build fragment the
+status header already carries to the team header, after the quiet-hours window and before main's
+check, so a run and an operator read one wording for the build.
+
+**Approach.**
+- src/team-cli.ts: import `buildBadge` alongside the other badges it already imports. Add a
+  module-private `buildText(snap, now)` beside `mainCheckText`: `buildBadge(snap.build, now)`
+  with its leading `, ` stripped (the same composition `mainCheckText` uses for its ` · `), and
+  `""` when that leaves nothing, so a stamp-less dist adds no separator. Its doc comment says it
+  is the run's twin of `statusHeaderLine`'s build fragment (`buildBadge` is the one home of the
+  staleness, update-waiting and restart suffixes).
+- `statusLines`' header: put `${buildText(snap, now)}` after `${quiet}` and before
+  ` · ${mainCheckText(...)}`. The snapshot already carries `build` only while the orchestrator
+  marker says the team is running (`snapshotRunFields` in src/status/status-data.ts), so a
+  stopped team's header is byte-identical to today and no extra guard is needed.
+- test/team-cli.test.ts: add cases that write an orchestrator marker with
+  `writeOrchestratorMarker(root, [], { build })` (the helper already passes `build` through): a
+  checkout build `{ sha: "a".repeat(40), builtAt }` makes the first line start
+  `team: running · build aaaaaaaa · main check`; a release build with `release: "0.13.1"` names
+  `version 0.13.1 (build aaaaaaaa)`; a `stale: true, aheadCommits: 2` build carries
+  `— update available (2 commits)`; a running marker with no build prints the header it prints
+  today, with no doubled separator. Leave the existing stopped-team header assertion unchanged.
+- docs/how-it-works.md: in the `tumwater-team status` parenthetical, after the quiet-hours
+  window, name the running build — `build a1b2c3d4`, or `version 0.13.1 (build a1b2c3d4)` for a
+  release install — with the same update/staleness/restart suffixes `tumwater status` shows.
+- docs/invariants.md: in INV-A8, add `tumwater-team status` to the surfaces the guarantee names,
+  `src/team-cli.ts` (`buildText`, `statusLines`) to Binds, and the new test names to Pinned by.
+
+**Acceptance criteria.**
+- Given a running team whose orchestrator marker carries `build: { sha: "a".repeat(40),
+  builtAt }` and no release, the first line of `tumwater-team status` begins
+  `team: running · build aaaaaaaa · main check`.
+- Given the same build with `release: "0.13.1"`, the line names
+  `version 0.13.1 (build aaaaaaaa)` instead of `build aaaaaaaa`.
+- Given a build with `stale: true, aheadCommits: 2`, the line carries
+  `— update available (2 commits)` after the stamp.
+- A stopped team, and a running team whose marker carries no build stamp, print the same first
+  line as today, byte for byte, with no empty separator where the build would ride.
+- `tumwater-team runs` output is unchanged, and `tumwater-team status` still writes nothing
+  under the team root (the INV-CS2 read-only guarantee).
+- test/team-cli.test.ts's existing cases pass beside the new build cases.
+
+**Do not.** Read git or the dist's stamp file directly in src/team-cli.ts (use the snapshot's
+`build` only), change `tumwater status` or the dashboard's rendering, add the build to
+`tumwater-team runs`, or print the whole 40-character sha.
+
 
 ## Objections
 
