@@ -266,6 +266,31 @@ test("runs --role feature also prints feature-2's runs; runs --role feature-2 pr
   assert.equal(own.stdout, `${localStamp(base + 120_000)} feature-2 #1 changed — second instance\n`);
 });
 
+test("runs names each run's duration between the result and the detail", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs duration");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1 },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "first" },
+    { ts: base + 30_000, source: "feature", type: "run_start", run: 2 },
+    { ts: base + 160_000, source: "feature", type: "run_end", run: 2, result: "changed", summary: "second" },
+    { ts: base + 200_000, source: "feature", type: "run_end", run: 3, result: "changed", summary: "third" },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 200_000)} feature #3 changed — third`,
+      `${localStamp(base + 160_000)} feature #2 changed · 2m — second`,
+      `${localStamp(base + 90_000)} feature #1 changed · 90s — first`,
+      "",
+    ].join("\n"),
+  );
+});
+
 test("runs -n 31 exits 1 naming the cap", async () => {
   const root = tmpdir();
   await initProject(root, "team runs cap");
