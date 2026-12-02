@@ -8,7 +8,8 @@
  * the config-write domain module. Each handler adapts HTTP and touches no socket beyond its
  * own `res`.
  */
-import { setConfigKey, setDailyBudgetUsd, setRoleModelFields, unsetConfigKey } from "../config/config-write.js";
+import { setConfigKey, unsetConfigKey } from "../config/config-write.js";
+import { setDailyBudgetUsd, setRoleModelFields } from "../config/config-write-whole.js";
 import { configClearedNoopFlash, configUnchangedFlash } from "../text/phrases.js";
 import { checkDailyBudgetUsd, checkMinRunInterval } from "../config/config-keys.js";
 import { testNotifyHook } from "../events/notify-test.js";
@@ -21,9 +22,9 @@ import type http from "node:http";
 
 /** Handle POST /api/budget: the dashboard's budget-badge editor saves the daily cost cap —
  * same body discipline as /api/prompt (readJsonObject), and the same shared validation rule +
- * atomic setter in src/config/config-write.ts, so the cap is written the same from any caller and
- * the running orchestrator picks the change up on its next ~2 s poll. A cap already in place
- * answers `unchanged: true` and writes nothing. */
+ * atomic setter in src/config/config-write-whole.ts, so the cap is written the same from any
+ * caller and the running orchestrator picks the change up on its next ~2 s poll. A cap already
+ * in place answers `unchanged: true` and writes nothing. */
 export async function handleBudget(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
   const body = await readPostBody(req, res, '{"maxDailyCostUsd": 25}');
   if (!body) return;

@@ -288,7 +288,8 @@ writer behind `config edit` (`replaceConfigText`) writes exactly the object the 
 supplied, so a `roles` section in the saved buffer is written verbatim — no such write re-expands
 the built-in catalog either, because it never merges the catalog into what it lands.
 
-**Binds.** `src/config/config-write.ts` (`setConfigKey`, `unsetConfigKey`, `setDailyBudgetUsd`,
+**Binds.** `src/config/config-write.ts` (`setConfigKey`, `unsetConfigKey`),
+`src/config/config-write-whole.ts` (`setDailyBudgetUsd`, `setRoleModelFields`,
 `replaceConfigText`), `src/config/config-write-core.ts` (`preserveFileRoles`) and
 `src/config/config-request.ts` (`applyConfigRequest`).
 
@@ -2807,7 +2808,7 @@ report is kept in front of it. The scan tracks double-quoted strings, so a `//` 
 cannot disagree about what counts as a comment.
 
 **Binds.** `src/files/json-syntax.ts` (`jsonSlipSuffix`, `stripJsonc`); consumers
-`src/config/config.ts` (`parseJsonConfig`), `src/config/config-write.ts` (`replaceConfigText`) and
+`src/config/config.ts` (`parseJsonConfig`), `src/config/config-write-whole.ts` (`replaceConfigText`) and
 `src/agent/opencode/opencode-config.ts` (`operatorMcpNames`, which stays there and calls the moved
 `stripJsonc`).
 

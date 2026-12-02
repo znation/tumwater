@@ -5,11 +5,8 @@ import { errorMessage } from "../text/text.js";
 import { configUnchangedFlash } from "../text/phrases.js";
 import { loadConfigSafe, knownRoleIds, nonDefaultConfigEntries } from "../config/config.js";
 import { fail, say, sayJson, sayJsonLine } from "../terminal.js";
-import {
-  setConfigKey,
-  unsetConfigKey,
-  replaceConfigText,
-} from "../config/config-write.js";
+import { setConfigKey, unsetConfigKey } from "../config/config-write.js";
+import { replaceConfigText } from "../config/config-write-whole.js";
 import { canonicalConfigKey } from "../config/config-aliases.js";
 import { parseConfigKey, unknownConfigKeyError, unknownRoleFieldError } from "../config/config-keys.js";
 import { modelTierMap } from "../config/config-schema.js";

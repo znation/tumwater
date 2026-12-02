@@ -1,33 +1,24 @@
-/** Harness-mediated config WRITES — the four operator-editor mutators behind the operator
- * surfaces (the GUI's /api/budget endpoint, `tumwater config
- * set`/`unset`), addressed by key through config-keys.ts. The shared write MACHINERY these
- * verbs run on — the load → validate → atomic-write idiom, the cross-process lock, and the
- * raw/preserve-role helpers — lives in config-write-core.ts, which the director's staged
- * request (config-request.ts) also consumes; every writer here loads fresh (bypassing
- * config.ts's stat cache), validates before writing, and writes atomically, because readers
- * poll tumwater.json every ~2 s. The read side — defaults, loading, saving, and the
- * role-selection helpers — lives in config.ts, the per-run model derivations in
- * config-views.ts, and the config KEY language — how keys are parsed, addressed and given
- * per-key value screeners — lives in config-keys.ts (both the write verbs here and the read
- * side / doctor share it). */
+/** Harness-mediated config WRITES — the keyed operator-editor mutators behind the operator
+ * surfaces (the GUI's `config set`/`unset`, the CLI, `role --min-run-interval`), addressed by
+ * key through config-keys.ts. The shared write MACHINERY these verbs run on — the load →
+ * validate → atomic-write idiom, the cross-process lock, and the raw/preserve-role helpers —
+ * lives in config-write-core.ts, which the director's staged request (config-request.ts) also
+ * consumes; every writer here loads fresh (bypassing config.ts's stat cache), validates before
+ * writing, and writes atomically, because readers poll tumwater.json every ~2 s. The read side —
+ * defaults, loading, saving, and the role-selection helpers — lives in config.ts, the per-run
+ * model derivations in config-views.ts, and the config KEY language — how keys are parsed,
+ * addressed and given per-key value screeners — lives in config-keys.ts (both the write verbs
+ * here and the read side / doctor share it). The whole-config verbs — replaceConfigText,
+ * setDailyBudgetUsd and setRoleModelFields — live in config-write-whole.ts, and the plain-number
+ * shape screen lives in config-write-exponent.ts. */
 import { isDeepStrictEqual } from "node:util";
-import { readTextOrNull } from "../files/files.js";
 import { modelTierMap, type TumwaterConfig } from "./config-schema.js";
 import { isJsonObject, objectOrEmpty } from "../files/json-object.js";
-import { jsonSlipSuffix } from "../files/json-syntax.js";
-import { isExponentSpelling, errorMessage, gotSuffix } from "../text/text.js";
 import { show } from "./config-field-checks.js";
 import { canonicalConfigKey } from "./config-aliases.js";
-import { unknownRoleMessage } from "../roles/roles.js";
-import { configPath, CONFIG_BASENAME } from "../paths.js";
-import { writeJsonAtomic } from "../files/json-files.js";
-import { validateConfig } from "./config-validation.js";
 import {
   loadConfig,
   collapseBackendAliases,
-  overlayDefaults,
-  defaultConfig,
-  knownRoleIdsCached,
 } from "./config.js";
 import {
   checkDailyBudgetUsd,
@@ -39,7 +30,6 @@ import {
 } from "./config-keys.js";
 import {
   writeConfigMutation,
-  withConfigLock,
   fail,
   rawConfigObject,
   without,
@@ -48,6 +38,7 @@ import {
   withSectionOrDropped,
   type ConfigRecord,
 } from "./config-write-core.js";
+import { exponentRefusal } from "./config-write-exponent.js";
 
 /** Drop `field` from the `backends.<backend>` entry of the config `next`, dropping the whole
  * backend entry when it empties. The one home of the "remove a nested backend field, drop the
@@ -66,61 +57,6 @@ function dropNestedBackendField(
   return { ...next, backends: backends };
 }
 
-/** Set the daily cost budget cap in tumwater.json through the shared writer idiom (see
- * writeConfigMutation), after checkDailyBudgetUsd has screened the value with its own
- * actionable message — the one both dashboards flash. A cap the config already resolves to
- * (an omitted key resolves to the default) returns `unchanged: true` and writes nothing. */
-export function setDailyBudgetUsd(
-  root: string,
-  value: number,
-): { ok: true; unchanged?: true } | { ok: false; error: string } {
-  const problem = checkDailyBudgetUsd(value);
-  if (problem) return fail(problem);
-  let unchanged = false;
-  const result = writeConfigMutation(root, (cfg) => {
-    if (cfg.maxDailyCostUsd === value) {
-      unchanged = true;
-      return cfg; // the loaded config itself: writeConfigMutation skips the write
-    }
-    const next = { ...cfg, maxDailyCostUsd: value };
-    // A whole-config write: keep the file's own roles section (see preserveFileRoles).
-    preserveFileRoles(root, next);
-    return next;
-  });
-  return result.ok && unchanged ? { ok: true, unchanged: true } : result;
-}
-
-/** The top-level team keys whose value is a plain positive integer (validateConfig's
- * POSITIVE_INTEGER checks, config-validation.ts): the run-concurrency knobs plus the legacy
- * merge batch cap. For these, an exponent spelling like "4e1" is itself a JSON number (40)
- * that setConfigKey's JSON.parse would read past validateConfig's integer check and silently
- * write — the same silent misread the per-role instances/interval guards and the GUI
- * Settings rows refuse — so setConfigKey refuses it, naming the key and
- * writing nothing. */
-const PLAIN_INTEGER_TOP_LEVEL_KEYS = new Set([
-  "maxConcurrent",
-  "mergeBatchMax",
-  "maxConcurrentChecks",
-  "worktreeSlots",
-]);
-
-/** The duration-typed team keys whose value is a plain decimal second count (validateConfig's
- * DURATION_* rules, config-validation.ts): the top-level run-timing knobs plus the section
- * fields a dotted key names (`review.timeoutSeconds`, `check.timeoutSeconds`,
- * `idleBackoff.initialSeconds`/`maxSeconds`) and the per-role
- * `roles.<id>.minRunIntervalSeconds`. For these, an exponent spelling like "1e2" is itself a
- * JSON number (100) that setConfigKey's JSON.parse would read past validateConfig's numeric
- * check and silently write as the misread — the same silent misread the
- * CLI's `role --min-run-interval` and the GUI interval drawer refuse — so
- * setConfigKey refuses it, naming the key and writing nothing. `idleBackoff.factor` is a
- * multiplier, not a second count, so it is not in this set. */
-const PLAIN_DURATION_KEYS = new Set([
-  "minRunIntervalSeconds",
-  "runTimeoutSeconds",
-  "quietTimeoutSeconds",
-  "toolCallStallSeconds",
-]);
-
 // The result union the config-write verbs return: either the parsed value and the previous
 // one (so a caller can confirm the change; a value equal to the resolved one is a no-op and
 // the result carries `unchanged`), or a failure that left the file untouched. Shared by
@@ -128,74 +64,6 @@ const PLAIN_DURATION_KEYS = new Set([
 type SetConfigKeyResult =
   | { ok: true; value: unknown; oldValue: unknown; note?: string; unchanged?: true }
   | { ok: false; error: string };
-
-// The key-shape predicates for exponentRefusal's two numeric families, lifted out of its
-// body so "which keys take a plain integer or a plain second count" is read from the
-// key families instead of inline OR chains over `parsed`.
-/** The integer-bound keys: the top-level run-concurrency knobs (see
- * PLAIN_INTEGER_TOP_LEVEL_KEYS), the per-role `instances` count and the
- * `bootstrap.untilPlansDone` and `githubIssues.scanIntervalMinutes` section fields. For
- * these, an exponent spelling is refused with the "plain integer" message. */
-function isPlainIntegerKey(
-  parsed: ReturnType<typeof parseConfigKey>,
-  key: string,
-): boolean {
-  return (
-    (parsed.kind === "top" && PLAIN_INTEGER_TOP_LEVEL_KEYS.has(key)) ||
-    (parsed.kind === "role" && parsed.field === "instances") ||
-    (parsed.kind === "section" && parsed.section === "bootstrap" && parsed.field === "untilPlansDone") ||
-    // A whole number of minutes like the team knobs — the dotted form became addressable with
-    // the mirror section, and its exponent misread (`6e1` → 60) is the same silent one.
-    (parsed.kind === "section" && parsed.section === "githubIssues" && parsed.field === "scanIntervalMinutes")
-  );
-}
-
-/** The duration-typed keys: a top-level second-count knob, the section fields a dotted
- * key names (review/check's timeoutSeconds, idleBackoff's second counts), or the
- * per-role minRunIntervalSeconds. They take plain decimals, not integers, so the
- * refusal says "plain second count" — the wording the CLI's
- * `role --min-run-interval` and the GUI drawer all use for the same misread. */
-function isPlainDurationKey(parsed: ReturnType<typeof parseConfigKey>): boolean {
-  return (
-    (parsed.kind === "top" && PLAIN_DURATION_KEYS.has(parsed.key)) ||
-    (parsed.kind === "section" &&
-      ((parsed.section === "review" && parsed.field === "timeoutSeconds") ||
-        (parsed.section === "check" && parsed.field === "timeoutSeconds") ||
-        (parsed.section === "idleBackoff" && (parsed.field === "initialSeconds" || parsed.field === "maxSeconds")))) ||
-    (parsed.kind === "role" && parsed.field === "minRunIntervalSeconds")
-  );
-}
-
-/** The dollar-typed keys: the team-wide daily cost cap and the per-role cap map. For
- * these, an exponent spelling is refused with the "plain dollar amount" message. */
-function isPlainDollarKey(parsed: ReturnType<typeof parseConfigKey>): boolean {
-  return (
-    (parsed.kind === "top" && parsed.key === "maxDailyCostUsd") ||
-    (parsed.kind === "map" && parsed.map === "maxDailyCostUsdPerRole")
-  );
-}
-
-// The shape screen that stops setConfigKey's JSON.parse from silently writing an exponent
-// spelling ("4e1" → 40, "1e2" → 100) past a plain-integer, plain-second-count or
-// plain-dollar key's numeric check: each family's refusal names the key and writes
-// nothing — the twin of the per-role guards and the GUI Settings rows and cap drawer. A
-// blank or non-exponent spelling passes through to
-// the parse below (a non-exponent invalid is left for validateConfig's own message).
-function exponentRefusal(
-  parsed: ReturnType<typeof parseConfigKey>,
-  key: string,
-  trimmed: string,
-): string | null {
-  if (trimmed === "" || !isExponentSpelling(trimmed)) return null;
-  if (isPlainIntegerKey(parsed, key))
-    return `${key} must be a plain integer — no exponent notation${gotSuffix(trimmed)}`;
-  if (isPlainDurationKey(parsed))
-    return `${key} must be a plain second count like 300, 0.5, or .5 — no +/-, exponent, or hex notation${gotSuffix(trimmed)}`;
-  if (isPlainDollarKey(parsed))
-    return `${key} must be a plain dollar amount like 25, 12.50, or .5 — no +/-, exponent, or hex notation${gotSuffix(trimmed)}`;
-  return null;
-}
-
 /** Set ONE top-level key of tumwater.json from its raw CLI text (`tumwater config set`'s
  * engine): the key must be a member of TOP_LEVEL_KEYS — the same protection checkKnownKeys
  * gives the file itself, so `config set modle x` cannot write a dead key the runtime would
@@ -459,73 +327,6 @@ export function setConfigKey(
   if (parsed.kind !== "top") return writeDottedKey(parsed, value);
   return writeTopLevelKey(key, value);
 }
-
-
-/** Set a role's provider/model/thinking/backend override set in tumwater.json (`roles.<base>`),
- * the write behind the dashboard role drawer's Model overrides editor: one writeConfigMutation
- * rebuilds `roles.<base>` from the FILE's own `roles` section (the `rawConfigObject(root).roles` /
- * `objectOrEmpty` idiom setConfigKey's role branch uses, so the write never re-expands the
- * operator's partial section), and validateConfig's `roles.<id>` check (checkModelTriple,
- * modelShape "tier-name") owns the whole candidate, so a bad `thinking` level writes nothing.
- * An unknown base id writes nothing too — refused up front, because validateConfig is skipped
- * on the no-op path (a clear of fields a role the file never held changes nothing) and the
- * writer must not answer a phantom role "updated". `undefined` leaves that field as the file
- * has it; `""` deletes it (never stores an empty string, which checkStringField rejects), and
- * clearing the entry's last override removes `roles.<base>` entirely rather than leaving an
- * empty object (the file-wide no-empty-object invariant unsetConfigKey's `without` keeps).
- * An all-no-op call (every named field already absent-or-equal) returns the loaded config
- * unchanged and writeConfigMutation skips the write, so clearing keys the file never held
- * leaves its bytes identical. */
-export function setRoleModelFields(
-  root: string,
-  base: string,
-  fields: { provider?: string; model?: string; thinking?: string; backend?: string },
-): { ok: true; unchanged?: true } | { ok: false; error: string } {
-  // An unknown base id writes nothing. validateConfig owns the refusal when the write changes
-  // the candidate, but it is skipped on the no-op path (clearing fields a role the file never
-  // held changes nothing), so refuse the phantom role up front — the same knownRoleIds guard
-  // the CLI's unsetConfigKey clear paths and the GUI's rejectBadRole use — rather than answer
-  // a bogus id "updated".
-  if (!knownRoleIdsCached(root).includes(base)) return fail(unknownRoleMessage(base, knownRoleIdsCached(root)));
-  let unchanged: true | undefined; // set when no field differs from the file
-  const result = writeConfigMutation(root, (cfg) => {
-    const rawRolesCandidate = rawConfigObject(root).roles;
-    const rawRoles = objectOrEmpty(rawRolesCandidate) as Record<string, Record<string, unknown>>;
-    const rawEntryCandidate = rawRoles[base];
-    const rawEntry = objectOrEmpty(rawEntryCandidate);
-    const nextEntry = { ...rawEntry };
-    let changed = false;
-    for (const [key, value] of Object.entries(fields)) {
-      if (value === undefined) continue; // leave that field as the file has it
-      if (value === "") {
-        if (Object.prototype.hasOwnProperty.call(nextEntry, key)) {
-          delete nextEntry[key];
-          changed = true;
-        }
-      } else if (nextEntry[key] !== value) {
-        nextEntry[key] = value;
-        changed = true;
-      }
-    }
-    if (!changed) {
-      unchanged = true;
-      return cfg; // writeConfigMutation skips the write — file bytes identical
-    }
-    const nextRoles = { ...rawRoles };
-    // Clearing the entry's last override empties it — never leave an empty `roles.<base>: {}`
-    // (the file-wide no-empty-object invariant unsetConfigKey's `without` keeps); an emptied
-    // entry falls back to the catalog's defaults at load. When the section empties entirely,
-    // drop the `roles` key too, exactly as unsetConfigKey's role branch does.
-    if (Object.keys(nextEntry).length === 0) delete nextRoles[base];
-    else nextRoles[base] = nextEntry;
-    if (Object.keys(nextRoles).length === 0)
-      return without(cfg as unknown as Record<string, unknown>, "roles") as unknown as TumwaterConfig;
-    return { ...cfg, roles: nextRoles } as unknown as TumwaterConfig;
-  });
-  if (result.ok && unchanged) return { ok: true, unchanged: true };
-  return result;
-}
-
 /** Unset the top-level key `parsed.key` from the raw file, reverting it to its default or to
  * absence (a whole-config write). Absent from the file (only a default carries it): nothing to
  * remove — return the config unchanged so writeConfigMutation skips the write. */
@@ -712,67 +513,4 @@ export function unsetConfigKey(
   });
   if (!result.ok) return result;
   return { ok: true, oldValue };
-}
-
-/** Replace the whole tumwater.json from its replacement `text` (the raw bytes an editor or a
- * `--file` supplied), the bulk twin of the per-key `config set`/`unset` verbs: `edit` is the
- * command that takes the whole file, so a multi-key change goes through this same lock,
- * validation and atomic write instead of a hand edit that is not validated until the next ~2 s
- * poll. The write is all-or-nothing and byte-exact when it lands: the `text` must parse as JSON
- * and be an object (a scalar or array is refused), then it passes the same two-pass validation a
- * load runs (the raw file first, so its own errors keep their precise messages, then the merged
- * candidate, so cross-field defaults still apply); the accepted object is serialized as
- * two-space JSON with a trailing newline and written atomically under the config lock, or not
- * written at all when that serialization is already byte-identical to the current file. A whole
- * write like this cannot re-expand the file's roles section — it writes exactly the object the
- * caller supplied — so INV-B3 stays true: a partial `roles` section is preserved verbatim
- * because it is the file's own bytes. The writer writes exactly the supplied file text and never
- * commits (the config is untracked); every failure returns `{ ok: false, error }` and leaves the
- * file byte-identical, the same contract as `writeConfigMutation`.
- *
- * `changed` reports whether the file's bytes changed on disk: `false` when the accepted
- * serialization equals the current file (including a whitespace-only difference, which the
- * two-space re-serialization folds away), `true` after a real write. A missing file is the bare
- * defaults, so its `current` reads as empty and any accepted object writes as `changed: true`.
- */
-export function replaceConfigText(
-  root: string,
-  text: string,
-): { ok: true; changed: boolean } | { ok: false; error: string } {
-  const file = configPath(root);
-  try {
-    return withConfigLock(root, (): { ok: true; changed: boolean } | { ok: false; error: string } => {
-      let raw: unknown;
-      try {
-        raw = JSON.parse(text);
-      } catch (err) {
-        return fail(`${CONFIG_BASENAME} is not valid JSON: ${errorMessage(err)}${jsonSlipSuffix(text)}`);
-      }
-      if (!isJsonObject(raw)) return fail(`${CONFIG_BASENAME} must hold a JSON object`);
-      // Collapse legacy/new pi spellings so an editor that wrote both forms never lands them;
-      // the collapse is idempotent, so it cannot alter a file that held one spelling.
-      const collapsed = collapseBackendAliases(raw as unknown as TumwaterConfig);
-      try {
-        validateConfig(collapsed, CONFIG_BASENAME, true); // raw pass — the file's own message wins
-      } catch (err) {
-        return fail(errorMessage(err));
-      }
-      try {
-        validateConfig(overlayDefaults(defaultConfig(), collapsed)); // merged pass — cross-field defaults
-      } catch (err) {
-        return fail(errorMessage(err));
-      }
-      const candidate = JSON.stringify(collapsed, null, 2) + "\n";
-      const current = readTextOrNull(file) ?? ""; // absent file — the bare defaults; a write always changes something
-      if (candidate === current) return { ok: true, changed: false };
-      try {
-        writeJsonAtomic(file, collapsed, true); // writes exactly `candidate` (2-space + newline)
-      } catch (err) {
-        return fail(errorMessage(err));
-      }
-      return { ok: true, changed: true };
-    });
-  } catch (err) {
-    return fail(errorMessage(err)); // lock acquire timeout/failure — nothing written
-  }
 }

@@ -5,7 +5,8 @@
  * per-key values without performing a write, so burying this in the config-write module made
  * read-side callers import from the "config WRITES" layer. The mutators (the load →
  * validate → atomic-write idiom, the cross-process lock) live in src/config/config-write-core.ts
- * (the operator-editor verbs in src/config/config-write.ts;
+ * (the operator-editor verbs in src/config/config-write.ts and
+ * src/config/config-write-whole.ts;
  * the director's staged request in src/config/config-request.ts);
  * the per-key validators and key-shape parsing here are the one home of the wording both the
  * writers and the read side show. */

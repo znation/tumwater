@@ -1,4 +1,4 @@
-// Tests for src/config/config-write.ts's budget setter (setDailyBudgetUsd),
+// Tests for src/config/config-write-whole.ts's budget setter (setDailyBudgetUsd),
 // the shared setter behind the GUI's /api/budget endpoint.
 // The key-editing engine lives in test/config-write.test.ts.
 
@@ -9,7 +9,7 @@ import path from "node:path";
 import { readJson } from "./helpers/json-read.js";
 import { withReadOnlyDir } from "./helpers/fs-faults.js";
 import { skipIfRoot, tmpdir } from "./fixtures/repo-fixtures.js";
-import { setDailyBudgetUsd } from "../src/config/config-write.js";
+import { setDailyBudgetUsd } from "../src/config/config-write-whole.js";
 import { defaultConfig, loadConfig, saveConfig } from "../src/config/config.js";
 
 // setDailyBudgetUsd — the shared setter behind the GUI's

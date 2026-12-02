@@ -1,7 +1,10 @@
-// Tests for src/config/config-write.ts's key-editing engine (setConfigKey, parseConfigKey) and
+// Tests for src/config/config-write.ts's key-editing engine (setConfigKey) and
 // the module-wide invariants the shared write machinery in src/config/config-write-core.ts
-// upholds (the file's own roles section, one pi spelling, cross-process locking). The budget
-// setter is in test/config-budget.test.ts, the
+// upholds (the file's own roles section, one pi spelling, cross-process locking). The whole-config
+// verbs (setDailyBudgetUsd, setRoleModelFields, replaceConfigText) live in
+// src/config/config-write-whole.ts, the per-key engine in src/config/config-write.ts, and
+// parseConfigKey in src/config/config-keys.ts.
+// The budget setter is in test/config-budget.test.ts, the
 // config request in test/config-request.test.ts, and unsetConfigKey in
 // test/config-unset-key.test.ts. Tests for src/config/config.ts itself live in
 // test/config.test.ts and for src/config/config-validation.ts in test/config-validation.test.ts.
@@ -13,7 +16,8 @@ import path from "node:path";
 import { readJson } from "./helpers/json-read.js";
 import { spawnLockHolder, stopChild } from "./helpers/child-process.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { setConfigKey, unsetConfigKey, setDailyBudgetUsd, setRoleModelFields, replaceConfigText } from "../src/config/config-write.js";
+import { setConfigKey, unsetConfigKey } from "../src/config/config-write.js";
+import { setDailyBudgetUsd, setRoleModelFields, replaceConfigText } from "../src/config/config-write-whole.js";
 import { completionConfigKeys, configValueWords } from "../src/cli/cli-completion.js";
 import { parseConfigKey } from "../src/config/config-keys.js";
 import { helpTopic } from "../src/cli/cli-help.js";
