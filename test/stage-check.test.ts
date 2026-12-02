@@ -16,6 +16,7 @@ import {
 } from "../src/stage/stage-backlog-checks.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, loggingGit, makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
+import { dropLooseObject } from "./helpers/git-faults.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 
 // Unit coverage for src/stage/stage-check.ts (PLANS.md "Pre-queue self-check, part 1/2"):
@@ -1553,6 +1554,20 @@ test("a re-filed entry main archived while the change ran is flagged from main's
   const findings = await stageCheckFindings(wt, "main", "selfcheck");
   assert.equal(findings.length, 1, `expected one finding, got ${JSON.stringify(findings)}`);
   assert.match(findings[0]!, /BUGS-FIXED\.md/);
+});
+
+test("a failed base read yields no re-filed finding", async () => {
+  // A failed base read must not collapse to an empty base, which would make every `## Open`
+  // entry look newly added. Drop the base tree object so only the merge-base read fails: main's
+  // newer archive commit, and so BUGS-FIXED.md at main's tip, still reads.
+  const { root, wt } = await repoWith({ "BUGS.md": bugsRecord("_None yet._\n") });
+  writeFileDeep(path.join(root, "BUGS-FIXED.md"), `# Fixed bugs\n\n## Fixed\n\n### ${REFILED_TITLE} — fixed 2026-11-23 by the bugfix role\n\n**Fix:** it works now.\n`);
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "-m", "archive the fix");
+  dropLooseObject(root, "HEAD^");
+  fs.writeFileSync(path.join(wt, "BUGS.md"), bugsRecord(`### ${REFILED_TITLE}\n\n**Symptom:** it filed twice.\n`));
+
+  assert.deepEqual(await stageCheckFindings(wt, "main", "selfcheck"), []);
 });
 
 test("a fresh open bug, a pre-existing open twin, and a fix move all stay quiet", async () => {

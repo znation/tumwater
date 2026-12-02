@@ -66,6 +66,7 @@ import { conflictMarkerReason } from "../merge/merge-git.js";
 import { protectedEditReason } from "../review/protected-edits.js";
 import { secretLeakReason } from "../review/secret-leaks.js";
 import { changeBaseRev, fileContentAt } from "../git/git.js";
+import { gitTry } from "../git/git-run.js";
 import { readDirTextOrEmpty } from "../files/files.js";
 import {
   FINISHED_ARCHIVES,
@@ -126,11 +127,16 @@ function stageBaseFor(wt: string, mainBranch: string): StageBase {
     if (revRead === null) revRead = changeBaseRev(wt, mainBranch);
     return revRead;
   };
-  const atCache = new Map<string, Promise<string>>();
+  const atCache = new Map<string, Promise<string | undefined>>();
   const at = (file: string): Promise<string | undefined> => {
     let read = atCache.get(file);
     if (read === undefined) {
-      read = rev().then((r) => fileContentAt(wt, r, file));
+      // Not `fileContentAt`: it maps a failed `git show` to "", and a caller cannot then tell a
+      // failed base read from a file that existed and was empty. The guard below needs the
+      // difference, so the failure stays undefined here.
+      read = rev()
+        .then((r) => gitTry(wt, "show", `${r}:${file}`))
+        .then((text) => text ?? undefined);
       atCache.set(file, read);
     }
     return read.catch(() => undefined);
@@ -245,8 +251,8 @@ async function bugsFindings(wt: string, mainBranch: string, base: StageBase): Pr
   const findings = [
     baseMd === undefined ? undefined : ungroundedRefusalFinding("BUGS.md", head, baseMd),
     malformedNeedsReviewFinding("BUGS.md", head, baseMd ?? ""),
-    // Without a merge-base there is no way to tell a newly filed copy from a pre-existing open
-    // twin, and this finding only counts entries the change adds: a failed base read yields none.
+    // A failed base read cannot tell a newly filed copy from a pre-existing open twin, and this
+    // finding only counts entries the change adds: a failed base read yields none.
     baseMd === undefined ? undefined : refiledFixedBugFinding(head, baseMd, archive),
   ];
   return findings.filter((f): f is string => f !== undefined);
