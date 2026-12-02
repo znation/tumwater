@@ -189,6 +189,9 @@ function mergeFailureSection(events: HarnessEvent[]): ClusterSection {
   return section(clusterMessages(messages, MERGE_FAILURE_TOP), total);
 }
 
+/** A role with no counted outcomes — the zero baseline roleStats starts a role on (a fresh
+ * copy, since roleStats mutates it) and deltaRows hands a role missing from either window.
+ * One home for the zero shape so a future RoleStats field is added once. */
 const ZERO_ROLE_STATS: RoleStats = { runs: 0, errors: 0, quietKills: 0, rejections: 0 };
 
 function roleStats(events: HarnessEvent[]): Map<string, RoleStats> {
