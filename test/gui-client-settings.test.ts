@@ -1452,6 +1452,41 @@ test("renderIssues splices the open body only into the row its position still ma
   assert.doesNotMatch(gone, /<pre class='mono'>/);
 });
 
+test("a refetched list drops an open detail whose position now names a different issue", async () => {
+  const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
+  for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard", "issuescard"]) els[id] = { innerHTML: "", dataset: {} };
+  const now = Date.now();
+  const first = ISSUES_DOC(now);
+  // A scan moved #7 ahead of #4, so position 1 names a different issue than when the detail was
+  // read. The slot must not stay open over the new row, and its View click must refetch.
+  const rescanned = {
+    ...first,
+    issues: [
+      { ...first.issues[1]!, position: 1 },
+      { ...first.issues[0]!, position: 2 },
+      first.issues[2]!,
+    ],
+  };
+  let listCalls = 0;
+  let detailCalls = 0;
+  const { fetchIssues, issueViewClick } = settingsScope({
+    $: (id: string) => els[id],
+    getJson: async (path: string) => {
+      if (path === "/api/issues") return ++listCalls === 1 ? first : rescanned;
+      detailCalls++;
+      return { position: 1, number: 4, title: "Fourth & <b>bold</b>", text: "issue 1: #4 — Fourth" };
+    },
+  });
+  await fetchIssues();
+  await issueViewClick("1");
+  assert.match(els["issuescard"]!.innerHTML, /<pre class='mono'>issue 1: #4 — Fourth<\/pre>/);
+  await fetchIssues();
+  assert.doesNotMatch(els["issuescard"]!.innerHTML, /<pre class='mono'>/, "a renumbered row does not inherit the old detail");
+  assert.match(els["issuescard"]!.innerHTML, /data-action='issues-view' data-position='1'>View<\/button>/);
+  await issueViewClick("1");
+  assert.equal(detailCalls, 2, "the row's View click refetches the issue now at that position");
+});
+
 test("fetchIssues builds the card and fills it from GET /api/issues; a failed fetch is the error panel", async () => {
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
   for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard", "issuescard"]) els[id] = { innerHTML: "", dataset: {} };

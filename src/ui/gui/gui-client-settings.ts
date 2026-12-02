@@ -28,7 +28,9 @@
  * mirror (GET /api/issues, the same read `tumwater issues` prints) — never a `gh` call, only the
  * ledger the hourly scan wrote — with the mirror's counts, each issue's trust and mirror state and
  * its age, a search box and a state picker that narrow the rows through the endpoint's own `q` and
- * `state` parameters, and no action beyond reading one issue's detail. */
+ * `state` parameters, and each row's View, which reads that issue's whole detail through GET
+ * /api/issues-show (the twin of `tumwater issues --show <n>`); no action beyond reading one
+ * issue's detail. */
 export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // One home for turning a thrown value into the message a flash shows: the fetch/parse/post
   // helpers throw the server's JSON-decoded value, which for the server's own errors is an
@@ -47,9 +49,12 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // field. A refused read ({ ok: false, message }) keeps the row open with the server's own
   // sentence; a transport failure lands in the catch. clientErrorMessage is the one read
   // every message gets, so the wording cannot drift between the two cards.
-  async function rowViewClick(position, open, setOpen, paint, path, makeSlot) {
+  async function rowViewClick(position, open, setOpen, paint, path, makeSlot, isOpen) {
     const n = Number(position);
-    if (open !== null && open !== undefined && open.position === n) {
+    const openHere = isOpen
+      ? isOpen(open, n)
+      : open !== null && open !== undefined && open.position === n;
+    if (openHere) {
       setOpen(null);
       paint();
       return;
@@ -667,7 +672,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     const f = issuesFilterValue(filter);
     const filtered = issuesFilterOn(f);
     const rows = (d.issues || []).map((r) => {
-      const isOpen = issuesSlotOpen(open, r.position);
+      const isOpen = issuesSlotOpen(open, r);
       return "<div class='settings-row'><strong>" + r.position + ". #" + r.number + " " +
         (r.url ? "<a rel='noopener' target='_blank' href='" + esc(r.url) + "'>" + esc(r.title) + "</a>"
           : esc(r.title)) + "</strong>" +
@@ -712,10 +717,17 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     if (lastIssues) paintIssues();
     return fetchIssues();
   }
-  // Whether the open slot belongs to this row: the position alone, because the mirror numbers its
-  // rows over the whole list and a refetch of the same ledger never renumbers them.
-  function issuesSlotOpen(open, position) {
-    return open !== null && open !== undefined && open.position === position;
+  // Whether the open slot belongs to this row. The position alone is not enough: a scan between
+  // the list read and the detail read can move an open issue to the closed rows and renumber
+  // every position after it, so the slot also names the issue number it was read for (an error
+  // slot names the number the clicked row showed). A detail whose number no longer matches the
+  // row at that position paints no body rather than landing under another issue.
+  function issuesSlotOpen(open, row) {
+    return open !== null && open !== undefined && open.position === row.position &&
+      (open.number === undefined || open.number === row.number);
+  }
+  function issuesRowAtPosition(position) {
+    return ((lastIssues && lastIssues.issues) || []).find((r) => r.position === position) || null;
   }
   // The open row's detail, built once when the read comes back: the CLI's whole detail text —
   // title, url, author and association, labels, update time, tumwater's state lines and the body
@@ -729,11 +741,27 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // The row's View button: the browser twin of tumwater issues --show <n> — a read-only GET
   // /api/issues-show?position=<n> whose reply fills that row's slot. One row is open at a time
   // (opening another closes the open one, and a second click on the open row collapses it without
-  // refetching), and the fetched text is kept, so a repaint of the card never refetches it. A read
-  // the endpoint refused keeps the row open with the server's message; the card is read-only, so
-  // reading a detail never posts anything.
+  // refetching), and the fetched text is kept, so a repaint of the card never refetches it. The
+  // slot carries the issue number as well as the position, so a scan between the list and detail
+  // reads neither splices a detail under another issue nor lets a stale slot collapse a row that
+  // now names a different issue. A read the endpoint refused keeps the row open with the
+  // server's message; the card is read-only, so reading a detail never posts anything.
   async function issueViewClick(position) {
-    return rowViewClick(position, issuesOpen, (next) => { issuesOpen = next; }, paintIssues, "/api/issues-show", () => ({}));
+    // An open slot collapses only when it still names the issue this position holds now: a scan
+    // between the list and detail reads can renumber the rows, and a position-only check would
+    // swallow the next View click without fetching. The slot carries the issue number, so the
+    // same number guard renderIssues uses decides both the collapse and the fetch.
+    return rowViewClick(position, issuesOpen, (next) => { issuesOpen = next; }, paintIssues,
+      "/api/issues-show",
+      (d, n) => {
+        const shown = issuesRowAtPosition(n);
+        return { number: d ? d.number : (shown !== null ? shown.number : undefined) };
+      },
+      (open, n) => {
+        if (open === null || open === undefined || open.position !== n) return false;
+        const shown = issuesRowAtPosition(n);
+        return open.number === undefined || (shown !== null && shown.number === open.number);
+      });
   }
   async function fetchIssues() {
     buildSettingsView();
