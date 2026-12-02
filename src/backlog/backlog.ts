@@ -205,19 +205,26 @@ export function ageInDays(since: string, now: number = Date.now()): number {
   return Math.max(0, Math.floor((now - Date.parse(since)) / DAY_MS));
 }
 
-/** The ` · since YYYY-MM-DD (Nd)`/`(today)` tail a listing line gains for its entry's filing
- * stamp — the one place the wording and the today/`Nd` choice live, so the plans/bugs list
- * (entryAgeSuffix, stamp parsed by filingDate) and the questions list (questionAgeSuffix,
- * parsed by questionFilingDate) cannot drift. `date` is the already-parsed stamp; the caller
- * returns `""` for an undated heading. */
-export function ageSuffix(date: string, now: number = Date.now()): string {
+/** The `since YYYY-MM-DD (Nd)`/`(today)` words and the today/`Nd` choice — the one wording
+ * home for an entry's age, so the `ageSuffix` tail and the dashboard's parallel age arrays
+ * cannot drift. `date` is the already-parsed stamp. */
+export function ageText(date: string, now: number = Date.now()): string {
   const n = ageInDays(date, now);
-  return ` · since ${date} (${n === 0 ? "today" : `${n}d`})`;
+  return `since ${date} (${n === 0 ? "today" : `${n}d`})`;
+}
+
+/** The ` · since YYYY-MM-DD (Nd)`/`(today)` tail a listing line gains for its entry's filing
+ * stamp — the tail form of ageText (the one wording home for an entry's age), so the
+ * plans/bugs list (entryAgeSuffix, stamp parsed by filingDate) and the questions list
+ * (questionAgeSuffix, parsed by questionFilingDate) cannot drift. `date` is the already-parsed
+ * stamp; the caller returns `""` for an undated heading. */
+export function ageSuffix(date: string, now: number = Date.now()): string {
+  return ` · ${ageText(date, now)}`;
 }
 
 /** The ` · since YYYY-MM-DD (Nd)`/`(today)` tail an entry's listing line gains when its heading
- * parses a filing stamp, else `""` — rendered through ageSuffix, the one place the age is
- * worded (shared with the questions list's questionAgeSuffix). */
+ * parses a filing stamp, else `""` — rendered through ageSuffix (built on ageText), the one
+ * place the age is worded (shared with the questions list's questionAgeSuffix). */
 export function entryAgeSuffix(title: string, now: number = Date.now()): string {
   const since = filingDate(title);
   return since === null ? "" : ageSuffix(since, now);

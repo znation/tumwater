@@ -1604,3 +1604,23 @@ test("the team panel carries the QA row after the remote-CI row, amber when stal
   assert.doesNotMatch(panels.statuschips!, /QA:/, "no ledger: no QA row");
   assert.match(panels.statuschips!, /Github: failed at 3e450b0 1m ago/, "the remote-CI row is untouched");
 });
+
+test("the Plans, Bugs and Questions tabs render each row's age span after the hold tag", () => {
+  const base = { questions: [], plans: [], bugs: [], planHolds: [], bugHolds: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {} };
+  const plans = backlogScope("plans");
+  plans.scope.renderBacklog({ ...base, plans: ["Dated plan (planned 2026-10-10)"], planHolds: [""], planAges: ["since 2026-10-10 (5d)"] });
+  assert.match(plans.panels["backlog"] ?? "", /li-title'>Dated plan<\/span><span class='li-meta'>planned 2026-10-10<\/span><span class='li-meta'>since 2026-10-10 \(5d\)<\/span>/);
+  const bugs = backlogScope("bugs");
+  bugs.scope.renderBacklog({ ...base, bugs: ["A bug (reported 2026-10-12)"], bugHolds: [""], bugAges: ["since 2026-10-12 (3d)"] });
+  assert.match(bugs.panels["backlog"] ?? "", /li-title'>A bug<\/span><span class='li-meta'>reported 2026-10-12<\/span><span class='li-meta'>since 2026-10-12 \(3d\)<\/span>/);
+  const questions = backlogScope("questions");
+  questions.scope.renderBacklog({ ...base, questions: ["Which one? (asked by director 2026-10-14)"], questionAges: ["since 2026-10-14 (1d)"] });
+  assert.match(questions.panels["backlog"] ?? "", /li-title'>Which one\?<\/span><span class='li-meta'>asked by director 2026-10-14<\/span><span class='li-meta'>since 2026-10-14 \(1d\)<\/span>/);
+});
+
+test("a row whose age slot is empty renders exactly the markup it renders today", () => {
+  const base = { questions: [], plans: [], bugs: [], planHolds: [], bugHolds: [], planAges: [""], bugAges: [""], questionAges: [""], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {} };
+  const plans = backlogScope("plans");
+  plans.scope.renderBacklog({ ...base, plans: ["Dated plan (planned 2026-10-10)"], planHolds: [""] });
+  assert.doesNotMatch(plans.panels["backlog"] ?? "", /since 2026-10-10/);
+});

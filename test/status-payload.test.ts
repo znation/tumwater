@@ -1282,3 +1282,31 @@ test("statusPayload's orphans alert obeys the running-team gate", async () => {
     resetOrphanAlertForTest();
   }
 });
+
+test("status payload carries planAges, bugAges and questionAges parallel to the entry lists", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "age test");
+  writeBacklogFile(repo, "PLANS.md", [
+    { heading: "## Planned", body: "### Dated one (planned 2026-10-10 by plan)\n\nBody.\n\n### Undated plan\n\nBody." },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(repo, "BUGS.md", [
+    { heading: "## Open", body: "### Found bug (reported 2026-10-12)\n\nRepro." },
+    { heading: "## Fixed" },
+  ]);
+  writeBacklogFile(repo, "QUESTIONS.md", [
+    { heading: "## Open", body: "### Which one? (asked by director 2026-10-14)\n\nContext." },
+    { heading: "## Answered" },
+  ]);
+  const payload = (await statusPayload(repo, Date.parse("2026-10-15"))) as {
+    plans: string[]; bugs: string[]; questions: string[];
+    planAges: string[]; bugAges: string[]; questionAges: string[];
+  };
+  assert.deepEqual(payload.plans, ["Dated one (planned 2026-10-10 by plan)", "Undated plan"]);
+  assert.deepEqual(payload.planAges, ["since 2026-10-10 (5d)", ""]);
+  assert.deepEqual(payload.planAges.length, payload.plans.length);
+  assert.deepEqual(payload.bugAges, ["since 2026-10-12 (3d)"]);
+  assert.deepEqual(payload.bugAges.length, payload.bugs.length);
+  assert.deepEqual(payload.questionAges, ["since 2026-10-14 (1d)"]);
+  assert.deepEqual(payload.questionAges.length, payload.questions.length);
+});

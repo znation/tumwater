@@ -5,6 +5,67 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's Plans, Bugs and Questions rows show how long each entry has waited, the browser twin of the age suffix `tumwater plan --list`, `tumwater bug --list` and `tumwater questions` print, so an operator sees a three-week-old entry in the backlog without running the CLI or the doctor (planned 2026-12-01 by the plan role; independent of the two waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and the Usage dropped-reviews chart entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts; none names src/backlog/backlog.ts, src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts, test/backlog-age.test.ts, test/status-payload.test.ts or test/gui-client-team.test.ts; touches src/backlog/backlog.ts src/ui/status-payload.ts src/ui/gui/gui-client-backlog.ts test/backlog-age.test.ts test/status-payload.test.ts test/gui-client-team.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** The active list appends an age tail to every dated entry: `tumwater plan --list`
+and `tumwater bug --list` through `entryAgeSuffix`, `tumwater questions` through
+`questionAgeSuffix`, both worded once by `ageSuffix` in src/backlog/backlog.ts as
+` · since <date> (<Nd>|<today>)`. The dashboard's Plans, Bugs and Questions tabs render each
+title with its stamp metadata and hold tag from the status payload, but no age, so a plan that
+has waited three weeks looks like one filed this morning unless the operator runs the CLI or
+`tumwater doctor`'s `stale plans` row. Give each row the same age, from the same parser and
+wording.
+
+**Approach.**
+- `src/backlog/backlog.ts`: extract `export function ageText(date: string, now: number = Date.now()): string`
+  returning `since <date> (<Nd>|<today>)` — the words and the today/Nd choice move into it —
+  and make `ageSuffix` return `` ` · ${ageText(date, now)}` `` so every existing caller's output
+  stays byte-identical. Update both doc comments to name `ageText` as the one wording home.
+- `src/ui/status-payload.ts`: `backlogFields` takes the payload's `now` (the `statusPayload`
+  caller already has it and passes it there), hoists `const bugs = openBugs(root)`, and adds
+  three index-parallel string arrays beside `plans`/`bugs`/`questions`:
+  `planAges: plans.map((t) => stampAgeText(t, now))`, `bugAges: bugs.map((t) => stampAgeText(t, now))`,
+  and `questionAges: questions.map((t) => { const date = questionFilingDate(t); return date === null ? "" : ageText(date, now); })`.
+  A module-local `stampAgeText(title, now)` returns `""` when `filingDate(title)` is null. Import
+  `ageText`/`filingDate` from backlog.js and `questionFilingDate` from backlog-question-answer.js
+  (already imported there for `answeredQuestionSummaries`).
+- `src/ui/gui/gui-client-backlog.ts`: in `renderBacklog`'s non-queued row builder, pick
+  `const ages = key === "plans" ? (d.planAges || []) : key === "bugs" ? (d.bugAges || []) : key === "questions" ? (d.questionAges || []) : [];`
+  and, after the stamp-meta and hold spans and before the closing `</button>`, append
+  `(ages[i] ? "<span class='li-meta'>" + esc(ages[i]) + "</span>" : "")`. Leave `hit()`
+  unchanged (the age never joins the search text) and leave the `list-series` header rows and
+  the queued branch untouched.
+- Tests: `test/backlog-age.test.ts` pins `ageText`'s two forms and re-asserts `entryAgeSuffix`
+  still carries the ` · ` prefix; `test/status-payload.test.ts` pins the three arrays against a
+  fixed `now`; `test/gui-client-team.test.ts` pins the rendered span on all three tabs and the
+  byte-identical markup when a slot is `""`.
+
+**Files touched.** src/backlog/backlog.ts, src/ui/status-payload.ts,
+src/ui/gui/gui-client-backlog.ts, test/backlog-age.test.ts, test/status-payload.test.ts,
+test/gui-client-team.test.ts.
+
+**Acceptance criteria.**
+- Given PLANS.md with a plan heading ending `(planned 2026-10-10 by plan)` and an undated plan,
+  BUGS.md with a bug ending `(reported 2026-10-12)`, and QUESTIONS.md with a question ending
+  `(asked by director 2026-10-14)`, `statusPayload(repo, Date.parse("2026-10-15"))` carries
+  `planAges: ["since 2026-10-10 (5d)", ""]`, `bugAges: ["since 2026-10-12 (3d)"]` and
+  `questionAges: ["since 2026-10-14 (1d)"]`; each array's length equals its entry array's.
+- The dashboard's Plans tab renders a dated plan's row with
+  `<span class='li-meta'>since 2026-10-10 (5d)</span>` after its stamp-meta and hold spans; a row
+  whose payload slot is `""` renders exactly the markup it renders today.
+- The Bugs tab renders `since 2026-10-12 (3d)` from `bugAges`, and the Questions tab
+  `since 2026-10-14 (1d)` from `questionAges`; the Inbox tab and every series header row gain
+  no age span.
+- A zero-day entry reads `since 2026-10-10 (today)`, a future-dated entry also reads `(today)`,
+  and `entryAgeSuffix`/`questionAgeSuffix` output is unchanged (their existing assertions in
+  `test/backlog-age.test.ts` and `test/question-age.test.ts` pass unchanged, with the new
+  `ageText` test added beside them).
+
+**Do not.** Change the CLI list output, the doctor's `stale plans` threshold or wording, the
+payload's existing `plans`/`bugs`/`questions`/`planHolds`/`planBlocked`/`planSeries` shapes, or
+the backlog search matching; add a config knob or a new endpoint; recompute ages in browser
+code.
+
 ### A role's run prompt names its note's current size against the 4 KB cap, so a run writing its note knows how much room it has instead of discovering the cap from a refused write (planned 2026-12-01 by the plan role; independent of the three waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the Usage dropped-reviews chart entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts, and the backlog-ages entry takes src/backlog/backlog.ts, src/ui/status-payload.ts, src/ui/gui/gui-client-backlog.ts, test/backlog-age.test.ts, test/status-payload.test.ts and test/gui-client-team.test.ts; none names src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts, test/run-prompt.test.ts or docs/how-it-works.md; touches src/prompt/prompt.ts src/run/run-prompt.ts test/prompt.test.ts test/run-prompt.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** The `<role-lessons>` lead already names the store's lesson count and bytes against its

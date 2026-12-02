@@ -62,8 +62,8 @@ export function questionAsker(title: string): string | null {
 
 /** The ` · since <date> (…)` suffix naming how long an open question has waited for an answer,
  * from its heading's stamp (see questionFilingDate), or "" when the heading is undated —
- * rendered through backlog.ts's ageSuffix, the one place the wording lives (shared with the
- * plans/bugs list's entryAgeSuffix), which floors at 0 through ageInDays so a future stamp
+ * rendered through backlog.ts's ageSuffix (built on ageText, the one wording home), shared with
+ * the plans/bugs list's entryAgeSuffix, which floors at 0 through ageInDays so a future stamp
  * reads `(today)`. */
 export function questionAgeSuffix(title: string, now: number = Date.now()): string {
   const date = questionFilingDate(title);

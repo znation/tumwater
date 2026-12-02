@@ -195,6 +195,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       // the same tab position the click sends): empty for eligible rows so their markup is
       // unchanged, and the Questions tab carries no holds.
       const holds = key === "plans" ? (d.planHolds || []) : key === "bugs" ? (d.bugHolds || []) : [];
+      const ages = key === "plans" ? (d.planAges || []) : key === "bugs" ? (d.bugAges || []) : key === "questions" ? (d.questionAges || []) : [];
       // Blocked entries (a hold of any kind) paint after the pickable ones under one divider;
       // each row keeps its original data-index so the drawer and Answer still address it.
       const blocked = key === "plans" ? (d.planBlocked || []) : key === "bugs" ? (d.bugBlocked || []) : [];
@@ -210,7 +211,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         return "<div class='list-item t-" + tone + (open === key + ":" + i ? " active" : "") + "'><span class='li-icon'>" + icon(ic) + "</span>" +
           "<button type='button' class='li-open backloglink' data-file='" + key + "' data-index='" + i + "'><span class='li-title'>" + esc(t.title) + "</span>" +
           (t.meta ? "<span class='li-meta'>" + esc(t.meta) + "</span>" : "") +
-          (mark ? "<span class='li-meta'>" + esc(mark.trim()) + "</span>" : "") + "</button>" +
+          (mark ? "<span class='li-meta'>" + esc(mark.trim()) + "</span>" : "") +
+          (ages[i] ? "<span class='li-meta'>" + esc(ages[i]) + "</span>" : "") + "</button>" +
           (key === "questions" ? "<button type='button' class='btn btn-sm backloglink' data-file='questions' data-index='" + i + "'>Answer</button>" : "") + "</div>";
       });
       const ready = rows.filter((r, i) => r && !blocked[i]);

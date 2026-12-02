@@ -1,5 +1,5 @@
-import { answeredQuestionSummaries } from "../backlog/backlog-question-answer.js";
-import { completionDate, donePlanEntries, DONE_DATE_RE, FIXED_DATE_RE, fixedBugEntries, openBugs, openQuestions, plannedPlans, type BacklogEntry } from "../backlog/backlog.js";
+import { answeredQuestionSummaries, questionFilingDate } from "../backlog/backlog-question-answer.js";
+import { ageText, completionDate, donePlanEntries, DONE_DATE_RE, FIXED_DATE_RE, filingDate, fixedBugEntries, openBugs, openQuestions, plannedPlans, type BacklogEntry } from "../backlog/backlog.js";
 import { backlogHolds, backlogInProgress, backlogMarks, refusedEntries } from "../backlog/backlog-eligibility.js";
 import { finishedTitle } from "../backlog/backlog-md.js";
 import { groupBlockedSeries, partsLabel } from "../backlog/backlog-index-data.js";
@@ -535,13 +535,28 @@ function backlogFields(
   holds: ReturnType<typeof backlogHolds>,
   planSeries: ({ name: string; label: string } | null)[],
   questions: ReturnType<typeof openQuestions>,
+  now: number,
 ) {
+  const bugs = openBugs(root);
+  const stampAgeText = (title: string) => {
+    const date = filingDate(title);
+    return date === null ? "" : ageText(date, now);
+  };
   return {
     // Project status (planned features + open bugs + open questions), fresh per poll like
     // events — roles edit these files constantly, so there is no cache to go stale. The page
     // derives the header badge count from this list's length.
     plans,
-    bugs: openBugs(root),
+    bugs,
+    // Parallel to plans/bugs/questions: the `since <date> (…)` tail of each waiting entry,
+    // named so the dashboard can render the same age the CLI lists print (empty for an
+    // undated heading).
+    planAges: plans.map((t) => stampAgeText(t)),
+    bugAges: bugs.map((t) => stampAgeText(t)),
+    questionAges: questions.map((t) => {
+      const date = questionFilingDate(t);
+      return date === null ? "" : ageText(date, now);
+    }),
     // The holds and working-on-it marks beside those titles, index-for-index parallel
     // (backlogMarks and plannedPlans/openBugs walk the same sectionEntries file order): an
     // eligible entry nobody is working on is the empty string, so a client can append the
@@ -617,7 +632,7 @@ export async function statusPayload(root: string, now = Date.now(), scope: reado
     ...budgetAndPauseFields(snap),
     roles,
     ...feedFields(recent),
-    ...backlogFields(root, plans, marks, holds, planSeries, questions),
+    ...backlogFields(root, plans, marks, holds, planSeries, questions, now),
     ...alertFields(root, snap, questions, roles, now),
   };
 }

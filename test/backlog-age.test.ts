@@ -120,3 +120,12 @@ test("bug --list names the age from a found-by stamp too", async () => {
     `expected a found-by stamp to name its age in: ${r.stdout}`,
   );
 });
+
+test("ageText words the age without the tail prefix, today/Nd choice, and future-dated reads today", async () => {
+  const { ageText } = await import("../src/backlog/backlog.js");
+  const now = Date.parse("2026-10-15");
+  assert.equal(ageText("2026-10-10", now), "since 2026-10-10 (5d)");
+  assert.equal(ageText("2026-10-15", now), "since 2026-10-15 (today)");
+  assert.equal(ageText("2026-10-20", now), "since 2026-10-20 (today)");
+  assert.equal(entryAgeSuffix("Export part 1 (planned 2026-10-10 by plan)", now), ` · ${ageText("2026-10-10", now)}`);
+});
