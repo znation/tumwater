@@ -347,7 +347,10 @@ function detailFrom(
     reverted: null,
   };
   detail.reverted = revertedOf(detail, all);
-  detail.postReview = postReviewOf(root, detail);
+  const postReview = postReviewOf(root, detail);
+  // Absent when the queue holds no entry: the key is omitted, not set to undefined, so the
+  // collector's payload is byte-identical across runs with and without a queue entry.
+  if (postReview !== undefined) detail.postReview = postReview;
   return detail;
 }
 
