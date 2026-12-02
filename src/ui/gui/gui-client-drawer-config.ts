@@ -1,11 +1,11 @@
+import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
+
 /** The dashboard role drawer's Configuration section, browser-side: what the role runs on and
  * carries, with the editors' open/closed rows, built from the same /api/role payload the CLI's
  * `tumwater role <id>` renders. Split from gui-client-drawer.ts, which owns the drawer's
  * open/close, the role and entry bodies, and the editing state this section reads. Spliced into
  * gui-client.ts's script straight after the drawer, reaching its helpers (esc, kvRow, the
  * *Editing state) through that concatenation. */
-import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
-
 export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
   const INSTRUCTIONS_MAX = ${ROLE_INSTRUCTIONS_MAX_CHARS};
   const TASK_MAX = ${CUSTOM_TASK_MAX_CHARS};
