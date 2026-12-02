@@ -922,6 +922,15 @@ test("postReviewsHtml keeps a body-only match through bodyHits and ignores a sta
   assert.doesNotMatch(stale, /clean fedcba98/);
   assert.doesNotMatch(stale, /feature abcdef12/);
   assert.match(stale, /post-merge reviews \(0 of 2\):/);
+  // The queue shifted after the answer: index 1 is now another row, so its remembered commit
+  // refuses the body match rather than handing it to whichever row moved into that position.
+  const shifted = postReviewsHtml(
+    [entries[1], { role: "clean", commit: "c".repeat(40), summary: "other" }],
+    "", "", "", 0, null, "", "zebra",
+    { needle: "zebra", indexes: [1], commits: [entries[1]!.commit] },
+  );
+  assert.doesNotMatch(shifted, /clean cccccccc/);
+  assert.match(shifted, /post-merge reviews \(0 of 2\):/);
 });
 
 test("reviewViewScope's grep and body-match overrides keep a body-only row and drop a stale match", () => {
@@ -934,6 +943,49 @@ test("reviewViewScope's grep and body-match overrides keep a body-only row and d
   stale.renderPendingReviews({ postReviews: REVIEW_ENTRIES });
   assert.doesNotMatch(stale.card(), new RegExp(`data-reviewview='${REVIEW_B}'`));
   assert.match(stale.card(), /post-merge reviews \(0 of 2\):/);
+});
+
+test("postReviewsHtml composes the Search box with the Role and State pickers", () => {
+  const { postReviewsHtml } = clientScope<{ postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown, since?: string, grep?: string): string }>(
+    ["format", "labels", "pending-table"],
+    ["postReviewsHtml"],
+  );
+  const entries = [
+    { role: "feature", commit: "a".repeat(40), summary: "fix x" },
+    { role: "clean", commit: "b".repeat(40), summary: "fix y", rejected: ["rework it"] },
+    { role: "clean", commit: "c".repeat(40), summary: "other", rejected: ["rework it"] },
+  ];
+  const html = postReviewsHtml(entries, "", "clean", "rejected", 0, null, "", "fix");
+  assert.match(html, new RegExp(`clean ${"b".slice(0, 8)} · fix y`));
+  assert.doesNotMatch(html, new RegExp(`feature ${"a".slice(0, 8)}`), "the Role picker still excludes feature");
+  assert.doesNotMatch(html, new RegExp(`clean ${"c".slice(0, 8)}`), "the State and text filters still exclude the non-matching clean review");
+  assert.match(html, /post-merge reviews \(1 of 3\):/, "the head counts kept rows of the whole queue");
+});
+
+test("fetchPendingReviewMatch drops an answer whose text the operator has already replaced", async () => {
+  let resolveOld: (v: unknown) => void = () => {};
+  const oldAnswer = new Promise((resolve) => { resolveOld = resolve; });
+  let renders = 0;
+  const scope = clientScope<{ setPendingReviewGrep(t: string): void }>(
+    ["format", "labels", "pending-table"],
+    ["setPendingReviewGrep"],
+    {
+      pendingReviewGrep: "",
+      pendingReviewMatch: null,
+      pendingReviewMatchAt: Date.now(),
+      renderPendingReviews: () => { renders += 1; },
+      lastStatus: { postReviews: [] },
+      store: () => {},
+      getJson: (path: string) => path.includes("zebra") ? oldAnswer : Promise.resolve({ indexes: [0] }),
+    },
+  );
+  scope.setPendingReviewGrep("zebra");
+  scope.setPendingReviewGrep("lion");
+  await new Promise((r) => setTimeout(r, 10));
+  const afterNewer = renders;
+  resolveOld({ indexes: [9] });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(renders, afterNewer, "the older answer for another text neither stores a match nor repaints");
 });
 
 test("setPendingReviewGrep stores and fetches the trimmed text, and does neither on an empty value", async () => {

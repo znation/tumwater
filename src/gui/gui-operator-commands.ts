@@ -3,8 +3,8 @@
  * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): reset-counters,
  * restart, reclaim, abort, stop-schedule, role-notes, role-lessons, retire, revert, brief-edit,
  * post-review-accept/requeue/show/match, commit-backlog, and archive-backlog — every POST handler
- * that is not prompt/backlog/config/team (post-review-show is the one GET read here, beside its
- * accept twin). Each handler
+ * that is not prompt/backlog/config/team (post-review-show and reviews-match are the two GET
+ * reads here; the rest are writes). Each handler
  * adapts HTTP onto the domain work
  * one layer down (operator-intent, role-notes-write, brief-edit) and touches no socket beyond
  * its own `res`.

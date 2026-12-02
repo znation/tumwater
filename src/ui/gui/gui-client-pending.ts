@@ -312,14 +312,18 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
   // The Post-merge reviews card's Search box: trimmed, remembered, and the 1-second poll repaints
-  // only the rows. The server's body matches ride /api/reviews-match; a stale answer is dropped.
+  // only the rows. The server's body matches ride /api/reviews-match; a stale answer is dropped,
+  // and each answer remembers the commit at its index so a queue change cannot hand a body match
+  // to whichever row shifted into that position before the next fetch.
   function reviewHit(e, i, grep, bodyHits) {
     if (!grep) return true;
     if (!e) return false;
     const needle = grep.toLowerCase();
     const fields = [e.role, roleLabel(e.role), e.commit, e.summary, postReviewStatusLabel(e), postReviewFindingNote(e)];
     if (fields.some((f) => String(f == null ? "" : f).toLowerCase().includes(needle))) return true;
-    return !!(bodyHits && bodyHits.needle === grep && Array.isArray(bodyHits.indexes) && bodyHits.indexes.includes(i));
+    if (!(bodyHits && bodyHits.needle === grep && Array.isArray(bodyHits.indexes) && bodyHits.indexes.includes(i))) return false;
+    if (!Array.isArray(bodyHits.commits)) return true;
+    return bodyHits.commits[bodyHits.indexes.indexOf(i)] === e.commit;
   }
   async function fetchPendingReviewMatch() {
     if (!pendingReviewGrep) { pendingReviewMatch = null; return; }
@@ -328,7 +332,12 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     try {
       const d = await getJson("/api/reviews-match?grep=" + encodeURIComponent(needle));
       if (pendingReviewGrep !== needle) return;
-      pendingReviewMatch = { needle, indexes: d && Array.isArray(d.indexes) ? d.indexes : [] };
+      const indexes = d && Array.isArray(d.indexes) ? d.indexes : [];
+      const entries = lastStatus && Array.isArray(lastStatus.postReviews) ? lastStatus.postReviews : [];
+      const commits = indexes.every((i) => entries[i] && typeof entries[i].commit === "string")
+        ? indexes.map((i) => entries[i].commit)
+        : null;
+      pendingReviewMatch = { needle, indexes, ...(commits ? { commits } : {}) };
       renderPendingReviews(lastStatus);
     } catch (e) { /* keep shown-text matching */ }
   }
