@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 515 src / ~134,700 lines; 677 test / ~210,800 lines.
-- **Module-size ceiling**: 33 src files exceed 600 lines, 12 exceed 700, 3 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 998. Hold it by extracting named helpers, not by
+- **Code size**: 519 src / ~135,100 lines; 680 test / ~212,100 lines.
+- **Module-size ceiling**: 33 src files exceed 600 lines, 10 exceed 700, 2 exceed 800; the
+  largest is src/cli/cli-help-text.ts at 1007. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node).
