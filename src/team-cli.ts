@@ -23,6 +23,7 @@
 
 import { snapshotForStatus } from "./status/status-data.js";
 import type { MainCheckStatus } from "./status/status-main-check.js";
+import type { StatusSnapshot } from "./status/status-types.js";
 import { configStateForStatus } from "./status/status-polls.js";
 import { runnerIds } from "./roles/runner-ids.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
@@ -31,7 +32,7 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
+import { buildBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -89,6 +90,14 @@ function displayText(s: string): string {
   return squash(stripTerminalControls(s), TEXT_MAX);
 }
 
+/** The build fragment: the run's twin of `statusHeaderLine`'s build fragment (`buildBadge` is
+ * the one home of the staleness, update-waiting and restart suffixes), with its leading `, `
+ * stripped the same way `mainCheckText` strips `mainCheckBadge`'s ` · `. Empty when the snapshot
+ * carries no build stamp (a stopped team, or an unstamped dist), so no separator is left behind. */
+function buildText(build: StatusSnapshot["build"], now: number): string {
+  return buildBadge(build, now).replace(/^, /, "");
+}
+
 /** The main check's state and how long ago it was taken, or a note that none has run yet. A
  * red that carries `red.failingTests` names its first three failing tests (`a; b; c (+N more)`);
  * every other case renders byte-identically to before this suffix. The verdict, covered sha,
@@ -124,7 +133,8 @@ function statusLines(root: string, now: number): string[] {
   const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, reason) || " · paused" : "";
   const stop = runWindowBadge(snap.runStopsAt, now);
   const quiet = quietBadge(snap.quietHours, snap.inQuietHours);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const build = buildText(snap.build, now);
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"

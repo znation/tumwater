@@ -144,13 +144,14 @@ both build badges with it, so a release install reads its version on every surfa
 report still has the commit. The status payload ships `buildLabel` beside the preformatted
 `buildBadge`, the dashboard's Version row renders that field (falling back to the raw sha only for
 a payload from a server that predates it) and its tooltip strips whichever lead the badge carries,
-`doctor`'s running line prints the label, and `tumwater start`'s banner prints the phrase, so no
+`doctor`'s running line prints the label, `tumwater start`'s banner prints the phrase, and
+`tumwater-team status`'s header prints the phrase (with the same suffixes), so no
 surface can drift on whether a release install reads `0.8.1` or a commit.
 
 **Binds.** `src/build/build-info.ts` (`buildLabel`, `buildStampPhrase`),
 `src/ui/status-payload.ts` (`buildLabel`), `src/ui/badges.ts` (`buildBadge`),
 `src/ui/gui/gui-client-team.ts` (the sidebar's Version row and its tooltip),
-`src/cli/cli-start.ts` (`startBannerBuildNote`), `src/doctor/doctor.ts` (`doctorHeader`).
+`src/cli/cli-start.ts` (`startBannerBuildNote`), `src/doctor/doctor.ts` (`doctorHeader`), `src/team-cli.ts` (`buildText`, `statusLines`).
 
 **Pinned by.** `test/build-info.test.ts` — "buildLabel names a release build by its version and
 every other build by its 8-character sha"; `test/status-payload.test.ts` — "status payload
@@ -162,7 +163,8 @@ renders the sha, unchanged"; `test/badges.test.ts` — "buildBadge leads a relea
 version and keeps the commit, suffixes unchanged"; `test/status-render.test.ts` — "the status
 header names a release build by its npm version and a checkout build by its sha";
 `test/cli-start.test.ts` — "the start banner names a release build by its version, a checkout
-build by its sha, and none at all without a stamp".
+build by its sha, and none at all without a stamp"; `test/team-cli.test.ts` — the checkout,
+release, stale and no-stamp build cases in the status view.
 
 ### INV-A9: the quiet watch reads every silence in awake time, and a host sleep is never silence
 

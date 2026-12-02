@@ -615,3 +615,44 @@ test("a red check with no main_culprit still renders the verdict with no failing
   assert.match(header, /full check red at /, "the verdict renders without a culprit");
   assert.doesNotMatch(header, /failing:/, "no failing names without a culprit");
 });
+
+test("a running team with a checkout build names it in the header", async () => {
+  const root = tmpdir();
+  await initProject(root, "team build checkout fixture");
+  writeOrchestratorMarker(root, [], { build: { sha: "a".repeat(40), builtAt: 1 } });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /^team: running · build aaaaaaaa · main check/, "the checkout build leads with its short sha");
+});
+
+test("a running team with a release build names the version with the commit in a parenthetical", async () => {
+  const root = tmpdir();
+  await initProject(root, "team build release fixture");
+  writeOrchestratorMarker(root, [], { build: { sha: "a".repeat(40), builtAt: 1, release: "0.13.1" } });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /version 0\.13\.1 \(build aaaaaaaa\)/, "a release build leads with its version and keeps the commit");
+});
+
+test("a running team with a stale build carries the update-available suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team build stale fixture");
+  writeOrchestratorMarker(root, [], { build: { sha: "a".repeat(40), builtAt: 1, stale: true, aheadCommits: 2 } });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /build aaaaaaaa — update available \(2 commits behind\)/, "the stale build carries the update-available suffix");
+});
+
+test("a running team with no build stamp prints the header it prints today", async () => {
+  const root = tmpdir();
+  await initProject(root, "team build none fixture");
+  writeOrchestratorMarker(root, []);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /^team: running · main check/, "no build stamp leaves no empty separator");
+  assert.doesNotMatch(header, / ·  · /, "no doubled separator");
+});
