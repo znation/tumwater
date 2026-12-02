@@ -120,9 +120,11 @@ test("two initializedRepo() calls in one process return repos with different HEA
   assert.equal(fs.readFileSync(path.join(a, "README.md"), "utf8"), fs.readFileSync(path.join(b, "README.md"), "utf8"));
   assert.equal(sh(a, "git", "status", "--porcelain"), "");
   assert.equal(sh(b, "git", "status", "--porcelain"), "");
-  // tmpdir() returns `<runRoot>/<prefix><random>`, so dirname(a) is the per-process run root;
-  // no file under either copy may hold that path (the template's path included).
-  const root = fs.realpathSync(path.dirname(a));
+  // a is `<runRoot>/<prefix><random>/project`, so two dirnames up is the per-process run
+  // root: no file under either copy may hold that path (the template's path included). Check
+  // its realpath too — on macOS os.tmpdir() is a symlink, and a writer could resolve it.
+  const runRoot = path.dirname(path.dirname(a));
+  const roots = [runRoot, fs.realpathSync(runRoot)];
   function walk(dir: string): string | null {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, entry.name);
@@ -131,7 +133,8 @@ test("two initializedRepo() calls in one process return repos with different HEA
         if (r) return r;
       } else {
         try {
-          if (fs.readFileSync(p, "utf8").includes(root)) return p;
+          const text = fs.readFileSync(p, "utf8");
+          if (roots.some((root) => text.includes(root))) return p;
         } catch {
           // unreadable — ignore
         }
@@ -145,21 +148,21 @@ test("two initializedRepo() calls in one process return repos with different HEA
 
 test("initializedRepo uses the template (one amend per copy), not a full initProject", async () => {
   const fixtures = await import("./fixtures/repo-fixtures.js");
+  // Build the per-process template before installing the shim, so the log below carries only
+  // the per-copy work whatever subset of this file the runner selects.
+  await fixtures.initializedRepo();
   const logFile = path.join(tmpdir("git-log-"), "git.log");
-  // Install the logging shim before the first initializedRepo() call in this process so the
-  // template build is also logged. (The template is per-process; a sibling test may have
-  // already triggered the build, in which case the log only carries the per-copy amends.)
   const restore = fixtures.loggingGit(logFile);
   try {
     const a = await fixtures.initializedRepo();
     const b = await fixtures.initializedRepo();
     const c = await fixtures.initializedRepo();
     const text = fs.readFileSync(logFile, "utf8");
-    // Count `commit` invocations (any form) — each amend spawns one `commit`. The template
-    // itself (built inside the same process) may have been built before this shim installed,
-    // so allow for the 3-amend minimum plus slack for the template's seed commit.
-    const commits = text.split("\n").filter((l) => l.includes("commit")).length;
-    assert.ok(commits <= 6, `expected at most 6 commit spawns for 3 copies (1 seed + 3 amends), saw ${commits}`);
+    // A copy is exactly one `git commit --amend` spawn. A full per-test initProject would
+    // spawn its own non-amend commit instead, so pin both the count and the form.
+    const commits = text.split("\n").filter((l) => l.includes("commit"));
+    assert.equal(commits.length, 3, `expected one commit spawn per copy, saw: ${commits.join(" | ")}`);
+    assert.ok(commits.every((l) => l.includes("--amend")), `every copy's commit must be the template amend, saw: ${commits.join(" | ")}`);
     assert.notEqual(fixtures.headSha(a), fixtures.headSha(b));
     assert.notEqual(fixtures.headSha(b), fixtures.headSha(c));
   } finally {
