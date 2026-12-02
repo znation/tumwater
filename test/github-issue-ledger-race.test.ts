@@ -104,12 +104,17 @@ function parkedGh(opts: {
   then: { code: number; stdout: string };
   /** The open issues every `gh api` listing returns, when the test wants a listing at all. */
   issues?: unknown[];
-}): { run: GhRunner; release: () => void; calls: string[][] } {
+}): { run: GhRunner; release: () => void; calls: string[][]; parked: Promise<void> } {
   const calls: string[][] = [];
   let settle: (() => void) | null = null;
+  let announceParked!: () => void;
+  const parked = new Promise<void>((resolve) => {
+    announceParked = resolve;
+  });
   const run: GhRunner = async (args) => {
     calls.push(args);
     if (opts.parkOn(args)) {
+      announceParked();
       const gate = new Promise<void>((resolve) => {
         settle = resolve;
       });
@@ -121,7 +126,7 @@ function parkedGh(opts: {
     if (args[0] === "api") return { code: 0, stdout: JSON.stringify(opts.issues ?? []) };
     return { code: 0, stdout: "" };
   };
-  return { run, release: () => settle?.(), calls };
+  return { run, release: () => settle?.(), calls, parked };
 }
 
 /** What a scan's parked listing call answers: only issue 9, so the scan's own rewrite is visible in
@@ -147,8 +152,9 @@ function ledgerFileIsValid(dir: string): boolean {
   return raw.endsWith("\n");
 }
 
-/** Settle only once `task`'s parked gh call has been released, so a writer that never reached its
- * parked call fails the test's own premise rather than passing vacuously. */
+/** Whether `task` is still unresolved after the other writer lands. Await the runner's
+ * `parked` promise first: this only proves the task has not finished, not that it reached the
+ * parked call. */
 async function stillParked(task: Promise<unknown>): Promise<boolean> {
   const outcome = await Promise.race([
     task.then(() => "landed"),
@@ -166,7 +172,7 @@ test("a director's decline that lands while a scan is at gh survives the scan's 
       then: { code: 0, stdout: JSON.stringify(LISTING) },
     });
     const scan = scanGithubIssues(p.dir, p.config, gh.run, SCAN_AT);
-    // The scan is at its parked listing call: the returned promise is still unresolved.
+    await gh.parked;
     assert.ok(await stillParked(scan), "the scan must still be inside its gh listing call");
     await recordIssueOutcome(p.dir, { issue: 8, declined: "not a bug" }, "main", "pi", DECLINE_AT);
     gh.release();
@@ -195,6 +201,7 @@ test("a director's fix verdict that lands while a scan is at gh survives the sca
       then: { code: 0, stdout: JSON.stringify(LISTING) },
     });
     const scan = scanGithubIssues(p.dir, p.config, gh.run, SCAN_AT);
+    await gh.parked;
     assert.ok(await stillParked(scan), "the scan must still be inside its gh listing call");
     await recordIssueOutcome(p.dir, { issue: 7, fixedIn: p.fixSha }, "main", "pi", FIX_AT);
     gh.release();
@@ -220,6 +227,7 @@ test("a director's decline that lands while the close pass is at gh survives the
       then: { code: 0, stdout: "ahead\n" },
     });
     const pass = closeFixedIssues(p.dir, p.config, gh.run, () => {}, CLOSE_AT);
+    await gh.parked;
     assert.ok(await stillParked(pass), "the close pass must still be inside its gh compare call");
     await recordIssueOutcome(p.dir, { issue: 8, declined: "already handled" }, "main", "pi", DECLINE_AT);
     gh.release();
@@ -245,6 +253,7 @@ test("a scan and a close pass that overlap each keep the other's fields", async 
       then: { code: 0, stdout: "ahead\n" },
     });
     const pass = closeFixedIssues(p.dir, p.config, gh.run, () => {}, CLOSE_AT);
+    await gh.parked;
     assert.ok(await stillParked(pass), "the close pass must still be inside its gh compare call");
     // The scan runs to completion inside the pass's window, with its own un-parked runner.
     const scanGh = parkedGh({ parkOn: () => false, then: { code: 0, stdout: "[]" }, issues: LISTING });
@@ -253,12 +262,51 @@ test("a scan and a close pass that overlap each keep the other's fields", async 
     gh.release();
     await pass;
     const after = readGithubIssues(p.dir)!;
-    // Both directions: the pass's rewrite keeps the scan's listing and stamp, and the scan's
-    // rewrite kept the pass's close record — before the fix the pass re-stamped the ledger back to
-    // its own snapshot and undid the scan entirely.
+    // The pass's rewrite keeps the scan's listing and stamp — before the fix the pass re-stamped
+    // the ledger back to its own snapshot and undid the scan entirely. The reverse direction is
+    // the test below.
     assert.equal(after.checkedAt, SCAN_AT, "the close pass did not roll the scan's stamp back");
     assert.deepEqual(after.open.map((r) => r.number), [9], "the pass kept the scan's open list");
     assert.ok(after.closed?.["7"], "the pass's close landed");
+    assert.ok(ledgerFileIsValid(p.dir));
+  } finally {
+    p.cleanup();
+  }
+});
+
+test("a close record that lands while a scan is at gh survives the scan's rewrite", async () => {
+  const p = project();
+  try {
+    seedLedger(p.dir, { fixedIn: { "7": { sha: p.fixSha, at: T0 } } });
+    const gh = parkedGh({
+      parkOn: (args) => args[0] === "api" && (args[1] ?? "").includes("/issues"),
+      then: { code: 0, stdout: JSON.stringify(LISTING) },
+    });
+    const scan = scanGithubIssues(p.dir, p.config, gh.run, SCAN_AT);
+    await gh.parked;
+    assert.ok(await stillParked(scan), "the scan must still be inside its gh listing call");
+    // The close pass runs to completion inside the scan's listing window, with its own un-parked
+    // runner, so the close record is on disk before the scan's stale listing is written back.
+    // Its `gh api .../compare/` call answers "ahead" so the close actually lands.
+    const passGh = async (args: string[]) => {
+      if (args[0] === "--version") return { code: 0, stdout: "gh version 2.60.0\n" };
+      if (args[0] === "auth") return { code: 0, stdout: "Logged in to github.com account t\n" };
+      if (args[0] === "api" && (args[1] ?? "").includes("/compare/"))
+        return { code: 0, stdout: "ahead\n" };
+      return { code: 0, stdout: "" };
+    };
+    await closeFixedIssues(p.dir, p.config, passGh, () => {}, CLOSE_AT);
+    assert.ok(
+      readGithubIssues(p.dir)?.closed?.["7"],
+      "the pass's close landed before the scan wrote",
+    );
+    gh.release();
+    await scan;
+    const after = readGithubIssues(p.dir)!;
+    // Before the fix the scan wrote the whole snapshot it read before its gh call, dropping the
+    // close record and its row; after, the pass's record survives the scan's rewrite.
+    assert.ok(after.closed?.["7"], "the scan's rewrite kept the pass's close record");
+    assert.equal(after.checkedAt, SCAN_AT, "the scan wrote its own stamp");
     assert.ok(ledgerFileIsValid(p.dir));
   } finally {
     p.cleanup();
@@ -276,6 +324,7 @@ test("a retry-hold release that lands while a scan is at gh survives the scan's 
       then: { code: 0, stdout: JSON.stringify(LISTING) },
     });
     const scan = scanGithubIssues(p.dir, p.config, gh.run, SCAN_AT);
+    await gh.parked;
     assert.ok(await stillParked(scan), "the scan must still be inside its gh listing call");
     // The runner's task releases the hold on the issue its run left unsettled.
     assert.equal(releaseIssueRetryHold(p.dir, queued.text), true);

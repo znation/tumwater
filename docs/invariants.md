@@ -6310,10 +6310,11 @@ lost update.
 **Pinned by.** `test/github-issue-ledger-race.test.ts` — "a director's decline that lands while a scan
 is at gh survives the scan's rewrite", "a director's fix verdict that lands while a scan is at gh
 survives the scan's rewrite", "a director's decline that lands while the close pass is at gh survives
-the pass's rewrite", "a scan and a close pass that overlap each keep the other's fields" and "a
-retry-hold release that lands while a scan is at gh survives the scan's rewrite"; each parks the
-writer inside its `gh` call on an unsettled promise and asserts the parked promise is still
-unresolved before the other writer lands, so the window is real rather than assumed.
+the pass's rewrite", "a scan and a close pass that overlap each keep the other's fields", "a close
+record that lands while a scan is at gh survives the scan's rewrite" and "a retry-hold release that
+lands while a scan is at gh survives the scan's rewrite"; each waits for the writer to enter its
+`gh` call, parks it there on an unsettled promise, and asserts its task is still unresolved before
+the other writer lands, so the window is real rather than assumed.
 
 ### INV-DE9: the mirror counts a director-reported fix as settled, so its standing banner clears
 
