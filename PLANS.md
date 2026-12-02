@@ -108,6 +108,56 @@ test/status-payload.test.ts, test/gui-client-roles.test.ts, docs/how-it-works.md
 `tumwater-team status`; add a dashboard control, route, or new card; change the role drawer (it
 shows no claim today); change how a corrupt claim is healed.
 
+### `tumwater status` names how long an idle or merging instance has held its claimed entry in its state cell, so the operator's terminal table shows a stale claim the way the landed `tumwater-team status` suffix and the planned dashboard roles table do (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the dashboard claim-age entry takes src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts, test/status-payload.test.ts, test/gui-client-roles.test.ts and docs/how-it-works.md's parallel-instances sentence; the landed CLI claim-age work took src/team-cli.ts, test/team-cli.test.ts and docs/how-it-works.md's team-status sentence; none names src/ui/status-model.ts, src/ui/status-render.ts, test/status-model.test.ts or test/status-render.test.ts, and this entry edits no docs because that parallel-instances sentence, already being changed to cover both `tumwater status` and the dashboard, becomes true for this surface when both land; touches src/ui/status-model.ts src/ui/status-render.ts test/status-model.test.ts test/status-render.test.ts)
+
+**Goal.** `tumwater status`'s state cell (status-render.ts's `stateCell`) leads an idle or
+merging instance row with the entry it claimed via `idleClaimText` (status-model.ts), then the
+phase: `Plan A · idle`. The title carries no age, while the landed `tumwater-team status` suffix
+and the planned dashboard roles table both name one, so the operator's own table would be the one
+surface that cannot tell a claim assigned seconds ago from one held for hours. Append the claim's
+age from its `at` stamp, guarded the same way as those two surfaces.
+
+**Approach.**
+- src/ui/status-model.ts: add `humanAgo` to the existing `../text/datetime.js` import. Change
+  `idleClaimText(s, phase, now)` to return
+  ``s.claim ? `${s.claim.title}${Number.isFinite(s.claim.at) && s.claim.at > 0 ? ` · claimed ${humanAgo(s.claim.at, now)}` : ""}` : null``.
+  The `> 0` guard mirrors the landed CLI suffix and the planned dashboard twin:
+  `healNestedRecords` in src/runner/runner-state-load.ts rewrites a foreign `claim.at` to 0, and
+  "claimed 20395d ago" would be a worse answer than today's bare title. Update its doc comment to
+  say it names the claimed entry and how long the instance has held it.
+- src/ui/status-render.ts: `stateCell` gains a `now: number` parameter after `live`, passes it
+  to `idleClaimText(s, phase, now)`, and `statusRoleRows`'s `const state = stateCell(root, s,
+  phase, live);` passes the `now` it already receives. `renderStatusSpans` already reads one
+  `now` per render, so the age and the next-run cell share one clock.
+- test/status-model.test.ts: in "idleClaimText names the claimed entry, or why an extra instance
+  is idle", replace the fixture's `at: 1` with a fixed `const now = Date.UTC(2026, 11, 1, 12)`
+  and `at: now - 2 * 60 * 60_000`, pass `now` to every call, and assert
+  `"Plan A · claimed 2h ago"` for the three claimed cases; add a claim with `at: 0` and assert
+  exactly `"Plan A"`.
+- test/status-render.test.ts: in "status table leads an idle instance row with its claimed
+  entry", stamp the claim `at: Date.now() - 2 * 60 * 60_000` and assert the rendered text
+  contains `Plan A · claimed 2h ago`; keep the "only the claiming row carries the title"
+  assertion. Add a zero-stamp case asserting the row carries `Plan A` and no `claimed` text.
+
+**Files touched.** src/ui/status-model.ts, src/ui/status-render.ts, test/status-model.test.ts,
+test/status-render.test.ts.
+
+**Acceptance criteria.**
+- Given an idle or merging instance whose claim's `at` is two hours before `tumwater status`
+  renders, the row's state cell reads `Plan A · claimed 2h ago · <phase>`.
+- Given a claim whose `at` is 0 (the healed foreign-stamp value), the state cell reads
+  `Plan A · <phase>`, with no `claimed` suffix.
+- Given a claim-less idle instance, the state cell is unchanged: the phase label alone.
+- Given a working row, the state cell still leads with `currentWork`, unchanged.
+- The existing "status table leads an idle instance row with its claimed entry" test passes
+  with the two-hour stamp and the new suffix; the new zero-stamp test passes.
+
+**Do not.** Change the claim store, assignment, release or `CLAIM_IDLE_MAX_MS`; change
+`tumwater-team status` (landed), the dashboard roles table or src/ui/status-payload.ts (in
+flight); add a CLI flag or JSON field; change docs/how-it-works.md's parallel-instances sentence
+(the in-flight dashboard entry edits it to cover both surfaces); change the phase labels, the
+last-result wording, or how a corrupt claim is healed.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
