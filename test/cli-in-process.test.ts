@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { runCli } from "../src/cli.js";
 import { HELP } from "../src/cli/cli-help.js";
 import { registerProcessCache } from "../src/process/process-caches.js";
+import { initProject } from "../src/init/init.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 
 // runCli is the in-process CLI: the same dispatch as the `tumwater` binary, but against a
@@ -39,17 +40,19 @@ test("an unknown command resolves 1 and writes the stderr line into the sink", a
 
 test("two runCli calls started together keep their outputs apart", async () => {
   const repo = makeRepo();
-  const h1 = harness(repo);
-  const h2 = harness(repo);
-  const [code1, code2] = await Promise.all([
-    runCli(["version"], h1.io),
-    runCli(["version"], h2.io),
+  const help = harness(repo);
+  const unknown = harness(repo);
+  const [helpCode, unknownCode] = await Promise.all([
+    runCli(["--help"], help.io),
+    runCli(["nosuchcommand"], unknown.io),
   ]);
-  assert.equal(code1, 0);
-  assert.equal(code2, 0);
-  // Each sink holds its own output; neither saw the other's.
-  assert.ok(h1.text().length > 0);
-  assert.ok(h2.text().length > 0);
+  assert.equal(helpCode, 0);
+  assert.equal(unknownCode, 1);
+  // Each sink holds its own command's bytes; neither saw the other's.
+  assert.equal(help.text(), HELP);
+  assert.equal(help.errText(), "");
+  assert.match(unknown.errText(), /unknown command: "nosuchcommand"/);
+  assert.equal(unknown.text(), "");
 });
 
 test("a fail() in a command returns 1 and writes the stderr line into the sink", async () => {
@@ -58,6 +61,18 @@ test("a fail() in a command returns 1 and writes the stderr line into the sink",
   const code = await runCli(["config", "get"], h.io);
   assert.equal(code, 1);
   assert.match(h.errText(), /usage|get/);
+});
+
+test("a fail() inside a command's try/catch stays one line and the command's code", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "in-process nested fail");
+  const h = harness(repo);
+  // role --retire-lesson's held check calls fail() inside a try whose catch re-fails; the
+  // pass must surface the held-check line only, not a second "cli exit 1" line.
+  const code = await runCli(["role", "feature", "--retire-lesson", "L9"], h.io);
+  assert.equal(code, 1);
+  assert.match(h.errText(), /holds no lesson L9/);
+  assert.doesNotMatch(h.errText(), /cli exit 1/);
 });
 
 test("process state is unchanged after a pass", async () => {

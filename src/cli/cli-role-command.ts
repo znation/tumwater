@@ -8,7 +8,7 @@
  * `config set`/`config unset` use. It lives in its own file because its mixed
  * positional/flag vocabulary and its write branches are its own, not the query commands'. */
 
-import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
+import { fail, CliExit, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { failFollowJsonRival, flagValue } from "./cli-args.js";
 import { FOLLOW_FLAG, hasFollowFlag, JSON_FLAG, ROLE_FLAG, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
@@ -421,6 +421,9 @@ function retireLesson(root: string, id: string, value: string | null | undefined
       say(`${id}: ${value} retired`);
     }
   } catch (err) {
+    // The held check above calls fail(), which throws CliExit inside a runCli pass; rethrow it
+    // rather than re-wrapping it as a generic error (the message is already on the sink).
+    if (err instanceof CliExit) throw err;
     fail(errorMessage(err));
   }
 }

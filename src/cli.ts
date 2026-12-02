@@ -661,7 +661,9 @@ async function runCliBody(argv: string[], io: CliIo): Promise<void> {
   await handler(root, command, args);
 }
 
-let runCliQueue: Promise<unknown> = Promise.resolve();
+/** The cwd queue joining in-process passes: runCli holds process.cwd for a whole pass, so
+ * overlapping calls with different cwds would each see the other's. */
+let cliQueue: Promise<void> = Promise.resolve();
 
 /** The CLI as a function: run one command against an explicit cwd and output sink, returning
  * the exit code the process would have used (0 when the command returns, 1 when fail() fires).
@@ -676,15 +678,24 @@ let runCliQueue: Promise<unknown> = Promise.resolve();
  * `status`/`report`/`diff`/`role`/`backlog`/`questions`/`reviews`/`salvage`/`doctor`), and the
  * one-shot commands that set process.exitCode (`notify`, `salvage`, `revert`, `land`, `doctor`). */
 export async function runCli(argv: string[], io: CliIo): Promise<number> {
-  // Commands read process.cwd() and mutate process.chdir, so concurrent runCli calls would
-  // race on cwd (and on the reset caches). Serialize the whole pass through a promise chain:
-  // each call runs against the previous one's restore.
-  const ticket = runCliQueue.then(() => runCliPass(argv, io));
-  runCliQueue = ticket.then(() => undefined, () => undefined);
-  return ticket;
+  // A pass owns process.cwd for its whole life, so a second pass must not start until the
+  // first restores it; the queue never rejects (each pass releases it from a finally).
+  const previous = cliQueue;
+  let release: () => void = () => {};
+  cliQueue = new Promise<void>((resolve) => {
+    release = () => resolve();
+  });
+  await previous;
+  try {
+    return await runCliLocked(argv, io);
+  } finally {
+    release();
+  }
 }
 
-async function runCliPass(argv: string[], io: CliIo): Promise<number> {
+/** One in-process pass, run under runCli's cwd queue. */
+async function runCliLocked(argv: string[], io: CliIo): Promise<number> {
+
   // A fresh in-process call starts from the same empty state a fresh process does.
   resetProcessCaches();
   const restoreCwd = process.cwd();
@@ -728,8 +739,10 @@ async function runCliPass(argv: string[], io: CliIo): Promise<number> {
 }
 
 /** The CLI's entry point: the process form of runCli — same prelude and dispatch, with the
- * process's own argv, cwd and streams. main() runs only when this file is the process entry
- * (realpaths, since npm's bin is a symlink), the way test/test-runner.ts guards its own main(). */
+ * process's own argv, cwd and streams. It deliberately opens no runCli scope: with none active,
+ * fail() exits the process as it always has, so a command's own try/catch never sees a CliExit
+ * sentinel. main() runs only when this file is the process entry (realpaths, since npm's bin is
+ * a symlink), the way test/test-runner.ts guards its own main(). */
 async function main(): Promise<void> {
   // The process form keeps its own EPIPE guard: a reader that closes the pipe makes the next
   // stdout/stderr write fail, and with no 'error' listener Node throws that failure from the
@@ -746,11 +759,8 @@ async function main(): Promise<void> {
   const cwd = process.cwd();
   const io = { cwd, out: (t: string) => process.stdout.write(t), err: (t: string) => process.stderr.write(t) };
   try {
-    await runInCliIo(io, async () => {
-      await runCliBody([command as string, ...args], io);
-    });
+    await runCliBody([command as string, ...args], io);
   } catch (err) {
-    if (err instanceof CliExit) process.exit(err.code);
     // An error reaches this catch when a command body throws it, rather than reporting through
     // fail() like the arg parsers and the repo gate do. Its message is what the operator needs,
     // but a genuine bug's stack is the only clue to where it was thrown, and fail() below drops
