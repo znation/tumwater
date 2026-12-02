@@ -11,6 +11,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   let backlogReady = recall("backlog-ready") === "1";
   let backlogHeld = recall("backlog-held") === "1";
   let backlogBodyHits = null;
+  let backlogRole = recall("backlog-role") || "";
   // backlog:start
   // The Queued tab's in-place editor state, beside the tab choice its rows paint from:
   // backlogStatus is the last payload renderBacklog saw, queuedEdit is the open editor
@@ -36,6 +37,11 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
     if (lastStatus) renderBacklog(lastStatus);
   }
   // The Search box's text: trimmed, remembered, and the last payload repainted through it.
+  function setBacklogRole(role) {
+    backlogRole = String(role || "").trim();
+    store("backlog-role", backlogRole);
+    if (backlogStatus) renderBacklog(backlogStatus);
+  }
   function setBacklogGrep(text) {
     backlogGrep = text.trim();
     store("backlog-grep", backlogGrep);
@@ -133,6 +139,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
     $("backlogready").checked = backlogReady;
     $("backlogheldwrap").hidden = !readyTabs;
     $("backlogheld").checked = backlogHeld;
+    const roleTabs = key === "queued";
+    $("backlogrolewrap").hidden = !roleTabs;
     // Search narrows rows by the text each one shows, or by a body match from /api/backlog-match;
     // indexes stay the payload's own. Inbox rows also match their full text there (the queued key).
     const needle = backlogGrep.toLowerCase();
@@ -140,6 +148,22 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
       (!!file && !!backlogBodyHits && backlogBodyHits.needle === backlogGrep && (backlogBodyHits[file] || []).includes(i));
     const queuedHit = (q) => !!backlogBodyHits && backlogBodyHits.needle === backlogGrep &&
       (backlogBodyHits.queued || []).some((m) => m.role === q.role && m.file === q.file);
+    // The Role picker: one option per present base role, in list order, labeled by roleLabel
+    // and valued by the base id — feature-2 shares the Feature option with feature. The
+    // remembered selection is kept even when its queue emptied, and falls back to All roles
+    // on the next poll instead of leaving a hidden empty filter; the stored value is not
+    // cleared, so another poll that queues for it again restores the filter.
+    const presentBases = [];
+    if (key === "queued") {
+      for (const q of list) { const base = baseRole(q.role); if (!presentBases.includes(base)) presentBases.push(base); }
+    }
+    const activeRole = key === "queued" && backlogRole && presentBases.includes(backlogRole) ? backlogRole : "";
+    if (key === "queued") {
+      const roleSelect = $("backlogrole");
+      roleSelect.innerHTML = "<option value=\"\">All roles</option>" +
+        presentBases.map((b) => "<option value='" + esc(b) + "'>" + esc(roleLabel(b)) + "</option>").join("");
+      roleSelect.value = activeRole;
+    }
     let shown = 0;
     let html;
     // Held only inverts even an empty tab: with no held entry it paints the held empty state
@@ -166,8 +190,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         // still leaves the Move to top button on that role's later rows.
         const alreadyFirst = paintedFirst.has(q.role);
         paintedFirst.add(q.role);
-        // The row being edited swaps its preview for a textarea and a Save/Cancel pair; the
-        // address stays the queue-file basename, the same one /api/prompt-cancel uses.
+        // The open editor keeps its precedence and paints even when the role filter would
+        // hide its row.
         if (queuedEdit && q.file === queuedEdit.file && q.role === queuedEdit.role) {
           queuedEditPainted = true;
           shown++; // the open editor always shows, so a search never replaces it with "Nothing matches"
@@ -176,6 +200,9 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
             qbtn("prompteditsave", "Save") +
             qbtn("prompteditcancel", "Cancel") + "</div>";
         }
+        // The role filter drops a row of another base role after the full-queue bookkeeping
+        // (Move to top / Move to back stay whole-queue) and before the search test.
+        if (activeRole && baseRole(q.role) !== activeRole) return "";
         if (!hit(q.preview + " " + q.role) && !queuedHit(q)) return "";
         shown++;
         const topBtn = alreadyFirst ? qbtn("prompttop", "Move to top") : "";
@@ -255,7 +282,12 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           (f.completedOn ? "<span class='li-meta'>" + esc((key === "plans" ? "done " : "fixed ") + f.completedOn) + "</span>" : "") + "</button></div>";
       }).join("");
     }
-    if (needle && list.length && !shown) html = "<div class='empty'><strong>Nothing matches this search</strong>Clear the search box to see every entry.</div>";
+    const roleActive = key === "queued" && !!activeRole;
+    if ((needle || roleActive) && list.length && !shown) html = "<div class='empty'><strong>" +
+      (roleActive ? "Nothing matches this search and role" : "Nothing matches this search") +
+      "</strong>" +
+      (roleActive ? "Clear the search box or pick All roles to see every entry." : "Clear the search box to see every entry.") +
+      "</div>";
     if (key === "plans" || key === "bugs") {
       const kind = key === "plans" ? "plan" : "bug";
       if (backlogNew && backlogNew.kind === kind) {
@@ -281,6 +313,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   // bound the same way beside it.
   $("backloggrep").value = backlogGrep;
   $("backloggrep").addEventListener("input", (ev) => setBacklogGrep(ev.target.value));
+  $("backlogrole").value = backlogRole;
+  $("backlogrole").addEventListener("change", (ev) => setBacklogRole(ev.target.value));
   $("backlogready").checked = backlogReady;
   $("backlogready").addEventListener("change", (ev) => setBacklogReady(ev.target.checked));
   $("backlogheld").checked = backlogHeld;

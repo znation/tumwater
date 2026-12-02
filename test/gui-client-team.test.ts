@@ -17,20 +17,22 @@ function backlogScope(backlogTab = "queued", extra: Record<string, unknown> = {}
   const getJsonPaths: string[] = [];
   // The Ready-only toggle's DOM stub: renderBacklog writes hidden/checked to it (and reads the
   // shared element record), so the assertions can observe both with no real DOM.
-  const els: Record<string, { checked?: boolean; hidden?: boolean; value?: string; addEventListener?: () => void }> = {};
+  const els: Record<string, { checked?: boolean; hidden?: boolean; value?: string; innerHTML?: string; addEventListener?: () => void }> = {};
   const scope = clientScope<{
     renderBacklog(d: object): void;
     beginQueuedEdit(role: string, file: string, text: string): void;
     endQueuedEdit(): void;
     setBacklogTab(tab: string): void;
     setBacklogGrep(text: string): void;
+    setBacklogRole(role: string): void;
     setBacklogReady(on: boolean): void;
     setBacklogHeld(on: boolean): void;
     beginBacklogNew(kind: string): void;
     toggleBacklogSeries(name: string): void;
-  }>(["format", "labels", "view-model", "backlog"], ["renderBacklog", "beginQueuedEdit", "endQueuedEdit", "setBacklogTab", "setBacklogGrep", "setBacklogReady", "setBacklogHeld", "beginBacklogNew", "toggleBacklogSeries"], {
+  }>(["format", "labels", "view-model", "backlog"], ["renderBacklog", "beginQueuedEdit", "endQueuedEdit", "setBacklogTab", "setBacklogGrep", "setBacklogRole", "setBacklogReady", "setBacklogHeld", "beginBacklogNew", "toggleBacklogSeries"], {
     backlogTab,
     backlogGrep: "",
+    backlogRole: "",
     backlogReady: false,
     backlogHeld: false,
     backlogBodyHits: null,
@@ -1623,4 +1625,134 @@ test("a row whose age slot is empty renders exactly the markup it renders today"
   const plans = backlogScope("plans");
   plans.scope.renderBacklog({ ...base, plans: ["Dated plan (planned 2026-10-10)"], planHolds: [""] });
   assert.doesNotMatch(plans.panels["backlog"] ?? "", /since 2026-10-10/);
+});
+
+// The Inbox Role picker: one option per present base role (feature-2 shares Feature), labeled by
+// roleLabel, valued by the base id; the remembered selection narrows rows; it falls back to All
+// roles when the queue emptied for that role.
+test("the Inbox Role picker narrows the queued rows to one base role", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["director one"],
+    inboxFiles: ["a.md"],
+    inboxQueuedAt: [null],
+    roleInboxPrompts: {
+      qa: [{ file: "q1.md", preview: "qa one", queuedAtMs: null }, { file: "q2.md", preview: "qa two", queuedAtMs: null }],
+      "feature-2": [{ file: "f.md", preview: "feature two", queuedAtMs: null }],
+    },
+  };
+  const { scope, panels, els } = backlogScope("queued", { backlogRole: "qa" });
+  scope.renderBacklog(status);
+  const html = panels["backlog"] ?? "";
+  // Options: All roles, Director, Qa, Feature — feature-2 shares the Feature option.
+  const opts = els["backlogrole"]?.innerHTML ?? "";
+  assert.match(opts, /value="">All roles<\/option>/);
+  assert.match(opts, /value='director'>director<\/option>/);
+  assert.match(opts, /value='qa'>qa<\/option>/);
+  assert.match(opts, /value='feature'>feature<\/option>/);
+  assert.equal(els["backlogrole"]?.value, "qa", "the kept selection is painted onto the select");
+  // Only qa's rows paint.
+  assert.match(html, /qa one/);
+  assert.match(html, /qa two/);
+  assert.doesNotMatch(html, /director one/);
+  assert.doesNotMatch(html, /feature two/);
+  // Picking Feature paints feature-2's row only.
+  const feat = backlogScope("queued", { backlogRole: "feature" });
+  feat.scope.renderBacklog(status);
+  assert.match(feat.panels["backlog"] ?? "", /feature two/);
+  assert.doesNotMatch(feat.panels["backlog"] ?? "", /qa one/);
+  assert.doesNotMatch(feat.panels["backlog"] ?? "", /director one/);
+});
+
+test("the Inbox Role picker keeps the whole-queue Move to top / Move to back bookkeeping", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: [],
+    inboxFiles: [],
+    inboxQueuedAt: [],
+    roleInboxPrompts: {
+      qa: [{ file: "q1.md", preview: "qa one", queuedAtMs: null }, { file: "q2.md", preview: "qa two", queuedAtMs: null }],
+      "feature-2": [{ file: "f.md", preview: "feature two", queuedAtMs: null }],
+    },
+  };
+  const { scope, panels } = backlogScope("queued", { backlogRole: "qa" });
+  scope.renderBacklog(status);
+  const html = panels["backlog"] ?? "";
+  assert.doesNotMatch(html, /prompttop[^>]*data-file='q1\.md'/);
+  assert.match(html, /prompttop[^>]*data-file='q2\.md'/);
+  assert.match(html, /promptbottom[^>]*data-file='q1\.md'/);
+  assert.doesNotMatch(html, /promptbottom[^>]*data-file='q2\.md'/);
+  // A feature-2 row keeps its own last-row rule even while qa is selected, and is filtered out.
+  // Flip to feature and the same rules hold for the single row.
+  const feat = backlogScope("queued", { backlogRole: "feature" });
+  feat.scope.renderBacklog(status);
+  const fhtml = feat.panels["backlog"] ?? "";
+  assert.doesNotMatch(fhtml, /prompttop/);
+  assert.doesNotMatch(fhtml, /promptbottom/);
+});
+
+test("the Inbox Role picker falls back to All roles when the selected role's queue emptied", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["director one"],
+    inboxFiles: ["a.md"],
+    inboxQueuedAt: [null],
+    roleInboxPrompts: { qa: [] },
+  };
+  const { scope, panels, els } = backlogScope("queued", { backlogRole: "qa" });
+  scope.renderBacklog(status);
+  assert.match(panels["backlog"] ?? "", /director one/);
+  assert.equal(els["backlogrole"]?.value, "", "the stale selection does not leave an empty filtered list");
+});
+
+test("the Inbox Role picker composes with the search box", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: [],
+    inboxFiles: [],
+    inboxQueuedAt: [],
+    roleInboxPrompts: { qa: [{ file: "q1.md", preview: "qa one", queuedAtMs: null }, { file: "q2.md", preview: "qa two", queuedAtMs: null }] },
+  };
+  const { scope, panels } = backlogScope("queued", { backlogRole: "qa", backlogGrep: "zzz" });
+  scope.renderBacklog(status);
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /Nothing matches this search and role/);
+  assert.match(html, /Clear the search box or pick All roles/);
+  // No role chosen: the existing wording is unchanged.
+  const plain = backlogScope("queued", { backlogGrep: "zzz" });
+  plain.scope.renderBacklog(status);
+  assert.match(plain.panels["backlog"] ?? "", /Nothing matches this search/);
+  assert.doesNotMatch(plain.panels["backlog"] ?? "", /and role/);
+});
+
+test("setBacklogRole trims, stores and repaints; the picker is hidden off the Inbox tab", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["director one"], inboxFiles: ["a.md"], inboxQueuedAt: [null],
+    roleInboxPrompts: { qa: [{ file: "q.md", preview: "qa one", queuedAtMs: null }] },
+  };
+  const { scope, els } = backlogScope("queued", { backlogRole: "", lastStatus: status });
+  scope.renderBacklog(status);
+  assert.equal(els["backlogrolewrap"]?.hidden, false, "the wrapper is visible on the Inbox tab");
+  scope.setBacklogRole(" qa ");
+  assert.match((els["backlogrole"]?.innerHTML ?? ""), /value='qa'>qa<\/option>/);
+  const plans = backlogScope("plans", { backlogRole: "qa" });
+  plans.scope.renderBacklog({ questions: [], plans: ["A"], bugs: [], inboxPrompts: [], inboxFiles: [], inboxQueuedAt: [], roleInboxPrompts: {} });
+  assert.equal(plans.els["backlogrolewrap"]?.hidden, true, "the wrapper is hidden on the Plans tab");
+});
+
+test("the Inbox Role picker paints the All-roles option with the current selection hidden", () => {
+  const status = {
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["director one"], inboxFiles: ["a.md"], inboxQueuedAt: [null],
+    roleInboxPrompts: {},
+  };
+  const { scope, els } = backlogScope("queued", { lastStatus: status });
+  scope.renderBacklog(status);
+  const opts = els["backlogrole"]?.innerHTML ?? "";
+  assert.match(opts, /value="">All roles<\/option>/);
+  assert.match(opts, /value='director'>director<\/option>/);
+  assert.match(opts, /value='director'>director<\/option>/);
+  // Director is the only role present, so the option list is All roles + Director.
+  assert.equal(els["backlogrole"]?.value, "");
 });

@@ -24,6 +24,10 @@ export const GUI_CLIENT_LABELS_JS = String.raw`  // labels:start
     const label = hasOwn(ROLE_LABELS, base) ? ROLE_LABELS[base] : base;
     return m ? label + " #" + Number(m[2]) : label;
   }
+  function baseRole(id) {
+    const m = INSTANCE_ID.exec(id);
+    return m ? m[1] : id;
+  }
   function eventTypeLabel(code) {
     if (hasOwn(EVENT_TYPE_LABELS, code)) return EVENT_TYPE_LABELS[code];
     if (hasOwn(RUN_RESULT_LABELS, code)) return RUN_RESULT_LABELS[code];
