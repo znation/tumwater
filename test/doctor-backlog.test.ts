@@ -1350,3 +1350,63 @@ test("checkPostReviews warns on a review parked by provider failures and carries
   });
   assert.ok(checkPostReviews(root, now).detail.endsWith("; 2 more post-merge reviews parked by provider failures"));
 });
+
+// checkStalePlans — planned entries that have waited 14+ days for a feature run with no hold,
+// no live claim, and a stamp. Imported/derived per the plan: filingDate/ageInDays from backlog.js,
+// entryHoldAgainst + plannedPartKeys from backlog-eligibility/backlog-parts, and the live-claim
+// map from backlogInProgress.
+import { checkStalePlans } from "../src/doctor/doctor-backlog-plans.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
+import { entryKey } from "../src/backlog/backlog-parts.js";
+
+test("checkStalePlans warns naming a plan stamped 14+ days ago", () => {
+  const dir = tmpdir("doctor-stale-plans-");
+  const stamp = daysAgoStamp(15);
+  fs.writeFileSync(path.join(dir, "PLANS.md"), `## Planned\n\n### Stuck plan (planned ${stamp})\n\nbody\n`);
+  const out = checkStalePlans(dir);
+  assert.equal(out.level, "warn");
+  assert.ok(out.detail.startsWith(`PLANS.md plan #1 "Stuck plan (planned ${stamp})"`), out.detail);
+  assert.ok(out.detail.includes(`has waited ${stampAge(stamp)} d for a run`), out.detail);
+  assert.ok(out.detail.includes("tumwater plan --top 1"), out.detail);
+  assert.ok(out.detail.includes("tumwater plan --cancel 1"), out.detail);
+});
+
+test("checkStalePlans warns once on several stale plans, naming the rest via andMore", () => {
+  const dir = tmpdir("doctor-stale-plans-multi-");
+  fs.writeFileSync(path.join(dir, "PLANS.md"),
+    `## Planned\n\n### Fresh (planned ${daysAgoStamp(3)})\n\n### Old one (planned ${daysAgoStamp(15)})\n\n### Old two (planned ${daysAgoStamp(20)})\n`);
+  const out = checkStalePlans(dir);
+  assert.equal(out.level, "warn");
+  assert.ok(out.detail.startsWith('PLANS.md plan #2 "Old one'), out.detail);
+  assert.ok(out.detail.includes('(and 1 more: #3 "Old two'), out.detail);
+});
+
+test("checkStalePlans reads ok for fresh, undated, Refused, Needs-review and Done entries", () => {
+  const ok = { level: "ok", detail: "no planned plan free for the feature role has waited more than 14 days for a run" };
+  assert.deepEqual(checkStalePlans(tmpdir("doctor-stale-plans-none-")), { level: "ok", detail: "no PLANS.md — nothing to verify" });
+  const dir = tmpdir("doctor-stale-plans-ok-");
+  fs.writeFileSync(path.join(dir, "PLANS.md"),
+    `## Planned\n\n### Fresh (planned ${daysAgoStamp(3)})\n\n### Undated heading\n\n### Refused (planned ${daysAgoStamp(20)})\n\n**Refused 2026-10-10 by feature: too big**\n\n### Needs review (planned ${daysAgoStamp(20)})\n\n**Needs review 2026-10-10 by feature: too large for one run**\n\n## Done\n\n### Old (planned ${daysAgoStamp(20)}) (done ${daysAgoStamp(1)})\n`);
+  assert.deepEqual(checkStalePlans(dir), ok);
+});
+
+test("checkStalePlans skips a plan held by an unmerged prerequisite", () => {
+  const dir = tmpdir("doctor-stale-plans-prereq-");
+  fs.writeFileSync(path.join(dir, "PLANS.md"),
+    `## Planned\n\n### Series, part 1/2: first (planned ${daysAgoStamp(20)})\n\n### Series, part 2/2: second (planned ${daysAgoStamp(20)}, requires part 1/2 landed)\n`);
+  const out = checkStalePlans(dir);
+  assert.equal(out.level, "warn");
+  assert.ok(out.detail.startsWith('PLANS.md plan #1 "Series, part 1/2'), out.detail);
+  assert.ok(!out.detail.includes('#2'), out.detail);
+});
+
+test("checkStalePlans skips a claimed plan", () => {
+  const dir = tmpdir("doctor-stale-plans-claimed-");
+  const title = `Claimed plan (planned ${daysAgoStamp(20)})`;
+  fs.writeFileSync(path.join(dir, "PLANS.md"), `## Planned\n\n### ${title}\n`);
+  saveRunnerState(dir, {
+    ...freshRunnerState("feature-2"),
+    claim: { file: "PLANS.md", key: entryKey(title), title, at: Date.now(), source: "assigned" },
+  });
+  assert.deepEqual(checkStalePlans(dir), { level: "ok", detail: "no planned plan free for the feature role has waited more than 14 days for a run" });
+});

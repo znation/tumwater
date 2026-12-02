@@ -5,6 +5,75 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater doctor`'s `stale plans` row names planned entries that have waited 14 or more days for a feature run, so a stuck queue is visible without reading `plan --list` (planned 2026-12-01 by the plan role; independent of every waiting entry — none touches src/doctor/ or test/doctor*.ts, and the team-status entry edits docs/how-it-works.md's `tumwater-team status` sentence while this one edits the doctor-row sentence below it; touches src/doctor/doctor-backlog.ts src/doctor/doctor-backlog-plans.ts src/doctor/doctor.ts src/doctor/doctor-check-names.ts test/doctor-backlog.test.ts test/doctor.test.ts docs/feature-doctor.md docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+
+**Goal.** `tumwater plan --list` shows each waiting plan's age, but only when the operator
+asks. `tumwater doctor` warns on stale questions (7 days) and stale bugs (3 days), yet a planned
+entry free for the feature role can sit for weeks while the doctor reports every row ok:
+feature disabled, feature failing, or a queue long enough that the entry never reaches a
+runner. Add the sibling `stale plans` row: a planned entry with no hold, no live claim, and a
+filing stamp at least 14 days old is named with the plan-role position `plan --list` prints and
+the same `--top`/`--cancel` remedies the stale-bugs row gives.
+
+**Approach.**
+- `src/doctor/doctor-backlog.ts`: beside `STALE_BUG_DAYS`, add `export const STALE_PLAN_DAYS = 14`
+  documented as an opinionated default with no knob, long enough that a plan waiting behind the
+  queue's head or a part in flight does not warn.
+- `src/doctor/doctor-backlog-plans.ts`: add `checkStalePlans(root)`, in the shape of
+  `checkStaleBugs` (`doctor-backlog-bugs.ts`). `readBacklogChecked(root, "PLANS.md")` supplies
+  the no-file outcome; read `plannedPlanEntries(root)` and `backlogInProgress(root).plans`
+  (import `backlogInProgress` and `entryHoldAgainst` from `../backlog/backlog-eligibility.js`,
+  `plannedPartKeys` from `../backlog/backlog-parts.js`; add `ageInDays` and `filingDate` to the
+  `../backlog/backlog.js` import). Build `plannedPartKeys(planned)` once, as `checkHeldBugs`
+  does. For each planned entry, skip it when `entryHoldAgainst(entry, parts) !== null` (a
+  Refused or Needs-review note, or an unmerged prerequisite) or its parallel claim is non-null
+  (a role is on it); skip an undated heading;
+  collect `{ position: index + 1, title, days: ageInDays(stamp) }` when `days >=
+  STALE_PLAN_DAYS`. Warn once, naming the first as `PLANS.md plan #<position> "<title>" has
+  waited <days> d for a run`, the rest through `andMore` as `#<position> "<title>"`, and the
+  remedy `check that the feature role is enabled and not failing, move it up with \`tumwater
+  plan --top <position>\`, or retract it with \`tumwater plan --cancel <position>\``. The ok row
+  reads `no planned plan free for the feature role has waited more than 14 days for a run`.
+- `src/doctor/doctor.ts`: register `{ name: "stale plans", run: () => checkStalePlans(root) }`
+  directly after the `stale bugs` row.
+- `src/doctor/doctor-check-names.ts`: add `"stale plans"` at the same position in
+  `DOCTOR_CHECK_NAMES`.
+- `test/doctor-backlog.test.ts`: add cases beside the stale-bug ones (the file's
+  `daysAgoStamp`/`stampAge` helpers already exist): one stale plan warns with its position,
+  title and whole-day age; several warn once with the `andMore` tail; fresh, undated, Refused,
+  Needs-review, prerequisite-held, claimed and Done entries all read ok; a missing PLANS.md
+  reads `no PLANS.md — nothing to verify`. A claimed plan is built with `freshRunnerState` +
+  `saveRunnerState` (imported from `../src/runner/runner-state.js`, as
+  test/doctor-checks.test.ts does) carrying a claim whose `key` is the entry's title.
+- `test/doctor.test.ts`: add `"stale plans"` to the hard-coded expected row-name list after
+  `"stale bugs"`.
+- `docs/feature-doctor.md`'s Backlog health list and `docs/how-it-works.md`'s doctor-row
+  sentence: name the new row.
+
+**Files touched.** src/doctor/doctor-backlog.ts, src/doctor/doctor-backlog-plans.ts,
+src/doctor/doctor.ts, src/doctor/doctor-check-names.ts, test/doctor-backlog.test.ts,
+test/doctor.test.ts, docs/feature-doctor.md, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given PLANS.md with one `## Planned` entry stamped 15 days ago and no note, claim or
+  `requires` clause, `tumwater doctor stale plans` prints one warn row whose detail begins
+  `PLANS.md plan #1 "<title>" has waited <n> d for a run`, with `<n>` the whole days the
+  `plan --list` age suffix shows, and ends with the `plan --top 1` and `plan --cancel 1`
+  remedy.
+- With two such entries the row names the first and adds `(and 1 more: #2 "<title>")`; with
+  only fresh (13-day), undated, Refused, Needs-review, prerequisite-held, claimed or Done
+  entries the row reads ok with `no planned plan free for the feature role has waited more than
+  14 days for a run`; a missing PLANS.md reads `no PLANS.md — nothing to verify`.
+- `tumwater doctor --list-checks` and shell completion include `stale plans` between `stale
+  bugs` and `held bugs`, and the full report lists the row in that position.
+- Existing doctor tests pass unchanged except the two updated expected-name lists; the new
+  cases pass.
+
+**Do not.** Warn on a plan held by a note or an unmerged prerequisite, or on one a role
+currently claims; change `plan --list`, the stale-bug or stale-question thresholds, or any
+existing doctor row's wording or order; add a flag or a dashboard alert.
+
 ### `tumwater report` and `tumwater report --since` tally the post-merge reviews dropped without a verdict, by role, so an operator sees the commits left unreviewed instead of finding them only in the event log (planned 2026-12-01 by the plan role; independent in src of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the team-status entry takes src/team-cli.ts and test/team-cli.test.ts, and the issue-detail entry takes src/github/github-issues-render.ts, src/cli/cli-query-commands.ts, src/gui/gui-issues-commands.ts and their tests; none names src/report/ or test/report*; its docs edits land in docs/cli.md's report row and docs/invariants.md's INV-R5, different lines from the waiting issue entry's issues row and INV-DE6; touches src/report/report-usage-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/report/report-since-render.ts test/report-usage-fold.test.ts test/report.test.ts docs/cli.md docs/invariants.md) — done 2026-12-01 by the feature role
 
 **Goal.** The post-merge review drain drops an entry after `POST_REVIEW_FAILURE_LIMIT`

@@ -74,7 +74,7 @@ import {
 } from "./doctor-codex-checks.js";
 import { backendQualifiedSelector } from "../config/config-views.js";
 import { seamsInUse } from "../config/config-fallbacks.js";
-import { checkBacklogHeadings, checkFixClaims, checkLiveFinished, checkPlanDependencies, checkStalledEntries, checkStrandedPlans, checkValidationGaps } from "./doctor-backlog-plans.js";
+import { checkBacklogHeadings, checkFixClaims, checkLiveFinished, checkPlanDependencies, checkStalePlans, checkStalledEntries, checkStrandedPlans, checkValidationGaps } from "./doctor-backlog-plans.js";
 import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs, checkStaleQuestions } from "./doctor-backlog-bugs.js";
 import { checkPostReviews, checkStaleQueuedMerges, checkStalePrompts, checkUncommittedBacklog } from "./doctor-backlog.js";
 
@@ -267,6 +267,7 @@ function doctorSteps(
     { name: "plan dependencies", run: () => checkPlanDependencies(root) },
     { name: "stale questions", run: () => checkStaleQuestions(root) },
     { name: "stale bugs", run: () => checkStaleBugs(root) },
+    { name: "stale plans", run: () => checkStalePlans(root) },
     { name: "held bugs", run: () => checkHeldBugs(root) },
     { name: "regressed fixes", run: () => checkRegressedFixes(root) },
     { name: "stale merge-queue entries", run: () => checkStaleQueuedMerges(root, Date.now()) },

@@ -73,6 +73,11 @@ export const STALE_QUESTION_DAYS = 7;
  * bug filed late one evening and fixed the next day never warns. */
 export const STALE_BUG_DAYS = 3;
 
+/** The whole days a planned plan may wait before the stale-plans check warns about it: an
+ * opinionated default with no knob, like STALE_BUG_DAYS. Fourteen days is long enough that a
+ * plan waiting behind the queue's head or a part in flight does not warn. */
+export const STALE_PLAN_DAYS = 14;
+
 /** The `(and N more …)` suffix three one-line doctor details append after naming their first
  * suspect (fix claims, stranded plans, duplicated headings): the rest stay visible but
  * shortened, since a doctor check renders one line. `render` makes each extra item's short

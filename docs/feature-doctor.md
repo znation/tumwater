@@ -70,7 +70,7 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
   GitHub closed upstream while tumwater held them open — the same sentence the dashboard's blue
   `github-upstream-closes` banner prints), `qa coverage`, `update`.
 - **Backlog health** — `plans stuck in Planned`, `backlog headings`, `refusals`,
-  `stalled entries`, `plan dependencies`, `stale questions`, `stale bugs`, `held bugs`,
+  `stalled entries`, `plan dependencies`, `stale questions`, `stale bugs`, `stale plans`, `held bugs`,
   `regressed fixes`, `flaky checks`, `uncommitted backlog` (the backlog rows live in
   src/doctor/doctor-backlog-plans.ts and doctor-backlog-bugs.ts).
 - **On-disk team state** — `merge lock`, `workspaces`, `parallel instances`,

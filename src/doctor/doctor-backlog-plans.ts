@@ -1,13 +1,13 @@
-import { andMore, quoteHeading, readDoc, readBacklogChecked, REFUSAL_NOTE_MAX, fixedRecordsToCheck } from "./doctor-backlog.js";
+import { andMore, quoteHeading, readDoc, readBacklogChecked, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
 import { agree } from "../text/phrases.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { VALIDATION_GAP_TAGS } from "../roles/role-guidance.js";
 import path from "node:path";
 import { truncate } from "../text/text.js";
-import { donePlans, openBugEntries, plannedPlanEntries, type BacklogEntry } from "../backlog/backlog.js";
-import { entryHold, entryKindLabel, isPlanStalled } from "../backlog/backlog-eligibility.js";
+import { ageInDays, donePlans, filingDate, openBugEntries, plannedPlanEntries, type BacklogEntry } from "../backlog/backlog.js";
+import { backlogInProgress, entryHold, entryHoldAgainst, entryKindLabel, isPlanStalled } from "../backlog/backlog-eligibility.js";
 import { isNeedsReviewNoteLine } from "../roles/role-guidance.js";
-import { planDependencyProblems } from "../backlog/backlog-parts.js";
+import { planDependencyProblems, plannedPartKeys } from "../backlog/backlog-parts.js";
 import { BACKLOG_FILES, validationGapTag } from "../backlog/backlog-md.js";
 import { duplicateHeadings, strandedPlanEntriesFor } from "../backlog/backlog-structure.js";
 import { liveFinishedHistory, liveFinishedRowList } from "../backlog/backlog-archive.js";
@@ -367,4 +367,31 @@ export function planDependencyProblem(root: string): PlanDependencyProblem | nul
 export function checkPlanDependencies(root: string): CheckOutcome {
   const p = planDependencyProblem(root);
   return p ? warnOutcome(p.message) : okOutcome("every planned plan's requires clause names a known part, with no cycle or misworded dependency");
+}
+
+/** Stale plans — planned entries that have waited 14 or more days for a feature run with no
+ * hold, no live claim, and a filing stamp at least STALE_PLAN_DAYS old. plan --list shows each
+ * waiting plan's age only when asked; a plan free for the feature role that sits for weeks while
+ * the doctor reports every row ok is otherwise invisible. A warn, never a fail: a waiting plan is
+ * operator signal, not a broken environment. */
+export function checkStalePlans(root: string): CheckOutcome {
+  const doc = readBacklogChecked(root, "PLANS.md");
+  if (typeof doc !== "string") return doc;
+  const planned = plannedPlanEntries(root);
+  const parts = plannedPartKeys(planned);
+  const inProgress = backlogInProgress(root).plans;
+  const stale = planned.flatMap((entry, index) => {
+    if (entryHoldAgainst(entry, parts) !== null) return [];
+    if (inProgress[index] !== null) return [];
+    const stamp = filingDate(entry.title);
+    if (stamp === null) return [];
+    const days = ageInDays(stamp);
+    return days >= STALE_PLAN_DAYS ? [{ position: index + 1, title: entry.title, days }] : [];
+  });
+  const [first, ...rest] = stale;
+  if (!first) return okOutcome("no planned plan free for the feature role has waited more than 14 days for a run");
+  const more = andMore(rest, (p) => `#${p.position} ${quoteHeading(p.title)}`);
+  return warnOutcome(`PLANS.md plan #${first.position} ${quoteHeading(first.title)} has waited ${first.days} d for a run${more} — ` +
+      `check that the feature role is enabled and not failing, move it up with \`tumwater plan --top ${first.position}\`, ` +
+      `or retract it with \`tumwater plan --cancel ${first.position}\``);
 }

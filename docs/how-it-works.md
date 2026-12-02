@@ -718,7 +718,7 @@ stale settings.
   `instance-pool` and `config-problem` (`teamAlerts` in `src/ui/team-alerts.ts` and its per-domain
   builders; `tumwater status` renders the same set). Main's newest check verdict is not an alert:
   it is the sidebar's `Main` row and the header badge. What stays in the report rather than the
-  band — one `tumwater doctor` row each — includes stale questions, a stalled entry, a broken plan
+  band — one `tumwater doctor` row each — includes stale questions, a stalled entry, a stale plan, a broken plan
   dependency clause, a stranded plan, a duplicated heading, finished history, a bad Validation gap
   trace, a false Fix, a stale claim, a regressed fix, an over-cap PRINCIPLES.md, and a provider
   hold; a stale build, a pause and quiet hours ride in the header badges and their own doctor rows
