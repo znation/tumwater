@@ -5,6 +5,27 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `backlog titles split off their date notes; queued prompts list in execution order` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ backlog titles split off their date notes; queued prompts list in execution order (1.526667ms)
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_merge/dist/test/gui-client.test.js:175:12)
+at Test.runInAsyncScope (node:async_hooks:226:14)
+generatedMessage: true,
+code: 'ERR_ASSERTION',
+actual: [ { role: 'director', preview: 'first', file: 'a.md', queuedAtMs: 1000, notBeforeMs: null, chars: null }, { role: 'director', preview: 'second', file: 'b.md', queuedAtMs: null, notBeforeMs: null, chars: null }, { role: 'feature', preview: 'feature one', file: 'f.md', queuedAtMs: null, notBe…
+expected: [ { role: 'director', preview: 'first', file: 'a.md', queuedAtMs: 1000, notBeforeMs: null }, { role: 'director', preview: 'second', file: 'b.md', queuedAtMs: null, notBeforeMs: null }, { role: 'feature', preview: 'feature one', file: 'f.md', queuedAtMs: null, notBeforeMs: null }, { role:…
+operator: 'deepStrictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
+
+**Validation gap:** none — the existing test reproduced the failure; the stale expectation (missing the new `chars` field) was the cause.
+
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.

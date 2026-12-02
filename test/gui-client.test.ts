@@ -27,7 +27,7 @@ interface Model {
   needsYou(alerts: Alert[]): number;
   eventKind(item: { type: string; result?: string }): string;
   splitTitle(t: string): { title: string; meta: string };
-  queuedPrompts(d: object): Array<{ role: string; preview: string; file: string; queuedAtMs: number | null }>;
+  queuedPrompts(d: object): Array<{ role: string; preview: string; file: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number | null }>;
   ROLE_GROUPS: Array<Array<string | number>>;
   STALL: RegExp;
 }
@@ -220,15 +220,15 @@ test("backlog titles split off their date notes; queued prompts list in executio
     inboxNotBefore: [null, null],
     roleInboxPrompts: { qa: [{ file: "q.md", preview: "qa one", queuedAtMs: 2000 }], feature: [{ file: "f.md", preview: "feature one" }] },
   }), [
-    { role: "director", preview: "first", file: "a.md", queuedAtMs: 1000, notBeforeMs: null },
-    { role: "director", preview: "second", file: "b.md", queuedAtMs: null, notBeforeMs: null },
-    { role: "feature", preview: "feature one", file: "f.md", queuedAtMs: null, notBeforeMs: null },
-    { role: "qa", preview: "qa one", file: "q.md", queuedAtMs: 2000, notBeforeMs: null },
+    { role: "director", preview: "first", file: "a.md", queuedAtMs: 1000, notBeforeMs: null, chars: null },
+    { role: "director", preview: "second", file: "b.md", queuedAtMs: null, notBeforeMs: null, chars: null },
+    { role: "feature", preview: "feature one", file: "f.md", queuedAtMs: null, notBeforeMs: null, chars: null },
+    { role: "qa", preview: "qa one", file: "q.md", queuedAtMs: 2000, notBeforeMs: null, chars: null },
   ]);
   // An older payload without the stamps at all must not break the render — everything
   // defaults to null (the age is omitted, not an error).
   assert.deepEqual(model.queuedPrompts({ inboxPrompts: ["only"], inboxFiles: ["c.md"] }), [
-    { role: "director", preview: "only", file: "c.md", queuedAtMs: null, notBeforeMs: null },
+    { role: "director", preview: "only", file: "c.md", queuedAtMs: null, notBeforeMs: null, chars: null },
   ]);
 });
 
