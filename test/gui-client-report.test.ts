@@ -272,6 +272,40 @@ test("the Post-merge rejections by role chart stacks per role and stays empty wi
   assert.equal(titles(emptySvg).length, 0, "a missing map renders no segments");
 });
 
+test("the Dropped reviews chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartRunsByRole(d: ReportData): string;
+    chartDroppedReviewsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportRoleOrder, chartRunsByRole, chartDroppedReviewsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportRoleOrder", "chartRunsByRole", "chartDroppedReviewsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 3 }, { droppedReviewsByRole: { feature: 2, bugfix: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { droppedReviewsByRole: { qa: 1 } }),
+  ]);
+  assert.deepEqual(reportRoleOrder(data), [["feature", 4], ["bugfix", 0], ["qa", 0]]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const got = titles(chartDroppedReviewsByRole(data));
+  assert.equal(got.length, 3);
+  assert.ok(got.some((t) => t.includes("2026-09-01 · feature: 2 dropped reviews")));
+  assert.ok(got.some((t) => t.includes("2026-09-01 · bugfix: 1 dropped review")));
+  assert.ok(got.some((t) => t.includes("2026-09-02 · qa: 1 dropped review")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartDroppedReviewsByRole(data)), legendOf(chartRunsByRole(data)));
+  const plain = mk([mkDay("2026-09-01", { feature: 1 }), mkDay("2026-09-02", { feature: 1 }, { droppedReviewsByRole: { feature: 0 } })]);
+  assert.equal(seriesHasAny(plain, "droppedReviewsByRole"), false);
+  assert.equal(seriesHasAny(data, "droppedReviewsByRole"), true);
+});
+
 test("the Image reroutes chart stacks per role and seriesHasAny gates it", () => {
   interface Builders {
     reportRoleOrder(d: ReportData): Array<[string, number]>;
@@ -536,11 +570,28 @@ test("the Usage render chain gates the Post-merge rejections by role chart right
   // The ordering above is a prefix `indexOf`, so it pins nothing about the Rejections by role
   // term's OWN tip argument — the entry's acceptance criteria name both tip calls, so both are
   // pinned here, and the tipped-call total pins that no other chart gained a fourth argument.
+  // The three charts that pass a tip are Rejections by role, Post-merge rejections by role,
+  // and Dropped post-merge reviews by role.
   // The total must match ANY fourth argument, not one named *TIP: a chart tipped with a
   // differently named constant or a literal string would slip past a TIP-suffixed pattern and
   // leave this criterion ("no other block(...) call passes a fourth argument") unpinned.
   assert.equal((chain.match(/block\("Rejections by role", chartRejectionsByRole\(d\), undefined, REJECTIONS_TIP\)/g) || []).length, 1, "the Rejections by role term passes REJECTIONS_TIP");
-  assert.equal((chain.match(/block\("[^"]+", chart[A-Za-z0-9_]+\(d\), (?:undefined|"[^"]*"), (?:[A-Za-z_$][A-Za-z0-9_$]*|"[^"]*")\)/g) || []).length, 2, "only the two rejection charts pass a tip");
+  assert.equal((chain.match(/block\("[^"]+", chart[A-Za-z0-9_]+\(d\), (?:undefined|"[^"]*"), (?:[A-Za-z_$][A-Za-z0-9_$]*|"[^"]*")\)/g) || []).length, 3, "only the three review-friction charts pass a tip");
+});
+
+test("the Usage render chain gates the Dropped post-merge reviews by role chart right after Post-merge rejections", () => {
+  // The usage view's render chain must name the Dropped post-merge reviews by role chart
+  // exactly once, gated on the series really carrying drops, right after the Post-merge
+  // rejections by role term and before Revisions by role.
+  const chain = GUI_CLIENT_REPORT_JS;
+  const postMerge = chain.indexOf('block("Post-merge rejections by role"');
+  const dropped = chain.indexOf('block("Dropped post-merge reviews by role"');
+  const revisions = chain.indexOf('block("Revisions by role"');
+  assert.ok(postMerge >= 0, "the Post-merge rejections by role term exists");
+  assert.ok(dropped > postMerge, "Dropped post-merge reviews by role sits after Post-merge rejections by role");
+  assert.ok(revisions > dropped, "Dropped post-merge reviews by role sits before Revisions by role");
+  assert.match(chain, /seriesHasAny\(d, "droppedReviewsByRole"\) \? block\("Dropped post-merge reviews by role", chartDroppedReviewsByRole\(d\), undefined, DROPPED_REVIEWS_TIP\) : ""/);
+  assert.equal((chain.match(/block\("Dropped post-merge reviews by role", chartDroppedReviewsByRole\(d\), undefined, DROPPED_REVIEWS_TIP\)/g) || []).length, 1);
 });
 
 test("the Usage render chain gates the Estimated spend by backend chart right after Estimated spend by provider", () => {

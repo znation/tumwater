@@ -49,7 +49,7 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // Object.prototype key whose inherited value would otherwise seed the counter and satisfy
   // the membership test (the browser twin of addTo's fix; BUGS.md 2026-10-10).
   function reportRoleOrder(data) {
-    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole"]);
+    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole"]);
   }
 
   // X-axis labels: MM-DD, thinned to at most seven, counted back from the newest day so today
@@ -373,6 +373,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // main with the reviewer's reasons), per role, drawn the same way. A subset of rejectionsByRole.
   function chartPostMergeRejectionsByRole(data) {
     return roleStackChart(data, "postMergeRejectionsByRole", (n) => plural(n, "post-merge rejection"), countAxis, true);
+  }
+  // Dropped post-merge reviews (a review the drain stopped after too many failed runs
+  // without a verdict), per role, drawn the same way. Unlike a rejection, a drop carries
+  // no reviewer reasons.
+  function chartDroppedReviewsByRole(data) {
+    return roleStackChart(data, "droppedReviewsByRole", (n) => plural(n, "dropped review"), countAxis, true);
   }
   // Revisions (rework rounds after a rejection), per role, drawn the same way.
   function chartRevisionsByRole(data) {

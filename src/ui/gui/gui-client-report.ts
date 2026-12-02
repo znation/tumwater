@@ -166,6 +166,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // because it failed the check does NOT — that review stays open) (post-merge-review.ts
   // logReviewVerdict; the exclusion is event-read.ts eventWithheldFix).
   const POST_MERGE_REJECTIONS_TIP = "Commits that had already merged and that the reviewer then objected to, by the role that made them. The commit stays on main, and the reviewer's reasons are recorded (the reviewer may also land a fix). A reviewer fix held back because it failed the check does NOT count here: that review is still open and will run again.";
+  const DROPPED_REVIEWS_TIP = "Post-merge reviews that stopped after too many failed runs without a verdict, by the role whose commit was left unreviewed. tumwater reviews --requeue-dropped can put them back.";
   // report-card:end
 
   // view-scaffold:start
@@ -364,6 +365,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +
         block("Rejections by role", chartRejectionsByRole(d), undefined, REJECTIONS_TIP) +
         (seriesHasAny(d, "postMergeRejectionsByRole") ? block("Post-merge rejections by role", chartPostMergeRejectionsByRole(d), undefined, POST_MERGE_REJECTIONS_TIP) : "") +
+        (seriesHasAny(d, "droppedReviewsByRole") ? block("Dropped post-merge reviews by role", chartDroppedReviewsByRole(d), undefined, DROPPED_REVIEWS_TIP) : "") +
         (seriesHasAny(d, "revisionsByRole") ? block("Revisions by role", chartRevisionsByRole(d)) : "") +
         (seriesHasAny(d, "refusalsByRole") ? block("Refusals by role", chartRefusalsByRole(d)) : "") +
         (seriesHasAny(d, "imageReroutesByRole") ? block("Image reroutes by role", chartImageReroutesByRole(d)) : "") +

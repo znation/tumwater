@@ -5,6 +5,61 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard Usage view charts each day's dropped post-merge reviews by role, the browser twin of the report's `Dropped post-merge reviews by role` line, so an operator sees which role's commits went unreviewed over a window without reading the terminal report (planned 2026-12-01 by the plan role; independent of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the history entry takes src/history/, test/run-detail*.ts and docs/cli.md's history row, and the GitHub-issues `fixedIn` entry takes src/github/, src/ui/gui/gui-client-settings.ts and docs/cli.md's issues row; none names src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts or test/gui-client-report.test.ts; touches src/ui/gui/gui-client-report-chart.ts src/ui/gui/gui-client-report.ts test/gui-client-report.test.ts) — done 2026-12-01 by the feature role
+
+**Goal.** The day report and the `--since` report print `Dropped post-merge reviews by role`
+from the day series' `droppedReviewsByRole` map (the `review_dropped` events per source role,
+landed 2026-12-01). The dashboard Usage view charts every sibling friction map — Rejections,
+Post-merge rejections, Revisions, Refusals, Image reroutes, Failed runs, Merge failures — but has
+no chart for drops, so a window whose commits were dropped without a verdict shows that only in
+the terminal. Add the chart, reading the same day-series field, so the browser and `tumwater
+report` name the same drops.
+
+**Approach.**
+- `src/ui/gui/gui-client-report-chart.ts`, directly after `chartPostMergeRejectionsByRole`: add
+  `function chartDroppedReviewsByRole(data) { return roleStackChart(data, "droppedReviewsByRole", (n) => plural(n, "dropped review"), countAxis, true); }`,
+  with a short comment naming the CLI line it twins and saying a drop is a review the drain stopped
+  without a verdict, not a rejection.
+- `reportRoleOrder` in the same file: add `"droppedReviewsByRole"` to its seed-field list (the
+  second array). A drop's source role can have no run, cost or rejection inside the window (the
+  commit predates it), so without seeding that role is absent from the chart and its legend while
+  the CLI line still names it; seeding gives it a zero row, exactly as a role that only rejected
+  gets one today.
+- `src/ui/gui/gui-client-report.ts`: add `const DROPPED_REVIEWS_TIP = "Post-merge reviews the drain stopped after too many failed runs without a verdict, by the role whose commit was left unreviewed. tumwater reviews --requeue-dropped can put them back.";`
+  beside `POST_MERGE_REJECTIONS_TIP`. Keep it one plain string with no backticks: this file is one
+  `String.raw` template, so a backtick would end it.
+- In the Usage render chain, directly after the `Post-merge rejections by role` term and before
+  `Revisions by role`, add
+  `(seriesHasAny(d, "droppedReviewsByRole") ? block("Dropped post-merge reviews by role", chartDroppedReviewsByRole(d), undefined, DROPPED_REVIEWS_TIP) : "") +`.
+- `test/gui-client-report.test.ts`: add a chart test beside the Post-merge rejections one and a
+  chain test beside its chain test; update the existing tipped-call total assertion from 2 to 3 and
+  its comment to name the three review-friction charts, since a third chart now passes a tip.
+
+**Files touched.** src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts,
+test/gui-client-report.test.ts.
+
+**Acceptance criteria.**
+- Given a two-day series whose first day carries `droppedReviewsByRole: { feature: 2, bugfix: 1 }`,
+  whose second carries `{ qa: 1 }`, and whose `runsByRole` names only `feature`, the chart draws
+  three segments: titles `2026-09-01 · feature: 2 dropped reviews`,
+  `2026-09-01 · bugfix: 1 dropped review` and `2026-09-02 · qa: 1 dropped review`, with `qa`
+  present in the legend (a role that only dropped a review still earns its row and color).
+- The chart's legend is byte-identical to `chartRunsByRole`'s legend for the same series.
+- Given a series with no `droppedReviewsByRole` on any day, the chart renders no segments; an
+  empty map on a day contributes none.
+- The Usage render chain carries exactly one
+  `seriesHasAny(d, "droppedReviewsByRole") ? block("Dropped post-merge reviews by role", chartDroppedReviewsByRole(d), undefined, DROPPED_REVIEWS_TIP) : ""`
+  term, positioned after the Post-merge rejections by role term and before the Revisions by role
+  term; a drop-free report renders no card with that title, and a report with drops renders it with
+  the tip on its title.
+- `test/gui-client-report.test.ts`'s tipped-call total reads 3, and every other existing
+  assertion in the file passes unchanged.
+
+**Do not.** Change `report-data.ts`, `report-usage-fold.ts`, `report-render.ts`, the
+`review_dropped` event or its fold; change the CLI report line's wording, order or zero-absent
+rule; add a flag, endpoint or `--json` key; add a tooltip to any chart other than the new one;
+chart a zeroed role-scoped map as if it were team-wide.
+
 ### The GitHub-issues read names a director-reported fix on each list row and stops counting it as waiting, so a fixed-but-unclosed issue is visible without opening its detail (planned 2026-12-01 by the plan role; independent of both waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and the history entry takes src/history/, test/run-detail*.ts and docs/cli.md's history row; this entry takes none of those and edits docs/cli.md's issues row; touches src/github/github-issues-state.ts src/github/issue-queue.ts src/github/github-issues-render.ts src/ui/gui/gui-client-settings.ts test/status-data.test.ts test/github-issues-render.test.ts test/github-issue-queue.test.ts test/gui-client-settings.test.ts docs/cli.md docs/config.md docs/invariants.md) — done 2026-12-01 by the feature role
 
 **Goal.** The mirror's standing blue `github-mirror` banner counts `githubIssuesSummary`'s
