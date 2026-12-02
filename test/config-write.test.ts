@@ -957,3 +957,34 @@ test("a whole-config replaceConfigText keeps the file's own roles section verbat
   const back = readJson(file) as { roles?: Record<string, Record<string, unknown>> };
   assert.deepEqual(back.roles, replacement.roles, "the file's roles section round-trips verbatim");
 });
+
+test("setConfigKey refuses an exponent spelling of a plain-number key, leaving the file untouched", () => {
+  const dir = tmpdir();
+  saveConfig(dir, defaultConfig());
+  const file = path.join(dir, "tumwater.json");
+  const before = fs.readFileSync(file, "utf8");
+  // The plain-number keys validate as NON_NEGATIVE / POSITIVE / NON_NEGATIVE_OR_DISABLED /
+  // AT_LEAST_ONE, so "4e1" → 40 would sail past their >= 0 check; the same is true for the
+  // integer-bound dotted-section fields. Each refusal names the key the operator typed.
+  for (const [key, val, clause] of [
+    ["logMaxBytes", "1e2", "plain number"],
+    ["sessionRetentionDays", "4e1", "plain number"],
+    ["maintenancePerWorkMerge", "1e1", "plain number"],
+    ["diskHoldGB", "1e1", "plain number"],
+    ["diskReclaimGB", "1e1", "plain number"],
+    ["worktreeIdleReclaimHours", "1e1", "plain number"],
+    ["thrashTurns", "1e1", "plain number"],
+    ["thrashMinutes", "1e1", "plain number"],
+    ["idleBackoff.factor", "1e1", "plain number"],
+    ["check.fullIntervalMinutes", "1e1", "plain integer"],
+  ] as const) {
+    const r = setConfigKey(dir, key, val);
+    assert.equal(r.ok, false, `${key}: an exponent spelling is refused`);
+    if (!r.ok) assert.match(r.error, new RegExp(`${key} must be a ${clause}`), `${key}: the message names the key`);
+  }
+  assert.equal(fs.readFileSync(file, "utf8"), before, "the file stays byte-identical after every refused exponent spelling");
+  // A plain decimal still writes — the refusal is the exponent shape, not the key.
+  const ok = setConfigKey(dir, "logMaxBytes", "100");
+  assert.ok(ok.ok, ok.ok ? "" : ok.error);
+  assert.equal(loadConfig(dir).logMaxBytes, 100);
+});
