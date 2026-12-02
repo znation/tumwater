@@ -526,10 +526,14 @@ test("runBuildCheck proceeds when git is missing from PATH: a check that never t
   const { root, wt } = buildCheckFixture();
   const bin = tmpdir("no-git-");
   for (const tool of ["node", "npm", "sh"]) {
-    // The recorded real npm is the PATH-resolved binary before suiteEnv's fake-npm prepend;
-    // `which npm` under the fake would symlink the fake shim, whose .sh body lives beside the
-    // original path — a dangling symlink at this path that would fall through to anything else.
-    const found = tool === "npm" ? process.env.TUMWATER_TEST_REAL_NPM : sh(wt, "which", tool).trim();
+    // Under the suite, `which npm` finds suiteEnv's fake npm shim, whose .sh body lives beside
+    // the original path: symlinking it here would leave a dangling body and the check would fail
+    // before reaching npm. Use the real npm suiteEnv recorded before its PATH prepend; a direct
+    // `node --test` run has no fake npm and falls back to the PATH lookup.
+    const found =
+      tool === "npm"
+        ? (process.env.TUMWATER_TEST_REAL_NPM || sh(wt, "which", tool).trim())
+        : sh(wt, "which", tool).trim();
     if (found) fs.symlinkSync(found, path.join(bin, tool));
   }
   const restorePath = pathReplace(bin); // node + npm + sh, no git

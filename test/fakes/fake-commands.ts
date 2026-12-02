@@ -150,7 +150,7 @@ export function registerTestNpmManifest(manifest: string): string | null {
   fs.writeFileSync(path.join(dir, "package.json"), manifest);
   const scripts = JSON.parse(manifest).scripts ?? {};
   for (const [name, body] of Object.entries(scripts)) {
-    if (typeof body === "string" && body !== "") {
+    if (typeof body === "string") {
       fs.writeFileSync(path.join(dir, "scripts", name), body);
     }
   }

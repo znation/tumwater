@@ -96,14 +96,16 @@ test("projManifest registers the manifest in the registry (byte-equal, one scrip
   const registry = tmpdir("registry-");
   const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
   try {
-    const manifest = projManifest({ test: "echo hello\n", build: null });
+    const manifest = projManifest({ test: "echo hello\n", build: null, empty: "" });
     const key = cksumKey(manifest);
     assert.equal(registerTestNpmManifest(manifest), key);
     const dir = path.join(registry, key);
     assert.equal(fs.readFileSync(path.join(dir, "package.json"), "utf8"), manifest);
-    // One file per non-null script body; a null body leaves no file. The trailing newline in
-    // the body is written verbatim (reg_script file == the body string).
+    // One file per non-null script body; a null body leaves no file, while an empty-string body
+    // is a real (no-op) script and is registered as an empty file. The trailing newline in the
+    // body is written verbatim (reg_script file == the body string).
     assert.equal(fs.readFileSync(path.join(dir, "scripts", "test"), "utf8"), "echo hello\n");
+    assert.equal(fs.readFileSync(path.join(dir, "scripts", "empty"), "utf8"), "");
     assert.equal(fs.existsSync(path.join(dir, "scripts", "build")), false);
   } finally {
     restore();
@@ -131,6 +133,21 @@ test("the fake npm runs a registered script with ancestor node_modules/.bin on P
   });
   assert.equal(r.status, 0, `fake npm failed: ${r.stderr}`);
   assert.match(r.stdout, /tool-called/, "the ancestor .bin dir is on PATH for the script");
+});
+
+test("the fake npm adds no empty PATH component when no ancestor node_modules/.bin exists", () => {
+  const root = tmpdir("fake-npm-nobin-");
+  const manifest = projManifest({ test: 'case "$PATH" in :*) echo bad-leading-colon;; *) echo good-path;; esac' });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const r = runFakeNpm(["run", "test"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  assert.equal(r.status, 0, `fake npm failed: ${r.stderr}`);
+  assert.match(r.stdout, /good-path/, "no empty PATH component (cwd) is added");
 });
 
 test("`-- extra` args reach the script", () => {
@@ -217,8 +234,9 @@ test("a manifest changed after registration falls through to real npm", () => {
   const registry = tmpdir("registry-");
   const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
   try { registerTestNpmManifest(manifest); } finally { restore(); }
-  // Changed after registration: the fake recomputes the same key (same file), but the
-  // registered copy is byte-different.
+  // Changed after registration: the changed bytes give a different cksum key, so the fake finds
+  // no registry entry and falls through. (The registry's cmp guard covers the residual
+  // same-key-but-different-bytes case.)
   fs.writeFileSync(path.join(root, "package.json"), manifest.replace("echo ran", "echo changed"));
   const r = runFakeNpm(["run", "test"], {
     cwd: root,

@@ -74,8 +74,10 @@ if [ -f "$MANIFEST_DIR/package.json" ] && cmp -s "$MANIFEST_DIR/package.json" "$
       if [ "$D" = "/" ]; then break; fi
       D="$(dirname "$D")"
     done
-    PATH="$(printf '%s' "$BIN_DIRS" | sed 's/:$//')${PATH:+:$PATH}"
-    export PATH
+    if [ -n "$BIN_DIRS" ]; then
+      PATH="$(printf '%s' "$BIN_DIRS" | sed 's/:$//')${PATH:+:$PATH}"
+      export PATH
+    fi
     export npm_lifecycle_event="$NAME"
     # Real npm re-raises a script child that died on a signal (npm 11: the leader closes
     # with the signal, not exit 128+n). `sh -c` cannot re-raise, so its exit code (128+n)
