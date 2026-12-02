@@ -126,11 +126,12 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     }
     // A request whose body never completes emits `aborted`/`close` with neither `end` nor
     // `error`: a client that disconnects mid-upload, or the server's own requestTimeout
-    // destroying the socket on a stalled body. Without these, the promise never settles, the
-    // handler awaits forever, and this request's buffered bytes (and its req/res closures) stay
-    // alive — one leak per abandoned upload. `close` also fires after a normal `end`, but
-    // onEnd has settled by then, so this is the premature-close arm alone. Listen to both:
-    // `aborted` names the client-side abort and `close` the underlying connection teardown.
+    // (gui-server.ts threads an explicit bound into the http server) destroying the socket
+    // on a stalled body. Without these, the promise never settles, the handler awaits forever,
+    // and this request's buffered bytes (and its req/res closures) stay alive — one leak per
+    // abandoned upload. `close` also fires after a normal `end`, but onEnd has settled by then,
+    // so this is the premature-close arm alone. Listen to both: `aborted` names the client-side
+    // abort and `close` the underlying connection teardown.
     function onClose(): void {
       if (!settle()) return;
       reject(new Error("request closed before its body was fully read"));

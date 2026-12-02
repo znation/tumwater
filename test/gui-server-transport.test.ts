@@ -7,7 +7,7 @@ import { initProject } from "../src/init/init.js";
 import { dequeuePrompt, inboxSize } from "../src/inbox/inbox.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { bufferedBodyBytes, MAX_BODY_BYTES } from "../src/gui/gui-http-body.js";
-import { loopbackHostAllowed } from "../src/gui/gui-server.js";
+import { loopbackHostAllowed, startGui } from "../src/gui/gui-server.js";
 import { postJson, startLocalGui } from "./fixtures/gui-fixtures.js";
 import { makeRepo, runningAsRoot } from "./fixtures/repo-fixtures.js";
 import { sleep } from "./helpers/wait.js";
@@ -494,3 +494,50 @@ test("gui rejects oversized wake and abort bodies with 413 and keeps serving", a
   }
 });
 
+
+test("gui releases a stalled request instead of pinning its handler's socket", async () => {
+  // A client that sends partial headers and then never finishes, and one that sends a
+  // full request but never completes the body, must be cut off by the server's explicit
+  // timeouts — not pinned until Node's (unconfigured) default — and the server must stay
+  // responsive afterwards. The timeouts are injected short so the test finishes fast;
+  // production uses GUI_HEADERS_TIMEOUT_MS/GUI_REQUEST_TIMEOUT_MS.
+  const repo = makeRepo();
+  await initProject(repo, "gui stalled-request test");
+  const server = await startGui(repo, 0, false, "", {
+    timeouts: { requestTimeout: 250, headersTimeout: 150, keepAliveTimeout: 1000 },
+  });
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const port = addr.port;
+  try {
+    const closed = (write: string): Promise<boolean> =>
+      new Promise<boolean>((resolve) => {
+        const socket = net.connect(port, "127.0.0.1");
+        let settled = false;
+        const done = (): void => {
+          if (!settled) { settled = true; socket.destroy(); resolve(true); }
+        };
+        socket.on("close", done);
+        socket.on("end", done);
+        socket.on("error", done);
+        socket.write(write);
+        setTimeout(() => {
+          if (!settled) { settled = true; socket.destroy(); resolve(false); }
+        }, 1500);
+      });
+    // Headers that never terminate the request: released by headersTimeout.
+    assert.equal(await closed("POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\n"), true, "a stalled-headers request is cut off");
+    // A full request whose body never completes: released by requestTimeout.
+    assert.equal(
+      await closed("POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 34\r\n\r\n{\"text\":"),
+      true,
+      "a stalled-body request is cut off",
+    );
+    // The server stays healthy afterwards.
+    const ok = await postJson(`http://127.0.0.1:${port}`, "/api/prompt", { text: "still alive" });
+    assert.equal(ok.status, 200);
+    assert.equal(inboxSize(repo), 1);
+  } finally {
+    server.close();
+  }
+});

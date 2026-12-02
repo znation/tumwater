@@ -210,7 +210,23 @@ type GuiWatchSeams = ReloadWatchSeams & {
   reexec?: () => void;
   supervisor?: SupervisorWatchSeams;
   exit?: (code: number) => void;
+  /** The server's request/headers/keep-alive timeouts in ms, threaded to the http server.
+   * Tests inject a short bound so a stalled request is released inside the test's own
+   * timeout instead of the defaults' five minutes — the one knob startGui threads in
+   * through the watch seams. Undefined means the production defaults below. */
+  timeouts?: { requestTimeout: number; headersTimeout: number; keepAliveTimeout: number };
 };
+
+/** Bounds the dashboard server puts on a connection so a stalled client cannot pin a
+ * handler's socket for minutes. Set explicitly rather than left to Node's defaults: the
+ * 5-minute request timeout and 60-second headers timeout are not in the server's source,
+ * so a reader of this module cannot tell the bound is a deliberate choice unless it is
+ * named here. Headers are the stricter half — a client that sends partial headers never
+ * finishes the request, and is cut within `headersTimeout`. Keep-alive is short so an idle
+ * pooled socket does not accumulate sockets. */
+const GUI_REQUEST_TIMEOUT_MS = 60_000;
+const GUI_HEADERS_TIMEOUT_MS = 30_000;
+const GUI_KEEP_ALIVE_TIMEOUT_MS = 5_000;
 
 /** The pre-routing refusal sequence `startGui` runs before dispatch, one gate ahead of every
  * route: a rebinding Host on a loopback-bound server, a missing or wrong bearer/query token
@@ -359,6 +375,11 @@ export function startGui(
   token = "",
   watch: GuiWatchSeams = {},
 ): Promise<http.Server> {
+  const timeouts = watch.timeouts ?? {
+    requestTimeout: GUI_REQUEST_TIMEOUT_MS,
+    headersTimeout: GUI_HEADERS_TIMEOUT_MS,
+    keepAliveTimeout: GUI_KEEP_ALIVE_TIMEOUT_MS,
+  };
   // The serving process's own startup stamp: added to every /api/status payload so the page can
   // notice a newer server (a redeploy or manual build re-execs this process) and reload itself.
   const startupBuild = captureStartupBuild();
@@ -465,7 +486,17 @@ export function startGui(
     "POST /api/abort-all": (req, res) => handleAbortAll(req, res, root),
     "POST /api/pause-role": (req, res) => handlePauseRole(req, res, root),
   };
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer(
+    {
+      requestTimeout: timeouts.requestTimeout,
+      headersTimeout: timeouts.headersTimeout,
+      keepAliveTimeout: timeouts.keepAliveTimeout,
+      // Check for a stalled request/headers every interval so a short test bound is not
+      // waited out at the old 30-second default — with the default check interval a sub-second
+      // test bound would not fire either.
+      connectionsCheckingInterval: 100,
+    },
+    async (req, res) => {
     try {
       const target = parseRequestTarget(req);
       const pathname = target?.pathname ?? null;
@@ -485,6 +516,19 @@ export function startGui(
       }
     } catch (err) {
       sendJson(res, 500, { error: errorMessage(err) });
+    }
+    },
+  );
+  // Attaching a 'clientError' listener disables Node's default socket close, and a
+  // request cut off by the request/headers timeouts is how the server bounds a stalled
+  // client — so the listener destroys the socket, which is the refusal itself. No event is
+  // logged: a stalled client (a browser retrying, a half-sent probe) is not a server fault
+  // worth a warning line, and the dashboard must not fill the event log with one per scrape.
+  server.on("clientError", (_err, socket) => {
+    try {
+      socket.destroy();
+    } catch {
+      // The socket is already gone.
     }
   });
   armGuiReloadWatches(root, startupBuild, server, watch);
