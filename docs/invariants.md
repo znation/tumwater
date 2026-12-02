@@ -6424,9 +6424,11 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
  stale the scan is). It claims no missing fix: a lost issue may have had a fix merged on main but
  not yet pushed, whose `waitingPush` record the same scan drops. Both
  standing surfaces render that sentence over that count: `checkGithubIssues` appends it to the
- `github issues` row's ok detail when the count is above 0, after the readiness sentence
+ `github issues` row's ok detail when the count is above 0 — the row is `ok` except when an open
+ plan or bug still mirrors one of the lost issues, in which case it is `warn`, naming the stranded
+ entry and the retire-or-reopen remedy — after the readiness sentence
  `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the row
- is ok whatever the scan's age); `buildGithubScanAlerts` raises one blue
+ is ok whatever the scan's age, and the row is the sole reader of the backlog files for it); `buildGithubScanAlerts` raises one blue
  `github-upstream-closes` banner with that detail when the count is above 0, last among the scan
  banners, with no `actions` entry, so `alertNeedsYou` stays false and the dashboard's needs-you count
  and page title do not move while `tumwater status`'s banner block prints the line. A count of 0 —

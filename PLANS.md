@@ -104,64 +104,6 @@ browser gains the line with no GUI change, the same way the CLI and browser shar
 
 **Do not.** Add a flag or knob, change the `--failures` digest, touch src/failure/, or change the
   day report's totals line or ordering.
-
-### `tumwater doctor`'s `github issues` row warns when an open plan or bug still mirrors an issue GitHub closed upstream, naming the entry and the way out, so an operator does not keep carrying a ticket whose issue is gone (planned 2026-12-02 by the plan role; closes the follow-up PLANS-DONE.md records under the mirror-read entry — "Nothing notes the upstream close on the mirrored BUGS.md/PLANS.md entry"; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `tumwater-team runs` duration entry (src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md) and the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md's report row); none names the doctor files or docs below, and this entry edits neither docs/cli.md nor either report or team file; touches src/doctor/doctor-project-checks.ts test/doctor-checks.test.ts docs/feature-doctor.md docs/invariants.md)
-
-**Goal.** `tumwater issues --show <n>` names the backlog entries whose `### ` heading mirrors an
-issue, but the reverse is invisible: when GitHub closes an issue upstream, its ledger row moves to
-`upstreamClosed` and the plan or bug entry that mirrors it keeps sitting in the backlog. An
-operator reading the backlog cannot tell the ticket behind the entry is gone, so they may spend
-runs on it or leave a dead citation behind. The doctor's `github issues` row is already the
-standing signal for the loss (INV-DG2's count and sentence); make it name the orphaned entries and
-the decision they call for.
-
-**Approach.**
-- `src/doctor/doctor-project-checks.ts`'s `checkGithubIssues`: after the existing
-  `readGithubIssues` and `lost` read, build the set of lost issue numbers from
-  `ledger.upstreamClosed`'s rows (`number`; the read already screens them with
-  `isGithubIssueRow`). When that set is empty, take no new read and return today's outcome.
-- When it is not empty, walk `plannedPlanEntries(root)` and `openBugEntries(root)`
-  (src/backlog/backlog.ts), keeping each entry whose heading mirrors a lost number through
-  `mirroredNumbersOf(entry.title)` (src/github/issue-mirrors.ts) and remembering its file
-  (`PLANS.md` for a plan, `BUGS.md` for a bug). Do this in one local helper so the check body
-  keeps its readability; file order (plans, then bugs) is the order the sentence names.
-- The readiness phrase and `githubUpstreamClosedSentence(target.repo, lost)` stay exactly as
-  today. With no stranded entry, return today's `okOutcome` byte for byte. With one or more,
-  return `warnOutcome` with that same base plus one sentence: the first entry named by the
-  existing `quoteHeading` (src/doctor/doctor-backlog.ts), its file in parentheses, the rest
-  through the existing `andMore`, and the remedy. For one entry the detail reads exactly:
-  `gh ready — tumwater mirrors znation/tumwater's open issues · 1 open issue on znation/tumwater was closed upstream while tumwater held it open · 1 open backlog entry still mirrors a lost issue: "Fix the widget" (PLANS.md) — retire the entry or reopen the issue on GitHub`
-  For several it reads `N open backlog entries still mirror lost issues: "…" (PLANS.md) (and M more: "…" (BUGS.md)) — retire the entries or reopen the issues on GitHub`.
-- No new doctor row, check name, status field or dashboard banner: this is the existing row's
-  detail, and `--json` needs no new key.
-
-**Files touched.** src/doctor/doctor-project-checks.ts, test/doctor-checks.test.ts,
-  docs/feature-doctor.md, docs/invariants.md.
-
-**Acceptance criteria.**
-- Given a github-remote fixture, a ledger whose `upstreamClosed` holds issue #400, and a
-  PLANS.md `## Planned` heading `Fix the widget (mirrors GitHub issue #400)`, `checkGithubIssues`
-  returns `warn` with the exact detail quoted above (one lost issue, one stranded entry), and
-  its `gh` probe calls stay the readiness pair only.
-- The same ledger with a BUGS.md `## Open` heading mirroring #400 warns naming
-  `"…" (BUGS.md)`; with both a plan and a bug mirroring it, the row names the plan first and the
-  bug through `andMore`.
-- A heading mirroring an issue that is not in `upstreamClosed` (say #7) adds nothing, and a
-  ledger with no `upstreamClosed` rows returns the same detail as today; a ledger with lost
-  issues and no open mirroring entry also returns today's `ok` detail.
-- The existing `checkGithubIssues` cases pass unedited, including the ok row naming the upstream
-  closes, the empty/absent-clause case and the month-old-ledger case.
-- docs/feature-doctor.md's `github issues` bullet says the row warns when an open plan or bug
-  still mirrors a lost issue, naming the entry and the retire-or-reopen remedy; INV-DG2 in
-  docs/invariants.md says the row is `ok` except for that condition and names the check as the
-  sole reader of the backlog files for it.
-
-**Do not.** Change `githubUpstreamClosedSentence` or its count, the status snapshot, the
-  `github-upstream-closes` banner or `alertNeedsYou`; add a doctor row or check name; read the
-  backlog files when the ledger holds no `upstreamClosed` row; mark entries in `tumwater
-  plan|bug --list`, `tumwater backlog` or the dashboard's Plans/Bugs tabs; or edit the backlog
-  entries themselves.
-
 ### `tumwater-team status` names when each claim-less idle role next runs, so a run reading its team can tell a sibling sleeping out an interval or backoff from one that has simply finished its last run (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md) and the doctor/upstream-mirror entry (src/doctor/, test/doctor-checks.test.ts, docs/feature-doctor.md, docs/invariants.md); none names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md, and this entry adds no new invariant; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
 
 **Goal.** `tumwater-team status` is a run's view of its own team, but a claim-less role only

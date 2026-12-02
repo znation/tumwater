@@ -2726,3 +2726,58 @@ test("checkCodexWriteGuard warns off with the reason when no hook matches", asyn
     fake.restore();
   }
 });
+
+test("checkGithubIssues warns when an open plan still mirrors a lost issue, naming the entry and remedy", async () => {
+  const now = 1_764_000_000_000;
+  const repo = githubRepoFixture();
+  writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 1);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), "# Plans\n\n## Planned\n\n### Fix the widget (mirrors GitHub issue #400)\n\nBody.\n\n## Done\n\n_None yet._\n");
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  assert.equal(outcome?.level, "warn");
+  assert.equal(
+    outcome?.detail,
+    "gh ready — tumwater mirrors znation/tumwater's open issues · " +
+      githubUpstreamClosedSentence("znation/tumwater", 1) +
+      " · 1 open backlog entry still mirrors a lost issue: \"Fix the widget (mirrors GitHub issue #400)\" (PLANS.md) — retire the entry or reopen the issue on GitHub",
+  );
+});
+
+test("checkGithubIssues warns when an open bug still mirrors a lost issue, naming the file", async () => {
+  const now = 1_764_000_000_000;
+  const repo = githubRepoFixture();
+  writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 1);
+  fs.writeFileSync(path.join(repo, "BUGS.md"), "# Bugs\n\n## Open\n\n### Fix the thing (mirrors GitHub issue #400)\n\nBody.\n\n## Fixed\n\n_None yet._\n");
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  assert.equal(outcome?.level, "warn");
+  assert.match(outcome!.detail, /1 open backlog entry still mirrors a lost issue: "Fix the thing \(mirrors GitHub issue #400\)" \(BUGS\.md\)/);
+});
+
+test("checkGithubIssues names the plan first and the bug through andMore when both mirror a lost issue", async () => {
+  const now = 1_764_000_000_000;
+  const repo = githubRepoFixture();
+  writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 1);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), "# Plans\n\n## Planned\n\n### Fix the plan (mirrors GitHub issue #400)\n\nBody.\n\n## Done\n\n_None yet._\n");
+  fs.writeFileSync(path.join(repo, "BUGS.md"), "# Bugs\n\n## Open\n\n### Fix the bug (mirrors GitHub issue #400)\n\nBody.\n\n## Fixed\n\n_None yet._\n");
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  assert.equal(outcome?.level, "warn");
+  assert.match(outcome!.detail, /2 open backlog entries still mirror lost issues: "Fix the plan \(mirrors GitHub issue #400\)" \(PLANS\.md\) \(and 1 more: "Fix the bug \(mirrors GitHub issue #400\)" \(BUGS\.md\)\)/);
+});
+
+test("checkGithubIssues adds nothing for a heading mirroring a non-lost issue, and stays ok over lost issues with no mirroring entry", async () => {
+  const now = 1_764_000_000_000;
+  const repo = githubRepoFixture();
+  writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 1);
+  fs.writeFileSync(path.join(repo, "PLANS.md"), "# Plans\n\n## Planned\n\n### Unrelated (mirrors GitHub issue #7)\n\nBody.\n\n## Done\n\n_None yet._\n");
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  assert.equal(outcome?.level, "ok");
+  assert.match(outcome!.detail, /^gh ready/);
+  assert.doesNotMatch(outcome!.detail, /mirrors a lost issue/);
+
+  const noMirror = githubRepoFixture();
+  writeIssuesLedgerWithLosses(noMirror, now - 60 * 60 * 1000, 1);
+  const okOutcome = await checkGithubIssues(noMirror, githubConfig(), envPath(), fakeGh().probe);
+  assert.equal(okOutcome?.level, "ok");
+  assert.deepEqual(okOutcome?.detail,
+    "gh ready — tumwater mirrors znation/tumwater's open issues · " +
+    githubUpstreamClosedSentence("znation/tumwater", 1));
+});

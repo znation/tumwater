@@ -31,7 +31,9 @@ import { eventLogState, readEventsSince, type EventLogState } from "../events/ev
 import { EVENTS_KEEP, type HarnessEvent } from "../events/events.js";
 import { finiteNumber } from "../files/json-object.js";
 import { agree, plural, restartHoldPhrase, shortSpanPhrase, trailingDayMedianPhrase } from "../text/phrases.js";
-import { andMore } from "./doctor-backlog.js";
+import { andMore, quoteHeading } from "./doctor-backlog.js";
+import { plannedPlanEntries, openBugEntries } from "../backlog/backlog.js";
+import { mirroredNumbersOf } from "../github/issue-mirrors.js";
 import { KNOWN_FLAKE_WINDOW_MS, loadQuarantine, repeatedFlakeCounts } from "../review/known-flakes.js";
 import { POST_MERGE_REJECT_WINDOW_MS, postMergeChurn } from "../review/post-merge-review.js";
 import { roleLabel } from "../roles/role-labels.js";
@@ -562,11 +564,41 @@ export async function checkGithubIssues(
   if (readiness !== "ok") return warnOutcome(ghUnreadableSentence(readiness, target.repo));
   const ledger = readGithubIssues(root);
   const lost = ledger === null ? 0 : countUpstreamClosed(ledger);
-  return okOutcome(
-    `gh ready — tumwater mirrors ${target.repo}'s open issues` +
-      (lost > 0 ? ` · ${githubUpstreamClosedSentence(target.repo, lost)}` : ""),
-  );
+  const base = `gh ready — tumwater mirrors ${target.repo}'s open issues` +
+    (lost > 0 ? ` · ${githubUpstreamClosedSentence(target.repo, lost)}` : "");
+  if (ledger === null || !Array.isArray(ledger.upstreamClosed) || ledger.upstreamClosed.length === 0) {
+    return okOutcome(base);
+  }
+  const stranded = strandedMirrorEntries(root, new Set(ledger.upstreamClosed.map((row) => row.number)));
+  if (stranded.length === 0) return okOutcome(base);
+  const first = stranded[0]!;
+  const rest = stranded.slice(1);
+  const render = (item: StrandedMirror) => `${quoteHeading(item.title)} (${item.file})`;
+  const head = stranded.length === 1
+    ? `1 open backlog entry still mirrors a lost issue: ${render(first)} — retire the entry or reopen the issue on GitHub`
+    : `${stranded.length} open backlog entries still mirror lost issues: ${render(first)}${andMore(rest, render)} — retire the entries or reopen the issues on GitHub`;
+  return warnOutcome(`${base} · ${head}`);
 }
+
+/** One backlog entry still mirroring a lost issue: its file (PLANS.md / BUGS.md) and heading. */
+interface StrandedMirror {
+  file: string;
+  title: string;
+}
+
+/** The open plans and bugs whose heading mirrors a lost issue number, in file order (plans,
+ * then bugs) — one walk so the check body stays one readable body. Entries are read through the
+ * same readers the backlog index uses, so a heading inside a fenced block is never a mirror. */
+function strandedMirrorEntries(root: string, lostNumbers: Set<number>): StrandedMirror[] {
+  const stranded: StrandedMirror[] = [];
+  for (const [file, entries] of [["PLANS.md", plannedPlanEntries(root)], ["BUGS.md", openBugEntries(root)]] as const) {
+    for (const entry of entries) {
+      if (mirroredNumbersOf(entry.title).some((n) => lostNumbers.has(n))) stranded.push({ file, title: entry.title });
+    }
+  }
+  return stranded;
+}
+
 
 /** The doctor's `qa coverage` row: has the `qa` observer — the team's only flow-level
  * observer — stopped exercising any of the product's own flows? Reads the flow-coverage ledger

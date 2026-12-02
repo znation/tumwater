@@ -68,7 +68,9 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
   src/doctor/doctor-project-checks.ts), `ci parity`, `remote CI`, `github issues` (src/doctor/doctor-project-checks.ts; `gh` readiness
   for the GitHub issues mirror, and on its ok row a clause counting the issues
   GitHub closed upstream while tumwater held them open — the same sentence the dashboard's blue
-  `github-upstream-closes` banner prints), `qa coverage`, `update`.
+  `github-upstream-closes` banner prints), `qa coverage`, `update`. The `github issues`
+  row warns too when an open plan or bug still mirrors an issue GitHub closed upstream, naming
+  the entry and the retire-or-reopen remedy.
 - **Backlog health** — `plans stuck in Planned`, `backlog headings`, `refusals`,
   `stalled entries`, `plan dependencies`, `stale questions`, `stale bugs`, `stale plans`, `held bugs`,
   `regressed fixes`, `flaky checks`, `uncommitted backlog` (the backlog rows live in
