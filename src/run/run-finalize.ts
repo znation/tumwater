@@ -30,9 +30,9 @@ interface FinalizeRunDeps {
    * captured once so the run_end span measures the run's own wall clock. */
   runStartedAt: number;
   /** Main's head read as the run started (runner-run.ts beginRun), before any pi run. A run
-   * that did not merge records this as lastMainHead, so a work merge that lands while the run
-   * is in flight stays a "main moved" wake for the next poll instead of being folded into the
-   * head at finalize. Null when main's head could not be resolved at start. */
+   * that did not move main records this as lastMainHead, so a work merge that lands while the
+   * run is in flight stays a "main moved" wake for the next poll instead of being folded into
+   * the head at finalize. Null when main's head could not be resolved at start. */
   startHead: string | null;
   /** The run's usage accumulator (src/run/run-usage.ts): its costUsd rides the run_end
    * event. */
@@ -75,17 +75,19 @@ export async function finalizeRun(deps: FinalizeRunDeps): Promise<RunOutcome> {
   // runOnce cleared `lastError` at its start, so nothing foreign can precede this.
   if (outcome.error !== undefined) s.lastError = outcome.error;
 
-  // The head this run leaves main at. A run that merged moved main itself, so its own merge
-  // is folded in: the head read now, while this run is still reserved (running=true), keeps a
-  // poll that runs after applyRunOutcome clears running from waking the role on its own move.
-  // A run that did not merge records the head it started from: any work merge that landed
-  // while it was in flight (another role's, or a test's) is then still a "main moved" wake for
-  // the next poll. Reading it at finalize instead would fold that merge in, and a deferrable
-  // role would defer as no-work for the merge it never saw (BUGS.md 2026-11-23).
+  // The head this run leaves main at. A run that moved main itself — a `changed` merge, or a
+  // refusal whose objection note merged (outcome.mainMoved) — folds its own move in: the head
+  // read now, while this run is still reserved (running=true), keeps a poll that runs after
+  // applyRunOutcome clears running from waking the role on its own move. A run that did not
+  // move main records the head it started from: any work merge that landed while it was in
+  // flight (another role's, or a test's) is then still a "main moved" wake for the next poll,
+  // including a refusal whose note did not merge. Reading it at finalize instead would fold
+  // that merge in, and a deferrable role would defer as no-work for the merge it never saw
+  // (BUGS.md 2026-11-23).
   // branchHead reads the ref files first (microsecond-scale, like the orchestrator's per-poll
   // watch) and spawns `git rev-parse` only when they cannot resolve it; a null result keeps
   // the previous value rather than waking on "main moved" to nowhere.
-  const movedMain = outcome.result === "changed" || outcome.result === "refused";
+  const movedMain = outcome.result === "changed" || outcome.mainMoved === true;
   const recordedHead = movedMain ? await branchHead(root, mainBranch) : deps.startHead;
   s.lastMainHead = recordedHead ?? s.lastMainHead;
   // Record the outcome on state and schedule the next run (see src/run/run-apply.ts for the

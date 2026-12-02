@@ -60,6 +60,7 @@ test("a refusal with a markdown note commits only the note and merges it directl
   assert.equal(outcome.result, "refused");
   assert.equal(outcome.summary, "it would delete user data");
   assert.ok(outcome.commit, "the note commit is reported");
+  assert.equal(outcome.mainMoved, true, "a merged note moved main");
 
   // The note commit sits on the branch with the refusal subject and the harness-stamped
   // trailer (merging it to main is the merge wiring's job — recorded above, not faked here)…
@@ -94,6 +95,7 @@ test("a refusal with no note resets the worktree and never merges", async () => 
   assert.equal(outcome.result, "refused");
   assert.equal(outcome.summary, "half-baked");
   assert.equal(outcome.commit, undefined, "no commit without a note");
+  assert.equal(outcome.mainMoved, undefined, "a refusal that merged nothing did not move main");
   assert.equal(merges.length, 0, "nothing to merge");
   assert.equal(mainSha(root), before, "main is untouched");
   assert.ok(!fs.existsSync(path.join(wt, "broken.ts")), "the half-work was discarded");
@@ -165,6 +167,7 @@ test("a failed note merge records lastError and still reports the commit", async
 
   assert.equal(outcome.result, "refused", "the refusal itself still stands");
   assert.ok(outcome.commit, "the note commit exists on the branch even though it did not merge");
+  assert.equal(outcome.mainMoved, undefined, "a failed note merge did not move main");
   assert.equal(merges.length, 1);
   assert.equal(state.lastError, "refusal note merge failed: merge_conflict");
   assert.equal(readEvents(root).filter((e) => e.type === "entry_refused").length, 0, "a failed merge pages nothing");
@@ -183,6 +186,7 @@ test("a note merge that throws records lastError and still returns the refusal",
 
   assert.equal(outcome.result, "refused");
   assert.ok(outcome.commit, "the note commit stays on the branch for leftover recovery");
+  assert.equal(outcome.mainMoved, undefined, "a throwing note merge did not move main");
   assert.equal(state.lastError, "refusal note merge failed: timed out after 120s waiting for lock /x/merge.lock");
   assert.equal(readEvents(root).filter((e) => e.type === "entry_refused").length, 0);
 });

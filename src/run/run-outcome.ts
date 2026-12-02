@@ -57,6 +57,11 @@ export interface RunOutcome {
   result: RunResult;
   summary?: string;
   commit?: string;
+  /** The run moved main itself even though its result is not `changed`: a refusal whose
+   * markdown objection note merged. finalizeRun folds the finalize-time head for it, as for a
+   * `changed` run; a refusal with no note (or a failed note merge) leaves this unset so a
+   * work merge that landed mid-run still wakes the role. */
+  mainMoved?: true;
   /** The run's authoring run burned more than the configured thrashTurns turns AND thrashMinutes
    * (plans/refusal-and-thrash.md): difficulty is a signal, so the change went to
    * review flagged and a warning event was logged. */

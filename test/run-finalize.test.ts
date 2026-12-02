@@ -477,6 +477,33 @@ test("a changed run records the head its own merge left main at, not its start h
   assert.equal(loadRunnerState(root, "organize").lastMainHead, mergedHead);
 });
 
+test("a refused run whose note did not merge keeps its start head when work lands mid-run", async () => {
+  // Not every refused run moves main: a refusal with no markdown note (or whose note merge
+  // failed) leaves main alone. It must record its start head, exactly as a no-change run does,
+  // or a work merge that landed while it ran is folded in and its wake is lost.
+  const root = await initializedRepo();
+  const startHead = mainSha(root);
+  const s = freshRunnerState("organize");
+  mergeWork(root);
+  const mergedHead = mainSha(root);
+  await run(root, "organize", s, { result: "refused", summary: "no note" }, { startHead });
+  const saved = loadRunnerState(root, "organize");
+  assert.equal(saved.lastMainHead, startHead, "a refusal that merged nothing keeps the run's start head");
+  assert.notEqual(saved.lastMainHead, mergedHead);
+});
+
+test("a refused run whose own note merged records the head its merge left main at", async () => {
+  // A refusal whose objection note merged did move main itself: as for a changed run, recording
+  // its start head would wake it on its own note merge.
+  const root = await initializedRepo();
+  const startHead = mainSha(root);
+  const s = freshRunnerState("organize");
+  mergeWork(root);
+  const mergedHead = mainSha(root);
+  await run(root, "organize", s, { result: "refused", summary: "note", mainMoved: true }, { startHead });
+  assert.equal(loadRunnerState(root, "organize").lastMainHead, mergedHead);
+});
+
 test("the error-streak warning falls back to 'unknown error' when no cause is recorded", async () => {
   // An error outcome whose own error field is empty (and no leftover recovery failure riding
   // it): the crossing warning still fires, naming the fallback rather than printing blank.

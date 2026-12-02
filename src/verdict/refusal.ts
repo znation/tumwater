@@ -198,10 +198,12 @@ async function collectRefusedEntryTitles(
  * a refusal carries no WHY/RISK/VERIFIED body; the reason is the subject, and the trailer's turn
  * count is the same field the friction flag reads), then merge directly. A failed note merge (a
  * throw such as a lock timeout, or a non-"changed" result) is recorded in `state.lastError` and
- * reported through the "refused" result like any other non-merge. A merged refusal note supersedes
- * a stale rejection exactly as applyMergeOutcome's merged branch does (this path merges directly,
- * bypassing that fold), then pages the operator: the entry stays held until a human or the
- * director lifts it. */
+ * reported through the "refused" result like any other non-merge. A merged note sets
+ * `outcome.mainMoved` so finalizeRun folds its own move; a refusal whose note did not merge
+ * leaves it unset, so a work merge that lands mid-run still wakes the role. A merged refusal
+ * note supersedes a stale rejection exactly as applyMergeOutcome's merged branch does (this path
+ * merges directly, bypassing that fold), then pages the operator: the entry stays held until a
+ * human or the director lifts it. */
 async function mergeRefusalNotes(
   ctx: RefusalContext,
   state: RunnerState,
@@ -242,12 +244,13 @@ async function mergeRefusalNotes(
     state.lastError = `refusal note merge failed: ${errorMessage(err)}`;
     return { result: "refused", summary: reason, commit };
   }
-  if (result !== "changed") state.lastError = `refusal note merge failed: ${result}`;
+  const mainMoved = result === "changed";
+  if (!mainMoved) state.lastError = `refusal note merge failed: ${result}`;
   else {
     clearSupersededRejection(state);
     // Page the operator: the entry stays held until a human or the director lifts it. Best-effort —
     // the note has already merged.
     logEventBestEffort(ctx.root, { source: ctx.role, type: "entry_refused", reason, files: notes, entries });
   }
-  return { result: "refused", summary: reason, commit };
+  return { result: "refused", summary: reason, commit, ...(mainMoved ? { mainMoved: true as const } : {}) };
 }
