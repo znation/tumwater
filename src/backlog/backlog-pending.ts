@@ -282,17 +282,15 @@ export async function refreshPendingPlans(
   const previousByRole = new Map(
     (snapshots.get(root) ?? []).map((c) => [c.role, c] as const),
   );
-  const changes: PendingPlanChange[] = [];
-  for (const entry of byRoleSha.values()) {
-    const change = await pendingChangeForRef(
-      root,
-      mainBranch,
-      entry,
-      previousByRole.get(roleOfRef(entry.ref)),
-      run,
-    );
-    if (change !== null) changes.push(change);
-  }
+  // The per-ref diffs are independent git reads over disjoint refs, each memoized by sha:
+  // run them concurrently (Promise.all) so a refresh with several waiting refs pays one
+  // chain of spawns instead of one per ref in series — the result keeps ref order either
+  // way (map preserves it), and a single ref's failure stays isolated to that ref.
+  const changes = (await Promise.all(
+    [...byRoleSha.values()].map((entry) =>
+      pendingChangeForRef(root, mainBranch, entry, previousByRole.get(roleOfRef(entry.ref)), run),
+    ),
+  )).filter((c): c is PendingPlanChange => c !== null);
   recordPendingRefresh(root, fingerprint, changes);
 }
 
