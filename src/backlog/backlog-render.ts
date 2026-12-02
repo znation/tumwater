@@ -1,5 +1,6 @@
 import type { BacklogEntry } from "./backlog-md.js";
-import { entryMatches } from "./backlog.js";
+import { ageInDays, entryMatches, filingDate } from "./backlog.js";
+import { questionFilingDate } from "./backlog-question-answer.js";
 import { groupBlockedSeries, partsLabel } from "./backlog-index-data.js";
 import { holdMark, inProgressMark, type EntryHold } from "./backlog-eligibility.js";
 
@@ -28,7 +29,7 @@ interface BacklogHolds {
 /** A backlog entry with its 1-based section position (positionBacklog) — the number the
  * entry's own list command prints and `--show/--cancel <n>`/`questions answer <n>` take, so a
  * filtered --json row stays addressable without recounting the unfiltered arrays. */
-export type PositionedEntry = BacklogEntry & { position: number };
+export type PositionedEntry = BacklogEntry & { position: number; since?: string; ageDays?: number };
 
 /** The renderer's view: the three entry arrays (the same data backlogPayload collects —
  * the entry readers' file order, placeholder skipping, and Done/Fixed exclusion), plus
@@ -215,11 +216,16 @@ export function grepBacklog<E extends { title: string; body: string }>(view: Bac
  * untouched (the filters above re-pick them), and the Markdown renderer ignores the extra
  * field, so only the --json document's rows change. backlogPayload itself stays {title,
  * body}: the GUI's /api/backlog payload and the shared shape are untouched. */
-export function positionBacklog(view: BacklogView): BacklogView<PositionedEntry> {
+export function positionBacklog(view: BacklogView, now: number = Date.now()): BacklogView<PositionedEntry> {
+  const withAge = (e: BacklogEntry, position: number, stamp: string | null): PositionedEntry => {
+    const base = { position, title: e.title, body: e.body };
+    if (stamp === null) return base;
+    return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
+  };
   return {
     ...view,
-    plans: view.plans.map((e, i) => ({ position: i + 1, ...e })),
-    bugs: view.bugs.map((e, i) => ({ position: i + 1, ...e })),
-    questions: view.questions.map((e, i) => ({ position: i + 1, ...e })),
+    plans: view.plans.map((e, i) => withAge(e, i + 1, filingDate(e.title))),
+    bugs: view.bugs.map((e, i) => withAge(e, i + 1, filingDate(e.title))),
+    questions: view.questions.map((e, i) => withAge(e, i + 1, questionFilingDate(e.title))),
   };
 }

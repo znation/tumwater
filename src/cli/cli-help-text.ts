@@ -334,7 +334,9 @@ Usage:
                                    Show planned features, open bugs, and open questions (the
                                    dashboards' backlog view); --json prints machine-readable
                                    backlog data — the three entry arrays, each row carrying
-                                   position, title and body; position is the 1-based number the
+                                   position, title and body, plus — on a row whose heading carries
+                                   a filing stamp — since and ageDays, the same pair the entry's
+                                   own list prints; position is the 1-based number the
                                    entry's own list prints and plan|bug --show/--cancel <n> or
                                    questions answer <n> take; a series with two or more
                                    blocked parts prints as one heading (--json still lists every
@@ -346,7 +348,8 @@ Usage:
                                    inverse, only the ones a hold keeps from being picked (mutually
                                    exclusive); --grep keeps the
                                    entries whose heading or body contains the text, case-insensitively;
-                                   the --json filters keep each kept row's unfiltered position;
+                                   the --json filters keep each kept row's unfiltered position and
+                                   its since/ageDays;
                                    -f/--follow repaints the backlog every couple of seconds until
                                    Ctrl+C or the process that started it exits, so a backgrounded
                                    follow does not outlive its parent; it refuses --json

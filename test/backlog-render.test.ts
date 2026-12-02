@@ -126,14 +126,14 @@ test("tumwater backlog --json prints the three entry arrays the Markdown view re
   const ok = await runCli(root, "backlog", "--json");
   assert.equal(ok.code, 0);
   const payload = JSON.parse(ok.out) as {
-    plans: Array<{ position: number; title: string; body: string }>;
-    bugs: Array<{ position: number; title: string; body: string }>;
+    plans: Array<{ position: number; title: string; body: string; since?: string; ageDays?: number }>;
+    bugs: Array<{ position: number; title: string; body: string; since?: string; ageDays?: number }>;
     questions: Array<{ position: number; title: string; body: string }>;
   };
   // Same order and verbatim text as the Markdown render of these fixtures (the render test
   // above pins the titles it lists, so the two forms cannot drift apart), each row carrying
   // its 1-based position in its section's file order beside the existing title and body.
-  assert.deepEqual(payload.plans, [
+  assert.deepEqual(payload.plans.map((p) => ({ position: p.position, title: p.title, body: p.body })), [
     {
       position: 1,
       title: "Show open bugs in the GUI (planned 2026-09-25)",
@@ -141,9 +141,15 @@ test("tumwater backlog --json prints the three entry arrays the Markdown view re
     },
     { position: 2, title: "Timestamp of last result (planned 2026-09-24)", body: "" },
   ]);
-  assert.deepEqual(payload.bugs, [
+  assert.equal(payload.plans[0]!.since, "2026-09-25");
+  assert.equal(payload.plans[1]!.since, "2026-09-24");
+  assert.ok(Number.isInteger(payload.plans[0]!.ageDays) && payload.plans[0]!.ageDays! >= 0);
+  assert.ok(Number.isInteger(payload.plans[1]!.ageDays) && payload.plans[1]!.ageDays! >= 0);
+  assert.deepEqual(payload.bugs.map((b) => ({ position: b.position, title: b.title, body: b.body })), [
     { position: 1, title: "Logs rotate too often (reported 2026-09-25)", body: "**Symptom.** The log file shrinks every minute." },
   ]);
+  assert.equal(payload.bugs[0]!.since, "2026-09-25");
+  assert.ok(Number.isInteger(payload.bugs[0]!.ageDays) && payload.bugs[0]!.ageDays! >= 0);
   // The questions fixture's Open section holds only the _None yet._ placeholder — no entries.
   assert.deepEqual(payload.questions, []);
   // Done/Fixed/Answered entries and the placeholder never leak in.
@@ -243,7 +249,7 @@ test("tumwater backlog marks holds in Markdown and shapes holds arrays in --json
   assert.equal(payload.holds.bugs.length, payload.bugs.length);
   assert.equal(payload.plans.length, 4);
   assert.equal(payload.bugs.length, 2);
-  assert.deepEqual(Object.keys(payload.plans[0]!), ["position", "title", "body"]);
+  assert.deepEqual(Object.keys(payload.plans[0]!), ["position", "title", "body", "since", "ageDays"]);
 });
 
 test("tumwater help lists the backlog command", async () => {
@@ -529,4 +535,29 @@ test("tumwater backlog prints a blocked series once; --json still lists every pa
   const payload = JSON.parse(asJson.out) as { plans: unknown[]; holds: { plans: unknown[] } };
   assert.equal(payload.plans.length, 3);
   assert.equal(payload.holds.plans.length, 3);
+});
+
+test("positionBacklog adds since/ageDays from each heading's filing stamp", () => {
+  const now = Date.parse("2026-12-02T00:00:00Z");
+  const e = (title: string) => ({ title, body: "b" });
+  const view: BacklogView = {
+    plans: [e("Show open bugs (planned 2026-09-25)"), e("Undated plan")],
+    bugs: [e("Logs rotate (reported 2026-09-25)")],
+    questions: [e("Which backend? (asked by director 2026-10-01)"), e("Undated question")],
+  };
+  const out = positionBacklog(view, now);
+  assert.equal(out.plans[0]!.position, 1);
+  assert.equal(out.plans[0]!.since, "2026-09-25");
+  assert.equal(out.plans[0]!.ageDays, 68);
+  assert.equal("since" in out.plans[1]!, false);
+  assert.equal("ageDays" in out.plans[1]!, false);
+  assert.equal(out.bugs[0]!.since, "2026-09-25");
+  assert.equal(out.bugs[0]!.ageDays, 68);
+  assert.equal(out.questions[0]!.since, "2026-10-01");
+  assert.equal(out.questions[0]!.ageDays, 62);
+  assert.equal("since" in out.questions[1]!, false);
+  // Filters keep the pair on each kept row and drop it with the rows they drop.
+  const grepped = grepBacklog(out, "Logs");
+  assert.deepEqual(grepped.bugs.map((b) => b.since), ["2026-09-25"]);
+  assert.equal(grepped.plans.length, 0);
 });
