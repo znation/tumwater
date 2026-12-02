@@ -1374,6 +1374,57 @@ test("a fix whose rebase onto a main that moved mid-precheck breaks the build is
   assert.deepEqual(reviewed.finding, ["breaks the contract"], "the reviewer's finding survives");
 });
 
+test("a merged-tree withholding at the failure limit settles after the merge lock is released", async () => {
+  // The withholding runs inside mergeToMain's merge lock. At the drop limit its settle files a
+  // BUGS.md entry, and fileBugsOnMain takes that same lock: settling there would wait on the lock
+  // the same call holds. The deferred settle must drop the entry and file the bug instead.
+  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract", "x\n");
+  const initial = headSha(root);
+  const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
+  config.check = {
+    command:
+      `if [ "$(git -C '${root}' rev-parse main)" = '${initial}' ]; then ` +
+      `printf 'import x\\nx\\n' > '${root}/x.txt'; git -C '${root}' add -- x.txt; ` +
+      `git -C '${root}' commit -m 'another role adds the same line concurrently'; fi; ` +
+      `[ "$(grep -c '^import x$' x.txt)" -le 1 ] || { echo 'check: the import is duplicated' >&2; exit 1; }`,
+  };
+  fs.writeFileSync(
+    postReviewPath(root),
+    JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x", failures: POST_REVIEW_FAILURE_LIMIT - 1 }] }),
+  );
+  (ctx as { runners: RoleRunner[] }).runners = [
+    {
+      role: "improve",
+      baseRole: "improve",
+      state: freshRunnerState("improve"),
+      runGatePi: async (opts: { cwd: string }) => {
+        fs.writeFileSync(path.join(opts.cwd, "x.txt"), "x\nimport x\n");
+        return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
+      },
+      foldMergeUsage: () => {},
+    } as unknown as RoleRunner,
+  ];
+  const p = newMergePipeline();
+  drainPostReviews(ctx, p);
+  await p.postReview!.promise;
+  // The entry is dropped and filed, with the reviewer's finding and the merged-tree check's own
+  // reason. Neither the drop-limit settle nor the failed-merge settle ran twice.
+  assert.equal(readPostReviews(root).length, 0, "the entry is dropped at the limit");
+  assert.equal(eventsOfType(root, "review_dropped").length, 1, "the drop is recorded once");
+  assert.ok(
+    eventsOfType(root, "warning").some((e) => String(e.message).includes("merged-tree check on the rebased tree")),
+    "the withholding came from the in-lock merged-tree check, not the pre-check",
+  );
+  const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.match(bugs, /breaks the contract/, "the filed entry names the reviewer's finding");
+  assert.match(bugs, /import is duplicated/, "the filed entry names the merged-tree check's reason");
+  assert.equal(
+    sh(root, "git", "for-each-ref", reviewFixRef(commit)).trim(),
+    "",
+    "the withheld fix ref is deleted once the entry is dropped",
+  );
+});
+
 test("a fix that lands on a main which moved under the review records the actually-merged sha", async () => {
   const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
   // The reviewer advances main (another role's commit lands) while the review is in flight, then
