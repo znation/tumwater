@@ -549,9 +549,9 @@ check's scratch files) are saved directly under `.tumwater/salvage/` for you to 
 patches are surfaced until session retention prunes them: a doctor `salvage patches` row and the
 standing amber `salvage-patches` alert on `tumwater status` and the dashboard name them
 (capped, with a count of the rest) and say how long the oldest has left before the pass reaches it
-— a countdown against the configured window, `at the next prune pass` once that deadline has
-passed, or that the patches are never pruned when the window is `0` — so work a run left behind is
-never silently discarded. The dashboard's salvaged-patches card carries a search box that
+— a countdown against the configured window, `at the next prune pass` once that deadline is
+within half a second or has passed, or that the patches are never pruned when the window is `0`
+— so work a run left behind is never silently discarded. The dashboard's salvaged-patches card carries a search box that
 narrows its list the way `tumwater salvage --grep <text>` does — file name or patch text,
 case-insensitively — and a filtered row keeps its whole-list number, so View, Apply and Drop act
 on the patch that number names, exactly as `--show`/`--apply`/`--drop <n>` do. Both

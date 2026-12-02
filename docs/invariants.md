@@ -6543,10 +6543,12 @@ that fails shows the server's sentence in that row and leaves Apply and Drop wor
 
 ### INV-SV3: every salvage list surface names each patch's own prune deadline from that patch's savedAt and the live retention window, and an off window says so rather than inventing a date
 
-**Guarantee.** `prunePhrase(savedAt, retentionDays, now)` has exactly three shapes and never
-returns an empty string: a future deadline reads `prune deadline in <humanUntil>`, a deadline
-already past reads `prune deadline passed, goes at the next prune pass` (a team that never starts
-runs no pass, so the patch is still there, and `humanUntil` would read `0s`), and
+**Guarantee.** `prunePhrase(savedAt, retentionDays, now)` has exactly four shapes and never
+returns an empty string: a future deadline more than half a second out reads `prune deadline in
+<humanUntil>`, a deadline already past reads `prune deadline passed, goes at the next prune pass`
+(a team that never starts runs no pass, so the patch is still there, and `humanUntil` would read
+`0s`), a deadline under half a second ahead reads `prune deadline imminent, goes at the next prune
+pass` (the same next-pass promise, so the countdown never rounds to `0s`), and
 `sessionRetentionDays: 0` — retention's off switch, which starts no pass at all — reads
 `retention is off, so this patch is never pruned`. Each row's window comes from
 `liveConfig(root).sessionRetentionDays`, the same stat-cached value
@@ -6561,11 +6563,13 @@ prints no deadline. `tumwater salvage --show <n>` keeps INV-SV1's exact shape wi
 (`readSalvageRows`, `renderSalvageRows`), `src/gui/gui-salvage-commands.ts`
 (`handleSalvageList`) and `src/ui/gui/gui-client-settings.ts` (`renderSalvage`).
 
-**Pinned by.** `test/cli-salvage.test.ts` — "salvage lists the kept patches oldest first with age
-and size, skipping pending and non-patch files", "salvage names each row's prune deadline from the
-configured sessionRetentionDays window", "salvage calls a patch older than the window a passed
-deadline, not a negative countdown" and "salvage --show <n> --json carries the patch's diffstat as
-stat"; `test/gui-salvage.test.ts` — "GET /api/salvage lists the kept patches oldest first with
+**Pinned by.** `test/datetime.test.ts` — "prunePhrase names the next prune pass instead of a 0s
+countdown for a cutoff just ahead"; `test/cli-salvage.test.ts` — "salvage lists the kept patches
+oldest first with age and size, skipping pending and non-patch files", "salvage names each row's
+prune deadline from the configured sessionRetentionDays window", "salvage calls a patch older than
+the window a passed deadline, not a negative countdown" and "salvage --show <n> --json carries the
+patch's diffstat as stat"; `test/gui-salvage.test.ts` — "GET /api/salvage lists the kept patches
+oldest first with
 size, skipping pending and non-patch files" and "GET /api/salvage names each patch's deadline from
 the configured sessionRetentionDays, including 0 = never pruned";
 `test/gui-client-settings.test.ts` — "renderSalvage renders one row per patch with View, Apply and
