@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
 import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
+import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
 import { clientRegion, ESC_LINE, iconStub } from "./helpers/gui-client-scope.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 
@@ -827,7 +828,8 @@ test("the drawer paints the lessons store usage line under the Lessons rows", as
   t.scope.toggleRole("feature");
   await flush();
   const role = t.paintedFor("drawerrole");
-  assert.match(role, /Lessons store: 2 of 12 lessons, 137 of 2048 bytes/);
+  const usageText = `Lessons store: 2 of ${ROLE_LESSONS_MAX_COUNT} lessons, 137 of ${ROLE_LESSONS_MAX_BYTES} bytes`;
+  assert.ok(role.includes(usageText), `the drawer paints "${usageText}"`);
   assert.ok(role.indexOf("lesson-retire") < role.indexOf("Lessons store:"), "the usage line follows the lesson rows");
 
   // No lessonsUsage, a null lessons, a zero-lesson usage, or a malformed usage: no line.
