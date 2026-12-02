@@ -334,6 +334,25 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return stackChart(data, reportModelOrder(data), "runsByModel", (n) => plural(n, "run"), countAxis, true);
   }
 
+  // The team's output tokens, per day, stacked by model: each segment one (day, model), the
+  // dashboard twin of the day report's "Tokens by model" line. Sparse like the runs chart.
+  function chartTokensByModel(data) {
+    return stackChart(data, reportModelOrder(data), "tokensByModel", (n) => fmtTokens(num(n)) + " output tokens", tokenAxis, true);
+  }
+
+  // The team's real spend, per day, stacked by model: each segment one (day, model), the
+  // dashboard twin of the day report's "Cost by model" line.
+  function chartCostByModel(data) {
+    return stackChart(data, reportModelOrder(data), "costByModel", fmtUsd, usdAxis, false);
+  }
+
+  // The API-equivalent (notional) spend of subscription runs, per day, stacked by model:
+  // the dashboard twin of the day report's "Estimated by model" line, same wording as the
+  // per-role notional chart.
+  function chartNotionalByModel(data) {
+    return stackChart(data, reportModelOrder(data), "notionalByModel", fmtUsd, usdAxis, false);
+  }
+
   // The team's deferred maintenance runs, per day, stacked by reason: each segment one
   // (day, reason code), the dashboard twin of the day report's "Deferred runs by reason"
   // line. Sparse like the model chart; the reason codes are the legend labels.

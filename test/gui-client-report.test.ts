@@ -1274,6 +1274,60 @@ test("the Usage render chain gates the Runs by model chart right after Merged by
   assert.equal((chain.match(/block\("Runs by model", chartRunsByModel\(d\)\)/g) || []).length, 1);
 });
 
+test("the tokens/cost/notional by model charts stack per model and share reportModelOrder", () => {
+  // The three model-keyed twins of the day report's "Tokens by model", "Cost by model" and
+  // "Estimated by model" lines: one segment per (day, model), stacked in reportModelOrder.
+  interface Builders {
+    reportModelOrder(d: ReportData): Array<[string, number]>;
+    chartTokensByModel(d: ReportData): string;
+    chartCostByModel(d: ReportData): string;
+    chartNotionalByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportModelOrder, chartTokensByModel, chartCostByModel, chartNotionalByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportModelOrder", "chartTokensByModel", "chartCostByModel", "chartNotionalByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, tokensByModel: { "acme/m1": 12000, "acme/m2": 4000 }, costByModel: { "acme/m1": 1.5, "acme/m2": 0.25 }, notionalByModel: { "acme/m1": 3.0 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, tokensByModel: { "acme/m1": 6000 }, costByModel: { "acme/m1": 0.5 }, notionalByModel: { "acme/m1": 1.0 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  assert.deepEqual(reportModelOrder(data), [["acme/m1", 3], ["acme/m2", 1]]);
+  assert.deepEqual(titles(chartTokensByModel(data)), ["2026-09-01 · acme/m1: 12.0k output tokens", "2026-09-01 · acme/m2: 4000 output tokens", "2026-09-02 · acme/m1: 6000 output tokens"]);
+  assert.deepEqual(titles(chartCostByModel(data)), ["2026-09-01 · acme/m1: $1.50", "2026-09-01 · acme/m2: $0.25", "2026-09-02 · acme/m1: $0.50"]);
+  assert.deepEqual(titles(chartNotionalByModel(data)), ["2026-09-01 · acme/m1: $3.00", "2026-09-02 · acme/m1: $1.00"]);
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "tokensByModel"), false);
+  assert.equal(seriesHasAny(empty, "costByModel"), false);
+  assert.equal(seriesHasAny(empty, "notionalByModel"), false);
+  assert.equal(seriesHasAny(data, "tokensByModel"), true);
+  assert.equal(seriesHasAny(data, "costByModel"), true);
+  assert.equal(seriesHasAny(data, "notionalByModel"), true);
+});
+
+test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
+  // Three team-only gated terms, in order, each after the Runs by model term.
+  const chain = GUI_CLIENT_REPORT_JS;
+  const runs = chain.indexOf('block("Runs by model"');
+  const tokens = chain.indexOf('block("Tokens by model"');
+  const cost = chain.indexOf('block("Cost by model"');
+  const notional = chain.indexOf('block("Estimated spend by model"');
+  assert.ok(runs >= 0, "the Runs by model term exists");
+  assert.ok(runs < tokens && tokens < cost && cost < notional, "tokens, cost and notional model terms sit after Runs by model, in order");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "tokensByModel"\) \? block\("Tokens by model", chartTokensByModel\(d\)\) : ""/);
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "costByModel"\) \? block\("Cost by model", chartCostByModel\(d\)\) : ""/);
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "notionalByModel"\) \? block\("Estimated spend by model", chartNotionalByModel\(d\), "per day · API-equivalent, not in the cap"\) : ""/);
+  assert.equal((chain.match(/block\("Tokens by model", chartTokensByModel\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Cost by model", chartCostByModel\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Estimated spend by model", chartNotionalByModel\(d\)/g) || []).length, 1);
+});
+
 test("reportMergeFailureOrder lists each reason once and chartMergeFailuresByReason stacks per day, gated by seriesHasAny", () => {
   interface Builders {
     reportMergeFailureOrder(data: ReportData): [string, number][];

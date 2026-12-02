@@ -121,57 +121,6 @@ status table, `tumwater-team status` or src/ui/status-payload.ts (in flight); ad
 route or card; take the claim from the drawer's status payload (it comes from `/api/role`);
 change the next-run prompt or its preview.
 
-### The dashboard's Usage view charts each model selector's output tokens, real spend and estimated spend, the browser twin of the report's `Tokens by model`, `Cost by model` and `Estimated by model` lines, so a mixed-provider team sees which exact selector burned the window's tokens and money (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the role-claim entry takes src/roles/role-view-types.ts, src/roles/role-view.ts, src/roles/role-render.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; neither names src/ui/gui/gui-client-report.ts, src/ui/gui/gui-client-report-chart.ts or test/gui-client-report.test.ts; touches src/ui/gui/gui-client-report-chart.ts src/ui/gui/gui-client-report.ts test/gui-client-report.test.ts)
-
-**Goal.** The day report ranks each model selector's runs (`Runs by model`), output
-  tokens (`Tokens by model`), real spend (`Cost by model`) and API-equivalent subscription
-  spend (`Estimated by model`). The dashboard Usage view charts only `Runs by model`; its
-  tokens and spend charts are keyed by role, provider and backend, so a team mixing
-  providers cannot see in the browser which exact selector spent the window's tokens or
-  money. Add the three model-keyed charts beside `Runs by model`, team-only like the report
-  lines.
-
-**Approach.**
-- src/ui/gui/gui-client-report-chart.ts: add three functions beside `chartRunsByModel`, each
-  `stackChart(data, reportModelOrder(data), <field>, …)` so they share the model order,
-  palette, sparse empty slots and legend shape with the runs chart:
-  - `chartTokensByModel`: field `tokensByModel`, `(n) => fmtTokens(num(n)) + " output tokens"`,
-  `tokenAxis`, integer true.
-  - `chartCostByModel`: field `costByModel`, `fmtUsd`, `usdAxis`, false.
-  - `chartNotionalByModel`: field `notionalByModel`, `fmtUsd`, `usdAxis`, false.
-  - `reportModelOrder` keeps reading `runsByModel`: the report folds every model's tokens and
-  spend from a run whose `run_start` named that model, so every model in the three maps has a
-  positive `runsByModel` count and the shared order covers them.
-- src/ui/gui/gui-client-report.ts: in the Usage render chain, immediately after the
-  `Runs by model` term, add three team-only gated blocks in that order — `Tokens by model`
-  with `chartTokensByModel`, `Cost by model` with `chartCostByModel`, and
-  `Estimated spend by model` with `chartNotionalByModel` — each gated
-  `!d.role && seriesHasAny(d, "<field>")`. Use the dashboard's existing
-  "Estimated spend by …" wording for the notional chart.
-- test/gui-client-report.test.ts: extend the Runs by model area with two cases:
-  - a chart case seeding `tokensByModel`, `costByModel` and `notionalByModel` over two days,
-  asserting `reportModelOrder`'s order and each chart's segment `<title>` values derived from
-  the seeded numbers, and that `seriesHasAny` is false for each field on a model-free series;
-  - a chain case asserting each gated term appears exactly once, after the `Runs by model`
-  term and in the order above, with the `!d.role &&` guard.
-
-**Acceptance criteria.**
-- Given a two-day team report whose days carry `tokensByModel`, `costByModel` and
-  `notionalByModel`, the Usage view renders `Tokens by model`, `Cost by model` and
-  `Estimated spend by model` cards, each stacked in `reportModelOrder` order with one segment
-  per (day, model) that has a positive value.
-- Given a day with an empty or absent model map, that chart draws no segment for the day; given
-  a report where no day carries the map, the card is not rendered at all.
-- Given a role-scoped report, none of the three model cards renders, like `Runs by model`.
-- Given a series with `runsByModel` but none of the three maps, the Runs by model card renders
-  and the three new cards do not.
-- The existing dashboard report tests still pass.
-
-**Do not.** Change the report data, its JSON payload or the CLI report text (the fields and
-  lines already exist); change `reportModelOrder` or the Runs by model chart; add a provider
-  or backend chart; add an endpoint, card type or CLI flag; edit docs, since the Usage view's
-  chart list is not enumerated there.
-
 ### The dashboard's Post-merge reviews card gets a Search box matching `tumwater reviews --grep`, the browser twin of the queue's text filter, so an operator finds a review by role, summary, rejection reason or verdict body without scanning every row (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md; the role-claim entry takes src/roles/role-view-types.ts, src/roles/role-view.ts, src/roles/role-render.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row; the Usage model-charts entry takes src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts; none names src/gui/gui-operator-commands.ts, src/gui/gui-endpoint-commands.ts, src/gui/gui-server.ts, src/ui/gui/gui-client-pending.ts, test/gui-client-pending.test.ts or test/gui-post-review-accept.test.ts, and this entry edits docs/cli.md's reviews row; touches src/gui/gui-operator-commands.ts src/gui/gui-endpoint-commands.ts src/gui/gui-server.ts src/ui/gui/gui-client-pending.ts test/gui-post-review-accept.test.ts test/gui-client-pending.test.ts docs/cli.md)
 
 **Goal.** The Pending view's Post-merge reviews card renders the queue from `/api/status`'s
