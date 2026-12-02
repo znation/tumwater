@@ -264,8 +264,15 @@ test("a row hides the pooled worktree slot and its pin", () => {
 // Parallel work instances, part 6/7: an idle instance's activity names the entry it claimed;
 // the reason an unclaimed one is idle rides on its phase pill instead.
 test("an idle instance's activity shows its claimed entry, and its pill the idle reason", () => {
-  const claimed = row({ role: "feature-2", phase: "due", claim: "Plan A" });
-  assert.match(claimed.activity, /Plan A/);
+  const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+  const claimed = row({ role: "feature-2", phase: "due", claim: "Plan A", claimAt: twoHoursAgo });
+  assert.match(claimed.activity, /Plan A · claimed 2h ago/);
+  assert.match(claimed.activity, /title='Plan A · claimed 2h ago'/);
+  const noStamp = row({ role: "feature-2", phase: "due", claim: "Plan A", claimAt: 0 });
+  assert.match(noStamp.activity, /Plan A/);
+  assert.ok(!noStamp.activity.includes("claimed"), "no stamp renders no suffix");
+  const claimedText = row({ role: "feature-2", phase: "due", claim: "Plan A" });
+  assert.ok(claimedText.activity.includes("Plan A") && !claimedText.activity.includes("claimed"), "a claim with no claimAt renders exactly today's text");
   const skipped = row({ role: "feature-2", phase: "idle: no unclaimed plans", instanceOf: "feature" });
   assert.ok(!skipped.activity.includes("no unclaimed"));
   assert.match(skipped.status, /Idle/);

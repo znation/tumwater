@@ -86,19 +86,22 @@ test("status payload carries an instance's claim title and base role", async () 
   assert.ok(feature, "the default config carries the feature role");
   feature.instances = 2;
   saveConfig(repo, cfg);
+  const claimAt = Date.now() - 2 * 60 * 60 * 1000;
   saveRunnerState(repo, {
     ...freshRunnerState("feature-2"),
-    claim: { file: "PLANS.md", key: "plan a", title: "Plan A", at: Date.now(), source: "assigned" },
+    claim: { file: "PLANS.md", key: "plan a", title: "Plan A", at: claimAt, source: "assigned" },
   });
   const payload = (await statusPayload(repo)) as {
-    roles: Array<{ role: string; claim?: string; instanceOf?: string }>;
+    roles: Array<{ role: string; claim?: string; claimAt?: number; instanceOf?: string }>;
   };
   const inst = payload.roles.find((l) => l.role === "feature-2");
   assert.equal(inst?.claim, "Plan A", "the instance row carries the claimed title");
+  assert.equal(inst?.claimAt, claimAt, "the instance row carries the claim stamp");
   assert.equal(inst?.instanceOf, "feature", "the instance row names its base role");
   // The bare role keeps neither field (the common payload shape is unchanged).
   const bare = payload.roles.find((l) => l.role === "feature");
   assert.equal(bare?.claim, undefined);
+  assert.equal(bare?.claimAt, undefined);
   assert.equal(bare?.instanceOf, undefined);
   // Runners above `instances` (the surplus pool) show only while they hold something.
   const ids = payload.roles.map((l) => l.role);
@@ -106,10 +109,13 @@ test("status payload carries an instance's claim title and base role", async () 
   assert.equal(ids.includes("feature-4"), false);
   saveRunnerState(repo, {
     ...freshRunnerState("feature-3"),
-    claim: { file: "PLANS.md", key: "plan b", title: "Plan B", at: Date.now(), source: "assigned" },
+    claim: { file: "PLANS.md", key: "plan b", title: "Plan B", at: 0, source: "assigned" },
   });
   const later = (await statusPayload(repo)) as typeof payload;
-  assert.equal(later.roles.some((l) => l.role === "feature-3"), true, "a surplus runner with a claim shows");
+  const surplus = later.roles.find((l) => l.role === "feature-3");
+  assert.ok(surplus, "a surplus runner with a claim shows");
+  assert.equal(surplus?.claim, "Plan B", "the surplus row carries the title");
+  assert.equal(surplus?.claimAt, undefined, "a healed stamp (at 0) carries no claimAt");
   assert.equal(later.roles.some((l) => l.role === "feature-4"), false);
 });
 

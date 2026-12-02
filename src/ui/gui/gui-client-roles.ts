@@ -170,14 +170,16 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     let activity;
     if (info.live) {
       // Parallel work instances, part 6/7: while idle or merge, show the entry the instance
-      // claimed before the merge summary placeholder.
-      const text = l.currentWork || l.claim || mergeSummary(d, l.role);
+      // claimed before the merge summary placeholder, with its claim age beside the title.
+      const claimText = l.claim ? l.claim + (l.claimAt ? " · claimed " + fmtAgo(l.claimAt) : "") : "";
+      const text = l.currentWork || claimText || mergeSummary(d, l.role);
       const pending = info.key === "working" ? "Starting up…" : info.key === "reviewing" ? "Reviewing the change…" : "Merging the change…";
       activity = text ? "<div class='now clamp2' title='" + esc(text) + "'>" + esc(text) + "</div>" : "<div class='muted'>" + pending + "</div>";
     } else if (l.claim) {
-      // An idle instance holding a claim names its entry; the pill detail carries why an
-      // idle role with none is idle.
-      const text = l.claim;
+      // An idle instance holding a claim names its entry with its claim age beside the
+      // title; the pill detail carries why an idle role with none is idle.
+      const claimText = l.claim + (l.claimAt ? " · claimed " + fmtAgo(l.claimAt) : "");
+      const text = claimText;
       activity = "<div class='now clamp2' title='" + esc(text) + "'>" + esc(text) + "</div>";
     } else if (l.lastResult) {
       const r = resultInfo(l.lastResult);

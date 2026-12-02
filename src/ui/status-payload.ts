@@ -81,9 +81,9 @@ function roleModelFields(s: RoleState) {
   };
 }
 
-/** The row's parallel-work instance claim and image surface: the claimed backlog entry and its
- * base role, plus whether its model reads images and where a blind prompt reroutes — all absent
- * on a bare row so the common payload shape is unchanged. */
+/** The row's parallel-work instance claim and image surface: the claimed backlog entry
+ * and its base role, its claim stamp, plus whether its model reads images and where a blind
+ * prompt reroutes — all absent on a bare row so the common payload shape is unchanged. */
 function roleInstanceFields(s: RoleState) {
   return {
     // Parallel work instances (plans/parallel-work-instances.md "Observability", part
@@ -92,6 +92,7 @@ function roleInstanceFields(s: RoleState) {
     // is the claimed heading text, not the persisted record; both are absent on a bare,
     // unclaimed row so the common payload shape is unchanged.
     ...(s.claim ? { claim: s.claim.title } : {}),
+    ...(s.claim && Number.isFinite(s.claim.at) && s.claim.at > 0 ? { claimAt: s.claim.at } : {}),
     ...(s.instanceOf ? { instanceOf: s.instanceOf } : {}),
     // The role's image-input surface (plans/image-input.md "Surfaces", part 5/5), always
     // present: whether its own model reads images and where a blind prompt reroutes — the

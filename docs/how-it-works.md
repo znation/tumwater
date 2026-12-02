@@ -204,7 +204,7 @@ never has to wait a parked check out.
   the plan role instead of being re-planned (plans/duplicate-plans.md "Decision" 1). The
   plan run's prompt gives both the target and the current count, the same
   count the deferral uses. `tumwater status` and the dashboard name each instance's assigned entry
-  while it is idle or merging, `tumwater logs` renders the `claim` assigned/released events, and
+  and how long it has held it while it is idle or merging, `tumwater logs` renders the `claim` assigned/released events, and
   `tumwater doctor`'s `parallel instances` check warns on an assignment whose entry is gone or stale.
   When a project declares no check, the orchestrator queues the director one automatic request to
   declare one; the plan and feature roles are never asked to plan or build the declaration.
