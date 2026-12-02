@@ -752,12 +752,14 @@ test("a test id that only prefixes another test's id does not reuse that test's 
   seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
   ignoreInRepo(root, ".tumwater/");
   const longer = "test_alpha_beta";
+  const parenthesized = "test_alpha (a phrase)";
   const shorter = "test_alpha";
-  const filed = await fileQuarantineBugsOnMain(root, [{ test: longer }, { test: shorter }]);
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: longer }, { test: parenthesized }, { test: shorter }]);
   assert.equal(filed.status, "filed");
   const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
-  assert.equal(text.split("(quarantined by tumwater").length - 1, 2, "each test gets its own entry");
-  assert.match(text, /### `test_alpha` failed/, "the shorter test is filed under its own title, not the longer one's");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 3, "each test gets its own entry");
+  assert.match(text, /### `test_alpha` failed/, "the shorter test is filed under its own title, not a longer one's");
+  assert.match(text, /### `test_alpha \(a phrase\)` failed/, "the single parenthesized phrase keeps its own id");
 });
 
 test("archiveFinishedOnMain skips and leaves the archive intact when an archive file cannot be read", async () => {

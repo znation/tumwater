@@ -152,7 +152,7 @@ a child spawned through spawnReadyChild is stamped with the owner env and preloa
 
 **Fix:** `quarantineDedupeKey` (src/backlog/backlog-file-bugs.ts) strips the trailing ` (…)` parametrize group from a test id with more than one parenthesized group; `ifOpen` compares it against the id quoted in an existing quarantine title, and against prose headings quoting the id or its key as a whole id, so a variant reuses its test's entry and a shorter id that merely prefixes another test's id does not. `applyFilingEntries` matches against the headings appended earlier in the loop, so same-batch variants collapse too. The filed title and `recordRecurrence` still carry the full id. Regression tests in test/backlog-archive.test.ts: "one parametrized flake filed in one call stamps one entry, not one per variant", "a later variant of a flake reuses the earlier entry instead of appending a second", and "a test id that only prefixes another test's id does not reuse that test's quarantine entry" — all fail without the fix and pass with it.
 
-**Validation gap:** none — the existing suite already reproduces and passes both paths; the two new tests pin the fix.
+**Validation gap:** none — the existing suite already reproduces and passes both paths; the three new tests pin the fix.
 
 ### The dashboard's pulsing live dots keep Safari's WebKit GPU process at 70–120% CPU while roles work: `.dot.live` animates `box-shadow`, so WebKit repaints a viewport-sized region every frame (found by an operator session 2026-12-01) — fixed 2026-12-01 by the bugfix role
 
