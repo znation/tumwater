@@ -383,11 +383,23 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     showFlash(flash);
     await postSetting(path, {}, fetchDoctor, news);
   }
+  // The Health card's two single-click repair buttons share this one tail: flash the action
+  // line, post { path }, and refetch the doctor — the Commit backlog and Re-sync install
+  // handlers differ only in the endpoint and the flashed line.
+  async function singleHealthClick(path, flash) {
+    showFlash(flash);
+    await postSetting(path, {}, fetchDoctor);
+  }
+  // The four two-click Health-card buttons' paint twins: one home for the querySelector/if/
+  // textContent block, so each paint differs only in its selector, slot, key, and labels.
+  function paintHealthButton(selector, slot, key, idleLabel, confirmLabel) {
+    const btn = document.querySelector(selector);
+    if (btn) btn.textContent = slot.armed(key) ? confirmLabel : idleLabel;
+  }
   // The Health card's Kill orphans button: a two-click confirm, then POST /api/kill-orphans runs
   // the same kill as "tumwater doctor --kill-orphans" and the card re-runs its checks.
   function paintKillButton() {
-    const btn = document.querySelector("button[data-action='doctor-kill-orphans']");
-    if (btn) btn.textContent = killSlot.armed("orphans") ? "Confirm kill" : "Kill orphans";
+    paintHealthButton("button[data-action='doctor-kill-orphans']", killSlot, "orphans", "Kill orphans", "Confirm kill");
   }
   const killSlot = confirmSlot(paintKillButton);
   async function killOrphansClick() {
@@ -397,8 +409,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // /api/doctor-drop-broken-pins runs the same drop as "tumwater doctor --drop-broken-pins" and
   // the card re-runs its checks so the tumwater pins row repaints.
   function paintDropButton() {
-    const btn = document.querySelector("button[data-action='doctor-drop-broken-pins']");
-    if (btn) btn.textContent = dropSlot.armed("broken-pins") ? "Confirm drop" : "Drop broken pins";
+    paintHealthButton("button[data-action='doctor-drop-broken-pins']", dropSlot, "broken-pins", "Drop broken pins", "Confirm drop");
   }
   const dropSlot = confirmSlot(paintDropButton);
   async function dropBrokenPinsClick() {
@@ -409,8 +420,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // the card re-runs its checks so the leftover-role-branches row repaints. ok is false when a
   // role's retire was refused, and its lines still flash so the operator sees who was left.
   function paintRetireLeftoversButton() {
-    const btn = document.querySelector("button[data-action='doctor-retire-leftovers']");
-    if (btn) btn.textContent = retireLeftoversSlot.armed("retire-leftovers") ? "Confirm retire" : "Retire leftovers";
+    paintHealthButton("button[data-action='doctor-retire-leftovers']", retireLeftoversSlot, "retire-leftovers", "Retire leftovers", "Confirm retire");
   }
   const retireLeftoversSlot = confirmSlot(paintRetireLeftoversButton);
   async function retireLeftoversClick() {
@@ -426,8 +436,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // when the archive was skipped (an off-base checkout or uncommitted backlog/archive files),
   // and its reason still flashes so the operator sees why nothing moved.
   function paintArchiveBacklogButton() {
-    const btn = document.querySelector("button[data-action='doctor-archive-backlog']");
-    if (btn) btn.textContent = archiveBacklogSlot.armed("archive-backlog") ? "Confirm archive" : "Archive backlog";
+    paintHealthButton("button[data-action='doctor-archive-backlog']", archiveBacklogSlot, "archive-backlog", "Archive backlog", "Confirm archive");
   }
   const archiveBacklogSlot = confirmSlot(paintArchiveBacklogButton);
   async function archiveBacklogClick() {
@@ -439,8 +448,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // --commit-backlog" runs — flashing the shared lines (nothing-to-commit when the checkout is
   // clean), then re-running the checks so the uncommitted-backlog row repaints.
   async function commitBacklogClick() {
-    showFlash("Committing the uncommitted backlog/brief files…");
-    await postSetting("/api/doctor-commit-backlog", {}, fetchDoctor);
+    await singleHealthClick("/api/doctor-commit-backlog", "Committing the uncommitted backlog/brief files…");
   }
   // The Health card's Re-sync install button: a single click, because the re-sync is the doctor's
   // own recommended repair and is a no-op when the install already matches the lockfile, POSTing
@@ -448,8 +456,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // runs — flashing the shared line (nothing to re-sync when the tree matches), then re-running
   // the checks so the root-install row and the install amber alert clear once the drift is gone.
   async function resyncInstallClick() {
-    showFlash("Re-syncing the root install…");
-    await postSetting("/api/doctor-resync-install", {}, fetchDoctor);
+    await singleHealthClick("/api/doctor-resync-install", "Re-syncing the root install…");
   }
   async function fetchSettings() {
     buildSettingsView();
