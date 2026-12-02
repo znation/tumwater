@@ -72,6 +72,13 @@ test("role --retire-lesson drops one lesson by id and never reuses it", async ()
   assert.deepEqual(after.lessons.map((l) => l.id), ["L2"]);
   assert.equal(after.nextId, 3, "the retired id's counter slot is kept, so a later add never takes L1");
 
+  // The --role spelling every role-targeting command shares reaches the same write.
+  r = await cli(repo, "role", "--role", "feature", "--retire-lesson", "L2");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature: L2 retired/);
+  assert.deepEqual(readRoleLessons(store).lessons, []);
+
+  seed();
   r = await cli(repo, "role", "feature", "--retire-lesson", "L2", "--json");
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), {

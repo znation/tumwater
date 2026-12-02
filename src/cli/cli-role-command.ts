@@ -87,9 +87,9 @@ const CLEAR_BACKEND_SPEC = { names: ["--clear-backend"] };
 const BACKEND_SPEC = { names: ["--backend"], value: true, valueName: "<id>" };
 
 /** Peel `tumwater role <id>`'s positional id off the argument list: the first token that is
- * neither a flag nor the value of a --role, --notes-file, --instructions-file,
- * --quiet-hours, --cap, --min-run-interval, --instances, --provider, --model,
- * --thinking or --backend flag. Returns the id (null when absent) and the remaining
+ * neither a flag nor the value of a --role, --notes-file, --retire-lesson,
+ * --instructions-file, --quiet-hours, --cap, --min-run-interval, --instances, --provider,
+ * --model, --thinking or --backend flag. Returns the id (null when absent) and the remaining
  * arguments — flags only, ready for rejectUnknownArgs and sayJsonOrRender. The id may
  * also arrive as
  * --role <id>, the flag spelling every other role-targeting command shares; the
@@ -98,7 +98,7 @@ const BACKEND_SPEC = { names: ["--backend"], value: true, valueName: "<id>" };
  * command's mixed positional/flag vocabulary. */
 function peelRolePositional(args: string[]): { id: string | null; rest: string[] } {
   const valueIdx = new Set<number>();
-  for (const flag of ["--role", "--notes-file", "--instructions-file", "--quiet-hours", "--cap", "--min-run-interval", "--instances", "--provider", "--model", "--thinking", "--backend"]) {
+  for (const flag of ["--role", "--notes-file", "--retire-lesson", "--instructions-file", "--quiet-hours", "--cap", "--min-run-interval", "--instances", "--provider", "--model", "--thinking", "--backend"]) {
     const at = args.indexOf(flag);
     if (at >= 0) valueIdx.add(at + 1);
   }
