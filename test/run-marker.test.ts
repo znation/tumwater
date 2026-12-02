@@ -472,7 +472,8 @@ test("parseEtime reads [[dd-]hh:]mm:ss into seconds", () => {
 test("a process started before the sweep's start time is not a candidate", async () => {
   // Fake ps: the cheap read lists one old process (elapsed far beyond the run's window) and
   // one recent one. The sweep must read only the recent one — never the old process's full
-  // environment — so the full read's ps invocation names only the recent pid.
+  // environment — so the full read's ps invocation names only the recent pid. The etime
+  // prefilter is the ps path, so pin darwin: on Linux the sweep reads /proc and never runs ps.
   const dir = tmpdir("old-ps-");
   const log = path.join(dir, "ps-args.log");
   const marker = "4242-aaaaaaaaaaaa";
@@ -487,6 +488,8 @@ test("a process started before the sweep's start time is not a candidate", async
   ].join("\n");
   writeScript(path.join(dir, "ps"), body);
   const restore = pathPrepend(dir);
+  const original = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { value: "darwin" });
   try {
     const signaled = await sweepRunMarker(marker, Date.now() - 5000);
     assert.equal(signaled, 0, "the recent candidate has no real process to signal");
@@ -497,6 +500,7 @@ test("a process started before the sweep's start time is not a candidate", async
     const cheapReads = calls.filter((c) => c.includes("etime="));
     assert.equal(cheapReads.length, 1, "one cheap read");
   } finally {
+    if (original) Object.defineProperty(process, "platform", original);
     restore();
   }
 });
@@ -504,8 +508,11 @@ test("a process started before the sweep's start time is not a candidate", async
 test("a list whose pids all exited before the second ps reads as zero victims, not an error", async () => {
   // Fake ps: the cheap read lists one live candidate, the full read exits 1 with no stdout —
   // ps's exit-1 partial-answer rule sees empty stdout and answers zero victims, not an error.
+  // Pinned to darwin, the ps path; on Linux the sweep would read /proc and pass vacuously.
   const dir = tmpdir("vanished-ps-");
+  const log = path.join(dir, "ps-args.log");
   const body = [
+    "echo \"$*\" >> " + JSON.stringify(log),
     "if [ \"$1\" = \"-wwE\" ]; then",
     "  echo 'ps: process id too large: 2000000000' >&2",
     "  exit 1",
@@ -514,10 +521,16 @@ test("a list whose pids all exited before the second ps reads as zero victims, n
   ].join("\n");
   writeScript(path.join(dir, "ps"), body);
   const restore = pathPrepend(dir);
+  const original = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { value: "darwin" });
   try {
     const signaled = await sweepRunMarker(makeRunMarker(), Date.now() - 5000);
     assert.equal(signaled, 0, "an empty full read degrades to zero victims, not an error");
+    // The ps path really ran: the chunk read came back empty, then the per-pid fallback.
+    const fullReads = fs.readFileSync(log, "utf8").trim().split("\n").filter((c) => c.includes("-wwE"));
+    assert.deepEqual(fullReads, Array(2).fill("-wwE -p 2000000000 -o pid=,command="));
   } finally {
+    if (original) Object.defineProperty(process, "platform", original);
     restore();
   }
 });
