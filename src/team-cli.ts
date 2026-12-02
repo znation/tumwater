@@ -31,7 +31,7 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { pauseBadge, runWindowBadge } from "./ui/badges.js";
+import { mainCheckBadge, pauseBadge, runWindowBadge } from "./ui/badges.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -89,18 +89,18 @@ function displayText(s: string): string {
 
 /** The main check's state and how long ago it was taken, or a note that none has run yet. A
  * red that carries `red.failingTests` names its first three failing tests (`a; b; c (+N more)`);
- * every other case renders byte-identically to before this suffix. */
+ * every other case renders byte-identically to before this suffix. The verdict, covered sha,
+ * age, next-due, tip-advanced and cleared wording come from `mainCheckBadge` — the same string
+ * `tumwater status` shows for the same snapshot. */
 function mainCheckText(check: MainCheckStatus | undefined, now: number): string {
   if (!check) return "main check not run yet";
-  const state = check.status === "passed" ? "green" : check.status === "failed" ? "red" : "skipped";
-  const sha = check.sha ? ` ${check.sha.slice(0, 7)}` : "";
-  const text = `main check ${state}${sha}, ${humanAgo(check.checkedAt ?? check.at, now)}`;
-  if (check.status !== "failed") return text;
+  const badge = mainCheckBadge(check, now).replace(/^ · /, "");
+  if (check.status !== "failed") return badge;
   const failing = (check.red?.failingTests ?? []).filter((t) => t.trim().length > 0);
-  if (failing.length === 0) return text;
+  if (failing.length === 0) return badge;
   const shown = failing.slice(0, 3).map((t) => displayText(t));
   const more = failing.length - shown.length;
-  return `${text} · failing: ${shown.join("; ")}${more > 0 ? ` (+${more} more)` : ""}`;
+  return `${badge} · failing: ${shown.join("; ")}${more > 0 ? ` (+${more} more)` : ""}`;
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the

@@ -90,7 +90,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
 
-  assert.match(lines[0]!, /^team: stopped · main check /, "the header names the team state and the main check");
+  assert.match(lines[0]!, /^team: stopped · main check not run yet/, "the header names the team state and the main check");
   assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
 
   const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued "));
@@ -371,7 +371,7 @@ test("status header names an indefinite team pause, and roles read paused", asyn
   pauseTeam(root);
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /team: \w+ · paused · main check /, "an indefinite pause with no reason renders a bare paused marker");
+  assert.match(res.stdout, /team: \w+ · paused · (main check|full check) /, "an indefinite pause with no reason renders a bare paused marker");
   const lines = res.stdout.trimEnd().split("\n");
   assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — paused/);
 });
@@ -414,7 +414,7 @@ test("a red main check names its first failing tests, cut to 100 chars, and the 
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.split("\n")[0]!;
-  assert.match(header, new RegExp(`main check red ${tip.slice(0, 7)}, `), "the header names the red with the short sha");
+  assert.match(header, new RegExp(`full check red at ${tip.slice(0, 8)}, `), "the header names the red with the short sha");
   assert.match(header, /failing: a; b; c \(\+2 more\)/, "the first three failing tests and the overflow marker");
   assert.doesNotMatch(header, /\bd\b/, "the fourth failing test is not named");
   assert.doesNotMatch(header, /\be\b/, "the fifth failing test is not named");
@@ -442,7 +442,7 @@ test("a failed check with no main_culprit and a passing check render no failing:
   ]);
   const red = run(["status"], root);
   assert.equal(red.status, 0, red.stderr);
-  assert.match(red.stdout.split("\n")[0]!, /main check red/);
+  assert.match(red.stdout.split("\n")[0]!, /full check red/);
   assert.doesNotMatch(red.stdout.split("\n")[0]!, /failing:/, "no red detail, no failing names");
 
   const greenRoot = tmpdir();
@@ -452,7 +452,7 @@ test("a failed check with no main_culprit and a passing check render no failing:
   ]);
   const green = run(["status"], greenRoot);
   assert.equal(green.status, 0, green.stderr);
-  assert.match(green.stdout.split("\n")[0]!, /main check green/);
+  assert.match(green.stdout.split("\n")[0]!, /full check green/);
   assert.doesNotMatch(green.stdout.split("\n")[0]!, /failing:/, "a green carries no failing names");
 });
 
@@ -500,4 +500,70 @@ test("a last result with terminal control characters renders them stripped", asy
   const line = res.stdout.trimEnd().split("\n").find((l) => l.startsWith("feature — "))!;
   assert.ok(!line.includes("\x1b"), `escape stripped: ${JSON.stringify(line)}`);
   assert.match(line, /^feature — idle — last: error/);
+});
+
+test("a passed check whose covered head is behind main's tip renders tip advanced", async () => {
+  const root = tmpdir();
+  await initProject(root, "team tip-advanced fixture");
+  const covered = sh(root, "git", "rev-parse", "main");
+  fs.writeFileSync(path.join(root, "advance.md"), "advance\n");
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "-m", "advance");
+  const checkedAt = Date.now() - 59 * 60_000;
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", ts: checkedAt },
+    { source: "lander", type: "merge_done", commit: covered, ts: checkedAt + 1 },
+  ]);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /full check green at /, "the verdict is the same wording as tumwater status");
+  assert.match(header, /tip advanced/, "a green whose covered head is behind main's tip is flagged");
+});
+
+test("a fresh green renders next in …; a green past its interval renders due now", async () => {
+  const root = tmpdir();
+  await initProject(root, "team next-in fixture");
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", ts: Date.now() - 3 * 60_000 },
+  ]);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout.split("\n")[0]!, /next in \d+[smhd]/, "a fresh green quotes its next due");
+
+  const root2 = tmpdir();
+  await initProject(root2, "team due-now fixture");
+  writeEvents(root2, [
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", ts: Date.now() - 61 * 60_000 },
+  ]);
+  const res2 = run(["status"], root2);
+  assert.equal(res2.status, 0, res2.stderr);
+  assert.match(res2.stdout.split("\n")[0]!, /due now/, "a green past its interval reads due now");
+});
+
+test("a live cleared red renders cleared at <sha> · full check running and never green", async () => {
+  const root = tmpdir();
+  await initProject(root, "team cleared fixture");
+  const clearedSha = sh(root, "git", "rev-parse", "main");
+  writeEvents(root, [
+    { source: "tumwater", type: "main_check", cleared: true, sha: clearedSha, status: "passed", ts: Date.now() - 60_000 },
+  ]);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, new RegExp(`cleared at ${clearedSha.slice(0, 8)} · full check running`));
+  assert.doesNotMatch(header, /green/, "no verdict word is read for a cleared red");
+});
+
+test("a red check with no main_culprit still renders the verdict with no failing: text", async () => {
+  const root = tmpdir();
+  await initProject(root, "team no-culprit fresh fixture");
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", ts: Date.now() - 5 * 60_000 },
+  ]);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /full check red at /, "the verdict renders without a culprit");
+  assert.doesNotMatch(header, /failing:/, "no failing names without a culprit");
 });
