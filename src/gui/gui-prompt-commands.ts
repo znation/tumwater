@@ -157,9 +157,9 @@ export async function handlePromptRole(req: http.IncomingMessage, res: http.Serv
  * a present-but-invalid one, absent defaulting to the director's queue) and the queue-file
  * name (400 on a bad one) validate exactly like /api/transcript and /api/prompt-cancel,
  * with nothing read on disk, and return the resolved role and file — or null when a 400 was
- * sent (the caller stops). handlePromptCancel, handlePromptEdit and handlePromptTop state the
- * guard-plus-default pair once here instead of at each call site, so the three endpoints
- * cannot drift on which role or file they accept. */
+ * sent (the caller stops). handlePromptCancel, handlePromptEdit, handlePromptTop and
+ * handlePromptBottom state the guard-plus-default pair once here instead of at each call site,
+ * so the four endpoints cannot drift on which role or file they accept. */
 function promptFileTarget(
   body: Record<string, unknown>,
   res: http.ServerResponse,
