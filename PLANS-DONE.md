@@ -1523,7 +1523,7 @@ report` name the same drops.
   commit predates it), so without seeding that role is absent from the chart and its legend while
   the CLI line still names it; seeding gives it a zero row, exactly as a role that only rejected
   gets one today.
-- `src/ui/gui/gui-client-report.ts`: add `const DROPPED_REVIEWS_TIP = "Post-merge reviews the drain stopped after too many failed runs without a verdict, by the role whose commit was left unreviewed. tumwater reviews --requeue-dropped can put them back.";`
+- `src/ui/gui/gui-client-report.ts`: add `const DROPPED_REVIEWS_TIP = "Post-merge reviews that stopped after too many failed runs without a verdict, by the role whose commit was left unreviewed. tumwater reviews --requeue-dropped can put them back.";`
   beside `POST_MERGE_REJECTIONS_TIP`. Keep it one plain string with no backticks: this file is one
   `String.raw` template, so a backtick would end it.
 - In the Usage render chain, directly after the `Post-merge rejections by role` term and before
