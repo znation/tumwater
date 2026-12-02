@@ -429,11 +429,9 @@ test("sortByRoleAscending returns a fresh array sorted by role, leaving the inpu
 });
 
 test("rankByCount orders by count descending, ties by key ascending, and returns a fresh array", () => {
-  const out = rankByCount(
-    [{ id: "b", n: 2 }, { id: "a", n: 3 }, { id: "c", n: 2 }],
-    (x) => x.n,
-    (x) => x.id,
-  );
+  const input = [{ id: "b", n: 2 }, { id: "a", n: 3 }, { id: "c", n: 2 }];
+  const out = rankByCount(input, (x) => x.n, (x) => x.id);
   assert.deepEqual(out.map((x) => x.id), ["a", "b", "c"]);
-  assert.notEqual(out[0], undefined);
+  assert.notEqual(out, input);
+  assert.deepEqual(input.map((x) => x.id), ["b", "a", "c"]);
 });
