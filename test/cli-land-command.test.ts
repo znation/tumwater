@@ -172,9 +172,14 @@ test("land refuses a dirty checkout before it writes, and names the uncommitted 
 
 test("land with no ref resolves HEAD and refuses when it is already on main", async () => {
   const { repo } = await rootWithFeat("cli land default ref");
+  // Detach the primary checkout at main's parent so HEAD is a commit already on main but is
+  // not main itself: the refusal's sha must be HEAD's, proving the missing ref defaulted to
+  // HEAD rather than to the base branch.
+  const parentSha = sh(repo, "git", "rev-parse", "main~1");
+  sh(repo, "git", "checkout", "--detach", parentSha);
   const mainBefore = sh(repo, "git", "rev-parse", "main");
   const r = await cli(repo, "land");
   assert.equal(r.code, 1);
-  assert.match(r.stderr, /nothing to land: [0-9a-f]{7,} is already on main/);
+  assert.match(r.stderr, new RegExp(`nothing to land: ${parentSha.slice(0, 8)} is already on main`));
   assert.equal(sh(repo, "git", "rev-parse", "main"), mainBefore);
 });
