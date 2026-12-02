@@ -638,3 +638,41 @@ test("the snapshot omits the ledger field for no ledger, a foreign shape, or the
   writeConfig(off, { githubIssues: { enabled: false } });
   assert.equal((await snapshot(off, undefined, now)).githubIssues, undefined);
 });
+
+test("the snapshot's unmirrored count spares a director-reported fix and still counts a queued one", async () => {
+  const now = Date.UTC(2026, 10, 21, 10, 0, 0);
+  const updatedAt = "2026-11-21T00:00:00Z";
+  const repo = makeRepo();
+  await initProject(repo, "test project");
+  const row = (number: number): GithubIssueRow => ({
+    number,
+    title: `issue ${number}`,
+    url: `https://github.com/acme/widgets/issues/${number}`,
+    author: "someone",
+    trusted: true,
+    mirrored: false,
+    labels: [],
+    updatedAt,
+  });
+  writeGithubIssues(repo, {
+    repo: "acme/widgets",
+    branch: "main",
+    checkedAt: now,
+    gh: "ok",
+    open: [row(1), row(2)],
+    fixedIn: { "2": { sha: "abc1234", at: now - 60_000 } },
+  });
+  const snap = await snapshot(repo, undefined, now);
+  assert.equal(snap.githubIssues?.unmirrored, 1, "the fixed issue is not waiting");
+  const [banner] = (await statusPayload(repo, now)).alerts.filter((a) => a.key === "github-mirror");
+  assert.equal(banner?.detail, "1 open issue on acme/widgets is waiting for the director to mirror it");
+
+  writeGithubIssues(repo, {
+    repo: "acme/widgets",
+    branch: "main",
+    checkedAt: now,
+    gh: "ok",
+    open: [row(1), row(2)],
+  });
+  assert.equal((await snapshot(repo, undefined, now)).githubIssues?.unmirrored, 2, "without fixedIn both wait");
+});

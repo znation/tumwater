@@ -249,9 +249,10 @@ export function renderIssues(rows: readonly IssueRow[], header: IssuesHeader, no
   if (header.gh !== "ok") lines.push(`gh ${header.gh}${header.reason ? `: ${squash(header.reason, ISSUE_TITLE_WIDTH)}` : ""}`);
   if (rows.length === 0) return lines.join("\n");
   for (const r of rows) {
+    const fixed = r.fixedIn && r.wasClosed !== true && r.upstreamClosed !== true ? ", fixed" : "";
     lines.push(
       `${r.position}. #${r.number} — ${squash(r.title, ISSUE_TITLE_WIDTH)} — ` +
-        `${r.trusted ? "trusted" : "untrusted"}, ${r.mirrored ? "mirrored" : "not mirrored"}, ${issueAge(r, now)}`,
+        `${r.trusted ? "trusted" : "untrusted"}, ${r.mirrored ? "mirrored" : "not mirrored"}${fixed}, ${issueAge(r, now)}`,
     );
   }
   return lines.join("\n");

@@ -244,3 +244,12 @@ test("the queue's cached target is handed out as a copy, so mutating a poll's an
     repo.cleanup();
   }
 });
+
+test("the queue's fixedIn skip and the summary's fold read one gate", () => {
+  // isFixedHold is the single gate: both the queue and the fold use it.
+  const base = ledgerWith([row(7)]);
+  const withFixed = { ...base, fixedIn: { "7": { sha: "aaaa", at: NOW } } };
+  assert.equal(nextIssuePrompt(withFixed, new Set(), [], NOW), null);
+  // Without the record the issue is offered.
+  assert.equal(nextIssuePrompt(base, new Set(), [], NOW)?.issue, 7);
+});

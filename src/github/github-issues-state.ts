@@ -106,7 +106,7 @@ export interface GithubIssuesSummary {
   reason?: string;
   checkedAt: number;
   /** Open trusted issues that no backlog entry mirrors yet and the director has not declined at
-   * their current `updatedAt` — the ones the director still owes a look at. */
+   * their current `updatedAt` and has not reported fixed — not declined and not fixed. */
   unmirrored: number;
   /** Open issues from outside the maintainers that no backlog entry mirrors. */
   untrusted: number;
@@ -138,7 +138,7 @@ export function githubIssuesSummary(ledger: GithubIssuesLedger, mirrorLabel: str
   // A declined issue is settled, not waiting: the queue will not offer it again until GitHub's
   // copy moves, so the standing banner must not keep asking (isDeclinedHold is the one gate).
   const unmirrored = ledger.open.filter(
-    (issue) => issue.trusted && !issue.mirrored && !isDeclinedHold(ledger, issue),
+    (issue) => issue.trusted && !issue.mirrored && !isDeclinedHold(ledger, issue) && !isFixedHold(ledger, issue),
   ).length;
   const untrusted = ledger.open.filter((issue) => !issue.trusted && !issue.mirrored).length;
   return {
@@ -174,6 +174,14 @@ export function isReopened(ledger: GithubIssuesLedger, row: GithubIssueRow): boo
 export function isDeclinedHold(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
   const declinedAt = ledger.declined?.[String(row.number)]?.updatedAt;
   return declinedAt !== undefined && declinedAt === row.updatedAt;
+}
+
+/** Whether issue `row` (an entry of `ledger.open`) is reported fixed by the director: the
+ * ledger holds a `fixedIn` record for its number. The one gate deciding when a director-reported
+ * fix settles a row — the summary's `unmirrored` fold and the queue's skip (issue-queue.ts
+ * `nextIssuePrompt`) both read it. */
+export function isFixedHold(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
+  return ledger.fixedIn?.[String(row.number)] !== undefined;
 }
 
 /** How many rows one of the mirror's growing ledger row lists ever keeps — one cap for both of

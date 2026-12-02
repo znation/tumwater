@@ -409,3 +409,22 @@ test("renderIssueDetail names each mirroring entry after the state lines and bef
   assert.ok(detail.indexOf("mirrored by") < detail.indexOf("body excerpt:"), "the mirror lines precede the excerpt");
   assert.equal(renderIssueDetail(row, 1, NOW), renderIssueDetail(row, 1, NOW, []), "no mirrors renders byte-identically");
 });
+
+test("a fixed open row names fixed before its age; closed and lost rows keep their text", () => {
+  const T = "2026-11-20T12:00:00.000Z";
+  const NOW = Date.parse(T);
+  const l = ledger({
+    fixedIn: { "10": { sha: "abc1234", at: NOW } },
+  });
+  const text = renderIssues(issueRows(l), issuesHeader(l), NOW);
+  assert.match(text, /^2\. #10 — Ten — trusted, not mirrored, fixed, updated 0s ago$/m);
+  assert.match(text, /^1\. #2 — Two — untrusted, mirrored, updated unknown$/m, "an untrusted mirrored row without fixedIn keeps today's text");
+
+  const withClosedRow = ledger({
+    open: [ledger().open[0]!],
+    closedRows: [{ ...ledger().open[0]!, number: 9, title: "Closed nine", updatedAt: T }],
+    fixedIn: { "9": { sha: "zzz9999", at: NOW } },
+  });
+  const text2 = renderIssues(issueRows(withClosedRow), issuesHeader(withClosedRow), NOW);
+  assert.match(text2, /^2\. #9 — Closed nine — trusted, not mirrored, closed 0s ago$/m, "a closed row keeps its text even with fixedIn");
+});

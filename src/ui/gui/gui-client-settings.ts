@@ -682,6 +682,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
         (linkable ? "<a rel='noopener' target='_blank' href='" + esc(r.url) + "'>" + esc(r.title) + "</a>"
           : esc(r.title)) + "</strong>" +
         "<span>" + (r.mirrored ? "mirrored" : "not mirrored") + "</span>" +
+        (r.fixedIn && r.wasClosed !== true && r.upstreamClosed !== true ? "<span>fixed</span>" : "") +
         (r.trusted ? "<span>trusted</span>" : "<span class='pill t-amber'>untrusted</span>") +
         "<span>" + issueAgeSpan(r) + "</span>" +
         "<button type='button' class='btn btn-sm' data-action='issues-view' data-position='" + r.position + "'>" +

@@ -6315,6 +6315,14 @@ retry-hold release that lands while a scan is at gh survives the scan's rewrite"
 writer inside its `gh` call on an unsettled promise and asserts the parked promise is still
 unresolved before the other writer lands, so the window is real rather than assumed.
 
+### INV-DE9: the mirror counts a director-reported fix as settled, so its standing banner clears
+
+**Guarantee.** A `fixedIn` record for a number settles that row: `githubIssuesSummary`'s `unmirrored` fold and the queue's `nextIssuePrompt` skip both read `isFixedHold`, so a director-reported fix is never counted as waiting to be mirrored and never offered again. The issues read and the dashboard card both name `fixed` on an open row carrying `fixedIn`, before its age.
+
+**Binds.** `src/github/github-issues-state.ts` (`isFixedHold`, `githubIssuesSummary`'s `unmirrored`), `src/github/issue-queue.ts` (`nextIssuePrompt`), `src/github/github-issues-render.ts` (`renderIssues`), `src/ui/gui/gui-client-settings.ts` (the issues card's `renderIssues`).
+
+**Pinned by.** `test/status-data.test.ts` — "the snapshot's unmirrored count spares a director-reported fix and still counts a queued one"; `test/github-issues-render.test.ts` — "a fixed open row names fixed before its age; closed and lost rows keep their text"; `test/github-issue-queue.test.ts` — "the queue's fixedIn skip and the summary's fold read one gate"; `test/gui-client-settings.test.ts` — "the card names fixed between the mirrored and trusted spans, and only for an open row".
+
 ## The GitHub issues mirror: an issue GitHub closed upstream has one record
 
 ### INV-DG1: a lost issue has one record, and no capped listing writes one

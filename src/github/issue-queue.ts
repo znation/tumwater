@@ -9,6 +9,7 @@ import { DIRECTOR_PROMPT_MAX_CHARS } from "../inbox/inbox-submit.js";
 import { cutSplitsSurrogatePair } from "../text/text.js";
 import {
   isDeclinedHold,
+  isFixedHold,
   isReopened,
   issueQueueHoldMs,
   type GithubIssuesLedger,
@@ -82,7 +83,7 @@ export function nextIssuePrompt(
     // The same gate the status fold counts with, so a declined issue never holds the standing
     // banner while the queue is not offering it (github-issues-state.ts `isDeclinedHold`).
     if (isDeclinedHold(ledger, row)) continue;
-    if (ledger.fixedIn?.[key]) continue;
+    if (isFixedHold(ledger, row)) continue;
     return { issue: row.number, text: composePrompt(ledger, row) };
   }
   return null;

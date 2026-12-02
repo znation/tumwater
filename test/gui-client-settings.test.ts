@@ -1667,3 +1667,19 @@ test("renderIssues renders a non-http url as plain escaped text, never a link", 
   const https = renderIssues({ ...ISSUES_DOC(now), issues: [{ position: 1, number: 1, title: "T", url: "https://example.com/x", author: "x", trusted: true, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString() }] });
   assert.match(https, /href='https:\/\/example\.com\/x'/);
 });
+
+test("the card names fixed between the mirrored and trusted spans, and only for an open row", () => {
+  const now = Date.now();
+  const { renderIssues } = settingsScope();
+  const doc = {
+    ...ISSUES_DOC(now),
+    issues: [
+      { position: 1, number: 4, title: "Fourth", url: "", author: "zach", trusted: true, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString(), fixedIn: "abc1234" },
+      { position: 2, number: 7, title: "Seventh", url: "", author: "bot", trusted: false, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString() },
+      { position: 3, number: 2, title: "Second", url: "", author: "zach", trusted: true, mirrored: false, labels: [], updatedAt: new Date(now - 3_600_000).toISOString(), fixedIn: "zzz9999", wasClosed: true },
+    ],
+  };
+  const html = renderIssues(doc);
+  assert.match(html, /<span>not mirrored<\/span><span>fixed<\/span><span>trusted<\/span>/);
+  assert.equal((html.match(/<span>fixed<\/span>/g) || []).length, 1, "only the open row carries the span");
+});
