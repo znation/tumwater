@@ -7,9 +7,8 @@ import {
 } from "../src/github/github-issues-state.js";
 import type { GithubIssueRow, GithubIssuesLedger } from "../src/github/github-issues-state.js";
 
-// The mirror's one count source and the one sentence two surfaces render it with (INV-DG2). The
-// stall predicate's cases live in test/github-issue-scan.test.ts, beside the scan that writes the
-// ledger; this file pins the fold and the wording alone.
+// The mirror's one count source and the one sentence two surfaces render it with (INV-DG2). This
+// file pins the fold and the wording alone.
 
 const row = (number: number): GithubIssueRow => ({
   number,
