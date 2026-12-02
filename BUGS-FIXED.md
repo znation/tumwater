@@ -5,6 +5,17 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `diff --role takes a comma list and prints each listed role's view in order` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+diff --role takes a comma list and prints each listed role's view in order
+diff --path limits the view to one file's commits, patch and uncommitted edits
+~~~~
+
+**Validation gap:** none — the flake was understood from the failing assertion (two CLI runs compare relative-age suffixes) and the cli-diff file passed 26/26 after the fix.
+
 ### `BUGS.md Fixed entries fixed since the guard carry a validation-gap trace` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
