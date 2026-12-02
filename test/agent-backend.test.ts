@@ -8,9 +8,11 @@ import {
   type AgentBackend,
 } from "../src/agent/agent-backend.js";
 import { runAgent, MAX_NATIVE_LINE_CHARS } from "../src/agent/agent-run.js";
+import { openAppendLog, spawnPiRun } from "../src/agent/agent-spawn.js";
 import { defaultConfig } from "../src/config/config.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { patchFsMethod } from "./helpers/fs-faults.js";
+import { sleep } from "./helpers/wait.js";
 
 // The agent seam (plans/agent-backends.md "The seam"): a registry keyed by id, and a runner
 // that lets a backend deliver the prompt on stdin. src/agent/agent-run.ts registers the pi and
@@ -144,6 +146,52 @@ test("a backend whose prepare throws still spawns its run and warns once", async
   assert.equal(event.source, "tumwater");
   assert.equal(event.type, "warning");
   assert.match(event.message, /agent prepare failed, run continues: prepare boom/);
+});
+
+test("a run's start time is captured before prepare, so prepare's marked work stays in the sweep window", async () => {
+  // The exit sweep filters candidates by elapsed time from the run's start. A codex `prepare`
+  // spawns `--version` and `app-server` under the run's marked environment, so a start time
+  // taken after that await would exclude them from the sweep. Capture it before `prepare`.
+  const dir = tmpdir();
+  const rawPath = path.join(dir, "raw.jsonl");
+  const raw = openAppendLog(rawPath, 10_000_000);
+  let prepareAt = 0;
+  const fake: AgentBackend = {
+    id: "fake-prepare-start-time",
+    label: "fake",
+    defaultBin: "fake",
+    binEnv: "TUMWATER_FAKE_BIN",
+    resolveBin: () => ({ bin: "/bin/sh", source: "config" }),
+    invocation: () => ({ args: ["-c", "exit 0"], env: process.env }),
+    prepare: async () => {
+      prepareAt = Date.now();
+      await sleep(25);
+    },
+    translator: () => ({ translate: (line) => [line] }),
+    classifyExit: () => ({}),
+  };
+  registerAgentBackend(fake);
+  try {
+    const spawned = await spawnPiRun(fake, { raw }, dir, {
+      cwd: dir,
+      prompt: "p",
+      config: { ...defaultConfig(), agent: fake.id },
+      sessionDir: path.join(dir, "sessions"),
+      sessionName: "t",
+      rawLogFile: rawPath,
+      nativeLogFile: path.join(dir, "native.jsonl"),
+      kind: "author",
+    });
+    assert.ok(
+      spawned.startedAtMs <= prepareAt,
+      "the sweep's start time must precede prepare's marked work",
+    );
+    if (spawned.child.exitCode === null) {
+      await new Promise<void>((resolve) => spawned.child.once("close", () => resolve()));
+    }
+  } finally {
+    raw.stream.end();
+  }
 });
 
 test("a failed spawn never calls a backend's afterRun", async () => {
