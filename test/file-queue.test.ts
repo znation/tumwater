@@ -139,7 +139,7 @@ test("highestStampName names one stamp above a future maximum, not one above now
 test("highestStampName never names below now, and steps higher past a taken name", () => {
   const dir = tmpdir();
   const before = Date.now();
-  // A stale maximum (year 2001) puts the new last entry at the current time, not at 1000 + 1.
+  // A stale maximum (1970) puts the new last entry at the current time, not at 1000 + 1.
   const stamp = queueFileStamp(path.basename(highestStampName([1000], dir, ".md")));
   assert.ok(stamp !== null && stamp >= before, `stamp ${stamp} is below the time ${before}`);
   // A concurrent writer holds the next name, so the name steps higher instead of overwriting.
