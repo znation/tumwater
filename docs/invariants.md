@@ -6261,7 +6261,8 @@ counts at the whole mirror whatever rows arrived, and says an empty mirror in wo
 "renderIssues paints the state picker and search box from the filter it is given, never from the
 payload", "an empty list under a filter says the filter missed, and no-filter and unread keep their
 own copies", "setIssuesFilter repaints the cached document before the narrowed read settles, then
-requests it" and "a filtered card's View button still reads its whole-list position".
+requests it", "setIssuesFilter on a card that has never fetched refetches only, and the boot routes
+both controls through it" and "a filtered card's View button still reads its whole-list position".
 The detail pair is pinned by `test/github-issues-render.test.ts` — "issueAtPosition answers the
 issue the whole list numbers at that position", "issueAtPosition's miss names the whole list count
 and its valid range on both front ends" and "issueAtPosition of a mirror never read is the empty
