@@ -14,6 +14,7 @@ import { objectOrEmpty, nonNegativeNumber, parseJsonObject, isJsonObject } from 
 import { backendKind, isBackendFailureKind, isPermanentConfigError, TRANSIENT_BACKEND, type BackendFailureKind } from "./pi-failure.js";
 import { QUOTA_LIMIT_TEXT } from "../agent/backend-traits.js";
 import { messageText } from "../pi-extension/message-text.js";
+import type { RateWindow } from "./pi-stream-types.js";
 
 /** Accumulating pi's JSON event stream into a run result — pure parsing with no subprocess or
  * file I/O. Split out of pi.ts, whose child-process integration (runPi, hasResumableSession,
@@ -53,36 +54,6 @@ interface PiMessage {
  * "ignore this turn's number", the same policy parseJsonObject takes to torn lines. */
 function usageNumber(value: unknown): number {
   return nonNegativeNumber(value, 0);
-}
-
-/** The classification a backend translator may attach to an error-bearing canonical event,
- * replacing the parser's text regexes with the backend's own explicit signal (plans/
- * agent-backends.md "Canonical event stream"). pi's translator emits none and keeps the
- * regexes; claude's sets one from `api_error_status`/`terminal_reason`. */
-export type TumwaterKind =
-  | "transientRateLimit"
-  | "transientBackend"
-  | "configError"
-  | "contextExceeded"
-  | "budgetCapped"
-  | "resumeMissing";
-
-/** One account rate-limit window a run reported (a canonical `rate_limit` event). The
- * subscription usage window (plans/agent-backends.md part 6) collects the newest reading per
- * `type`; the parser carries them so the run result does. */
-export interface RateWindow {
-  /** `rateLimitType` — `five_hour`, plus any longer window an account reports. */
-  type: string;
-  /** `allowed` | `allowed_warning` | `rejected`. */
-  status: string;
-  /** Unix-seconds stamp when the window resets, when reported. */
-  resetsAt?: number;
-  /** Fraction of the window consumed (0–1), when reported. */
-  utilization?: number;
-  /** The account's overage state word, when reported. */
-  overageStatus?: string;
-  /** True while the account is spending into overage. */
-  isUsingOverage?: boolean;
 }
 
 /** The fields feedLine reads off one parsed pi event line. pi's stream is one JSON object per

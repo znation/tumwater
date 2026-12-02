@@ -20,7 +20,7 @@
 import { recordWarningOnce, transientProseKind, QUOTA_LIMIT_TEXT } from "../backend-traits.js";
 import { canonicalUsageBlock, isJsonObject, nonNegativeNumber, objectOrEmpty, parseJsonObject } from "../../files/json-object.js";
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
-import type { TumwaterKind } from "../../pi/pi-stream.js";
+import type { TumwaterKind } from "../../pi/pi-stream-types.js";
 import type { StreamTranslator } from "../agent-backend.js";
 
 type Json = Record<string, unknown>;

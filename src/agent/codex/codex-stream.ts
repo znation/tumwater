@@ -18,7 +18,7 @@ import { nonNegativeNumber, objectOrEmpty, parseJsonObject } from "../../files/j
 import { boundText, outputLimits } from "../../pi-extension/bounded-output.js";
 import { secondsUntilUnixStamp } from "../../text/datetime.js";
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
-import type { TumwaterKind } from "../../pi/pi-stream.js";
+import type { TumwaterKind } from "../../pi/pi-stream-types.js";
 import type { StreamTranslator } from "../agent-backend.js";
 import { SERVER_TRANSIENT_STATUS, QUOTA_LIMIT_TEXT, recordWarningOnce } from "../backend-traits.js";
 

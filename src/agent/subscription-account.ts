@@ -18,7 +18,7 @@ import { finiteNumber, isJsonObject, setOwn } from "../files/json-object.js";
 import { cachedJsonBodyByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { accountPath } from "../paths.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
-import type { RateWindow } from "../pi/pi-stream.js";
+import type { RateWindow } from "../pi/pi-stream-types.js";
 
 /** How a backend's run is paid for: a subscription, or API credit (an API key or a
  * third-party provider). */
