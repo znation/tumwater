@@ -687,3 +687,20 @@ test("the snapshot's unmirrored count spares a director-reported fix and still c
   });
   assert.equal((await snapshot(repo, undefined, now)).githubIssues?.unmirrored, 2, "without fixedIn both wait");
 });
+
+test("snapshot evaluates the poll-stall flag against the poll's `now`, not the wall clock", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "test project");
+  writeOrchestratorMarker(repo, ["feature"]);
+  const now = Date.now();
+  // A heartbeat two minutes stale relative to the poll's pinned `now`. The pinned `now` must
+  // be what the stall check reads.
+  writeHeartbeat(repo, { pid: process.pid, lastPollAt: now - 2 * 60_000 });
+  const snap = await snapshot(repo, undefined, now);
+  assert.equal(snap.pollStalled, undefined, "a two-minute-old heartbeat reads as fresh");
+  // A pinned `now` far enough past the heartbeat reads as stalled even though the wall clock
+  // may read the heartbeat as fresh.
+  const later = now + 10 * 60_000;
+  const snapLate = await snapshot(repo, undefined, later);
+  assert.deepEqual(snapLate.pollStalled, { lastPollAt: now - 2 * 60_000 }, "a stale pinned `now` reads as stalled");
+});

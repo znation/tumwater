@@ -296,6 +296,7 @@ function snapshotResourceFields(
   running: boolean,
   info: ReturnType<typeof readOrchestratorInfo>,
   rootDrift: ReturnType<typeof collectRootInstallDrift>,
+  now: number,
 ): Partial<StatusSnapshot> {
   // One read of the scheduled-stop marker per poll serves both the runStopsAt deadline and
   // the raw scheduledStopAt field — the two fields each used to re-read the same stat-cached
@@ -323,7 +324,7 @@ function snapshotResourceFields(
     maintenance,
     // The heartbeat's stall check: a standing maintenance marker explains a quiet poll, so the
     // stall reads as absent and the blue maintenance banner is the only one shown.
-    pollStalled: pollStallForPoll(root, livePid, maintenance !== undefined, Date.now()),
+    pollStalled: pollStallForPoll(root, livePid, maintenance !== undefined, now),
     // The GitHub issues awaiting a close or a push (part 5/5); absent when none does.
     githubClose: githubCloseForStatus(root),
   };
@@ -465,7 +466,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
       now,
     ),
     ...snapshotHealthFields(root, cfg, mergeQueue, roleNotesOverCap, roleLessonsOverCap, problem, now),
-    ...snapshotResourceFields(root, running, info, rootDrift),
+    ...snapshotResourceFields(root, running, info, rootDrift, now),
   } as StatusSnapshot;
 }
 
