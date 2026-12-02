@@ -20,9 +20,9 @@ function retentionDeadline(oldestSavedAt: number, retentionDays: number): number
  * inserted between the named-patch list and the `tumwater salvage` remedy. It states the window
  * the team actually runs rather than only that a deadline exists:
  * - a live window with the deadline ahead: the window in days plus a countdown for the oldest;
- * - a live window whose deadline has already passed (a stopped team, a failed pass): the same
- *   window and "at the next prune pass", never a `0s` countdown — `humanUntil` clamps at zero,
- *   which would read as if the pass were due this second;
+ * - a live window whose deadline has already passed (a stopped team, a failed pass) or is under
+ *   half a second ahead: the same window and "at the next prune pass", never a `0s` countdown —
+ *   `humanUntil` would round it to zero, as if the pass were due this second;
  * - a disabled window (`sessionRetentionDays: 0`, or any non-positive value, which
  *   `dueForPrune` treats the same way): outright that these patches are never pruned.
  * The clause adds no warning of its own — a disabled window is information, not a new warning. */

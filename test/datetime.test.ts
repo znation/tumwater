@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine } from "../src/text/datetime.js";
+import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, prunePhrase, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine } from "../src/text/datetime.js";
 import { clockOf, dateOf } from "./helpers/oracles.js";
 
 // datetime.ts is the single home of local date/time formatting and calendar-day arithmetic
@@ -148,6 +148,18 @@ test("humanUntil renders how-long-until an instant in one call", () => {
   assert.equal(humanUntil(now + 90 * 86400_000, now), "90d");
   // A past instant clamps to 0s, matching secondsUntil's no-negative guarantee.
   assert.equal(humanUntil(now - 1000, now), "0s");
+});
+
+test("prunePhrase names the next prune pass instead of a 0s countdown for a cutoff just ahead", () => {
+  const now = new Date(2026, 9, 4, 12, 0, 0).getTime();
+  assert.equal(prunePhrase(now - DAY_MS - 1000, 1, now), "prune deadline passed, goes at the next prune pass");
+  assert.equal(
+    prunePhrase(now - DAY_MS + 400, 1, now),
+    "prune deadline imminent, goes at the next prune pass",
+    "under half a second ahead rounds to a 0s countdown otherwise",
+  );
+  assert.equal(prunePhrase(now - DAY_MS + 60_000, 1, now), "prune deadline in 1m");
+  assert.equal(prunePhrase(now, 0, now), "retention is off, so this patch is never pruned");
 });
 
 test("daysBetween counts whole calendar days, across DST and in either direction", () => {

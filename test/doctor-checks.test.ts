@@ -948,6 +948,12 @@ test("checkSalvagePatches names the retention window — a countdown ahead of th
   const due = checkSalvagePatches(onePatch(24 * HOUR), 1, now);
   assert.match(due.detail, /goes at the next prune pass/);
   assert.doesNotMatch(due.detail, /goes in 0s/);
+
+  // Just ahead of the cutoff, but under half a second: secondsUntil rounds it to 0, so the
+  // clause takes the next-pass wording rather than a `0s` countdown.
+  const imminent = checkSalvagePatches(onePatch(24 * HOUR - 400), 1, now);
+  assert.match(imminent.detail, /goes at the next prune pass/);
+  assert.doesNotMatch(imminent.detail, /goes in 0s/);
 });
 
 // The row takes the window the team actually runs: the doctor passes the loaded config's

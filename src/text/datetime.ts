@@ -213,11 +213,13 @@ export function humanAgo(sinceMs: number, now: number): string {
  * log. `savedAt`/`now` are epoch ms and `retentionDays` is `sessionRetentionDays` as the
  * pruner reads it: 0 means retention is off and no patch is ever pruned, so the row says so
  * rather than naming a deadline. `humanUntil` in one call so the s/m/h/d bucketing and the
- * past-deadline clamp have one home, shared with every other countdown. */
+ * past-deadline clamp have one home, shared with every other countdown. A deadline under half
+ * a second ahead reads the next-pass wording too, never a `0s` countdown. */
 export function prunePhrase(savedAt: number, retentionDays: number, now: number): string {
   if (retentionDays <= 0) return "retention is off, so this patch is never pruned";
   const due = savedAt + retentionDays * DAY_MS;
   if (due <= now) return "prune deadline passed, goes at the next prune pass";
+  if (secondsUntil(due, now) === 0) return "prune deadline imminent, goes at the next prune pass";
   return `prune deadline in ${humanUntil(due, now)}`;
 }
 
