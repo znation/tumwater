@@ -317,7 +317,10 @@ test("runs --role missing or flag-shaped value refuses naming the token", async 
   assert.match(missing.stderr, /--role needs a value/);
   const slipped = run(["runs", "--role", "--json"], root);
   assert.equal(slipped.status, 1);
-  assert.match(slipped.stderr, /--role needs a value.*"--json"/);
+  assert.match(slipped.stderr, /--role needs a value.*"--json" is a flag, not a value/);
+  const singleDash = run(["runs", "--role", "-n"], root);
+  assert.equal(singleDash.status, 1);
+  assert.match(singleDash.stderr, /--role needs a value.*"-n" is not a value/);
 });
 
 test("runs -n missing or flag-shaped value refuses naming the token", async () => {
@@ -328,7 +331,10 @@ test("runs -n missing or flag-shaped value refuses naming the token", async () =
   assert.match(missing.stderr, /-n needs a value/);
   const slipped = run(["runs", "-n", "--role"], root);
   assert.equal(slipped.status, 1);
-  assert.match(slipped.stderr, /-n needs a value.*"--role"/);
+  assert.match(slipped.stderr, /-n needs a value.*"--role" is a flag, not a value/);
+  const negative = run(["runs", "-n", "-5"], root);
+  assert.equal(negative.status, 1);
+  assert.match(negative.stderr, /-n needs a value.*"-5" is not a value/);
 });
 
 test("runs refuses a repeated --role or -n", async () => {

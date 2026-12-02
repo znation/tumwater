@@ -18,8 +18,8 @@
  * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
  * `… (<k> more lines)`. Nothing here writes — no subcommand or flag changes a role's state.
  *
- * Exits 0 on success, 1 on a refusal (no team root, an unknown role, a bad -n), and 2 with
- * usage for an unknown subcommand or flag. */
+ * Exits 0 on success, 1 on a refusal (no team root, an unknown role, a missing or flag-shaped
+ * value, a bad -n), and 2 with usage for an unknown subcommand or flag. */
 
 import { snapshotForStatus } from "./status/status-data.js";
 import type { MainCheckStatus } from "./status/status-main-check.js";
@@ -172,9 +172,12 @@ function cmdRuns(root: string, args: string[]): number {
     if (flag !== "--role" && flag !== "-n") return usageError();
     if (seen.has(flag)) return refuse(`${flag} may only be given once`);
     seen.add(flag);
-    if (value === undefined || value.startsWith("--")) {
-      const token = value === undefined ? "end of the arguments" : JSON.stringify(value);
-      return refuse(`${flag} needs a value (the next token ${token} is not a value)`);
+    if (value === undefined) {
+      return refuse(`${flag} needs a value (the next token end of the arguments is not a value)`);
+    }
+    if (value.startsWith("-")) {
+      const why = value.startsWith("--") ? "is a flag, not a value" : "is not a value";
+      return refuse(`${flag} needs a value (the next token ${JSON.stringify(value)} ${why})`);
     }
     if (flag === "--role") {
       role = value;
