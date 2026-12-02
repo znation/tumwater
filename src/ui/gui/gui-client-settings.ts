@@ -520,8 +520,8 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   const PLAIN_DOLLAR_KEYS = ["maxDailyCostUsd"];
   // The one delegated submit listener for the panel: save the row's key with the field's
   // current text, and flash the outcome — "Saved <key>" on 200 (with the old value when the
-  // key was unset before), the server's message otherwise. No polling, no repaint: the
-  // response's value is already what the field holds.
+  // key was unset before), the server's message otherwise. No polling, and no repaint of this
+  // row: the response's value is already what the field holds.
   async function saveSetting(form) {
     const key = form.dataset.key;
     const input = form.querySelector("input");
