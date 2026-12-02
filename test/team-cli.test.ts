@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { initProject } from "../src/init/init.js";
 import { loadConfig } from "../src/config/config.js";
@@ -331,4 +331,73 @@ test("status header names a scheduled stop: stops in <duration> while live, stop
   const past = run(["status"], root);
   assert.equal(past.status, 0, past.stderr);
   assert.match(past.stdout, /stopping/);
+});
+
+test("a red main check names its first failing tests, cut to 100 chars, and the overflow", async () => {
+  const root = tmpdir();
+  await initProject(root, "team red check fixture");
+  const tip = sh(root, "git", "rev-parse", "main");
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "feature", failingTests: ["a", "b", "c", "d", "e"], ts: 2_000 },
+  ]);
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, new RegExp(`main check red ${tip.slice(0, 7)}, `), "the header names the red with the short sha");
+  assert.match(header, /failing: a; b; c \(\+2 more\)/, "the first three failing tests and the overflow marker");
+  assert.doesNotMatch(header, /\bd\b/, "the fourth failing test is not named");
+  assert.doesNotMatch(header, /\be\b/, "the fifth failing test is not named");
+});
+
+test("two failing tests render without a more-suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team red check two fixture");
+  const tip = sh(root, "git", "rev-parse", "main");
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "feature", failingTests: ["a", "b"], ts: 2_000 },
+  ]);
+  const res = run(["status"], root);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /failing: a; b · merge queue/, "two names, no more-suffix");
+  assert.doesNotMatch(header, /more\)/, "no overflow marker");
+});
+
+test("a failed check with no main_culprit and a passing check render no failing: text", async () => {
+  const root = tmpdir();
+  await initProject(root, "team no-culprit fixture");
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+  ]);
+  const red = run(["status"], root);
+  assert.equal(red.status, 0, red.stderr);
+  assert.match(red.stdout.split("\n")[0]!, /main check red/);
+  assert.doesNotMatch(red.stdout.split("\n")[0]!, /failing:/, "no red detail, no failing names");
+
+  const greenRoot = tmpdir();
+  await initProject(greenRoot, "team green fixture");
+  writeEvents(greenRoot, [
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", durationMs: 1, ts: 1_000 },
+  ]);
+  const green = run(["status"], greenRoot);
+  assert.equal(green.status, 0, green.stderr);
+  assert.match(green.stdout.split("\n")[0]!, /main check green/);
+  assert.doesNotMatch(green.stdout.split("\n")[0]!, /failing:/, "a green carries no failing names");
+});
+
+test("a 200-character failing test name renders cut to 100 characters ending in ellipsis", async () => {
+  const root = tmpdir();
+  await initProject(root, "team long-name fixture");
+  const tip = sh(root, "git", "rev-parse", "main");
+  const long = "x".repeat(200);
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "feature", failingTests: [long], ts: 2_000 },
+  ]);
+  const res = run(["status"], root);
+  const header = res.stdout.split("\n")[0]!;
+  const name = header.split("failing: ")[1]!.split(" · merge queue")[0]!;
+  assert.equal(name.length, 100, "the name is cut to 100 characters");
+  assert.ok(name.endsWith("…"), "ends in an ellipsis");
 });

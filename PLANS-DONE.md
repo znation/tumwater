@@ -5,6 +5,47 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater-team status` names main's failing tests when the check is red, so a run reading its team sees which tests failed instead of only that main is red (planned 2026-12-01 by the plan role; independent of both waiting entries — `grep -c 'src/team-cli.ts' PLANS.md` prints 0, the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and the deferred-inbox entry takes src/inbox/, src/roles/ and the drawer; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** `mainCheckText` in src/team-cli.ts prints `main check <green|red|skipped> [<short
+sha>], <age>`. The status snapshot already carries main's failing tests as
+`mainCheck.red.failingTests` whenever a failed check has a `main_culprit` blame (the field
+`status-main-check.ts` derives and `status --json` publishes), but this view ignores it, so a
+run whose team read says `main check red` cannot tell whether its own tests are the ones that
+broke main.
+
+**Approach.**
+- `mainCheckText(check, now)` in src/team-cli.ts: keep today's prefix exactly, then when
+  `check?.status === "failed"` and `check.red` holds at least one non-empty `failingTests`
+  entry, append ` · failing: ` followed by the first three names joined with `; `, each name
+  passed through the view's existing `displayText` (the 100-character squash and control strip
+  every other field uses), then ` (+N more)` when more than three names remain. Append nothing
+  for a green, a skipped check, a red with no `red` detail, or an empty list, so the common
+  case stays byte-identical.
+- `statusLines` already renders `mainCheckText` in the header; no other source change.
+- Update the module doc's `status` description and the `USAGE` status sentence to say a red
+  names its first failing tests, and extend the `tumwater-team status` parenthetical in
+  docs/how-it-works.md the same way (it already says the view names main's check).
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- With the fixture shape test/status-polls.test.ts's "mainCheckForPoll carries red detail from
+  the main_culprit verdict matching the checked tip" writes — a failed merge-scope `build_check`
+  plus a `main_culprit` naming `mainSha(root)` with `failingTests: ["a", "b", "c", "d", "e"]`
+  — `tumwater-team status`'s header matches `main check red <first seven chars of that sha>, `
+  and contains `failing: a; b; c (+2 more)`; it does not name `d` or `e`.
+- With two failing tests the header contains `failing: a; b` and no `more` suffix.
+- A failed check with no `main_culprit` (no `red` detail) and a passing or skipped check render
+  the header they render today, with no `failing:` text; the existing team-cli cases pass
+  unchanged, including the read-only tree-listing case.
+- A 200-character test name renders cut to 100 characters ending in `…`, so the header cannot
+  grow past the view's existing 4,096-byte cap promise.
+
+**Do not.** Change `tumwater status` or the dashboard (they already carry their own red
+rendering), add a flag or a `--json` form to `tumwater-team`, or alter `mainCheckForPoll`'s
+red-detail derivation.
+
 ### `tumwater role <id>` and the dashboard role drawer report a deferred inbox prompt and when it delivers, so a role whose only queued message is deferred no longer reads as empty (planned 2026-12-01 by the plan role; touches src/inbox/inbox.ts src/roles/role-view.ts src/roles/role-view-types.ts src/roles/role-render.ts src/ui/gui/gui-client-drawer.ts test/inbox.test.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** A prompt queued with `tumwater prompt --role <id> --at <duration>` is deferred until

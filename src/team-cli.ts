@@ -5,7 +5,8 @@
  * root never comes from an argument or the cwd — a run cannot be pointed at another team.
  *
  * Subcommands:
- *   status                            the team header (pause/stop markers), one line per role
+ *   status                            the team header (pause/stop markers, main's check with
+ *                                    its first failing tests when red), one line per role
  *                                    (paused state), one line per queued merge
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     a base id --role also takes its instances' runs
@@ -38,7 +39,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), main's check, the merge queue and each role's claim (with its pause state)",
+  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue and each role's claim (with its pause state)",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -69,12 +70,20 @@ function displayText(s: string): string {
   return squash(stripTerminalControls(s), TEXT_MAX);
 }
 
-/** The main check's state and how long ago it was taken, or a note that none has run yet. */
+/** The main check's state and how long ago it was taken, or a note that none has run yet. A
+ * red that carries `red.failingTests` names its first three failing tests (`a; b; c (+N more)`);
+ * every other case renders byte-identically to before this suffix. */
 function mainCheckText(check: MainCheckStatus | undefined, now: number): string {
   if (!check) return "main check not run yet";
   const state = check.status === "passed" ? "green" : check.status === "failed" ? "red" : "skipped";
   const sha = check.sha ? ` ${check.sha.slice(0, 7)}` : "";
-  return `main check ${state}${sha}, ${humanAgo(check.checkedAt ?? check.at, now)}`;
+  const text = `main check ${state}${sha}, ${humanAgo(check.checkedAt ?? check.at, now)}`;
+  if (check.status !== "failed") return text;
+  const failing = (check.red?.failingTests ?? []).filter((t) => t.trim().length > 0);
+  if (failing.length === 0) return text;
+  const shown = failing.slice(0, 3).map((t) => displayText(t));
+  const more = failing.length - shown.length;
+  return `${text} · failing: ${shown.join("; ")}${more > 0 ? ` (+${more} more)` : ""}`;
 }
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
