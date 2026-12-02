@@ -524,6 +524,27 @@ test("deferRunReason: an operator commit admits an idle readme; a readme commit 
   assert.equal(deferRunReason(s, "readme", workMerged(["tumwater(readme): sync"]), false, false, NOW), "no-work");
 });
 
+test("deferRunReason: a no_change role that owes a revision or a resume runs its follow-up", () => {
+  // The orchestrator-3 e2e race (BUGS.md 2026-12-02): clean's change was rejected while its
+  // no-change run was still in flight, so the run ended `no_change` with the revision already
+  // recorded, and every later poll deferred the fix run as "no-work" until work merged.
+  const NOW = Date.now();
+  const idle = freshRunnerState("clean");
+  idle.lastResult = "no_change";
+  idle.lastMainHead = "abc123";
+  assert.equal(deferRunReason(idle, "clean", false, false, false, NOW), "no-work", "control: idle defers");
+  assert.equal(deferRunReason(idle, "clean", false, true, false, NOW), "backlog", "control: open backlog defers");
+  const revising = { ...idle, revision: { sha: "d".repeat(40), round: 1, at: NOW } };
+  assert.equal(deferRunReason(revising, "clean", false, false, false, NOW), null, "a revision is not idle");
+  assert.equal(deferRunReason(revising, "clean", false, true, false, NOW), null, "an open backlog cannot hold it");
+  const resuming = { ...idle, resumePending: true };
+  assert.equal(deferRunReason(resuming, "clean", false, false, false, NOW), null, "a resume is not idle");
+  // bugfix in search mode takes the same predicate.
+  const bugfix = { ...freshRunnerState("bugfix"), lastResult: "no_change" as const, lastMainHead: "abc123" };
+  assert.equal(deferRunReason(bugfix, "bugfix", false, false, false, NOW), "no-work", "control: search bugfix defers");
+  assert.equal(deferRunReason({ ...bugfix, revision: revising.revision }, "bugfix", false, false, false, NOW), null);
+});
+
 test("deferRun: only a deferrable no_change role that has seen main and got no work defers", () => {
   const NOW = Date.now();
   const base = freshRunnerState("organize");

@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The live-orchestrator e2e `a role rejected in its verify runs again while another queued change is still in review` (test/orchestrator-3.e2e.test.ts:564) fails on GitHub CI at 7ba17df4f on both attempts but passes on macOS: the rejected role's fix run never starts within 30 s (reported by the user 2026-12-02) — fixed 2026-12-02 by the operator
+
+**Symptom.** GitHub CI run 46857318418 on main at 7ba17df4f (2026-12-02, the 0.13.0 release cut) failed the e2e tier on this test alone. It failed on attempt 1 (30.6 s) and again on a `gh run rerun --failed` (attempt 2, 30.5 s). Each time the other 86 e2e tests passed:
+
+    Error: timed out waiting for the rejected role's fix run to start mid-merge
+        at waitFor (dist/test/helpers/wait.js:176:19)
+        at async TestContext.<anonymous> (dist/test/orchestrator-3.e2e.test.js:500:9)
+
+The test's first two waits passed. dedupe's gate check was parked (its `held` marker existed), clean's `merge_failed` had landed, and dedupe's pin still stood. The third wait (`loadRunnerState(repo, "clean").runs > atVerdict`, 30 s) never saw clean's runs counter advance.
+
+**macOS passes.** On this Mac at the same tree, `npm run test:e2e` passed all 86, and 10 isolated runs (`node --test --test-name-pattern="a role rejected in its verify runs again" dist/test/orchestrator-3.e2e.test.js`, host load ~5) passed 10/10, in ~2 s each.
+
+**When it broke.** The last GitHub CI run that ran the e2e tier and passed is b41b5fb77 (run 46647682365, 2026-12-01). The next two main pushes (984578d47, 983c34342) failed `npm test`, so CI skipped their e2e step. 7ba17df4f adds only test-file fixes and the 0.13.0 version and notes on top of 983c34342. The regression is likely in b41b5fb77..983c34342 (190 commits, 110 touching src/), and it shows only on Linux or on CI's slower 4-vCPU runner.
+
+**History.** This test failed deterministically on CI on 2026-11-15 and 11-16 (runs 43688414764, 43845468708). That was be6c22efd's drainingGate restoring the merge interlock, since reverted (BUGS-FIXED.md, "Superseded attempt (2026-11-16)").
+
+**How to reproduce.** `npm run test:e2e` on GitHub CI's ubuntu runner fails every time so far. It has not been reproduced on macOS. A Linux container (`node:lts`, `npm ci && npm run test:e2e`) is the next thing to try, then bisecting b41b5fb77..983c34342 there.
+
+**Suspected cause.** Unknown. A passing run takes ~2 s, so a 30 s miss is not a uniform slowdown: something holds clean's next run while dedupe's merge check is in flight. That is the "No merge interlock" invariant (docs/how-it-works.md). Changes in the range that can behave differently on Linux are leads. Examples are the new stat-keyed caches (loadQuarantine 39b9c05cd, the QA coverage poll), which can serve a stale read when two writes land inside one mtime tick, and the CPU hot paths series (rebase-skip memo, mirror HEAD read from files, toolchain-probe memo, run-start marker sweep).
+
+The test reads only clean's `runs`, so the failure does not say why clean did not run. Have the timeout print clean's runner state (nextRunAt, backoff, lastResult) and its recent events, so CI names the hold.
+
+**Fix:** Bisected on Linux (a `node:lts` container pinned to 4 CPUs, isolated runs of the test): the first bad commit is 77e70aa09, CPU hot paths part 7/10, which memoizes the toolchain probe so a gate check no longer spawns `git --version` first. The faster check let clean's rejection settle while clean's own no-change run was still in flight, so the run ended `no_change` with `state.revision` already recorded. `deferRunReason` (src/scheduling/scheduling.ts) deferred any deferrable role whose last run was `no_change` until work merged, and a revision has no eligibility reason of its own, so every later poll deferred the fix run as `no-work` (the instrumented test showed `skipReason: "deferred-no-work"` beside a round-1 revision). The memo only exposed the race; it was already reachable in production whenever a verdict lands during a no-change run, leaving a rejected maintenance change unrevised for up to DEFER_MAX_MS (3 h). The maintenance clause now exempts a role with outstanding work (`hasOutstandingWork`: a revision or a resume), the exemption `planDeferral` already had. Linux container: the e2e test passes 10/10 with the fix at 7ba17df4f, fails every run without it; test/scheduling.test.ts pins the predicate (fails with the clause removed).
+
+**Validation gap:** no-repro — macOS never reproduced it (the slower probe kept the verdict after the run); it took a Linux container, and the e2e tier runs only on GitHub CI, not in the gate.
+
 ### post-merge review of f813ceed never reached a verdict (found by the review role 2026-12-01) — fixed 2026-12-01 by the bugfix role
 
 The post-merge review of commit `f813ceed86f4337c8f773078aba746df54596785` (Scan open GitHub issues hourly into a mirror-state ledger) never reached a verdict: fix pre-check withheld the repair: check failed (`npm run test:gate`): ✖ every event type is replayed or explicitly excluded — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:. The reviewer's finding on the reviewed change: The diff under review is only the failure-digest classification of `github_issues_unavailable`, not the GitHub issue scan feature described in the summary (that feature landed earlier in `55f36129` and is recorded in `PLANS-DONE.md`). The reviewer fix claimed the new event was unclassified, but the…; I repaired that concrete defect by consolidating the event to a single entry in the “Observations and actions” group, matching its nature as an external availability observation. The partition invariant in `test/failure-state-change.test.ts` still holds, and the file now satisfies its own “one per…. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.

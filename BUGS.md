@@ -6,27 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The live-orchestrator e2e `a role rejected in its verify runs again while another queued change is still in review` (test/orchestrator-3.e2e.test.ts:564) fails on GitHub CI at 7ba17df4f on both attempts but passes on macOS: the rejected role's fix run never starts within 30 s (reported by the user 2026-12-02)
-
-**Symptom.** GitHub CI run 46857318418 on main at 7ba17df4f (2026-12-02, the 0.13.0 release cut) failed the e2e tier on this test alone. It failed on attempt 1 (30.6 s) and again on a `gh run rerun --failed` (attempt 2, 30.5 s). Each time the other 86 e2e tests passed:
-
-    Error: timed out waiting for the rejected role's fix run to start mid-merge
-        at waitFor (dist/test/helpers/wait.js:176:19)
-        at async TestContext.<anonymous> (dist/test/orchestrator-3.e2e.test.js:500:9)
-
-The test's first two waits passed. dedupe's gate check was parked (its `held` marker existed), clean's `merge_failed` had landed, and dedupe's pin still stood. The third wait (`loadRunnerState(repo, "clean").runs > atVerdict`, 30 s) never saw clean's runs counter advance.
-
-**macOS passes.** On this Mac at the same tree, `npm run test:e2e` passed all 86, and 10 isolated runs (`node --test --test-name-pattern="a role rejected in its verify runs again" dist/test/orchestrator-3.e2e.test.js`, host load ~5) passed 10/10, in ~2 s each.
-
-**When it broke.** The last GitHub CI run that ran the e2e tier and passed is b41b5fb77 (run 46647682365, 2026-12-01). The next two main pushes (984578d47, 983c34342) failed `npm test`, so CI skipped their e2e step. 7ba17df4f adds only test-file fixes and the 0.13.0 version and notes on top of 983c34342. The regression is likely in b41b5fb77..983c34342 (190 commits, 110 touching src/), and it shows only on Linux or on CI's slower 4-vCPU runner.
-
-**History.** This test failed deterministically on CI on 2026-11-15 and 11-16 (runs 43688414764, 43845468708). That was be6c22efd's drainingGate restoring the merge interlock, since reverted (BUGS-FIXED.md, "Superseded attempt (2026-11-16)").
-
-**How to reproduce.** `npm run test:e2e` on GitHub CI's ubuntu runner fails every time so far. It has not been reproduced on macOS. A Linux container (`node:lts`, `npm ci && npm run test:e2e`) is the next thing to try, then bisecting b41b5fb77..983c34342 there.
-
-**Suspected cause.** Unknown. A passing run takes ~2 s, so a 30 s miss is not a uniform slowdown: something holds clean's next run while dedupe's merge check is in flight. That is the "No merge interlock" invariant (docs/how-it-works.md). Changes in the range that can behave differently on Linux are leads. Examples are the new stat-keyed caches (loadQuarantine 39b9c05cd, the QA coverage poll), which can serve a stale read when two writes land inside one mtime tick, and the CPU hot paths series (rebase-skip memo, mirror HEAD read from files, toolchain-probe memo, run-start marker sweep).
-
-The test reads only clean's `runs`, so the failure does not say why clean did not run. Have the timeout print clean's runner state (nextRunAt, backoff, lastResult) and its recent events, so CI names the hold.
+_None yet._
 
 ## Fixed
 

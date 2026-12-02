@@ -264,7 +264,8 @@ never has to wait a parked check out.
   the wait note, so bugfix takes the bug again; selfcheck does the same for a failure it finds in
   its digest. A wait that sees no recurrence for 7 days closes the bug to BUGS-FIXED.md
   (`— closed <date> by tumwater`); if it fails again later it is filed afresh.
-- A maintenance role whose last run did nothing is deferred until feature, bugfix, director,
+- A maintenance role whose last run did nothing, and that owes no revision of a rejected change
+  or resume of a cut-off session, is deferred until feature, bugfix, director,
   you, or another human's work merges to main (your own `tumwater brief`, `plan`, `bug` and
   `questions answer` edits count as human work), and stays deferred while PLANS.md or BUGS.md has
   work a feature or bugfix instance can take (refused, needs-review and blocked entries do

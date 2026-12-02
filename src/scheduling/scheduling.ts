@@ -244,7 +244,11 @@ function deferralExpired(s: RunnerState, now: number): boolean {
  * feature/bugfix/director/operator/human commit merged since that head; and the deferral has not
  * outlasted DEFER_MAX_MS. Only `no_change` defers: every other outcome carries pending
  * business (retry an error, address recorded review-rejection reasons, recover a merge
- * failure) that must not stall until unrelated work merges. A blocked backlog keeps maintenance
+ * failure) that must not stall until unrelated work merges. Nor does a role that owes
+ * follow-up (hasOutstandingWork: a revision or a resume) defer, whatever its last run ended:
+ * a rejection that settles while a no-change run is still in flight records its revision
+ * beside that run's `no_change`, and the fix run must not wait for unrelated work to merge
+ * (planDeferral's same exemption). A blocked backlog keeps maintenance
  * deferred until the cap, then a forced run resets the episode; clearing or revising the entry
  * lifts it on the next poll. A fresh operator wake overrides all of it: `wokenAt` newer than
  * the gap window's opening run (the same demand predicate isEligible's min-gap exemption keys
@@ -303,6 +307,7 @@ export function deferRunReason(
     !freshlyWoken(s) &&
     (DEFERRABLE_ROLES.has(base) || searchBugfix) &&
     s.lastResult === "no_change" &&
+    !hasOutstandingWork(s) &&
     s.lastMainHead !== "" &&
     !deferralExpired(s, now);
   if (!due) return null;
