@@ -5,6 +5,58 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater bug --list` names how long a held bug's wait for a recurrence has left before tumwater closes it, so an operator triaging a parked bug sees its fate instead of only the bare `[blocked: waiting for a recurrence]` mark (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts and test/cli-harness*.test.ts, and the bootstrap-header entry, which takes src/team-cli.ts and test/team-cli.test.ts; this takes none of those and edits docs/cli.md's bug/plan list row; touches src/backlog/backlog-eligibility.ts src/cli/cli-backlog-view.ts test/bug-waits.test.ts test/backlog-write-list.test.ts docs/cli.md) — done 2026-12-02 by the feature role
+
+**Goal.** A bug the bugfix role parks with a `**Needs review <date> by bugfix: …**` note is held as
+`[blocked: waiting for a recurrence]`, and tumwater closes it on its own after
+`BUGFIX_WAIT_QUIET_DAYS` (7) without the failure returning. `tumwater bug --list` shows only the
+hold mark and the filing age, so an operator reading one parked bug among others cannot tell
+whether it closes tomorrow or has been open for weeks; the 7-day rule lives only in
+docs/how-it-works.md and in the doctor's `every … bug is held` row, which fires only when every
+open bug is held. The list should name each recurrence wait's remaining days beside its hold.
+
+**Approach.**
+- src/backlog/backlog-eligibility.ts: beside `bugfixWaitDate`, add
+  `export function recurrenceWaitDaysLeft(body: string, now = Date.now()): number | null` —
+  `null` when `bugfixWaitDate(body)` is null, else
+  `Math.max(0, BUGFIX_WAIT_QUIET_DAYS - ageInDays(date, now))`, using the existing
+  `BUGFIX_WAIT_QUIET_DAYS` import from `../roles/role-guidance.js` and `ageInDays` from
+  `./backlog.js`. It is the one place the remaining days are computed; do not add a second
+  seven-day number.
+- src/cli/cli-backlog-view.ts: in `activeListProse`'s `line`, take the whole entry (it already
+  has `entry.body` in `kept`) and, only when `entryHolds[i]` is `"awaiting-recurrence"` and the
+  helper returns a number, append after `holdMark(...)`:
+  ` (closes in <N> d unless it recurs)` for `N >= 1`, and
+  ` (closes now unless it recurs)` for `N === 0`. The clause sits before `inProgressMark` and
+  `entryAgeSuffix`, so the existing age tail keeps ending the line.
+- `activeListJson`: add `waitClosesInDays` to an entry's object only when its hold is
+  `"awaiting-recurrence"` and the helper returns a number; every other entry keeps today's
+  object shape with no such key.
+- docs/cli.md: in the `tumwater bug … --list` row, after the eligibility-marks sentence, say a
+  bug waiting for a recurrence also names the days left before tumwater closes it, and that
+  `--json` carries the same number as `waitClosesInDays`.
+- Tests: test/bug-waits.test.ts gains cases for `recurrenceWaitDaysLeft` at ages 0, 6 and 7
+  days and for a body with no bugfix wait note (`null`). test/backlog-write-list.test.ts's bug
+  list cases gain a recurrence bug whose wait note is 6 days old (row carries
+  `(closes in 1 d unless it recurs)`) and one 7 days old (`(closes now unless it recurs)`),
+  plus the `--json` key present for those two and absent for a refused and an eligible bug.
+
+**Acceptance criteria.**
+- Given `now` 2026-12-02 and a bug whose newest bugfix wait note is dated 2026-11-26, its
+  `tumwater bug --list` row reads `[blocked: waiting for a recurrence] (closes in 1 d unless it
+  recurs)` followed by its unchanged age tail; dated 2026-11-25 it reads
+  `(closes now unless it recurs)`.
+- A bug held by a Refused or Needs-review note, a bug held by an unmerged prerequisite, and an
+  eligible bug print exactly the line they print today, with no `closes` clause.
+- `tumwater bug --list --json` gives an awaiting-recurrence entry `waitClosesInDays` (`0` to `7`)
+  and gives every other entry no such key; the rest of each object is unchanged.
+- `tumwater plan --list` output is unchanged (a plan never carries a bugfix wait note).
+- test/bug-waits.test.ts and test/backlog-write-list.test.ts pass.
+
+**Do not.** Change `holdMark`'s wording, add a dashboard field or badge, add a doctor row or
+  alert, or change `BUGFIX_WAIT_QUIET_DAYS`, the auto-close behaviour or `quietWaitsOf`'s
+  selection.
+
 ### `tumwater-team status` names the new-project bootstrap's progress in its header — `bootstrap: 2/5 plans done` — so a run reading its team sees maintenance roles held on purpose instead of idle for no stated reason (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the dashboard notes-editor entry, which takes src/ui/gui/gui-client-drawer.ts, test/gui-client-drawer.test.ts, docs/cli.md and docs/how-it-works.md's role-notes paragraph; the header already carries the running build's `buildText` fragment from the recent build-header entry, and this adds the bootstrap fragment beside it; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
 
 **Goal.** `tumwater status` and the dashboard name the new-project bootstrap while it holds

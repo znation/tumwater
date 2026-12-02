@@ -140,7 +140,7 @@ test("plan|bug --list --held composes with --grep, prints the empty-held line, a
     [
       "open bugs in BUGS.md:",
       `1. ${b1} [blocked: refused]${entryAgeSuffix(b1)}`,
-      `2. ${b2} [blocked: waiting for a recurrence]${entryAgeSuffix(b2)}`,
+      `2. ${b2} [blocked: waiting for a recurrence] (closes now unless it recurs)${entryAgeSuffix(b2)}`,
       "(1 unheld entry hidden; run `tumwater bug --list` to see them)",
       "",
     ].join("\n"),
@@ -700,4 +700,45 @@ test("plan --list shows a blocked series as one line with its positions", async 
     entries: { position: number }[];
   };
   assert.deepEqual(json.entries.map((e) => e.position), [1, 2, 3, 4, 5]);
+});
+
+test("bug --list names the recurrence wait's days left, and --json carries waitClosesInDays only for it", async () => {
+  const repo = makeRepo();
+  const day = 24 * 60 * 60 * 1000;
+  const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(repo, "BUGS.md"), [
+    "# Bugs", "", "## Open", "",
+    "### waiting one (reported by the operator 2026-10-01)", "",
+    `**Needs review ${daysAgo(6)} by bugfix: waiting for the next failure**`, "",
+    "### waiting two (reported by the operator 2026-10-02)", "",
+    `**Needs review ${daysAgo(7)} by bugfix: waiting for the next failure**`, "",
+    "### refused bug (reported by the operator 2026-10-03)", "",
+    "**Refused 2026-10-03 by bugfix: not reproducible.**", "",
+    "### open bug (reported by the operator 2026-10-04)", "",
+    "body four", "",
+    "## Fixed", "", "_None yet._", "",
+  ].join("\n"));
+  const b1 = "waiting one (reported by the operator 2026-10-01)";
+  const b2 = "waiting two (reported by the operator 2026-10-02)";
+  const b3 = "refused bug (reported by the operator 2026-10-03)";
+  const b4 = "open bug (reported by the operator 2026-10-04)";
+  const r = await cli(repo, "bug", "--list");
+  assert.equal(r.code, 0);
+  assert.equal(
+    r.stdout,
+    [
+      "open bugs in BUGS.md:",
+      `1. ${b1} [blocked: waiting for a recurrence] (closes in 1 d unless it recurs)${entryAgeSuffix(b1)}`,
+      `2. ${b2} [blocked: waiting for a recurrence] (closes now unless it recurs)${entryAgeSuffix(b2)}`,
+      `3. ${b3} [blocked: refused]${entryAgeSuffix(b3)}`,
+      `4. ${b4}${entryAgeSuffix(b4)}`,
+      "",
+    ].join("\n"),
+  );
+  const j = await cli(repo, "bug", "--list", "--json");
+  const parsed = JSON.parse(j.stdout) as { entries: { position: number; hold: unknown; waitClosesInDays?: number }[] };
+  assert.equal(parsed.entries[0]!.waitClosesInDays, 1);
+  assert.equal(parsed.entries[1]!.waitClosesInDays, 0);
+  assert.equal("waitClosesInDays" in parsed.entries[2]!, false);
+  assert.equal("waitClosesInDays" in parsed.entries[3]!, false);
 });

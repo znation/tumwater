@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { bugfixWaitDate, entryHold, holdMark, withoutNeedsReviewNotes } from "../src/backlog/backlog-eligibility.js";
+import { bugfixWaitDate, entryHold, holdMark, recurrenceWaitDaysLeft, withoutNeedsReviewNotes } from "../src/backlog/backlog-eligibility.js";
 import { closeQuietBugWaitsOnMain, closeQuietWaitsText } from "../src/backlog/backlog-bug-waits.js";
 import { fileQuarantineBugsOnMain, recordRecurrence } from "../src/backlog/backlog-file-bugs.js";
 import { parseEntryDetails, validationGapTag } from "../src/backlog/backlog-md.js";
@@ -239,4 +239,14 @@ test("a close whose record cannot be checked because the gate mirror cannot be p
     parseEntryDetails(fs.readFileSync(path.join(root, "BUGS-FIXED.md"), "utf8"), "Fixed")[0]?.title ?? "",
     /closed 2026-11-03 by tumwater$/,
   );
+});
+
+test("recurrenceWaitDaysLeft names days left for ages 0, 6 and 7 days, and null for no wait note", () => {
+  const now = Date.parse("2026-12-02T00:00:00Z");
+  const body = (date: string) => `**Needs review ${date} by bugfix: waiting.**`;
+  assert.equal(recurrenceWaitDaysLeft(body("2026-12-02"), now), 7);
+  assert.equal(recurrenceWaitDaysLeft(body("2026-11-26"), now), 1);
+  assert.equal(recurrenceWaitDaysLeft(body("2026-11-25"), now), 0);
+  assert.equal(recurrenceWaitDaysLeft("**Needs review 2026-11-26 by feature: too large for one run**", now), null);
+  assert.equal(recurrenceWaitDaysLeft("no note at all", now), null);
 });

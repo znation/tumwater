@@ -12,13 +12,13 @@ import path from "node:path";
 import { statOrNull } from "../files/files.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
 import { firstTrimmedLineStartingWith } from "../text/text.js";
-import { isNeedsReviewNoteLine, withDirectorHold } from "../roles/role-guidance.js";
+import { isNeedsReviewNoteLine, withDirectorHold, BUGFIX_WAIT_QUIET_DAYS } from "../roles/role-guidance.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { roleLabel } from "../roles/role-labels.js";
 import type { BacklogEntry } from "./backlog-md.js";
 import { actionableEntryRangesFor } from "./backlog-index-data.js";
 import { entryKey, partKey, plannedPartKeys, plansWaitingOn, requiredParts, seriesPart } from "./backlog-parts.js";
-import { finishedFiles, isRetiredTitle, openBugEntries, plannedPlanEntries } from "./backlog.js";
+import { ageInDays, finishedFiles, isRetiredTitle, openBugEntries, plannedPlanEntries } from "./backlog.js";
 
 /** Why an entry is held, or null when it is eligible. `blockedBy` names the unmerged
  * prerequisites in the form `Series i/n` so a renderer can show `requires …`.
@@ -101,6 +101,16 @@ function isBugfixWaitLine(trimmed: string): boolean {
 export function bugfixWaitDate(body: string): string | null {
   const dates = body.split("\n").flatMap((line) => BUGFIX_WAIT_RE.exec(line.trimStart())?.[1] ?? []);
   return dates.length === 0 ? null : dates.sort().at(-1)!;
+}
+
+/** The whole days left before tumwater closes a bug held awaiting a recurrence: the
+ * 7-day quiet rule minus how long the wait has run. Null when the body carries no bugfix
+ * wait note. The one home of the remaining-days figure; the CLI list and its `--json` read
+ * it here so the 7-day rule stays in one place. */
+export function recurrenceWaitDaysLeft(body: string, now: number = Date.now()): number | null {
+  const since = bugfixWaitDate(body);
+  if (since === null) return null;
+  return Math.max(0, BUGFIX_WAIT_QUIET_DAYS - ageInDays(since, now));
 }
 
 /** True when `entry` is parked with the plan role — its Needs-review note is the feature

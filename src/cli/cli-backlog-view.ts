@@ -22,7 +22,7 @@ import {
   entryMatches,
   filingDate,
 } from "../backlog/backlog.js";
-import { backlogHolds, backlogInProgress, holdMark, inProgressMark, type EntryHold } from "../backlog/backlog-eligibility.js";
+import { backlogHolds, backlogInProgress, holdMark, inProgressMark, recurrenceWaitDaysLeft, type EntryHold } from "../backlog/backlog-eligibility.js";
 import { groupBlockedSeries, partsLabel } from "../backlog/backlog-index-data.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
 import { sectionNoun, showEntry } from "../backlog/backlog-write.js";
@@ -266,16 +266,21 @@ function activeListJson(view: ActiveListView): { entries: Record<string, unknown
   return {
     entries: kept.map(({ entry, position }) => {
       const since = filingDate(entry.title);
+      const hold = entryHolds[position - 1] ?? null;
+      const waitDays = hold === "awaiting-recurrence" ? recurrenceWaitDaysLeft(entry.body) : null;
       return {
         position,
         title: entry.title,
         body: entry.body,
-        hold: entryHolds[position - 1] ?? null,
+        hold,
         inProgress: entryRunners[position - 1] ?? null,
         // The filing stamp the entry's own heading carries, and how many days it has waited
         // since then (both present only when the heading names a stamp — an undated entry
         // keeps the pre-existing shape with neither key).
         ...(since === null ? {} : { since, ageDays: ageInDays(since) }),
+        // The recurrence wait's days left, only for an awaiting-recurrence entry whose wait
+        // note date reads as a number; every other entry keeps the pre-existing shape.
+        ...(waitDays === null ? {} : { waitClosesInDays: waitDays }),
       };
     }),
   };
@@ -297,8 +302,12 @@ function activeListEmptyLine(view: ActiveListView, command: string): string | nu
 function activeListProse(view: ActiveListView, fileName: string, command: string, bugSection: boolean): string {
   const { kept, entryHolds, entryRunners, hidden, noun, held } = view;
   const hiddenNote = `(${hidden} ${held ? "unheld" : "held"} ${agree(hidden, "entry", "entries")} hidden; run \`tumwater ${command} --list\` to see them)`;
-  const line = (entry: { title: string }, i: number): string =>
-    `${entry.title}${holdMark(entryHolds[i] ?? null)}${inProgressMark(entryRunners[i] ?? null)}${entryAgeSuffix(entry.title)}`;
+  const line = (entry: { title: string; body: string }, i: number): string => {
+    const hold = entryHolds[i] ?? null;
+    const waitDays = hold === "awaiting-recurrence" ? recurrenceWaitDaysLeft(entry.body) : null;
+    const waitTail = waitDays === null ? "" : waitDays >= 1 ? ` (closes in ${waitDays} d unless it recurs)` : " (closes now unless it recurs)";
+    return `${entry.title}${holdMark(hold)}${waitTail}${inProgressMark(entryRunners[i] ?? null)}${entryAgeSuffix(entry.title)}`;
+  };
   if (bugSection) {
     const bugLines = kept.map(({ entry, position }) => `${position}. ${line(entry, position - 1)}`);
     if (hidden > 0) bugLines.push(hiddenNote);
@@ -309,6 +318,7 @@ function activeListProse(view: ActiveListView, fileName: string, command: string
   const rows = kept.map(({ entry, position }) => ({
     position,
     title: entry.title,
+    body: entry.body,
     hold: entryHolds[position - 1] ?? null,
     claimer: entryRunners[position - 1] ?? undefined,
   }));
