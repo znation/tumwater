@@ -5,6 +5,56 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's roles table names how long an idle or merging instance has held its claimed entry, the browser twin of the landed `tumwater-team status` claim-age suffix, so an operator sees a stale claim without opening the CLI (planned 2026-12-01 by the plan role; independent of the other entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the landed claim-age CLI entry took src/team-cli.ts, test/team-cli.test.ts and docs/how-it-works.md's team-status sentence, and the note-size entry takes src/prompt/prompt.ts, src/run/run-prompt.ts, test/prompt.test.ts, test/run-prompt.test.ts and docs/how-it-works.md's role-notes sentence; none names src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts, test/status-payload.test.ts or test/gui-client-roles.test.ts, and this entry edits docs/how-it-works.md's parallel-instances sentence, a different sentence from both; touches src/ui/status-payload.ts src/ui/gui/gui-client-roles.ts test/status-payload.test.ts test/gui-client-roles.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
+**Goal.** The dashboard's Roles card already shows the entry an idle or merging instance holds
+(`l.claim`, `roleCells` in src/ui/gui/gui-client-roles.ts) but not how long it has held it, so an
+operator cannot tell a claim assigned seconds ago from one stuck for hours without running
+`tumwater-team status`. Ship the claim's `at` stamp in the status payload and render it beside
+the title, so the browser answers "how long has this role been on this entry?" the way the
+CLI suffix does.
+**Approach.**
+- src/ui/status-payload.ts: in `roleInstanceFields`, after the `claim` spread, add
+  `...(s.claim && Number.isFinite(s.claim.at) && s.claim.at > 0 ? { claimAt: s.claim.at } : {}),`.
+  The `> 0` guard mirrors the CLI twin: `healNestedRecords` in src/runner/runner-state-load.ts
+  rewrites a foreign `claim.at` to 0, and an age from that stamp would be nonsense. Update the
+  function's docblock to name `claimAt`.
+- src/ui/gui/gui-client-roles.ts: in `roleCells`, build
+  `const claimText = l.claim ? l.claim + (l.claimAt ? " · claimed " + fmtAgo(l.claimAt) : "") : "";`
+  and use it in both places the claim title is shown: the live branch's
+  `const text = l.currentWork || claimText || mergeSummary(d, l.role);` and the idle claim
+  branch's `const text = claimText;`. `fmtAgo` is already in the served script
+  (src/ui/gui/gui-client.ts) and used in this file for `lastMergedAt`/`lastRunEndedAt`. The text
+  and its `title=` attribute both carry the suffix. Update the part 6/7 comments beside those
+  branches.
+- docs/how-it-works.md: change the parallel-instances sentence "`tumwater status` and the
+  dashboard name each instance's assigned entry while it is idle or merging" to "…name each
+  instance's assigned entry and how long it has held it while it is idle or merging".
+- test/status-payload.test.ts: extend "status payload carries an instance's claim title and base
+  role" — give the claim a fixed `at` const and assert the row's `claimAt` equals it; assert the
+  bare role carries no `claimAt`; add a surplus runner whose claim `at` is 0 and assert its row
+  carries the title but no `claimAt`.
+- test/gui-client-roles.test.ts: extend "an idle instance's activity shows its claimed entry…"
+  with a claim two hours old and assert the activity contains `Plan A · claimed 2h ago` (text
+  and title); add a `claimAt: 0` case that renders exactly `Plan A` with no `claimed` text.
+**Files touched.** src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts,
+test/status-payload.test.ts, test/gui-client-roles.test.ts, docs/how-it-works.md.
+**Acceptance criteria.**
+- Given a runner state whose `claim.at` is two hours before a status poll, the claimed
+  instance's payload row carries `claimAt` equal to that stamp; a claim-less row carries no
+  `claimAt`.
+- Given a claim whose `at` is 0 (the healed foreign-stamp value), the payload row carries the
+  title and no `claimAt`.
+- Given an idle or merging instance row with a claim and `claimAt` two hours old, the activity
+  cell reads `Plan A · claimed 2h ago`, in both the visible text and the title attribute.
+- Given an instance row with a claim but no `claimAt` (an older server or a healed stamp), the
+  activity cell reads exactly today's claim text with no `claimed` suffix.
+- Given a live working row with `currentWork`, the activity cell is unchanged.
+- The existing "status payload carries an instance's claim title and base role" and "an idle
+  instance's activity shows its claimed entry…" tests pass with the new assertions.
+**Do not.** Change the claim store, assignment, release, `CLAIM_IDLE_MAX_MS` or the CLI
+`tumwater-team status`; add a dashboard control, route, or new card; change the role drawer (it
+shows no claim today); change how a corrupt claim is healed.
+
 ### `tumwater-team status` names when each claim-less idle role next runs, so a run reading its team can tell a sibling sleeping out an interval or backoff from one that has simply finished its last run (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md) and the doctor/upstream-mirror entry (src/doctor/, test/doctor-checks.test.ts, docs/feature-doctor.md, docs/invariants.md); none names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md, and this entry adds no new invariant; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
 
 **Goal.** `tumwater-team status` is a run's view of its own team, but a claim-less role only
