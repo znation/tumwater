@@ -89,14 +89,19 @@ export async function mainCommitsTouching(
 const REBASE_MEMO_CAP = 256;
 const rebaseMemo = new Map<string, { head: string; main: string }>();
 
-/** True when the worktree's HEAD and main match what a previous successful rebase left.
- * Anything unresolvable from files answers false (the caller then spawns git). */
-export function rebaseAlreadyCurrent(wt: string, mainBranch: string): boolean {
+/** True when the worktree's HEAD and main match what a previous successful rebase left and
+ * the worktree is clean. A dirty tree (an unstaged or untracked edit) would make git refuse the
+ * rebase, so it must not short-circuit into a phantom "rebased". Anything unresolvable from
+ * files or any status read failure answers false (the caller then spawns git). */
+export async function rebaseAlreadyCurrent(wt: string, mainBranch: string): Promise<boolean> {
   const head = refShaFromFiles(wt, "HEAD");
   const main = refShaFromFiles(wt, mainBranch);
   if (head === undefined || main === undefined) return false;
   const memo = rebaseMemo.get(wt);
-  return memo?.head === head && memo?.main === main;
+  if (memo?.head !== head || memo?.main !== main) return false;
+  const status = await gitTry(wt, "status", "--porcelain", "--untracked-files=all");
+  if (status === null || status.trim().length > 0) return false;
+  return true;
 }
 
 function recordRebaseMemo(wt: string, main: string): void {
@@ -126,7 +131,7 @@ async function attemptRebase(
   wt: string,
   mainBranch: string,
 ): Promise<"rebased" | "conflict" | "other"> {
-  if (rebaseAlreadyCurrent(wt, mainBranch)) return "rebased";
+  if (await rebaseAlreadyCurrent(wt, mainBranch)) return "rebased";
   const mainBefore = refShaFromFiles(wt, mainBranch);
   try {
     // The -c ident is needed for the rewritten committer identity. diff3 carries the base
