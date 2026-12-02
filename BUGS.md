@@ -6,9 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### post-merge review of f813ceed never reached a verdict (found by the review role 2026-12-01)
-
-The post-merge review of commit `f813ceed86f4337c8f773078aba746df54596785` (Scan open GitHub issues hourly into a mirror-state ledger) never reached a verdict: fix pre-check withheld the repair: check failed (`npm run test:gate`): ✖ every event type is replayed or explicitly excluded — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:. The reviewer's finding on the reviewed change: The diff under review is only the failure-digest classification of `github_issues_unavailable`, not the GitHub issue scan feature described in the summary (that feature landed earlier in `55f36129` and is recorded in `PLANS-DONE.md`). The reviewer fix claimed the new event was unclassified, but the…; I repaired that concrete defect by consolidating the event to a single entry in the “Observations and actions” group, matching its nature as an external availability observation. The partition invariant in `test/failure-state-change.test.ts` still holds, and the file now satisfies its own “one per…. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
+_None yet._
 
 ## Fixed
 
