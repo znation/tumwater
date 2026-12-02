@@ -1579,8 +1579,8 @@ lines, `tumwater-notes` output, or add a CLI flag or a new status field.
 ### `tumwater-notes show` prints the lessons-store usage line between the lessons and the note, so a run reading its own store sees how full it stands (planned 2026-12-01 by the plan role; touches src/notes-cli.ts test/notes-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 **Goal.** The run prompt, `tumwater role <id>`, the dashboard drawer and `tumwater-notes lesson
-list` all name a lessons store's live lesson count and byte usage against its caps, and the
-pending refusal plan adds the same line to a refused whole-store write. `tumwater-notes show` —
+list` all name a lessons store's live lesson count and byte usage against its caps, and a
+refused whole-store write also prints the same line. `tumwater-notes show` —
 the command a run uses to read back the lessons it keeps, and the operator's fuller view of a
 store — still prints only the lesson lines and the note, so the one view that shows the whole
 store hides whether another lesson fits. Print the same

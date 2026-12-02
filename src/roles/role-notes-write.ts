@@ -191,15 +191,19 @@ export function validateRoleLesson(text: string): string | null {
   return null;
 }
 
-/** The whole-file byte bound as a refusal, naming the overage and the curation fix. Enforced
- * by writeRoleLessons against the rendered store — its one home. */
+/** The usage line the whole-store refusals append, worded exactly as `lesson list` prints it,
+ * so the refusal and the listing cannot disagree on the wording. */
 function lessonsUsageLine(lessons: readonly RoleLesson[], nextId: number): string {
   const usage = roleLessonUsage(lessons, nextId);
   return `lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`;
 }
 
+/** The whole-file byte bound as a refusal, naming the overage, the curation fix, and the
+ * attempted store's usage. Enforced by writeRoleLessons against the rendered store — its
+ * one home. */
 function lessonsTooBig(bytes: number, usageLine: string): string {
-  return `the lessons file is ${bytes} bytes — shorten it to at most ${ROLE_LESSONS_MAX_BYTES} bytes (retire or replace one first) — ${usageLine}`;
+  return `the lessons file is ${bytes} bytes — shorten it to at most ${ROLE_LESSONS_MAX_BYTES} ` +
+    `bytes (retire or replace one first) — ${usageLine}`;
 }
 
 /** The one write path for a role's lessons store, shared by every surface that touches it:

@@ -244,14 +244,13 @@ test("a 13th lesson is refused with the count cap, and the file is left unchange
   const file = lessonsFile();
   for (let n = 1; n <= ROLE_LESSONS_MAX_COUNT; n++) addRoleLesson(file, `lesson ${n}`, "2026-11-12");
   const before = fs.readFileSync(file, "utf8");
-  const store = readRoleLessons(file);
-  const usage = roleLessonUsage(store.lessons, store.nextId);
+  const beforeBytes = Buffer.byteLength(before, "utf8");
   assert.throws(
     () => addRoleLesson(file, "one more", "2026-11-12"),
     (err: Error) => {
       assert.match(err.message, /lessons full \(12\/12\)/);
       assert.match(err.message, /retire or replace one first/);
-      assert.ok(err.message.includes(`lessons store: 12 of 12 lessons, ${usage.bytes} of 2048 bytes`), err.message);
+      assert.ok(err.message.includes(`lessons store: 12 of 12 lessons, ${beforeBytes} of 2048 bytes`), err.message);
       return true;
     },
   );
