@@ -9,6 +9,8 @@
  *                                    its first failing tests when red), one line per role
  *                                    (paused state; a claim-less role also names its last
  *                                    outcome and how long ago), one line per queued merge
+ *                                    (each line names its whole-queue position, its wait and, while
+ *                                    merging, the live merge stage)
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     a base id --role also takes its instances' runs
  *
@@ -23,7 +25,8 @@ import type { MainCheckStatus } from "./status/status-main-check.js";
 import { configStateForStatus } from "./status/status-polls.js";
 import { runnerIds } from "./roles/runner-ids.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
-import { clockHm, formatDate, humanAgo } from "./text/datetime.js";
+import { clockHm, formatDate, humanAgo, humanSince } from "./text/datetime.js";
+import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
@@ -41,7 +44,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue, each role's claim (with its pause state) and each claim-less role's last outcome and how long ago",
+  "  status shows the team state (paused and scheduled-stop markers), main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state) and each claim-less role's last outcome and how long ago",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -101,7 +104,8 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
 
 /** The status view: the header, one `<id> — <state> — <claim>` line per role in runner order (the
  * claim field only when the role holds one, else the last outcome and its age when the row
- * carries one), then one `queued:` line per queued merge. The
+ * carries one), then one `queued <i>/<n>:` line per queued merge, naming its wait and, while
+ * the merge marker holds the change, the live merge stage. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
  * for an indefinite pause with no reason) and a scheduled stop (`runWindowBadge`) between the
  * team state and the main check, and a non-running role whose runner is paused reads
@@ -121,7 +125,14 @@ function statusLines(root: string, now: number): string[] {
     const last = lastOutcomeText(row, now);
     return last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
   });
-  const queued = (snap.mergeQueue.entries ?? []).map((e) => `queued: ${e.role} — ${displayText(e.summary)}`);
+  const entries = snap.mergeQueue.entries ?? [];
+  const queued = entries.map((e, i) => {
+    let line = `queued ${i + 1}/${entries.length}: ${e.role} — ${displayText(e.summary)}`;
+    if (typeof e.enqueuedAt === "number" && Number.isFinite(e.enqueuedAt)) line += ` · waiting ${humanSince(e.enqueuedAt, now)}`;
+    const mergeLabel = queueEntryMergeLabel(e.sha, snap.mergeQueue.inFlight, now);
+    if (mergeLabel) line += ` · ${mergeLabel}`;
+    return line;
+  });
   return [header, ...roles, ...queued];
 }
 

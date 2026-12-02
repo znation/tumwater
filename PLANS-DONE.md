@@ -5,6 +5,49 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater-team status`'s queued lines name each waiting merge's whole-queue position and wait, and the change currently on the merge path, so a run reading its team can tell a stuck merge from a full queue (planned 2026-12-01 by the plan role; independent of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the ci-parity entry takes src/roles/, src/ui/gui/gui-client-drawer.ts and their tests, and neither names src/team-cli.ts or test/team-cli.test.ts; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-01 by the feature role
+
+**Goal.** `tumwater-team status` (src/team-cli.ts) prints the header's `merge queue: <depth>`
+and then one `queued: <role> — <summary>` line per waiting merge. It names neither how long
+each change has waited nor which change is currently merging, while the dashboard's Merge queue
+card prints both (its `queueEntryLineHtml`). A run reading its team therefore cannot tell a
+queue of fresh entries from one stuck behind a long merge. Give each queued line its
+whole-queue position, its wait, and — for the change the merge marker holds — the same
+`merging <elapsed> · <stage>` label the dashboard uses.
+
+**Approach.**
+- In src/team-cli.ts, import `queueEntryMergeLabel` from `../merge/merge-slot.js` and
+  `humanSince` from `../text/datetime.js` (`humanAgo` is already imported from there).
+- In `statusLines`, build the queued lines from `snap.mergeQueue.entries ?? []` with the
+  entry's index: `queued <i+1>/<entries.length>: <role> — <displayText(summary)>`, then
+  ` · waiting <humanSince(enqueuedAt, now)>` when `enqueuedAt` is a finite number, then
+  ` · <queueEntryMergeLabel(e.sha, snap.mergeQueue.inFlight, now)>` when that label is
+  non-empty. The header's `merge queue: <depth>` and every role line stay as they are.
+- Update the file's docblock and the `USAGE` status line to say a queued line names its
+  position, wait and (while merging) the live merge stage.
+- docs/how-it-works.md's `tumwater-team` sentence (the `tumwater-team status` parenthetical
+  near the run-reads-the-team paragraph) says the queued lines name their position, wait and
+  the merging change's stage.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- With two queued merges (the first enqueued ten minutes ago, the second one minute ago), the
+  two lines read `queued 1/2: <role> — <summary> · waiting 10m` and
+  `queued 2/2: <role> — <summary> · waiting 1m`, in enqueue order, and the header still ends
+  `merge queue: 2`.
+- With a live orchestrator info file and a merge marker naming the first entry's sha
+  (`writeMergeMarker` with a `changes` record in `merging`, `startedAt` ten minutes before the
+  run, stage `build-check`), the first line ends ` · merging 10m · checking` and the second
+  line contains no `merging`; a marker naming a sha that is not queued leaves every line
+  without `merging`.
+- The existing status test's queued-line assertion is updated to the new shape; the role
+  lines, the header's main-check text, the 4,096-byte cap and the read-only guarantee (no file
+  under the team root's `.tumwater` changes) still pass unchanged.
+
+**Do not.** Change the dashboard, the status snapshot, `queueEntryMergeLabel`, or the header's
+`depth` semantics; add a flag or subcommand; write anything under the team root.
+
 ### `tumwater issues --show <n>` and the dashboard issue view name the backlog entry that mirrors the issue, so an operator reading why an issue was left alone sees which plan or bug carries it instead of only `mirrored` (planned 2026-12-01 by the plan role; independent in files of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the ci-parity entry takes src/roles/, src/ui/gui/gui-client-drawer.ts and their tests, and the team-status entry takes src/team-cli.ts and test/team-cli.test.ts; this one takes none of those and edits different docs/cli.md rows and docs/how-it-works.md sentences; the read surface has no `mirrored by` line today — `grep -rn "mirrored by" src` names only a comment in src/github/issue-queue.ts and the issue-close comment; touches src/github/github-issues-render.ts src/cli/cli-query-commands.ts src/gui/gui-issues-commands.ts test/github-issues-render.test.ts test/cli-issues.test.ts test/gui-issues.test.ts docs/cli.md docs/how-it-works.md docs/invariants.md) — done 2026-12-01 by the feature role
 
 **Goal.** `tumwater issues --show <n>` and `GET /api/issues-show?position=<n>` say a row is

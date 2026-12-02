@@ -11,7 +11,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sh, tmpdir } from "./fixtures/repo-fixtures.js";
-import { writeEvents } from "./fixtures/log-fixtures.js";
+import { writeEvents, writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
+import { writeMergeMarker } from "../src/merge/merge-slot.js";
 import { initProject } from "../src/init/init.js";
 import { loadConfig } from "../src/config/config.js";
 import { baseRoleOf, runnerIds } from "../src/roles/runner-ids.js";
@@ -92,7 +93,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.match(lines[0]!, /^team: stopped · main check /, "the header names the team state and the main check");
   assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
 
-  const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued: "));
+  const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued "));
   // A surplus instance with nothing to show gets no row, so the rows are a subsequence of
   // runnerIds: in order, and every base role has its row.
   const rowIds = roleLines.map((line) => line.split(" — ")[0]!);
@@ -106,7 +107,42 @@ test("status prints the header, one line per role in runner order with a cut tit
   const bugfix = roleLines.find((line) => line.startsWith("bugfix — "))!;
   assert.equal(bugfix, "bugfix — idle", "a row with no claim drops the third field");
 
-  assert.equal(lines[lines.length - 1], `queued: bugfix — ${summary}`, "the queued line names the role and the summary");
+  assert.equal(lines[lines.length - 1], `queued 1/1: bugfix — ${summary} · waiting 0s`, "the queued line names position, role, summary and wait");
+});
+
+
+test("queued lines name whole-queue position, wait and live merge stage; marker for a non-queued sha stays quiet", async () => {
+  const root = tmpdir();
+  await initProject(root, "queued lines fixture");
+  const now = Date.now();
+  enqueueMerge(root, { role: "feature", sha: "a".repeat(40), run: 1, summary: "first change", enqueuedAt: now - 10 * 60_000 });
+  enqueueMerge(root, { role: "bugfix", sha: "b".repeat(40), run: 2, summary: "second change", enqueuedAt: now - 60_000 });
+  writeOrchestratorMarker(root, []);
+  writeMergeMarker(root, { role: "feature", sha: "a".repeat(40), summary: "first change", startedAt: now - 10 * 60_000, stage: "build-check", changes: [{ role: "feature", sha: "a".repeat(40), summary: "first change", status: "merging", startedAt: now - 10 * 60_000, stage: "build-check" }] });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n").filter((l) => l.startsWith("queued "));
+  assert.deepEqual(lines, [
+    "queued 1/2: feature — first change · waiting 10m · merging 10m · checking",
+    "queued 2/2: bugfix — second change · waiting 1m",
+  ]);
+
+  // A marker naming a sha that is not queued leaves every line without `merging`.
+  const root2 = tmpdir();
+  await initProject(root2, "stale marker fixture");
+  enqueueMerge(root2, { role: "feature", sha: "a".repeat(40), run: 1, summary: "only change", enqueuedAt: Date.now() - 60_000 });
+  writeOrchestratorMarker(root2, []);
+  writeMergeMarker(root2, { role: "feature", sha: "f".repeat(40), summary: "stale", startedAt: Date.now() - 60_000, stage: "build-check", changes: [{ role: "feature", sha: "f".repeat(40), summary: "stale", status: "merging", startedAt: Date.now() - 60_000, stage: "build-check" }] });
+  const res2 = run(["status"], root2);
+  assert.equal(res2.status, 0, res2.stderr);
+  const lines2 = res2.stdout.trimEnd().split("\n").filter((l) => l.startsWith("queued "));
+  assert.deepEqual(lines2, ["queued 1/1: feature — only change · waiting 1m"]);
+});
+
+test("the 4,096-byte cap still holds over the queued lines", async () => {
+  const { root } = await fixtureTeam();
+  const res = run(["status"], root);
+  assert.ok(Buffer.byteLength(res.stdout, "utf8") <= 4096);
 });
 
 test("runs --role feature -n 2 prints exactly the two newest feature runs, newest first", async () => {
@@ -237,7 +273,7 @@ test("the root comes only from TUMWATER_TEAM_ROOT: run from another directory it
   const res = run(["status"], root, elsewhere);
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /^team: /, "the header is the team's, not the cwd's");
-  assert.match(res.stdout, /queued: bugfix — /, "the queued line is the team's own");
+  assert.match(res.stdout, /queued 1\/1: bugfix — /, "the queued line is the team's own");
 });
 
 test("with TUMWATER_TEAM_ROOT unset the command exits 1 with the one-line message", () => {
