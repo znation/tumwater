@@ -6281,6 +6281,11 @@ counts in tumwater issues' words and numbers every row", "renderIssues splices t
 into the row its position still matches", "issueViewClick fetches the row's detail once, opens only
 that row, and a second click closes it without refetching" and "an issues View read the endpoint
 refused shows that sentence in the row and leaves the card intact".
+The mirror lines are pinned by `test/cli-issues.test.ts` — "issues --show <n> names the backlog
+entries that mirror the issue, from the branch tip" and "issues --show <n> adds no mirror line for
+a row the ledger does not mark mirrored"; `test/github-issues-render.test.ts` — "renderIssueDetail
+names each mirroring entry after the state lines and before the excerpt"; and `test/gui-issues.test.ts`
+— "GET /api/issues-show names each mirroring entry from the branch tip".
 
 ### INV-DE7: a `waitingPush` record is re-checked within minutes of its fix reaching GitHub, not only on the next scan
 
