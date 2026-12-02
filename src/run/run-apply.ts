@@ -219,10 +219,11 @@ function canResumeCutOff(s: RunnerState, role: string, outcome: RunOutcome): boo
 }
 
 /** Schedule the role's next run from the finished run's outcome — which outcomes resume and
- * which back off: the changed/queued minimum-interval arm, the rejected and skipped prompt
- * retries, the aborted and quiet-killed resumes (and their bounds), the rate-limit and error
- * backoffs, the cut-off resume ladder, and the observer and idle ladders (split out of
- * applyRunOutcome's body; its ten-armed chain is the stage this helper holds whole). */
+ * which back off: the changed/queued minimum-interval arm, the rejected minimum-interval retry
+ * and the skipped idle-ladder arm, the aborted and quiet-killed resumes (and their bounds), the
+ * rate-limit and error backoffs, the cut-off resume ladder, and the observer and idle ladders
+ * (split out of applyRunOutcome's body; its ten-armed chain is the stage this helper holds
+ * whole). */
 function scheduleRunAfterOutcome(s: RunnerState, cfg: TumwaterConfig, role: string, outcome: RunOutcome): void {
   if (outcome.result === "changed" || outcome.result === "queued") scheduleCompletedOutcome(s, cfg, outcome);
   else if (outcome.result === "rejected") scheduleRejectedOutcome(s, cfg);

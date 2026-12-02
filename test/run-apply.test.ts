@@ -213,7 +213,7 @@ test("applyRunOutcome records the outcome and schedules a changed run at the rol
   );
 });
 
-test("applyRunOutcome: rejected and skipped runs wait the minimum interval without counting a commit", () => {
+test("applyRunOutcome: rejected runs and a director's skipped run wait the minimum interval without counting a commit", () => {
   for (const result of ["rejected", "skipped"] as const) {
     const s = freshRunnerState(result === "rejected" ? "feature" : "director");
     s.commits = 2;
