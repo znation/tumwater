@@ -248,3 +248,15 @@ test("merge_failed: the failure, its role, and its reason (or unknown)", () => {
   // A non-empty result names the reason; an empty one folds under "unknown".
   assert.deepEqual(f.mergeFailedByReason, { rejected: 1, unknown: 1 });
 });
+
+test("review_dropped folds into droppedReviewsByRole by source role; other review events do not", () => {
+  const f = fresh();
+  foldUsageEvent(f, ev("review_dropped", { source: "feature" }));
+  foldUsageEvent(f, ev("review_dropped", { source: "feature" }));
+  foldUsageEvent(f, ev("review_dropped", { source: "bugfix" }));
+  foldUsageEvent(f, ev("review_failed", { source: "feature" }));
+  foldUsageEvent(f, ev("review_verdict", { source: "feature", verdict: "approve" }));
+  foldUsageEvent(f, ev("review_rejected", { source: "feature", afterMerge: true }));
+  assert.deepEqual(f.droppedReviewsByRole, { feature: 2, bugfix: 1 });
+  assert.deepEqual(fresh().droppedReviewsByRole, {});
+});

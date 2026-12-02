@@ -38,6 +38,8 @@ export interface ReportDay {
    * this day's `rejectionsByRole` whose rejection reached an already-merged commit; absent
    * when the day has none (zero means absent). */
   postMergeRejectionsByRole?: Record<string, number>;
+  /** review_dropped events per source role; absent when the day has none (zero means absent). */
+  droppedReviewsByRole?: Record<string, number>;
   /** revision events per role id; absent when the day has none (zero means absent). */
   revisionsByRole?: Record<string, number>;
   /** run_end events per role id (its result is `refused` — a run that deliberately declined
@@ -243,6 +245,8 @@ export interface SinceReport {
    * this window's `rejectionsByRole` whose rejection reached an already-merged commit;
    * always present (empty map when none), like the other per-day role maps. */
   postMergeRejectionsByRole: Record<string, number>;
+  /** review_dropped events per source role; absent when the window has none (zero means absent). */
+  droppedReviewsByRole?: Record<string, number>;
   /** revision events per role id; empty when the window has none. */
   revisionsByRole: Record<string, number>;
   /** run_end events per role id whose result is `refused` (a run that deliberately declined

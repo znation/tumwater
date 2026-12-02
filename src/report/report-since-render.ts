@@ -147,6 +147,7 @@ function pushSinceFrictionLines(lines: string[], data: SinceReport): void {
   // afterMerge: true subset — rejections that reached an already-merged commit.
   pushRankedRoleLine(lines, "Rejections by role", rankedRoleMap(data.rejectionsByRole));
   pushRankedRoleLine(lines, "Post-merge rejections by role", rankedRoleMap(data.postMergeRejectionsByRole));
+  pushPresentRankedLine(lines, "Dropped post-merge reviews by role", rankedRoleMap(data.droppedReviewsByRole ?? {}));
   pushRankedRoleLine(lines, "Revisions by role", rankedRoleMap(data.revisionsByRole));
   pushRankedRoleLine(lines, "Refusals by role", rankedRoleMap(data.refusalsByRole));
   // The window's compaction count per role, from each run_end's `compactions` field — the

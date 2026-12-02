@@ -220,6 +220,7 @@ function sinceRoleMaps(
       | "notionalByBackend"
       | "deferredByReason"
       | "githubIssuesByOutcome"
+      | "droppedReviewsByRole"
     >
   > {
   // The --since render/JSON's Notional by role line is conditional on the window's own
@@ -277,5 +278,6 @@ function sinceRoleMaps(
     notionalByModel: scopedByRole(acc.notionalByModel, bases),
     ...nonemptyObj<SinceReport>("deferredByReason", deferred),
     ...nonemptyObj<SinceReport>("githubIssuesByOutcome", issues),
+    ...nonemptyObj<SinceReport>("droppedReviewsByRole", scopedByRole(acc.droppedReviewsByRole, bases)),
   };
 }

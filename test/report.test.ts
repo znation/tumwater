@@ -1462,3 +1462,43 @@ test("renderReportMarkdown prints Check wait median for the days that carry one,
   assert.ok(!renderReportMarkdown(none).includes("Check wait median"));
   assert.ok(!renderReportMarkdown({ ...base, role: "feature" }).includes("Check wait median"));
 });
+
+test("report tallies review_dropped events per role in day and --since reports", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "review_dropped", commit: "a".repeat(40), summary: "x" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: at(0), loop: "feature", type: "review_dropped", commit: "b".repeat(40), summary: "y" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: at(0), loop: "bugfix", type: "review_dropped", commit: "c".repeat(40), summary: "z" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2 · bugfix — 1/, "the day report ranks drops by count desc then name asc");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].droppedReviewsByRole, { feature: 2, bugfix: 1 });
+
+  const since = await runCli(root, "report", "--since", "1d");
+  assert.match(since.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2 · bugfix — 1/, "the window sums and ranks the same way the day render does");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "1d")).out);
+  assert.deepEqual(sinceJson.droppedReviewsByRole, { feature: 2, bugfix: 1 });
+
+  const scoped = await runCli(root, "report", "--role", "feature", "--since", "1d");
+  assert.match(scoped.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--since", "1d")).out);
+  assert.deepEqual(scopedJson.droppedReviewsByRole, { feature: 2 });
+
+  const dayScoped = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.match(dayScoped.out, /\*\*Dropped post-merge reviews by role:\*\* feature — 2/);
+});
+
+test("report prints no Dropped post-merge reviews line on a drop-free report", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.doesNotMatch(md.out, /Dropped post-merge reviews/);
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.ok(!("droppedReviewsByRole" in json.series[0]), "a drop-free day omits the key");
+  const since = await runCli(root, "report", "--json", "--since", "1d");
+  assert.ok(!("droppedReviewsByRole" in JSON.parse(since.out)), "a drop-free --since JSON omits the key");
+});

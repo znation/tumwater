@@ -36,6 +36,9 @@ export interface UsageFold {
    * commit (or withholds the reviewer's fix of one): the commit stays on main with the
    * reviewer's recorded reasons (Forward, never back), unlike a change the gate held. */
   postMergeRejectionsByRole: Record<string, number>;
+  /** `review_dropped` events per source role — a post-merge review dropped after the
+   * verdict-less-run limit; the commit stays on main unreviewed. */
+  droppedReviewsByRole: Record<string, number>;
   /** revision events per role id — the rework rounds a rejected change is re-applied through,
    * split by role so a role whose every iteration is a fresh rework is visible (the author-side
    * share of the rejection, where the reviewer's objection cost is the merge slot's). */
@@ -243,6 +246,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     runsByRole: {},
     rejectionsByRole: {},
     postMergeRejectionsByRole: {},
+    droppedReviewsByRole: {},
     revisionsByRole: {},
     refusalsByRole: {},
     checkDurationsMs: [],
@@ -450,6 +454,11 @@ function foldReviewRejected(target: UsageFold, ev: HarnessEvent): void {
   pushPositiveMs(target.reviewDurationsMs, finiteNumber(ev.durationMs, 0));
 }
 
+/** Fold a review_dropped: one drop per event, keyed by the role whose commit was dropped. */
+function foldReviewDropped(target: UsageFold, ev: HarnessEvent): void {
+  addTo(target.droppedReviewsByRole, eventRole(ev), 1);
+}
+
 /** Fold a review_verdict approval into the review-duration median. */
 function foldReviewVerdict(target: UsageFold, ev: HarnessEvent): void {
   // An approval that reached a verdict. Every reviewer run that reached a verdict, approval
@@ -634,6 +643,7 @@ export function foldUsageEvent(target: UsageFold, ev: HarnessEvent, runModels?: 
   if (ev.type === "run_end") foldRunEnd(target, ev, runModels);
   else if (ev.type === "review_rejected") foldReviewRejected(target, ev);
   else if (ev.type === "review_verdict") foldReviewVerdict(target, ev);
+  else if (ev.type === "review_dropped") foldReviewDropped(target, ev);
   else if (ev.type === "revision") foldRevision(target, ev);
   else if (isPassingFullCheck(ev)) foldPassingCheck(target, ev);
   else if (isRedFullCheck(ev)) foldRedCheck(target, ev);

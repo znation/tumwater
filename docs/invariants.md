@@ -1620,6 +1620,7 @@ merge share. The GitHub-issues mirror's four outcome events fold into one team-o
 `githubIssuesByOutcome` map keyed by outcome (`queued`, `closed`, `declined`, `lost`), each event
 contributing exactly one issue to exactly one bucket, so the day series and the trailing window
 name the same outcomes and a lost issue is never counted as closed as well.
+Each `review_dropped` event folds into `droppedReviewsByRole` by its source role through the one `foldUsageEvent`, absent when the window saw none.
 
 **Binds.** `src/report/report-usage-fold.ts` (`foldUsageEvent`, `UsageFold`, `DayFold` — the
 per-day slot shape the memoized window fold caches),

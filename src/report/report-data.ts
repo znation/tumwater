@@ -115,6 +115,7 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // Only set when nonzero, so a rejection-free day keeps its exact pre-feature shape.
   setMapIfNonempty(day, "rejectionsByRole", fold.rejectionsByRole);
   setMapIfNonempty(day, "postMergeRejectionsByRole", fold.postMergeRejectionsByRole);
+  setMapIfNonempty(day, "droppedReviewsByRole", fold.droppedReviewsByRole);
   setMapIfNonempty(day, "revisionsByRole", fold.revisionsByRole);
   setMapIfNonempty(day, "refusalsByRole", fold.refusalsByRole);
   // Checks belong to the merge slot, so only the team series carries the median.
@@ -209,6 +210,7 @@ function applyRoleDay(day: ReportDay, fold: DayFold, bases: string[]): void {
   day.costByRole = narrowToRole(fold.costByRole, bases);
   setMapIfNonempty(day, "rejectionsByRole", narrowToRole(fold.rejectionsByRole, bases));
   setMapIfNonempty(day, "postMergeRejectionsByRole", narrowToRole(fold.postMergeRejectionsByRole, bases));
+  setMapIfNonempty(day, "droppedReviewsByRole", narrowToRole(fold.droppedReviewsByRole, bases));
   setMapIfNonempty(day, "revisionsByRole", narrowToRole(fold.revisionsByRole, bases));
   setMapIfNonempty(day, "refusalsByRole", narrowToRole(fold.refusalsByRole, bases));
   setMapIfNonempty(day, "failedRunsByRole", narrowToRole(fold.failedRunsByRole, bases));

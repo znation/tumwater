@@ -413,6 +413,7 @@ function pushReportFrictionLines(lines: string[], data: ReportData): void {
   // is the afterMerge: true subset — rejections that reached an already-merged commit.
   pushRankedRoleLine(lines, "Rejections by role", rankedBy(data.series, "rejectionsByRole"));
   pushRankedRoleLine(lines, "Post-merge rejections by role", rankedBy(data.series, "postMergeRejectionsByRole"));
+  pushPresentRankedLine(lines, "Dropped post-merge reviews by role", rankedBy(data.series, "droppedReviewsByRole"));
   pushRankedRoleLine(lines, "Revisions by role", rankedBy(data.series, "revisionsByRole"));
   pushRankedRoleLine(lines, "Refusals by role", rankedBy(data.series, "refusalsByRole"));
   // How many times each role's session was rewritten mid-run (a completed pi compaction or a
