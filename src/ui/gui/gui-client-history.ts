@@ -566,6 +566,15 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // server-side) and an outcome filter; known is
   // the set of the team's role ids, whose rows open that role's drawer. Pure — the view's
   // render paints what this returns.
+  // One clamped list cell: a muted dash when the value is empty (so a missing model or
+  // detail never renders as an empty clamped span with an empty title), otherwise the value
+  // escaped in its clamp class with the verbatim text in the tooltip. Shared by the Model
+  // and Detail cells so the two cannot drift on the empty-value rule or the clamp class.
+  function clampedCellHtml(cls, clamp, value) {
+    const v = value === null || value === undefined ? "" : String(value);
+    const body = v ? esc(v) : "<span class='muted'>—</span>";
+    return "<td class='" + cls + "'><span class='" + clamp + "' title='" + esc(v) + "'>" + body + "</span></td>";
+  }
   function historyTableHtml(rows, filter, known, grep, sinceKey, model, step) {
     const shown = (rows || []).filter((r) => filter === "all" || historyClass(r.result) === filter);
     if (!shown.length) {
@@ -601,8 +610,8 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
           "<td class='mono'>" + esc(roleLabel(r.role)) + "</td>" +
           "<td class='c-run num muted'>#" + esc(r.run) + "</td>" +
           "<td><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span>" + (r.cutOff === true ? " <span class='muted' title='cut off at the context ceiling'>cut off</span>" : "") + "</td>" +
-          "<td class='c-model'><span class='clamp1' title='" + esc(r.model || "") + "'>" + (r.model ? esc(r.model) : "<span class='muted'>—</span>") + "</span></td>" +
-          "<td class='c-detail'><span class='clamp2' title='" + esc(r.detail) + "'>" + (r.detail ? esc(r.detail) : "<span class='muted'>—</span>") + "</span></td>" +
+          clampedCellHtml("c-model", "clamp1", r.model) +
+          clampedCellHtml("c-detail", "clamp2", r.detail) +
           "<td class='num c-dur'>" + durCell(r.durationMs) + "</td>" +
           "<td class='num c-usage muted'>" + esc(r.usage || "—") + "</td></tr>";
         // The expanded card rides directly beneath its row, full width.
