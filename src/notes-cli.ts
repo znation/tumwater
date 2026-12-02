@@ -43,8 +43,7 @@ import {
   addRoleLesson,
   replaceRoleLesson,
   retireRoleLesson,
-  roleLessonLine,
-  roleLessonsText,
+  roleLessonListLine,
   roleLessonUsage,
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
@@ -81,8 +80,8 @@ function readNote(): string {
 
 /** Read the lessons' current text; a missing or empty store reads as the empty string (show
  * prints no lessons section). Any other read failure throws, like readNote. Returns the rendered
- * lesson lines plus, when the store holds at least one lesson, the lessons-store usage line —
- * the same live count/bytes line `lesson list` prints. */
+ * lesson lines (each naming its own text size) plus, when the store holds at least one lesson,
+ * the lessons-store usage line — the same live count/bytes line `lesson list` prints. */
 function readLessonsText(): { text: string; usage: string | null } {
   const text = readTextIfExists(lessonsPath(NOTES_PATH!));
   if (text === null) return { text: "", usage: null };
@@ -90,7 +89,7 @@ function readLessonsText(): { text: string; usage: string | null } {
   // The next-id marker is internal bookkeeping, not a lesson: render only the lesson lines,
   // each on its own line. An empty store renders nothing, so show prints no lessons section.
   if (store.lessons.length === 0) return { text: "", usage: null };
-  const rendered = roleLessonsText(store.lessons) + "\n";
+  const rendered = store.lessons.map(roleLessonListLine).join("\n") + "\n";
   const usage = roleLessonUsage(store.lessons, store.nextId);
   return {
     text: rendered,
@@ -98,7 +97,8 @@ function readLessonsText(): { text: string; usage: string | null } {
   };
 }
 
-/** Print a lessons store's text as the show's lessons section: each lesson's line verbatim,
+/** Print a lessons store's text as the show's lessons section: each lesson's line verbatim
+ * (each naming its own text size),
  * then the generated usage line, then a blank line separating the section from the note
  * that follows. The lessons are model-authored, so the text is stripped of terminal controls
  * at this display boundary, exactly as the note is, so a prompt-injected lesson cannot drive
@@ -247,7 +247,8 @@ function lessonRetire(args: string[], lp: string): number {
  * mode); then read the store and print each stored lesson line (terminal controls stripped at
  * the display boundary, the same as `show`), in file order, then — when the store holds at
  * least one lesson — one usage line built from roleLessonUsage so the figure matches the run
- * prompt's; an empty store prints nothing; exit 0. */
+ * prompt's; each listed lesson also names its own text size; an empty store prints nothing;
+ * exit 0. */
 function lessonList(args: string[], lp: string): number {
   const id = args[2];
   if (id !== undefined) return refuse(USAGE);
@@ -258,7 +259,7 @@ function lessonList(args: string[], lp: string): number {
     return refuse(`could not read the lessons: ${errorMessage(err)}`);
   }
   for (const l of store.lessons) {
-    process.stdout.write(stripTerminalControls(`${roleLessonLine(l)}\n`));
+    process.stdout.write(stripTerminalControls(`${roleLessonListLine(l)}\n`));
   }
   if (store.lessons.length > 0) {
     const usage = roleLessonUsage(store.lessons, store.nextId);

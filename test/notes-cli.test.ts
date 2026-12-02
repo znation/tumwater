@@ -410,9 +410,28 @@ test("lesson list prints a lessons-store usage line after the lessons", () => {
   assert.equal(res.status, 0, res.stderr);
   assert.equal(
     res.stdout,
-    "- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n" +
+    "- L1 (2026-11-13): first (5 bytes)\n- L2 (2026-11-14): second (6 bytes)\n" +
       `lessons store: 2 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n`,
   );
+});
+
+test("lesson list names the UTF-8 byte size of a lesson text, not its character count", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
+  fs.writeFileSync(lessonsPath, "<!-- next: L2 -->\n- L1 (2026-11-13): café\n");
+  const res = run(["lesson", "list"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout, /- L1 \(2026-11-13\): café \(5 bytes\)\n/);
+});
+
+test("lesson list leaves the stored file holding canonical lines with no size suffix", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  run(["lesson", "add"], notesPath, "first\n");
+  const res = run(["lesson", "list"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  const stored = lessonsText(lessonsPath)!;
+  assert.match(stored, /- L1 \(2026-[^)]+\): first\n/);
+  assert.ok(!stored.includes("bytes"), "no size suffix in the stored file");
 });
 
 test("lesson list prints 12 of 12 for a full store", () => {
@@ -433,7 +452,7 @@ test("show prints the lessons, the usage line, then the note", () => {
   assert.equal(res.status, 0, res.stderr);
   assert.equal(
     res.stdout,
-    "- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n" +
+    "- L1 (2026-11-13): first (5 bytes)\n- L2 (2026-11-14): second (6 bytes)\n" +
       `lessons store: 2 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n` +
       "\nnote: 11 of 4096 bytes\n\nNote body.\n",
   );
@@ -448,7 +467,7 @@ test("show prints the lessons and usage line with no note", () => {
   assert.equal(res.status, 0, res.stderr);
   assert.equal(
     res.stdout,
-    "- L1 (2026-11-13): a lesson\n" +
+    "- L1 (2026-11-13): a lesson (8 bytes)\n" +
       `lessons store: 1 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n` +
       "\n",
   );

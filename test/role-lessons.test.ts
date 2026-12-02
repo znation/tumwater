@@ -21,6 +21,7 @@ import {
   replaceRoleLesson,
   renderRoleLessons,
   roleLessonLine,
+  roleLessonListLine,
   roleLessonsText,
   retireRoleLesson,
   validateRoleLesson,
@@ -165,6 +166,18 @@ test("roleLessonLine renders one lesson as its display line, exactly the shape p
     nextId: 3,
     lessons: [{ id: "L2", date: "2026-11-13", text: "a durable lesson" }],
   });
+});
+
+test("roleLessonListLine appends the lesson text's own UTF-8 byte size to the canonical line", () => {
+  assert.equal(
+    roleLessonListLine({ id: "L2", date: "2026-11-13", text: "a durable lesson" }),
+    "- L2 (2026-11-13): a durable lesson (16 bytes)",
+  );
+  // "café" is 4 characters but 5 UTF-8 bytes — the cap's unit is bytes, not characters.
+  assert.equal(
+    roleLessonListLine({ id: "L1", date: "2026-11-13", text: "café" }),
+    "- L1 (2026-11-13): café (5 bytes)",
+  );
 });
 
 test("roleLessonsText joins a store's display lines, one per lesson, and is the round-trip twin of renderRoleLessons", () => {
