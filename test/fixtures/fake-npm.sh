@@ -91,8 +91,12 @@ if [ -f "$MANIFEST_DIR/package.json" ] && cmp -s "$MANIFEST_DIR/package.json" "$
     rc=$?
     if [ "$rc" -ge 128 ]; then
       sig=$((rc - 128))
-      kill -s "$sig" "$$" 2>/dev/null
-      exit $rc
+      sig_name=$(kill -l "$sig" 2>/dev/null)
+      if [ -n "$sig_name" ]; then
+        # exec the self-kill so the shim closes with the signal, not exit 128+n: a bare
+        # `kill` followed by `exit` can lose the race on a loaded host and report 137/143.
+        exec kill -s "$sig_name" "$$"
+      fi
     fi
     exit $rc
   fi

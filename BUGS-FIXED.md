@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a gate check killed by an external signal is retried once, and the retry's verdict stands` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`.
+
+Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`. On a loaded host the `exit` can win the race, so the shim closes with exit 137 instead of signal SIGKILL — the harness reads the kill as a deterministic failure and the gate test sees `failed` instead of `skipped`. The shim now `exec`s the self-kill (`exec kill -s "$sig_name" "$$"`), so the shim cannot reach its `exit` at all on the killed path; the signal is guaranteed to be what closes the shim.
+
+~~~~
+✖ a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout (88.879ms)
+AssertionError [ERR_ASSERTION]: the gate stays fail-open on an environmental kill
+- 'skipped'
+at TestContext.<anonymous> (file:///Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/build-check.test.js:355:12)
+generatedMessage: false,
+code: 'ERR_ASSERTION',
+actual: 'failed',
+expected: 'skipped',
+operator: 'strictEqual',
+diff: 'simple'
+}
+lint: clean
+~~~~
+
+**Validation gap:** unclear-invariant — had to reconstruct what the shim must guarantee first; now pinned in test/fixtures/fake-npm.sh with the exec self-kill and verified by direct shell reproduction of the shim under load.
+
 ### The live-orchestrator e2e `a role rejected in its verify runs again while another queued change is still in review` (test/orchestrator-3.e2e.test.ts:564) fails on GitHub CI at 7ba17df4f on both attempts but passes on macOS: the rejected role's fix run never starts within 30 s (reported by the user 2026-12-02) — fixed 2026-12-02 by the operator
 
 **Symptom.** GitHub CI run 46857318418 on main at 7ba17df4f (2026-12-02, the 0.13.0 release cut) failed the e2e tier on this test alone. It failed on attempt 1 (30.6 s) and again on a `gh run rerun --failed` (attempt 2, 30.5 s). Each time the other 86 e2e tests passed:
