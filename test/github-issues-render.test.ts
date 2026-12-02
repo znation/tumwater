@@ -241,6 +241,17 @@ test("stateIssueRows keeps a lost row out of --open and --closed and alone under
   );
 });
 
+test("stateIssueRows keeps a lost upstream row out of both the open and closed subsets", () => {
+  // A lost issue is neither open nor closed by tumwater, so --open must not show it: the docs
+  // promise the issues still open, and the unfiltered read lists it in its own trailing group.
+  const base = ledger().open[0]!;
+  const l = ledger({ open: [base], upstreamClosed: [{ ...base, number: 8, closedAt: NOW }] });
+  const rows = issueRows(l);
+  assert.deepEqual(stateIssueRows(rows, "open").map((r) => r.number), [10], "only the live issue is open");
+  assert.deepEqual(stateIssueRows(rows, "closed"), [], "and none were closed by tumwater");
+});
+
+
 test("renderIssueDetail names only the states the ledger holds and prints the excerpt verbatim", () => {
   const l = ledger({
     declined: { "10": { at: Date.parse(T), updatedAt: T, reason: "already planned" } },

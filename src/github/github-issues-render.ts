@@ -156,8 +156,9 @@ export function isIssueState(raw: string): raw is IssueState {
  * the two front ends cannot divide open from closed differently. A row is told open from closed by
  * `wasClosed`, not by its `closed` marker: an issue reopened after tumwater closed it still carries
  * the marker. A lost row is told by `upstreamClosed` first, so it answers neither older filter —
- * the issues GitHub stopped listing are neither still open nor closed by tumwater, and listing
- * one under `--open` would show a loss as if the mirror still held it. */
+ * the issues GitHub stopped listing are neither still open nor closed by tumwater; `--open`
+ * promises the issues still open, and the read lists the lost ones in their own trailing group, so
+ * listing one under `--open` would show a loss as if the mirror still held it. */
 export function stateIssueRows(rows: readonly IssueRow[], state: IssueState): IssueRow[] {
   return rows.filter((r) => {
     if (state === "lost") return r.upstreamClosed === true;

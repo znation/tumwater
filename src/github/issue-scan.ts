@@ -205,19 +205,21 @@ function toRow(
  * newest `closedAt` (a tie breaking toward the higher number) and stores
  * the list back in ascending number order, the order the read prints. Only a listing known to be
  * complete may call this: a walk cut short at `MAX_ISSUE_PAGES` never saw the issue, so it cannot
- * have missed it. Mutates the ledger; the only other record a loss settles is `waitingPush`, which
- * is dropped for a lost issue because the push banner promises a close GitHub has already made —
- * `closed`, `queued` and `declined` records stay owed even though GitHub no longer lists the issue,
- * since they are the read's history and `isReopened`'s clock, not a promise of a future close.
- * Each newly recorded loss also logs one `github_issue_upstream_closed` event naming the repo, the
- * issue and GitHub's last word on it, so the operator's log says what the ledger-only record
- * cannot: a row already sitting in `upstreamClosed` logs nothing, so a loss is logged once, not
- * once per scan. */
+ * have missed it, and `recordLosses` is false for that walk — but the rows it does list can still
+ * clear a previous loss that reopened. Mutates the ledger; the only other record a loss settles is
+ * `waitingPush`, which is dropped for a lost issue because the push banner promises a close GitHub
+ * has already made — `closed`, `queued` and `declined` records stay owed even though GitHub no
+ * longer lists the issue, since they are the read's history and `isReopened`'s clock, not a
+ * promise of a future close. Each newly recorded loss also logs one
+ * `github_issue_upstream_closed` event naming the repo, the issue and GitHub's last word on it, so
+ * the operator's log says what the ledger-only record cannot: a row already sitting in
+ * `upstreamClosed` logs nothing, so a loss is logged once, not once per scan. */
 function recordUpstreamCloses(
   root: string,
   ledger: GithubIssuesLedger,
   previous: GithubIssuesLedger | null,
   now: number,
+  recordLosses: boolean,
 ): void {
   const openNumbers = new Set(ledger.open.map((row) => row.number));
   // Both carried lists pass the same `Array.isArray` guard every other reader uses: a hand-edited
@@ -225,9 +227,11 @@ function recordUpstreamCloses(
   // list and nothing more, instead of throwing and stopping the scan from writing the ledger.
   const closedRows = Array.isArray(ledger.closedRows) ? ledger.closedRows : [];
   const closedNumbers = new Set(closedRows.map((row) => row.number));
-  const lost = (previous?.open ?? [])
-    .filter((row) => !openNumbers.has(row.number) && !closedNumbers.has(row.number))
-    .map((row) => ({ ...row, closedAt: now }));
+  const lost = recordLosses
+    ? (previous?.open ?? [])
+        .filter((row) => !openNumbers.has(row.number) && !closedNumbers.has(row.number))
+        .map((row) => ({ ...row, closedAt: now }))
+    : [];
   for (const row of lost) {
     logEventBestEffort(root, {
       source: TUMWATER_SOURCE,
@@ -338,8 +342,9 @@ export async function scanGithubIssues(
     }
     // An issue the ledger held open that a complete listing came back without is
     // closed upstream (or deleted, or turned into a PR — the listing cannot tell);
-    // record it so the loss leaves a trace.
-    if (capped === false) recordUpstreamCloses(root, ledger, previous, now);
+    // record it so the loss leaves a trace. A capped listing records no new loss, but
+    // its rows still clear a previous record that reopened.
+    if (capped !== null) recordUpstreamCloses(root, ledger, previous, now, !capped);
     if (gh !== "ok" && (previous === null || previous.gh === "ok")) {
       logEventBestEffort(root, {
         source: TUMWATER_SOURCE,
