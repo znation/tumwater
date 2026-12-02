@@ -138,9 +138,15 @@ test("a queued role's second line keeps the phase's reason, a working role's kee
 
 test("a live role's activity shows its current work, or the stage's placeholder", () => {
   // Current work, full text in the title so a clamped line can still be read.
-  const working = row({ role: "feature", phase: "working 3m · turn 4", currentWork: "Editing src/a.ts" });
-  assert.ok(working.activity.includes(">Editing src/a.ts<"), "activity shows the current work");
+  const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+  const working = row({ role: "feature", phase: "working 3m · turn 4", currentWork: "Editing src/a.ts", claim: "Plan A", claimAt: twoHoursAgo });
+  assert.ok(working.activity.includes(">Editing src/a.ts<"), "activity shows the current work, not the claim");
   assert.ok(working.activity.includes("title='Editing src/a.ts'"), "full text rides in the title");
+  assert.ok(!working.activity.includes("claimed"), "the claim age does not displace live work");
+  // A merging instance with a claim names the entry it holds and its age instead of the summary.
+  const merging = row({ role: "feature-2", phase: "merging 1m", claim: "Plan A", claimAt: twoHoursAgo }, { merge: { "feature-2": "Merge 3 commits" } });
+  assert.match(merging.activity, /Plan A · claimed 2h ago/);
+  assert.match(merging.activity, /title='Plan A · claimed 2h ago'/);
   // No work text yet — the stage's own placeholder, not a blank cell.
   assert.ok(row({ role: "feature", phase: "working 0s" }).activity.includes("Starting up…"));
   assert.ok(row({ role: "feature", phase: "reviewing 1m" }).activity.includes("Reviewing the change…"));
