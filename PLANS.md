@@ -162,6 +162,59 @@ the decision they call for.
   plan|bug --list`, `tumwater backlog` or the dashboard's Plans/Bugs tabs; or edit the backlog
   entries themselves.
 
+### `tumwater-team status` names when each claim-less idle role next runs, so a run reading its team can tell a sibling sleeping out an interval or backoff from one that has simply finished its last run (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md) and the doctor/upstream-mirror entry (src/doctor/, test/doctor-checks.test.ts, docs/feature-doctor.md, docs/invariants.md); none names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md, and this entry adds no new invariant; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** `tumwater-team status` is a run's view of its own team, but a claim-less role only
+says `idle — last: … 5m ago`: it does not say whether that role is waiting out its
+`minRunIntervalSeconds`, a backoff after repeated failures, or a yield-stretched gap, or is free
+to run on the next poll. `tumwater status` already answers that in its `next run` cell; give the
+team view the same fact rather than leaving the operator and a run to run the other command.
+
+**Approach.**
+- In `src/team-cli.ts`, import the existing `nextRunCell` from `./ui/status-render.js` (the one
+  home of the next-run rule: a stopped team, an in-flight role or an active phase reads `-`, a
+  due role reads `now`, a future one its remaining time, a backoff `sleeping <duration>`, and the
+  yield multiplier `×N`). Do not copy its rules into a second helper.
+- In `statusLines`, for a claim-less role line only, when the computed `state` is `idle` and
+  `nextRunCell(row, state, now, snap.running)` returns a value other than `-` or exactly `now`,
+  append ` · next run: <cell>` after the line's last field (after the `last: …` fragment when
+  one exists, else directly after the state). A due-but-unblocked role gains nothing: `idle`
+  already means it may run now. A done-now cell carrying a yield multiplier (for example
+  `now ×4`) is kept, since it means the role is waiting out a stretched gap.
+- Leave a claim-holding role line unchanged (its claim and held age are the useful fields), and
+  leave paused and running roles without the suffix (`nextRunCell` already returns `-` for a
+  stopped team and an in-flight role; the `idle` guard covers paused roles). The existing
+  `boundedView` 4 KB cut stays the outer wrapper.
+- docs/how-it-works.md's `tumwater-team` paragraph names the suffix: each claim-less idle role
+  says when it next runs, using the same `next run` wording and rules as `tumwater status`, and
+  the suffix is absent when the team is stopped, the role is paused or in flight, or the role
+  holds a claim.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- With an orchestrator marker making the team running, a `feature` runner state whose
+  `lastResult` is `no_change`, `lastRunEndedAt` is five minutes ago and `nextRunAt` is ten
+  minutes from now renders `feature — idle — last: no change 5m ago · next run: 10m`.
+- The same state with `backoffSeconds` positive and the same `nextRunAt` renders
+  `… · next run: sleeping 10m`; a runner state with `nextRunAt` in the past gains no suffix
+  (`feature — idle — last: no change 5m ago`), and one whose `nextRunAt` is past but whose
+  `recentOutcomes` gives a yield multiplier of 4 keeps the suffix (`… · next run: now ×4`).
+- A claim-less idle role with no `lastResult` reads `readme — idle · next run: 10m`; a
+  claim-holding role, a running role and a paused role gain no suffix, and their lines match
+  the fixture's existing shape otherwise.
+- A stopped team (no orchestrator info) renders every role line byte-identically to today,
+  including the existing `feature — idle — last: merged 5m ago`, `bugfix — idle` and
+  `readme — idle` cases, and the full view still cuts at most 4,096 bytes with the existing
+  `… (<k> more lines)` marker.
+- `tumwater status`'s own `next run` cell is unchanged; the team view names the same cell value
+  for the same runner state and `now`.
+
+**Do not.** Change `nextRunCell`, `src/ui/status-render.ts`, the status snapshot, or any command
+other than `tumwater-team status`; add a flag, subcommand or JSON shape; print the suffix on a
+claim-holding, paused, running or stopped-team line; or add an invariant entry (INV-CS2's
+read-only and 4 KB guarantees are unchanged).
+
 ## Objections
 
 
