@@ -17,6 +17,8 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { loadConfigSafe, defaultConfig } from "../config/config.js";
 import { seamContextWindowForRole } from "../pi/pi-models.js";
 import { nonNegativeNumber } from "../files/json-object.js";
+import { readPostReviews } from "../review/post-merge-review.js";
+import { postReviewState, type PostReviewState } from "../review/post-merge-review-render.js";
 import type { HarnessEvent } from "../events/events.js";
 
 /** One run's full event trail, as `tumwater history <role> <n>` and the GUI's run drill-down
@@ -105,6 +107,11 @@ export interface RunDetail {
   reverted:
     | { kind: "operator"; sha: string; revert: string; failingTests: string[] }
     | null;
+  /** The live queue entry's state for the run's landed sha (`mergedSha ?? runCommitSha`), or
+   * absent when the queue holds no entry for it. The post-merge review happens after the run,
+   * so it is not in the run's trail; naming it here lets the operator see a turned-back or stuck
+   * review from the header alone. */
+  postReview?: { state: PostReviewState; failures: number; reasons: string[]; fixed: string | null };
 }
 
 /** The commit a run pinned: the `commit` of the first `merge_queued`/`merge_done` event in its
@@ -340,7 +347,26 @@ function detailFrom(
     reverted: null,
   };
   detail.reverted = revertedOf(detail, all);
+  detail.postReview = postReviewOf(root, detail);
   return detail;
+}
+
+/** The live post-merge review queue entry for this run's landed sha, or undefined when the
+ * queue holds no entry for it (or the run pinned no commit). Targets the landed sha
+ * (`mergedSha ?? runCommitSha`) — the sha the reviewer reviewed — never a stale pin. Reads
+ * `.tumwater/state/post-review.json` through the stat-cached reader, so a missing or torn
+ * file degrades to no entry rather than throwing. */
+function postReviewOf(root: string, d: RunDetail): RunDetail["postReview"] {
+  const target = d.mergedSha ?? runCommitSha(d);
+  if (target === null) return undefined;
+  const entry = readPostReviews(root).find((e) => e.commit === target);
+  if (entry === undefined) return undefined;
+  return {
+    state: postReviewState(entry),
+    failures: entry.failures ?? 0,
+    reasons: entry.rejected ?? [],
+    fixed: entry.fixed ?? null,
+  };
 }
 
 /** The revert of a run's landed change, matched from the unfiltered event list (the revert

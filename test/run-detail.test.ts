@@ -1026,3 +1026,21 @@ test("history <role> --last --model <selector> through the CLI is not read as a 
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^bugfix run #5 /);
 });
+
+test("renderRunDetail names the post-merge review cell, each of the four states, and none when absent", () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    start({ ts: 1000 }),
+    { ts: 1500, source: "bugfix", type: "merge_queued", commit: "aaaaaaa1111" } as HarnessEvent, // retired-name-ok: legacy event field in a fixture
+    end({ ts: 2000 }),
+  ]);
+  const base = readRunDetail(root, "bugfix", 3)!;
+  const header = (d: Partial<RunDetail>): string => renderRunDetail({ ...base, ...d }).split("\n")[0]!;
+  assert.match(header({ postReview: { state: "waiting", failures: 0, reasons: [], fixed: null } }), / · post-merge review pending$/);
+  assert.match(header({ postReview: { state: "failing", failures: 2, reasons: [], fixed: null } }), / · post-merge review failing \(2 failed review runs\)$/);
+  assert.match(header({ postReview: { state: "failing", failures: 1, reasons: [], fixed: null } }), / · post-merge review failing \(1 failed review run\)$/);
+  assert.match(header({ postReview: { state: "rejected", failures: 0, reasons: ["a.test.ts fails", "b.test.ts fails"], fixed: null } }), / · post-merge review rejected — a\.test\.ts fails$/);
+  assert.match(header({ postReview: { state: "rejected", failures: 0, reasons: [], fixed: null } }), / · post-merge review rejected$/);
+  assert.match(header({ postReview: { state: "fixed", failures: 0, reasons: [], fixed: "bbbbbbbb2222" } }), / · post-merge review fixed as bbbbbbbb$/);
+  assert.doesNotMatch(header({ postReview: undefined }), /post-merge review/);
+});

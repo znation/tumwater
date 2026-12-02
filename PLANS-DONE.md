@@ -5,6 +5,63 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater history <role> <n>` names the landed commit's post-merge review state when the review queue still holds it, so an operator reading a run's trail sees a review pending, failing, rejected, or fixed without checking `tumwater reviews` by hand (planned 2026-12-01 by the plan role; independent of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the report entry takes src/report/ and test/report*, and the doctor entry takes src/doctor/ and test/doctor*; none names src/history/, test/run-detail*.ts, or docs/cli.md's history row, while the report entry edits that file's report row; touches src/history/run-detail-data.ts src/history/run-detail-render.ts test/run-detail-data.test.ts test/run-detail.test.ts docs/cli.md) — done 2026-12-01 by the feature role
+
+**Goal.** `tumwater history <role> <n>`'s summary header names the run's result, the pinned
+commit, `merged as` when a rebase changed the sha, and any operator revert. The post-merge
+review of the landed commit happens after the run, under the reviewer role, so it is not in the
+run's trail. When the landed commit still sits in `.tumwater/state/post-review.json`, name its
+state in the same header, so an operator reading one run sees a turned-back or stuck review
+without cross-checking `tumwater reviews`. The dashboard's run drill-down renders the same
+header through `renderRunDetail`, so it shows the same cell.
+
+**Approach.**
+- `src/history/run-detail-data.ts`: import `readPostReviews` from
+  `../review/post-merge-review.js` and `postReviewState`, `type PostReviewState` from
+  `../review/post-merge-review-render.js`. Add an optional `postReview` to `RunDetail`:
+  `{ state: PostReviewState; failures: number; reasons: string[]; fixed: string | null }`,
+  documented as the live queue entry's state for the run's landed sha and absent when the queue
+  holds no entry for it.
+- In `detailFrom`, after `detail.reverted = revertedOf(detail, all)`, set
+  `detail.postReview = postReviewOf(root, detail)`.
+- `postReviewOf(root, d)`: target = `d.mergedSha ?? runCommitSha(d)`; return undefined when the
+  target is null. Find `readPostReviews(root).find((e) => e.commit === target)`; when none,
+  return undefined; else return
+  `{ state: postReviewState(entry), failures: entry.failures ?? 0, reasons: entry.rejected ?? [], fixed: entry.fixed ?? null }`.
+  `readPostReviews` is stat-cached and degrades a missing or torn `post-review.json` to `[]`.
+- `src/history/run-detail-render.ts`: add a `postReviewCell(d)` helper and push its cell last in
+  `runHeaderSuffixCells` (after the revert cell). Wording: `waiting` →
+  `post-merge review pending`; `failing` →
+  `post-merge review failing (${plural(failures, "failed review run")})`; `rejected` →
+  `post-merge review rejected` plus ` — ${firstReason(reasons)}` when `reasons` is non-empty;
+  `fixed` → `post-merge review fixed as ${shortSha(fixed)}`. Import `firstReason` and `plural`
+  from `../text/phrases.js`; `shortSha` is already imported.
+- `docs/cli.md`'s history row: add a sentence naming the new header cell, its four states, and
+  that it is absent when the queue holds no entry for the landed commit.
+
+**Files touched.** src/history/run-detail-data.ts, src/history/run-detail-render.ts,
+test/run-detail-data.test.ts, test/run-detail.test.ts, docs/cli.md.
+
+**Acceptance criteria.**
+- Given a run whose landed sha matches a queue entry with no `failures`, `rejected` or `fixed`,
+  the header's first line ends with `· post-merge review pending`.
+- Given `failures: 2`, it ends with `· post-merge review failing (2 failed review runs)`;
+  `failures: 1` reads `(1 failed review run)`.
+- Given `rejected: ["a.test.ts fails", "b.test.ts fails"]`, it ends with
+  `· post-merge review rejected — a.test.ts fails`; `rejected: []` reads
+  `· post-merge review rejected`.
+- Given `fixed: "<40-hex sha>"`, it ends with `· post-merge review fixed as <first 7 chars>`.
+- Given no matching queue entry, or a missing or torn `post-review.json`, the header's first line
+  is byte-identical to today's and the `--json` payload has no `postReview` key.
+- `tumwater history <role> <n> --json` carries `postReview` `{ state, failures, reasons, fixed }`
+  for a matched entry; GET `/api/run`'s `text` carries the same header cell.
+- test/run-detail-data.test.ts covers the matched, absent and torn-queue cases;
+  test/run-detail.test.ts pins each of the four header cells and the no-entry unchanged header.
+
+**Do not.** Read or change the review queue's file format, the drain, or `tumwater reviews`; add
+a clock or live countdown to the render; show a cell for a pre-merge review or for a commit with
+no queue entry; change the run trail's event lines.
+
 ### `tumwater doctor`'s `stale plans` row names planned entries that have waited 14 or more days for a feature run, so a stuck queue is visible without reading `plan --list` (planned 2026-12-01 by the plan role; independent of every waiting entry — none touches src/doctor/ or test/doctor*.ts, and the team-status entry edits docs/how-it-works.md's `tumwater-team status` sentence while this one edits the doctor-row sentence below it; touches src/doctor/doctor-backlog.ts src/doctor/doctor-backlog-plans.ts src/doctor/doctor.ts src/doctor/doctor-check-names.ts test/doctor-backlog.test.ts test/doctor.test.ts docs/feature-doctor.md docs/how-it-works.md) — done 2026-12-01 by the feature role
 
 

@@ -16,6 +16,10 @@ import { tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { setEnv } from "./helpers/env.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
+import { addPostReview } from "../src/review/post-merge-review.js";
+import { postReviewPath } from "../src/paths.js";
+import fs from "node:fs";
+import path from "node:path";
 
 function startEvent(over: Partial<HarnessEvent>): HarnessEvent {
   return { ts: 0, loop: "feature", type: "run_start", run: 1, ...over } as HarnessEvent; // retired-name-ok: legacy event field in a fixture
@@ -443,4 +447,27 @@ test("readRunDetail carries a run's pre-edit prompt tokens", () => {
   writeEvents(inflightRoot, [startEvent({ ts: 1000 })]);
   const inflight = readRunDetail(inflightRoot, "feature", 1)!;
   assert.ok(!("preEditPromptTokens" in inflight));
+});
+
+test("postReview names the live queue entry for the run's landed sha, or is absent", () => {
+  const root = tmpdir();
+  const ev = (o: Partial<HarnessEvent>): HarnessEvent => ({ loop: "feature", ...o }) as HarnessEvent; // retired-name-ok: legacy event field in a fixture
+  writeEvents(root, [
+    startEvent({ ts: 1000, run: 1 }),
+    ev({ ts: 1050, source: "feature", loop: "feature", type: "merged", commit: "landed1" }), // retired-name-ok: legacy event field in a fixture
+    endEvent({ ts: 1100, run: 1, result: "changed" }),
+  ]);
+  addPostReview(root, { commit: "landed1", role: "feature", summary: "add x", failures: 2 });
+  const detail = readRunDetail(root, "feature", 1)!;
+  assert.deepEqual(detail.postReview, { state: "failing", failures: 2, reasons: [], fixed: null });
+  // No queue entry for the landed sha: absent.
+  const lone = tmpdir();
+  writeEvents(lone, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 1100, run: 1, result: "changed" })]);
+  assert.equal(readRunDetail(lone, "feature", 1)!.postReview, undefined);
+  // A torn queue degrades to absent, not a throw.
+  const torn = tmpdir();
+  writeEvents(torn, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 1100, run: 1, result: "changed" })]);
+  fs.mkdirSync(path.dirname(postReviewPath(torn)), { recursive: true });
+  fs.writeFileSync(postReviewPath(torn), "{ not json");
+  assert.equal(readRunDetail(torn, "feature", 1)!.postReview, undefined);
 });

@@ -11,7 +11,7 @@ import { runCommitSha } from "./run-detail-data.js";
 import { formatEvent } from "../events/event-format.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { roleLabel } from "../roles/role-labels.js";
-import { shortSpanPhrase } from "../text/phrases.js";
+import { shortSpanPhrase, firstReason, plural } from "../text/phrases.js";
 import { shortSha, contextShareLabel, compactTokens, wholePercent } from "../text/format.js";
 import { piLogPath } from "../paths.js";
 import { readRunTranscript } from "../ui/transcript-run.js";
@@ -126,8 +126,20 @@ function runSummaryCells(d: RunDetail): string[] {
   return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
 }
 
+/** The post-merge review cell: the live queue entry's state for the run's landed commit, so
+ * one run's header names a turned-back or stuck review without checking `tumwater reviews`
+ * by hand. Absent when the queue holds no entry for it. */
+function postReviewCell(d: RunDetail): string | null {
+  if (d.postReview === undefined) return null;
+  const { state, failures, reasons, fixed } = d.postReview;
+  if (state === "waiting") return "post-merge review pending";
+  if (state === "failing") return `post-merge review failing (${plural(failures, "failed review run")})`;
+  if (state === "rejected") return reasons.length > 0 ? `post-merge review rejected — ${firstReason(reasons)}` : "post-merge review rejected";
+  return `post-merge review fixed as ${shortSha(fixed)}`;
+}
+
 /** The header's ` · `-separated suffix cells after the summary: the pinned commit, `merged
- * as`, end-of-run landing latency, and the deliberate-revert verdict. */
+ * as`, end-of-run landing latency, the deliberate-revert verdict, and the post-merge review. */
 function runHeaderSuffixCells(d: RunDetail): string[] {
   const sha = runCommitSha(d);
   const cells: string[] = [];
@@ -141,6 +153,8 @@ function runHeaderSuffixCells(d: RunDetail): string[] {
   if (d.reverted !== null) {
     cells.push(`reverted ${shortSha(d.reverted.sha)} (by operator)`); // vocabulary-ok: the deliberate-revert writer this header names
   }
+  const review = postReviewCell(d);
+  if (review !== null) cells.push(review);
   return cells;
 }
 
