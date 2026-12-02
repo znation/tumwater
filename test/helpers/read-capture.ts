@@ -2,11 +2,12 @@ import fs from "node:fs";
 
 /** The tests' single home for "read a capture log, or empty if the fake never wrote it": the
  * `fs.existsSync(f) ? fs.readFileSync(f, "utf8") : ""` guard that eleven call sites across seven
- * test files hand-rolled when this was factored out (2026-11-21), plus three converted since. The
+ * test files hand-rolled when this was factored out (2026-11-21), plus four converted since. The
  * capture logs the fake shims append to — the codex/opencode delete captures in retention,
  * session-ledger, session-ledger-prune and opencode-run, a fake pi's argv log in
  * orchestrator-budget, `loggingGit`'s fake-git call log in orchestrator-poll-reserve-exit,
- * github-issue-mirrors and github-issue-queue, a notify hook's output file in cli-start-shutdown.
+ * github-issue-mirrors, github-issue-queue and github-issue-close, a notify hook's output file in
+ * cli-start-shutdown.
  * A fake shim writes its capture file only when it is invoked,
  * so an absent file is the answer "nothing was called", and an assertion on "" is the meaningful
  * one. Unlike readJson, this is tolerant on purpose: a test that needs the file to exist

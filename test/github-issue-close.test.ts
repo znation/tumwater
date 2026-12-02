@@ -18,6 +18,7 @@ import { mirrorStates, type MirrorEntry } from "../src/github/issue-mirrors.js";
 import { pollGithubIssues, scanGithubIssues, type IssueScanClock } from "../src/github/issue-scan.js";
 import { fakeGh } from "./fakes/fake-gh.js";
 import { tmpdir, loggingGit } from "./fixtures/repo-fixtures.js";
+import { readCapture } from "./helpers/read-capture.js";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
 
@@ -467,9 +468,7 @@ test("a pushed fix closes its waiting issue within minutes, between scans, witho
 
 /** How many fix-finding archive walks a logging-git log names: the one `-G` diff-grep per tip. */
 function fixWalkCount(logFile: string): number {
-  if (!fs.existsSync(logFile)) return 0;
-  return fs
-    .readFileSync(logFile, "utf8")
+  return readCapture(logFile)
     .split("\n")
     .filter((line) => line.includes("-G^### ")).length;
 }
