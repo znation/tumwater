@@ -30,7 +30,8 @@ import type { GithubIssuesSummary } from "../github/github-issues-state.js";
 export interface StatusSnapshot {
   /** Whether the orchestrator is currently running. */
   running: boolean;
-  /** Pid of the running orchestrator, when one is running. Absent otherwise. */
+  /** Pid from the orchestrator info file (the live team's while one is running; a stale
+   * info file can outlive a crashed orchestrator). */
   pid?: number;
   /** Number of prompts in the director queue. */
   inbox: number;
@@ -92,10 +93,11 @@ export interface StatusSnapshot {
      * computed fact rather than three derivations. `status --json` and `/api/status` carry it
      * to scripts through the snapshot's own serialization. */
     capHitAt: number | null;
-    /** True when no cap is reached (the budget gate is not in its over-cap state). */
+    /** True when every model the team could use is unpriced or zero-cost, so spend can
+     * never reach a cap (both dashboards show `· budget: n/a`). */
     free: boolean;
-    /** The fallback model pair the budget gate has demoted to (see the `tiers` block below);
-     * null when no demotion is in effect. */
+    /** The cost-free fallback pair roles switch to once the cap is reached; null unless one
+     * is configured, priced at zero by pi, and not demoted by the running breaker. */
     fallback: { backend?: string; provider?: string; model?: string } | null;
     /** The per-tier fallback labels (part 7b/8): tier → `provider/model[ (from <tier>)]` —
      * non-null ONLY while the cap is reached and the tiers resolve to two or more distinct
@@ -271,8 +273,8 @@ export interface StatusSnapshot {
      * common empty case carries no field. (`depth` can be positive with `entries` absent: it
      * also counts the unreadable files the reader skips.) */
     entries?: Array<{ role: string; sha: string; run: number; summary: string; enqueuedAt: number; revisionRound?: number; priorObjections?: number; retry?: string; notBefore?: number; highFriction?: true; retryCount?: number }>;
-    /** The single change currently on the merge path — set only while a merge is actually
-     * running. Absent otherwise. */
+    /** The in-flight merge marker: the changes merging right now, set only while a merge
+     * is actually running. Absent otherwise. */
     inFlight?: MergeInFlight;
   };
   /** Main's newest merge-scope build check:

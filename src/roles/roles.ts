@@ -19,13 +19,11 @@ export type { Role };
  * driven by operator prompts, not a find prompt: an un-targeted `tumwater prompt` queues
  * there. It keeps running through a team-wide `pause` (which stops only the roles);
  * an un-targeted `stop` signals the whole orchestrator, director included. */
-/** The id of the director role — the one role that steers the team. */
 export const DIRECTOR_ROLE = "director";
 
 /** The bugfix role's id. It is the one work role that also defers like a maintenance role while its
  * backlog (BUGS.md `## Open`) is empty — see deferRun in src/scheduling/scheduling.ts. With open
  * bugs it never defers, but pollRunnerReasons stands it down while all of them are held. */
-/** The id of the bugfix role. */
 export const BUGFIX_ROLE = "bugfix";
 
 /** Work-tier roles (need-based prioritization): they

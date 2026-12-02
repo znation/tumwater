@@ -26,8 +26,6 @@ export function isPermanentConfigError(text: string): boolean {
  * team/team-hold.ts) groups a storm by kind — two roles hitting the same kind is one storm,
  * two hitting different kinds is not — so the observation carries the kind instead of
  * re-matching the text later. Defined beside the classifier that produces it. */
-/** The per-kind vocabulary of the pi backend failures, shared by the team-hold storm
- * grouping, the merge path and the pi adapter's stderr path (see the module doc). */
 export type BackendFailureKind =
   | "connection"
   | "timeout"
