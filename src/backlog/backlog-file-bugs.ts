@@ -77,11 +77,29 @@ function quarantineDedupeKey(test: string): string {
   return t.slice(0, startIdx - 1).trim();
 }
 
+/** The fixed part of a quarantine entry's title after the quoted test id: the filing rule and
+ * the role that filed it. A quarantine title reads `` `<test>`<this> <date>) ``. */
+const QUARANTINE_TITLE_TAIL = "` failed, then passed on the same tree (quarantined by tumwater";
+
+/** The test id a quarantine entry's heading was filed for: the text between its opening backtick
+ * and QUARANTINE_TITLE_TAIL, or undefined when `heading` is not a quarantine title. */
+function quarantinedTestId(heading: string): string | undefined {
+  const at = heading.startsWith("`") ? heading.indexOf(QUARANTINE_TITLE_TAIL) : -1;
+  return at === -1 ? undefined : heading.slice(1, at);
+}
+
+/** Whether `text` quotes `id` (in backticks or double quotes) as a whole id: the closing quote
+ * follows, or a parametrize variant's leading ` (` does, so an id that merely prefixes a longer
+ * test's id does not match. */
+function quotesId(text: string, id: string): boolean {
+  return [`\`${id}\``, `"${id}"`, `\`${id} (`, `"${id} (`].some((quoted) => text.includes(quoted));
+}
+
 /** The start of a quarantine entry's title for `test`, up to the date. appendBugEntryLocked
  * collapses whitespace in the title, so the test part is collapsed the same way; collapsing the
  * whole prefix would trim its trailing space. */
 function quarantineTitlePrefix(test: string): string {
-  return collapseWhitespace(`\`${test}\` failed, then passed on the same tree`) + " (quarantined by tumwater ";
+  return `${collapseWhitespace(`\`${test}${QUARANTINE_TITLE_TAIL}`)} `;
 }
 
 /** Output fenced into a bug body: a fence of its own length cannot be closed by the quoted text. */
@@ -274,12 +292,16 @@ export async function fileQuarantineBugsOnMain(
       title: `${prefix}${date})`,
       body,
       // Dedupe under the lock, against the headings fileBugsOnMain reads: the reused heading
-      // (not a duplicate) is returned in headings and zipped back to this test below. The key
-      // matches the quoted prefix of a filed title (the full id follows it in the same backtick),
-      // so a variant's entry is found by the shared prefix; the quoted-id lookup covers headings
-      // that quote the id in prose.
+      // (not a duplicate) is returned in headings and zipped back to this test below. A filed
+      // quarantine title is matched by its quoted id's dedupe key, so a variant reuses its test's
+      // entry; the quoted-id lookup covers headings that quote the id in prose.
       ifOpen: (open: string[]) =>
-        open.find((t) => t.startsWith(`\`${dedupeKey}`)) ?? open.find((t) => t.includes(`"${dedupeKey}"`) || t.includes(`\`${dedupeKey}`)),
+        open.find((t) => {
+          const filed = quarantinedTestId(t);
+          return filed !== undefined && quarantineDedupeKey(filed) === dedupeKey;
+        }) ??
+        open.find((t) => quotesId(t, test)) ??
+        open.find((t) => quotesId(t, dedupeKey)),
       amend: (md: string, heading: string) => recordRecurrence(md, heading, test, date, tail),
     });
   }

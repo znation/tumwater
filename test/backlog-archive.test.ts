@@ -747,6 +747,19 @@ test("a later variant of a flake reuses the earlier entry instead of appending a
   assert.doesNotMatch(text, /\(cell=\(76, 83, 63, 26\)\)/, "a reused entry is not rewritten without a wait to lift");
 });
 
+test("a test id that only prefixes another test's id does not reuse that test's quarantine entry", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const longer = "test_alpha_beta";
+  const shorter = "test_alpha";
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: longer }, { test: shorter }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 2, "each test gets its own entry");
+  assert.match(text, /### `test_alpha` failed/, "the shorter test is filed under its own title, not the longer one's");
+});
+
 test("archiveFinishedOnMain skips and leaves the archive intact when an archive file cannot be read", async () => {
   const root = makeRepo();
   seedCommit(root, "PLANS.md", plans("### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n"), "seed plans");
