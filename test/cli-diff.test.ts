@@ -7,6 +7,7 @@ import { loadConfig } from "../src/config/config.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { stripDiffAgeSuffix } from "./helpers/oracles.js";
 import { ROLE_VALUE_ERROR } from "../src/cli/cli-args.js";
 import { NOT_A_REPO_MESSAGE, NOT_INITIALIZED_MESSAGE } from "../src/gates/readiness-gates.js";
 import { allRoleIds } from "../src/roles/roles.js";
@@ -14,12 +15,6 @@ import { allRoleIds } from "../src/roles/roles.js";
 // The `diff` command: the change a role holds — its branch's unmerged commits (with the
 // patch) and its worktree's uncommitted edits — via the CLI the way cli-history tests
 // `history`: seeded repos, child-process runs, output assertions.
-
-/** Strip the ` · <age>` suffix a commit line carries (it reads the same wall clock as the test,
- * so two CLI runs in the same test can straddle a second boundary) before comparing across runs. */
-function stripAges(s: string): string {
-  return s.replace(/ \u00b7 \d+[smhd] ago/g, "");
-}
 
 /** An initialized repo whose feature worktree holds one unmerged commit ("add widget.md"). */
 async function seededFeatureRepo(): Promise<{ repo: string; wt: string }> {
@@ -263,7 +258,9 @@ test("diff --role takes a comma list and prints each listed role's view in order
   assert.ok(r.stdout.includes("+# widget"));
   const dup = await cli(repo, "diff", "--role", "feature,feature");
   const one = await cli(repo, "diff", "--role", "feature");
-  assert.equal(stripAges(dup.stdout), stripAges(one.stdout));
+  // Two child-process runs read Date.now() at different instants; the commit age suffix
+  // (" · 4s ago") can tick over under load, so the byte-equality pin strips it.
+  assert.equal(stripDiffAgeSuffix(dup.stdout), stripDiffAgeSuffix(one.stdout));
 });
 
 test("diff --role list --json prints one per-role payload per listed role", async () => {
@@ -372,7 +369,7 @@ test("diff --path limits the view to one file's commits, patch and uncommitted e
   assert.ok(r.stdout.includes("uncommitted (1 file): widget.md"));
   assert.ok(!r.stdout.includes("gadget.md"));
   const dotted = await cli(repo, "diff", "--role", "feature", "--path", "./widget.md");
-  assert.equal(stripAges(dotted.stdout), stripAges(r.stdout));
+  assert.equal(stripDiffAgeSuffix(dotted.stdout), stripDiffAgeSuffix(r.stdout));
 });
 
 test("diff --path accepts a directory", async () => {

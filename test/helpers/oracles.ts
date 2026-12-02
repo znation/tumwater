@@ -93,3 +93,10 @@ export function hasLoneSurrogate(s: string): boolean {
   }
   return false;
 }
+
+/** The commit-age suffix `diff` appends to a commit line (` · 4s ago`) — two child-process
+ * CLI runs of the same tree read `Date.now()` at different moments, so the suffix can tick
+ * over under load; normalize it away when comparing two runs' stdout byte-for-byte. */
+export function stripDiffAgeSuffix(s: string): string {
+  return s.replace(/ · \d+[smhd] ago/g, "");
+}

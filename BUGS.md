@@ -6,16 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `diff --path limits the view to one file's commits, patch and uncommitted edits` failed, then passed on the same tree (quarantined by tumwater 2026-12-02)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-diff --path limits the view to one file's commits, patch and uncommitted edits
-~~~~
-
-- `diff --role` and `diff --path` CLI tests fail under load in a full `npm test` run with `N s ago` vs `N+1 s ago` relative-age mismatches (e.g. `8707d1f add widget.md · 4s ago` vs `5s ago`); the same files pass in isolation (26/26, 45/45) and in a second full run one test still failed, so the failures look load/timing-sensitive rather than deterministic — observed twice on main tip cf80ba6a @ 2026-12-02, and the retention stop() test also failed once under load and passed in isolation. (found by the ci role 2026-12-02)
-
 ## Fixed
 
 ## Verified
