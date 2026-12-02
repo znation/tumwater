@@ -416,7 +416,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   // header badge renders and the in-window boolean the active reading turns on; the value is
   // read fresh from the same cached config load the budget block uses, so a live edit shows
   // on the next poll exactly when the gate applies it.
-  const quiet = quietHoursStatus(cfg.quietHours, new Date());
+  const quiet = quietHoursStatus(cfg.quietHours, new Date(now));
   // The spend/billing block (status-budget.ts): the budget object, the per-backend
   // subscription windows and the team-global free-ness answer, and the two per-role pause
   // verdicts, all from one readPiProviders and one readAccount per backend in use per poll.
