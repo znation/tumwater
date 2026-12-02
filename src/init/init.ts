@@ -509,7 +509,8 @@ function seedStarterDirs(root: string, tpl: InitPlan["tpl"], writers: SeedWriter
   }
 }
 
-/** What gets committed: the committable filter and the `git add` / staged-check / commit.
+/** What gets committed: the committable filter, `git add`, and the commit; a failed commit
+ * falls back to the staged-index probe to tell "nothing staged" from a real failure.
  * Returns `[committed, committable]` — whether a commit actually ran, and the exact pathspec
  * it added and committed (created minus the gitignored config and the empty starter
  * directories). The pathspec is returned even when no commit ran (a dry run, or a config-only
