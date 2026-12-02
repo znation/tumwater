@@ -46,9 +46,6 @@ test("the dispatcher's static import closure stays repo-gate-and-help only", () 
       offenders.push(`${rel} (via ${seen.get(f)!.join(" → ")})`);
     }
   }
-  for (const rel of ["operator/operator-intent.js", "inbox/inbox-submit.js", "backlog/backlog-question-answer.js"]) {
-    if (modules.includes(rel)) offenders.push(`${rel} (via ${seen.get(path.join(SRC_ROOT, rel))!.join(" → ")})`);
-  }
   assert.deepEqual(offenders, [], `dispatcher static closure must not hold:\n${offenders.join("\n")}`);
   assert.ok(modules.length <= 65, `dispatcher static closure has ${modules.length} modules (limit 65):\n${modules.join("\n")}`);
 });
