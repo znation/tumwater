@@ -105,6 +105,57 @@ open bug is held. The list should name each recurrence wait's remaining days bes
   alert, or change `BUGFIX_WAIT_QUIET_DAYS`, the auto-close behaviour or `quietWaitsOf`'s
   selection.
 
+### `tumwater-team runs` names how long each recent run took, as `tumwater history` does, so a run reading its team sees whether a sibling's latest work was a quick check or a long agent run instead of only its result and summary (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the `bug --list` wait-days entry (src/backlog/backlog-eligibility.ts, src/cli/cli-backlog-view.ts and its tests); the in-flight bootstrap-header entry edits `statusLines` in the same src/team-cli.ts and its docs/how-it-works.md status sentence, while this entry edits `runLine` and the docs runs sentence, so whichever lands second rebases there; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** `tumwater-team runs` prints one line per recent completed run: the local stamp, role,
+`#run`, result, and the squashed detail. `tumwater history` already names the same runs'
+duration in its own row (`runRowCells` uses `shortSpanPhrase(row.durationMs)`), and `RunRow`
+carries `durationMs`, but the team view drops it. A run reading its siblings' recent runs can see
+what they produced but not whether the work was seconds or an hour, so it cannot tell a quick
+no-op from a long agent run without opening `tumwater history`. Name the paired duration on each
+run line that has one.
+
+**Approach.**
+- src/team-cli.ts: import `shortSpanPhrase` from `./text/phrases.js` beside the existing text
+  helpers. In `runLine`, after the result and before the ` — ` detail separator, append
+  ` · ${shortSpanPhrase(row.durationMs)}` only when `row.durationMs !== null`. `RunRow`'s
+  `durationMs` is null exactly when the run's `run_start` is not in the scanned window
+  (`readRunRows`'s existing absent-start rule), so an unpaired row keeps today's line byte for
+  byte and no fabricated dash is added.
+- Update the module docblock's `runs` description and the `USAGE` runs line to say each run
+  names how long it took (from its `run_start`), alongside its result and detail.
+- docs/how-it-works.md: in the `tumwater-team runs` parenthetical, extend "recent runs and their
+  results" to say each run also names how long it took (the paired `run_start`-to-`run_end`
+  span, omitted when the log no longer holds the start).
+- test/team-cli.test.ts: keep the existing exact-output runs cases (their fixtures write
+  `run_end` alone, so `durationMs` is null and the output is unchanged). Add a case that writes
+  a `run_start` at `base` and a `run_end` at `base + 90_000` for one run, and the same for a
+  second run spanning `130_000` ms, then asserts the two rows read
+  `<local stamp> feature #1 changed · 90s — <detail>` and
+  `<local stamp> feature #2 changed · 2m — <detail>` (90 seconds stays in the seconds arm;
+  130 seconds rounds to 2m). Add a run_end at `base + 200_000` with no `run_start` in the log
+  and assert its row has no ` · <duration>` fragment, matching today's line.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a `run_start` at `T` and its `run_end` at `T + 90_000`, `tumwater-team runs` prints
+  `<local stamp> feature #1 changed · 90s — <squashed detail>`; at `T + 130_000` it prints
+  `· 2m` in that position.
+- Given a `run_end` whose `run_start` is not in the scanned log, the row prints exactly today's
+  line with a result, ` — ` and the detail and no duration fragment.
+- The duration fragment sits between the result and the detail for every run that has one, and
+  `tumwater-team status` output, the role filter, the `-n` bounds, the refusals, the 4,096-byte
+  cut and the read-only guarantee are unchanged.
+- The command's USAGE and module docblock name the run duration, and docs/how-it-works.md's
+  `tumwater-team runs` sentence says a run names how long it took and when the duration is
+  omitted.
+- test/team-cli.test.ts passes, including its existing exact-output runs cases unchanged.
+
+**Do not.** Change `shortSpanPhrase`, `RunRow`, `readRunRows` or `tumwater history`; add tokens,
+  cost, model or a commit sha to the team view; add a subsystem, a flag, a JSON form, or a
+  dashboard twin; or change the status view's lines.
+
 ## Objections
 
 
