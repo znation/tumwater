@@ -170,8 +170,9 @@ function startDeadlineWatch(state: WatchdogState, deps: PiWatchdogDeps): void {
   state.timeoutBudgetMs = deps.runTimeoutMs;
 
   // The sleep sample the current deadline was armed with: a promise, since the real clock reads
-  // the host through a subprocess. Set only when the deps carry a sampler. Every arming takes a
-  // fresh one, so a window is measured from the instant its deadline was set.
+  // the host through a subprocess. Set only when the deps carry a sampler. The base arming takes
+  // a fresh one and a sleep re-arm takes the sample it just read; the gate extension keeps the
+  // base sample, so the doubled budget still covers a sleep in the first slice.
   let sleepBaseline: Promise<SleepSample> | undefined;
   const armDeadline = (ms: number, baseline = deps.sampleSleep?.()) => {
     sleepBaseline = baseline;
@@ -207,7 +208,9 @@ function startDeadlineWatch(state: WatchdogState, deps: PiWatchdogDeps): void {
       extended = true;
       state.timeoutBudgetMs = deps.runTimeoutMs * 2;
       armCheckpoint(deps.runTimeoutMs); // the extended deadline gets its own progress window
-      armDeadline(deps.runTimeoutMs); // one more slice; the next firing is final
+      // Keep the base arm's sleep baseline: the doubled budget covers the whole run, so a
+      // sleep in the first slice must still count when the extended deadline finally fires.
+      armDeadline(deps.runTimeoutMs, sleepBaseline); // one more slice; the next firing is final
       return;
     }
     // A deadline that fires on a run still making progress killed a slow run, not a hung

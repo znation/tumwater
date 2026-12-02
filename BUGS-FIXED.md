@@ -1703,7 +1703,7 @@ Each post-merge review timeout counts toward `POST_REVIEW_FAILURE_LIMIT` (src/me
 - The extension and grace paths keep their current outcomes when the sampler returns empty samples. The existing pi-watchdogs.test.ts deadline cases pass unchanged.
 - A re-arm leaves one warning naming the slept duration.
 
-**Fixed:** `startDeadlineWatch` (src/pi/pi-watchdogs.ts) samples the host's sleep clock whenever a deadline is armed and again before it kills. A window that held a measured sleep (at least `SLEEP_SPAN_TOLERANCE_MS`) re-arms the deadline for the slept time and warns with `sleptPhrase`; an empty or awake window kills as before. The production wiring (src/agent/agent-run.ts) passes `sampleSleepClock`; without a sampler the kill stays synchronous. `timeoutBudgetMs` and the wording are unchanged.
+**Fixed:** `startDeadlineWatch` (src/pi/pi-watchdogs.ts) samples the host's sleep clock when the base deadline is armed and again before it kills. A window that held a measured sleep (at least `SLEEP_SPAN_TOLERANCE_MS`) re-arms the deadline for the slept time and warns with `sleptPhrase`; an empty or awake window kills as before. A gate run's one extension re-arms with the base arm's baseline, so a sleep in the first slice still counts against the doubled budget. The production wiring (src/agent/agent-run.ts) passes `sampleSleepClock`; without a sampler the kill stays synchronous. `timeoutBudgetMs` and the wording are unchanged.
 
 **Validation gap:** no-fake — the deadline had no sleep seam, so a scripted sampler and a clock that runs wall time through a sleep (boottime advances, monotonic does not) had to be written; the real measurement on a lid-closed host is confirmed only by the operator's logs.
 

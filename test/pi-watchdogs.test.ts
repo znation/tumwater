@@ -371,6 +371,46 @@ test("a run deadline with no host sleep recorded is killed at its first firing, 
   wd.stop();
 });
 
+// The extended deadline's budget is twice the base budget for the whole run, so a sleep in
+// the first slice still counts when the extended deadline fires. The extension re-arm keeps
+// the base arm's sleep baseline rather than sampling a fresh one (BUGS.md host sleep part 2/3).
+test("a gate run that slept in its first slice still gets its full doubled awake budget (BUGS.md host sleep part 2/3)", async (t) => {
+  const host = sleepingHost(t);
+  let killed = false;
+  let progress = 0;
+  const warnings: string[] = [];
+  const wd = startPiWatchdogs({
+    progressCount: () => progress,
+    openToolCalls: () => [],
+    runTimeoutMs: 60 * MIN_MS,
+    quietMs: 0,
+    stallMs: 0,
+    extendOnProgress: true,
+    sampleSleep: host.sampleSleep,
+    onStallWarning: (message) => warnings.push(message),
+    kill: () => {
+      killed = true;
+    },
+  });
+  host.clock.advance(31 * MIN_MS); // the checkpoint (at 30) snapshots 0; progress lands after it
+  progress = 1;
+  host.sleep(29 * MIN_MS); // wall 60: the base deadline extends the run to a 120-minute budget
+  assert.equal(killed, false, "the progressing gate run is extended, not killed");
+  assert.equal(wd.timeoutBudgetMs, 120 * MIN_MS, "the extension doubles the budget");
+  host.clock.advance(60 * MIN_MS); // wall 120: the extended wall deadline fires, then its grace
+  host.clock.advance(250);
+  await settle();
+  assert.equal(killed, false, "the 29 asleep minutes in the first slice are not charged to the extended budget");
+  assert.equal(warnings.length, 1, "the re-arm leaves one sleep warning");
+  assert.match(warnings[0] ?? "", /ran while the host slept 1740s/, "the warning names the first slice's sleep");
+  host.clock.advance(29 * MIN_MS); // 120 awake minutes in all
+  await settle();
+  assert.equal(killed, true, "the run is killed once its full 120 awake minutes have passed");
+  assert.equal(wd.timedOut, true);
+  assert.equal(wd.timeoutBudgetMs, 120 * MIN_MS, "the kill names the doubled budget, not the re-arm");
+  wd.stop();
+});
+
 // The per-call stall-kill (PLANS.md 2026-11-11, the user's Option A): a single tool call
 // that hangs past two quiet windows kills the run and resumes it on the same model, so a
 // hung tool self-resolves instead of holding a "looks stuck" banner until the run deadline.
