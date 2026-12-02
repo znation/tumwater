@@ -2841,9 +2841,6 @@ test/help.test.ts / test/completion.test.ts pin the `--top` flag lists.
 **Do not:** add a dashboard control or `/api` endpoint; add a move-to-position (`--move <n> <m>`)
 form; change `--top`'s behaviour or output.
 
-**Do not:** change `retireRoleLesson`, `handleRoleLessons` or the role view's `lessons` field shape;
-add a CLI flag (the entry above carries it); add a lesson edit or replace control.
-
 ### The dashboard role drawer's Lessons section gets a two-click Retire per lesson, so an
   operator drops the one lesson that has proved wrong without emptying the store — the browser
   twin of the `tumwater role <id> --retire-lesson L<n>` CLI flag (planned 2026-11-29 by the plan role; touches src/gui/gui-operator-commands.ts src/gui/gui-endpoint-commands.ts src/gui/gui-server.ts src/ui/gui/gui-client-drawer.ts src/ui/gui/gui-client-boot.ts test/gui-endpoints.test.ts test/gui-client-drawer.test.ts test/gui-client-boot.test.ts docs/how-it-works.md) — done 2026-11-29 by the feature role
