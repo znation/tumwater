@@ -330,8 +330,11 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
       const ciParity = view.ciParity && typeof view.ciParity === "object"
         ? view.ciParity
         : null;
-      const ciParityRow = ciParity && typeof ciParity.state === "string" && typeof ciParity.covered === "string" && Number.isFinite(Number(ciParity.lastRunAt))
-        ? { state: ciParity.state, covered: ciParity.covered, lastRunAt: Number(ciParity.lastRunAt) }
+      const ciParityRow = ciParity &&
+        (ciParity.state === "current" || ciParity.state === "stale" || ciParity.state === "failed") &&
+        typeof ciParity.covered === "string" &&
+        typeof ciParity.lastRunAt === "number" && Number.isFinite(ciParity.lastRunAt)
+        ? { state: ciParity.state, covered: ciParity.covered, lastRunAt: ciParity.lastRunAt }
         : null;
       const canEdit = r.role !== "director";
       const editing = canEdit && noteEditing && noteEditing.role === r.role;
@@ -390,11 +393,6 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
           return "<li><span class='when'>" + esc(fmtAgo(Number(f.filedAt))) + "</span>" +
             "<span class='clamp1'>#" + esc(n) + " " + esc(title) + "</span></li>";
         })) +
-        // The role's recent run outcomes (rolePayload's recentOutcomes, read from the event
-        // log), rendered like the Recent runs list above: each with its relative age, result
-        // label, summary, and duration. Mirrors the Recent run outcomes section of
-        // tumwater role <id> — no backticks allowed here (this whole script is one big
-        // String.raw template), so the page and the CLI read one role's outcomes identically.
         // The ci parity ledger (rolePayload's ciParity), the drawer twin of the CLI's
         // "## CI parity" section — one row naming the state, the covered tip and its age.
         // No backticks allowed here (this whole script is one big String.raw template).
@@ -402,6 +400,11 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
           "<li><span class='when'>" + esc(fmtAgo(ciParityRow.lastRunAt)) + "</span>" +
             "<span class='clamp1'>" + esc(ciParityRow.state) + " — covered " + esc(ciParityRow.covered) + "</span></li>",
         ] : []) +
+        // The role's recent run outcomes (rolePayload's recentOutcomes, read from the event
+        // log), rendered like the Recent runs list above: each with its relative age, result
+        // label, summary, and duration. Mirrors the Recent run outcomes section of
+        // tumwater role <id> — no backticks allowed here (this whole script is one big
+        // String.raw template), so the page and the CLI read one role's outcomes identically.
         countedListSection("Recent outcomes", outcomes.map((o) => {
           const info = resultInfo(o.result);
           const detail = typeof o.summary === "string" && o.summary.trim() !== "" ? o.summary : "";
