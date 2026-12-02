@@ -81,6 +81,7 @@ function snapshotInboxFields(
     inboxFiles: inboxes.inboxFiles,
     inboxQueuedAt: inboxes.inboxQueuedAt,
     inboxNotBefore: inboxes.inboxNotBefore,
+    inboxChars: inboxes.inboxChars,
     roleInbox: inboxes.roleInbox,
     roleInboxPrompts: inboxes.roleInboxPrompts,
     questions: openQuestions(root).length,
@@ -379,7 +380,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   const roleLessonsOverCap = collectRoleLessonsOverCap(root);
   // One inbox pass per poll (status-inbox.ts) serves all four director fields and the per-role
   // counts/entries from the same queuedRolePromptEntries reads.
-  const { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, roleInbox, roleInboxPrompts } =
+  const { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts } =
     collectInboxes(root, roles, now);
   const running = orchestratorAlive(root, info);
   // One team-pause-marker read per poll serves both the paused flag and its deadline:
@@ -444,7 +445,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
     ...snapshotRunFields(running, info),
     ...snapshotInboxFields(
       root,
-      { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, roleInbox, roleInboxPrompts },
+      { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts },
     ),
     roles: roleRows,
     ...snapshotBudgetFields(budget, subscriptionWindows, subscriptionOnly, running, info),

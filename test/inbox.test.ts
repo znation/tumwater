@@ -454,6 +454,7 @@ test("a malformed or missing not-before marker reads as deliverable", () => {
       preview: "stamped",
       queuedAtMs: queueFileStamp(path.basename(f3)),
       notBeforeMs: 1_000_000_000,
+      chars: 53,
     },
   ]);
 });

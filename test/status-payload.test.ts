@@ -403,6 +403,15 @@ test("status payload carries open questions, fresh per poll", async () => {
 // Queued director prompts ride /api/status as truncated previews in execution order; the
 // project status panel lists them like its other sections — (none) while the inbox is empty.
 
+test("status payload carries each queued prompt's chars in parallel with the previews", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "gui inbox chars test");
+  submitPrompt(repo, "hello");
+  submitPrompt(repo, "café");
+  const payload = (await statusPayload(repo)) as { inboxChars: number[]; roleInboxPrompts: Record<string, Array<{ chars: number }>> };
+  assert.deepEqual(payload.inboxChars, [5, 4]);
+});
+
 test("status payload carries queued prompt previews, fresh per poll", async () => {
   const repo = makeRepo();
   await initProject(repo, "gui inbox test"); // no inbox dir yet

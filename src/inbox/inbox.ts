@@ -172,6 +172,9 @@ interface QueuedPromptEntry {
   preview: string;
   queuedAtMs: number | null;
   notBeforeMs: number | null;
+  /** The full prompt text's length in UTF-16 code units (text.length — not UTF-8 bytes),
+   * the same measurement promptLengthProblem and `prompt --list` use. */
+  chars: number;
 }
 
 /** The one read pass over a role's queue that serves every list-shaped consumer: each queued
@@ -225,6 +228,7 @@ export function queuedRolePromptEntries(root: string, role: string): QueuedPromp
     preview: promptPreview(e.text),
     queuedAtMs: e.queuedAtMs,
     notBeforeMs: e.notBeforeMs,
+    chars: e.text.length,
   }));
 }
 

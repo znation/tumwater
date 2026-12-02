@@ -25,3 +25,17 @@ test("collectInboxes counts the director queue and the per-role queues", async (
   assert.ok(!("director" in got.roleInbox), "the director's queue is not in roleInbox");
   assert.equal(got.roleInboxPrompts.clean?.length, 2);
 });
+
+test("collectInboxes carries each prompt's length in UTF-16 code units, parallel to the previews", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "inbox chars test");
+  const roles = runnerIds(loadConfig(repo));
+  submitPrompt(repo, "hello");
+  enqueueRolePrompt(repo, "clean", "café");
+  const got = collectInboxes(repo, roles, Date.now());
+  assert.deepEqual(got.inboxChars, [5], "director row carries text.length");
+  assert.deepEqual(got.roleInboxPrompts.clean?.[0], {
+    file: got.roleInboxPrompts.clean![0]!.file, preview: "café",
+    queuedAtMs: got.roleInboxPrompts.clean![0]!.queuedAtMs, notBeforeMs: null, chars: 4,
+  }, "café is 4 UTF-16 units, not 5 bytes");
+});

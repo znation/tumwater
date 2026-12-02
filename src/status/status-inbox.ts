@@ -12,10 +12,11 @@ interface InboxCollectResult {
   inboxFiles: string[];
   inboxQueuedAt: Array<number | null>;
   inboxNotBefore: Array<number | null>;
+  inboxChars: number[];
   roleInbox: Record<string, number>;
   roleInboxPrompts: Record<
     string,
-    Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null }>
+    Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number }>
   >;
 }
 
@@ -35,6 +36,7 @@ export function collectInboxes(root: string, roles: string[], now: number): Inbo
   const inboxFiles = queued.map((e) => e.file);
   const inboxQueuedAt = queued.map((e) => e.queuedAtMs);
   const inboxNotBefore = queued.map((e) => e.notBeforeMs);
+  const inboxChars = queued.map((e) => e.chars);
   // The director and the per-role queues count queued prompts by the one rule — deliverableAt
   // (prompt-not-before.ts) over the same cached text — so a deferred prompt never inflates
   // either the header badge or a per-role marker while it is still listed and cancelable.
@@ -57,6 +59,7 @@ export function collectInboxes(root: string, roles: string[], now: number): Inbo
     inboxFiles,
     inboxQueuedAt,
     inboxNotBefore,
+    inboxChars,
     roleInbox,
     roleInboxPrompts,
   };

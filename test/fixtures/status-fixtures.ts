@@ -94,6 +94,7 @@ export function snapshotWith(
     inboxFiles: [],
     inboxQueuedAt: [],
     inboxNotBefore: [],
+    inboxChars: [],
     roleInboxPrompts: {},
     roleInbox,
     questions: 0,

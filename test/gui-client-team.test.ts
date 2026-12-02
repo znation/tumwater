@@ -1836,3 +1836,39 @@ test("the Questions tab Role picker composes with the search box", () => {
   assert.match(html, /Nothing matches this search and role/);
   assert.match(html, /Clear the search box or pick All roles/);
 });
+
+test("the Queued tab names each prompt's length against the 4096-character cap", () => {
+  const { scope, panels } = backlogScope();
+  scope.renderBacklog({
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["docs pass"], inboxFiles: ["a.md"], inboxQueuedAt: [null], inboxChars: [5],
+    roleInboxPrompts: { qa: [{ file: "q.md", preview: "run the qa suite", queuedAtMs: null, chars: 4 }] },
+  });
+  const html = panels["backlog"] ?? "";
+  // The director row's meta ends with the length against the cap, after the role text.
+  assert.match(html, /for the director · 5 of 4096 chars/);
+  // A role row's meta ends with its own length.
+  assert.match(html, /for the qa role · 4 of 4096 chars/);
+  // A row with no chars renders exactly today's meta text — no suffix.
+  const { scope: scope2, panels: panels2 } = backlogScope();
+  scope2.renderBacklog({
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["docs pass"], inboxFiles: ["a.md"], inboxQueuedAt: [null],
+    roleInboxPrompts: { qa: [{ file: "q.md", preview: "run the qa suite", queuedAtMs: null }] },
+  });
+  const html2 = panels2["backlog"] ?? "";
+  assert.match(html2, /for the director<\/span>/);
+  assert.match(html2, /for the qa role<\/span>/);
+});
+
+test("the Queued tab appends the length suffix after a deferred countdown", () => {
+  const { scope, panels } = backlogScope();
+  const inABit = Date.now() + 60_000;
+  scope.renderBacklog({
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["deferred"], inboxFiles: ["a.md"], inboxQueuedAt: [null], inboxNotBefore: [inABit], inboxChars: [3],
+    roleInboxPrompts: {},
+  });
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /for the director · delivers in \S+ · 3 of 4096 chars/);
+});

@@ -56,6 +56,9 @@ export interface StatusSnapshot {
    * each deferred prompt's delivery countdown from it. Same single inbox pass as inboxPrompts
    * (queuedRolePromptEntries), so the arrays cannot drift. */
   inboxNotBefore: Array<number | null>;
+  /** The director queue's per-prompt length in UTF-16 code units, same order as inboxPrompts
+   * and inboxNotBefore — parallel to those arrays through the same single inbox pass. */
+  inboxChars: number[];
   /** Open questions awaiting a human answer (QUESTIONS.md's ## Open) — the header badge. */
   questions: number;
   /** One row per enabled role (`custom` marks user-defined roles for the dashboards'
@@ -250,7 +253,7 @@ export interface StatusSnapshot {
    * the previews (queuedRolePromptEntries, stat-keyed like the director's — each entry also
    * carries its enqueue stamp, queuedAtMs, for the Queued tab's age); filled only when
    * the count above is nonzero, so the common empty case costs one listing per role. */
-  roleInboxPrompts: Record<string, Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null }>>;
+  roleInboxPrompts: Record<string, Array<{ file: string; preview: string; queuedAtMs: number | null; notBeforeMs: number | null; chars: number }>>;
   /** The durable merge queue (plans/merge-queue.md 4/5), unconditionally (depth 0 when
    * empty) so `status --json` consumers see one stable shape: the number of committed-but-
    * unmerged changes in the merge pipeline, and — only while a merge is actually

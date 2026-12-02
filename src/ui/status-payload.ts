@@ -430,6 +430,10 @@ function inboxFields(snap: StatusSnapshot) {
     // the Queued tab shows each deferred prompt's delivery countdown from it. Raw data, like
     // inboxQueuedAt.
     inboxNotBefore: snap.inboxNotBefore,
+    // Prompt lengths beside the previews (same order — see StatusSnapshot.inboxChars): the
+    // Queued tab names each prompt's size against the 4096-character prefill cap. Raw data,
+    // like inboxNotBefore.
+    inboxChars: snap.inboxChars,
     // Per-role queued-prompt counts: the role table's
     // `p:N` state marker and the queued-prompts section's per-role lines render from it.
     // Raw data, like inbox/inboxPrompts.

@@ -1,3 +1,5 @@
+import { DIRECTOR_PROMPT_MAX_CHARS } from "../../inbox/inbox-submit.js";
+
 /** The dashboard's backlog card, browser-side: the questions/plans/bugs/queued tabs with
  * their text Search box, the Queued tab's in-place prompt editor, and the New plan / File a
  * bug forms. renderBacklog repaints it from each /api/status poll (renderTeam in
@@ -13,6 +15,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
   let backlogBodyHits = null;
   let backlogRole = recall("backlog-role") || "";
   // backlog:start
+  const INBOX_PROMPT_MAX = ${DIRECTOR_PROMPT_MAX_CHARS};
   // The Queued tab's in-place editor state, beside the tab choice its rows paint from:
   // backlogStatus is the last payload renderBacklog saw, queuedEdit is the open editor
   // ({ role, file, text } or null), and queuedEditPainted marks that its textarea is on
@@ -215,7 +218,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         return "<div class='list-item'><span class='li-icon'>" + icon("chat") + "</span><div class='li-main'><span class='li-title'>" + esc(q.preview) +
           "</span><span class='li-meta'>" + esc((q.role === "director" ? "for the director" : "for the " + roleLabel(q.role) + " role") +
             (q.notBeforeMs && q.notBeforeMs > Date.now() ? " · delivers in " + humanSeconds(Math.round((q.notBeforeMs - Date.now()) / 1000))
-              : (q.queuedAtMs ? " · queued " + fmtAgo(q.queuedAtMs) : ""))) + "</span></div>" +
+              : (q.queuedAtMs ? " · queued " + fmtAgo(q.queuedAtMs) : "")) +
+            (typeof q.chars === "number" && Number.isFinite(q.chars) ? " · " + q.chars + " of " + INBOX_PROMPT_MAX + " chars" : "")) + "</span></div>" +
           topBtn +
           bottomBtn +
           qbtn("promptcancel", "Cancel") +
