@@ -380,6 +380,10 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
   function renderPendingReviews(status) {
     const card = $("pendingreviews");
     if (!card) return;
+    // Never repaint out from under the Requeue dropped date the operator is picking: every poll
+    // would otherwise replace the input (closing its picker or dropping a half-typed day). The
+    // next paint after it loses focus catches up, and pendingRequeueSince keeps the pick meanwhile.
+    if (typeof document !== "undefined" && document.activeElement && document.activeElement.id === "pendingrequeuesince") return;
     const entries = status && Array.isArray(status.postReviews) ? status.postReviews : [];
     const roles = presentRoles(entries);
     if (!roles.has(pendingReviewRole)) pendingReviewRole = "";

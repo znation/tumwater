@@ -801,7 +801,7 @@ const REVIEW_ENTRIES = [
   { role: "clean", commit: REVIEW_B, summary: "second change", rejected: ["<b>&</b>"] },
 ];
 
-function reviewViewScope(getJson: (path: string) => Promise<unknown>) {
+function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: string) {
   const els: Record<string, { innerHTML: string }> = { pendingreviews: { innerHTML: "" } };
   const scope = clientScope<ReviewViewFns>(
     ["err-message", "format", "labels", "pending-table"],
@@ -814,6 +814,9 @@ function reviewViewScope(getJson: (path: string) => Promise<unknown>) {
       pendingAcceptCommit: "",
       pendingReviewRole: "",
       pendingReviewState: "",
+      // Only a focused-date test supplies a document; every other scope leaves it undefined,
+      // where the guard's `typeof document` check short-circuits.
+      ...(focusId ? { document: { activeElement: { id: focusId } } } : {}),
     },
   );
   return { ...scope, card: () => els["pendingreviews"]!.innerHTML };
@@ -852,6 +855,12 @@ test("reviewViewClick keeps the row open with the server's message or a transpor
   await broken.reviewViewClick(REVIEW_A);
   assert.match(broken.card(), /<div class='empty'>GET \/api\/post-review-show failed: HTTP 500 — broken queue<\/div>/);
   assert.match(broken.card(), new RegExp(`data-reviewview='${REVIEW_A}'>Hide</button>`), "the row stays open");
+});
+
+test("renderPendingReviews leaves the card alone while the Requeue date input has focus", () => {
+  const { renderPendingReviews, card } = reviewViewScope(async () => ({}), "pendingrequeuesince");
+  renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.equal(card(), "", "a focused date input is not repainted away");
 });
 
 test("a repaint keeps an open detail with no refetch and drops it once the payload no longer holds the row", async () => {
