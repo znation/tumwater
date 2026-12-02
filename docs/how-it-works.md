@@ -799,7 +799,9 @@ stale settings.
   also lists disabled roles that still keep a worktree, branch, merge ref, or
   paused marker, each with what `tumwater retire` would remove and a two-click Retire button; a
   role the safety rails object to shows the objections and the `--force` command instead,
-  because the dashboard never forces. Its `GitHub issues` card reads the mirror's ledger file
+  because the dashboard never forces. Its read-only Principles card shows `PRINCIPLES.md` with its
+  `principles: N of 4000 chars` usage line, the browser twin of `tumwater principles`, and only the
+  director and steward edit that file. Its `GitHub issues` card reads the mirror's ledger file
   through `GET /api/issues` — the browser twin of `tumwater issues`, the same read and the same
   numbering — naming the mirror's counts and each issue's number, title, trust, mirror state and
   age. A search box and a state picker above the rows narrow the list through the same `?q=` and

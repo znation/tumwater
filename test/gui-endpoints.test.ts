@@ -6,7 +6,7 @@ import { readEventsTailWithEnd } from "../src/events/event-read.js";
 import { eventFeedItem, eventMatchesGrep } from "../src/events/event-format.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
-import { handleBrief, handleConfig, handleConfigDiff, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
+import { handleBrief, handlePrinciples, handleConfig, handleConfigDiff, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogBottom, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
@@ -3108,6 +3108,30 @@ test("GET /api/brief serves the brief file and prompt; a repo without a prompt b
   const bare = await captureJson((res) => handleBrief(res, makeRepo()));
   assert.equal(bare.captured.status, 404);
   assert.match((bare.data as { error: string }).error, /tumwater init/);
+});
+
+test("GET /api/principles serves the file whole, over any cap, and 404s without the file", async () => {
+  const repo = await initializedRepo();
+  fs.writeFileSync(path.join(repo, "PRINCIPLES.md"), "# Principles\n\n- Keep it small.\n");
+  sh(repo, "git", "add", "PRINCIPLES.md");
+  sh(repo, "git", "commit", "-q", "-m", "principles");
+  const ok = await captureJson((res) => handlePrinciples(res, repo));
+  assert.equal(ok.captured.status, 200);
+  const raw = fs.readFileSync(path.join(repo, "PRINCIPLES.md"), "utf8");
+  const text = raw.trim();
+  assert.deepEqual(ok.data, { file: "PRINCIPLES.md", text, chars: text.length, maxChars: 4000 });
+  const bare = await captureJson((res) => handlePrinciples(res, makeRepo()));
+  assert.equal(bare.captured.status, 404);
+  assert.match((bare.data as { error: string }).error, /no PRINCIPLES\.md found — run tumwater init first/);
+  const over = await initializedRepo();
+  const big = "x".repeat(4001);
+  fs.writeFileSync(path.join(over, "PRINCIPLES.md"), big);
+  sh(over, "git", "add", "PRINCIPLES.md");
+  sh(over, "git", "commit", "-q", "-m", "over");
+  const overRes = await captureJson((res) => handlePrinciples(res, over));
+  assert.equal(overRes.captured.status, 200);
+  assert.equal((overRes.data as { text: string }).text, big);
+  assert.equal((overRes.data as { chars: number }).chars, 4001);
 });
 
 test("POST /api/brief replaces the prompt and commits on main; refusals leave the file and history alone", async () => {

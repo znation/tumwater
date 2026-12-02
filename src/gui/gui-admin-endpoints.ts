@@ -1,7 +1,7 @@
 /**
  * The dashboard's GET settings/admin handlers (src/gui/gui-server.ts routes to them):
- * prompt-text, doctor, config, config-diff, retire-list, and brief. Each answers its request
- * and touches no socket beyond its own `res`; the domain work lives one layer down
+ * prompt-text, doctor, config, config-diff, retire-list, brief, and principles. Each answers
+ * its request and touches no socket beyond its own `res`; the domain work lives one layer down
  * (doctor/doctor.js, config/config.js, operator/operator-retire.js), so this module only adapts
  * HTTP onto it.
  * it is barrelled into gui/gui-endpoints.ts beside the other per-family GET endpoint modules.
@@ -14,6 +14,9 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import { artifactPhrase, previewRetire } from "../operator/operator-retire.js";
 import { EDITABLE_CONFIG_KEYS } from "../config/config-editable-keys.js";
 import { BRIEF_TEXT_MAX_CHARS, readBrief } from "../brief/brief.js";
+import { PRINCIPLES_MAX_CHARS } from "../prompt/principles.js";
+import { readRegularTextOrNull } from "../files/files.js";
+import path from "node:path";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
 import { rejectBadQueueFileName, rejectBadRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -111,6 +114,16 @@ export async function handleRetireList(res: http.ServerResponse, root: string): 
     roles.push({ role, wouldRemove, phrases: wouldRemove.map((a) => artifactPhrase(a, role)), objections });
   }
   sendJson(res, 200, { roles });
+}
+/** Handle GET /api/principles: the same { file, text, chars, maxChars } object the CLI
+ * `tumwater principles --json` prints — the dashboard's read-only Principles card. Reads the
+ * file straight (not readPrinciples, which truncates for prompt injection) and answers 200 with the
+ * trimmed text whole; 404 with the CLI's own sentence when the file is missing. Read-only. */
+export function handlePrinciples(res: http.ServerResponse, root: string): void {
+  const raw = readRegularTextOrNull(path.join(root, "PRINCIPLES.md"));
+  if (raw === null) return sendJson(res, 404, { error: "no PRINCIPLES.md found — run tumwater init first" });
+  const text = raw.trim();
+  sendJson(res, 200, { file: "PRINCIPLES.md", text, chars: text.length, maxChars: PRINCIPLES_MAX_CHARS });
 }
 /** Handle GET /api/brief: the brief file's name and the current brief text (what
  * `tumwater brief --json` prints), or 404 when no brief carries a prompt block. */

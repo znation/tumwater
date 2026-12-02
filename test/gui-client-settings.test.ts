@@ -28,6 +28,7 @@ interface SettingsFns {
   setDoctorGrep(text: string): void;
   testNotify(): Promise<void>;
   fetchBrief(): Promise<void>;
+  fetchPrinciples(): Promise<void>;
   saveBrief(form: { querySelector(sel: string): { value: string } }): Promise<void>;
   renderSalvage(d: unknown, armed: (key: string) => boolean, open: unknown, filter: string): string;
   fetchSalvage(): Promise<void>;
@@ -61,7 +62,7 @@ interface SettingsFns {
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
     ["panel-build", "err-message", "settings-view", "format"],
-    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
+    ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "fetchPrinciples", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
     {
       confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
       // The Changed-from-defaults card's reads: a stub card and an empty list, so a test that does
@@ -384,7 +385,7 @@ test("the settings region is spliced into the served script, and the boot routes
   assert.equal(GUI_CLIENT_JS.includes(clientRegion("settings-view")), true);
   // …and the boot's view table and switchView must fetch it.
   assert.match(GUI_CLIENT_BOOT_JS, /settings: "settings-view"/);
-  assert.match(GUI_CLIENT_BOOT_JS, /if \(v === "settings"\) \{ fetchSettings\(\); fetchDoctor\(\); fetchSalvage\(\); fetchRetirable\(\); fetchBrief\(\); fetchIssues\(\); \}/);
+  assert.match(GUI_CLIENT_BOOT_JS, /if \(v === "settings"\) \{ fetchSettings\(\); fetchDoctor\(\); fetchSalvage\(\); fetchRetirable\(\); fetchBrief\(\); fetchPrinciples\(\); fetchIssues\(\); \}/);
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='retire'\]/);
   // The salvage card's per-patch buttons are delegated like the retire ones.
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='salvage-apply'\]/);
@@ -602,6 +603,39 @@ test("the Brief card: built by the view, filled esc'd, saved with the textarea's
   }
   assert.deepEqual(posts[0], { path: "/api/brief", body: { prompt: "new text" } });
   assert.deepEqual(flashes, ["Brief unchanged", "Brief saved (committed to main)", "Brief saved", "error: empty"]);
+});
+
+test("the Principles card: read-only, filled esc'd with the usage line, no editor control", async () => {
+  const els: Record<string, {
+    innerHTML: string; dataset: Record<string, string>; value: string; textContent: string;
+    addEventListener(ev: string, cb: () => void): void;
+  }> = {
+    "settings-view": { innerHTML: "", dataset: {}, value: "", textContent: "", addEventListener: () => {} },
+    principlescard: { innerHTML: "", dataset: {}, value: "", textContent: "", addEventListener: () => {} },
+  };
+  const errorPanel = (title: string, err: { message: string }) => "<div>" + title + " " + err.message + "</div>";
+  const { fetchPrinciples } = settingsScope({
+    errorPanel,
+    $: (id: string) => els[id],
+    getJson: async () => ({ file: "PRINCIPLES.md", text: "a <b> & c", chars: 9, maxChars: 4000 }),
+  });
+  await fetchPrinciples();
+  assert.match(els["settings-view"]!.innerHTML, /id='principlescard'/);
+  assert.match(els.principlescard!.innerHTML, /<strong>Principles<\/strong>/);
+  assert.match(els.principlescard!.innerHTML, /PRINCIPLES\.md/);
+  assert.match(els.principlescard!.innerHTML, /id='principles-usage'>9 of 4000 chars<\/div>/);
+  assert.match(els.principlescard!.innerHTML, /<pre class='principles-text'>a &lt;b&gt; &amp; c<\/pre>/);
+  assert.match(els.principlescard!.innerHTML, /Only the director and steward edit this file\./);
+  assert.doesNotMatch(els.principlescard!.innerHTML, /<textarea>|<button|form class=/);
+
+  const { fetchPrinciples: fetchFail } = settingsScope({
+    errorPanel,
+    $: (id: string) => els[id],
+    getJson: async () => { throw new Error("no principles"); },
+  });
+  els["settings-view"]!.dataset.built = "1";
+  await fetchFail();
+  assert.match(els.principlescard!.innerHTML, /Principles could not load no principles/);
 });
 
 test("a submit on form.brief-form routes to saveBrief, and the settings listener is scoped to form.settings-row", () => {

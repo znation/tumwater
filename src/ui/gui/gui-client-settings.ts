@@ -134,6 +134,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       "<div class='card' id='salvagecard'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='retirecard'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='briefcard'><div class='empty'>Loading…</div></div>" +
+      "<div class='card' id='principlescard'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='issuescard'><div class='empty'>Loading…</div></div>");
   }
   // The Health check card's body: header, one row per check (level badge, name, detail), the
@@ -822,6 +823,23 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       });
     } catch (err) {
       card.innerHTML = errorPanel("Brief could not load", err, "empty");
+    }
+  }
+  // The Principles card: the same read as the tumwater principles command — the file's text, the
+  // usage
+  // line, and the edit rule, all read-only (PRINCIPLES.md is edited only by the director and
+  // steward, so there is no textarea and no Save button).
+  async function fetchPrinciples() {
+    buildSettingsView();
+    const card = $("principlescard");
+    try {
+      const d = await getJson("/api/principles");
+      card.innerHTML = "<strong>Principles</strong> <span class='settings-key'>" + esc(d.file) + "</span>" +
+        "<div class='settings-key' id='principles-usage'>" + d.chars + " of " + d.maxChars + " chars</div>" +
+        "<div class='empty'>Only the director and steward edit this file.</div>" +
+        "<pre class='principles-text'>" + esc(d.text) + "</pre>";
+    } catch (err) {
+      card.innerHTML = errorPanel("Principles could not load", err, "empty");
     }
   }
   // Save posts the textarea's text to POST /api/brief — the same checks and commit as

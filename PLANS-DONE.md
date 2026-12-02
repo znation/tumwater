@@ -5,6 +5,75 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard's Settings view gains a read-only Principles card showing PRINCIPLES.md and its `principles: N of 4000 chars` usage line, the browser twin of `tumwater principles`, so an operator editing the brief sees how full the principles stand without leaving the dashboard (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the `tumwater-team status` quiet-hours entry, which takes src/team-cli.ts, test/team-cli.test.ts and docs/how-it-works.md's `tumwater-team` paragraph; this entry edits a different docs/how-it-works.md paragraph, the Settings one, and takes none of those code files; touches src/gui/gui-admin-endpoints.ts src/gui/gui-endpoints.ts src/gui/gui-server.ts src/ui/gui/gui-client-settings.ts test/gui-endpoints.test.ts test/gui-client-settings.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
+
+**Goal.** `tumwater principles` (landed 2026-12-02) prints PRINCIPLES.md and its
+`principles: N of 4000 chars` usage line, and the Settings view already shows the brief with
+its own usage line in `#briefcard`. PRINCIPLES.md has no dashboard read surface at all: an
+operator who edits the brief in Settings must open a terminal or run `tumwater doctor` to see
+how full the principles stand. Add a read-only Principles card beside the Brief card, backed by
+an `/api/principles` endpoint that serves the same `{ file, text, chars, maxChars }` object
+`tumwater principles --json` prints. PRINCIPLES.md stays edited only by the director and
+steward, so the card has no textarea and no Save button; it names that rule in the card.
+
+**Approach.**
+- src/gui/gui-admin-endpoints.ts: add `handlePrinciples(res, root)`, modelled on `handleBrief`
+  and the CLI command's reader rather than `readPrinciples` (which truncates): read
+  `path.join(root, "PRINCIPLES.md")` with `readRegularTextOrNull`, trim it, and answer 200 with
+  `{ file: "PRINCIPLES.md", text, chars: text.length, maxChars: PRINCIPLES_MAX_CHARS }`. A null
+  read answers 404 `{ error: "no PRINCIPLES.md found — run tumwater init first" }`, the CLI's
+  wording. Import `PRINCIPLES_MAX_CHARS` from `../prompt/principles.js` so the card and the cap
+  cannot disagree.
+- src/gui/gui-endpoints.ts: export `handlePrinciples` from the `gui-admin-endpoints` line, and
+  name it in that file's header comment where `handleBrief` is named.
+- src/gui/gui-server.ts: import `handlePrinciples` and add
+  `"GET /api/principles": (_req, res) => handlePrinciples(res, root),` beside the
+  `GET /api/brief` route.
+- src/ui/gui/gui-client-settings.ts: add `<div class='card' id='principlescard'><div
+  class='empty'>Loading…</div></div>` after `#briefcard` in the Settings view markup. Add
+  `async function fetchPrinciples()` beside `fetchBrief`: on success render
+  `<strong>Principles</strong> <span class='settings-key'>PRINCIPLES.md</span>`, a
+  `<div class='settings-key' id='principles-usage'>N of 4000 chars</div>`, and the escaped
+  whole text in a read-only `<pre class='principles-text'>`; on a fetch error render
+  `errorPanel("Principles could not load", err, "empty")`. Include one line under the usage:
+  `Only the director and steward edit this file.` The card is not a form. Call
+  `fetchPrinciples()` wherever the Settings open path already calls `fetchBrief()`.
+- test/gui-endpoints.test.ts: beside the `/api/brief` case, assert the initialized repo's
+  `/api/principles` body against the file read directly (file, trimmed text, its length, 4000),
+  assert a repo without PRINCIPLES.md answers 404 with the CLI sentence, and assert an
+  over-cap file (4001 non-whitespace characters) still returns the whole text and
+  `chars: 4001`.
+- test/gui-client-settings.test.ts: extend the `SettingsFns` interface with
+  `fetchPrinciples(): Promise<void>` and add a case beside the Brief card's: with a stubbed
+  `getJson` returning `{ file, text: "a <b> & c", chars, maxChars: 4000 }`, `fetchPrinciples()`
+  fills `#principlescard` with the escaped text, `id='principles-usage'` carrying
+  `N of 4000 chars`, and no `<textarea>` or `Save` button; a rejected fetch renders
+  `Principles could not load`. Keep the existing Brief card expectations unchanged.
+- docs/how-it-works.md's Settings paragraph (the one naming the curated config rows, the Health
+  check card and the GitHub issues card): one sentence that the view's read-only Principles card
+  shows `PRINCIPLES.md` with its `principles: N of 4000 chars` usage line, and only the director
+  and steward edit that file.
+
+**Acceptance criteria.**
+- On an initialized repo whose PRINCIPLES.md is exactly `# Principles\n\n- Keep it small.\n`,
+  `GET /api/principles` answers 200 with `{ file: "PRINCIPLES.md", text: "# Principles\n\n- Keep
+  it small.", chars: 30, maxChars: 4000 }`.
+- On a repo with no PRINCIPLES.md, `GET /api/principles` answers 404 with error containing
+  `no PRINCIPLES.md found — run tumwater init first`.
+- A PRINCIPLES.md holding 4001 non-whitespace characters comes back whole with `chars: 4001` and
+  no truncation marker.
+- Opening the Settings view runs `fetchPrinciples()`: `#principlescard` shows `Principles`,
+  `PRINCIPLES.md`, `<chars> of 4000 chars`, the whole text escaped exactly as `esc()` escapes
+  it, and `Only the director and steward edit this file.`, with no editor control and no Save.
+- A failed principles fetch renders the card's error panel, and the Brief card, config rows,
+  Health check card and issues card are unchanged.
+- `test/gui-endpoints.test.ts`, `test/gui-client-settings.test.ts` and the client-script tests
+  that include the Settings view pass, and `node scripts/tsc.mjs --incremental` passes.
+
+**Do not.** Add a write/edit path for PRINCIPLES.md in the dashboard, change
+`PRINCIPLES_MAX_CHARS`, `readPrinciples`, `principlesOverCap` or the doctor `principles` row,
+change `tumwater principles` or the brief endpoint/card, or add a CLI flag.
+
 ### `tumwater-team status` names the configured quiet-hours window in its header — `quiet 23:00-07:00`, or `quiet until 07:00` while it holds — so a run reading its team sees why idle roles start no new runs instead of reading a bare `running` header (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, the `tumwater role <id>` instructions-length entry, which takes src/roles/role-render.ts, src/ui/gui/gui-client-drawer-config.ts, src/ui/gui/gui-client-drawer.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts and docs/cli.md's role row, and the `tumwater principles` entry, which takes src/cli/cli-principles-command.ts, src/cli.ts, src/cli/cli-help-text.ts, test/cli-principles-command.test.ts, docs/cli.md's new row and docs/how-it-works.md's Prompts paragraph; this entry takes none of those files and edits a different docs/how-it-works.md paragraph; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
 
 **Goal.** `tumwater-team status` already names the two team-wide holds an operator sets from

@@ -22,6 +22,7 @@ import { errorMessage } from "../text/text.js";
 import {
   handleBacklog, handleBacklogMatch,
   handleBrief,
+  handlePrinciples,
   handleConfig,
   handleConfigDiff,
   handleDiff,
@@ -422,6 +423,7 @@ export function startGui(
     "GET /api/config": (_req, res) => handleConfig(res, root),
     "GET /api/config-diff": (_req, res) => handleConfigDiff(res, root),
     "GET /api/brief": (_req, res) => handleBrief(res, root),
+    "GET /api/principles": (_req, res) => handlePrinciples(res, root),
     "GET /api/doctor": (_req, res) => handleDoctor(res, root),
     "GET /api/retire": (_req, res) => handleRetireList(res, root),
     "GET /api/issues": (_req, res, target) => handleIssuesList(target.searchParams, res, root),
