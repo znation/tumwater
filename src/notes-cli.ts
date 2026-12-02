@@ -10,7 +10,8 @@
  * Subcommands:
  *   write            replace the note with stdin (refuses empty input)
  *   write --file <p> replace the note with the file at <p>
- *   show             print the lessons, the usage line, then the note (nothing when there is none)
+ *   show             print the lessons, the lessons usage line, the note's usage line, then the
+ *                   note (nothing when there is none)
  *   clear            empty the note
  *   lesson add       read one lesson from stdin and store it, printing its id
  *   lesson replace <id>  replace a lesson's text from stdin (keeps the id, takes today)
@@ -22,7 +23,7 @@
  * a role keeps verbatim, in `<dirname(TUMWATER_NOTES_PATH)>/lessons/<basename>`. The path is
  * derived from the note's, never taken from an argument, so a run can only ever touch its own
  * store. `write` and `clear` touch only the note; `show` prints the lessons,
- * the usage line, then the note.
+ * the usage line, the note's usage line, then the note.
  *
  * Exits 0 on success, 1 on a refusal (empty input, over-cap note or lesson, a lessons store
  * that is full or over its byte cap, an unknown lesson id, or a note/lessons file that cannot
@@ -47,6 +48,7 @@ import {
   roleLessonUsage,
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
+  ROLE_NOTES_MAX_BYTES,
   type RoleLesson,
 } from "./roles/role-notes-write.js";
 
@@ -61,7 +63,7 @@ function lessonsPath(notesPath: string): string {
 
 const USAGE = [
   "usage: tumwater-notes <write [--file <path>] | show | clear | lesson add | lesson replace <id> | lesson retire <id> | lesson list>",
-  "  write replaces the note with stdin, clear empties it, show prints the lessons, the usage line, then the note (--file reads <path> instead of stdin)",
+  "  write replaces the note with stdin, clear empties it, show prints the lessons, the lessons usage line, the note's usage line, then the note (--file reads <path> instead of stdin)",
   "  lesson add | replace <id> | retire <id> | list manage the role's lessons file beside the note",
   "  the note and its lessons are the files TUMWATER_NOTES_PATH names (the lessons file sits in a lessons/ subdirectory)",
 ].join("\n");
@@ -71,8 +73,8 @@ function readStdin(): string {
   return fs.readFileSync(0, "utf8");
 }
 
-/** Read the note's current text; a missing note reads as empty (show prints nothing). Any
- * other read failure (EACCES, EISDIR) throws, so it is never mistaken for an empty note. */
+/** Read the note's current text; a missing note reads as empty (show prints no note usage line
+ * and no note). Any other read failure (EACCES, EISDIR) throws, never mistaken for empty. */
 function readNote(): string {
   return readTextIfExists(NOTES_PATH!) ?? "";
 }
@@ -168,6 +170,12 @@ function cmdShow(flag: string | undefined): number {
   // OSC 52 clipboard write, carriage-return overwrite) cannot drive the operator's
   // terminal when they run `tumwater-notes show`.
   writeLessonsSection(lessons.text, lessons.usage);
+  // The note's usage line: generated text, not model-authored, so it is not stripped;
+  // measured on the raw note text, the same figure `write` announces and the role surfaces
+  // show. A missing or empty note prints no usage line at all.
+  if (note !== "") {
+    process.stdout.write(`note: ${Buffer.byteLength(note, "utf8")} of ${ROLE_NOTES_MAX_BYTES} bytes\n\n`);
+  }
   // The note is model-authored text, so strip terminal controls at this display
   // boundary — the same treatment as the lessons above.
   process.stdout.write(stripTerminalControls(note));

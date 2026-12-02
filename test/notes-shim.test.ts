@@ -27,7 +27,11 @@ test("ensureNotesShim writes an executable shim whose show run prints the note",
     encoding: "utf8",
   });
   assert.equal(res.status, 0, res.stderr);
-  assert.equal(res.stdout, body, "the execed notes-cli reads the note the env names");
+  assert.equal(
+    res.stdout,
+    `note: ${Buffer.byteLength(body, "utf8")} of 4096 bytes\n\n${body}`,
+    "the execed notes-cli reads the note the env names",
+  );
 });
 
 test("a second call with unchanged content leaves the shim's mtime alone", () => {
@@ -56,7 +60,11 @@ test("a shim runs even when its recorded node binary was deleted (a node upgrade
     encoding: "utf8",
   });
   assert.equal(res.status, 0, res.stderr);
-  assert.equal(res.stdout, "still there\n", "the fallback node runs the notes cli");
+  assert.equal(
+    res.stdout,
+    "note: 12 of 4096 bytes\n\nstill there\n",
+    "the fallback node runs the notes cli",
+  );
 });
 
 test("a different dist path rewrites the shim", () => {

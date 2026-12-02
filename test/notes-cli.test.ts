@@ -53,7 +53,10 @@ test("tumwater-notes write saves stdin and prints its byte count; show prints it
 
   const shown = run(["show"], notesPath);
   assert.equal(shown.status, 0, shown.stderr);
-  assert.equal(shown.stdout, body);
+  assert.equal(
+    shown.stdout,
+    `note: ${Buffer.byteLength(body, "utf8")} of 4096 bytes\n\n${body}`,
+  );
 });
 
 test("tumwater-notes write --file saves the file's text", () => {
@@ -432,7 +435,7 @@ test("show prints the lessons, the usage line, then the note", () => {
     res.stdout,
     "- L1 (2026-11-13): first\n- L2 (2026-11-14): second\n" +
       `lessons store: 2 of 12 lessons, ${Buffer.byteLength(text, "utf8")} of 2048 bytes\n` +
-      "\nNote body.\n",
+      "\nnote: 11 of 4096 bytes\n\nNote body.\n",
   );
 });
 
@@ -458,12 +461,20 @@ test("show with no lessons store and no note prints nothing and exits 0", () => 
   assert.equal(res.stdout, "");
 });
 
-test("show with a note but no lessons store prints only the note and no usage line", () => {
+test("show with a note but no lessons store prints the note usage line and the note", () => {
   const { notesPath } = lessonNotesPath();
   fs.writeFileSync(notesPath, "Note body.\n");
   const res = run(["show"], notesPath);
   assert.equal(res.status, 0, res.stderr);
-  assert.equal(res.stdout, "Note body.\n");
+  assert.equal(res.stdout, "note: 11 of 4096 bytes\n\nNote body.\n");
+});
+
+test("show measures the note in UTF-8 bytes, not characters", () => {
+  const { notesPath } = lessonNotesPath();
+  fs.writeFileSync(notesPath, "é\n");
+  const res = run(["show"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "note: 3 of 4096 bytes\n\né\n");
 });
 
 test("show never writes: the lessons file and note file are byte-identical after show", () => {
