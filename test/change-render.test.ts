@@ -168,3 +168,21 @@ test("scopeChangeOverlaps keeps entries naming a listed role, each with every ho
   const noBase = { mainBranch: "main", state: "no-base" as const, overlaps: [] };
   assert.equal(renderChangeOverlaps(scopeChangeOverlaps(noBase, ["qa"]), ["qa"]), "main branch main does not exist");
 });
+
+test("a commit line carries · <age> when committedAt is finite and now is given", () => {
+  const now = Date.now();
+  const commit = { sha: "abc1234", subject: "work", committedAt: now - 2 * 3600 * 1000 };
+  const view = {
+    role: "feature", branch: "tumwater/feature", mainBranch: "main", state: "ready" as const,
+    ahead: 1, behind: 0, commits: [commit], diff: "", dirtyFiles: [], uncommittedDiff: "",
+  };
+  const text = renderRoleChange(view, now);
+  assert.ok(text.includes("abc1234 work · 2h ago"), text);
+  // No committedAt, or no now: the line is byte-identical to today.
+  const noStamp = renderRoleChange({ ...view, commits: [{ sha: "abc1234", subject: "work" }] }, now);
+  assert.ok(noStamp.includes("abc1234 work"));
+  assert.ok(!noStamp.includes("·"));
+  const noNow = renderRoleChange(view);
+  assert.ok(noNow.includes("abc1234 work"));
+  assert.ok(!noNow.includes("·"));
+});

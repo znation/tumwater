@@ -974,3 +974,20 @@ test("setPendingReviewGrep stores and fetches the trimmed text, and does neither
   assert.deepEqual(stored, ["pending-review-grep="]);
   assert.deepEqual(fetched, [], "an empty text neither fetches nor keeps a body match");
 });
+
+test("pendingTableHtml names each commit's age from committedAt", () => {
+  const { pendingTableHtml } = clientScope<{ pendingTableHtml(team: unknown): string }>(
+    ["format", "labels", "pending-table"],
+    ["pendingTableHtml"],
+  );
+  const now = Date.now();
+  const team = {
+    mainBranch: "main",
+    roles: [
+      { role: "feature", branch: "tumwater/feature", state: "ready", ahead: 1, commits: [
+        { sha: "abc12345", subject: "add the thing", committedAt: now - 2 * 3600 * 1000 },
+      ], dirtyFiles: [] },
+    ],
+  };
+  assert.match(pendingTableHtml(team), /abc12345 add the thing · 2h ago/);
+});

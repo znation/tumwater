@@ -94,56 +94,6 @@ browser gains the line with no GUI change, the same way the CLI and browser shar
 - The day report is unchanged: test/report.test.ts's exact `**Totals:**` assertions pass unedited.
 **Do not.** Add a flag or knob, change the `--failures` digest, touch src/failure/, or change the
   day report's totals line or ordering.
-### The Pending view and `tumwater diff` name how long each unmerged commit has waited, so an operator sees a role's branch holding work for hours instead of only its subject (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the dashboard claim-age entry (src/ui/status-payload.ts, src/ui/gui/gui-client-roles.ts, test/status-payload.test.ts, test/gui-client-roles.test.ts, docs/how-it-works.md) and the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md's `report` row, src/cli/cli-help-text.ts); none names src/change/, src/cli/cli-query-commands.ts, src/ui/gui/gui-client.ts or test/gui-client-pending.test.ts, this entry edits docs/cli.md's `diff` row (a different row from that entry's `report` row), and it adds no invariant; touches src/change/change-data.ts src/change/change-render.ts src/cli/cli-query-commands.ts src/ui/gui/gui-client.ts test/change-data.test.ts test/change-render.test.ts test/gui-client-pending.test.ts docs/cli.md)
-**Goal.** The dashboard's Pending roster, its role drawer's Pending change section, and
-`tumwater diff --role` all list each unmerged commit as a sha and subject. None names when the
-commit was made, so a branch that has carried work through several failed merges looks exactly
-like one committed seconds ago. Name each commit's age beside its subject, from git's committer
-timestamp, so the operator sees stale unmerged work where it is listed.
-**Approach.**
-- src/change/change-data.ts: `RoleChangeCommit` gains an optional `committedAt?: number` (epoch
-  ms), documented as the commit's committer time. `roleChangeCommitState` asks git for
-  `--format=%h%x00%ct%x00%s` instead of `--oneline`; the parser splits each line on NUL into
-  sha, seconds and subject, keeps the existing blank-line skip and empty-subject result, and
-  sets `committedAt` to `seconds * 1000` only when the middle field is a finite positive
-  integer (a missing or malformed timestamp omits it rather than inventing a time).
-- src/change/change-render.ts: `renderRoleChange(view, now?)` and
-  `renderRoleChanges(view, now?)` append ` · ${humanAgo(c.committedAt, now)}` to each commit
-  line when both are finite numbers, and print exactly today's line otherwise. Import
-  `humanAgo` from src/text/datetime.ts.
-- src/cli/cli-query-commands.ts: the `readChange` closure passes `Date.now()` to both renders
-  (the per-role view and the comma list), so a `--follow` frame recomputes each age.
-- src/ui/gui/gui-client.ts: `commitRowsHtml` appends ` · ` + `fmtAgo(c.committedAt)` when
-  `c.committedAt` is a finite number. The Pending roster's Ahead cell and the role drawer's
-  Pending change section both use it, so the two cannot drift; an absent stamp leaves today's
-  `sha subject` line.
-- docs/cli.md's `diff` row: name the per-commit age and the JSON's `committedAt` field.
-- Tests: test/change-data.test.ts asserts a committed-on-a-role-branch view's commit carries a
-  `committedAt` close to the fixture's commit time, and that an absent/malformed middle field
-  omits it; test/change-render.test.ts renders a literal view with a fixed `now` and a
-  two-hour-old `committedAt` and asserts the exact ` · 2h ago` suffix, plus the unchanged line
-  with no `committedAt` and with no `now`; test/gui-client-pending.test.ts adds one commit with
-  a `committedAt` two hours before the test's `now` and asserts the Ahead cell names
-  ` · 2h ago`, while the existing stamp-less fixtures still render unchanged.
-**Files touched.** src/change/change-data.ts, src/change/change-render.ts,
-src/cli/cli-query-commands.ts, src/ui/gui/gui-client.ts, test/change-data.test.ts,
-test/change-render.test.ts, test/gui-client-pending.test.ts, docs/cli.md.
-**Acceptance criteria.**
-- Given a role branch holding one commit whose committer time is two hours before the render's
-  now, `tumwater diff --role feature` prints its commit line as `<sha> <subject> · 2h ago`, and
-  `tumwater diff --role feature --json` carries `committedAt` equal to that committer time in
-  epoch ms.
-- Given the same view in the browser, the Pending roster's Ahead cell and the role drawer's
-  Pending change section each render `<sha> <subject> · 2h ago`.
-- Given a commit with no readable committer timestamp, or a render called without `now`, the
-  commit line is exactly today's `<sha> <subject>` and the JSON carries no `committedAt`.
-- Given a comma-list `--role` view, each role's commit lines carry their own ages from the same
-  frame clock.
-- `tumwater diff`'s team roster and its `--overlaps` output are unchanged, and the existing
-  change-data, change-render and gui-client-pending cases pass.
-**Do not.** Change the merge queue cards, the status payload, the doctor's branch rows, the
-  harness's commit history, or any other `git log --oneline` caller; add a flag or a new read
-  path.
 
 ## Objections
 

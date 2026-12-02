@@ -129,10 +129,12 @@ export async function cmdDiff(root: string, args: string[], seams: FollowViewSea
     }
     if (roles.length === 1) {
       const change = await collectRoleChange(root, roles[0]!, { stat: args.includes("--stat"), path });
-      return { view: change, render: () => renderRoleChange(change) };
+      const now = Date.now();
+      return { view: change, render: () => renderRoleChange(change, now) };
     }
     const view = await collectRoleChanges(root, roles, { stat: args.includes("--stat"), path });
-    return { view, render: () => renderRoleChanges(view) };
+    const now = Date.now();
+    return { view, render: () => renderRoleChanges(view, now) };
   };
   if (follow) {
     await followView(async () => (await readChange()).render(), seams);

@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { collectChangeOverlaps, collectTeamChanges, collectRoleChange, collectRoleChanges, normalizeDiffPath } from "../src/change/change-data.js";
+import { collectChangeOverlaps, collectTeamChanges, collectRoleChange, collectRoleChanges, normalizeDiffPath, parseLog } from "../src/change/change-data.js";
+import { execFileSync } from "node:child_process";
 import { loadConfig } from "../src/config/config.js";
 import { initProject } from "../src/init/init.js";
 import { ensureDetachedWorktree, ensureWorktree } from "../src/git/worktree.js";
@@ -230,4 +231,30 @@ test("normalizeDiffPath refuses any .. segment rather than normalising it away",
 
 test("normalizeDiffPath refuses an absolute path", () => {
   assert.equal(normalizeDiffPath("/etc/passwd"), null);
+});
+
+test("a role's unmerged commit carries a committedAt close to its committer time", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "change-data committedAt");
+  const wt = await ensureWorktree(repo, "feature", "main");
+  const twoHoursAgo = Date.now() - 2 * 3600 * 1000;
+  fs.writeFileSync(path.join(wt, "w.md"), "w\n");
+  execFileSync("git", ["add", "-A"], { cwd: wt });
+  execFileSync("git", ["commit", "-m", "work"], {
+    cwd: wt,
+    env: { ...process.env, GIT_COMMITTER_DATE: new Date(twoHoursAgo).toISOString() },
+  });
+  const view = await collectRoleChange(repo, "feature");
+  assert.equal(view.state, "ready");
+  assert.equal(view.commits.length, 1);
+  assert.ok(Math.abs((view.commits[0]?.committedAt ?? 0) - twoHoursAgo) < 5000, "committedAt tracks the commit time");
+});
+
+test("a log line with a missing or malformed timestamp omits committedAt", () => {
+  assert.deepEqual(parseLog("abc123\u0000\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);
+  assert.deepEqual(parseLog("abc123\u0000notanumber\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);
+  assert.deepEqual(parseLog("abc123\u0000-5\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);
+  assert.deepEqual(parseLog("abc123\u00000\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);
+  const ok = parseLog("abc123\u00001700000000\u0000a subject\n");
+  assert.equal(ok[0]?.committedAt, 1700000000 * 1000);
 });

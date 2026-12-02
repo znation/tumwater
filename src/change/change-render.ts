@@ -4,6 +4,7 @@
  * collected view — no I/O, no clock reads. */
 
 import { joinOr } from "../text/format.js";
+import { humanAgo } from "../text/datetime.js";
 import { plural } from "../text/phrases.js";
 import type { ChangeOverlapsView, TeamChangeView, RoleChangeView, RoleChangesView } from "./change-data.js";
 
@@ -52,7 +53,7 @@ export function renderTeamChange(view: TeamChangeView): string {
 }
 
 /** Render the view as the operator-facing text `tumwater diff --role <id>` prints. */
-export function renderRoleChange(view: RoleChangeView): string {
+export function renderRoleChange(view: RoleChangeView, now?: number): string {
   if (view.state === "absent") return `no worktree for ${view.role}`;
   if (view.state === "no-base") return mainMissingPhrase(view.mainBranch);
   if (view.path !== undefined && view.commits.length === 0 && view.dirtyFiles.length === 0) {
@@ -63,7 +64,7 @@ export function renderRoleChange(view: RoleChangeView): string {
     `${view.role}: ${view.branch}, ${workSummary(view.ahead, view.behind, view.mainBranch, view.dirtyFiles)}` +
       (view.path === undefined ? "" : `; limited to ${view.path}`),
   ];
-  for (const c of view.commits) lines.push(`${c.sha} ${c.subject}`);
+  for (const c of view.commits) lines.push(`${c.sha} ${c.subject}` + ageSuffix(c, now));
   if (view.diff) lines.push("", view.diff.trimEnd());
   if (view.dirtyFiles.length > 0) {
     lines.push("", `uncommitted (${plural(view.dirtyFiles.length, "file")}): ${view.dirtyFiles.join(", ")}`);
@@ -74,9 +75,17 @@ export function renderRoleChange(view: RoleChangeView): string {
 
 /** Render several roles' views in the listed order, a blank line apart; every block opens with
  * its role's name, so the blank line separates them. */
-export function renderRoleChanges(view: RoleChangesView): string {
+export function renderRoleChanges(view: RoleChangesView, now?: number): string {
   if (allRolesNoBase(view.roles)) return mainMissingPhrase(view.mainBranch);
-  return view.roles.map(renderRoleChange).join("\n\n");
+  return view.roles.map((r) => renderRoleChange(r, now)).join("\n\n");
+}
+
+/** The ` · <age>` suffix a commit line carries when the commit has a readable committer time
+ * and the render has a clock; empty otherwise, so the line stays byte-identical to today. */
+function ageSuffix(c: { committedAt?: number }, now: number | undefined): string {
+  return now !== undefined && c.committedAt !== undefined && Number.isFinite(c.committedAt) && Number.isFinite(now)
+    ? ` · ${humanAgo(c.committedAt, now)}`
+    : "";
 }
 
 /** Render the overlaps view as the operator-facing text `tumwater diff --overlaps` prints:

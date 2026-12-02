@@ -18,10 +18,13 @@ import { isUsableWorktree } from "../git/worktree.js";
 import { roleWorktreeDir } from "../git/slots-state.js";
 import { roleInScope } from "../roles/runner-ids.js";
 
-/** One unmerged commit: its abbreviated sha and subject, from `git log --oneline`. */
+/** One unmerged commit: its abbreviated sha, subject, and (when readable) the commit's
+ * committer time in epoch ms. */
 interface RoleChangeCommit {
   sha: string;
   subject: string;
+  /** Committer time in epoch ms; absent when the log line carries no readable timestamp. */
+  committedAt?: number;
 }
 
 /** The change one role holds, as `tumwater diff --role <id> --json` prints it. */
@@ -200,7 +203,7 @@ async function roleChangeCommitState(
 ): Promise<Pick<RoleChangeView, "ahead" | "behind" | "commits">> {
   const ahead = await aheadOfMain(wt, mainBranch);
   const behind = await countCommitsInRange(wt, `HEAD..${mainBranch}`);
-  const commits = parseOnelineLog(await gitTry(wt, "log", "--oneline", `${mainBranch}..HEAD`, ...spec));
+  const commits = parseLog(await gitTry(wt, "log", "--format=%h%x00%ct%x00%s", `${mainBranch}..HEAD`, ...spec));
   return { ahead, behind, commits };
 }
 
@@ -241,17 +244,22 @@ async function roleChangeUncommitted(
   return { dirtyFiles, uncommittedDiff };
 }
 
-/** Parse `git log --oneline` output into {sha, subject} pairs — sha up to the first space,
- * the rest of the line the subject. Blank trailing lines (runGit's trimEnd makes them
- * unlikely) are skipped. */
-function parseOnelineLog(out: string | null): RoleChangeCommit[] {
+/** Parse `git log --format=%h%x00%ct%x00%s` output into {sha, committedAt, subject} triples —
+ * each line splits on NUL into sha, committer seconds and subject; the timestamp is kept as
+ * epoch ms only when it is a finite positive integer (a missing or malformed field omits it
+ * rather than inventing a time). Blank lines (runGit's trimEnd makes them unlikely) are
+ * skipped. */
+export function parseLog(out: string | null): RoleChangeCommit[] {
   if (!out) return [];
   return out
     .split("\n")
     .filter((line) => line.length > 0)
     .map((line) => {
-      const cut = line.indexOf(" ");
-      return cut < 0 ? { sha: line, subject: "" } : { sha: line.slice(0, cut), subject: line.slice(cut + 1) };
+      const [sha = "", seconds, subject = ""] = line.split("\0");
+      const sec = Number(seconds);
+      const base: RoleChangeCommit = { sha, subject };
+      if (seconds !== undefined && Number.isFinite(sec) && sec > 0 && Number.isInteger(sec)) base.committedAt = sec * 1000;
+      return base;
     });
 }
 

@@ -152,7 +152,8 @@ const FORMAT_JS = String.raw`  // format:start
   // own clamped line. The Pending roster's Ahead cell and the role drawer's Pending change
   // section had the byte-identical map; a missing or non-array list paints nothing.
   const commitRowsHtml = (commits) =>
-    (Array.isArray(commits) ? commits : []).map((c) => "<div class='mono clamp1'>" + esc(c.sha) + " " + esc(c.subject || "—") + "</div>").join("");
+    (Array.isArray(commits) ? commits : []).map((c) => "<div class='mono clamp1'>" + esc(c.sha) + " " + esc(c.subject || "—") +
+      (Number.isFinite(c.committedAt) ? " · " + esc(fmtAgo(c.committedAt)) : "") + "</div>").join("");
   // The empty state for a missing main branch, shared by the Pending roster, its
   // overlapping-files card, and the role drawer's Pending change section so the esced branch
   // name and the wording cannot drift between them — change-render.ts's mainMissingPhrase,
