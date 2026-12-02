@@ -868,15 +868,18 @@ test("rolePhase reads waiting: bootstrap for idle roles while bootstrap holds", 
 // Parallel work instances, part 6/7: the idle/merge work text — the claim's title, the
 // and null for everything else.
 test("idleClaimText names the claimed entry, or why an extra instance is idle", () => {
-  const claim = { file: "PLANS.md" as const, key: "plan a", title: "Plan A", at: 1, source: "assigned" as const };
-  assert.equal(idleClaimText({ role: "feature", claim }, "due"), "Plan A");
-  assert.equal(idleClaimText({ role: "feature", claim }, "sleeping (for 30m)"), "Plan A");
-  assert.equal(idleClaimText({ role: "feature", claim }, "merging 3m"), "Plan A");
+  const now = Date.UTC(2026, 11, 1, 12);
+  const claim = { file: "PLANS.md" as const, key: "plan a", title: "Plan A", at: now - 2 * 60 * 60_000, source: "assigned" as const };
+  assert.equal(idleClaimText({ role: "feature", claim }, "due", now), "Plan A · claimed 2h ago");
+  assert.equal(idleClaimText({ role: "feature", claim }, "sleeping (for 30m)", now), "Plan A · claimed 2h ago");
+  assert.equal(idleClaimText({ role: "feature", claim }, "merging 3m", now), "Plan A · claimed 2h ago");
+  // A healed foreign stamp (at: 0) reads the bare title, not a huge age.
+  assert.equal(idleClaimText({ role: "feature", claim: { ...claim, at: 0 } }, "due", now), "Plan A");
   // No claim: null — the phase label carries any idle reason itself.
-  assert.equal(idleClaimText({ role: "feature-2" }, "due"), null);
-  assert.equal(idleClaimText({ role: "feature" }, "due"), null);
-  assert.equal(idleClaimText({ role: "feature-2" }, "sleeping (for 30m)"), null);
-  assert.equal(idleClaimText({ role: "feature-2" }, "working 3m"), null);
+  assert.equal(idleClaimText({ role: "feature-2" }, "due", now), null);
+  assert.equal(idleClaimText({ role: "feature" }, "due", now), null);
+  assert.equal(idleClaimText({ role: "feature-2" }, "sleeping (for 30m)", now), null);
+  assert.equal(idleClaimText({ role: "feature-2" }, "working 3m", now), null);
 });
 
 test("rolePhase names the scheduling poll's skip for a due, idle role", () => {

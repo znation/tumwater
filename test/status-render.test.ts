@@ -129,13 +129,23 @@ test("status table marks custom roles with an asterisk and a footnote", () => {
 // claimed, and only that row.
 test("status table leads an idle instance row with its claimed entry", () => {
   const snap = snapshotWith([
-    { role: "feature-2", claim: { file: "PLANS.md", key: "plan a", title: "Plan A", at: 1, source: "assigned" } },
+    { role: "feature-2", claim: { file: "PLANS.md", key: "plan a", title: "Plan A", at: Date.now() - 2 * 60 * 60_000, source: "assigned" } },
+    { role: "feature" },
+  ]);
+  const text = renderStatus(tmpdir(), snap);
+  assert.match(text, /Plan A · claimed 2h ago/);
+  assert.equal(text.match(/Plan A/g)?.length, 1, "only the claiming row carries the title");
+  assert.doesNotMatch(renderStatus(tmpdir(), snapshotWith([{ role: "feature" }])), /Plan A/);
+});
+
+test("status table shows a zero-stamp claim as the bare title, no age suffix", () => {
+  const snap = snapshotWith([
+    { role: "feature-2", claim: { file: "PLANS.md", key: "plan a", title: "Plan A", at: 0, source: "assigned" } },
     { role: "feature" },
   ]);
   const text = renderStatus(tmpdir(), snap);
   assert.match(text, /Plan A/);
-  assert.equal(text.match(/Plan A/g)?.length, 1, "only the claiming row carries the title");
-  assert.doesNotMatch(renderStatus(tmpdir(), snapshotWith([{ role: "feature" }])), /Plan A/);
+  assert.doesNotMatch(text, /claimed/);
 });
 
 test("narrow-width clipping still holds when a custom role is marked", () => {

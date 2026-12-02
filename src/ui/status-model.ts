@@ -6,7 +6,7 @@ import { errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js"
 import { readLiveProgress, type LiveProgress } from "./progress-data.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
-import { humanSeconds, humanUntil, secondsUntil } from "../text/datetime.js";
+import { humanAgo, humanSeconds, humanUntil, secondsUntil } from "../text/datetime.js";
 import {
   duration,
   inFlightDetail,
@@ -48,11 +48,13 @@ function mergeForRole(mergeQueue: StatusSnapshot["mergeQueue"], role: string): M
 }
 
 /** The work text a row shows in place of live progress while it is idle or merge
- * (plans/parallel-work-instances.md "Observability", part 6/7): the claim's heading when the
- * instance holds one. Returns null otherwise, so the state cell keeps its plain phase — an
- * idle instance's phase label (`idle: no unclaimed plans`) carries its own reason. */
-export function idleClaimText(s: { claim?: RunnerState["claim"]; role: string }, _phase: string): string | null {
-  return s.claim ? s.claim.title : null;
+ * (plans/parallel-work-instances.md "Observability", part 6/7): the claim's heading and how
+ * long the instance has held it when the instance holds one. Returns null otherwise, so the
+ * state cell keeps its plain phase — an idle instance's phase label (`idle: no unclaimed
+ * plans`) carries its own reason. */
+export function idleClaimText(s: { claim?: RunnerState["claim"]; role: string }, _phase: string, now = Date.now()): string | null {
+  if (!s.claim) return null;
+  return `${s.claim.title}${Number.isFinite(s.claim.at) && s.claim.at > 0 ? ` · claimed ${humanAgo(s.claim.at, now)}` : ""}`;
 }
 
 /** One role's failure-streak tell: an error streak at the warning threshold, or a quiet-kill

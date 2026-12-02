@@ -83,7 +83,7 @@ export function nextRunCell(s: RunnerState, phase: string, now: number, teamRunn
  * after it is what gets clipped first. Idle roles are untouched: their log tail describes a
  * finished run and must not leak its work item into the state cell. (The GUI shows the same
  * item in its own `current` column instead, so its state cell stays clean.) */
-function stateCell(root: string, s: RunnerState, phase: string, live?: LiveProgress | null): string {
+function stateCell(root: string, s: RunnerState, phase: string, live?: LiveProgress | null, now = Date.now()): string {
   // While under review the log tail's "current work" is the reviewer's own output, not the
   // author's task — don't prepend it; the phase cell already carries the reviewer's live
   // detail. The merge label rides the same guard: the merge role is not running, so its
@@ -93,7 +93,7 @@ function stateCell(root: string, s: RunnerState, phase: string, live?: LiveProgr
     // Parallel work instances, part 6/7: an idle or merge instance leads with the entry it
     // claimed (or, for an idle extra with none, the no-unclaimed note), so the operator can
     // see WHAT it is parked on without opening its drawer.
-    const idle = idleClaimText(s, phase);
+    const idle = idleClaimText(s, phase, now);
     return idle ? `${idle} · ${phase}` : phase;
   }
   const p = runProgress(root, s, live);
@@ -414,7 +414,7 @@ function statusRoleRows(
     // its width derives from row content and it shrinks only after those,
     // so the extra character widens it.
     const name = (s.custom ? `${roleLabel(s.role)}*` : roleLabel(s.role)) + modelSuffix;
-    const state = stateCell(root, s, phase, live);
+    const state = stateCell(root, s, phase, live, now);
     const tone = phaseTone(phase);
     // The whole state cell carries the phase's tone: a work item leads the cell (so it
     // survives clipping), and clipping often leaves only it — the color still tells the state.
