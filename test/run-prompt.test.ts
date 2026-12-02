@@ -1254,3 +1254,10 @@ test("a missing or empty note carries no role-notes block and no usage sentence"
   assert.ok(!missing.prompt.includes("<role-notes>"));
   assert.ok(!missing.prompt.includes("Your note stands at"));
 });
+
+test("the <team> block reports an instance role's default count when the config names none", () => {
+  const result = promptFor(root(), "coverage");
+  assert.ok(result);
+  assert.match(result.prompt, new RegExp(`^- feature \\(${DEFAULT_INSTANCES} instances in parallel\\)`, "m"));
+  assert.match(result.prompt, new RegExp(`^- bugfix \\(${DEFAULT_INSTANCES} instances in parallel\\)`, "m"));
+});
