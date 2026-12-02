@@ -163,9 +163,9 @@ test("gui /api/failures carries the current flake-quarantine section", async () 
     );
     const res = await fetch(base + "/api/failures");
     assert.equal(res.status, 200);
-    const d = (await res.json()) as { quarantine: { warning: string | null; rows: { position: number; test: string; detail: string }[] }; markdown: string };
+    const d = (await res.json()) as { quarantine: { warning: string | null; rows: { position: number; test: string; bug: string; detail: string }[] }; markdown: string };
     assert.deepEqual(d.quarantine.rows, [
-      { position: 1, test: "test/T.ts", detail: "first seen 5d ago, last seen 0s ago, 2 flakes — not filed" },
+      { position: 1, test: "test/T.ts", bug: "", detail: "first seen 5d ago, last seen 0s ago, 2 flakes — not filed" },
     ]);
     assert.match(d.quarantine.warning ?? "", /quarantine holds 1 test over 3 days:/, "the warning fires for the old entry");
     // The digest's markdown is byte-identical for the same query.

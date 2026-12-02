@@ -4,7 +4,7 @@ import { collectReport } from "../src/report/report-data.js";
 import type { ReportData } from "../src/report/report-types.js";
 import { renderReportMarkdown } from "../src/report/report-render.js";
 import { renderSinceReportMarkdown } from "../src/report/report-since-render.js";
-import { atLocalTs as at, dayKey, HOUR, ago } from "./helpers/oracles.js";
+import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { zeroReportTotals } from "./fixtures/report-fixtures.js";
 import { makeRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
@@ -1466,9 +1466,9 @@ test("renderReportMarkdown prints Check wait median for the days that carry one,
 test("report tallies review_dropped events per role in day and --since reports", async () => {
   const root = makeRepo();
   writeEvents(root, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "review_dropped", commit: "a".repeat(40), summary: "x" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: at(0), loop: "feature", type: "review_dropped", commit: "b".repeat(40), summary: "y" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: at(0), loop: "bugfix", type: "review_dropped", commit: "c".repeat(40), summary: "z" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "review_dropped", commit: "a".repeat(40), summary: "x" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "review_dropped", commit: "b".repeat(40), summary: "y" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "bugfix", type: "review_dropped", commit: "c".repeat(40), summary: "z" }), // retired-name-ok: legacy event field in a fixture
   ]);
 
   const md = await runCli(root, "report", "--days", "1");
