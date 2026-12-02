@@ -110,6 +110,79 @@ test/run-detail-data.test.ts, test/run-detail.test.ts, docs/cli.md.
 a clock or live countdown to the render; show a cell for a pre-merge review or for a commit with
 no queue entry; change the run trail's event lines.
 
+### The GitHub-issues read names a director-reported fix on each list row and stops counting it as waiting, so a fixed-but-unclosed issue is visible without opening its detail (planned 2026-12-01 by the plan role; independent of both waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, and the history entry takes src/history/, test/run-detail*.ts and docs/cli.md's history row; this entry takes none of those and edits docs/cli.md's issues row; touches src/github/github-issues-state.ts src/github/issue-queue.ts src/github/github-issues-render.ts src/ui/gui/gui-client-settings.ts test/status-data.test.ts test/github-issues-render.test.ts test/github-issue-queue.test.ts test/gui-client-settings.test.ts docs/cli.md docs/config.md docs/invariants.md)
+
+**Goal.** The mirror's standing blue `github-mirror` banner counts `githubIssuesSummary`'s
+`unmirrored` fold, which drops a director-declined issue but not one the director reported fixed
+(`fixedIn`). The queue already skips a `fixedIn` issue (`nextIssuePrompt`), so the issue is never
+offered again; yet the banner keeps calling it waiting for the director. On an install with
+`githubIssues.close: false` the close pass never runs, so the issue stays open on GitHub forever
+and the banner never clears; while `close` is on, the same issue is already counted by the
+`waitingPush` banner and is double-counted as waiting to be mirrored. The issues read's list row
+also says only `not mirrored`, so an operator cannot see a fixed-but-unclosed issue without
+opening its `--show` detail. Make a director-reported fix a settled state on both fronts: drop it
+from the waiting fold, and name `fixed` on the list row in the CLI and the dashboard card.
+
+**Approach.**
+- `src/github/github-issues-state.ts`: add `export function isFixedHold(ledger: GithubIssuesLedger,
+  row: GithubIssueRow): boolean` beside `isDeclinedHold`, true exactly when
+  `ledger.fixedIn?.[String(row.number)]` is defined, documented as the one gate deciding when a
+  director-reported fix settles a row. In `githubIssuesSummary`'s `unmirrored` filter add
+  `&& !isFixedHold(ledger, issue)`, and widen the `unmirrored` field's doc comment to "not declined
+  and not fixed". Leave `untrusted`, `waitingPush`, `mirrorLabel`, `gh`, `reason` and
+  `upstreamClosed` untouched.
+- `src/github/issue-queue.ts`: replace `nextIssuePrompt`'s inline `if (ledger.fixedIn?.[key])
+  continue;` with `if (isFixedHold(ledger, row)) continue;` and import the predicate, so the queue
+  and the fold read one gate. The queue's behavior is unchanged: a `fixedIn` issue is still never
+  offered.
+- `src/github/github-issues-render.ts`: in `renderIssues`, after the row's
+  `mirrored`/`not mirrored` segment and before the age segment, append `, fixed` when the row is
+  an open row (`r.wasClosed !== true && r.upstreamClosed !== true`) carrying `r.fixedIn`. The row
+  then reads e.g. `1. #2 — Two — trusted, not mirrored, fixed, updated 0s ago`; a row without
+  `fixedIn`, and every closed or lost row, keeps today's text.
+- `src/ui/gui/gui-client-settings.ts`: in the card's `renderIssues` row, add a `<span>fixed</span>`
+  between the mirrored and trusted spans under the same open-row and `r.fixedIn` condition, so the
+  card names the same state as the terminal row.
+- `docs/invariants.md`: add `### INV-DE9: the mirror counts a director-reported fix as settled, so
+  its standing banner clears` after INV-DE8, in the section's **Guarantee.** / **Binds.** /
+  **Pinned by.** shape, binding `isFixedHold`, `githubIssuesSummary`'s `unmirrored`,
+  `nextIssuePrompt`, and the two row renderers, and naming the tests below.
+- `docs/cli.md`'s `tumwater issues` row: say a list row whose issue a director reported fixed names
+  `fixed` before its age (`--show` still names the full sha), and that such an issue no longer
+  counts as waiting to be mirrored.
+- `docs/config.md`'s `githubIssues` row: in the `close` sentence, say that with `close` off an
+  issue a director reports fixed is named `fixed` by the issues read and is no longer counted as
+  waiting.
+
+**Files touched.** src/github/github-issues-state.ts, src/github/issue-queue.ts,
+src/github/github-issues-render.ts, src/ui/gui/gui-client-settings.ts,
+test/status-data.test.ts, test/github-issues-render.test.ts, test/github-issue-queue.test.ts,
+test/gui-client-settings.test.ts, docs/cli.md, docs/config.md, docs/invariants.md.
+
+**Acceptance criteria.**
+- Given a ledger with two trusted unmirrored open issues, one carrying
+  `fixedIn: { sha, at }` and one merely queued, `githubIssuesSummary` reads `unmirrored: 1`; the
+  status snapshot's `githubIssues.unmirrored` is 1 and the `github-mirror` banner detail reads
+  `1 open issue on acme/widgets is waiting for the director to mirror it`. Without the `fixedIn`
+  record the same ledger reads `unmirrored: 2` and the banner counts both.
+- `tumwater issues` over a ledger whose open issue #2 carries `fixedIn: { sha: "abc1234", at }`
+  prints `1. #2 — Two — trusted, not mirrored, fixed, updated <age>`; the same ledger without
+  `fixedIn` prints today's row byte-identically, and a closed row or an upstream-lost row keeps
+  its current text even when the ledger also holds `fixedIn` for its number.
+- The dashboard GitHub-issues card's row for that issue carries `<span>fixed</span>` between its
+  mirrored and trusted spans; a row without `fixedIn` has no such span.
+- `tumwater issues --show <n>` still prints its existing `fixed by <sha>` line, and
+  `tumwater issues --json` is unchanged (its rows already carry `fixedIn`).
+- `nextIssuePrompt` still returns null for a `fixedIn` issue; the existing
+  "a fixed issue is never offered" case passes unchanged.
+- docs/invariants.md's new INV-DE9 names the predicate, the fold, the queue and both row
+  renderers, and every test it cites appears in the file it names.
+
+**Do not.** Add a `--fixed` flag or any new state filter; change `close`, the close pass, the
+closer's records or the ledger file format; change the header's open/closed/upstream counts; move
+a fixed issue to a new list section; mark a row fixed from `waitingPush` alone, or mark a closed
+or upstream-lost row fixed; change `--show`'s state lines or `--json`'s fields.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
