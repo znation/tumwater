@@ -33,9 +33,10 @@ interface PluginContext {
 
 /** The OpenCode permission actions that write a file to disk — the ones the guard inspects. */
 const FILE_WRITE_ACTIONS = new Set(["edit", "write"]);
-/** Deny an `edit` or `write` decision whose resources include a stray path from a run in `runDir`
- * (strayWriteRefusal: inside the project root but outside the run's checkout), naming the first
- * such path's refusal on the event; every other decision is left untouched. */
+/** Deny an `edit` or `write` decision whose resources include a stray path from a run in
+ * `runDir` (inside the team root but outside the run's checkout), naming the first such path's
+ * refusal on the event; every other decision, including a path outside the team root, is left
+ * untouched. */
 export function guardEvaluate(event: EvaluateEvent, runDir: string): void {
   if (!FILE_WRITE_ACTIONS.has(event.action as string) || !Array.isArray(event.resources)) return;
   for (const resource of event.resources) {
