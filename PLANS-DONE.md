@@ -2749,9 +2749,10 @@ contains main, and a new rebase is a guaranteed no-op.
   holding `{ head, main }`. After an attempt returns `"rebased"`, record the worktree's HEAD sha
   read from files (`refShaFromFiles(wt, "HEAD")`). Also record the main sha read from files
   *before* the rebase spawned, because main may move during it.
-- On entry, read both shas from files. If both resolve and match the memo, return `"rebased"`
-  without spawning. (No `head === main` shortcut: a dirty worktree whose HEAD sits on main's
-  tip is refused by the rebase, and skipping that spawn would report a clean rebase.) Any
+- On entry, read both shas from files. If both resolve, match the memo, and the worktree is
+  clean, return `"rebased"` without spawning the rebase. (No `head === main` shortcut: a dirty
+  worktree whose HEAD sits on main's tip is refused by the rebase, and skipping that spawn would
+  report a clean rebase — so a dirty worktree still spawns, even when the memo matches.) Any
   `undefined` from the files, any mismatch, or any other outcome means the normal spawn path.
   A `"conflict"` or `"other"` outcome clears the worktree's memo entry.
 - Export a small predicate (e.g. `rebaseAlreadyCurrent(wt, mainBranch)`) so the test can pin the

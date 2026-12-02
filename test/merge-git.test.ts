@@ -405,6 +405,26 @@ test("a dirty worktree is never short-circuited: git must see the uncommitted ed
 test("a conflicted rebase is never short-circuited on the next attempt", async () => {
   const { wt } = await conflictingSetup();
   assert.equal(await rebaseOntoMain(wt, "main"), false);
+  const before = headSha(wt);
+  // The next attempt must spawn git and conflict again, not read the restored HEAD as current.
+  assert.equal(await rebaseOntoMain(wt, "main"), false);
+  assert.equal(headSha(wt), before);
   const { rebaseAlreadyCurrent } = await import("../src/merge/merge-git.js");
+  assert.equal(await rebaseAlreadyCurrent(wt, "main"), false);
+});
+
+test("a dirty worktree is not short-circuited by a memo from a clean rebase", async () => {
+  const { wt } = await initializedWorktree();
+  fs.writeFileSync(path.join(wt, "hello.txt"), "hi\n");
+  commitIn(wt, "branch work");
+  assert.equal(await rebaseOntoMainLeaveConflicts(wt, "main"), "clean");
+  const { rebaseAlreadyCurrent } = await import("../src/merge/merge-git.js");
+  assert.equal(await rebaseAlreadyCurrent(wt, "main"), true);
+  // HEAD and main still match the memo, but the edit makes git refuse the rebase; the memo
+  // must not turn that refusal into a clean rebase.
+  fs.writeFileSync(path.join(wt, "seed.txt"), "dirty\n");
+  assert.equal(await rebaseOntoMainLeaveConflicts(wt, "main"), "failed");
+  // The failed attempt cleared the memo, so the predicate stays false once the edit is gone.
+  sh(wt, "git", "checkout", "--", "seed.txt");
   assert.equal(await rebaseAlreadyCurrent(wt, "main"), false);
 });

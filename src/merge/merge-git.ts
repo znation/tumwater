@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitError, committerIdentArgs, git, gitCouldNotStart, gitTry, runGit } from "../git/git-run.js";
 import { readRegularTextOrEmpty, writeBytesAtomic } from "../files/files.js";
-import { currentBranch, gitLines, headOf, refShaFromFiles } from "../git/git.js";
+import { currentBranch, gitLines, headOf, isDirty, refShaFromFiles } from "../git/git.js";
 import { treeDiffFiles, unquotePorcelainPath } from "../git/git-diff.js";
 import { errCode, isErrAbsent } from "../errno.js";
 import { CONFIG_BASENAME, configPath } from "../paths.js";
@@ -131,7 +131,10 @@ async function attemptRebase(
   wt: string,
   mainBranch: string,
 ): Promise<"rebased" | "conflict" | "other"> {
-  if (await rebaseAlreadyCurrent(wt, mainBranch)) return "rebased";
+  // A dirty worktree leaves HEAD and main where the memo recorded them, but git refuses to
+  // rebase it. Check cleanliness before trusting the memo, or a clean rebase followed by an
+  // uncommitted edit would report "rebased" without git ever refusing the dirty tree.
+  if ((await rebaseAlreadyCurrent(wt, mainBranch)) && !(await isDirty(wt))) return "rebased";
   const mainBefore = refShaFromFiles(wt, mainBranch);
   try {
     // The -c ident is needed for the rewritten committer identity. diff3 carries the base
