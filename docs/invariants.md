@@ -6094,9 +6094,11 @@ record's 24 h hold is the default only, and `issueQueueHoldMs`
 number so a hand-edited ledger cannot turn the hold into a per-poll retry loop.
 `releaseIssueRetryHold` (src/github/issue-outcome.ts) restarts the record's hold at the release
 time and writes that shortened span (`ISSUE_RETRY_HOLD_MS`, an hour — never 0) for a director run
-that recorded no verdict and left no pinned change (`DIRECTOR_PINNED_RESULTS` in src/runner/runner-run.ts: a run that
-committed its mirroring entry keeps the timed hold, because that entry reaches the mirror's
-`mirrors` set when the merge lands and a re-offer in between would mirror the issue twice),
+that recorded no verdict and left no pinned change (`DIRECTOR_PINNED_RESULTS` in src/runner/runner-run.ts).
+A run that committed its mirroring entry instead restores the full timed hold
+(`restoreIssueTimedHold`), because that entry reaches the mirror's `mirrors` set when the merge
+lands and a re-offer in between would mirror the issue twice — and a retry release from an
+earlier unsettled run may already have shortened the record it inherits,
 and only for a prompt opening `GitHub issue #<n>` (`queuedIssueNumber` in src/github/issue-queue.ts
 reads the number from the same phrase that blocks the queue, so a prompt merely mentioning an issue
 names nothing). A recorded decline or fix already holds the issue by its own record, so that run
@@ -6107,7 +6109,8 @@ outlives the next queue.
 (`checkpointAborted`), `src/inbox/pending-prompt.ts` (`requeueForResume`, `requeueUnfulfilled`),
 `src/github/github-issues-state.ts` (`issueQueueHoldMs`, `ISSUE_RETRY_HOLD_MS`, `queued`),
 `src/github/issue-queue.ts` (`nextIssuePrompt`, `queuedIssueNumber`),
-`src/github/issue-outcome.ts` (`releaseIssueRetryHold`), `src/runner/runner-run.ts`
+`src/github/issue-outcome.ts` (`releaseIssueRetryHold`, `restoreIssueTimedHold`),
+`src/runner/runner-run.ts`
 (`DIRECTOR_SUCCESS_RESULTS`, `DIRECTOR_PINNED_RESULTS`).
 
 **Pinned by.** `test/run-verdict.test.ts` — "a checkpoint-abort director run puts its issue prompt

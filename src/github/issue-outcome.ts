@@ -94,3 +94,29 @@ export function releaseIssueRetryHold(
     return current;
   }) !== null;
 }
+
+/** Restore an issue's full timed hold after a director run pinned a change that may carry the
+ * issue's mirroring entry. A retry release may already have shortened the record's hold
+ * (`recheckAfterMs`) when an earlier run over the same issue died unsettled; without this the
+ * shortened span would outlive that failure and re-offer the issue before the pinned entry
+ * reaches the mirror's `mirrors` set at merge, mirroring it twice. Restarts the hold at `now`
+ * and drops the shortened span, so the record reads as a fresh queue entry (the queue's 24 h
+ * default). Nothing is written when there is no ledger, no `queued` record, or the prompt names
+ * no issue. Returns whether a record was restored. */
+export function restoreIssueTimedHold(
+  root: string,
+  userPrompt: string | null,
+  now: number = Date.now(),
+): boolean {
+  const issue = queuedIssueNumber(userPrompt ?? "");
+  if (issue === null) return false;
+  const key = String(issue);
+  return updateGithubIssuesLedger(root, (current) => {
+    const queued = current?.queued?.[key];
+    if (!current || queued === undefined) return null;
+    const restored = { ...queued, at: now };
+    delete restored.recheckAfterMs;
+    current.queued = { ...current.queued, [key]: restored };
+    return current;
+  }) !== null;
+}

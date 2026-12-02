@@ -52,7 +52,11 @@ import {
   type IssueOutcome,
   type RemoteResult,
 } from "../verdict/reply-contract.js";
-import { recordIssueOutcome, releaseIssueRetryHold } from "../github/issue-outcome.js";
+import {
+  recordIssueOutcome,
+  releaseIssueRetryHold,
+  restoreIssueTimedHold,
+} from "../github/issue-outcome.js";
 import { remoteCiTarget } from "../observer/remote-ci.js";
 import { recoverLeftoversForRun } from "./runner-leftover-recovery.js";
 import { applyConflictHandback, applyRevisionOrReject, resendHandoffNote } from "./runner-apply.js";
@@ -519,6 +523,13 @@ async function runWithWorktreePhase(
     // only one retry interval (BUGS.md 2026-11-22: five checkpoint-aborted director runs left
     // five issues a day each, and the dashboard alert could not clear).
     releaseIssueRetryHold(ctx.root, plan.userPrompt);
+  }
+  if (ctx.baseRole === DIRECTOR_ROLE && DIRECTOR_PINNED_RESULTS.has(outcome.result)) {
+    // A pinned change may be the issue's mirroring entry, which reaches the mirror's `mirrors`
+    // set only when it merges. A retry release from an earlier unsettled run may already have
+    // shortened the record's hold, so restore the full timed hold (BUGS.md 2026-11-22): a
+    // re-offer in between would mirror the issue twice.
+    restoreIssueTimedHold(ctx.root, plan.userPrompt);
   }
   return outcome;
 }

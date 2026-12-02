@@ -232,7 +232,9 @@ test("a director run that commits without an ISSUE line keeps the mirror's timed
   const repo = await initializedRepo();
   // The other arm of the same release: a director run that committed its mirroring entry but
   // wrote no `ISSUE:` line must NOT be re-offered while that change is still waiting to merge,
-  // or the same issue gets mirrored twice. Its pinned result keeps the record's timed hold.
+  // or the same issue gets mirrored twice. Its pinned result restores the record's timed hold —
+  // here a retry release from an earlier unsettled run has already shortened it, so the plain
+  // shortened span would re-offer the issue within the hour.
   const now = Date.now();
   writeGithubIssues(repo, {
     repo: "o/r",
@@ -251,7 +253,13 @@ test("a director run that commits without an ISSUE line keeps the mirror's timed
         updatedAt: "2026-11-20T00:00:00Z",
       },
     ],
-    queued: { "12": { at: now - 3 * 60 * 60 * 1000, updatedAt: "2026-11-20T00:00:00Z" } },
+    queued: {
+      "12": {
+        at: now - 10 * 60 * 1000,
+        updatedAt: "2026-11-20T00:00:00Z",
+        recheckAfterMs: ISSUE_RETRY_HOLD_MS,
+      },
+    },
   });
   const script = [
     APPROVE_PI,
@@ -262,11 +270,13 @@ test("a director run that commits without an ISSUE line keeps the mirror's timed
     enqueuePrompt(repo, "GitHub issue #12 on o/r is open and no backlog entry mirrors it");
     const runner = makeRoleRunner(repo, "director");
     assert.equal((await runner.run()).result, "queued", "the run pinned a change");
-    assert.equal(readGithubIssues(repo)?.queued?.["12"]?.recheckAfterMs, undefined, "no retry hold");
+    const held = readGithubIssues(repo)?.queued?.["12"];
+    assert.equal(held?.recheckAfterMs, undefined, "the shortened retry hold is gone");
+    assert.ok(held !== undefined && held.at >= now, "the timed hold restarts at the pinned run");
     assert.equal(
-      nextIssuePrompt(readGithubIssues(repo)!, new Set(), [], Date.now()),
+      nextIssuePrompt(readGithubIssues(repo)!, new Set(), [], now + ISSUE_RETRY_HOLD_MS),
       null,
-      "and the issue is still held by its 24 h record",
+      "and the issue is still held past the shortened span",
     );
   });
 });

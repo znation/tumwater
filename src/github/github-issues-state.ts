@@ -86,9 +86,9 @@ export interface GithubIssuesLedger {
    * at that time (the queue offers the issue again only once GitHub's copy changes), and why. */
   declined?: Record<string, { at: number; updatedAt: string; reason: string }>;
   /** Issues whose director prompt was queued (part 4c/5), by issue number: when its current
-   * hold started (the queue, or a retry release), and the issue's `updatedAt` then. The queue
-   * offers the issue again once this record is 24 h old (decision 5), or once its hold is
-   * shortened — see `recheckAfterMs`.
+   * hold started (the queue, a retry release, or a pinned run's restore), and the issue's
+   * `updatedAt` then. The queue offers the issue again once this record is 24 h old (decision
+   * 5), or once its hold is shortened — see `recheckAfterMs`.
    * An optional third field, `recheckAfterMs`, shortens that hold: `releaseIssueRetryHold`
    * writes it when the director run the queue started ended without settling the issue (no
    * `ISSUE:` line recorded), so a run that died on a checkpoint abort does not cost the issue a
