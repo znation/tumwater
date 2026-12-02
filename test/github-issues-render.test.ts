@@ -427,4 +427,12 @@ test("a fixed open row names fixed before its age; closed and lost rows keep the
   });
   const text2 = renderIssues(issueRows(withClosedRow), issuesHeader(withClosedRow), NOW);
   assert.match(text2, /^2\. #9 — Closed nine — trusted, not mirrored, closed 0s ago$/m, "a closed row keeps its text even with fixedIn");
+
+  const withLostRow = ledger({
+    open: [ledger().open[0]!],
+    upstreamClosed: [{ ...ledger().open[0]!, number: 8, title: "Lost eight", closedAt: NOW }],
+    fixedIn: { "8": { sha: "yyy8888", at: NOW } },
+  });
+  const text3 = renderIssues(issueRows(withLostRow), issuesHeader(withLostRow), NOW);
+  assert.match(text3, /^2\. #8 — Lost eight — trusted, not mirrored, last seen open 0s ago$/m, "a lost row keeps its text even with fixedIn");
 });

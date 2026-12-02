@@ -388,7 +388,8 @@ Usage:
                                    on PATH; a header names the repo, branch, open count and how
                                    long ago the scan ran, then each open issue numbered 1..N by
                                    issue number, naming its title, trusted or untrusted, mirrored
-                                   or not mirrored, and its age; a mirror with no ledger prints
+                                   or not mirrored, fixed for an issue a director reported fixed,
+                                   and its age; a mirror with no ledger prints
                                    "the GitHub issues mirror has not been read yet"; --json prints
                                    { read, repo, branch, checkedAt, gh, issues: [...] }, each issue
                                    with its position, number, title, url, author, trusted,

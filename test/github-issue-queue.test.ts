@@ -8,7 +8,7 @@ import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { readEvents } from "../src/events/event-read.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { queueOneIssue, resetGithubTargetCache, scanGithubIssues } from "../src/github/issue-scan.js";
-import { readGithubIssues, type GithubIssuesLedger, type GithubIssueRow } from "../src/github/github-issues-state.js";
+import { githubIssuesSummary, readGithubIssues, type GithubIssuesLedger, type GithubIssueRow } from "../src/github/github-issues-state.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { fakeGh } from "./fakes/fake-gh.js";
 import { loggingGit, tmpdir } from "./fixtures/repo-fixtures.js";
@@ -250,6 +250,9 @@ test("the queue's fixedIn skip and the summary's fold read one gate", () => {
   const base = ledgerWith([row(7)]);
   const withFixed = { ...base, fixedIn: { "7": { sha: "aaaa", at: NOW } } };
   assert.equal(nextIssuePrompt(withFixed, new Set(), [], NOW), null);
-  // Without the record the issue is offered.
+  // The summary's fold reads the same gate: the fixed issue is settled, not waiting.
+  assert.equal(githubIssuesSummary(withFixed, "tumwater").unmirrored, 0);
+  // Without the record the issue is offered and counted.
   assert.equal(nextIssuePrompt(base, new Set(), [], NOW)?.issue, 7);
+  assert.equal(githubIssuesSummary(base, "tumwater").unmirrored, 1);
 });
