@@ -789,7 +789,7 @@ test("postReviewsHtml's State picker keeps only the chosen states and defaults t
 // The Post-merge reviews card's per-row View (reviewViewClick, renderPendingReviews): the open
 // row's detail is fetched once from /api/post-review-show and kept across repaints.
 interface ReviewViewFns {
-  postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown): string;
+  postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown, since?: string, grep?: string, bodyHits?: unknown): string;
   renderPendingReviews(status: unknown): void;
   reviewViewClick(commit: string): Promise<void>;
 }
@@ -801,7 +801,7 @@ const REVIEW_ENTRIES = [
   { role: "clean", commit: REVIEW_B, summary: "second change", rejected: ["<b>&</b>"] },
 ];
 
-function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: string) {
+function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: string, opts: { grep?: string; match?: unknown } = {}) {
   const els: Record<string, { innerHTML: string }> = { pendingreviews: { innerHTML: "" } };
   const scope = clientScope<ReviewViewFns>(
     ["err-message", "format", "labels", "pending-table"],
@@ -814,6 +814,10 @@ function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: 
       pendingAcceptCommit: "",
       pendingReviewRole: "",
       pendingReviewState: "",
+      pendingReviewGrep: opts.grep ?? "",
+      pendingReviewMatch: opts.match ?? null,
+      pendingReviewMatchAt: Date.now(),
+      store: () => {},
       // Only a focused-date test supplies a document; every other scope leaves it undefined,
       // where the guard's `typeof document` check short-circuits.
       ...(focusId ? { document: { activeElement: { id: focusId } } } : {}),
@@ -877,4 +881,96 @@ test("a repaint keeps an open detail with no refetch and drops it once the paylo
   renderPendingReviews({ postReviews: REVIEW_ENTRIES });
   assert.doesNotMatch(card(), /<pre class='mono'>/, "a payload that dropped the commit leaves no detail behind");
   assert.equal(fetched.length, 1);
+});
+
+test("postReviewsHtml's Search box keeps a summary match and counts kept rows of the whole queue", () => {
+  const { postReviewsHtml } = clientScope<{ postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown, since?: string, grep?: string): string }>(
+    ["format", "labels", "pending-table"],
+    ["postReviewsHtml"],
+  );
+  const entries = [
+    { role: "feature", commit: "abcdef1234567890", summary: "add x" },
+    { role: "clean", commit: "fedcba9876543210", summary: "fix y" },
+  ];
+  const html = postReviewsHtml(entries, "", "", "", 0, null, "", "fix");
+  assert.match(html, /clean fedcba98 · fix y/);
+  assert.doesNotMatch(html, /feature abcdef12/);
+  assert.match(html, /post-merge reviews \(1 of 2\):/);
+  const cleared = postReviewsHtml(entries, "", "", "", 0, null, "", "");
+  assert.match(cleared, /feature abcdef12/);
+  assert.match(cleared, /clean fedcba98/);
+  assert.match(cleared, /post-merge reviews \(2\):/);
+  const noMatch = postReviewsHtml(entries, "", "", "", 0, null, "", "zzz");
+  assert.match(noMatch, /No post-merge review matches the filters/);
+});
+
+test("postReviewsHtml keeps a body-only match through bodyHits and ignores a stale needle", () => {
+  const { postReviewsHtml } = clientScope<{ postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown, since?: string, grep?: string, bodyHits?: unknown): string }>(
+    ["format", "labels", "pending-table"],
+    ["postReviewsHtml"],
+  );
+  const entries = [
+    { role: "feature", commit: "abcdef1234567890", summary: "add x" },
+    { role: "clean", commit: "fedcba9876543210", summary: "tidy" },
+  ];
+  const hit = postReviewsHtml(entries, "", "", "", 0, null, "", "zebra", { needle: "zebra", indexes: [1] });
+  assert.match(hit, /clean fedcba98 · tidy/);
+  assert.doesNotMatch(hit, /feature abcdef12/);
+  assert.match(hit, /post-merge reviews \(1 of 2\):/);
+  // A stale answer (the box changed meanwhile) grants nothing: no shown-field match, no body match.
+  const stale = postReviewsHtml(entries, "", "", "", 0, null, "", "zebra", { needle: "old", indexes: [1] });
+  assert.doesNotMatch(stale, /clean fedcba98/);
+  assert.doesNotMatch(stale, /feature abcdef12/);
+  assert.match(stale, /post-merge reviews \(0 of 2\):/);
+});
+
+test("reviewViewScope's grep and body-match overrides keep a body-only row and drop a stale match", () => {
+  const { card, renderPendingReviews } = reviewViewScope(async () => ({ indexes: [] }), undefined, { grep: "zebra", match: { needle: "zebra", indexes: [1] } });
+  renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.match(card(), new RegExp(`data-reviewview='${REVIEW_B}'`));
+  assert.doesNotMatch(card(), new RegExp(`data-reviewview='${REVIEW_A}'`));
+  assert.match(card(), /post-merge reviews \(1 of 2\):/);
+  const stale = reviewViewScope(async () => ({ indexes: [] }), undefined, { grep: "zebra", match: { needle: "old", indexes: [1] } });
+  stale.renderPendingReviews({ postReviews: REVIEW_ENTRIES });
+  assert.doesNotMatch(stale.card(), new RegExp(`data-reviewview='${REVIEW_B}'`));
+  assert.match(stale.card(), /post-merge reviews \(0 of 2\):/);
+});
+
+test("setPendingReviewGrep stores and fetches the trimmed text, and does neither on an empty value", async () => {
+  const els: Record<string, { innerHTML: string }> = { pendingreviews: { innerHTML: "" } };
+  const stored: string[] = [];
+  const fetched: string[] = [];
+  const scope = clientScope<{ setPendingReviewGrep(t: string): void }>(
+    ["format", "labels", "pending-table"],
+    ["setPendingReviewGrep"],
+    {
+      pendingReviewGrep: "",
+      pendingReviewMatch: null,
+      pendingReviewMatchAt: Date.now(),
+      $: () => els.pendingreviews,
+      store: (k: string, v: string) => stored.push(`${k}=${v}`),
+      getJson: async (path: string) => { fetched.push(path); return { indexes: [] }; },
+      lastStatus: { postReviews: [] },
+      pendingAcceptCommit: "",
+      pendingReviewRole: "",
+      pendingReviewState: "",
+      reviewAcceptSlot: { armed: () => false },
+      postReviewStatusLabel: () => "",
+      postReviewFindingNote: () => "",
+      postReviewState: () => "waiting",
+      requeueControlsHtml: () => "",
+      requeueSinceNow: () => "",
+      postReviewsHtml: () => "card",
+    },
+  );
+  scope.setPendingReviewGrep("  zebra  ");
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(stored, ["pending-review-grep=zebra"]);
+  assert.deepEqual(fetched, ["/api/reviews-match?grep=zebra"]);
+  stored.length = 0;
+  fetched.length = 0;
+  scope.setPendingReviewGrep("   ");
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(stored, ["pending-review-grep="]);
+  assert.deepEqual(fetched, [], "an empty text neither fetches nor keeps a body match");
 });

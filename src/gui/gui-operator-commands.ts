@@ -2,7 +2,7 @@
  * The dashboard's POST operator-lifecycle command handlers (barrelled into
  * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): reset-counters,
  * restart, reclaim, abort, stop-schedule, role-notes, role-lessons, retire, revert, brief-edit,
- * post-review-accept/requeue, commit-backlog, and archive-backlog — every POST handler
+ * post-review-accept/requeue/show/match, commit-backlog, and archive-backlog — every POST handler
  * that is not prompt/backlog/config/team (post-review-show is the one GET read here, beside its
  * accept twin). Each handler
  * adapts HTTP onto the domain work
@@ -25,7 +25,7 @@ import { acceptPostReviewBySha, type AcceptPostReviewByShaOutcome } from "../rev
 import { readPostReviews } from "../review/post-merge-review.js";
 import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
 import { currentBranch, targetBranch } from "../git/git.js";
-import { renderPostReviewDetail } from "../review/post-merge-review-render.js";
+import { postReviewMatchesGrep, renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
 import { requireStringField, configuredRoleIds, requireSha } from "./gui-args.js";
@@ -389,6 +389,25 @@ export async function handlePostReviewRequeue(req: http.IncomingMessage, res: ht
     skipped: result.skipped,
     message: `queued ${result.queued} dropped post-merge reviews from ${since} — skipped ${result.skipped.alreadyQueued} already queued, ${result.skipped.notOnMain} not on main, ${result.skipped.unresolved} unresolved`,
   });
+}
+/** Handle GET /api/reviews-match?grep=<text>: the Post-merge reviews card's body-match read —
+ * the browser twin of `tumwater reviews --grep`, answering the ascending 0-based indexes of the
+ * entries in readPostReviews(root) whose verdict body (or any other field) contains the trimmed
+ * text. /api/status carries the queue without its bodies, so this is the only way the card finds
+ * a body-only match without bodies riding the 1-second status poll. A missing or blank grep is a
+ * 400 and writes nothing. */
+export function handleReviewsMatch(q: URLSearchParams, res: http.ServerResponse, root: string): void {
+  const needle = (q.get("grep") ?? "").trim();
+  if (!needle) {
+    badRequest(res, "grep required");
+    return;
+  }
+  const entries = readPostReviews(root);
+  const indexes: number[] = [];
+  entries.forEach((entry, i) => {
+    if (postReviewMatchesGrep(entry, needle)) indexes.push(i);
+  });
+  sendJson(res, 200, { indexes });
 }
 /** Handle GET /api/post-review-show?sha=<commit>: the Post-merge reviews card row's View — the
  * browser twin of `tumwater reviews --show <n>`, answering renderPostReviewDetail's whole text

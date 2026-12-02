@@ -20,6 +20,9 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
   let pendingQueueRole = "";
   let pendingReviewRole = "";
   let pendingReviewState = "";
+  let pendingReviewGrep = recall("pending-review-grep") || "";
+  let pendingReviewMatch = null;
+  let pendingReviewMatchAt = 0;
   let pendingAcceptCommit = "";
   // The Post-merge reviews card's per-row accept, armed by a first click and fired by a second
   // within 5 s — the same confirmSlot two-click factory, so a stray click cannot accept an
@@ -307,6 +310,33 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     d.setDate(d.getDate() - 7);
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  // The Post-merge reviews card's Search box: trimmed, remembered, and the 1-second poll repaints
+  // only the rows. The server's body matches ride /api/reviews-match; a stale answer is dropped.
+  function reviewHit(e, i, grep, bodyHits) {
+    if (!grep) return true;
+    if (!e) return false;
+    const needle = grep.toLowerCase();
+    const fields = [e.role, roleLabel(e.role), e.commit, e.summary, postReviewStatusLabel(e), postReviewFindingNote(e)];
+    if (fields.some((f) => String(f == null ? "" : f).toLowerCase().includes(needle))) return true;
+    return !!(bodyHits && bodyHits.needle === grep && Array.isArray(bodyHits.indexes) && bodyHits.indexes.includes(i));
+  }
+  async function fetchPendingReviewMatch() {
+    if (!pendingReviewGrep) { pendingReviewMatch = null; return; }
+    const needle = pendingReviewGrep;
+    pendingReviewMatchAt = Date.now();
+    try {
+      const d = await getJson("/api/reviews-match?grep=" + encodeURIComponent(needle));
+      if (pendingReviewGrep !== needle) return;
+      pendingReviewMatch = { needle, indexes: d && Array.isArray(d.indexes) ? d.indexes : [] };
+      renderPendingReviews(lastStatus);
+    } catch (e) { /* keep shown-text matching */ }
+  }
+  function setPendingReviewGrep(text) {
+    pendingReviewGrep = text.trim();
+    store("pending-review-grep", pendingReviewGrep);
+    renderPendingReviews(lastStatus);
+    fetchPendingReviewMatch();
+  }
   function requeueSinceNow() {
     return pendingRequeueSince === null ? requeueDefaultDay(Date.now()) : pendingRequeueSince;
   }
@@ -316,7 +346,7 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     return "<label><span class='sr-only'>Requeue dropped reviews from</span><input type='date' class='field' id='pendingrequeuesince' value='" + esc(since) + "'></label>" +
       "<button type='button' class='btn btn-sm' data-requeue>Requeue dropped</button>";
   }
-  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0, open = null, since = "") {
+  function postReviewsHtml(entries, armed = "", role = "", state = "", now = 0, open = null, since = "", grep = "", bodyHits = null) {
     const requeue = requeueControlsHtml(since);
     if (!Array.isArray(entries) || entries.length === 0) {
       return "<div class='card-head'><h2>Post-merge reviews</h2>" + requeue + "</div><div class='empty'>No merged commit is waiting for a post-merge review</div>";
@@ -334,8 +364,8 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
           states.map((s) => "<option value='" + s + "'" + (s === activeState ? " selected" : "") + ">" + s + "</option>").join("") + "</select></label>" : "") +
         requeue + "</div>";
     }
-    const kept = entries.filter((e) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState));
-    const lines = kept.map((e) => {
+    const kept = entries.map((e, i) => ({ e, i })).filter(({ e, i }) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState) && reviewHit(e, i, grep, bodyHits));
+    const lines = kept.map(({ e }) => {
       const label = postReviewStatusLabel(e);
       // The dashboard twin of the list's backoff bracket: a live transient-provider-failure
       // deadline holds this entry, so name the countdown — the same humanSeconds(secsUntil(...))
@@ -373,11 +403,12 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
       return head + "<div class='queue-head'>post-merge reviews (0 of " + entries.length + "):</div><div class='empty'>No post-merge review matches the filters</div>";
     }
     return head +
-      "<div class='queue-head'>post-merge reviews (" + esc(active || activeState ? kept.length + " of " + entries.length : entries.length) + "):</div>" + lines;
+      "<div class='queue-head'>post-merge reviews (" + esc(active || activeState || grep ? kept.length + " of " + entries.length : entries.length) + "):</div>" + lines;
   }
   // Paint the Post-merge reviews card from the polled status payload — the dashboard twin of
   // 'tumwater reviews', driven by the raw postReviews list statusPayload already carries.
   function renderPendingReviews(status) {
+    if (pendingReviewGrep && Date.now() - (pendingReviewMatchAt || 0) > 5000) fetchPendingReviewMatch();
     const card = $("pendingreviews");
     if (!card) return;
     // Never repaint out from under the Requeue dropped date the operator is picking: every poll
@@ -392,7 +423,7 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
     // A repaint whose payload no longer holds the open commit drops the open state; one that
     // still holds it keeps the detail with no refetch.
     if (pendingReviewOpen !== null && !entries.some((e) => e && e.commit === pendingReviewOpen.commit)) pendingReviewOpen = null;
-    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now(), pendingReviewOpen, requeueSinceNow());
+    card.innerHTML = postReviewsHtml(entries, reviewAcceptSlot.armed(pendingAcceptCommit) ? pendingAcceptCommit : "", pendingReviewRole, pendingReviewState, Date.now(), pendingReviewOpen, requeueSinceNow(), pendingReviewGrep, pendingReviewMatch);
   }
   // A row's View: a second click on the open row collapses it with no fetch; any other opens that
   // row (closing the open one) and fetches /api/post-review-show?sha=<commit> once. A reply the
@@ -461,12 +492,16 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
   }
   function buildPendingView() {
     if (!buildOnce("pending", "<div class='view-head'><div><h1>Pending</h1><p>Every role's unmerged change — its branch, commits ahead of main, and uncommitted files. Open a row for the full diff.</p></div>" +
-      "<div class='toolbar'><button type='button' class='btn btn-sm' id='pendingrefresh'>" + icon("refresh") + "Refresh</button></div></div>" +
+      "<div class='toolbar'><label><span class='sr-only'>Search post-merge reviews</span><input class='field' id='pendingreviewgrep' type='search' placeholder='Search post-merge reviews…' autocomplete='off'></label><button type='button' class='btn btn-sm' id='pendingrefresh'>" + icon("refresh") + "Refresh</button></div></div>" +
       "<div class='card' id='pendingqueue'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='pendingreviews'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='pendingoverlaps'><div class='empty'>Loading…</div></div>" +
       "<div class='card' id='pendingbody'><div class='empty'>Loading…</div></div>")) return;
     $("pendingrefresh").addEventListener("click", () => fetchPending());
+    // Like #backloggrep, the box is static markup set once at load: the 1s poll repaints only
+    // the rows, never the box, so it cannot overwrite what the operator is typing.
+    $("pendingreviewgrep").value = pendingReviewGrep;
+    $("pendingreviewgrep").addEventListener("input", (ev) => setPendingReviewGrep(ev.target.value));
     // A Post-merge reviews row's Accept: the first click on an unarmed commit arms it
     // (repainting that button as Confirm accept), a second on the armed commit within 5 s posts
     // /api/post-review-accept then clears the arm and refetches so the removed row disappears.

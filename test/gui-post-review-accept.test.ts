@@ -177,3 +177,54 @@ test("GET /api/post-review-show writes nothing to post-review.json", async () =>
   await show(root, "sha=zzz");
   assert.equal(readFileSync(postReviewPath(root), "utf8"), before);
 });
+
+// GET /api/reviews-match?grep=<text> (src/gui/gui-operator-commands.ts): the Post-merge reviews
+// card's body-match read — the browser twin of `tumwater reviews --grep` — answering the
+// ascending 0-based indexes of the /api/status-projected entries that match.
+import { handleReviewsMatch } from "../src/gui/gui-endpoint-commands.js";
+
+const match = (root: string, query: string) => captureJson((res) => handleReviewsMatch(new URLSearchParams(query), res, root));
+
+test("GET /api/reviews-match?grep answers the ascending indexes of entries whose body matches", async () => {
+  const root = makeRepo();
+  seed(root, [
+    { commit: "a".repeat(40), role: "improve", summary: "add x", body: "alpha zebra" },
+    { commit: "b".repeat(40), role: "clean", summary: "fix y", body: "nothing here" },
+  ]);
+  const { captured, data } = await match(root, "grep=zebra");
+  assert.equal(captured.status, 200);
+  assert.deepEqual((data as { indexes: number[] }).indexes, [0]);
+});
+
+test("GET /api/reviews-match matches case-insensitively across the fields tumwater reviews --grep reads", async () => {
+  const root = makeRepo();
+  seed(root, [
+    { commit: "a".repeat(40), role: "improve", summary: "add x", body: "ZEBRA" },
+    { commit: "b".repeat(40), role: "clean", summary: "fix y" },
+  ]);
+  const { data } = await match(root, "grep=zebra");
+  assert.deepEqual((data as { indexes: number[] }).indexes, [0]);
+});
+
+test("GET /api/reviews-match a missing or blank grep answers 400", async () => {
+  const root = makeRepo();
+  seed(root, [{ commit: "a".repeat(40), role: "improve", summary: "add x" }]);
+  for (const query of ["", "grep=", "grep=%20%20"]) {
+    const { captured } = await match(root, query);
+    assert.equal(captured.status, 400, query);
+  }
+});
+
+test("GET /api/reviews-match indexes address the same entries statusPayload(root).postReviews carries", async () => {
+  const root = makeRepo();
+  seed(root, [
+    { commit: "a".repeat(40), role: "improve", summary: "one", body: "match me" },
+    { commit: "b".repeat(40), role: "clean", summary: "two" },
+    { commit: "c".repeat(40), role: "docs", summary: "three", body: "match me too" },
+  ]);
+  const { data } = await match(root, "grep=match");
+  const indexes = (data as { indexes: number[] }).indexes;
+  const { statusPayload } = await import("../src/ui/status-payload.js");
+  const payload = await statusPayload(root) as { postReviews: Array<{ commit: string }> };
+  assert.deepEqual(indexes.map((i) => payload.postReviews[i]!.commit), ["a".repeat(40), "c".repeat(40)]);
+});
