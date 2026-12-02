@@ -89,7 +89,7 @@ test("role --retire-lesson drops one lesson by id and never reuses it", async ()
     status: "retired",
     value: "L2",
   });
-  assert.deepEqual(readRoleLessons(store).lessons, []);
+  assert.deepEqual(readRoleLessons(store).lessons.map((l) => l.id), ["L1"]);
 
   // Each refusal exits 1 and leaves the store's bytes untouched.
   seed();
