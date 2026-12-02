@@ -429,7 +429,7 @@ test("a work role's self-requeued inbox waits its min-run clock; a fresh prompt 
   const r = runner("ci");
   r.state.runs = 1;
   r.state.lastRunEndedAt = end;
-  r.state.nextRunAt = end + 7_200_000; // ci's configured min-run interval, scheduleAtMinInterval's write
+  r.state.nextRunAt = end + 7_200_000; // a future next-run clock (a skipped run's idle backoff also lands here)
   const selfRequeued = { inboxSelfRequeued: true };
   assert.deepEqual(isEligible(r, end + 1_000, "abc", 1, selfRequeued), { run: false }, "the next poll");
   assert.deepEqual(isEligible(r, end + 7_200_000, "abc", 1, selfRequeued), { run: true, reason: "inbox" }, "on the clock");
@@ -443,7 +443,10 @@ test("a work role's self-requeued inbox waits its min-run clock; a fresh prompt 
   r.state.lastRunEndedAt = realNow - 60_000;
   r.state.nextRunAt = realNow + 7_200_000;
   r.wake();
-  assert.deepEqual(isEligible(r, realNow + 5, "abc", 1, selfRequeued), { run: true, reason: "inbox" }, "an operator wake starts it");
+  // Read the clock after wake(), not realNow: wake() stamps nextRunAt with its own Date.now()
+  // (and saves), so realNow can be earlier than the stamp. Any later read is at or past it.
+  const afterWake = Date.now();
+  assert.deepEqual(isEligible(r, afterWake, "abc", 1, selfRequeued), { run: true, reason: "inbox" }, "an operator wake starts it");
 });
 
 test("fairOrder puts the director first even when it ran most recently", () => {

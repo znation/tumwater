@@ -1275,7 +1275,7 @@ test("a work role's own self-requeued prompt waits its clock through the schedul
   const ci = fakeRunner("ci", defaultConfig());
   ci.state.runs = 1;
   ci.state.lastRunEndedAt = realNow - 60_000; // the recovery run that just ended `skipped`
-  ci.state.nextRunAt = realNow + HOUR; // the min-interval clock that run scheduled
+  ci.state.nextRunAt = realNow + HOUR; // the future next-run clock (a skipped run now schedules the idle backoff)
   const inbox = roleInboxDir(root, "ci");
   ensureParentDir(path.join(inbox, "f"));
   // The prompt that run declined, re-queued at its own end: stamped at or before lastRunEndedAt.

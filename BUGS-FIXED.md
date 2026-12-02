@@ -569,13 +569,15 @@ start at most one run — reuse the `relief_wait` fixture shape already in
 `test/runner-recovery.test.ts` and `test/runner-leftover.test.ts`.
 
 **Sibling.** The report's other ask — that repeated `skipped` outcomes escalate their interval
-instead of returning to the fixed minimum — is a separate defect in a different file (`run/run-apply.ts`),
-recorded under `## Open`. Neither depends on the other; land either first.
+instead of returning to the fixed minimum — was a separate defect in a different file
+(`run/run-apply.ts`); it was fixed 2026-11-23 by the bugfix role and is archived in this file
+("Consecutive `skipped` outcomes never escalate a role's interval …"). The two fixes are
+independent; either could land first.
 
 **Validation gap:** no-fake — the reproduction needed a queue file stamped inside the run
-that had already ended, which no existing fixture built; both new tests write that file through
-`queueFileName` (the unit test feeds `deliverablePromptStamps` in as `inboxSelfRequeued`, the
-pass-level test lets `skipRunner` compute it from the file name).
+that had already ended, which no existing fixture built. The pass-level test writes that file
+through `queueFileName` and lets `skipRunner` compute the discriminator from the file name; the
+unit test feeds the computed flag in as `inboxSelfRequeued` to pin the two `isEligible` arms.
 
 **As fixed.** Steps 1 and 2 of the entry, as written: `skipRunner` (src/scheduling/skip.ts)
 no longer gates the `inboxSelfRequeued` computation behind the base role being the director,
@@ -590,10 +592,11 @@ prompt it dequeued. Nothing in that cycle depends on the pin, so holding on the 
 the prompt deeper without stopping the cycle, and the queue-not-a-gate policy test already pins
 that a work role's queued change never parks its author (`test/orchestrator-scheduling.test.ts`
 "a role with a queued change is admitted on the next poll: the queue is not a scheduling gate").
-Step 2 settles the reported spin on its own: a self-requeued inbox is due once per the role's
-min-run interval, and `tumwater wake --role <id>` (`RoleRunner.wake` → `clearBackoff`, which
-stamps `nextRunAt = now`) still reaches it on the next poll. The report's other half — that the
-interval never escalates — stays open as the sibling entry under `## Open`.
+Step 2 settles the reported spin on its own: a self-requeued inbox is due on the role's
+`nextRunAt` (after a `skipped` run, the escalating idle clock the sibling fix schedules), and
+`tumwater wake --role <id>` (`RoleRunner.wake` → `clearBackoff`, which stamps `nextRunAt = now`)
+still reaches it on the next poll. The report's other half — that the interval never escalates —
+was fixed separately by the sibling entry archived in this file, so it is no longer open.
 
 ### A plan run re-adds a merged, already-archived plan under PLANS.md `## Planned`, and no guard compares `## Planned` against PLANS-DONE.md, so finished work is handed back out as open work (found by the selfcheck role 2026-11-23) — fixed 2026-11-23 by the bugfix role
 
