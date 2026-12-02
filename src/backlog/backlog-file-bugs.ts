@@ -50,13 +50,15 @@ interface BugEntry {
 /** The dedupe key for a quarantine id: the test id with its top-level trailing parametrize group
  * stripped, so every variant of one parametrized test dedupes to the same entry. The parametrize
  * group may itself contain nested parenthesized groups (e.g. `(cell=(10, (1, 2)))`), so the strip
- * is by paren-depth scan, not a substring of the last ` (…)`. A plain test name with a single
- * top-level parenthesized phrase (e.g. `test_the_shape (a phrase)`) keeps its id — it carries no
- * parametrize group of its own to strip. */
+ * is by paren-depth scan, not a substring of the last ` (…)`. A plain test name whose one
+ * parenthesized phrase has no nested group (e.g. `test_the_shape (a phrase)`) keeps its id — it
+ * carries no parametrize group of its own to strip. */
 function quarantineDedupeKey(test: string): string {
   const t = collapseWhitespace(test);
-  // Count top-level parenthesized groups; the trailing parametrize group is the last of
-  // these and may itself contain nested groups (e.g. `(cell=(10, (1, 2)))`).
+  // A single parenthesized pair is a plain name phrase, not a parametrize group to strip.
+  if ((t.match(/\(/g) ?? []).length < 2) return t;
+  // The trailing parametrize group is the last top-level group; it may itself contain nested
+  // groups (e.g. `(cell=(10, (1, 2)))`), and anything after it means it is not trailing.
   const top: Array<[number, number]> = [];
   let depth = 0;
   let start = -1;
@@ -71,9 +73,9 @@ function quarantineDedupeKey(test: string): string {
     }
   }
   const last = top[top.length - 1];
-  if (top.length < 2 || last === undefined) return t;
-  const [startIdx] = last;
-  if (startIdx <= 0 || t[startIdx - 1] !== " ") return t;
+  if (last === undefined) return t;
+  const [startIdx, endIdx] = last;
+  if (endIdx !== t.length - 1 || startIdx <= 0 || t[startIdx - 1] !== " ") return t;
   return t.slice(0, startIdx - 1).trim();
 }
 
