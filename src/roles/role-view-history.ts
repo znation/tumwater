@@ -1,0 +1,68 @@
+/** The role view's run-history fold — "what did this role recently do and cost?": the single
+ * readEvents(root) call filtered once to the role's run_end events, then the outcome
+ * projection keeps the newest valid 8 while the usage fold sums the whole window, so the two
+ * per-role facts keep sharing one event-log read and cannot drift on what they cover. Split
+ * out of role-view.ts so the collector stays a thin spread of named helpers. */
+
+import type { RoleViewPayload } from "./role-view-types.js";
+import { eventRole, eventUsage, readEvents } from "../events/event-read.js";
+import { finiteNumber } from "../files/json-object.js";
+
+/** The run-history fold — "what did this role recently do and cost?": the single
+ * readEvents(root) call filtered once to this role's run_end events, then the outcome
+ * projection keeps the newest valid 8 while the usage fold sums the whole window, so the two
+ * per-role facts keep sharing one event-log read and cannot drift on what they cover. */
+export function historyOf(
+  root: string,
+  role: string,
+): {
+  recentOutcomes: NonNullable<RoleViewPayload["recentOutcomes"]>;
+  usage: NonNullable<RoleViewPayload["usage"]>;
+} {
+  // The role's recent run outcomes, read from the event log (readEvents) so the command
+  // answers with the team stopped and never touches live state. readEvents returns the log's
+  // newest events in file (chronological) order, so filtering to this role's run_end events
+  // and taking the last 8 yields the newest 8, reversed to newest-first. Durations and
+  // summaries ride along only when the event carried them (a torn or empty line drops them),
+  // and an empty result is omitted so a never-run role carries no `recentOutcomes` at all.
+  // One event-log read serves both per-role facts — the recent outcomes and the spend sum — so
+  // the two cannot drift on what they cover: filtered to this role's run_end events once, then
+  // the outcome projection keeps the newest valid 8 while the usage fold sums the whole window.
+  const events = readEvents(root);
+  const runEnds = events.filter((ev) => ev.type === "run_end" && eventRole(ev) === role);
+  // The event log is read without a shape filter, so a torn or hand-edited run_end line can
+  // carry a non-numeric ts/durationMs or an empty result — the same foreign shape every other
+  // consumer guards with finiteNumber. A line with no usable ts or result is as unusable as
+  // an absent one (the same "a torn line carries no usable timestamp" rule eventRun/runStartMap
+  // apply), so it contributes no outcome; a non-numeric durationMs is dropped like a missing one.
+  const recentOutcomes = runEnds
+    .filter((ev) => {
+      return finiteNumber(ev.ts, null) !== null && typeof ev.result === "string" && ev.result !== "";
+    })
+    .slice(-8)
+    .map((ev) => ({
+      ts: ev.ts,
+      result: ev.result as string,
+      ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
+      ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
+    }))
+    .reverse();
+  // The role's own spend over the same retained window, summed per-run_end through the shared
+  // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric
+  // field reads as 0, and a line without a usable ts is as unusable as an absent one, matching
+  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when all three
+  // sums are 0, keeping a never-costly role's JSON unchanged (the report's zero-means-absent
+  // convention).
+  const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number }>(
+    (acc, ev) => {
+      if (finiteNumber(ev.ts, null) === null) return acc;
+      const u = eventUsage(ev);
+      acc.tokens += u.tokens;
+      acc.costUsd += u.costUsd;
+      acc.notionalCostUsd += u.notionalCostUsd;
+      return acc;
+    },
+    { tokens: 0, costUsd: 0, notionalCostUsd: 0 },
+  );
+  return { recentOutcomes, usage };
+}

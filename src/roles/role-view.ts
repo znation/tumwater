@@ -13,13 +13,14 @@
 import type { FallbackModelConfig, TumwaterConfig } from "../config/config-schema.js";
 import type { RoleViewPayload } from "./role-view-types.js";
 import { assemblePayload, type RoleScheduleView } from "./role-view-payload.js";
+import { historyOf } from "./role-view-history.js";
+import { dailyCapOf } from "./role-view-cap.js";
 import { defaultConfig, knownRoleIds, loadConfigSafe, parseJsonConfig } from "../config/config.js";
 import { DIRECTOR_ROLE, customRole, roleById, unknownRoleMessage } from "./roles.js";
 import { deferredRolePrompts } from "../inbox/inbox.js";
+import type { RunnerState } from "../runner/runner-state-types.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
-import { baseRoleOf, runnerIds } from "./runner-ids.js";
-import { roleCapVerdicts } from "../gates/role-cap-gates.js";
-import { projectCapHit } from "../budget/budget.js";
+import { baseRoleOf } from "./runner-ids.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
 import { quietHoursStatus } from "../scheduling/quiet-hours.js";
 import { assembleRunPrompt } from "../run/run-prompt.js";
@@ -34,13 +35,11 @@ import { readAccount, windowEntries } from "../agent/subscription-account.js";
 import { CONFIG_BASENAME, configPath, roleLessonsPath, roleNotesPath } from "../paths.js";
 import { parseRoleLessonsText, roleLessonListLine, roleLessonUsage, type RoleLessonUsage } from "./role-notes-write.js";
 import { coverageRows, readQaCoverage, type CoverageRow } from "../observer/qa-coverage.js";
-import type { RunnerState } from "../runner/runner-state-types.js";
 import { filingRows, readFeedbackFilings, type FilingRow } from "../observer/feedback-filings.js";
 import { ciParityForPoll } from "../status/status-polls.js";
 import type { CiParityStatus } from "../status/status-polls.js";
 import { readRegularTextOrNull, statOrNull } from "../files/files.js";
-import { eventRole, eventUsage, readEvents } from "../events/event-read.js";
-import { finiteNumber, objectOrEmpty } from "../files/json-object.js";
+import { objectOrEmpty } from "../files/json-object.js";
 import { canonicalRoleId } from "./legacy-role-ids.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
@@ -270,102 +269,6 @@ function resolveFallbackStory(cfg: TumwaterConfig, modelsPath: string, root: str
   const freeFallback = declaredFallback ? fallbackModelPair(cfg, modelsPath, accounts, opencodeCatalog) : null;
   const fallback = freeFallback ?? declaredFallback;
   return { fallback, fallbackFree: freeFallback !== null };
-}
-
-/** The run-history fold — "what did this role recently do and cost?": the single
- * readEvents(root) call filtered once to this role's run_end events, then the outcome
- * projection keeps the newest valid 8 while the usage fold sums the whole window, so the two
- * per-role facts keep sharing one event-log read and cannot drift on what they cover. */
-function historyOf(
-  root: string,
-  role: string,
-): {
-  recentOutcomes: NonNullable<RoleViewPayload["recentOutcomes"]>;
-  usage: NonNullable<RoleViewPayload["usage"]>;
-} {
-  // The role's recent run outcomes, read from the event log (readEvents) so the command
-  // answers with the team stopped and never touches live state. readEvents returns the log's
-  // newest events in file (chronological) order, so filtering to this role's run_end events
-  // and taking the last 8 yields the newest 8, reversed to newest-first. Durations and
-  // summaries ride along only when the event carried them (a torn or empty line drops them),
-  // and an empty result is omitted so a never-run role carries no `recentOutcomes` at all.
-  // One event-log read serves both per-role facts — the recent outcomes and the spend sum — so
-  // the two cannot drift on what they cover: filtered to this role's run_end events once, then
-  // the outcome projection keeps the newest valid 8 while the usage fold sums the whole window.
-  const events = readEvents(root);
-  const runEnds = events.filter((ev) => ev.type === "run_end" && eventRole(ev) === role);
-  // The event log is read without a shape filter, so a torn or hand-edited run_end line can
-  // carry a non-numeric ts/durationMs or an empty result — the same foreign shape every other
-  // consumer guards with finiteNumber. A line with no usable ts or result is as unusable as
-  // an absent one (the same "a torn line carries no usable timestamp" rule eventRun/runStartMap
-  // apply), so it contributes no outcome; a non-numeric durationMs is dropped like a missing one.
-  const recentOutcomes = runEnds
-    .filter((ev) => {
-      return finiteNumber(ev.ts, null) !== null && typeof ev.result === "string" && ev.result !== "";
-    })
-    .slice(-8)
-    .map((ev) => ({
-      ts: ev.ts,
-      result: ev.result as string,
-      ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
-      ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
-    }))
-    .reverse();
-  // The role's own spend over the same retained window, summed per-run_end through the shared
-  // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric
-  // field reads as 0, and a line without a usable ts is as unusable as an absent one, matching
-  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when all three
-  // sums are 0, keeping a never-costly role's JSON unchanged (the report's zero-means-absent
-  // convention).
-  const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number }>(
-    (acc, ev) => {
-      if (finiteNumber(ev.ts, null) === null) return acc;
-      const u = eventUsage(ev);
-      acc.tokens += u.tokens;
-      acc.costUsd += u.costUsd;
-      acc.notionalCostUsd += u.notionalCostUsd;
-      return acc;
-    },
-    { tokens: 0, costUsd: 0, notionalCostUsd: 0 },
-  );
-  return { recentOutcomes, usage };
-}
-
-/** The per-role daily cap — "what is this role's cap and where is it hit?": the per-role
- * daily cap and its forecast hit instant, answered by the verdict the scheduler's gate shares
- * (roleCapVerdicts) over the base role's instances (the extra sibling loadRunnerState reads
- * living here), so the page cannot disagree with the hold. The role's OWN state file read (for
- * the cap's sibling set) is the one `state` already loaded by the preview helper — no second
- * read for the role itself. */
-function dailyCapOf(
-  root: string,
-  cfg: TumwaterConfig,
-  role: string,
-  now: Date,
-  state: RunnerState,
-): {
-  dailyCap: RoleViewPayload["dailyCap"];
-  dailyCapHitAt?: number;
-} {
-  // The per-role daily cap, answered by the verdict the scheduler's gate shares (roleCapVerdicts)
-  // over the base role's instances, so the page cannot disagree with the hold. A cap of 0
-  // disables (roleCapPaused's rule) and the director is exempt, so neither carries the field.
-  const base = baseRoleOf(role);
-  const capUsd = cfg.maxDailyCostUsdPerRole?.[base];
-  let dailyCap: RoleViewPayload["dailyCap"];
-  let dailyCapHitAt: number | undefined;
-  if (role !== DIRECTOR_ROLE && typeof capUsd === "number" && Number.isFinite(capUsd) && capUsd > 0) {
-    const ids = runnerIds(cfg).filter((id) => baseRoleOf(id) === base);
-    if (!ids.includes(role)) ids.push(role);
-    const runners = ids.map((id) => ({ role: id, state: id === role ? state : loadRunnerState(root, id) }));
-    const verdict = roleCapVerdicts(runners, cfg.maxDailyCostUsdPerRole, now.getTime()).get(base);
-    if (verdict) {
-      dailyCap = { capUsd, spentUsd: verdict.spentUsd, over: verdict.over, roleIds: verdict.roleIds };
-      const hitAt = projectCapHit({ spentUsd: verdict.spentUsd, capUsd }, now.getTime());
-      if (hitAt !== null) dailyCapHitAt = hitAt;
-    }
-  }
-  return { dailyCap, dailyCapHitAt };
 }
 
 /** The role's note for the operator surface, read whole, and the instant it was last saved:
