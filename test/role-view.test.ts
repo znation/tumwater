@@ -1219,15 +1219,18 @@ test("feature reads as paused when the marker holds its instance-1 key", () => {
 test("a deferred prompt is named in the payload and renders as a countdown, not as the next run", () => {
   const dir = root();
   const now = Date.now();
-  enqueueRolePrompt(dir, "feature", "later", now + 3600_000);
+  enqueueRolePrompt(dir, "feature", "deferred-only-request", now + 3600_000);
   const p = rolePayload(dir, "feature", NO_MODELS);
   assert.equal(p.inboxCount, 0, "the deferred prompt is not deliverable");
-  assert.equal(p.nextPrompt, null, "nothing is deliverable, so no next-run prompt");
+  // The role still runs on its own clock and picks work, so its next run is the charter; the
+  // deferred request is merely not yet part of it.
+  assert.match(p.nextPrompt ?? "", /Implement the SINGLE most valuable planned feature in PLANS\.md/);
+  assert.doesNotMatch(p.nextPrompt ?? "", /deferred-only-request/);
   assert.deepEqual(p.deferredInbox, { count: 1, nextAt: now + 3600_000 });
   const md = renderRoleMarkdown(p);
   assert.match(md, /- Inbox: 0 \(1 deferred\)/);
   assert.match(md, /_\(1 deferred — the next one delivers in 1h\)_/);
-  assert.match(md, /## Next run's prompt\n\n_\(nothing to do this run\)_/);
+  assert.doesNotMatch(md, /## Next run's prompt\n\n_\(nothing to do this run\)_/);
 });
 
 test("an empty inbox carries no deferredInbox key", () => {

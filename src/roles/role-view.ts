@@ -485,19 +485,18 @@ function previewRun(
   // One state read serves the next-run preview below.
   const state = loadRunnerState(root, role);
   const deferredInbox = deferredRolePrompts(root, role, now);
-  // A role whose only queued prompts are deferred has nothing deliverable to run, and a
-  // claimless role has nothing to pick for itself either — the preview must not pretend the
-  // charter is what runs. Still named, via deferredInbox, so the deferred count shows.
+  // A deferred prompt is not deliverable, so the preview never embeds it (peek skips it); the
+  // role's next scheduled run still executes its charter and finds work, so nextPrompt stays
+  // that prompt rather than reading as "nothing to do". The deferral is named beside it via
+  // deferredInbox.
   const nextPrompt =
-    state.claim === undefined && queuedRolePromptCount(root, role) === 0 && deferredInbox
-      ? null
-      : assembleRunPrompt({
-          root,
-          config: cfg,
-          role,
-          state,
-          preview: true,
-        })?.prompt ?? null;
+    assembleRunPrompt({
+      root,
+      config: cfg,
+      role,
+      state,
+      preview: true,
+    })?.prompt ?? null;
 
   return {
     state,
