@@ -17,6 +17,7 @@ import { plural, validPositionRange } from "../text/phrases.js";
 import { squash } from "../text/text.js";
 import { humanAgo } from "../text/datetime.js";
 import type { GithubIssueRow, GithubIssuesLedger } from "./github-issues-state.js";
+import type { MirrorEntry } from "./issue-mirrors.js";
 
 /** The list view's title width: titles are untrusted one-liners from GitHub, so the list
  * squashes them the way the quarantine view squashes test paths; --show prints the whole value. */
@@ -50,6 +51,8 @@ export interface IssueRow extends GithubIssueRow {
    * the listing cannot tell). Never set with `wasClosed`: the two lists are disjoint, and this row
    * has no close sha to print, only a last-seen-open instant. */
   upstreamClosed?: boolean;
+  /** The entries whose `### ` heading mirrors this issue, read at the ledger's branch tip. */
+  mirrors?: MirrorEntry[];
 }
 
 /** The header's facts, taken straight from the ledger. */
@@ -276,7 +279,12 @@ function issueAge(row: IssueRow, now: number): string {
  * `waiting for a push of <shas>`, or `every mirroring entry is retired` — and the body excerpt
  * when the ledger holds one. Every state line prints only when the ledger holds that state, so a
  * plain open issue names none of them. */
-export function renderIssueDetail(row: IssueRow, position: number, now: number): string {
+export function renderIssueDetail(
+  row: IssueRow,
+  position: number,
+  now: number,
+  mirrors: readonly MirrorEntry[] = [],
+): string {
   const lines = [
     `issue ${position}: #${row.number} — ${row.title}`,
     `  url: ${row.url}`,
@@ -285,6 +293,7 @@ export function renderIssueDetail(row: IssueRow, position: number, now: number):
     `  updated: ${row.updatedAt}`,
   ];
   for (const state of issueStateLines(row, now)) lines.push(`  ${state}`);
+  for (const entry of mirrors) lines.push(`  mirrored by ${entry.file} (${entry.section}): ${entry.heading}`);
   if (row.bodyExcerpt) lines.push("  body excerpt:", ...row.bodyExcerpt.split("\n").map((l) => `    ${l}`));
   return lines.join("\n");
 }

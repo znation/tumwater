@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { githubIssuesPath } from "../src/paths.js";
-import { makeRepo } from "./fixtures/repo-fixtures.js";
+import { makeRepo, sh } from "./fixtures/repo-fixtures.js";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { writeScript } from "./fakes/fake-commands.js";
@@ -755,4 +755,46 @@ test("issues degrades a hand-edited upstreamClosed holding a non-row to no upstr
   assert.equal(lines.length, 3, "header plus the open row and the one valid upstream row");
   assert.match(lines[0]!, /1 closed upstream/);
   assert.match(lines[2]!, /^2\. #8 — A lost request — untrusted, not mirrored, last seen open \d+[smhd] ago$/);
+});
+
+test("issues --show <n> names the backlog entries that mirror the issue, from the branch tip", async () => {
+  const repo = await issuesRepo("issues show mirror test");
+  fs.writeFileSync(path.join(repo, "BUGS.md"), "## Open\n\n### Heap OOM (mirrors GitHub issue #7)\n\n");
+  fs.writeFileSync(path.join(repo, "PLANS-DONE.md"), "## Done\n\n### Ship the fix (mirrors GitHub issue #7) — done 2026-12-01\n\n");
+  sh(repo, "git", "add", "-A");
+  sh(repo, "git", "commit", "-m", "seed mirrors");
+  writeLedger(repo, {
+    repo: "znation/proj",
+    branch: "main",
+    checkedAt: Date.parse("2026-11-20T12:00:00.000Z"),
+    gh: "ok",
+    open: [issueRow(7, "Reclaim leaves a stale lock", { trusted: true, mirrored: true })],
+  });
+  const r = await cli(repo, "issues", "--show", "1");
+  assert.equal(r.code, 0);
+  assert.ok(r.stdout.includes("  mirrored by BUGS.md (Open): Heap OOM (mirrors GitHub issue #7)\n"), r.stdout);
+  assert.ok(r.stdout.includes("  mirrored by PLANS-DONE.md (Done): Ship the fix (mirrors GitHub issue #7) — done 2026-12-01\n"), r.stdout);
+  const j = await cli(repo, "issues", "--show", "1", "--json");
+  const doc = JSON.parse(j.stdout) as { mirrors?: Array<{ file: string; section: string; heading: string; retired: boolean }> };
+  assert.deepEqual(doc.mirrors, [
+    { file: "BUGS.md", section: "Open", heading: "Heap OOM (mirrors GitHub issue #7)", retired: false },
+    { file: "PLANS-DONE.md", section: "Done", heading: "Ship the fix (mirrors GitHub issue #7) — done 2026-12-01", retired: false },
+  ]);
+});
+
+test("issues --show <n> adds no mirror line for a row the ledger does not mark mirrored", async () => {
+  const repo = await issuesRepo("issues show unmirrored test");
+  fs.writeFileSync(path.join(repo, "PLANS.md"), "## Planned\n\n### Other (mirrors GitHub issue #7)\n\n");
+  sh(repo, "git", "add", "-A");
+  sh(repo, "git", "commit", "-m", "seed mirror");
+  writeLedger(repo, {
+    repo: "znation/proj",
+    branch: "main",
+    checkedAt: Date.parse("2026-11-20T12:00:00.000Z"),
+    gh: "ok",
+    open: [issueRow(7, "Reclaim leaves a stale lock", { trusted: true, mirrored: false })],
+  });
+  const r = await cli(repo, "issues", "--show", "1");
+  assert.equal(r.code, 0);
+  assert.ok(!r.stdout.includes("mirrored by"), r.stdout);
 });

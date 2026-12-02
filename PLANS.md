@@ -96,67 +96,6 @@ whole-queue position, its wait, and — for the change the merge marker holds �
 **Do not.** Change the dashboard, the status snapshot, `queueEntryMergeLabel`, or the header's
 `depth` semantics; add a flag or subcommand; write anything under the team root.
 
-### `tumwater issues --show <n>` and the dashboard issue view name the backlog entry that mirrors the issue, so an operator reading why an issue was left alone sees which plan or bug carries it instead of only `mirrored` (planned 2026-12-01 by the plan role; independent in files of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the ci-parity entry takes src/roles/, src/ui/gui/gui-client-drawer.ts and their tests, and the team-status entry takes src/team-cli.ts and test/team-cli.test.ts; this one takes none of those and edits different docs/cli.md rows and docs/how-it-works.md sentences; the read surface has no `mirrored by` line today — `grep -rn "mirrored by" src` names only a comment in src/github/issue-queue.ts and the issue-close comment; touches src/github/github-issues-render.ts src/cli/cli-query-commands.ts src/gui/gui-issues-commands.ts test/github-issues-render.test.ts test/cli-issues.test.ts test/gui-issues.test.ts docs/cli.md docs/how-it-works.md docs/invariants.md)
-
-**Goal.** `tumwater issues --show <n>` and `GET /api/issues-show?position=<n>` say a row is
-`mirrored`, and when every mirroring entry is retired they say so, but neither names the entry
-itself. An operator asking why issue #7 was left alone can see that some backlog heading carries
-`mirrors GitHub issue #7` only by grepping four files. Name each mirroring entry — its backlog
-file, its section and its heading — in the issue detail on both read front ends, and carry the
-same entries in the detail's `--json` row, so the answer is in the read that already exists.
-
-**Approach.**
-- In `src/github/github-issues-render.ts`, import the `MirrorEntry` type from
-  `./issue-mirrors.js` (type-only) and add an optional `mirrors?: MirrorEntry[]` to `IssueRow`,
-  documented as the entries whose `### ` heading mirrors this issue, read at the ledger's branch
-  tip.
-- Extend `renderIssueDetail(row, position, now, mirrors: readonly MirrorEntry[] = [])`: after
-  `issueStateLines` and before the body excerpt, print one `  mirrored by <file> (<section>):
-  <heading>` line per entry, in the order `mirrorStates` returns them (the four-file order
-  BUGS.md, PLANS.md, BUGS-FIXED.md, PLANS-DONE.md, then `MIRROR_SECTIONS` order). A retired
-  entry is named like any other; its heading already carries the retired stamp.
-- In `cmdIssuesShow` (`src/cli/cli-query-commands.ts`), read the ledger once, resolve the row
-  with `issueAtPosition`, and when `row.mirrored` is true read
-  `await mirrorsAtTip(root, ledger.branch)` and pick `.get(row.number) ?? []`; pass that array to
-  `renderIssueDetail` and, with `--json`, spread it into the row as `mirrors` only when
-  non-empty.
-- In `handleIssuesShow` (`src/gui/gui-issues-commands.ts`), make the handler async and do the
-  same read for the ledger's row, so its `text` is `renderIssueDetail`'s output verbatim with
-  the same lines. `handleIssuesList`, the list rows, and the header counts stay untouched; the
-  list request still reads only the ledger.
-- Update the issue-detail sentence in docs/cli.md's `tumwater issues` row and the dashboard
-  `GitHub issues` card sentence in docs/how-it-works.md to say the detail names each mirroring
-  entry (file, section, heading) from the backlog at the ledger's branch tip. Update
-  docs/invariants.md's INV-DE6 guarantee, Binds and Pinned by to record that the detail read now
-  also reads the four backlog files through `mirrorsAtTip` and still calls no `gh` and writes
-  nothing; the numbering, count and state-filter guarantees are unchanged.
-
-**Files touched.** src/github/github-issues-render.ts, src/cli/cli-query-commands.ts,
-src/gui/gui-issues-commands.ts, test/github-issues-render.test.ts, test/cli-issues.test.ts,
-test/gui-issues.test.ts, docs/cli.md, docs/how-it-works.md, docs/invariants.md.
-
-**Acceptance criteria.**
-- Given a repo whose branch tip has `BUGS.md` `## Open` heading `### Heap OOM (mirrors GitHub
-  issue #7)` and `PLANS-DONE.md` `## Done` heading `### Ship the fix (mirrors GitHub issue #7) —
-  done …`, and a ledger whose issue #7 sits at position 2 with `mirrored: true`, `tumwater
-  issues --show 2` prints `  mirrored by BUGS.md (Open): Heap OOM (mirrors GitHub issue #7)` and
-  `  mirrored by PLANS-DONE.md (Done): Ship the fix (mirrors GitHub issue #7) — done …` before
-  the body excerpt.
-- A `## Open` body paragraph that merely quotes `mirrors GitHub issue #7`, with no `### `
-  heading carrying the phrase, adds no `mirrored by` line; an issue whose ledger row has
-  `mirrored: false`, even beside a mirroring heading at the tip, adds none.
-- `tumwater issues --show 2 --json` carries `mirrors` as that two-entry array of `{ file,
-  section, heading, retired }` (`retired: true` for a heading carrying a retired stamp); an
-  issue with no named entry carries no `mirrors` key.
-- `GET /api/issues-show?position=2` answers `text` containing the same two `mirrored by` lines,
-  and its `text` remains `renderIssueDetail`'s output verbatim; the list endpoint's rows, counts
-  and state filter are byte-identical to before.
-- Existing render, CLI issues and GUI issues tests pass, with the direct `handleIssuesShow`
-  test calls awaiting the now-async handler.
-
-**Do not.** Change the issue list rows, the header counts, the position numbering, the state
-filter or the ledger; add a reader of the phrase outside `mirroredNumbersOf`/`mirrorStates`; call
-`gh`; write any file; or add a mirror line for a row the ledger does not mark `mirrored`.
 
 ### `tumwater report` and `tumwater report --since` tally the post-merge reviews dropped without a verdict, by role, so an operator sees the commits left unreviewed instead of finding them only in the event log (planned 2026-12-01 by the plan role; independent in src of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the team-status entry takes src/team-cli.ts and test/team-cli.test.ts, and the issue-detail entry takes src/github/github-issues-render.ts, src/cli/cli-query-commands.ts, src/gui/gui-issues-commands.ts and their tests; none names src/report/ or test/report*; its docs edits land in docs/cli.md's report row and docs/invariants.md's INV-R5, different lines from the waiting issue entry's issues row and INV-DE6; touches src/report/report-usage-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/report/report-since-render.ts test/report-usage-fold.test.ts test/report.test.ts docs/cli.md docs/invariants.md)
 

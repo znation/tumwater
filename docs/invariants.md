@@ -6214,7 +6214,11 @@ all — and a position the list does not hold gets that one function's sentence,
 between the CLI's `fail` and the endpoint's 200 `{ ok: false, message }` (a malformed or missing
 `position` is instead `intQuery`'s shared 400, the same wording the salvage read answers with). The
 detail body is `renderIssueDetail`'s output verbatim in the endpoint's `text` field, so every state
-line, age and the body excerpt are the CLI's words and the card renders them without paraphrasing.
+line, age, each mirroring entry line and the body excerpt are the CLI's words and the card renders
+them without paraphrasing. The detail read also reads the backlog at the ledger's branch tip through
+`mirrorsAtTip`, and prints one `  mirrored by <file> (<section>): <heading>` line per mirroring entry
+for a row the ledger marks `mirrored` (its `--json` row carries the same entries as a `mirrors` array) —
+still calling no `gh` and writing nothing; the numbering, count and state-filter guarantees are unchanged.
 The endpoints read strictly the ledger file
 (`readGithubIssues`) and never `gh` — plans/github-issues.md invariant 2 keeps `gh` inside the scan
 and the doctor's check — and they write nothing: with no ledger the list answers `read: false,
@@ -6224,7 +6228,7 @@ no file, so the card's
 `the GitHub issues mirror has not been read yet` can never be reached by an empty mirror and the
 two states cannot be conflated.
 
-**Binds.** `src/gui/gui-issues-commands.ts` (`handleIssuesList`, `handleIssuesShow`, `noLedgerBody`),
+**Binds.** `src/gui/gui-issues-commands.ts` (`handleIssuesList`, `handleIssuesShow`, `noLedgerBody`), `src/github/issue-mirrors.ts` (`mirrorsAtTip`),
 `src/gui/gui-server.ts` (the `GET /api/issues` and `GET /api/issues-show` routes),
 `src/gui/gui-endpoint-commands.ts` (their
 re-export), `src/github/github-issues-render.ts` (`issueRows`, `issuesHeader`, `stateIssueRows`,

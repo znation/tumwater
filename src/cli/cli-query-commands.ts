@@ -34,6 +34,7 @@ import {
 } from "../github/github-issues-render.js";
 import type { IssueRow, IssueState, IssuesHeader } from "../github/github-issues-render.js";
 import { githubTarget } from "../observer/remote-ci.js";
+import { mirrorsAtTip } from "../github/issue-mirrors.js";
 import { loadConfigSafe } from "../config/config.js";
 
 /** `tumwater status [-f/--follow]`: the team snapshot as rendered text or as the JSON
@@ -460,12 +461,17 @@ async function cmdIssuesShow(root: string, args: string[]): Promise<void> {
   // quarantine file: the position is past the end of a mirror holding 0 issues. The whole
   // numbering+miss rule lives in the render module (issueAtPosition), because the dashboard's
   // GET /api/issues-show states the same case in the same words (INV-DE6).
-  const at = issueAtPosition(readGithubIssues(root), position);
+  const ledger = readGithubIssues(root);
+  const at = issueAtPosition(ledger, position);
   if ("message" in at) fail(at.message);
   const row = at.row;
   // The row already carries its position (issueRows numbers it), so --json serves it as-is.
-  if (json) sayJson({ ...row });
-  else say(renderIssueDetail(row, position, Date.now()));
+  // The entries that mirror this issue are named read from the backlog at the ledger's branch
+  // tip, only for a row the ledger marks mirrored — a body that merely quotes the phrase mirrors
+  // nothing, and neither does a row the ledger does not mark mirrored.
+  const mirrors = row.mirrored && ledger !== null ? (await mirrorsAtTip(root, ledger.branch)).get(row.number) ?? [] : [];
+  if (json) sayJson({ ...row, ...(mirrors.length > 0 ? { mirrors } : {}) });
+  else say(renderIssueDetail(row, position, Date.now(), mirrors));
 }
 
 /** The repo and branch the mirror reads, for the no-ledger `--json` document: the same

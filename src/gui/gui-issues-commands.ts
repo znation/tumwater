@@ -27,6 +27,7 @@ import {
 } from "../github/github-issues-render.js";
 import type { IssueState } from "../github/github-issues-render.js";
 import { readGithubIssues } from "../github/github-issues-state.js";
+import { mirrorsAtTip } from "../github/issue-mirrors.js";
 import { oneOfMessage } from "../text/suggest.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import { intQuery } from "./gui-args.js";
@@ -108,18 +109,20 @@ export function handleIssuesList(q: URLSearchParams, res: http.ServerResponse, r
  * CLI's own words, not a browser-side paraphrase, and the whole body excerpt reaches the browser
  * inside it. Like the list endpoint this reads only the ledger file — no `gh` call, no write, and
  * no file created when the mirror has never been read. */
-export function handleIssuesShow(q: URLSearchParams, res: http.ServerResponse, root: string): void {
+export async function handleIssuesShow(q: URLSearchParams, res: http.ServerResponse, root: string): Promise<void> {
   const position = intQuery(q, res, "position", "positive");
   if (position === null) return;
-  const at = issueAtPosition(readGithubIssues(root), position);
+  const ledger = readGithubIssues(root);
+  const at = issueAtPosition(ledger, position);
   if ("message" in at) {
     sendJson(res, 200, { ok: false, message: at.message });
     return;
   }
+  const mirrors = at.row.mirrored && ledger !== null ? (await mirrorsAtTip(root, ledger.branch)).get(at.row.number) ?? [] : [];
   sendJson(res, 200, {
     position,
     number: at.row.number,
     title: at.row.title,
-    text: renderIssueDetail(at.row, position, Date.now()),
+    text: renderIssueDetail(at.row, position, Date.now(), mirrors),
   });
 }

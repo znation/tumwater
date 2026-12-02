@@ -393,3 +393,19 @@ test("issueAtPosition of a mirror never read is the empty mirror's miss, creatin
   assert.ok("message" in miss);
   assert.equal(miss.message, "no GitHub issue at position 1 (github issues mirror holds 0 issues)");
 });
+
+test("renderIssueDetail names each mirroring entry after the state lines and before the excerpt", () => {
+  const l = ledger();
+  const row = issueRowAt(l, 1)!;
+  const mirrors = [
+    { file: "BUGS.md", section: "Open", heading: "Heap OOM (mirrors GitHub issue #10)", retired: false },
+    { file: "PLANS-DONE.md", section: "Done", heading: "Ship the fix (mirrors GitHub issue #10) — done 2026-12-01", retired: false },
+  ];
+  const withExcerpt = { ...row, bodyExcerpt: "line one" };
+  const detail = renderIssueDetail(withExcerpt, 1, NOW, mirrors);
+  const stateIdx = detail.indexOf("mirrored by");
+  assert.ok(stateIdx !== -1, detail);
+  assert.ok(detail.includes("  mirrored by BUGS.md (Open): Heap OOM (mirrors GitHub issue #10)\n  mirrored by PLANS-DONE.md (Done): Ship the fix (mirrors GitHub issue #10) — done 2026-12-01\n"), detail);
+  assert.ok(detail.indexOf("mirrored by") < detail.indexOf("body excerpt:"), "the mirror lines precede the excerpt");
+  assert.equal(renderIssueDetail(row, 1, NOW), renderIssueDetail(row, 1, NOW, []), "no mirrors renders byte-identically");
+});

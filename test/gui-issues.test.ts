@@ -474,3 +474,16 @@ test("the live server routes GET /api/issues to the mirror read and refuses POST
     server.close();
   }
 });
+
+test("GET /api/issues-show names each mirroring entry from the branch tip", async () => {
+  const repo = seedLedger(makeRepo());
+  const { writeFileSync } = await import("node:fs");
+  const path = await import("node:path");
+  const { sh } = await import("./fixtures/repo-fixtures.js");
+  writeFileSync(path.join(repo, "BUGS.md"), "## Open\n\n### Heap OOM (mirrors GitHub issue #4)\n\n");
+  sh(repo, "git", "add", "-A");
+  sh(repo, "git", "commit", "-m", "seed mirror");
+  const { data } = await show("?position=1", repo);
+  assert.equal(data.number, 4, "position 1 is the mirrored open row #4 in this ledger");
+  assert.ok(data.text!.includes("  mirrored by BUGS.md (Open): Heap OOM (mirrors GitHub issue #4)"), data.text!);
+});
