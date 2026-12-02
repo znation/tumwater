@@ -1562,6 +1562,37 @@ test("a refetched list drops an open detail whose position now names a different
   assert.equal(detailCalls, 2, "the row's View click refetches the issue now at that position");
 });
 
+test("a detail read that lands on a rescanned issue re-reads the list so its body opens under the row that now names it", async () => {
+  const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
+  for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard", "issuescard"]) els[id] = { innerHTML: "", dataset: {} };
+  const now = Date.now();
+  const first = ISSUES_DOC(now);
+  // The scan ran between the list read and the detail read: position 1 now names #7, and the
+  // detail answers for #7 while the cached list still shows #4 there.
+  const rescanned = {
+    ...first,
+    issues: [
+      { ...first.issues[1]!, position: 1 },
+      { ...first.issues[0]!, position: 2 },
+      first.issues[2]!,
+    ],
+  };
+  let listCalls = 0;
+  const { fetchIssues, issueViewClick } = settingsScope({
+    $: (id: string) => els[id],
+    getJson: async (path: string) => {
+      if (path === "/api/issues") return ++listCalls === 1 ? first : rescanned;
+      return { position: 1, number: 7, title: "Seventh", text: "issue 1: #7 — Seventh" };
+    },
+  });
+  await fetchIssues();
+  await issueViewClick("1");
+  assert.equal(listCalls, 2, "the stale list is re-read so the row names the issue the detail carries");
+  assert.match(els["issuescard"]!.innerHTML, /1\. #7 /);
+  assert.match(els["issuescard"]!.innerHTML, /<pre class='mono'>issue 1: #7 — Seventh<\/pre>/);
+  assert.match(els["issuescard"]!.innerHTML, /data-action='issues-view' data-position='1'>Hide<\/button>/);
+});
+
 test("fetchIssues builds the card and fills it from GET /api/issues; a failed fetch is the error panel", async () => {
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
   for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard", "issuescard"]) els[id] = { innerHTML: "", dataset: {} };

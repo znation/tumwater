@@ -44,11 +44,14 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
   // row's slot; a second click on the same row collapses it without refetching; a refetch of
   // the card never refetches the body. setOpen replaces the module-level slot (callers assign
   // it); the open-state check reads the passed value at click time, so a collapse never goes
-  // stale. The success slot carries makeSlot(d, n) — salvage keeps the file beside the body
-  // so a renumbered row can never slide one patch's body under another; issues needs no extra
-  // field. A refused read ({ ok: false, message }) keeps the row open with the server's own
-  // sentence; a transport failure lands in the catch. clientErrorMessage is the one read
-  // every message gets, so the wording cannot drift between the two cards.
+  // stale. The success slot also carries makeSlot(d, n), the extra field that keeps a
+  // renumbered row from inheriting another entry's body: salvage keeps the file beside the
+  // body, issues the issue number. The optional isOpen(open, n) lets a caller supply that
+  // field's own open test — issues treats a slot whose number no longer matches the row as
+  // closed — and without it the position alone decides. A refused read ({ ok: false, message })
+  // keeps the row open with the server's own sentence; a transport failure lands in the catch.
+  // clientErrorMessage is the one read every message gets, so the wording cannot drift between
+  // the two cards.
   async function rowViewClick(position, open, setOpen, paint, path, makeSlot, isOpen) {
     const n = Number(position);
     const openHere = isOpen
@@ -771,7 +774,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     // between the list and detail reads can renumber the rows, and a position-only check would
     // swallow the next View click without fetching. The slot carries the issue number, so the
     // same number guard renderIssues uses decides both the collapse and the fetch.
-    return rowViewClick(position, issuesOpen, (next) => { issuesOpen = next; }, paintIssues,
+    await rowViewClick(position, issuesOpen, (next) => { issuesOpen = next; }, paintIssues,
       "/api/issues-show",
       (d, n) => {
         const shown = issuesRowAtPosition(n);
@@ -782,6 +785,14 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
         const shown = issuesRowAtPosition(n);
         return open.number === undefined || (shown !== null && shown.number === open.number);
       });
+    // The list is a cached read while the detail reads the ledger live, so a scan between the two
+    // can answer this position with the issue that now holds it. The cached row still names the
+    // old issue, so renderIssues paints no body and the View click would look dead; re-read the
+    // list on that mismatch, and the row then names the issue the detail carries.
+    if (issuesOpen && issuesOpen.number !== undefined) {
+      const shown = issuesRowAtPosition(issuesOpen.position);
+      if (shown === null || shown.number !== issuesOpen.number) await fetchIssues();
+    }
   }
   async function fetchIssues() {
     buildSettingsView();
