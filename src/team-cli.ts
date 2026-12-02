@@ -158,10 +158,13 @@ function cmdStatus(root: string, args: string[]): number {
 function cmdRuns(root: string, args: string[]): number {
   let role: string | null = null;
   let limit = RUNS_DEFAULT;
+  const seen = new Set<string>();
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i];
     const value = args[i + 1];
     if (flag !== "--role" && flag !== "-n") return usageError();
+    if (seen.has(flag)) return refuse(`${flag} may only be given once`);
+    seen.add(flag);
     if (value === undefined || value.startsWith("--")) {
       const token = value === undefined ? "end of the arguments" : JSON.stringify(value);
       return refuse(`${flag} needs a value (the next token ${token} is not a value)`);

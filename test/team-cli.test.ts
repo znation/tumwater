@@ -316,6 +316,17 @@ test("runs -n missing or flag-shaped value refuses naming the token", async () =
   assert.match(slipped.stderr, /-n needs a value.*"--role"/);
 });
 
+test("runs refuses a repeated --role or -n", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs repeated flags");
+  const role = run(["runs", "--role", "feature", "--role", "bugfix"], root);
+  assert.equal(role.status, 1);
+  assert.match(role.stderr, /--role may only be given once/);
+  const n = run(["runs", "-n", "2", "-n", "3"], root);
+  assert.equal(n.status, 1);
+  assert.match(n.stderr, /-n may only be given once/);
+});
+
 test("status header names a timed team pause with its countdown and reason, and roles read paused", async () => {
   const { root } = await fixtureTeam();
   const until = Date.now() + 5 * 60_000;
