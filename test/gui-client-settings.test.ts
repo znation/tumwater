@@ -815,6 +815,39 @@ test("salvageViewClick fetches the row's patch once, opens only that row, and a 
   assert.doesNotMatch(card, /<div class='sub'>2\. b\.patch/);
 });
 
+test("a refetch that renumbers the list clears the open slot, so View on the new row fetches it", async () => {
+  const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
+  for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard"]) els[id] = { innerHTML: "", dataset: {} };
+  const now = Date.now();
+  let list = [
+    { position: 1, file: "a.patch", savedAt: now - 3000, bytes: 38, size: "38 B" },
+    { position: 2, file: "b.patch", savedAt: now - 1000, bytes: 17, size: "17 B" },
+  ];
+  const fetched: string[] = [];
+  const { fetchSalvage, salvageViewClick } = settingsScope({
+    $: (id: string) => els[id],
+    getJson: async (path: string) => {
+      fetched.push(path);
+      if (path === "/api/salvage") return { patches: list };
+      const n = Number(new URL("http://x" + path).searchParams.get("position"));
+      const row = list.find((p) => p.position === n)!;
+      return { position: n, file: row.file, savedAt: row.savedAt, bytes: row.bytes, size: row.size, stat: null, patch: "+" + row.file + "\n" };
+    },
+  });
+  await fetchSalvage();
+  await salvageViewClick("1");
+  assert.match(els["salvagecard"]!.innerHTML, /\+a\.patch/);
+  // a.patch is dropped elsewhere; the card refetch renumbers b.patch to position 1.
+  list = [{ ...list[1]!, position: 1 }];
+  await fetchSalvage();
+  assert.doesNotMatch(els["salvagecard"]!.innerHTML, /<pre class='mono diff'>/);
+  // The View click lands on the renumbered row, not on the cleared stale slot: it must read
+  // b.patch, not collapse an invisible body without asking the server.
+  await salvageViewClick("1");
+  assert.deepEqual(fetched.slice(-1), ["/api/salvage-show?position=1"]);
+  assert.match(els["salvagecard"]!.innerHTML, /\+b\.patch/);
+});
+
 test("a salvage View read that fails shows the server's sentence in that row and leaves Apply and Drop working", async () => {
   const els: Record<string, { innerHTML: string; dataset: Record<string, string> }> = {};
   for (const id of ["settings-view", "salvagecard", "retirecard", "briefcard"]) els[id] = { innerHTML: "", dataset: {} };

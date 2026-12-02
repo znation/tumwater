@@ -242,6 +242,15 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
     buildSettingsView();
     try {
       lastSalvage = await getJson("/api/salvage" + (salvageGrep ? "?q=" + encodeURIComponent(salvageGrep) : ""));
+      // Drop an open slot the refetched list no longer holds (its patch was dropped, or the
+      // list renumbered and the slot's file is gone): a stale slot would otherwise make the
+      // next View click on that position look like a collapse and fetch nothing. A slot whose
+      // position and file still match its row stays open across the refetch.
+      if (salvageOpen) {
+        const stillListed = (lastSalvage.patches || []).some((p) =>
+          p.position === salvageOpen.position && p.file === salvageOpen.file);
+        if (!stillListed) salvageOpen = null;
+      }
       paintSalvage();
     } catch (err) {
       $("salvagecard").innerHTML = errorPanel("Salvaged patches could not load", err, "empty");
