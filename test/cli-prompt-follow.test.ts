@@ -209,10 +209,10 @@ test("prompt --list without a follow flag prints exactly the one-shot list", asy
   const r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^director:/m);
-  assert.match(r.stdout, /^1\. director task \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. director task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
   assert.match(r.stdout, /^qa:/m);
-  assert.match(r.stdout, /^1\. qa one \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^2\. qa two \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. qa one \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^2\. qa two \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
   assert.match(r.stdout, /^readme:/m);
-  assert.match(r.stdout, /^1\. docs task \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. docs task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 });

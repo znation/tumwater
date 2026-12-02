@@ -107,6 +107,7 @@ test("prompt --show 1 --json prints the queued row with its fields", async () =>
     position: number;
     file: string;
     text: string;
+    chars: number;
     queuedAtMs: number;
     notBeforeMs: number | null;
   };
@@ -115,6 +116,7 @@ test("prompt --show 1 --json prints the queued row with its fields", async () =>
   assert.equal(row.position, 1);
   assert.ok(row.file.endsWith(".md"), `queue-file basename addresses the entry: ${row.file}`);
   assert.equal(row.text, "alpha");
+  assert.equal(row.chars, 5);
   assert.ok(Number.isInteger(row.queuedAtMs) && row.queuedAtMs > 0, `enqueue stamp parsed from the filename: ${row.queuedAtMs}`);
   assert.equal(row.notBeforeMs, null);
 });

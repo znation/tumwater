@@ -92,58 +92,6 @@ is measured the way validation measures it, in UTF-16 code units (`text.length`)
 - The existing role-view and drawer tests pass, plus new cases for a custom role's line and a
   built-in role's absence of it.
 
-### `tumwater prompt --list` names each queued prompt's length against the 4096-character prefill cap, so an operator choosing which steering message to trim sees how much of the next run's prefill each one spends instead of reading only its 80-character preview (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness.test.ts, test/cli-harness-parity.test.ts and DEVELOPMENT.md, and the in-flight lesson-size entry, which takes src/roles/role-notes-write.ts, src/notes-cli.ts, test/role-lessons.test.ts, test/notes-cli.test.ts and docs/how-it-works.md's role-notes paragraph; neither names src/inbox/, test/prompt-commands.test.ts, test/cli-prompt-queue.test.ts, test/cli-prompt-follow.test.ts or docs/cli.md's prompt row; touches src/inbox/inbox.ts src/inbox/prompt-commands.ts test/prompt-commands.test.ts test/cli-prompt-queue.test.ts test/cli-prompt-follow.test.ts docs/cli.md)
-
-**Goal.** Every queued steering prompt is capped at 4096 characters by `DIRECTOR_PROMPT_MAX_CHARS`
-(src/inbox/inbox-submit.ts, the same cap as the brief) so it cannot ride into a run's prefill
-unbounded. `tumwater prompt --list` prints each prompt's full text and its age or deferral, but
-not its length, and the dashboard composer's live counter only sees a prompt while it is being
-typed. Add each queued prompt's character count against the cap to the list's prose line and its
-`--json` row, so an operator deciding which steering message to trim or split can see its size
-without opening each one. The queued text, the queue files, the submit and edit rules, the
-`--show` prose, and the dashboard are unchanged; this is a listing change.
-
-**Approach.**
-- src/inbox/inbox.ts: `QueuedListRow` gains `chars: number`, documented as
-  `text.length` — UTF-16 code units, the unit `promptLengthProblem` caps (not UTF-8 bytes) —
-  computed in `queuedListRows`'s `record` from the marker-stripped text it already stores.
-- `renderQueuedList(rows, now, maxChars)` gains a third `maxChars` parameter and appends
-  `` ` [${p.chars} of ${maxChars} chars]` `` after the existing `queuedAgeSuffix(...)` on each
-  numbered line, so an aged line reads `1. first task (queued 2m ago) [10 of 4096 chars]` and an
-  unstamped hand-placed line reads `1. hand placed [11 of 4096 chars]`. Empty rows still render
-  the empty string.
-- src/inbox/prompt-commands.ts: `promptListFrame` passes `DIRECTOR_PROMPT_MAX_CHARS` as the new
-  argument (import it from `./inbox-submit.js` beside `imagePromptGuidance`). `--show`'s prose
-  header keeps `queuedAgeSuffix` alone; its `--json` row gains `chars` because it prints the same
-  `QueuedListRow`.
-- test/prompt-commands.test.ts: extend the `queuedListRows`/`renderQueuedList` expectations with
-  the bracket and pass the cap; add a direct case pinning a lesson whose text is `café` at
-  `[4 of 4096 chars]` (4 UTF-16 units, not 5 bytes).
-- test/cli-prompt-queue.test.ts and test/cli-prompt-follow.test.ts: update the list-line regexes
-  to end in ` \[\d+ of 4096 chars\]$`, add `chars` to the `--list --json` deep-equal rows, and
-  add one case asserting a hand-placed unstamped prompt still gets the bracket.
-- docs/cli.md's `tumwater prompt --list` clause: after the wait-time sentence, say each line also
-  names the prompt's length against the 4096-character cap.
-
-**Acceptance criteria.**
-- Given a queue holding `first task`, `tumwater prompt --list` prints
-  `1. first task (queued 2m ago) [10 of 4096 chars]` (the age as that queue file stamps it).
-- Given a hand-placed `2026-notes.md` holding `hand placed`, the list prints
-  `1. hand placed [11 of 4096 chars]`, with no age suffix.
-- Given a deferred prompt holding `later`, the list prints
-  `1. later (delivers in 1h) [5 of 4096 chars]`.
-- Given a prompt holding `café`, the list prints `[4 of 4096 chars]`, not `[5 of 4096 chars]`.
-- `tumwater prompt --list --json` carries `chars` on every row (`10` for `first task`), and
-  `tumwater prompt --show <n> --json` carries the same field on the row it prints; `--show`'s
-  prose header and text are unchanged.
-- `prompt --list -f`'s repainted frames carry the same bracket, and an empty queue still prints
-  `every inbox is empty` / `{ prompts: [] }`.
-- The updated test/prompt-commands.test.ts, test/cli-prompt-queue.test.ts and
-  test/cli-prompt-follow.test.ts pass, and `node scripts/tsc.mjs --incremental` passes.
-
-**Do not.** Change the 4096 cap or its validation, count UTF-8 bytes instead of UTF-16 units,
-change `prompt --show`'s prose, add fields to the dashboard's status payload or Inbox rows, or
-change the queue file format, `--json` acknowledgements, or the cancel/edit/top/bottom output.
 
 ## Objections
 

@@ -51,8 +51,8 @@ test("prompt --list shows queued prompts numbered in execution order", async () 
   submitPrompt(repo, "second\nwith a newline");
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /^1\. first task \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^2\. second\nwith a newline \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. first task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^2\. second\nwith a newline \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 });
 
 // The empty side of --role scoping: a role with nothing queued gets its own one-liner, the
@@ -139,8 +139,8 @@ test("prompt --cancel removes the Nth queued prompt and reports its text", async
   // The removal renumbers the queue and is visible in --list and logs.
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /^1\. alpha \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^2\. gamma \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. alpha \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^2\. gamma \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
   assert.ok(!r.stdout.includes("fix the"), "the cancelled prompt is gone from the list:\n" + r.stdout);
 
   r = await cli(repo, "logs", "-n", "5");
@@ -187,7 +187,7 @@ test("prompt --list survives a broken tumwater.json; named-role writes still fai
 
   let r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /^1\. survives \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. survives \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 
   // The fallback relaxes the config READ, not the id validation: an unknown id is refused.
   r = await cli(repo, "prompt", "--list", "--role", "qa");
@@ -223,7 +223,7 @@ test("prompt --cancel without --role cancels the entry --list shows, whichever r
 
   // The bug's repro: --list shows the entry under qa, and the bare cancel removes it.
   let r = await cli(repo, "prompt", "--list");
-  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\)/);
+  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]/);
   r = await cli(repo, "prompt", "--cancel", "1");
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /cancelled \(qa\): qa task one/);
@@ -278,7 +278,7 @@ test("prompt --cancel reports a concurrently dequeued prompt as gone and exits c
   // a phantom position.
   const list = await cli(repo, "prompt", "--list");
   assert.equal(list.code, 0);
-  assert.match(list.stdout, /^1\. alpha \(queued \d+[smh] ago\)$/m);
+  assert.match(list.stdout, /^1\. alpha \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
   assert.ok(!list.stdout.includes("2."), `no phantom second prompt:\n${list.stdout}`);
 });
 
@@ -358,13 +358,13 @@ test("prompt --list groups queues by role and --cancel removes from the named ro
   let r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /director:\n1\. director task/);
-  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\)\n2\. qa task two \(queued \d+[smh] ago\)/);
+  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]\n2\. qa task two \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]/);
   assert.match(r.stdout, /readme:\n1\. docs task/);
 
   // Scoped by --role: only that role's queue, numbered from 1.
   r = await cli(repo, "prompt", "--list", "--role", "qa");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\)\n2\. qa task two \(queued \d+[smh] ago\)/);
+  assert.match(r.stdout, /qa:\n1\. qa task one \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]\n2\. qa task two \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]/);
   assert.ok(!r.stdout.includes("director task"));
 
   // Cancel is scoped too: qa's position 1 is qa's first prompt, and only qa's queue shrinks.
@@ -436,9 +436,9 @@ test("prompt --top moves the Nth entry to the head of its role's inbox", async (
   // The list now shows the moved entry as line 1 of its role's section.
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /^1\. urgent task \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^2\. first task \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^3\. third task \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. urgent task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^2\. first task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^3\. third task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 
   // A `--role`-scoped top names no role (it is in the user's own command) and moves there.
   submitRolePrompt(repo, "qa", "qa one");
@@ -545,10 +545,10 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   const payload = JSON.parse(r.stdout);
   assert.deepEqual(payload, {
     prompts: [
-      { role: "director", position: 1, file: dirFiles[0], text: "director task", queuedAtMs: dirStamp, notBeforeMs: null },
-      { role: "readme", position: 1, file: readmeFiles[0], text: "docs task", queuedAtMs: readmeFiles.map(queueFileStamp)[0], notBeforeMs: null },
-      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", queuedAtMs: qaStamps[0], notBeforeMs: null },
-      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", queuedAtMs: qaStamps[1], notBeforeMs: null },
+      { role: "director", position: 1, file: dirFiles[0], text: "director task", chars: 13, queuedAtMs: dirStamp, notBeforeMs: null },
+      { role: "readme", position: 1, file: readmeFiles[0], text: "docs task", chars: 9, queuedAtMs: readmeFiles.map(queueFileStamp)[0], notBeforeMs: null },
+      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, queuedAtMs: qaStamps[0], notBeforeMs: null },
+      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, queuedAtMs: qaStamps[1], notBeforeMs: null },
     ],
   });
 
@@ -566,8 +566,8 @@ test("prompt --list --json prints one JSON document matching the rendered list",
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), {
     prompts: [
-      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", queuedAtMs: qaStamps[0], notBeforeMs: null },
-      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", queuedAtMs: qaStamps[1], notBeforeMs: null },
+      { role: "qa", position: 1, file: qaFiles[0], text: "qa task one", chars: 11, queuedAtMs: qaStamps[0], notBeforeMs: null },
+      { role: "qa", position: 2, file: qaFiles[1], text: "qa task two", chars: 11, queuedAtMs: qaStamps[1], notBeforeMs: null },
     ],
   });
 
@@ -728,7 +728,7 @@ test("prompt --top --json prints the acknowledgement object; a concurrent dequeu
 
   // The move itself happened: "second" is now head of the director queue.
   r = await cli(repo, "prompt", "--list");
-  assert.match(r.stdout, /^1\. second \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. second \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 
   // The same dangling-symlink stand-in as the top race test: readdir lists it (so position 2
   // resolves to it), the read hits ENOENT — a concurrent dequeue, a normal race: exit clean,
@@ -819,7 +819,7 @@ test("prompt --list shows each prompt's age; a hand-placed file shows none", asy
   let r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
   // Just-enqueued buckets to whole seconds ("0s"), whatever the clock's sub-second part.
-  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
 
   // --json carries the absolute stamp, matching the queue filename the entry lives in.
   r = await cli(repo, "prompt", "--list", "--json");
@@ -835,14 +835,14 @@ test("prompt --list shows each prompt's age; a hand-placed file shows none", asy
   fs.writeFileSync(path.join(inboxDir(repo), "hand-placed.md"), "by hand");
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\)$/m);
-  assert.match(r.stdout, /^2\. by hand$/m, "the unstamped line must render without an age suffix");
+  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(r.stdout, /^2\. by hand \[\d+ of 4096 chars\]$/m, "the unstamped line must render without an age suffix");
   r = await cli(repo, "prompt", "--list", "--json");
   assert.equal(r.code, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), {
     prompts: [
-      { role: "director", position: 1, file: files[0], text: "patient task", queuedAtMs: stamped, notBeforeMs: null },
-      { role: "director", position: 2, file: "hand-placed.md", text: "by hand", queuedAtMs: null, notBeforeMs: null },
+      { role: "director", position: 1, file: files[0], text: "patient task", chars: 12, queuedAtMs: stamped, notBeforeMs: null },
+      { role: "director", position: 2, file: "hand-placed.md", text: "by hand", chars: 7, queuedAtMs: null, notBeforeMs: null },
     ],
   });
 
@@ -851,7 +851,7 @@ test("prompt --list shows each prompt's age; a hand-placed file shows none", asy
   assert.match(r.stdout, /cancelled \(director\): by hand/);
   r = await cli(repo, "prompt", "--list");
   assert.equal(r.code, 0);
-  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\)$/m);
+  assert.match(r.stdout, /^1\. patient task \(queued \d+[smh] ago\) \[\d+ of 4096 chars\]$/m);
   assert.ok(!r.stdout.includes("by hand"));
 });
 

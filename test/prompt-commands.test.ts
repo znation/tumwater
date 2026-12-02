@@ -71,10 +71,10 @@ test("prompt --list prose groups by role, restarts numbering, and stamps the que
   const lines = stdout.trim().split("\n");
   assert.equal(lines.length, 5);
   assert.match(lines[0]!, new RegExp(`^${DIRECTOR_ROLE}:$`));
-  assert.match(lines[1]!, /^1\. director note \(queued \S+ ago\)$/);
+  assert.match(lines[1]!, /^1\. director note \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
   assert.match(lines[2]!, /^clean:$/);
-  assert.match(lines[3]!, /^1\. clean one \(queued \S+ ago\)$/);
-  assert.match(lines[4]!, /^2\. clean two \(queued \S+ ago\)$/);
+  assert.match(lines[3]!, /^1\. clean one \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
+  assert.match(lines[4]!, /^2\. clean two \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
 });
 
 test("queuedListRows/renderQueuedList is the list-shaped view of the queued prompts", () => {
@@ -84,13 +84,13 @@ test("queuedListRows/renderQueuedList is the list-shaped view of the queued prom
   enqueueRolePrompt(root, "clean", "clean two");
   // A deferred prompt (not-before in the future) shows its countdown, not an age.
   enqueueRolePrompt(root, "clean", "deliver later", Date.now() + 3_600_000);
-  const lines = renderQueuedList(queuedListRows(root, null, listWideScope(root)), Date.now()).split("\n");
+  const lines = renderQueuedList(queuedListRows(root, null, listWideScope(root)), Date.now(), DIRECTOR_PROMPT_MAX_CHARS).split("\n");
   assert.equal(lines[0], `${DIRECTOR_ROLE}:`);
-  assert.match(lines[1]!, /^1\. director note \(queued \S+ ago\)$/);
+  assert.match(lines[1]!, /^1\. director note \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
   assert.equal(lines[2], "clean:");
-  assert.match(lines[3]!, /^1\. clean one \(queued \S+ ago\)$/);
-  assert.match(lines[4]!, /^2\. clean two \(queued \S+ ago\)$/);
-  assert.match(lines[5]!, /^3\. deliver later \(delivers in /);
+  assert.match(lines[3]!, /^1\. clean one \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
+  assert.match(lines[4]!, /^2\. clean two \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
+  assert.match(lines[5]!, /^3\. deliver later \(delivers in \d+h\) \[\d+ of 4096 chars\]$/);
 });
 
 test("prompt --list renders a hand-placed unstamped file without an age suffix", async () => {
@@ -100,8 +100,15 @@ test("prompt --list renders a hand-placed unstamped file without an age suffix",
   fs.mkdirSync(dirOf(root, DIRECTOR_ROLE), { recursive: true });
   fs.writeFileSync(path.join(dirOf(root, DIRECTOR_ROLE), "2026-notes.md"), "hand placed");
   const { stdout } = await expectOk(() => cmdPrompt(root, ["--list"]));
-  assert.match(stdout, /^1\. hand placed$/m);
+  assert.match(stdout, /^1\. hand placed \[\d+ of 4096 chars\]$/m);
   assert.doesNotMatch(stdout, /queued/);
+});
+
+test("prompt --list names a prompt's length in UTF-16 code units, not UTF-8 bytes", async () => {
+  const root = makeRoot();
+  enqueueRolePrompt(root, DIRECTOR_ROLE, "café");
+  const { stdout } = await expectOk(() => cmdPrompt(root, ["--list"]));
+  assert.match(stdout, /^1\. café \(queued \S+ ago\) \[4 of 4096 chars\]$/m);
 });
 
 test("prompt --list on empty queues says so, in prose and JSON", async () => {
@@ -311,9 +318,9 @@ test("prompt --list shows a deferred prompt's countdown instead of its age", asy
   enqueueRolePrompt(root, DIRECTOR_ROLE, "re-check coverage", Date.now() + 90 * 60_000);
   enqueueRolePrompt(root, DIRECTOR_ROLE, "deliverable now");
   const { stdout } = await expectOk(() => cmdPrompt(root, ["--list"]));
-  assert.match(stdout, /^1\. re-check coverage \(delivers in 2h\)$/m);
+  assert.match(stdout, /^1\. re-check coverage \(delivers in 2h\) \[\d+ of 4096 chars\]$/m);
   // A deliverable entry keeps the age suffix; the countdown never replaces it.
-  assert.match(stdout, /^2\. deliverable now \(queued \S+ ago\)$/m);
+  assert.match(stdout, /^2\. deliverable now \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
   const json = await expectOk(() => cmdPrompt(root, ["--list", "--json"]));
   const payload = JSON.parse(json.stdout) as { prompts: { notBeforeMs: number | null }[] };
   assert.equal(payload.prompts[0]?.notBeforeMs, Date.now() + 90 * 60_000);
@@ -321,7 +328,7 @@ test("prompt --list shows a deferred prompt's countdown instead of its age", asy
   // The queued preview never shows the marker line — plumbing, not content.
   t.mock.timers.tick(91 * 60_000); // retired-name-ok: node:test mock clock
   const due = await expectOk(() => cmdPrompt(root, ["--list"]));
-  assert.match(due.stdout, /^1\. re-check coverage \(queued \S+ ago\)$/m);
+  assert.match(due.stdout, /^1\. re-check coverage \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
 });
 
 test("prompt --list --json carries notBeforeMs for a deferred role prompt", async (t) => {
@@ -359,8 +366,8 @@ test("prompt --edit --role rewrites the entry in place and keeps its list positi
   // the original queued <age> ago stamp, and the queue still holds exactly two entries.
   assert.equal(fs.existsSync(first), true);
   const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix"]));
-  assert.match(list.stdout, /^1\. fixed text \(queued \S+ ago\)$/m);
-  assert.match(list.stdout, /^2\. second \(queued \S+ ago\)$/m);
+  assert.match(list.stdout, /^1\. fixed text \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(list.stdout, /^2\. second \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
 
   // One prompt_edited event under the target role per successful edit.
   const events = eventsOfType(root, "prompt_edited");
@@ -401,7 +408,7 @@ test("prompt --edit keeps a pending --at deferral: same countdown, not doubled o
   // The listing still shows the countdown (the marker survived, undoubled), and --json
   // carries the same not-before time.
   const list = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix"]));
-  assert.match(list.stdout, /^1\. corrected instruction \(delivers in 45m\)$/m);
+  assert.match(list.stdout, /^1\. corrected instruction \(delivers in 45m\) \[\d+ of 4096 chars\]$/m);
   const json = await expectOk(() => cmdPrompt(root, ["--list", "--role", "bugfix", "--json"]));
   const payload = JSON.parse(json.stdout) as { prompts: { notBeforeMs: number | null; text: string }[] };
   assert.equal(payload.prompts[0]?.notBeforeMs, Date.now() + 45 * 60_000);

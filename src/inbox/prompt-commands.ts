@@ -39,7 +39,7 @@ import { plural, validPositionRange } from "../text/phrases.js";
 import { readPromptImageFiles, type PromptImageInput } from "./inbox-attachments.js";
 import { DIRECTOR_ROLE, unknownRoleMessage } from "../roles/roles.js";
 import { submitRolePromptAndWake } from "../operator/operator-intent.js";
-import { imagePromptGuidance } from "./inbox-submit.js";
+import { DIRECTOR_PROMPT_MAX_CHARS, imagePromptGuidance } from "./inbox-submit.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
 import { roleInScope } from "../roles/runner-ids.js";
@@ -241,7 +241,7 @@ function promptListFrame(root: string, args: string[], grep: string | null, vali
         ? `${roleLabel(listRoles[0]!)}'s inbox is empty`
         : `every listed inbox is empty (${listRoles.join(", ")})`;
   }
-  return renderQueuedList(prompts, Date.now());
+  return renderQueuedList(prompts, Date.now(), DIRECTOR_PROMPT_MAX_CHARS);
 }
 
 /** `--list` mode — the list-mode dispatcher: `-f/--follow` repaints the same view every

@@ -242,10 +242,13 @@ export function listWideScope(root: string): string[] {
  * filename (null for a hand-placed name), which the prose turns into a `queued <age> ago`
  * suffix; `notBeforeMs` is the prompt's not-before time parsed from its queue file's marker
  * line (null when absent or malformed), which the prose turns into a `delivers in <duration>`
- * countdown instead of the age — and `--json` carries both as-is. */
+ * countdown instead of the age — and `--json` carries both as-is. `chars` is `text.length`
+ * (UTF-16 code units, the unit `promptLengthProblem` caps — not UTF-8 bytes), surfaced so
+ * `--list` can name each prompt's size against the 4096-character prefill cap. */
 export interface QueuedListRow {
   role: string;
   position: number;
+  chars: number;
   /** The queue-file basename that addresses this entry, so a list-shaped surface can read and
    * rewrite the exact file the row names instead of
    * a position a concurrent dequeue could invalidate — the same file-addressed policy the
@@ -262,11 +265,13 @@ export interface QueuedListRow {
  * prints. */
 export function queuedListRows(root: string, role: string | null, validIds: string[]): QueuedListRow[] {
   const prompts: QueuedListRow[] = [];
-  const record = (r: string, position: number, e: { file: string; text: string; queuedAtMs: number | null; notBeforeMs: number | null }) =>
+  const record = (r: string, position: number, e: { file: string; text: string; queuedAtMs: number | null; notBeforeMs: number | null }) => {
     // The marker is stripped from the text both shapes print (stripNotBeforeMarker): the
     // prose and --json are the operator's view of what a role will run, and the marker is
     // plumbing, not content. Full verbatim prompt text minus plumbing, still not a preview.
-    prompts.push({ role: r, position, file: e.file, text: stripNotBeforeMarker(e.text), queuedAtMs: e.queuedAtMs, notBeforeMs: e.notBeforeMs });
+    const text = stripNotBeforeMarker(e.text);
+    prompts.push({ role: r, position, file: e.file, text, chars: text.length, queuedAtMs: e.queuedAtMs, notBeforeMs: e.notBeforeMs });
+  };
   if (role !== null) {
     queuedRolePromptRecords(root, role).forEach((e, i) => record(role, i + 1, e));
     return prompts;
@@ -311,7 +316,7 @@ export function queuedRowsMatching(rows: readonly QueuedListRow[], grep: string 
  * `"<position>. <text><queuedAgeSuffix>"` lines, sections joined by `\n`. Empty rows render
  * the empty string, so the caller keeps its own empty-state note. One renderer so
  * `prompt --list` cannot drift on order, numbering, or the age/countdown wording. */
-export function renderQueuedList(rows: readonly QueuedListRow[], now: number): string {
+export function renderQueuedList(rows: readonly QueuedListRow[], now: number, maxChars: number): string {
   const sections: string[] = [];
   let currentRole: string | null = null;
   let lines: string[] = [];
@@ -321,7 +326,7 @@ export function renderQueuedList(rows: readonly QueuedListRow[], now: number): s
       currentRole = p.role;
       lines = [];
     }
-    lines.push(`${p.position}. ${p.text}${queuedAgeSuffix(p.queuedAtMs, p.notBeforeMs, now)}`);
+    lines.push(`${p.position}. ${p.text}${queuedAgeSuffix(p.queuedAtMs, p.notBeforeMs, now)} [${p.chars} of ${maxChars} chars]`);
   }
   if (currentRole !== null) sections.push(`${currentRole}:\n${lines.join("\n")}`);
   return sections.join("\n");
