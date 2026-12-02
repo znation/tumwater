@@ -94,6 +94,40 @@ browser gains the line with no GUI change, the same way the CLI and browser shar
 - The day report is unchanged: test/report.test.ts's exact `**Totals:**` assertions pass unedited.
 **Do not.** Add a flag or knob, change the `--failures` digest, touch src/failure/, or change the
   day report's totals line or ordering.
+### `tumwater-team status` names today's spend against the daily cap in its header, so a run reading its team sees the budget standing before it spends more instead of only the dashboards and `tumwater status` carrying it (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the `tumwater report --since` comparison entry (src/report/, test/report-scope.test.ts, test/report-data.test.ts, docs/cli.md's `report` row, src/cli/cli-help-text.ts); neither names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md's `tumwater-team` sentence, and this entry changes no status snapshot, config key or badge; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+**Goal.** A run already sees its team's claims, main's check and the merge queue through
+`tumwater-team status`, but not the money state: `tumwater status` and both dashboards render
+`budgetBadge` from the same `StatusSnapshot.budget`, while the team view's header never shows it,
+so a run burns tokens without seeing that the team is near `maxDailyCostUsd` or that no cap is set.
+Add the same badge fragment to the team header: `budget: $12.34/$50 today` while capped,
+`budget: $0.00 today · no cap` when disabled, and `budget: n/a` for an all-free team.
+**Approach.**
+- `statusLines` (src/team-cli.ts) already builds the header from `snap` and strips the leading
+  ` · ` from `buildBadge` in `buildText`. Add a `budgetText(snap, now)` beside it that calls
+  `budgetBadge(snap.budget, snap.chain, snap.subscriptionWindows, snap.subscriptionOnly, now)`
+  and strips the same leading separator, so the team view and `tumwater status` cannot drift on
+  the cap wording, forecast, fallback or subscription-window text.
+- Splice the fragment into the header between the build/bootstrap fragments and the main check,
+  matching the relative order `tumwater status` uses (budget before the new-project bootstrap):
+  `team: <state> … <build> · budget: … · bootstrap: … · <main check> · merge queue: N`.
+- It is unconditional, like the badge on `tumwater status` (an all-free team reads `n/a`); no
+  new flag, config key or snapshot field.
+- docs/how-it-works.md's `tumwater-team status` parenthetical gains the budget fragment beside
+  the build and bootstrap fragments it already lists.
+- Update test/team-cli.test.ts's existing header assertions that anchor on the fragment that now
+  follows the new one, and add a case seeding a capped day.
+**Acceptance criteria.**
+- With `maxDailyCostUsd: 50` in `tumwater.json` and a runner state carrying today's `dayStamp`
+  and `dayCostUsd: 12.34`, `tumwater-team status`'s header reads
+  `team: stopped · budget: $12.34/$50 today · bootstrap: 0/5 plans done · main check not run yet · merge queue: 1`
+  while the fixture's one queued merge stands (plus the badge's own `~cap at …` suffix only
+  when the badge computes a forecast).
+- The badge's other states surface unchanged: `budget: $0.00 today · no cap` with no cap and
+  `budget: n/a` for an all-free team; this plan adds no badge behavior of its own.
+- Every existing team-cli assertion about the header, role lines, queued lines, 4,096-byte cut
+  and read-only guarantee passes after its header regex is updated; no other view or line changes.
+**Do not.** Change `budgetBadge` or `src/status/`, add a flag or config knob, hide the fragment
+  when spend is zero, or move the existing build/bootstrap/main-check/merge-queue fragments.
 
 ## Objections
 
