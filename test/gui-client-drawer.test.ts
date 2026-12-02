@@ -780,7 +780,12 @@ test("the drawer's Notes section offers Edit and Clear with a note, Edit alone w
   assert.match(role, /<textarea id='noteedittext' rows='12'[^>]*>first note<\/textarea>/);
   assert.match(role, /data-act='note-save'/);
   assert.match(role, /data-act='note-discard'/);
+  assert.match(role, /<div class='settings-key' id='note-usage'>Note: 10 of 4096 bytes<\/div>/);
   const paints = t.painted.filter(([id]) => id === "drawerrole").length;
+  t.el("drawer").listeners["input"]!({ target: { id: "noteedittext", value: "café" } });
+  assert.equal(t.el("note-usage").textContent, "Note: 5 of 4096 bytes");
+  assert.equal(t.painted.filter(([id]) => id === "drawerrole").length, paints, "the input listener does not repaint the drawer");
+  assert.match(t.paintedFor("drawerrole"), /<textarea id='noteedittext' rows='12'[^>]*>first note<\/textarea>/);
   responses["/api/role?role=clean"] = { notes: "someone else's note", nextPrompt: null };
   await t.scope.loadDrawerRole("clean");
   t.scope.renderRoleDrawer(workingStatus());

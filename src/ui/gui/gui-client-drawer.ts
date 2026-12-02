@@ -34,6 +34,10 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   // escape the rest, and wrap it in the shared .diff pre. Formerly copy-pasted into both arms
   // so the trim/escape could drift between them.
   const diffPre = (text) => "<pre class='mono diff'>" + esc(String(text).replace(/\n+$/, "")) + "</pre>";
+  // The live byte-size readout for the notes editor (the read-only "Note: N of 4096 bytes"
+  // line beside a saved note keeps the server's noteBytes figure; this measures the draft).
+  // Browser twin of the server's Buffer.byteLength(note, "utf8").
+  const noteUsageText = (text) => "Note: " + new TextEncoder().encode(String(text)).length + " of " + ROLE_NOTES_MAX_BYTES + " bytes";
   // A titled section holding a .run-list of already-built rows: the section head (the h3 and
   // the muted ·N count badge) plus the run-list body, one home for the wrapper the role
   // drawer's Flow coverage, Filings, and Recent outcomes sections each spelled inline, so
@@ -342,6 +346,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         (note ? " <button type='button' class='btn btn-sm btn-danger' data-act='note-clear' data-arg='" + esc(r.role) + "'>" + (noteClearArmed(r.role) ? "Click again to clear" : "Clear") + "</button>" : "") + "</span>";
       const noteBody = editing
         ? "<textarea id='noteedittext' rows='12' class='mono' style='width:100%'>" + esc(noteEditing.text) + "</textarea>" +
+          "<div class='settings-key' id='note-usage'>" + noteUsageText(noteEditing.text) + "</div>" +
           "<div><button type='button' class='btn btn-sm btn-primary' data-act='note-save' data-arg='" + esc(r.role) + "'>Save</button> " +
           "<button type='button' class='btn btn-sm' data-act='note-discard' data-arg='" + esc(r.role) + "'>Discard</button></div>"
         : note ? "<pre class='mono'>" + esc(note) + "</pre>" + (editing ? "" : (noteBytes !== null ? "<p class='muted' style='font-size:13px'>Note: " + noteBytes + " of " + ROLE_NOTES_MAX_BYTES + " bytes</p>" : "") + (noteAgeLine ? "<p class='muted' style='font-size:13px'>Last saved " + noteAgeLine + "</p>" : "")) : "<p class='muted'>No notes yet.</p>";
@@ -625,7 +630,10 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   $("scrim").addEventListener("click", closeDrawer);
   $("drawer").addEventListener("input", (ev) => {
     if (ev.target && ev.target.id === "transcriptgrep") setTranscriptGrep(ev.target.value);
-    else if (ev.target && ev.target.id === "instructionsedittext") {
+    else if (ev.target && ev.target.id === "noteedittext") {
+      const usage = $("note-usage");
+      if (usage) usage.textContent = noteUsageText(ev.target.value);
+    } else if (ev.target && ev.target.id === "instructionsedittext") {
       const usage = $("instructions-usage");
       if (usage) usage.textContent = instructionsUsageText(ev.target.value);
     }

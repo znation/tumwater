@@ -5,6 +5,65 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard role drawer's notes editor names the draft's UTF-8 byte size against the 4 KB cap as the operator types, so a note edited past `ROLE_NOTES_MAX_BYTES` is seen before Save refuses it (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; it overlaps the in-flight lesson-size entry only in test/gui-client-drawer.test.ts and docs/cli.md's role row / docs/how-it-works.md's role-notes paragraph, where that entry edits the Lessons-section case, the lessons clause of the role row and the lesson sentences, while this entry edits the Notes-section case and adds a notes-editor sentence; it takes no src/roles or src/notes-cli file; touches src/ui/gui/gui-client-drawer.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md) — done 2026-12-02 by the feature role
+
+**Goal.** The role drawer already names a saved note's byte size against the 4 KB cap
+(`Note: 31 of 4096 bytes`, beside the read-only note), and the instructions editor beside it
+shows `N of 4096 chars` and updates it as the operator types. The notes editor shows no count
+at all: once Edit opens, the usage line disappears, so an operator replacing a long note learns
+it is over the cap only when Save is refused. Add the same live usage line to the notes editor,
+measured on the draft text in UTF-8 bytes (the unit `ROLE_NOTES_MAX_BYTES` caps) and updated on
+input, so the size is visible before the save.
+
+**Approach.**
+- src/ui/gui/gui-client-drawer.ts: add a browser-scope `noteUsageText(text)` helper beside the
+  other drawer helpers (near `diffPre`): `Note: <bytes> of <ROLE_NOTES_MAX_BYTES> bytes`, where
+  bytes is `new TextEncoder().encode(String(text)).length` (the browser twin of the server's
+  `Buffer.byteLength(note, "utf8")`). Its doc comment says it measures the draft, and is the
+  live twin of the read-only line's server `noteBytes` figure.
+- `drawerRoleSection`'s editing arm (the `noteEditing` branch that builds `#noteedittext` and
+  Save/Discard): append `<div class='settings-key' id='note-usage'>` with
+  `noteUsageText(noteEditing.text)` after the textarea and before the Save row, mirroring the
+  instructions editor's `#instructions-usage` placement. The non-editing arm keeps today's
+  read-only `Note: <noteBytes> of <ROLE_NOTES_MAX_BYTES> bytes` line unchanged, and keeps
+  rendering nothing for a missing or malformed `noteBytes`.
+- The drawer's existing `input` listener (the one that rewrites `#instructions-usage`): add a
+  branch for `ev.target.id === "noteedittext"` that writes `noteUsageText(ev.target.value)` into
+  `#note-usage`'s `textContent` when present. Update only that element, never re-render the
+  drawer, so the cursor and selection stay put.
+- test/gui-client-drawer.test.ts: extend "the drawer's Notes section offers Edit and Clear with
+  a note..." (or add a case beside it): open Edit for a `first note` payload, assert the editor
+  carries `<div class='settings-key' id='note-usage'>Note: 10 of 4096 bytes</div>`, dispatch an
+  `input` event on `noteedittext` with `café` (4 characters, 5 UTF-8 bytes), assert
+  `#note-usage` reads `Note: 5 of 4096 bytes`, and assert the textarea still holds the typed
+  text (the input listener did not repaint). Keep the existing "Note: 31 of 4096 bytes"
+  read-only case unchanged.
+- docs/how-it-works.md: in the role-notes paragraph that already says the drawer names the
+  note's byte size beside the note, add that its notes editor shows the draft's byte size
+  against the same 4 KB cap and updates it as you type, like the instructions editor.
+- docs/cli.md's `Watch one role` row: in the clause that says the dashboard role drawer edits or
+  clears the notes the same way, add that the notes editor shows the draft's byte size against
+  the 4 KB cap as you type.
+
+**Acceptance criteria.**
+- Given a role with a note and the drawer's Edit opened, the editor shows
+  `Note: <N> of 4096 bytes` for that note's current text, where N is its UTF-8 byte length, in
+  the same position the instructions editor puts `#instructions-usage`.
+- Given the editor open, typing `café` (4 characters, 5 UTF-8 bytes) rewrites the line to
+  `Note: 5 of 4096 bytes`, not `4`, and the textarea keeps the typed text (no repaint closes or
+  resets the edit).
+- Typing past 4096 bytes rewrites the count to the over-cap figure; Save keeps its existing
+  refusal wording and behavior (this entry changes no save path).
+- Outside the editor, the read-only `Note: 31 of 4096 bytes` line beside a saved note is
+  unchanged, and a payload with `notes: null` or no/malformed `noteBytes` still shows no usage
+  line.
+- test/gui-client-drawer.test.ts's existing notes, lessons, instructions and note-byte cases
+  pass beside the new assertions.
+
+**Do not.** Change `ROLE_NOTES_MAX_BYTES`, the role payload's `noteBytes`, or the note write
+path; count UTF-16 characters instead of UTF-8 bytes; repaint the whole drawer on each
+keystroke; or add a live count to the read-only note (the server figure stays its source).
+
 ### `tumwater-team status` names the build the team is running and how far main has moved past it, so a run reading its team sees which harness code is live instead of inferring it from the source it just read (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the in-flight lesson-size entry, which takes src/roles/role-notes-write.ts, src/roles/role-view.ts, src/roles/role-view-types.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts, docs/cli.md and docs/how-it-works.md's role-notes paragraph; neither names src/team-cli.ts, test/team-cli.test.ts or docs/invariants.md, and this entry edits docs/how-it-works.md's `tumwater-team` sentence, a different sentence; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md docs/invariants.md) — done 2026-12-02 by the feature role
 
 **Goal.** Every operator surface that names which harness is running goes through `buildBadge`
