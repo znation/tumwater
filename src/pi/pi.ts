@@ -6,8 +6,14 @@
  * (src/agent/session-ledger.ts) and is re-exported here so existing importers are unchanged. */
 
 export { runAgent, runPi } from "../agent/agent-run.js";
+
+/** The options `runAgent` takes, re-exported so every caller keeps importing it from here. */
 export type { PiRunOptions } from "../agent/agent-run.js";
 export { MODEL_FALLBACK_CLONE, TRANSIENT_PI_CRASH } from "./pi-backend.js";
+
+/** The backend's failure kind, re-exported with the facade. */
 export type { BackendFailureKind } from "./pi-failure.js";
+
+/** The run kind, re-exported with the facade. */
 export type { PiRunKind } from "./pi-event-line.js";
 export { hasResumableSession } from "../agent/session-ledger.js";

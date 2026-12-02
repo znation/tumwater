@@ -3,6 +3,8 @@ import { cachedTextByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { DAY_MS } from "../text/datetime.js";
 import { entryDates, entryLags, finishedArchiveOf, firstDate, lastDate, parseEntryDetails, type BacklogEntry } from "./backlog-md.js";
 
+/** One backlog entry (a plan, bug or question) as parsed from its file — re-exported so
+ * readers keep importing it from here. */
 export type { BacklogEntry } from "./backlog-md.js";
 
 /** The stat-cached file readers of the project backlog data shown on both dashboards: planned

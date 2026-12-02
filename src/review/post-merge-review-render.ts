@@ -32,6 +32,8 @@ export function postReviewState(entry: PostReview): PostReviewState {
  * lists them (the terminal `fixed` last). `postReviewState` is the definition; this only names
  * the vocabulary. */
 export const POST_REVIEW_STATES = ["waiting", "failing", "rejected", "fixed"] as const;
+
+/** One of the states in `POST_REVIEW_STATES`. */
 export type PostReviewState = (typeof POST_REVIEW_STATES)[number];
 
 /** The one matching rule behind `tumwater reviews --grep <text>`: true when the text appears,

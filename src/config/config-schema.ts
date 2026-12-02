@@ -19,6 +19,8 @@ import { objectOrEmpty } from "../files/json-object.js";
  * `model` map inherits `default`'s model; `fallback` map values may also be `"pause"`
  * (each tier's own entry is consulted when that tier runs at the cap; part 5a/8). */
 export const MODEL_TIERS = ["small", "default", "strong"] as const;
+
+/** One of the tiers in `MODEL_TIERS` — the key of a tier map. */
 export type ModelTier = (typeof MODEL_TIERS)[number];
 
 /** One fallback step: a selector string, or `{ backend?, model, maxDailyCostUsd? }` — an
@@ -41,6 +43,8 @@ type FallbackChain = FallbackStep | FallbackStep[];
  * ids so validation rejects a typo'd backend at load time instead of falling back to pi. A
  * model id never names a backend: the backend is the `backend` key's. */
 export const BACKEND_IDS = ["pi", "claude", "opencode", "codex"] as const;
+
+/** One of the backends in `BACKEND_IDS` — the `agent`/`backend` field's value type. */
 export type BackendId = (typeof BACKEND_IDS)[number];
 
 /** The tier-map key list validation feeds checkKnownKeys: a `model` or `fallback` map whose
