@@ -956,9 +956,9 @@ test("postReviewsHtml composes the Search box with the Role and State pickers", 
     { role: "clean", commit: "c".repeat(40), summary: "other", rejected: ["rework it"] },
   ];
   const html = postReviewsHtml(entries, "", "clean", "rejected", 0, null, "", "fix");
-  assert.match(html, new RegExp(`clean ${"b".slice(0, 8)} · fix y`));
-  assert.doesNotMatch(html, new RegExp(`feature ${"a".slice(0, 8)}`), "the Role picker still excludes feature");
-  assert.doesNotMatch(html, new RegExp(`clean ${"c".slice(0, 8)}`), "the State and text filters still exclude the non-matching clean review");
+  assert.match(html, new RegExp(`clean ${"b".repeat(8)} · fix y`));
+  assert.doesNotMatch(html, new RegExp(`feature ${"a".repeat(8)}`), "the Role picker still excludes feature");
+  assert.doesNotMatch(html, new RegExp(`clean ${"c".repeat(8)}`), "the State and text filters still exclude the non-matching clean review");
   assert.match(html, /post-merge reviews \(1 of 3\):/, "the head counts kept rows of the whole queue");
 });
 
@@ -966,6 +966,12 @@ test("fetchPendingReviewMatch drops an answer whose text the operator has alread
   let resolveOld: (v: unknown) => void = () => {};
   const oldAnswer = new Promise((resolve) => { resolveOld = resolve; });
   let renders = 0;
+  const fakeCard: { innerHTML: string } = {} as { innerHTML: string };
+  Object.defineProperty(fakeCard, "innerHTML", {
+    set(v) { renders += 1; void v; },
+    get() { return ""; },
+    configurable: true,
+  });
   const scope = clientScope<{ setPendingReviewGrep(t: string): void }>(
     ["format", "labels", "pending-table"],
     ["setPendingReviewGrep"],
@@ -973,9 +979,13 @@ test("fetchPendingReviewMatch drops an answer whose text the operator has alread
       pendingReviewGrep: "",
       pendingReviewMatch: null,
       pendingReviewMatchAt: Date.now(),
-      renderPendingReviews: () => { renders += 1; },
+      $: () => fakeCard,
       lastStatus: { postReviews: [] },
       store: () => {},
+      pendingAcceptCommit: "",
+      pendingReviewRole: "",
+      pendingReviewState: "",
+      reviewAcceptSlot: { armed: () => false },
       getJson: (path: string) => path.includes("zebra") ? oldAnswer : Promise.resolve({ indexes: [0] }),
     },
   );
