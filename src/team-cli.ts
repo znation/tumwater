@@ -72,13 +72,15 @@ function boundedView(lines: readonly string[]): string {
 }
 
 /** The last-outcome fragment for a claim-less row: `last: <label> <ago>` (the age omitted when
- * `lastRunEndedAt` is not a number), or null when the row carries no lastResult. The label goes
+ * `lastRunEndedAt` is not a positive number — a corrupt stamp heals to 0, which every other
+ * renderer reads as "never"), or null when the row carries no lastResult. The label goes
  * through the same displayText as a claim title, so a hand-edited state file cannot inject
  * terminal controls. */
 function lastOutcomeText(row: { lastResult?: string; lastRunEndedAt?: number }, now: number): string | null {
   if (!row.lastResult) return null;
   const label = displayText(eventTypeLabel(row.lastResult));
-  const age = typeof row.lastRunEndedAt === "number" ? ` ${humanAgo(row.lastRunEndedAt, now)}` : "";
+  const ended = row.lastRunEndedAt;
+  const age = typeof ended === "number" && ended > 0 ? ` ${humanAgo(ended, now)}` : "";
   return `last: ${label}${age}`;
 }
 

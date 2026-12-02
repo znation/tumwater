@@ -494,14 +494,16 @@ test("a claim-less role names its last outcome and age; no timestamp drops the a
   saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base });
   saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "rejected", lastRunEndedAt: base });
   saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "changed" });
+  saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "changed", lastRunEndedAt: 0 });
   saveRunnerState(root, freshRunnerState("readme"));
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
-  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — idle — last: merged .* ago$/);
-  assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle — last: no change .* ago$/);
-  assert.match(lines.find((l) => l.startsWith("improve — "))!, /^improve — idle — last: rejected in review .* ago$/);
+  assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — idle — last: merged 5m ago$/);
+  assert.match(lines.find((l) => l.startsWith("bugfix — "))!, /^bugfix — idle — last: no change 5m ago$/);
+  assert.match(lines.find((l) => l.startsWith("improve — "))!, /^improve — idle — last: rejected in review 5m ago$/);
   assert.match(lines.find((l) => l.startsWith("plan — "))!, /^plan — idle — last: merged$/, "no timestamp drops the age");
+  assert.match(lines.find((l) => l.startsWith("clean — "))!, /^clean — idle — last: merged$/, "a healed zero stamp drops the age too");
   assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle", "no lastResult leaves today's line");
 });
 
