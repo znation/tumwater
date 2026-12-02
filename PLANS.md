@@ -189,6 +189,77 @@ the other card searches and is never touched by the one-second status poll.
 **Do not.** Change the role ordering, group names or membership rules, the role rows' cells or
   actions, the role drawer, `tumwater status`, or add a route, a CLI flag, a new poll or a timer.
 
+### The dashboard's Flake quarantine card gets a Search box matching `tumwater quarantine --grep`, so an operator finds one quarantined test by its path or filed-bug heading without scanning the whole card (planned 2026-12-01 by the plan role; independent of the waiting entries — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts and test/cli-harness*, the Post-merge reviews search entry takes src/gui/gui-operator-commands.ts, src/gui/gui-endpoint-commands.ts, src/gui/gui-server.ts, src/ui/gui/gui-client-pending.ts and their tests, and the Roles search entry takes src/ui/gui/gui-page.ts, src/ui/gui/gui-client-roles.ts, test/gui-client-roles.test.ts and a different sentence in docs/how-it-works.md (its Team-view paragraph; this entry edits the Failures-view sentence); none names src/review/quarantine-render.ts, src/ui/gui/gui-client-report.ts, test/quarantine-render.test.ts or test/gui-client-report.test.ts; touches src/review/quarantine-render.ts src/ui/gui/gui-client-report.ts test/quarantine-render.test.ts test/gui-client-report.test.ts docs/how-it-works.md)
+
+**Goal.** The Failures view's Flake quarantine card (`quarantineCardHtml` in
+src/ui/gui/gui-client-report.ts) paints one row per quarantined test with View and Release
+buttons but offers no text filter, while `tumwater quarantine --grep <text>` already keeps only
+the entries whose test path or filed-bug heading contains the text, case-insensitively. Add a
+Search box to the card that applies that same match in the browser, so a long quarantine can be
+narrowed to one test. Clearing the box restores every row, and an empty quarantine still renders
+no card.
+
+**Approach.**
+- src/review/quarantine-render.ts: add `bug: string` to `QuarantineViewRow` (the entry's filed-bug
+  heading, `""` when none) and set it from `r.bug` in `quarantineViewRows`. The card needs the
+  unsquashed heading to match the way `grepQuarantineRows` does; `detail` keeps its 80-character
+  squash, so it cannot carry the match. This is the only server-side change: the field rides the
+  existing `/api/failures` `quarantine.rows` payload (src/gui/gui-report-endpoints.ts passes the
+  rows through unchanged).
+- src/ui/gui/gui-client-report.ts, inside the `report-quarantine` block: add
+  `let quarantineGrep = "";` beside `quarantineOpen`. Add `function setQuarantineGrep(text)` that
+  stores `String(text || "").trim()` in `quarantineGrep`; it returns nothing and does not fetch.
+  In `quarantineCardHtml(q)`, keep the existing empty-list early return (an empty quarantine still
+  renders nothing) and the open-row reset against the whole `rows` list, then build the kept list:
+  an empty `quarantineGrep` keeps every row, otherwise a row is kept when
+  `r.test.toLowerCase()` or `String(r.bug || "").toLowerCase()` contains the lowercased
+  `quarantineGrep`. Render the card header, then a controls row with
+  `<label><span class='sr-only'>Search</span><input class='field' data-action='quarantine-grep'
+  type='search' placeholder='Search quarantine…' autocomplete='off' value='<escaped
+  quarantineGrep>'></label>`, then either the kept rows' `<ul>` or, when the whole list is
+  non-empty and the kept list is empty, `<p class='empty'>no quarantined tests match
+  "<escaped quarantineGrep>"</p>`. The open-row detail renders only for a kept row; filtering a
+  row out does not clear `quarantineOpen`, so clearing the search restores its open detail.
+- src/ui/gui/gui-client-report.ts, inside `wireClicks`: add a `change` listener (the trigger the
+  Settings issues search uses: Enter or blur) for `input[data-action='quarantine-grep']` that calls
+  `setQuarantineGrep(input.value)` and then `fetchView()`. A `change` trigger means the box is not
+  re-rendered mid-typing, and the value painted after the refetch is the kept state.
+- test/quarantine-render.test.ts: in the `quarantineViewRows positions and details each entry`
+  case, assert `view[0]!.bug` is the filed heading and `view[1]!.bug` is `""`; add a case with a
+  filed-bug heading over 80 characters showing `bug` is the whole heading while `detail` stays
+  squashed.
+- test/gui-client-report.test.ts: add `quarantineCardHtml` and `setQuarantineGrep` to a scope's
+  returned names and interface. Add cases: with two rows whose tests are `test/a.test.ts` and
+  `test/b.test.ts`, and b's `bug` `"A hidden zebra flake"`, `setQuarantineGrep("ZEBRA")` then
+  `quarantineCardHtml` keeps only b's row and its Release button; `setQuarantineGrep("test/A")`
+  keeps only a (case-insensitively); `setQuarantineGrep("nope")` yields the
+  `no quarantined tests match "nope"` line and no row buttons; `setQuarantineGrep("  ")` restores
+  every row; an empty `rows` list still returns `""` whatever the text.
+- docs/how-it-works.md: in the sentence naming the Failures view's flake quarantine ("the Failures
+  view lists the current flake quarantine below the digest…"), add that the card's Search box
+  keeps only the entries whose test path or filed-bug heading contains the text,
+  case-insensitively, as `tumwater quarantine --grep` does, and that a search matching none shows
+  `no quarantined tests match "<text>"`.
+
+**Files touched.** src/review/quarantine-render.ts, src/ui/gui/gui-client-report.ts,
+  test/quarantine-render.test.ts, test/gui-client-report.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a quarantine holding `test/a.test.ts` (unfiled) and `test/b.test.ts` filed under `A hidden
+  zebra flake`, typing `zebra` in the card's Search box and pressing Enter leaves only b's row and
+  its View and Release buttons; clearing the box restores both rows.
+- The match is case-insensitive and covers the test path as well as the filed-bug heading, so
+  `TEST/A` keeps a and `ZEBRA` keeps b; a filed-bug heading longer than 80 characters still matches
+  on text past the card's squashed `detail`.
+- A search matching nothing shows `no quarantined tests match "<text>"` with the box still holding
+  the text, and a search of only whitespace shows every row again.
+- An empty quarantine still renders no card, and `tumwater quarantine --grep` output is unchanged.
+
+**Do not.** Change the quarantine rows' View or Release behaviour, `quarantineRows`,
+  `grepQuarantineRows`, `quarantineViewRows`' `detail` text or ordering, `/api/failures`' digest
+  Markdown, `/api/quarantine-show`, or the CLI `quarantine` flags; add a route, a server-side
+  filter, a poll or a timer; or persist the search across reloads.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
