@@ -801,13 +801,14 @@ test("the drawer's Notes section offers Edit and Clear with a note, Edit alone w
 });
 
 test("the drawer's Lessons section paints one row per lesson, each with a Retire, beside the section Clear", async () => {
-  const lessons = "- L1 (2026-11-21): first lesson\n- L2 (2026-11-22): second lesson";
+  const lessons = "- L1 (2026-11-21): first lesson (12 bytes)\n- L2 (2026-11-22): second lesson (13 bytes)";
   const responses: Record<string, unknown> = { "/api/role?role=feature": { lessons, notes: null, nextPrompt: null } };
   const t = openDrawer(["toggleRole", "renderRoleDrawer", "loadDrawerRole"], { status: workingStatus(), responses });
   t.scope.toggleRole("feature");
   await flush();
   const role = t.paintedFor("drawerrole");
   assert.match(role, /data-act='lesson-retire' data-arg='feature:L1'/);
+  assert.ok(role.includes("first lesson (12 bytes)"), "the painted row text carries the sized line");
   assert.match(role, /data-act='lesson-retire' data-arg='feature:L2'/);
   assert.equal((role.match(/data-act='lesson-retire'/g) ?? []).length, 2);
   assert.match(role, /data-act='lesson-clear' data-arg='feature'/);
@@ -822,7 +823,7 @@ test("the drawer's Lessons section paints one row per lesson, each with a Retire
 });
 
 test("the drawer paints the lessons store usage line under the Lessons rows", async () => {
-  const lessons = "- L1 (2026-11-21): first lesson\n- L2 (2026-11-22): second lesson";
+  const lessons = "- L1 (2026-11-21): first lesson (12 bytes)\n- L2 (2026-11-22): second lesson (13 bytes)";
   const responses: Record<string, unknown> = { "/api/role?role=feature": { lessons, notes: null, nextPrompt: null, lessonsUsage: { lessons: 2, bytes: 137 } } };
   const t = openDrawer(["toggleRole", "renderRoleDrawer", "loadDrawerRole"], { status: workingStatus(), responses });
   t.scope.toggleRole("feature");

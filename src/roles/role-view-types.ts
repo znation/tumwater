@@ -112,7 +112,9 @@ export interface RoleViewPayload {
   /** The role's notes: the note its own earlier runs wrote, or
    * null when there is none (missing, empty, or unreadable). Always null for the director. */
   notes: string | null;
-  /** The role's lessons, rendered one line each (`- L<n> (date): text`), or null when there
+  /** The role's lessons, rendered one line each, each ending with its text's own UTF-8
+   * byte count (`- L<n> (date): text (N bytes)`) — the same lines `tumwater-notes lesson list`
+   * and the dashboard drawer show beside the per-lesson Retire — or null when there
    * are none (missing, empty, or unreadable). Always null for the director, which has no
    * lessons (its work is the operator's prompt). Read whole for display, like the note; a
    * corrupted file degrades to null rather than failing the inspection. */

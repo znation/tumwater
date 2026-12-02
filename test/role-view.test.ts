@@ -407,11 +407,18 @@ test("rolePayload reads the role's lessons whole, one line each, null with none 
   writeFileDeep(roleLessonsPath(dir, "feature"),
     "<!-- next: L3 -->\n- L1 (2026-11-12): first lesson\n- L2 (2026-11-13): second lesson\n");
   const p = rolePayload(dir, "feature", NO_MODELS);
-  assert.equal(p.lessons, "- L1 (2026-11-12): first lesson\n- L2 (2026-11-13): second lesson");
+  assert.equal(p.lessons, "- L1 (2026-11-12): first lesson (12 bytes)\n- L2 (2026-11-13): second lesson (13 bytes)");
 
   // No lessons file: null. The director: null (it has no lessons, like its note).
   assert.equal(rolePayload(dir, "clean", NO_MODELS).lessons, null);
   assert.equal(rolePayload(dir, "director", NO_MODELS).lessons, null);
+});
+
+test("the role view names each lesson text's own UTF-8 byte size, not its character count", () => {
+  const dir = root();
+  writeFileDeep(roleLessonsPath(dir, "feature"), "<!-- next: L2 -->\n- L1 (2026-11-12): café\n");
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.lessons, "- L1 (2026-11-12): café (5 bytes)");
 });
 
 test("rolePayload reports lessonsUsage beside lessons; the render prints the store line", () => {
@@ -421,7 +428,7 @@ test("rolePayload reports lessonsUsage beside lessons; the render prints the sto
   writeFileDeep(lessons, text);
   const p = rolePayload(dir, "feature", NO_MODELS);
   const expectedBytes = Buffer.byteLength(text, "utf8");
-  assert.equal(p.lessons, "- L1 (2026-11-12): first\n- L2 (2026-11-13): second");
+  assert.equal(p.lessons, "- L1 (2026-11-12): first (5 bytes)\n- L2 (2026-11-13): second (6 bytes)");
   assert.deepEqual(p.lessonsUsage, { lessons: 2, bytes: expectedBytes });
   const md = renderRoleMarkdown(p);
   assert.match(md, new RegExp(`_Lessons store: 2 of 12 lessons, ${expectedBytes} of 2048 bytes\._`));
@@ -483,13 +490,13 @@ test("the Lessons section renders above the note, and a lesson-less role renders
   // With a lesson: a fenced Lessons section above the note.
   writeFileDeep(lessons, "<!-- next: L2 -->\n- L1 (2026-11-12): the scheduler lives in team.ts\n");
   const p = rolePayload(dir, "feature", NO_MODELS);
-  assert.equal(p.lessons, "- L1 (2026-11-12): the scheduler lives in team.ts");
+  assert.equal(p.lessons, "- L1 (2026-11-12): the scheduler lives in team.ts (30 bytes)");
   const md = renderRoleMarkdown(p);
-  assert.deepEqual(blockLines(md, "## Lessons", 5), ["## Lessons", "", "```", "- L1 (2026-11-12): the scheduler lives in team.ts", "```"]);
+  assert.deepEqual(blockLines(md, "## Lessons", 5), ["## Lessons", "", "```", "- L1 (2026-11-12): the scheduler lives in team.ts (30 bytes)", "```"]);
   const lessonsAt = md.indexOf("## Lessons");
   const notesAt = md.indexOf("## Notes");
   assert.ok(lessonsAt >= 0 && notesAt > lessonsAt, "the Lessons section sits above the note");
-  assert.match(md, /## Lessons\n\n```\n- L1 \(2026-11-12\): the scheduler lives in team\.ts\n```/);
+  assert.match(md, /## Lessons\n\n```\n- L1 \(2026-11-12\): the scheduler lives in team\.ts \(30 bytes\)\n```/);
   assert.match(md, /## Notes\n\n```\nthe scheduler lives in team\.ts\n```/);
 });
 

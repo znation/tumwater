@@ -53,56 +53,6 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-### `tumwater role <id>` and the dashboard role drawer name each lesson's own text size in UTF-8 bytes beside the line's Retire, so an operator curating a full lessons store sees which lesson to drop without switching to `tumwater-notes lesson list` (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the Inbox-size entry, which takes src/inbox/, src/status/status-inbox.ts, src/status/status-types.ts, src/status/status-data.ts, src/ui/status-payload.ts, src/ui/gui/gui-client-model.ts, src/ui/gui/gui-client-backlog.ts, test/status-*.test.ts, test/gui-client-team.test.ts, test/fixtures/status-fixtures.ts and docs/how-it-works.md's Inbox sentence; neither names the files below, and this entry edits docs/how-it-works.md's role-notes paragraph rather than its Inbox sentence; touches src/roles/role-notes-write.ts src/roles/role-view.ts src/roles/role-view-types.ts test/role-view.test.ts test/gui-client-drawer.test.ts docs/cli.md docs/how-it-works.md)
-
-**Goal.** `tumwater-notes lesson list` and `tumwater-notes show` now print each lesson as
-`- L1 (2026-11-13): text (N bytes)` through `roleLessonListLine`, but `tumwater role <id>` and
-the dashboard role drawer still render the canonical line without a size. Those are the two
-surfaces that carry the per-lesson Retire, so an operator deciding which lesson to drop sees
-only the store total and must run the notes command to compare lessons. Show the same per-line
-UTF-8 byte size there, measured on the lesson's text (the per-lesson cap's unit), not on the
-rendered line.
-
-**Approach.**
-- src/roles/role-view.ts: in `roleLessons`, render the store's lessons with
-  `store.lessons.map(roleLessonListLine).join("\n")` (import `roleLessonListLine` from
-  role-notes-write.ts) instead of `roleLessonsText`. Extend its doc comment to say each line now
-  names its own text's UTF-8 byte size, the same lines `tumwater-notes lesson list` prints. The
-  `lessonsUsage` figure keeps coming from `roleLessonUsage` and stays unchanged.
-- src/roles/role-notes-write.ts: correct the doc comments that become stale — `roleLessonsText`
-  is now the run prompt's canonical form only, and `roleLessonListLine` is the listing form the
-  notes commands and the role view share. Do not change either function's output; only comments.
-- src/roles/role-view-types.ts: extend the `lessons` field's doc comment to say each line ends
-  with its text's UTF-8 byte count, the figure `tumwater-notes lesson list` and the dashboard
-  drawer show beside the Retire.
-- docs/how-it-works.md: in the role-notes paragraph that says `tumwater role <id>` and the
-  dashboard drawer show the lessons store's two figures, add that each listed lesson also names
-  its own text size in UTF-8 bytes, as `tumwater-notes lesson list` does.
-- docs/cli.md: in the `tumwater role <id>` row, extend the lessons clause to say each lesson
-  line names its own text size in UTF-8 bytes, beside the store's count and byte usage.
-- test/role-view.test.ts: update the two `p.lessons` expectations to the sized lines (e.g.
-  `- L1 (2026-11-12): first lesson (12 bytes)`), and add a case whose lesson text is `café`
-  (4 characters, 5 UTF-8 bytes) asserting the line ends `(5 bytes)`, not `(4 bytes)`.
-- test/gui-client-drawer.test.ts: give the Lessons-section fixtures sized lines and assert the
-  painted row text carries `(12 bytes)` while `data-arg='feature:L1'` still arms L1's Retire.
-
-**Acceptance criteria.**
-- Given a feature lessons file with `- L1 (2026-11-12): first lesson` (the text `first lesson`
-  is 12 UTF-8 bytes), `tumwater role feature` prints `- L1 (2026-11-12): first lesson (12 bytes)`
-  under `## Lessons`, and `/api/role?role=feature` returns the same string in `lessons`.
-- Given a lesson whose text is `café` (4 characters, 5 UTF-8 bytes), both surfaces render it
-  ending `(5 bytes)`, and a `roleLessonUsage` store total is unchanged.
-- The dashboard role drawer paints that sized lesson line as its row text and keeps the row's
-  two-click Retire keyed to the lesson id, so the size does not break the Retire.
-- A role's stored lessons file and its next-run `<role-lessons>` prompt block keep today's
-  unsized canonical lines byte for byte; only the two operator listings gain the suffix.
-- The role-view and drawer tests pass after their expected lines gain sizes, plus the new
-  `café` case.
-
-**Do not.** Add the size to the stored lessons file or to `roleLessonsText` (the run prompt's
-canonical block), count the rendered line or the store total instead of the lesson text, or
-change the 300-byte per-lesson cap.
-
 ### `tumwater-team status` names the build the team is running and how far main has moved past it, so a run reading its team sees which harness code is live instead of inferring it from the source it just read (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the in-flight lesson-size entry, which takes src/roles/role-notes-write.ts, src/roles/role-view.ts, src/roles/role-view-types.ts, test/role-view.test.ts, test/gui-client-drawer.test.ts, docs/cli.md and docs/how-it-works.md's role-notes paragraph; neither names src/team-cli.ts, test/team-cli.test.ts or docs/invariants.md, and this entry edits docs/how-it-works.md's `tumwater-team` sentence, a different sentence; touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md docs/invariants.md)
 
 **Goal.** Every operator surface that names which harness is running goes through `buildBadge`
@@ -155,7 +105,6 @@ check, so a run and an operator read one wording for the build.
 **Do not.** Read git or the dist's stamp file directly in src/team-cli.ts (use the snapshot's
 `build` only), change `tumwater status` or the dashboard's rendering, add the build to
 `tumwater-team runs`, or print the whole 40-character sha.
-
 
 ## Objections
 

@@ -156,7 +156,8 @@ export function roleLessonLine(l: RoleLesson): string {
   return `- ${l.id} (${l.date}): ${l.text}`;
 }
 
-/** The display-only listing form the notes command uses: `roleLessonLine`'s canonical
+/** The display-only listing form the notes commands and the role view share:
+ * `roleLessonLine`'s canonical
  * line plus the lesson text's own UTF-8 byte count — the per-lesson cap's unit, not the
  * rendered line or the store total — so a role at the cap sees which lesson to retire.
  * The stored file and the other surfaces keep the canonical line. */
@@ -165,10 +166,9 @@ export function roleLessonListLine(l: RoleLesson): string {
 }
 
 /** A role's lessons as their display lines joined by newlines, one lesson per line — the
- * text every surface shows for the role's lessons: the run prompt, the role view, and
- * `tumwater-notes lesson show`. Empty for an empty store. The next-id marker is internal
- * bookkeeping, so it is dropped here (the file's renderRoleLessons is the one surface that
- * keeps it). */
+ * canonical form the run prompt's `<role-lessons>` block uses. Empty for an empty store.
+ * The next-id marker is internal bookkeeping, so it is dropped here (the file's
+ * renderRoleLessons is the one surface that keeps it). */
 export function roleLessonsText(lessons: RoleLesson[]): string {
   return lessons.map((l) => roleLessonLine(l)).join("\n");
 }

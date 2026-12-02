@@ -34,7 +34,7 @@ import { piSettingsPath, readPiDefaultModel } from "../pi/pi-settings.js";
 import { readClaudeAccount, type ClaudeBilling } from "../agent/claude/claude-account.js";
 import { readAccount, windowEntries } from "../agent/subscription-account.js";
 import { CONFIG_BASENAME, configPath, roleLessonsPath, roleNotesPath } from "../paths.js";
-import { parseRoleLessonsText, roleLessonUsage, roleLessonsText, type RoleLessonUsage } from "./role-notes-write.js";
+import { parseRoleLessonsText, roleLessonListLine, roleLessonUsage, type RoleLessonUsage } from "./role-notes-write.js";
 import { coverageRows, readQaCoverage, type CoverageRow } from "../observer/qa-coverage.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { filingRows, readFeedbackFilings, type FilingRow } from "../observer/feedback-filings.js";
@@ -386,8 +386,10 @@ function roleNoteAndSavedAt(root: string, role: string): { note: string | null; 
   return { note, noteSavedAt, noteBytes };
 }
 
-/** The role's persisted lessons, rendered whole for display: "what lessons does the role
- * carry, and does a corrupted store degrade to null?" Read through readRegularTextOrNull
+/** The role's persisted lessons, rendered whole for display — one sized line per lesson,
+ * the same lines `tumwater-notes lesson list` prints, each ending with its text's own
+ * UTF-8 byte count — "what lessons does the role carry, and does a corrupted store degrade
+ * to null?" Read through readRegularTextOrNull
  * (lstat-guarded: a symlink dropped at the lessons path reads as absent, so an outside file's
  * text is never pulled into the operator surface — INV-G3). A missing or empty store is "no
  * lessons" (null); a corrupted file degrades to null rather than failing the inspection, the
@@ -398,7 +400,7 @@ function roleLessons(root: string, role: string): { text: string; usage: RoleLes
   try {
     const store = parseRoleLessonsText(lessonsText ?? "");
     if (store.lessons.length === 0) return null;
-    return { text: roleLessonsText(store.lessons), usage: roleLessonUsage(store.lessons, store.nextId) };
+    return { text: store.lessons.map(roleLessonListLine).join("\n"), usage: roleLessonUsage(store.lessons, store.nextId) };
   } catch {
     return null;
   }
