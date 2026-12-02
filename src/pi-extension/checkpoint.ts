@@ -57,18 +57,18 @@ interface CheckpointState {
   declined: number;
 }
 
-// The suppression floor, in tokens: below the greater of 32k or 25% of the window there is
-// nothing worth reclaiming, and compacting would only throw away a warm cache.
+/** The suppression floor, in tokens: below the greater of 32k or 25% of the window there is
+ * nothing worth reclaiming, and compacting would only throw away a warm cache. */
 export const CHECKPOINT_MIN_TOKENS = 32_000;
 const CHECKPOINT_WINDOW_FRACTION = 0.25;
 
-// A checkpoint is refused while fewer turns have passed since the last one, so a weak model
-// cannot compact every few turns.
+/** A checkpoint is refused while fewer turns have passed since the last one, so a weak model
+ * cannot compact every few turns. */
 export const CHECKPOINT_MIN_TURNS = 6;
 
-// How much recent context a checkpoint's compaction entry keeps: the same target pi's own
-// cut point aims at (its `compaction.keepRecentTokens` default), so a checkpoint rewrites the
-// older context into the summary and leaves the working recent range untouched.
+/** How much recent context a checkpoint's compaction entry keeps: the same target pi's own
+ * cut point aims at (its `compaction.keepRecentTokens` default), so a checkpoint rewrites the
+ * older context into the summary and leaves the working recent range untouched. */
 export const CHECKPOINT_KEEP_RECENT_TOKENS = 20_000;
 
 // The git block is capped so a busy worktree cannot flood the summary; the whole block stays
