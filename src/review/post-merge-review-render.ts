@@ -107,7 +107,7 @@ function postReviewBackoffLive(entry: PostReview, now: number): boolean {
  * harness uses), else `""` for an entry with no live wait. A post-merge review that ended on a
  * transient provider failure is deliberately left *uncounted* (INV-BT5), so `postReviewStatusLabel`
  * renders it as a plain waiting row; this is the half that says why it is not moving. Kept out of
- * on purpose — that switch picks ONE label by precedence, and an entry
+ * `postReviewStatusLabel` on purpose — that switch picks ONE label by precedence, and an entry can
  * hold a content-failure `failures` count *and* a transient-failure deadline at once (the
  * infrastructure settle spreads `...entry`, keeping `failures`), so the two brackets must be able
  * to print together. The CLI list, the `--show` detail and the dashboard card read `notBeforeMs`
