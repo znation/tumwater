@@ -1628,7 +1628,7 @@ contributing exactly one issue to exactly one bucket, so the day series and the 
 name the same outcomes and a lost issue is never counted as closed as well.
 Each `review_dropped` event folds into `droppedReviewsByRole` by its source role through the one `foldUsageEvent`, absent when the window saw none.
 
-**Binds.** `src/report/report-usage-fold.ts` (`foldUsageEvent`, `UsageFold`, `DayFold` — the
+**Binds.** `src/report/report-usage-fold.ts` (`foldUsageEvent`) and `src/report/report-usage-types.ts` (`UsageFold`, `DayFold` — the
 per-day slot shape the memoized window fold caches),
 `src/report/report-data.ts` (`collectReport`), `src/report/report-since-data.ts`
 (`collectReportSince`).

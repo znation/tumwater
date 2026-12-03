@@ -6,7 +6,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { foldUsageEvent, type UsageFold, zeroUsageFold } from "../src/report/report-usage-fold.js";
+import { foldUsageEvent, zeroUsageFold } from "../src/report/report-usage-fold.js";
+import type { UsageFold } from "../src/report/report-usage-types.js";
 import type { HarnessEvent } from "../src/events/events.js";
 
 /** A fresh accumulator with every field the fold writes, in the shape the day/window

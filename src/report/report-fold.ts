@@ -21,11 +21,11 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { GATE_HOLD_PAIRS } from "./report-holds.js";
 import {
   foldUsageEvent,
-  type DayFold,
   zeroCommitCounts,
   zeroMergeCounts,
   zeroUsageFold,
 } from "./report-usage-fold.js";
+import type { DayFold } from "./report-usage-types.js";
 const GATE_OPENER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.opener));
 const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.flatMap((p) => p.closers));
 

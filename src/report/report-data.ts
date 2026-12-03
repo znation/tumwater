@@ -37,7 +37,7 @@ import {
 } from "./report-fold.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
 import { gateHeldMs } from "./report-holds.js";
-import type { DayFold } from "./report-usage-fold.js";
+import type { DayFold } from "./report-usage-types.js";
 import type { DayTotals, ReportData, ReportDay } from "./report-types.js";
 
 /** A `ReportDay`'s per-day lower-median fields — the eight `…MedianMs` cells in
@@ -79,7 +79,7 @@ function setMapIfNonempty(day: ReportDay, key: DayMapKey, map: Record<string, nu
 
 /** The fold entry `foldWindowEvents` returns — module-private in src/report/report-fold.ts, so
  * the phase builders below alias it here rather than editing report-fold.ts's surface. Its
- * per-day map's slots are the exported `DayFold` shape (src/report/report-usage-fold.ts). */
+ * per-day map's slots are the exported `DayFold` shape (src/report/report-usage-types.ts). */
 type ReportFoldEntry = ReturnType<typeof foldWindowEvents>;
 
 /** Zero-fill the per-day series across `days` calendar days ending `now` and index it by

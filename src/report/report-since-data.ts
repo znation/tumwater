@@ -20,7 +20,8 @@ import {
   scopedByRole,
   zeroMergeCounts,
 } from "./report-fold.js";
-import { foldUsageEvent, type UsageFold, zeroUsageFold } from "./report-usage-fold.js";
+import { foldUsageEvent, zeroUsageFold } from "./report-usage-fold.js";
+import type { UsageFold } from "./report-usage-types.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
 import { gateHeldMs } from "./report-holds.js";
 import type { ReportTotals, SinceReport } from "./report-types.js";
