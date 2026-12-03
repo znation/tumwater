@@ -478,6 +478,41 @@ test("the Merged today tile shows the work/maintenance commit split", () => {
   assert.match(html, /4 features done · 2 bugs fixed · 2 work \/ 3 maintenance/, "the sub-line names the work vs upkeep split");
 });
 
+test("the Backlog tile names ready and held counts", () => {
+  const { scope, panels } = statsScope();
+  scope.renderStats({
+    running: true,
+    roles: [],
+    plans: ["A", "B", "C"],
+    planBlocked: [false, true, false],
+    bugs: ["D", "E"],
+    bugBlocked: [true, false],
+    questions: ["Q"],
+  });
+  const html = panels["stats"] ?? "";
+  assert.match(html, /5 <small>open<\/small>/, "the value counts every open entry");
+  assert.match(html, /3 ready · 3 plans · 2 bugs · 2 held · 1 question/, "the sub names ready, held and questions");
+});
+
+test("the Backlog tile drops the held segment when nothing is held and starts at 0 ready when all are", () => {
+  const { scope, panels } = statsScope();
+  scope.renderStats({ running: true, roles: [], plans: ["A"], planBlocked: [false], bugs: ["B"], bugBlocked: [false], questions: [] });
+  assert.match(panels["stats"] ?? "", /2 ready · 1 plan · 1 bug[^<]*</, "no held segment");
+  scope.renderStats({ running: true, roles: [], plans: ["A"], planBlocked: [true], bugs: ["B"], bugBlocked: [true], questions: [] });
+  assert.match(panels["stats"] ?? "", /0 ready · 1 plan · 1 bug · 2 held/, "all held");
+});
+
+test("the Backlog tile tolerates a missing or short blocked arrays", () => {
+  const { scope, panels } = statsScope();
+  scope.renderStats({ running: true, roles: [], plans: ["A"], bugs: ["B"], questions: [] });
+  assert.match(panels["stats"] ?? "", /2 ready · 1 plan · 1 bug/, "missing arrays count rows ready");
+  scope.renderStats({ running: true, roles: [], plans: ["A", "B"], bugs: [], planBlocked: [true], questions: [] });
+  assert.match(panels["stats"] ?? "", /1 ready · 2 plans · 0 bugs · 1 held/, "short arrays count the rest ready");
+  scope.renderStats({ running: true, roles: [], questions: [] });
+  assert.match(panels["stats"] ?? "", /0 <small>open<\/small>/, "empty backlog");
+  assert.match(panels["stats"] ?? "", /0 ready · 0 plans · 0 bugs/, "empty sub starts at 0 ready");
+});
+
 // The Activity card's narrowing (src/ui/gui/gui-client-feed.ts's marked activity region): the
 // Role picker and Search box narrow the event window the card already carries, exactly as the
 // History view's do. The scope runs the shared format/view-model/panel/role regions renderFeed

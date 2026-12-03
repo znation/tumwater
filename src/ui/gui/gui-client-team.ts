@@ -321,6 +321,12 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
     const plans = (d.plans || []).length;
     const bugs = (d.bugs || []).length;
     const qs = (d.questions || []).length;
+    const planBlocked = d.planBlocked || [];
+    const bugBlocked = d.bugBlocked || [];
+    let held = 0;
+    for (let i = 0; i < Math.min(plans, planBlocked.length); i++) if (planBlocked[i]) held++;
+    for (let i = 0; i < Math.min(bugs, bugBlocked.length); i++) if (bugBlocked[i]) held++;
+    const ready = plans + bugs - held;
     paintPanel("stats", [
       { label: "In flight", icon: "bolt", value: live.length + " <small>of " + roles.length + " roles</small>", sub: esc(liveSub) },
       { label: "Merged today", icon: "merge", act: "view", arg: "history", hint: "See every run in History",
@@ -330,7 +336,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
         value: t ? String(t.runs) + " <small>" + agree(t.runs, "run", "runs") + "</small>" : "—",
         sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")) : "counting…" },
       { label: "Backlog", icon: "inbox", act: "backlog", hint: "Jump to the backlog", value: String(plans + bugs) + " <small>open</small>",
-        sub: esc(plural(plans, "plan") + " · " + plural(bugs, "bug") + (qs ? " · " + plural(qs, "question") : "")) },
+        sub: esc(ready + " ready" + " · " + plural(plans, "plan") + " · " + plural(bugs, "bug") + (held > 0 ? " · " + held + " held" : "") + (qs ? " · " + plural(qs, "question") : "")) },
     ].map(statTile).join(""));
   }
   // stats:end
