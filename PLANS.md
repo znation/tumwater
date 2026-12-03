@@ -50,12 +50,6 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-## Objections
-
-- 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
-
-## Done
-
 ### The event feed marks a run whose `run_end` was cut off at its context ceiling or reverted by the pre-queue self-check, so an operator scanning `tumwater logs` or the dashboard's activity rows sees discarded or truncated work instead of reading it as an ordinary `no change` (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the in-flight `tumwater history --summary` compactions entry (src/history/, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/cli-start.test.ts, test/gui-client-history.test.ts, docs/cli.md) and the in-flight `tumwater report` per-model self-check entry (src/report/, test/report*.test.ts, docs/cli.md); none names src/events/event-format-run.ts or test/event-format.test.ts, and this entry adds no report fold, history column, status cell, CLI flag, config key, event field, endpoint or GUI chart; it reads the already-landed `run_end.cutOff` and `run_end.selfCheckReverted` and edits docs/cli.md's `tumwater logs` clause, which neither waiting entry edits; touches src/events/event-format-run.ts test/event-format.test.ts docs/cli.md)
 
 **Goal.** `tumwater history`'s listing and trail header, `tumwater-team runs`, the day report, the status resting cell and the failure digest all name a run the pre-queue self-check reverted or the model cut off at its context ceiling. The live event feed does not: `runEndMessage` prints `run #N <outcome>` with any summary and usage, so a discarded or truncated run's own `run_end` line reads exactly like a benign no-change, and only a separate warning event hints at the revert. Append the same ` (cut off)` and ` (self-check reverted)` suffixes the other run listings print, so an operator scanning `tumwater logs` (or the dashboard's activity rows, which render the same line builder) sees what happened on the run's own line.
@@ -75,3 +69,30 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - docs/cli.md's `tumwater logs` clause names both suffixes, and the existing event-format tests pass with only the new cases added.
 
 **Do not.** Change the `run_end` writer, the warning event the self-check logs, the history listing or trail-header markers, `tumwater-team runs`, the report folds or lines, the status cells, the failure digest or the dashboard charts; add an event field, CLI flag, config key, endpoint or GUI surface; or touch src/history/, src/report/, src/ui/gui/, src/team-cli.ts, src/runner/, src/run/ or src/doctor/.
+
+### The dashboard day Usage view charts each day's self-check-reverted runs by model, the browser twin of the report's `Self-check reverted runs by model` line, so an operator reading a multi-day window in the browser sees which model keeps losing authoring to its own pre-queue self-check instead of switching to the CLI (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md); it reads the already-landed `ReportDay.selfCheckRevertedRunsByModel` and the landed report line, adds no report fold, endpoint, status field, CLI flag, config key or event field, and mirrors the landed `Cut-off runs by model` chart; touches src/ui/gui/gui-client-report-chart.ts src/ui/gui/gui-client-report.ts test/gui-client-report.test.ts)
+
+**Goal.** The day Usage view already charts `Cut-off runs by model` from `ReportDay.cutOffRunsByModel`, and the per-role self-check-reverted chart from `selfCheckRevertedRunsByRole`, but it has no per-model twin even though the day report prints `Self-check reverted runs by model` and the day collector already sets `selfCheckRevertedRunsByModel` (src/report/report-data.ts). Add the missing card beside the cut-off-by-model chart so a browser reader sees which model's authoring keeps being discarded, matching the report line.
+
+**Approach.**
+- src/ui/gui/gui-client-report-chart.ts: beside `chartCutOffRunsByModel`, add `chartSelfCheckRevertedRunsByModel(data)` returning `stackChart(data, reportModelOrder(data), "selfCheckRevertedRunsByModel", (n) => plural(n, "self-check reverted run"), countAxis, true)`, with a comment naming the report twin and its placement after the cut-off-by-model chart, as `chartSelfCheckRevertedRunsByRole` does for the role pair.
+- src/ui/gui/gui-client-report.ts: in the Usage render chain, directly after the `Cut-off runs by model` term and before `Deferred runs by reason`, add `(!d.role && seriesHasAny(d, "selfCheckRevertedRunsByModel") ? block("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel(d)) : "")`, the same team-only gate the cut-off-by-model term carries.
+- test/gui-client-report.test.ts: beside the `Cut-off runs by model` chart test, add a chart test (segment titles per day and model with singular/plural wording, legend equal to the `Runs by model` legend, `seriesHasAny` false for absent or all-zero maps and true otherwise) and a render-chain test (the term sits after `Cut-off runs by model` and before `Deferred runs by reason`, appears once, and carries `!d.role &&`).
+
+**Files touched.** src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts, test/gui-client-report.test.ts.
+
+**Acceptance criteria.**
+- Given two days whose `selfCheckRevertedRunsByModel` maps name `acme/m1` 2, `acme/m2` 1 and then `acme/m1` 1, the chart's segment titles are `2026-09-01 · acme/m1: 2 self-check reverted runs`, `2026-09-01 · acme/m2: 1 self-check reverted run`, `2026-09-02 · acme/m1: 1 self-check reverted run`, and its legend equals the `Runs by model` chart's legend.
+- A series whose maps are absent or carry only zero renders no card and `seriesHasAny` is false; a series with one positive value renders the card and `seriesHasAny` is true.
+- The card appears in the day Usage view directly after `Cut-off runs by model` and before `Deferred runs by reason`, exactly once, and only when `!d.role` — a role-scoped report renders no card, as the report's team-only line is absent on a role-scoped report.
+- The existing gui-client-report tests pass with only the new cases added.
+
+**Do not.** Change the report fold, types, render or `--since` files, the cut-off charts, `tallyAcross`, the report server handler or its endpoint; add a CLI flag, config key, event field, status field or docs row; or touch any file the waiting Test CPU part 2/4 entry names.
+
+## Objections
+
+- 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
+
+## Done
+
+_None yet._
