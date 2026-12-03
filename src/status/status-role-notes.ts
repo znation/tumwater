@@ -104,7 +104,7 @@ export interface RoleLessonOverCap {
  * notes arm's listing cache keeps (see notesDirListingCache above): a fresh readdir only when a
  * lesson file was added, removed, or renamed, one stat per poll otherwise. A missing or
  * unreadable directory reads [] — the same "nothing recorded yet" the notes arm reads via
- * cachedByStat (dirEntryNames' missing-is-empty policy). Bounded inside cachedByStat. */
+ * cachedByStat. Bounded inside cachedByStat. */
 const lessonsDirListingCache = new Map<string, StatKeyedValue<string[]>>();
 
 /** The per-file lesson facts, keyed by absolute path — the same stat-keyed contract the notes
@@ -112,7 +112,6 @@ const lessonsDirListingCache = new Map<string, StatKeyedValue<string[]>>();
  * the file changed. Every readable file is cached (not just over-cap ones), so a healthy store
  * still serves from one stat; the caps only gate which entries the caller keeps. */
 const lessonsFileCache = new Map<string, StatKeyedValue<RoleLessonOverCap>>();
-
 /** Every role whose lessons file has grown past the 12-lesson or 2 KB store caps, in
  * descending-byte order — the data source for the doctor `role notes` row's lessons arm
  * (src/doctor/doctor-role-notes.ts) and for the status snapshot's `collectRoleLessonsOverCap`,
