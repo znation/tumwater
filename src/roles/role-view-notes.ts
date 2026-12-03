@@ -68,6 +68,9 @@ function roleQuietHours(
   return quietHours;
 }
 
+/** The role view's note, lessons, quiet hours and context window in one read: the saved
+ * note and its byte/timestamp, the lessons file text and usage, the same quiet windows
+ * `roleQuietHours` renders, and the primary seam's declared context window. */
 export function notesAndWindowsOf(
   root: string,
   cfg: TumwaterConfig,

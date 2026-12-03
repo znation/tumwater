@@ -12,6 +12,8 @@ import { yieldMultiplierFor } from "../scheduling/backoff.js";
 import { assembleRunPrompt } from "../run/run-prompt.js";
 import type { RoleScheduleView } from "./role-view-payload.js";
 
+/** The role view's next-run preview: the runner state, the next prompt assembled through the
+ * preview seam (read, never consumed), the schedule fields, and any deferred-inbox count. */
 export function previewRun(
   root: string,
   cfg: TumwaterConfig,

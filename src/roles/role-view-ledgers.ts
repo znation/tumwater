@@ -16,6 +16,9 @@ function ciParityArm(root: string, cfg: TumwaterConfig): { ciParity?: CiParitySt
   return parity === undefined ? {} : { ciParity: parity };
 }
 
+/** The per-role observer ledgers (flow coverage, filings, ci parity) in one spread, each
+ * guarded to its canonical role id: only qa carries `flowCoverage`, only feedback carries
+ * `filings`, and only ci carries `ciParity`, so every other role's payload stays byte-identical. */
 export function observerLedgers(
   role: string,
   root: string,

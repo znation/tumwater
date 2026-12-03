@@ -8,6 +8,7 @@
  * open red spell) — the report measures the hold inside the window it was asked for. */
 import type { HarnessEvent } from "../events/events.js";
 
+/** The four team-wide gates, in stable render order (budget, quiet hours, disk, maintenance). */
 export type GateId = "budget" | "quiet-hours" | "disk" | "maintenance";
 
 /** The four team-wide gates and their opener/closer event types. Fixed order is the
