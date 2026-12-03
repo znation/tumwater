@@ -23,19 +23,34 @@ export function mostByPhrase(value: unknown): string {
   return top.length > 0 ? ` (most by ${top.join(", ")})` : "";
 }
 
+/** The money half of a usage fragment: `usd(costUsd)` when real cost is positive, then
+ * `usd(notionalCostUsd) + " est."` when the notional (subscription-billing API-equivalent)
+ * figure is positive, joined with " · "; empty when neither is positive. The est. wording is the
+ * summary column's `est. cost` label. Zero or absent notional is omitted entirely, so
+ * real-cost-only lines keep today's text byte-identically. */
+function moneyFragment(costUsd: number, notionalCostUsd: number): string {
+  const parts: string[] = [];
+  if (costUsd > 0) parts.push(usd(costUsd));
+  if (notionalCostUsd > 0) parts.push(`${usd(notionalCostUsd)} est.`);
+  return parts.join(" · ");
+}
+
 /** The `<N> tok · $<spent>` usage fragment every event that records a run's cost shares (run_end,
  * merge_done): the usage numbers arrive via eventUsage (the loose-typing coercion every usage
  * consumer shares), rendered through the shared token/money formats (compactTokens, usd) in one
  * place. Either part is omitted when zero or absent, so skipped runs and zero-usage merges render
  * byte-identical to a pre-feature line — no leading or trailing separator. "·" is the separator
  * the budget badge already uses. Sentence contexts prepend their own " · " via usagePhrase;
- * table-cell contexts (history's usage column) use the bare text. */
+ * table-cell contexts (history's usage column) use the bare text. A subscription run's
+ * `notionalCostUsd` (no real cost) renders as `<N> tok · $<notional> est.`; a run with both
+ * renders real cost then the estimated suffix. */
 export function usageText(e: HarnessEvent): string {
-  const { tokens, costUsd } = eventUsage(e);
-  return (
-    (tokens > 0 ? `${compactTokens(tokens)} tok` : "") +
-    (costUsd > 0 ? `${tokens > 0 ? " · " : ""}${usd(costUsd)}` : "")
-  );
+  const { tokens, costUsd, notionalCostUsd } = eventUsage(e);
+  const parts: string[] = [];
+  if (tokens > 0) parts.push(`${compactTokens(tokens)} tok`);
+  const money = moneyFragment(costUsd, notionalCostUsd);
+  if (money !== "") parts.push(money);
+  return parts.join(" · ");
 }
 
 /** The usage cell for a run: the same `usageText` output-token/cost string, with the
@@ -43,7 +58,9 @@ export function usageText(e: HarnessEvent): string {
  * when the run reported one. A run whose `run_end` carries no positive `promptTokens` returns
  * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell.
  * The cache and pre-edit shares are each clamped to the prompt total and rendered in
- * cache-then-pre-edit order joined with " · ". */
+ * cache-then-pre-edit order joined with " · ". A positive `notionalCostUsd` appends
+ * `<notional> est.` after the real cost (or after the prompt part when real cost is absent),
+ * joined with " · "; a zero or absent notional keeps today's exact text. */
 export function runUsageText(e: HarnessEvent): string {
   const prompt = nonNegativeNumber(e.promptTokens, 0);
   if (prompt <= 0) return usageText(e);
@@ -57,7 +74,8 @@ export function runUsageText(e: HarnessEvent): string {
   const parts: string[] = [];
   if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
   parts.push(promptPart);
-  if (usage.costUsd > 0) parts.push(usd(usage.costUsd));
+  const money = moneyFragment(usage.costUsd, usage.notionalCostUsd);
+  if (money !== "") parts.push(money);
   return parts.join(" · ");
 }
 

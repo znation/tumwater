@@ -280,7 +280,8 @@ function runModelOf(start: HarnessEvent | null): string | null {
   return typeof start?.model === "string" && start.model.length > 0 ? start.model : null;
 }
 
-/** The run's usage as its header line; empty when the run carries neither total. */
+/** The run's usage as its header line (usageText, including a positive notionalCostUsd rendered
+ * as `<amount> est.`); empty when the run carries neither total and no estimated spend. */
 function runUsageTextOf(end: HarnessEvent | null): string {
   return end === null ? "" : usageText(end);
 }

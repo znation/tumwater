@@ -1412,3 +1412,10 @@ test("eventFeedItem carries the same prompt suffix", () => {
   } as never);
   assert.match(item.message, / · prompt 12\.0k tok \(75% cached · 25% pre-edit\)$/, item.message);
 });
+
+test("usageText renders notional estimated spend after any real cost", () => {
+  assert.equal(usageText({ ts: 0, source: "x", type: "run_end", tokens: 0, notionalCostUsd: 0.42 } as never), "$0.42 est.");
+  assert.equal(usageText({ ts: 0, source: "x", type: "run_end", tokens: 1000, costUsd: 0.05, notionalCostUsd: 0.42 } as never), "1000 tok · $0.05 · $0.42 est.");
+  assert.equal(usageText({ ts: 0, source: "x", type: "run_end", tokens: 1000, costUsd: 0.05, notionalCostUsd: 0 } as never), "1000 tok · $0.05");
+  assert.equal(usageText({ ts: 0, source: "x", type: "run_end", tokens: 1000, costUsd: 0.05 } as never), "1000 tok · $0.05");
+});

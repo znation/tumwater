@@ -42,6 +42,8 @@ export function historyOf(
     })
     .slice(-8)
     .map((ev) => {
+      // runUsageText includes a positive notionalCostUsd rendered as "<amount> est." (the
+      // summary column's est. cost label), appended after any real cost.
       const usage = runUsageText(ev);
       return {
         ts: ev.ts,

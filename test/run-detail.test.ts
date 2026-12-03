@@ -1138,3 +1138,15 @@ test("cmdRunDetail --json prints the billing mode and omits it when none", async
   const plainJson = JSON.parse((await expectOkAsync(() => cmdRunDetail(repo, ["bugfix", "3"], true))).stdout) as RunDetail;
   assert.equal("billing" in plainJson, false);
 });
+
+test("renderRunDetail names a subscription run's estimated spend in its usage cell", () => {
+  const repo = makeRepo();
+  writeEvents(repo, [
+    start({ ts: 1000 }),
+    end({ ts: 2000, result: "changed", tokens: 1000, costUsd: 0, notionalCostUsd: 0.42, billing: "subscription" }),
+  ]);
+  const d = readRunDetail(repo, "bugfix", 3)!;
+  assert.equal(d.usage, "1000 tok · $0.42 est.");
+  const out = renderRunDetail(d);
+  assert.match(out.split("\n")[0]!, /1000 tok · \$0\.42 est\. · billing subscription/);
+});

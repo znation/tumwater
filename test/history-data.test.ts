@@ -1235,3 +1235,18 @@ test("renderSummary prints prompt tok, pre-edit and cached between tokens and pe
   assert.match(lines[2]!, /12\.0k\s+—\s+—/); // clean: prompt tok, then pre-edit and cached dashes
   assert.match(lines[3]!, /12\.0k\s+25%\s+75%/); // total
 });
+
+test("runRows appends a notional estimated spend after any real cost", () => {
+  const sub = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 10000, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000, notionalCostUsd: 0.42 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(sub.usage, "10.0k tok · 80.0k prompt tok (50% cached · 25% pre-edit) · $0.42 est.");
+  const api = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 10000, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000, costUsd: 0.05 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(api.usage, "10.0k tok · 80.0k prompt tok (50% cached · 25% pre-edit) · $0.05");
+});

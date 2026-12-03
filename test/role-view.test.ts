@@ -1363,3 +1363,13 @@ test("recentOutcomes clamp a cache share above 100% to 100%", () => {
   const p = rolePayload(dir, "feature", NO_MODELS);
   assert.match(p.recentOutcomes![0]!.usage!, /\(100% cached\)/);
 });
+
+test("recentOutcomes carry the notional estimated spend", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1000, promptTokens: 12000, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.recentOutcomes![0]!.usage, "1000 tok · 12.0k prompt tok · $0.42 est.");
+});
