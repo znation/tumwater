@@ -420,7 +420,7 @@ only grows: search it with grep, or read one entry by its line range. Never read
 - src/report/report-since-render.ts: in `pushSinceProviderModelLines`' team-only block, after `Tokens by model`, apply the same presence gate to `rankedRoleMap(data.promptTokensByModel ?? {})` / `rankedRoleMap(data.cacheReadTokensByModel ?? {})` and push the same labelled line.
 - docs/cli.md: in the `report` row's prose, add a `Prompt tokens by model` clause directly after its `Tokens by model` clause, naming the cache-share parenthetical, team-only scope and zero-means-absent rule.
 
-**Files touched.** src/report/report-usage-types.ts, src/report/report-usage-fold.ts, src/report/report-types.ts, src/report/report-data.ts, src/report/report-since-data.ts, src/report/report-render.ts, src/report/report-since-render.ts, test/report-usage-fold.test.ts, test/report-data.test.ts, test/report.test.ts, test/report-scope.test.ts, docs/cli.md.
+**Files touched.** src/report/report-usage-types.ts, src/report/report-usage-fold.ts, src/report/report-types.ts, src/report/report-data.ts, src/report/report-since-data.ts, src/report/report-render.ts, src/report/report-since-render.ts, test/report-usage-fold.test.ts, test/report-data.test.ts, test/report.test.ts, docs/cli.md.
 
 **Acceptance criteria.**
 - Given a day whose modelled runs reported `acme/m1` with `promptTokens: 12000`, `cacheReadTokens: 9000` and `acme/m2` with `promptTokens: 5000` and no cache read, `tumwater report` prints `**Prompt tokens by model:** acme/m1 — 12.0k (75% cached) · acme/m2 — 5000`, directly after `**Tokens by model:**` and before `**Cost by model:**`; the same selectors rank by prompt total descending, selector ascending on a tie.
