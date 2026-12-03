@@ -10,12 +10,14 @@ considered and set aside on purpose, and every state change is dated so stalenes
 ## Planned
 
 ### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
+
 **Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
 test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
 them. The commands are mostly read and backlog commands: `role` 249, `plan` 169, `prompt` 167,
 `history` 152, `report` 152, `logs` 141, `bug` 103, `questions` 83, `issues` 78, `reviews` 73,
 `diff` 69, `salvage` 62. Expected saving: about 230 CPU-s per unit-tier run after CPU hot paths
 1–2, about 400 CPU-s before (plans/test-cpu.md).
+
 **Approach.**
 - `cliWithEnv(cwd, env, args)` (and so `cli`/`runCli`) runs in-process through
   `runCli(args, { cwd, out, err })` when *all* of these hold:
@@ -40,6 +42,7 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
   before. This file always runs both modes, whatever `TUMWATER_TEST_CLI` says.
 - DEVELOPMENT.md: one paragraph on the two modes, the allowlist rule (add a command only with a
   parity case), and `TUMWATER_TEST_CLI=child`.
+
 **Acceptance criteria.**
 - The full unit tier passes in both modes: default, and `TUMWATER_TEST_CLI=child npm run
   test:rerun`.

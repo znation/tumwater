@@ -12,7 +12,8 @@
  *                                    line per role
  *                                    (paused state; a claimed role names how long it has held
  *                                    the claim, a claim-less role also names its last outcome
- *                                    and how long ago), one line per queued merge
+ *                                    and how long ago and, while it waits one out, its next
+ *                                    run), one line per queued merge
  *                                    (each line names its whole-queue position, its wait and, while
  *                                    merging, the live merge stage)
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
@@ -59,7 +60,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers and a pending scheduled wake), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
+  "  status shows the team state (paused and scheduled-stop markers and a pending scheduled wake), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took and the model selector its run_start named, and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");

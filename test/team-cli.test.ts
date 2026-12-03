@@ -924,12 +924,16 @@ test("a claim-holding, running or paused role gains no next-run suffix", async (
   saveRunnerState(root, { ...freshRunnerState("feature"), claim: { file: "PLANS.md", key: "k", title, at: Date.now() - 60_000, source: "assigned" }, nextRunAt: Date.now() + 10 * 60_000 });
   saveRunnerState(root, { ...freshRunnerState("bugfix"), nextRunAt: Date.now() + 10 * 60_000 });
   saveRunnerState(root, { ...freshRunnerState("improve"), running: true, nextRunAt: Date.now() + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("plan"), nextRunAt: Date.now() + 10 * 60_000 });
+  const { pauseRole } = await import("../src/team/team-state.js");
+  pauseRole(root, "plan");
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
   assert.equal(lines.find((l) => l.startsWith("feature — ")), `feature — idle — ${title} · claimed 1m ago`, "a claim-holding role line is unchanged");
   assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle · next run: 10m", "a claim-less idle role line gains the suffix");
   assert.match(lines.find((l) => l.startsWith("improve — "))!, /^improve — running/, "a running role gains no suffix");
+  assert.equal(lines.find((l) => l.startsWith("plan — ")), "plan — paused", "a paused role gains no suffix");
 });
 
 test("a stopped team renders every role line byte-identically, with no next-run suffix", async () => {
