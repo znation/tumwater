@@ -101,6 +101,31 @@ test("run_end: prompt tokens carry the cache share clamped to the prompt total",
   assert.deepEqual(f.cacheReadTokensByRole, { feature: 400 });
 });
 
+test("run_end: pre-edit prompt tokens sum only positive readings, clamped to the prompt total", () => {
+  const f = fresh();
+  foldUsageEvent(
+    f,
+    ev("run_end", { source: "feature", result: "changed", promptTokens: 100, preEditPromptTokens: 40 }),
+  );
+  foldUsageEvent(
+    f,
+    ev("run_end", { source: "feature", result: "changed", promptTokens: 100, preEditPromptTokens: 500 }),
+  );
+  foldUsageEvent(
+    f,
+    ev("run_end", { source: "bugfix", result: "changed", promptTokens: 50, preEditPromptTokens: 0 }),
+  );
+  foldUsageEvent(
+    f,
+    ev("run_end", { source: "clean", result: "changed", promptTokens: 50, preEditPromptTokens: -5 }),
+  );
+  foldUsageEvent(
+    f,
+    ev("run_end", { source: "reviewer", result: "changed", promptTokens: 50, preEditPromptTokens: 1e999 }),
+  );
+  assert.deepEqual(f.preEditPromptTokensByRole, { feature: 140 }, "positive readings sum, an over-total one clamps, absent/zero/negative fold as absent");
+});
+
 test("run_end: the providerCost map folds per provider, zero left absent", () => {
   const f = fresh();
   foldUsageEvent(
@@ -355,13 +380,14 @@ test("run_end: prompt tokens and cache reads attribute to their run_start model"
   models.set("feature#1", "acme/m1");
   models.set("feature#2", "acme/m2");
   models.set("feature#3", "acme/m1");
-  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000 }), models);
-  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "no_change", promptTokens: 5000 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "no_change", promptTokens: 5000, preEditPromptTokens: 5000 }), models);
   foldUsageEvent(f, ev("run_end", { source: "feature", run: 3, result: "no_change", promptTokens: 100, cacheReadTokens: 500 }), models);
   // Unpaired start, zero prompt, and zero/absent cache: no model entry.
   foldUsageEvent(f, ev("run_end", { source: "bugfix", run: 4, result: "no_change", promptTokens: 100, cacheReadTokens: 50 }), models);
   foldUsageEvent(f, ev("run_end", { source: "feature", run: 5, result: "no_change", promptTokens: 0, cacheReadTokens: 0 }), new Map([["feature#5", "acme/m1"]]));
   assert.deepEqual(f.promptTokensByModel, { "acme/m1": 12100, "acme/m2": 5000 });
+  assert.deepEqual(f.preEditPromptTokensByModel, { "acme/m1": 3000, "acme/m2": 5000 }, "pre-edit attributed to the run_start model");
   assert.deepEqual(f.cacheReadTokensByModel, { "acme/m1": 9000 + 100 }, "cache clamped to prompt per run");
   // Role maps still attribute (the model map is parallel, never subtracted).
   assert.deepEqual(f.promptTokensByRole, { feature: 17100, bugfix: 100 });

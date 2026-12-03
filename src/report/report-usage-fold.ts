@@ -76,6 +76,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     tokensByRole: {},
     promptTokensByRole: {},
     cacheReadTokensByRole: {},
+    preEditPromptTokensByRole: {},
     costByRole: {},
     tokensOut: 0,
     costUsd: 0,
@@ -91,6 +92,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     tokensByModel: {},
     promptTokensByModel: {},
     cacheReadTokensByModel: {},
+    preEditPromptTokensByModel: {},
     costByModel: {},
     notionalByModel: {},
     cutOffRunsByModel: {},
@@ -149,10 +151,11 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
 
 /** The finite guard and the clamp the prompt counters share: prompt and the cache-read
  * share of it, clamped to never exceed the prompt total. */
-function promptCacheFor(ev: HarnessEvent): { prompt: number; cacheRead: number } {
+function promptCacheFor(ev: HarnessEvent): { prompt: number; cacheRead: number; preEdit: number } {
   const prompt = nonNegativeNumber(ev.promptTokens, 0);
   const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
-  return { prompt, cacheRead };
+  const preEdit = Math.min(nonNegativeNumber(ev.preEditPromptTokens, 0), prompt);
+  return { prompt, cacheRead, preEdit };
 }
 
 /** Fold a run_end's duration and token bill: the run-duration median sample, the role's
@@ -169,9 +172,10 @@ function foldRunUsage(target: UsageFold, ev: HarnessEvent): void {
   // a torn log's cache share from ever exceeding the prompt total —
   // together they pin a rendered share to <= 100% and keep a non-finite
   // reading (1e999 → Infinity) out of the maps as absent, not NaN.
-  const { prompt, cacheRead } = promptCacheFor(ev);
+  const { prompt, cacheRead, preEdit } = promptCacheFor(ev);
   if (prompt > 0) addTo(target.promptTokensByRole, role, prompt);
   if (cacheRead > 0) addTo(target.cacheReadTokensByRole, role, cacheRead);
+  if (preEdit > 0) addTo(target.preEditPromptTokensByRole, role, preEdit);
   // The compaction count the same run rode (run-finalize.ts omits it when zero): the finite
   // non-negative heal is the same policy as the prompt counters, so a torn or hand-edited
   // log line can never put NaN or a negative in the map, and zero-means-absent keeps an
@@ -218,9 +222,10 @@ function foldRunModelAttribution(
     const model = runStartModel(ev, runModels);
     if (model !== null) {
       if (tokens > 0) addTo(target.tokensByModel, model, tokens);
-      const { prompt, cacheRead } = promptCacheFor(ev);
+      const { prompt, cacheRead, preEdit } = promptCacheFor(ev);
       if (prompt > 0) addTo(target.promptTokensByModel, model, prompt);
       if (cacheRead > 0) addTo(target.cacheReadTokensByModel, model, cacheRead);
+      if (preEdit > 0) addTo(target.preEditPromptTokensByModel, model, preEdit);
       if (costUsd !== 0) addTo(target.costByModel, model, costUsd);
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
       if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);

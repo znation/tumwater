@@ -176,7 +176,7 @@ test("collectReport folds run_end prompt and cache-read tokens per role", () => 
   // todayTs (not at(0), which is noon and can sit outside/future of the 6h --since window)
   // so the same events feed both the day and the --since assertions on any run time.
   writeEvents(root, [
-    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, cacheReadTokens: 80 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, cacheReadTokens: 80, preEditPromptTokens: 25 }), // retired-name-ok: legacy event field in a fixture
     JSON.stringify({ ts: todayTs(), loop: "bugfix", type: "run_end", run: 2, result: "changed", promptTokens: 50 }), // retired-name-ok: legacy event field in a fixture
     // No promptTokens reading at all — contributes nothing to either map.
     JSON.stringify({ ts: todayTs(), loop: "clean", type: "run_end", run: 3, result: "changed" }), // retired-name-ok: legacy event field in a fixture
@@ -185,16 +185,23 @@ test("collectReport folds run_end prompt and cache-read tokens per role", () => 
   const today = data.series[data.series.length - 1];
   assert.deepEqual(today?.promptTokensByRole, { feature: 100, bugfix: 50 });
   assert.deepEqual(today?.cacheReadTokensByRole, { feature: 80 }, "only the role that reported a cache read has one");
+  assert.deepEqual(today?.preEditPromptTokensByRole, { feature: 25 }, "only the role that reported a pre-edit reading has one");
 
   const since = collectReportSince(root, 6 * HOUR);
   assert.deepEqual(since.promptTokensByRole, { feature: 100, bugfix: 50 });
   assert.deepEqual(since.cacheReadTokensByRole, { feature: 80 });
+  assert.deepEqual(since.preEditPromptTokensByRole, { feature: 25 });
 
   // A role-scoped day folds only the named base role's prompts and cache reads.
   const scoped = collectReport(root, 2, "feature");
   const scopedToday = scoped.series[scoped.series.length - 1];
   assert.deepEqual(scopedToday?.promptTokensByRole, { feature: 100 });
   assert.deepEqual(scopedToday?.cacheReadTokensByRole, { feature: 80 });
+  assert.deepEqual(scopedToday?.preEditPromptTokensByRole, { feature: 25 });
+
+  const scopedSince = collectReportSince(root, 6 * HOUR, "feature");
+  assert.deepEqual(scopedSince.preEditPromptTokensByRole, { feature: 25 }, "the role-scoped window narrows the pre-edit map");
+  assert.ok(!("preEditPromptTokensByModel" in scopedSince), "the role-scoped window omits the model map");
 });
 
 test("collectReport clamps a cache read to the same event's prompt total and folds a non-finite reading as absent", () => {
@@ -209,6 +216,29 @@ test("collectReport clamps a cache read to the same event's prompt total and fol
   const today = data.series[data.series.length - 1];
   assert.deepEqual(today?.promptTokensByRole, { feature: 10 }, "the non-finite reading is absent, not a poisoned key");
   assert.deepEqual(today?.cacheReadTokensByRole, { feature: 10 }, "the over-budget cache read clamps to the prompt total");
+});
+
+test("collectReport clamps a pre-edit reading to the prompt total and folds a non-finite reading as absent", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 10, preEditPromptTokens: 999 }), // retired-name-ok: legacy event field in a fixture
+    `{"ts":${todayTs()},"loop":"bugfix","type":"run_end","run":2,"result":"changed","promptTokens":10,"preEditPromptTokens":1e999}`,
+  ]);
+  const data = collectReport(root, 2);
+  const today = data.series[data.series.length - 1];
+  assert.deepEqual(today?.preEditPromptTokensByRole, { feature: 10 }, "over-total clamps to the prompt total; the non-finite reading is absent");
+});
+
+test("a day and window with no pre-edit reading keep their exact shape (no key)", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectReport(root, 2);
+  assert.ok(!("preEditPromptTokensByRole" in (data.series[data.series.length - 1] ?? {})));
+  const since = collectReportSince(root, 6 * HOUR);
+  assert.ok(!("preEditPromptTokensByRole" in since));
+  assert.ok(!("preEditPromptTokensByModel" in since));
 });
 
 test("collectReport narrows a day's compactionsByRole to the scoped base role, folded across instances", () => {

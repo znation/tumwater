@@ -102,6 +102,11 @@ export interface UsageFold {
    * are cached and whose are not. Never larger than the prompt total (foldUsageEvent clamps
    * it), zero-means-absent like its sibling. */
   cacheReadTokensByRole: Record<string, number>;
+  /** The per-role share of `promptTokensByRole` sent before the role's first edit (the
+   * `run_end.preEditPromptTokens` share) — the pre-edit twin of cacheReadTokensByRole. The
+   * positive-only sum of each group's `run_end.preEditPromptTokens`, clamped to never exceed
+   * the group's prompt total, zero-means-absent like its siblings. */
+  preEditPromptTokensByRole: Record<string, number>;
   costByRole: Record<string, number>;
   tokensOut: number;
   commits: number;
@@ -168,6 +173,10 @@ export interface UsageFold {
    * `run_end.cacheReadTokens` share), the model twin of cacheReadTokensByRole; never larger
    * than the prompt total (foldUsageEvent clamps it), zero means absent. */
   cacheReadTokensByModel: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` sent before the model's first edit (the
+   * `run_end.preEditPromptTokens` share), the model twin of preEditPromptTokensByRole; never
+   * larger than the prompt total (foldUsageEvent clamps it), zero means absent. */
+  preEditPromptTokensByModel: Record<string, number>;
   /** run_end real cost per model selector (the `costUsd` each run_end carried) — each run's
    * spend attributed to the model its `run_start` named (the fold's runModels pairing), a
    * parallel attribution to costByRole keyed by model instead of role. A run whose start is

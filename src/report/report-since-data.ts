@@ -246,6 +246,8 @@ function sinceRoleMaps(
       | "promptTokensByRole"
       | "promptTokensByModel"
       | "cacheReadTokensByModel"
+      | "preEditPromptTokensByRole"
+      | "preEditPromptTokensByModel"
       | "cutOffRunsByRole"
       | "selfCheckRevertedRunsByRole"
       | "cacheReadTokensByRole"
@@ -285,6 +287,7 @@ function sinceRoleMaps(
     tokensByRole: scopedByRole(acc.tokensByRole, bases),
     ...nonemptyObj<SinceReport>("promptTokensByRole", scopedByRole(acc.promptTokensByRole, bases)),
     ...nonemptyObj<SinceReport>("cacheReadTokensByRole", scopedByRole(acc.cacheReadTokensByRole, bases)),
+    ...nonemptyObj<SinceReport>("preEditPromptTokensByRole", scopedByRole(acc.preEditPromptTokensByRole, bases)),
     commitsByRole: scopedByRole(acc.commitsByRole, bases),
     mergedByRole: scopedByRole(acc.mergedByRole, bases),
     mergeFailedByRole: scopedByRole(acc.mergeFailedByRole, bases),
@@ -309,6 +312,7 @@ function sinceRoleMaps(
     tokensByModel: scopedByRole(acc.tokensByModel, bases),
     ...nonemptyObj<SinceReport>("promptTokensByModel", scopedByRole(acc.promptTokensByModel, bases)),
     ...nonemptyObj<SinceReport>("cacheReadTokensByModel", scopedByRole(acc.cacheReadTokensByModel, bases)),
+    ...nonemptyObj<SinceReport>("preEditPromptTokensByModel", scopedByRole(acc.preEditPromptTokensByModel, bases)),
     // The spend twins of the model lines above: each run's real and notional spend
     // attributed to the model it started on, the same team-only / always-present rule.
     costByModel: scopedByRole(acc.costByModel, bases),

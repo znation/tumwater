@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { collectReport } from "../src/report/report-data.js";
 import type { ReportData } from "../src/report/report-types.js";
-import { renderReportMarkdown } from "../src/report/report-render.js";
+import { renderReportMarkdown, promptTokensLine } from "../src/report/report-render.js";
 import { renderSinceReportMarkdown } from "../src/report/report-since-render.js";
 import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
@@ -673,20 +673,21 @@ test("renderReportMarkdown prints a Prompt tokens by role line with the cache-re
   const data: ReportData = {
     ...base,
     series: [
-      { date: base.from, tokensOut: 0, runsByRole: {}, promptTokensByRole: { feature: 7000 }, cacheReadTokensByRole: { feature: 5600 }, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0 },
-      { date: base.to, tokensOut: 0, runsByRole: {}, promptTokensByRole: { feature: 5000, bugfix: 5000 }, cacheReadTokensByRole: { feature: 4000 }, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0 },
+      { date: base.from, tokensOut: 0, runsByRole: {}, promptTokensByRole: { feature: 7000 }, cacheReadTokensByRole: { feature: 5600 }, preEditPromptTokensByRole: { feature: 2500 }, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0 },
+      { date: base.to, tokensOut: 0, runsByRole: {}, promptTokensByRole: { feature: 5000, bugfix: 5000 }, cacheReadTokensByRole: { feature: 4000 }, preEditPromptTokensByRole: { feature: 500 }, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0 },
     ],
     totals: { ...base.totals, runs: 0 },
   };
   const md = renderReportMarkdown(data);
   const lines = md.split("\n");
   // feature 7000+5000 = 12.0k with 5600+4000 = 9600 cached (80%); bugfix 5000 uncached.
-  assert.match(md, /\*\*Prompt tokens by role:\*\* feature — 12\.0k \(80% cached\) · bugfix — 5000/);
+  assert.match(md, /\*\*Prompt tokens by role:\*\* feature — 12\.0k \(80% cached · 25% before first edit\) · bugfix — 5000/);
   const tokensIdx = lines.findIndex((l) => l.startsWith("**Tokens by role:"));
   const promptIdx = lines.findIndex((l) => l.startsWith("**Prompt tokens by role:"));
   assert.equal(promptIdx, tokensIdx + 1, "the prompt line sits directly after the output-token line");
   // bugfix sent 5000 prompts with no cache read — its cell carries no parenthetical share.
-  assert.ok(!md.includes("bugfix — 5000 ("), "a role with no cache read carries no parenthetical");
+  assert.ok(!md.includes("bugfix — 5000 ("), "a role with no cache read and no pre-edit reading carries no parenthetical");
+  assert.ok(!md.includes("bugfix — 5000 ·"), "bugfix renders with no parenthetical at all");
 });
 
 // This file's assertions match combined stdout+stderr via the shared runCli bridge; a few
@@ -810,6 +811,19 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
   assert.match(data, /backlog tallies \(features done \/ bugs fixed \/ plans added \/ bugs filed\) need the day report \(--days\)/);
 });
 
+test("promptTokensLine keeps cache-only cells and clamps a pre-edit reading to 100%", () => {
+  // A role with a cache read but no pre-edit reading keeps today's cell.
+  assert.equal(
+    promptTokensLine([["feature", 5000]], [["feature", 2500]]),
+    "**Prompt tokens by role:** feature — 5000 (50% cached)",
+  );
+  // A pre-edit reading above the prompt total prints 100%, never a share above 100%.
+  assert.equal(
+    promptTokensLine([["feature", 5000]], [], [["feature", 9000]]),
+    "**Prompt tokens by role:** feature — 5000 (100% before first edit)",
+  );
+});
+
 test("renderSinceReportMarkdown prints the Prompt tokens by role line with the cache-read share", () => {
   const since = renderSinceReportMarkdown({
     sinceMs: 90 * 60_000,
@@ -829,6 +843,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     tokensByRole: {},
     promptTokensByRole: { feature: 12000, bugfix: 5000 },
     cacheReadTokensByRole: { feature: 9600 },
+    preEditPromptTokensByRole: { feature: 3600 },
     commitsByRole: {},
     mergedByRole: {},
     mergeFailedByRole: {},
@@ -846,7 +861,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     coversFullWindow: true,
   });
   const lines = since.split("\n");
-  assert.match(since, /\*\*Prompt tokens by role:\*\* feature — 12\.0k \(80% cached\) · bugfix — 5000/);
+  assert.match(since, /\*\*Prompt tokens by role:\*\* feature — 12\.0k \(80% cached · 30% before first edit\) · bugfix — 5000/);
   const tokensIdx = lines.findIndex((l) => l.startsWith("**Tokens by role:"));
   const promptIdx = lines.findIndex((l) => l.startsWith("**Prompt tokens by role:"));
   assert.equal(promptIdx, tokensIdx + 1, "the prompt line sits directly after the output-token line");
@@ -1761,21 +1776,23 @@ test("report folds prompt tokens per model, day and --since, zero-means-absent",
   const root = makeRepo();
   writeEvents(root, [
     JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }), // retired-name-ok: legacy event field in a fixture
     JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", promptTokens: 5000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", promptTokens: 5000, preEditPromptTokens: 5000 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const md = await runCli(root, "report", "--days", "1");
-  assert.match(md.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached\) · acme\/m2 — 5000/);
+  assert.match(md.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached · 25% before first edit\) · acme\/m2 — 5000 \(100% before first edit\)/);
   assert.ok(md.out.indexOf("**Tokens by model:**") < md.out.indexOf("**Prompt tokens by model:**"), "the prompt-by-model line follows Tokens by model");
   const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
   assert.deepEqual(json.series[0].promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
   assert.deepEqual(json.series[0].cacheReadTokensByModel, { "acme/m1": 9000 });
+  assert.deepEqual(json.series[0].preEditPromptTokensByModel, { "acme/m1": 3000, "acme/m2": 5000 });
   const since = await runCli(root, "report", "--since", "6h");
-  assert.match(since.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached\) · acme\/m2 — 5000/, "the window prints the same line");
+  assert.match(since.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached · 25% before first edit\) · acme\/m2 — 5000 \(100% before first edit\)/, "the window prints the same line");
   const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
   assert.deepEqual(sinceJson.promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
   assert.deepEqual(sinceJson.cacheReadTokensByModel, { "acme/m1": 9000 });
+  assert.deepEqual(sinceJson.preEditPromptTokensByModel, { "acme/m1": 3000, "acme/m2": 5000 });
   const scoped = await runCli(root, "report", "--role", "feature", "--days", "1");
   assert.doesNotMatch(scoped.out, /Prompt tokens by model/);
   const quiet = makeRepo();

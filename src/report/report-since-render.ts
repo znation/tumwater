@@ -93,6 +93,7 @@ function pushSinceRoleLines(lines: string[], data: SinceReport): void {
     promptTokensLine(
       rankedRoleMap(data.promptTokensByRole ?? {}),
       rankedRoleMap(data.cacheReadTokensByRole ?? {}),
+      rankedRoleMap(data.preEditPromptTokensByRole ?? {}),
     ),
   );
   // Same breakdown for spend: ranked by spend desc then name asc, zero-spend roles omitted —
@@ -123,7 +124,14 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     // The prompt twin of the token line above, gated the same way.
     const promptPairs = rankedRoleMap(data.promptTokensByModel ?? {});
     if (promptPairs.some(([, n]) => n > 0)) {
-      lines.push(promptTokensLine(promptPairs, rankedRoleMap(data.cacheReadTokensByModel ?? {}), "Prompt tokens by model"));
+      lines.push(
+        promptTokensLine(
+          promptPairs,
+          rankedRoleMap(data.cacheReadTokensByModel ?? {}),
+          rankedRoleMap(data.preEditPromptTokensByModel ?? {}),
+          "Prompt tokens by model",
+        ),
+      );
     }
     // The spend twins of the model lines above: each run's real and notional spend attributed
     // to the model it started on, beside the runs/tokens lines so a mixed team sees which

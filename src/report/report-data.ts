@@ -112,6 +112,7 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // Only set when nonempty, so a prompt-free day keeps its exact pre-feature shape.
   setMapIfNonempty(day, "promptTokensByRole", fold.promptTokensByRole);
   setMapIfNonempty(day, "cacheReadTokensByRole", fold.cacheReadTokensByRole);
+  setMapIfNonempty(day, "preEditPromptTokensByRole", fold.preEditPromptTokensByRole);
   day.costByRole = fold.costByRole;
   // Only set when nonzero, so a rejection-free day keeps its exact pre-feature shape.
   setMapIfNonempty(day, "rejectionsByRole", fold.rejectionsByRole);
@@ -166,6 +167,7 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   setMapIfNonempty(day, "tokensByModel", fold.tokensByModel);
   setMapIfNonempty(day, "promptTokensByModel", fold.promptTokensByModel);
   setMapIfNonempty(day, "cacheReadTokensByModel", fold.cacheReadTokensByModel);
+  setMapIfNonempty(day, "preEditPromptTokensByModel", fold.preEditPromptTokensByModel);
   // The spend twins of the model lines above: each run's real and notional spend attributed
   // to the model it started on; only set when a modelled run actually spent (zero means
   // absent), so a spend-free day keeps its exact pre-feature shape.
@@ -224,6 +226,7 @@ function applyRoleDay(day: ReportDay, fold: DayFold, bases: string[]): void {
   day.tokensByRole = narrowToRole(fold.tokensByRole, bases);
   setMapIfNonempty(day, "promptTokensByRole", narrowToRole(fold.promptTokensByRole, bases));
   setMapIfNonempty(day, "cacheReadTokensByRole", narrowToRole(fold.cacheReadTokensByRole, bases));
+  setMapIfNonempty(day, "preEditPromptTokensByRole", narrowToRole(fold.preEditPromptTokensByRole, bases));
   day.costByRole = narrowToRole(fold.costByRole, bases);
   setMapIfNonempty(day, "rejectionsByRole", narrowToRole(fold.rejectionsByRole, bases));
   setMapIfNonempty(day, "postMergeRejectionsByRole", narrowToRole(fold.postMergeRejectionsByRole, bases));

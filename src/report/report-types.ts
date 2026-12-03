@@ -32,6 +32,9 @@ export interface ReportDay {
    * subset run-finalize rides); absent when no run reported one (zero means absent, so a
    * prompt-free window keeps today's JSON shape). */
   cacheReadTokensByRole?: Record<string, number>;
+  /** The per-role share of `promptTokensByRole` sent before the role's first edit
+   * (`run_end.preEditPromptTokens`); absent when no run reported one. */
+  preEditPromptTokensByRole?: Record<string, number>;
   costByRole: Record<string, number>;
   /** review_rejected events per role id; absent when the day has none (zero means absent). */
   rejectionsByRole?: Record<string, number>;
@@ -145,6 +148,10 @@ export interface ReportDay {
    * like promptTokensByModel; absent when the day's modelled runs reported no cache read
    * (zero means absent). */
   cacheReadTokensByModel?: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` sent before the model's first edit
+   * (`run_end.preEditPromptTokens`); team-only like promptTokensByModel; absent when the
+   * day's modelled runs reported no pre-edit reading. */
+  preEditPromptTokensByModel?: Record<string, number>;
   /** run_end real cost per model selector (each run's `costUsd` attributed to the model
    * its `run_start` named); team-only like tokensByModel (a model is not a role). Absent
    * when the day's modelled runs reported no cost (zero means absent). */
@@ -315,6 +322,9 @@ export interface SinceReport {
   /** The per-role share of `promptTokensByRole` served from cache; absent when the window
    * reported none. */
   cacheReadTokensByRole?: Record<string, number>;
+  /** The per-role share of `promptTokensByRole` sent before the role's first edit
+   * (`run_end.preEditPromptTokens`); absent when the window reported none. */
+  preEditPromptTokensByRole?: Record<string, number>;
   /** Merged commits per base role, so the --since render can print the day report's
    * `Commits by role` line; always present (the collector's accumulator is pre-filled by
    * zeroCommitCounts, so a commit-free window carries an empty map — the `-` render). */
@@ -375,6 +385,10 @@ export interface SinceReport {
    * like tokensByModel; absent when the window's modelled runs reported no cache read
    * (zero means absent). */
   cacheReadTokensByModel?: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` sent before the model's first edit
+   * (`run_end.preEditPromptTokens`); team-only like promptTokensByModel; absent when the
+   * window's modelled runs reported no pre-edit reading. */
+  preEditPromptTokensByModel?: Record<string, number>;
   /** run_end real cost per model selector (each run's `costUsd` attributed to the model
    * its `run_start` named); always present (empty map when none, like tokensByModel) so
    * the --since render can gate its `Cost by model` line on the window's own events. A
