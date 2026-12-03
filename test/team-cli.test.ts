@@ -334,6 +334,29 @@ test("runs names each run's model selector between the result and the duration",
   );
 });
 
+test("runs marks a cut-off run with the history suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs cut off");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1, model: "claude/claude-opus-5-5" },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "no_change", cutOff: true, summary: "first" },
+    { ts: base + 30_000, source: "feature", type: "run_start", run: 2 },
+    { ts: base + 160_000, source: "feature", type: "run_end", run: 2, result: "no_change", summary: "second" },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 160_000)} feature #2 no_change · 2m — second`,
+      `${localStamp(base + 90_000)} feature #1 no_change (cut off) · claude/claude-opus-5-5 · 90s — first`,
+      "",
+    ].join("\n"),
+  );
+});
+
 test("runs strips and squash-bounds a model selector the same way the detail is", async () => {
   const root = tmpdir();
   await initProject(root, "team runs model squash");

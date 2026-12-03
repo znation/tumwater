@@ -16,6 +16,9 @@
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     each run names how long it took (from its run_start)
  *                                     and the model selector its run_start named;
+ *                                     a run whose run_end was truncated at the model's
+ *                                     context ceiling names ` (cut off)`, the same suffix
+ *                                     `tumwater history`'s result cell appends;
  *                                     a base id --role also takes its instances' runs
  *
  * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
@@ -53,7 +56,7 @@ const RUNS_MAX = 30;
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
   "  status shows the team state (paused and scheduled-stop markers), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
-  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took and the model selector its run_start named",
+  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took and the model selector its run_start named, and a run whose run_end was truncated at the model's context ceiling names ` (cut off)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
 
@@ -236,13 +239,15 @@ function statusLines(root: string, now: number): string[] {
 /** One run's line: its local `YYYY-MM-DD HH:MM`, the role, `#<run>`, the result, the model
  * selector the run's run_start named (omitted when the start is not in the scanned log or
  * carried no model), the paired run_start-to-run_end duration (omitted when the run's start
- * is not in the scanned log), and the detail squashed to TEXT_MAX. The model rides the same
- * control-strip and TEXT_MAX squash as the detail. */
+ * is not in the scanned log), the ` (cut off)` suffix on a run whose run_end was truncated at
+ * the model's context ceiling (omitted otherwise), and the detail squashed to TEXT_MAX. The
+ * model rides the same control-strip and TEXT_MAX squash as the detail. */
 function runLine(row: RunRow): string {
   const when = `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`;
   const model = row.model ? ` · ${displayText(row.model)}` : "";
   const span = row.durationMs === null ? "" : ` · ${shortSpanPhrase(row.durationMs)}`;
-  return `${when} ${row.role} #${row.run} ${row.result}${model}${span} — ${displayText(row.detail)}`;
+  const cutOff = row.cutOff === true ? " (cut off)" : "";
+  return `${when} ${row.role} #${row.run} ${row.result}${cutOff}${model}${span} — ${displayText(row.detail)}`;
 }
 
 /** The status subcommand: the team's live state, read through the snapshot `tumwater status`
