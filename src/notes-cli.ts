@@ -51,10 +51,6 @@ import {
   type RoleLesson,
 } from "./roles/role-notes-write.js";
 
-/** The note's path, read ONLY from the environment — never from an argument. main() rejects
- * an undefined/empty TUMWATER_NOTES_PATH before any helper runs; helpers take the path
- * explicitly, so the non-null check lives in one place, not five `!` casts. */
-
 /** The lessons file beside the note: `<dirname(note)>/lessons/<basename>`. Derived, never an
  * argument (plans/typed-role-notes.md "Commands"). */
 function lessonsPath(notesPath: string): string {
