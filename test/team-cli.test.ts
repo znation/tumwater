@@ -771,3 +771,54 @@ test("a stopped team renders every role line byte-identically, with no next-run 
   assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle");
   assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle");
 });
+
+test("an idle cap-held role names the cap gate and drops its next-run suffix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team cap hold fixture");
+  writeOrchestratorMarker(root, []);
+  const cfg = structuredClone(loadConfig(root)) as unknown as Record<string, unknown>;
+  cfg.maxDailyCostUsdPerRole = { clean: 1 };
+  writeConfig(root, cfg as never);
+  const now = Date.now();
+  saveRunnerState(root, { ...spentRunnerState("clean", 1.25, now), lastResult: "changed", lastRunEndedAt: now - 5 * 60_000, nextRunAt: now + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: now - 5 * 60_000, nextRunAt: now + 10 * 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("clean — ")), "clean — waiting: daily cap spent — last: merged 5m ago", "a cap-held idle role names the gate and keeps its last outcome, with no next-run suffix");
+  assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle — last: no change 5m ago · next run: 10m", "an unheld idle role keeps its line unchanged");
+});
+
+test("an idle privately-quiet role names the quiet window end, same as tumwater status", async () => {
+  const root = tmpdir();
+  await initProject(root, "team quiet hold fixture");
+  writeOrchestratorMarker(root, []);
+  const hm = (d: Date): string => {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const start = new Date(Date.now() - 30 * 60_000);
+  const end = new Date(Date.now() + 30 * 60_000);
+  const cfg = structuredClone(loadConfig(root)) as unknown as Record<string, unknown>;
+  cfg.quietHoursPerRole = { clean: `${hm(start)}-${hm(end)}` };
+  writeConfig(root, cfg as never);
+  const now = Date.now();
+  saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "changed", lastRunEndedAt: now - 5 * 60_000, nextRunAt: now + 10 * 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("clean — ")), `clean — quiet until ${hm(end)} — last: merged 5m ago`, "a quiet-held idle role names the gate's end time with no next-run suffix");
+});
+
+test("a stopped team prints every non-running role as idle with no hold names", async () => {
+  const root = tmpdir();
+  await initProject(root, "team stopped hold fixture");
+  const cfg = structuredClone(loadConfig(root)) as unknown as Record<string, unknown>;
+  cfg.maxDailyCostUsdPerRole = { clean: 1 };
+  writeConfig(root, cfg as never);
+  const now = Date.now();
+  saveRunnerState(root, { ...spentRunnerState("clean", 1.25, now), lastResult: "changed", lastRunEndedAt: now - 5 * 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("clean — ")), "clean — idle — last: merged 5m ago", "a stopped team renders the held role as idle");
+});

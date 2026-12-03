@@ -37,6 +37,7 @@ import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
+import { rolePhase } from "./ui/status-model.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -156,6 +157,45 @@ function statusLines(root: string, now: number): string[] {
       : snap.paused || snap.pausedRunners.includes(row.role)
         ? "paused"
         : "idle";
+    // An idle role whose team is running may still be held by a gate (cap, quiet hours,
+    // budget, disk, maintenance): name it in the state cell, keeping every other label
+    // (running/paused/stopped/idle and non-gate phases) byte-for-byte. A held row keeps its
+    // claim field or last outcome but drops the next-run suffix — a gate blocking the next
+    // start makes a sleeping countdown misleading.
+    if (state === "idle" && snap.running) {
+      const hold = rolePhase(
+        row,
+        true,
+        undefined,
+        snap.budgetPausedRoles.includes(row.role),
+        null,
+        false,
+        null,
+        snap.capPaused.includes(row.role),
+        snap.roleQuietPaused?.[row.role],
+        snap.disk?.held === true,
+        false,
+        snap.maintenanceQuota.held.includes(row.role)
+          ? `waiting: maintenance allowance used ${snap.maintenanceQuota.used}/${snap.maintenanceQuota.allowance}`
+          : undefined,
+      );
+      if (
+        hold === "waiting: daily cap spent" ||
+        hold.startsWith("quiet until ") ||
+        hold === "waiting: budget spent" ||
+        hold === "waiting: low disk" ||
+        hold.startsWith("waiting: maintenance allowance used ")
+      ) {
+        if (row.claim) {
+          const held = Number.isFinite(row.claim.at) && row.claim.at > 0
+            ? ` · claimed ${humanAgo(row.claim.at, now)}`
+            : "";
+          return `${row.role} — ${hold} — ${displayText(row.claim.title)}${held}`;
+        }
+        const last = lastOutcomeText(row, now);
+        return last ? `${row.role} — ${hold} — ${last}` : `${row.role} — ${hold}`;
+      }
+    }
     if (row.claim) {
       const held = Number.isFinite(row.claim.at) && row.claim.at > 0
         ? ` · claimed ${humanAgo(row.claim.at, now)}`
