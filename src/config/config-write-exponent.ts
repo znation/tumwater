@@ -1,8 +1,9 @@
 /** The plain-number shape screen for config-write's `set` verb: refuses exponent spellings
- * ("4e1" → 40, "1e2" → 100) past a plain-integer, plain-second-count or plain-dollar key's
- * numeric check — JSON.parse would read the exponent spelling as a number that is past the
- * key's check and silently written. Each key family gets its own refusal message, keyed by the
- * parsed dotted-key kind so the message names the key the operator actually typed. */
+ * ("4e1" → 40, "1e2" → 100) past a plain-integer, plain-second-count, plain-dollar or
+ * plain-number key's numeric check — JSON.parse would read the exponent spelling as a number
+ * that is past the key's check and silently written. Each key family gets its own refusal
+ * message, keyed by the parsed dotted-key kind so the message names the key the operator
+ * actually typed. */
 import { isExponentSpelling, gotSuffix } from "../text/text.js";
 import type { parseConfigKey } from "./config-keys.js";
 
@@ -113,8 +114,8 @@ function isPlainDollarKey(parsed: ReturnType<typeof parseConfigKey>): boolean {
 }
 
 /** The shape screen that stops setConfigKey's JSON.parse from silently writing an exponent
- * spelling ("4e1" → 40, "1e2" → 100) past a plain-integer, plain-second-count or
- * plain-dollar key's numeric check: each family's refusal names the key and writes
+ * spelling ("4e1" → 40, "1e2" → 100) past a plain-integer, plain-second-count,
+ * plain-dollar or plain-number key's numeric check: each family's refusal names the key and writes
  * nothing — the twin of the per-role guards and the GUI Settings rows and cap drawer. A
  * blank or non-exponent spelling passes through to
  * the parse below (a non-exponent invalid is left for validateConfig's own message). */

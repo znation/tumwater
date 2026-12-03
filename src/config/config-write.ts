@@ -303,13 +303,15 @@ export function setConfigKey(
   key = canonicalConfigKey(key);
   const parsed = parseConfigKey(key);
   if (parsed.kind === "error") return fail(parsed.error);
-  // Shape, before the JSON.parse, for every plain-positive-integer, plain-second-count or
-  // plain-dollar key this verb can write — the top-level run-concurrency knobs and legacy
-  // merge batch cap, the integer-bound team-scope keys that arrive as a dotted key
-  // (`roles.<id>.instances`, the `bootstrap.untilPlansDone` section field), the duration-typed
-  // keys (the top-level second-count knobs plus `review`/`check`/`idleBackoff`'s second fields
-  // and `roles.<id>.minRunIntervalSeconds`), and the dollar-typed keys
-  // (`maxDailyCostUsd`, the `maxDailyCostUsdPerRole.<role>` map entry): refuse an exponent
+  // Shape, before the JSON.parse, for every plain-positive-integer, plain-second-count,
+  // plain-dollar or plain-number key this verb can write — the top-level run-concurrency knobs
+  // and legacy merge batch cap, the integer-bound team-scope keys that arrive as a dotted key
+  // (`roles.<id>.instances`, the `bootstrap.untilPlansDone`, `githubIssues.scanIntervalMinutes`
+  // and `check.fullIntervalMinutes` section fields), the duration-typed keys (the top-level
+  // second-count knobs plus `review`/`check`/`idleBackoff`'s second fields and
+  // `roles.<id>.minRunIntervalSeconds`), the dollar-typed keys (`maxDailyCostUsd`, the
+  // `maxDailyCostUsdPerRole.<role>` map entry), and the plain-number knobs (the top-level
+  // session/log/disk/maintenance/thrash fields plus `idleBackoff.factor`): refuse an exponent
   // spelling ("4e1" → 40, "1e2" → 100) that JSON.parse would read past the key's numeric
   // check and silently write, naming the key and writing nothing — the twin of the per-role
   // guards and the GUI Settings rows and cap drawer.
