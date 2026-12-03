@@ -45,7 +45,7 @@ import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
-import { rolePhase } from "./ui/status-model.js";
+import { rolePhase, restingStreakSuffix } from "./ui/status-model.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -99,13 +99,7 @@ function lastOutcomeText(
   const label = displayText(eventTypeLabel(row.lastResult));
   const ended = row.lastRunEndedAt;
   const age = typeof ended === "number" && ended > 0 ? ` ${humanAgo(ended, now)}` : "";
-  // Same precedence and bar as status-model.ts's restingStreakSuffix: a cut-off run is also a
-  // no_change, so the cut-off streak wins at 2+, otherwise the plain no-change streak.
-  const cutOff = row.cutOffStreak ?? 0;
-  let suffix = "";
-  if (cutOff >= 2) suffix = ` · cut off ×${cutOff}`;
-  else if ((row.noChangeStreak ?? 0) >= 2) suffix = ` · no change ×${row.noChangeStreak}`;
-  return `last: ${label}${age}${suffix}`;
+  return `last: ${label}${age}${restingStreakSuffix(row)}`;
 }
 
 /** One line of display text: control characters stripped, then squashed to TEXT_MAX. */

@@ -57,6 +57,21 @@ export function idleClaimText(s: { claim?: RunnerState["claim"]; role: string },
   return `${s.claim.title}${Number.isFinite(s.claim.at) && s.claim.at > 0 ? ` · claimed ${humanAgo(s.claim.at, now)}` : ""}`;
 }
 
+
+/** The resting-state streak suffix shared by rolePhase (the status table / JSON payload
+ * cell) and the team CLI's claim-less last-outcome line: the consecutive cut-off streak at
+ * CUT_OFF_STREAK_WARN+ wins over the plain no-change streak, because a cut-off run is also a
+ * no_change and the plain suffix would mislabel a window-burning episode as a benign idle
+ * one. Observational only — it never warns; the once-per-episode crossing warning comes
+ * from run-finalize.ts. */
+export function restingStreakSuffix(s: { cutOffStreak?: number; noChangeStreak?: number }): string {
+  const cutOff = s.cutOffStreak ?? 0;
+  if (cutOff >= CUT_OFF_STREAK_WARN) return ` · cut off ×${cutOff}`;
+  const streak = s.noChangeStreak ?? 0;
+  if (streak >= 2) return ` · no change ×${streak}`;
+  return "";
+}
+
 /** One role's failure-streak tell: an error streak at the warning threshold, or a quiet-kill
  * streak at the give-up threshold (run-apply.ts's ERROR_STREAK_WARN and QUIET_KILL_RESUME_LIMIT) —
  * the exact condition heldPhase renders as "failing". Split out so the team alert
@@ -289,20 +304,6 @@ export function rolePhase(
       }
     }
     return cell;
-  }
-  // Two or more consecutive runs earn the suffix (N=1 is a single run — ordinary, not yet
-  // a pattern). A cut-off run is itself a `no_change`, so noChangeStreak counts a
-  // context-ceiling episode too — but the plain suffix would mislabel a window-burning
-  // episode as a benign idle one, so when the cut-off streak reads 2+ it wins: it names the
-  // costly cause (operator should split the task or raise the model's context window before
-  // the give-up). Observational only, like the no-change suffix — it never warns from here
-  // (the once-per-episode crossing warning comes from run-finalize.ts).
-  function restingStreakSuffix(s: RunnerState): string {
-    const cutOff = s.cutOffStreak ?? 0;
-    if (cutOff >= CUT_OFF_STREAK_WARN) return ` · cut off ×${cutOff}`;
-    const streak = s.noChangeStreak ?? 0;
-    if (streak >= 2) return ` · no change ×${streak}`;
-    return "";
   }
   return mergePhase() ?? runningPhase() ?? heldPhase() ?? restingPhase();
 }
