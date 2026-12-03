@@ -121,8 +121,16 @@ test("a twice-failed gate on a red main that names no test goes on to review", a
   await withPi("true", async () => {
     const state = freshRunnerState(ROLE);
     const result = await reviewAheadOfMain({ ...gateCtx(root, wt), config: WATCH_CONFIG }, state);
-    assert.equal(result.decision, "approved", "main's gate command fails too: the failure is main's");
-    assert.deepEqual(gateRuns(root), ["failed", "failed", "failed"], "the gate command ran at main's tip");
+    const diag = JSON.stringify({
+      decision: result.decision,
+      detail: result.detail,
+      gateRuns: gateRuns(root),
+      baselineRuns: baselineRuns(root),
+      lastReview: state.lastReview,
+      warnings: warningMessages(root).filter((m) => m.includes("gate check")),
+    });
+    assert.equal(result.decision, "approved", `main's gate command fails too: the failure is main's\n${diag}`);
+    assert.deepEqual(gateRuns(root), ["failed", "failed", "failed"], `the gate command ran at main's tip\n${diag}`);
   });
 });
 
