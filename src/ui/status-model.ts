@@ -2,7 +2,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { StatusSnapshot } from "../status/status-types.js";
-import { CUT_OFF_STREAK_WARN, errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, REVERTED_STREAK_WARN, errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js";
 import { readLiveProgress, type LiveProgress } from "./progress-data.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
@@ -59,17 +59,24 @@ export function idleClaimText(s: { claim?: RunnerState["claim"]; role: string },
 
 
 /** The resting-state streak suffix shared by rolePhase (the status table / JSON payload
- * cell) and the team CLI's claim-less last-outcome line: the consecutive cut-off streak at
- * CUT_OFF_STREAK_WARN+ wins over the plain no-change streak, because a cut-off run is also a
- * no_change and the plain suffix would mislabel a window-burning episode as a benign idle
- * one. Observational only — it never warns; the once-per-episode crossing warning comes
- * from run-finalize.ts. */
-export function restingStreakSuffix(s: { cutOffStreak?: number; noChangeStreak?: number }): string {
+ * cell) and the team CLI's claim-less last-outcome line. A cut-off run is also a no_change,
+ * so a cut-off streak at CUT_OFF_STREAK_WARN+ wins over the plain no-change streak — it names
+ * the costly cause the plain suffix would bury. The same holds for a consecutive
+ * self-check-reverted streak at REVERTED_STREAK_WARN+ (a reverted run is also a no_change):
+ * both causes appear together when both streaks are at threshold, and either one replaces
+ * the plain no-change fragment. Observational only — it never warns; the once-per-episode
+ * crossing warning comes from run-finalize.ts. */
+export function restingStreakSuffix(s: { cutOffStreak?: number; noChangeStreak?: number; revertedStreak?: number }): string {
+  const parts: string[] = [];
   const cutOff = s.cutOffStreak ?? 0;
-  if (cutOff >= CUT_OFF_STREAK_WARN) return ` · cut off ×${cutOff}`;
-  const streak = s.noChangeStreak ?? 0;
-  if (streak >= 2) return ` · no change ×${streak}`;
-  return "";
+  if (cutOff >= CUT_OFF_STREAK_WARN) parts.push(`cut off ×${cutOff}`);
+  const reverted = s.revertedStreak ?? 0;
+  if (reverted >= REVERTED_STREAK_WARN) parts.push(`self-check reverted ×${reverted}`);
+  if (parts.length === 0) {
+    const streak = s.noChangeStreak ?? 0;
+    if (streak >= 2) parts.push(`no change ×${streak}`);
+  }
+  return parts.length === 0 ? "" : " · " + parts.join(" · ");
 }
 
 /** One role's failure-streak tell: an error streak at the warning threshold, or a quiet-kill

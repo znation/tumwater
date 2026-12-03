@@ -348,9 +348,19 @@ test("rolePhase names a consecutive no-change streak on the resting state cell",
   // A single cut-off stays bare (N=1 is ordinary) so the no-change suffix carries again.
   s.cutOffStreak = 1;
   assert.equal(rolePhase(s, true), "sleeping (for 1h) · no change ×2");
+  // A consecutive self-check-reverted streak replaces the no-change suffix.
+  s.revertedStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · self-check reverted ×2");
+  s.revertedStreak = 1;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · no change ×2");
+  // Cut-off and reverted streaks both at 2+ show both causes.
+  s.revertedStreak = 3;
+  s.cutOffStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · cut off ×2 · self-check reverted ×3");
   // Both absent renders the ordinary label byte-identically.
   delete s.cutOffStreak;
   delete s.noChangeStreak;
+  delete s.revertedStreak;
   assert.equal(rolePhase(s, true), "sleeping (for 1h)");
   // A dormant role's idle/skip labels carry it too.
   const idle = freshRunnerState("feature");

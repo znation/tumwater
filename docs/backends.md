@@ -484,7 +484,10 @@ longer describe what runs.
   prompt is re-queued and reruns fresh. The 3-cut-off crossing logs one warning ("N consecutive
   runs cut off at the context ceiling"), and while an episode runs the role's row reads
   ` · cut off ×N` instead of the benign ` · no change ×N` (a cut-off run is itself a
-  no_change), so the operator sees the episode before the harness abandons the task.
+  no_change), so the operator sees the episode before the harness abandons the task. The
+  same resting cell shows ` · self-check reverted ×N` when a role's consecutive
+  self-check-reverted streak stands at 2+ (a reverted run is itself a no_change); both
+  fragments appear together when both streaks are at 2+.
 - **Match clients to slots, or prefix caches thrash**: each server slot keeps the KV prefix of
   the last request it served. Keep the number of concurrent tumwater clients — `maxConcurrent`
   plus one for the director's bypass — at or below the server's slot count. One client over, and

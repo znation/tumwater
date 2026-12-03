@@ -137,18 +137,20 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     const backoff = next.startsWith("sleeping ") ? "sleeping — next check in " + next.slice(9) : "";
     // A yield-scaled clock: the role's recent runs merged nothing, so it runs less often.
     const note = slowed ? " · slowed ×" + slowed[1] + ", nothing merged lately" : "";
-    // The consecutive cut-off and no-change streaks (status-payload cutOffStreak/noChangeStreak,
-    // mirrored from status-model rolePhase's suffix): how many completed runs in a row hit the
-    // context ceiling or returned nothing to do. Shown only on a resting idle cell
+    // The consecutive cut-off, self-check reverted, and no-change streaks (status-payload
+    // cutOffStreak/revertedStreak/noChangeStreak, mirrored from status-model rolePhase's
+    // suffix): how many completed runs in a row hit the context ceiling, were reverted by the
+    // pre-queue self-check fix-up, or returned nothing to do. Shown only on a resting idle cell
     // (sleeping/queued/idle/deferred) — never on live work, a pause, a failure, or main-red,
-    // which the status label likewise leaves bare. A cut-off run is also a no_change, so the
-    // cut-off streak wins when both read 2+ — it names the costly cause the plain suffix would
-    // bury. Observational only, like the phase text.
-    const cutOff = ["sleeping", "queued", "idle", "deferred"].includes(info.key) && (l.cutOffStreak || 0) >= 2
-      ? " · cut off ×" + l.cutOffStreak : "";
-    const noChange = !cutOff && ["sleeping", "queued", "idle", "deferred"].includes(info.key) && (l.noChangeStreak || 0) >= 2
-      ? " · no change ×" + l.noChangeStreak : "";
-    const streak = cutOff || noChange;
+    // which the status label likewise leaves bare. A cut-off run is also a no_change and so is
+    // a reverted one, so either streak at 2+ wins over the plain no-change fragment; a cut-off
+    // and a reverted streak at 2+ both show. Observational only, like the phase text.
+    const resting = ["sleeping", "queued", "idle", "deferred"].includes(info.key);
+    const parts = [];
+    if (resting && (l.cutOffStreak || 0) >= 2) parts.push("cut off ×" + l.cutOffStreak);
+    if (resting && (l.revertedStreak || 0) >= 2) parts.push("self-check reverted ×" + l.revertedStreak);
+    if (parts.length === 0 && resting && (l.noChangeStreak || 0) >= 2) parts.push("no change ×" + l.noChangeStreak);
+    const streak = parts.length === 0 ? "" : " · " + parts.join(" · ");
     if (info.key === "sleeping") return (backoff || (next === "-" ? "" : next === "now" ? "wakes now" : "wakes in " + next)) + note + streak;
     if (info.key === "queued") return (backoff || info.detail) + note + streak;
     if (info.key === "paused" && d.pausedRolesUntil && !d.paused && (d.pausedLoops || []).includes(l.role)) return info.detail + " · resumes in " + humanSeconds(secsUntil(d.pausedRolesUntil, Date.now())); // retired-name-ok: serialized /api key

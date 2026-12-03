@@ -86,6 +86,11 @@ test("the second line names a consecutive no-change streak on a resting idle cel
   assert.equal(phaseDetail(l({ noChangeStreak: 2, cutOffStreak: 2 }), info, { running: true }), "wakes in 2m · cut off ×2");
   // A single cut-off stays bare (N=1 is ordinary), so the no-change suffix carries again.
   assert.equal(phaseDetail(l({ noChangeStreak: 2, cutOffStreak: 1 }), info, { running: true }), "wakes in 2m · no change ×2");
+  // A reverted streak at 2+ replaces the no-change suffix; cut off and reverted both at
+  // 2+ show both causes, matching the phase text.
+  assert.equal(phaseDetail(l({ noChangeStreak: 2, revertedStreak: 2 }), info, { running: true }), "wakes in 2m · self-check reverted ×2");
+  assert.equal(phaseDetail(l({ noChangeStreak: 2, cutOffStreak: 2, revertedStreak: 3 }), info, { running: true }), "wakes in 2m · cut off ×2 · self-check reverted ×3");
+  assert.equal(phaseDetail(l({ noChangeStreak: 2, revertedStreak: 1 }), info, { running: true }), "wakes in 2m · no change ×2");
   // Live work, a pause, and a failure never carry the streak: a running role's streak is
   // stale until the run ends, and the status label leaves those cells bare too.
   const working = { key: "working", label: "Working", tone: "blue", live: true, detail: "3m · turn 4" };

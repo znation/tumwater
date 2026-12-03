@@ -187,6 +187,11 @@ function roleScheduleFields(s: RoleState) {
     // suffix from this number (preferred over noChangeStreak, since a cut-off run is also a
     // no_change and its prose names the costly cause) without re-parsing the phase text.
     cutOffStreak: s.cutOffStreak ?? 0,
+    // The consecutive pre-queue self-check reverted streak (run-apply.ts applyRunOutcome's
+    // revertedStreak, an observational counter parallel to noChangeStreak/cutOffStreak): how
+    // many completed runs in a row were discarded by the self-check fix-up. The dashboard's
+    // phaseDetailBase re-derives the ` · self-check reverted ×N` suffix from this number.
+    revertedStreak: s.revertedStreak ?? 0,
   };
 }
 
