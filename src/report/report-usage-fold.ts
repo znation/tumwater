@@ -168,7 +168,7 @@ function foldRunUsage(target: UsageFold, ev: HarnessEvent): void {
   // The prompt side of the same run's bill: how many prompt tokens each role sent and how
   // much of that its backend served from cache (run-finalize.ts rides both on run_end, each
   // omitted when zero). Zero-means-absent like tokensByRole. The finite guard is the failure
-  // digest's prompt-stats.ts promptStatsFor rule, and the Math.min clamp keeps
+  // digest's failure-prompt-stats.ts promptStatsFor rule, and the Math.min clamp keeps
   // a torn log's cache share from ever exceeding the prompt total —
   // together they pin a rendered share to <= 100% and keep a non-finite
   // reading (1e999 → Infinity) out of the maps as absent, not NaN.
