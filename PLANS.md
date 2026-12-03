@@ -9,6 +9,75 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
+
+**Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
+test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
+them. The commands are mostly read and backlog commands: `role` 249, `plan` 169, `prompt` 167,
+`history` 152, `report` 152, `logs` 141, `bug` 103, `questions` 83, `issues` 78, `reviews` 73,
+`diff` 69, `salvage` 62. Expected saving: about 230 CPU-s per unit-tier run after CPU hot paths
+1–2, about 400 CPU-s before (plans/test-cpu.md).
+
+**Approach.**
+- `cliWithEnv(cwd, env, args)` (and so `cli`/`runCli`) runs in-process through
+  `runCli(args, { cwd, out, err })` when *all* of these hold:
+  - `env` adds or overrides nothing (`cli`/`runCli` pass `{}`).
+  - `process.env.PATH` equals the PATH this worker started with (captured at import), so no fake
+    git, npm or agent sits first on PATH.
+  - `args[0]` is on an explicit allowlist in cli-harness.ts. It starts with the read and backlog
+    commands above and excludes `start`, `run`, `tick`, `gui`, `restart`, `stop`, any `--follow`
+    form, every `--edit` form (it launches an editor), and every command part 1/4's docblock
+    lists as changing process-wide state.
+  - `TUMWATER_TEST_CLI` is not `child`. Setting `TUMWATER_TEST_CLI=child` sends every call to a
+    child, for bisecting a failure that might come from in-process mode.
+- Otherwise the call spawns exactly as today. `spawnCli` (streaming) always spawns.
+- In-process results keep the `CliResult` shape: `code`, plus `stdout`/`stderr` assembled from
+  the sink. A `CliExit` sentinel caught by anything other than `runCli` must fail loudly. If a
+  command resolves while `io.err` holds a `fail` line but the code is 0, throw in the harness
+  with the command named: that is a swallowed sentinel.
+- New test/cli-harness-parity.test.ts. On one initialized repo with a few plans, bugs, questions
+  and history rows, run every allowlisted command form the suite uses, at least one each with and
+  without `--json`, both ways (child, then in-process). Assert identical code, stdout and stderr,
+  and that `process.getActiveResourcesInfo()` has no more entries after the in-process call than
+  before. This file always runs both modes, whatever `TUMWATER_TEST_CLI` says.
+- DEVELOPMENT.md: one paragraph on the two modes, the allowlist rule (add a command only with a
+  parity case), and `TUMWATER_TEST_CLI=child`.
+
+**Acceptance criteria.**
+- The full unit tier passes in both modes: default, and `TUMWATER_TEST_CLI=child npm run
+  test:rerun`.
+- test/cli-harness-parity.test.ts covers every allowlisted command and passes.
+- A spawn census of the default run (cpu-hot-paths.md appendix) counts at most 500 `node …
+  dist/src/cli.js` children (2,159 before). An uninstrumented run's user+sys CPU drops by at
+  least 150 CPU-s from the same build in child mode, interleaved over two runs per mode.
+- test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
+  spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
+
+### `tumwater history --summary`, `tumwater history --summary --by model` and the dashboard's Summary/By model tables name how much of each group's prompt tokens went out before its first edit in a `pre-edit` column, so an operator sees which role or model spends its input before writing instead of only how much of it was cached (planned 2026-12-03 by the plan role; independent of the in-flight Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the in-flight `run_end` feed prompt entry (src/events/event-format-run.ts, test/event-format.test.ts, docs/cli.md's `logs` clause) and the in-flight failure-digest `Prompt tokens by model` entry (src/failure/, test/failure-render.test.ts, docs/cli.md's `report` row); it reads the already-landed `run_end.preEditPromptTokens` that the `history <role> <n>` header's `pre-edit … tok` cell already reads, adds no report fold, failure digest, event field, dashboard Usage/Failures chart, endpoint, CLI flag, config key, status cell or doctor row, edits docs/cli.md's `history` row (a different row from the `logs` and `report` rows), and touches only src/history/history-data.ts, src/history/history-render.ts, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/gui-client-history.test.ts and docs/cli.md)
+
+**Goal.** The summary tables whose rows group by role or by model already tally each group's input side — `prompt tok` and the `cached` share of it — and the single-run header prints `pre-edit 12.0k tok` and the failure digest prints `…% before first edit`. The summary groups have no pre-edit cut, so an operator cannot see which role or model spends most of its prompt before writing its first edit. Add a `pre-edit` column that names the share of the group's prompt tokens its runs reported spending before their first edit, between `prompt tok` and `cached`.
+
+**Approach.**
+- src/history/history-data.ts: add `preEditPromptTokens?: number` to `RunRow` beside `promptTokens`/`cacheReadTokens`, documented positive-only and zero-absent like those fields. In `runRowFromEnd`, compute `const preEditPromptTokens = Math.min(nonNegativeNumber(e.preEditPromptTokens, 0), promptTokens);` and spread it only when it is positive, so a run whose end carries no pre-edit reading or a torn negative/non-finite one keeps today's exact row, and a pre-edit reading above its prompt total is clamped rather than printing over 100%.
+- src/history/history-data.ts: add `preEditPromptTokens?: number` to `HistorySummaryRow` beside `cacheReadTokens`, documented as the positive-only sum of the group's rows. In `tallyRows`, add `if (row.preEditPromptTokens !== undefined) t.preEditPromptTokens = (t.preEditPromptTokens ?? 0) + row.preEditPromptTokens;` with the sibling sums. `HistoryModelSummaryRow`'s `Omit<HistorySummaryRow, "role">` inherits the field, so the By model grouping needs no separate builder.
+- src/history/history-render.ts, `renderSummaryTable`: add the column after `prompt` and before `cached` — `"pre-edit"` in the `Col` union, `baseCols` and `colLabel` (`pre-edit`). Its cell is `—` when `preEditPromptTokens` or `promptTokens` is undefined, else `${wholePercent(preEditPromptTokens, promptTokens)}%`, the same `wholePercent` share format the adjacent `cached` cell uses.
+- src/ui/gui/gui-client-history.ts, `summaryTableHtml`: add `<th class='num'>Pre-edit</th>` between Prompt tok and Cached and, in each row, a cell after `promptTokens` and before `cacheReadTokens` that prints `—` when either field is absent and otherwise `Math.round((100 * Number(preEditPromptTokens)) / Number(promptTokens)) + "%"`, the existing Cached cell's pattern. Update the function's header comment that lists the columns in CLI order.
+- test/history-data.test.ts: extend the prompt summary cases — `runRowFromEnd` carries a positive pre-edit reading, clamps one above the prompt total, and drops an absent/zero/negative/non-finite one; `summarizeRunRows` sums `preEditPromptTokens` per role and total with zero-absent keys, and `summarizeRunRowsByModel` carries the same field; `renderSummary` prints the header and values in the new position with `—` for a group that reported prompt tokens but no pre-edit reading.
+- test/cli-history-result.test.ts: extend the summary table cases to assert the new `pre-edit` header between `prompt tok` and `cached`, the per-role and total percentages, the bugfix dash, and the `--json` rows' positive-only `preEditPromptTokens`.
+- test/gui-client-history.test.ts: extend the Summary and By model table cases to assert the `Pre-edit` header order and the same cells the CLI prints.
+- docs/cli.md: in the `history` row's `--summary` clause, after the `prompt tok` and `cached` sentence, state that a `pre-edit` column between `prompt tok` and `cached` names the share of the group's prompt tokens reported before its runs' first edit (`wholePercent(preEditPromptTokens, promptTokens)%`, clamped to never exceed 100%), a dash when a group had none, and that `--json` rows carry `preEditPromptTokens` only when positive; say the `--summary --by model` table has the same columns.
+
+**Files touched.** src/history/history-data.ts, src/history/history-render.ts, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/gui-client-history.test.ts, docs/cli.md.
+
+**Acceptance criteria.**
+- Given a summary over three `run_end`s — `feature` with `promptTokens: 12000, preEditPromptTokens: 3000`, `feature` with `promptTokens: 28000, preEditPromptTokens: 5000`, and `bugfix` with `promptTokens: 5000` and no pre-edit reading — the CLI header reads `prompt tok  pre-edit  cached` in that order, the feature row prints `20%`, the bugfix row prints `—`, and the total row prints `18%` (8000 of 45000, rounded).
+- Given a run with `promptTokens: 5000, preEditPromptTokens: 9000`, its row is clamped to 5000 and every rendered share is `100%`; a run whose `preEditPromptTokens` is absent, `0`, negative or non-finite (`1e999`) contributes no key and prints the dash, never `0%`, `NaN` or `Infinity`.
+- `tumwater history --summary --json` prints `preEditPromptTokens` on a role, model and total object only when it is positive (the feature object `8000`, the bugfix object without the key, the total `8000`), and the existing `promptTokens`, `cacheReadTokens` and other keys keep their current values.
+- The dashboard's Summary and By model tables print the `Pre-edit` header between Prompt tok and Cached and the same percentages and dashes as the CLI, with every other column and value unchanged.
+- Existing summary tests pass with only the new column expectations, cases and shifted column positions added.
+
+**Do not.** Change the single-run trail header's `pre-edit … tok` cell, the failure digest, the day or `--since` report, the event writer or parser, any event field, status cell, doctor row, endpoint or CLI flag; add a new config key; or touch src/history/run-detail*.ts, src/failure/, src/report/, src/events/ or docs/cli.md's `logs` or `report` rows.
+
 ### The status prompt cell's pre-edit share, part 1/2: `RunnerState` persists each role's last completed run's pre-edit prompt tokens beside its prompt and cache-read totals, so the status surfaces can name how much of that prompt went out before the first edit without re-deriving it from the event log (planned 2026-12-03 by the plan role; part 1/2 of the `tumwater status` pre-edit prompt-share series, independent of the in-flight `Runs today` tile entry (src/ui/gui/gui-client-team.ts, test/gui-client-team.test.ts) and the waiting Usage-tile entry (src/ui/gui/gui-client-report.ts, test/gui-report.test.ts), and of part 2/2 (src/ui/status-model.ts, src/ui/status-render.ts, src/ui/status-payload.ts, test/status-model.test.ts, test/status-render.test.ts, test/status-payload.test.ts, docs/cli.md's `status` row): this part touches only src/runner/, src/run/run-usage.ts, test/run-usage.test.ts and test/runner-state.test.ts, reads the already-landed `PiRunResult.preEditPromptTokens` and `RunUsage.preEditPromptTokens`, and adds no status cell, payload key, event field, report line, CLI flag, config key, endpoint, doctor row or doc change)
 
 **Goal.** `RunUsage` already folds each run's pre-edit prefix (authoring runs only, frozen at the first edit) and `run_end` carries it, but only `promptTokens` and `cacheReadTokens` are copied onto the persisted `RunnerState`. The status table, `status --json` and the dashboard role drawer read those persisted fields, so the pre-edit share is unavailable to them without scanning the event log. Persist the third counter with the same per-run semantics the other two have.
