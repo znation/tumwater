@@ -85,28 +85,28 @@ test("last run shrinks last: narrow width takes from last result, then state, th
   };
   const col = (w: number[], i: number): number => w[i] ?? -1;
   const natural = tableCells(renderStatus(root, snap)).widths; // unclipped render
-  assert.equal(col(natural, 8), 17, "fixture sanity: last run column is HH:MM:SS · 3m ago");
+  assert.equal(col(natural, 9), 17, "fixture sanity: last run column is HH:MM:SS · 3m ago");
   const total = natural.reduce((a, b) => a + b, 0) + 2 * (natural.length - 1);
 
   // Stage 1: only `last result` shrinks.
   let w = tableCells(renderStatus(root, snap, total - 5)).widths;
-  assert.equal(col(w, 10), col(natural, 10) - 5, "last result absorbs the first overflow");
+  assert.equal(col(w, 11), col(natural, 11) - 5, "last result absorbs the first overflow");
   assert.equal(col(w, 1), col(natural, 1), "state untouched while last result has room");
-  assert.equal(col(w, 8), col(natural, 8), "last run untouched until the others are exhausted");
+  assert.equal(col(w, 9), col(natural, 9), "last run untouched until the others are exhausted");
 
   // Stage 2: `last result` clamped at its minimum; `state` shrinks next.
-  w = tableCells(renderStatus(root, snap, total - (col(natural, 10) - 12) - 5)).widths;
-  assert.equal(col(w, 10), 12, "last result clamped at its minimum");
+  w = tableCells(renderStatus(root, snap, total - (col(natural, 11) - 12) - 5)).widths;
+  assert.equal(col(w, 11), 12, "last result clamped at its minimum");
   assert.ok(col(w, 1) < col(natural, 1), "state shrinks after last result is exhausted");
-  assert.equal(col(w, 8), col(natural, 8), "last run still untouched");
+  assert.equal(col(w, 9), col(natural, 9), "last run still untouched");
 
   // Stage 3: both at their minimums; `last run` shrinks last, down to a bare HH:MM:SS.
   w = tableCells(
-    renderStatus(root, snap, total - (col(natural, 10) - 12) - (col(natural, 1) - 12) - (col(natural, 8) - 10)),
+    renderStatus(root, snap, total - (col(natural, 11) - 12) - (col(natural, 1) - 12) - (col(natural, 9) - 10)),
   ).widths;
-  assert.equal(col(w, 10), 12);
+  assert.equal(col(w, 11), 12);
   assert.equal(col(w, 1), 12);
-  assert.equal(col(w, 8), 10, "last run shrinks last and only to its HH:MM:SS minimum");
+  assert.equal(col(w, 9), 10, "last run shrinks last and only to its HH:MM:SS minimum");
 
   // And at a hard 80 columns nothing wraps.
   for (const line of renderStatus(root, snap, 80).split("\n")) {
@@ -335,13 +335,13 @@ test("status table rows carry the role's label and no title column", () => {
   assert.ok(!rowOf("feature #2").includes("feature implementer"), "an instance row carries no title");
 });
 
-test("the name column gives way last: a mixed-model table at 110 columns keeps every role label and every column header", () => {
+test("the name column gives way last: a mixed-model table at 130 columns keeps every role label and every column header", () => {
   const snap = snapshotWith([
     { role: "clean", model: `prov-a/${"x".repeat(70)}` } as never,
     { role: "dedupe", model: `prov-b/${"y".repeat(70)}` } as never,
   ]);
-  const lines = renderStatus(tmpdir(), snap, 110).split("\n");
-  for (const l of lines) assert.ok(displayWidth(l) <= 110, l);
+  const lines = renderStatus(tmpdir(), snap, 130).split("\n");
+  for (const l of lines) assert.ok(displayWidth(l) <= 130, l);
   assert.match(lines.find((l) => l.startsWith("role")) ?? "", /next run/);
   assert.ok(lines.some((l) => l.startsWith("clean")));
   assert.ok(lines.some((l) => l.startsWith("dedupe")));
