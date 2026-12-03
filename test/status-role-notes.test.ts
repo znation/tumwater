@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { backdate } from "./helpers/backdate.js";
+import { withCountedReads } from "./helpers/fs-faults.js";
 import { readRoleNotesOverCap, readRoleLessonsOverCap, collectRoleLessonsOverCap, collectRoleNotesOverCap } from "../src/status/status-role-notes.js";
 
 /** A notes dir with one over-cap role note AND a `lessons` subdirectory holding a (would-be
@@ -88,6 +90,44 @@ test("readRoleLessonsOverCap does not count the next-id marker line, and leaves 
   // A healthy store (2 lessons, tiny): not named. The next-id marker line is not a lesson.
   const root = lessonsTree("planner", "<!-- next: L3 -->\n- L1 (2026-11-12): keep this\n- L2 (2026-11-13): keep that\n");
   assert.deepEqual(readRoleLessonsOverCap(root), []);
+});
+
+test("readRoleLessonsOverCap's stat caches re-read an edited file and list an added one, and serve an unchanged store without reading", () => {
+  const root = tmpdir();
+  const dir = path.join(root, ".tumwater", "state", "notes", "lessons");
+  fs.mkdirSync(dir, { recursive: true });
+  const feature = path.join(dir, "feature.md");
+  fs.writeFileSync(feature, "<!-- next: L2 -->\n- L1 (2026-12-03): small\n");
+  assert.deepEqual(readRoleLessonsOverCap(root), [], "a healthy store is not over cap");
+
+  // Rewrite the same path in place: the per-file cache must see the new mtime/size rather than
+  // serve the healthy fact forever. backdate forces a distinct mtime on coarse clocks.
+  const overText = "<!-- next: L14 -->\n" + Array.from({ length: 13 }, (_, i) => `- L${i + 1} (2026-12-03): x`).join("\n") + "\n";
+  fs.writeFileSync(feature, overText);
+  backdate(feature, -5000);
+  assert.deepEqual(
+    readRoleLessonsOverCap(root),
+    [{ role: "feature", bytes: Buffer.byteLength(overText, "utf8"), lessons: 13 }],
+    "the edited store's new facts replace the cached ones",
+  );
+
+  // A file added after the directory listing was cached must be listed too: the listing cache is
+  // keyed on the directory's own stat, which an add bumps (backdate makes that distinct).
+  const bugfix = path.join(dir, "bugfix.md");
+  const bugfixText = "<!-- next: L2 -->\n" + `- L1 (2026-12-03): ${"b".repeat(2100)}` + "\n";
+  fs.writeFileSync(bugfix, bugfixText);
+  backdate(dir, -5000);
+  assert.deepEqual(
+    readRoleLessonsOverCap(root).map((o) => o.role),
+    ["bugfix", "feature"],
+    "the added file is listed, byte-heaviest first",
+  );
+
+  // An unchanged store is served from the stat cache: no lesson file is re-read.
+  const reads = withCountedReads(() => {
+    readRoleLessonsOverCap(root);
+  }, (file) => file === feature || file === bugfix);
+  assert.equal(reads, 0, "an unchanged store costs stats, not re-reads");
 });
 
 test("readRoleLessonsOverCap of a missing or unreadable lessons dir is empty, and sorts over-cap roles by byte count", () => {
