@@ -236,16 +236,17 @@ function statusLines(root: string, now: number): string[] {
 }
 
 /** One run's line: its local `YYYY-MM-DD HH:MM`, the role, `#<run>`, the result, the model
- * selector the run's run_start named (omitted when the start is not in the scanned log or
- * carried no model), the paired run_start-to-run_end duration (omitted when the run's start
- * is not in the scanned log), the ` (cut off)` suffix on a run whose run_end was truncated at
- * the model's context ceiling (omitted otherwise), the ` (self-check reverted)` suffix on a run
- * whose run_end was reverted by the pre-queue self-check (omitted otherwise), and the
- * detail squashed to TEXT_MAX. The
- * model rides the same control-strip and TEXT_MAX squash as the detail. */
+ * selector the run's run_start named (omitted when the start is not in the scanned log, when
+ * it carried no model, or when the selector renders empty after strip/squash), the paired
+ * run_start-to-run_end duration (omitted when the run's start is not in the scanned log),
+ * the ` (cut off)` suffix on a run whose run_end was truncated at the model's context
+ * ceiling (omitted otherwise), the ` (self-check reverted)` suffix on a run whose run_end
+ * was reverted by the pre-queue self-check (omitted otherwise), and the detail squashed to
+ * TEXT_MAX. The model rides the same control-strip and TEXT_MAX squash as the detail. */
 function runLine(row: RunRow): string {
   const when = `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`;
-  const model = row.model ? ` · ${displayText(row.model)}` : "";
+  const modelText = row.model ? displayText(row.model) : "";
+  const model = modelText ? ` · ${modelText}` : "";
   const span = row.durationMs === null ? "" : ` · ${shortSpanPhrase(row.durationMs)}`;
   const cutOff = row.cutOff === true ? " (cut off)" : "";
   const reverted = row.selfCheckReverted === true ? " (self-check reverted)" : "";

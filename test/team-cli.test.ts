@@ -406,6 +406,9 @@ test("runs strips and squash-bounds a model selector the same way the detail is"
     { ts: base + 60_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "first" },
     { ts: base + 30_000, source: "feature", type: "run_start", run: 2, model: `m${"x".repeat(120)}` },
     { ts: base + 90_000, source: "feature", type: "run_end", run: 2, result: "changed", summary: "second" },
+    // A selector that strips and squashes to nothing leaves no dangling separator either.
+    { ts: base + 120_000, source: "feature", type: "run_start", run: 3, model: "\x07\x00\x1b" },
+    { ts: base + 180_000, source: "feature", type: "run_end", run: 3, result: "changed", summary: "third" },
   ]);
 
   const res = run(["runs"], root);
@@ -413,6 +416,7 @@ test("runs strips and squash-bounds a model selector the same way the detail is"
   assert.equal(
     res.stdout,
     [
+      `${localStamp(base + 180_000)} feature #3 changed · 60s — third`,
       `${localStamp(base + 90_000)} feature #2 changed · m${"x".repeat(98)}… · 60s — second`,
       `${localStamp(base + 60_000)} feature #1 changed · evil selector · 60s — first`,
       "",
