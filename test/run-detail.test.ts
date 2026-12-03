@@ -1071,3 +1071,42 @@ test("renderRunDetail names the run's compactions and the checkpoint-driven shar
   const plain = renderRunDetail(base).split("\n")[0]!;
   assert.doesNotMatch(plain, /compactions /);
 });
+
+test("renderRunDetail names the run's billing mode after the usage cell", () => {
+  const base: RunDetail = {
+    role: "feature",
+    run: 1,
+    startTs: 1000,
+    endTs: 2000,
+    durationMs: 1000,
+    result: "changed",
+    model: null,
+    tokens: 1200,
+    costUsd: 0,
+    usage: "1200 tok · $0.00",
+    events: [],
+    merge: null,
+    mergedSha: null,
+    reverted: null,
+  };
+  const sub = renderRunDetail({ ...base, billing: "subscription" }).split("\n")[0]!;
+  assert.match(sub, /\$0\.00 · billing subscription$/);
+  const api = renderRunDetail({ ...base, billing: "api" }).split("\n")[0]!;
+  assert.match(api, /\$0\.00 · billing API$/);
+  const plain = renderRunDetail(base).split("\n")[0]!;
+  assert.doesNotMatch(plain, /billing/);
+});
+
+test("cmdRunDetail --json prints the billing mode and omits it when none", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "billing json");
+  writeEvents(repo, [
+    start({ ts: 1000 }),
+    end({ ts: 2000, result: "changed", tokens: 1200, costUsd: 0, billing: "subscription" }),
+  ]);
+  const subJson = JSON.parse((await expectOkAsync(() => cmdRunDetail(repo, ["bugfix", "3"], true))).stdout) as RunDetail;
+  assert.equal(subJson.billing, "subscription");
+  writeEvents(repo, [start({ ts: 1000 }), end({ ts: 2000, result: "changed", tokens: 1200 })]);
+  const plainJson = JSON.parse((await expectOkAsync(() => cmdRunDetail(repo, ["bugfix", "3"], true))).stdout) as RunDetail;
+  assert.equal("billing" in plainJson, false);
+});

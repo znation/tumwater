@@ -48,6 +48,10 @@ export interface RunDetail {
    * fallback or the primary — the same string `RunRow.model` and the report's `runsByModel`
    * use, or null when the run's start sits outside the scanned window or carried none. */
   model: string | null;
+  /** The billing mode the run's `run_end` carried (`"subscription"` or `"api"`), exactly the
+   * two values the backend reported; absent when the run reported none or carried an
+   * unexpected one, so an old or pi run keeps today's exact payload. */
+  billing?: "subscription" | "api";
   tokens: number;
   costUsd: number;
   usage: string;
@@ -306,6 +310,12 @@ function runCompactionFields(
   };
 }
 
+/** The run_end's billing mode (`"subscription"` or `"api"`), absent otherwise — a torn,
+ * missing, or unknown value contributes nothing (the omit-when-absent rule). */
+function runBillingField(end: HarnessEvent | null): Pick<RunDetail, "billing"> {
+  return end !== null && (end.billing === "subscription" || end.billing === "api") ? { billing: end.billing } : {};
+}
+
 /** The run_end's ceiling-truncation flag, absent when the run did not cut off. */
 function runCutOffField(end: HarnessEvent | null): Pick<RunDetail, "cutOff"> {
   return end !== null && end.cutOff === true ? { cutOff: true } : {};
@@ -330,7 +340,8 @@ function runMergeLatencyField(
 
 /** Fill the payload around a collected block: each concern resolves in its own named helper
  * (runResultOf, runUsageOf, runTimesOf, runModelOf, runUsageTextOf, runPromptFields,
- * runCutOffField, runCompactionFields, runPeakContextOf, runMergeLatencyField), and this
+ * runCutOffField, runCompactionFields, runPeakContextOf, runMergeLatencyField,
+ * runBillingField), and this
  * assembles their results.
  * Events stay oldest-first; usage/duration pair through the shared event-read helpers so this
  * view and the history rows cannot drift on what a span is. */
@@ -360,6 +371,7 @@ function detailFrom(
     peakContextTokens: runPeakContextOf(end),
     ...runPromptFields(end),
     ...runCutOffField(end),
+    ...runBillingField(end),
     ...runCompactionFields(end),
     contextWindow: seamContextWindowForRole(loadConfigSafe(root).config ?? defaultConfig(), role, root),
     events: block,

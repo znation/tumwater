@@ -124,16 +124,25 @@ function runCompactionCell(d: RunDetail): string | null {
   return checkpoint > 0 ? `compactions ${compactions} (${checkpoint} checkpoint-driven)` : `compactions ${compactions}`;
 }
 
+/** The run's billing cell: the mode the backend reported (`billing subscription` / `billing API`),
+ * omitted when the run reported none. The model cell already names the backend-qualified selector,
+ * so the cell does not repeat the agent. */
+function runBillingCell(d: RunDetail): string | null {
+  if (d.billing === undefined) return null;
+  return d.billing === "subscription" ? "billing subscription" : "billing API";
+}
+
 /** The run's model cell, the model the run started on. */
 function runModelCell(d: RunDetail): string | null {
   if (d.model === null) return null;
   return d.model;
 }
 
-/** The summary cells in today's push order — result, cut-off, duration, usage, prompt,
- * pre-edit, peak-context, compactions, model — each present only when its guard omits nothing. */
+/** The summary cells in today's push order — result, cut-off, duration, usage, billing,
+ * prompt, pre-edit, peak-context, compactions, model — each present only
+ * when its guard omits nothing. */
 function runSummaryCells(d: RunDetail): string[] {
-  return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runCompactionCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
+  return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runBillingCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runCompactionCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
 }
 
 /** The post-merge review cell: the live queue entry's state for the run's landed commit, so
@@ -183,7 +192,8 @@ function runTrailLines(d: RunDetail): string[] {
 
 /** The human view of a RunDetail: one summary line assembled from the per-cell and
  * per-trail-step helpers — the result (or in-flight/unpaired marker), cut-off, duration,
- * usage, prompt, pre-edit, peak-context and model cells, then the committed sha, `merged as`,
+ * usage, billing, prompt, pre-edit, peak-context and model cells, then the
+ * committed sha, `merged as`,
  * merge-latency and reverted suffix cells — and each event through formatEvent. A queued run
  * whose merge has finished shows that verdict in the header and ends with the merge's outcome
  * line; a leftover-recovery run's verdict is the failed attempt it re-queued

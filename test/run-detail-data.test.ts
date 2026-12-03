@@ -510,3 +510,21 @@ test("readRunDetail carries a run's compaction counts", () => {
   assert.ok(!("compactions" in inflight));
   assert.ok(!("checkpointCompactions" in inflight));
 });
+
+test("readRunDetail names the billing the run_end reported", () => {
+  const sub = tmpdir();
+  writeEvents(sub, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 2000, run: 1, tokens: 1200, costUsd: 0, billing: "subscription" })]);
+  assert.equal(readRunDetail(sub, "feature", 1)!.billing, "subscription");
+  const api = tmpdir();
+  writeEvents(api, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 2000, run: 1, tokens: 1200, costUsd: 0.5, billing: "api" })]);
+  assert.equal(readRunDetail(api, "feature", 1)!.billing, "api");
+  // A run whose end carries neither, or a non-string or other value, omits the key.
+  const none = tmpdir();
+  writeEvents(none, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 2000, run: 1, tokens: 1200 })]);
+  assert.equal("billing" in readRunDetail(none, "feature", 1)!, false);
+  for (const bogus of ["free", 7, null] as const) {
+    const root = tmpdir();
+    writeEvents(root, [startEvent({ ts: 1000, run: 1 }), endEvent({ ts: 2000, run: 1, billing: bogus } as never)]);
+    assert.equal("billing" in readRunDetail(root, "feature", 1)!, false);
+  }
+});
