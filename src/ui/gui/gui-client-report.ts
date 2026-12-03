@@ -65,14 +65,16 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     const t = data.totals;
     const days = Math.max(1, Number(data.days) || data.series.length || 1);
     // The window's prompt-token readings, summed across the day series from the already-landed
-    // promptTokensByRole/cacheReadTokensByRole maps; a missing map or value is zero and the cache
-    // total clamps to the prompt total.
-    let prompt = 0, cache = 0;
+    // promptTokensByRole/cacheReadTokensByRole/preEditPromptTokensByRole maps; a missing map or
+    // value is zero and the cache and pre-edit totals each clamp to the prompt total.
+    let prompt = 0, cache = 0, preEdit = 0;
     for (const day of data.series || []) {
       for (const v of Object.values(day.promptTokensByRole || {})) prompt += Number(v) || 0;
       for (const v of Object.values(day.cacheReadTokensByRole || {})) cache += Number(v) || 0;
+      for (const v of Object.values(day.preEditPromptTokensByRole || {})) preEdit += Number(v) || 0;
     }
     cache = Math.min(cache, prompt);
+    preEdit = Math.min(preEdit, prompt);
     // The per-day average every tile's sub-line carries: the shared "≈ " prefix and division by
     // the window's day count, with the tile's own formatter for the quotient (counts keep one
     // decimal, runs and tokens round, money reuses fmtUsd). One home for the prefix and the
@@ -93,7 +95,12 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       tile("Runs", "refresh", String(t.runs), perDay(t.runs, Math.round)),
       tile("Output tokens", "bars", fmtTokens(t.tokensOut), perDay(t.tokensOut, (v) => fmtTokens(Math.round(v)))),
       tile("Prompt tokens", "bars", fmtTokens(prompt), perDay(prompt, (v) => fmtTokens(Math.round(v))),
-        prompt > 0 && cache > 0 ? " · " + Math.min(100, Math.round((100 * cache) / prompt)) + "% cached" : undefined),
+        (() => {
+          const shares = [];
+          if (prompt > 0 && cache > 0) shares.push(Math.min(100, Math.round((100 * cache) / prompt)) + "% cached");
+          if (prompt > 0 && preEdit > 0) shares.push(Math.min(100, Math.round((100 * preEdit) / prompt)) + "% pre-edit");
+          return shares.length ? " · " + shares.join(" · ") : undefined;
+        })()),
       tile("Spent", "dollar", fmtUsd(t.costUsd), perDay(t.costUsd, fmtUsd),
         t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : undefined),
     ].join("");

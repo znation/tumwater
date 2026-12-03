@@ -612,19 +612,34 @@ test("the Usage Prompt tokens tile sums the series' prompt/cache maps and clamps
 
   const team = await runWith({
     days: 7, from: "2026-10-01", to: "2026-10-07",
-    series: [{ ...baseDay, promptTokensByRole: { feature: 12000, qa: 3000 }, cacheReadTokensByRole: { feature: 9000 } }],
+    series: [{ ...baseDay, promptTokensByRole: { feature: 12000, qa: 3000 }, cacheReadTokensByRole: { feature: 9000 }, preEditPromptTokensByRole: { feature: 3000 } }],
     totals, coversFullWindow: true,
   });
   assert.match(team, /class='stats seven'/);
-  assert.match(team, /Prompt tokens<\/span><span class='stat-value'>15000<\/span><span class='stat-sub'>≈ 2143 a day · 60% cached<\/span>/);
+  assert.match(team, /Prompt tokens<\/span><span class='stat-value'>15000<\/span><span class='stat-sub'>≈ 2143 a day · 60% cached · 20% pre-edit<\/span>/);
 
   const scoped = await runWith({
     days: 7, from: "2026-10-01", to: "2026-10-07", role: "feature",
-    series: [{ ...baseDay, promptTokensByRole: { feature: 12000 }, cacheReadTokensByRole: { feature: 9000 } }],
+    series: [{ ...baseDay, promptTokensByRole: { feature: 12000 }, cacheReadTokensByRole: { feature: 9000 }, preEditPromptTokensByRole: { feature: 3000 } }],
     totals, coversFullWindow: true,
   });
   assert.match(scoped, /class='stats five'/);
-  assert.match(scoped, /Prompt tokens<\/span><span class='stat-value'>12000<\/span><span class='stat-sub'>≈ 1714 a day · 75% cached<\/span>/);
+  assert.match(scoped, /Prompt tokens<\/span><span class='stat-value'>12000<\/span><span class='stat-sub'>≈ 1714 a day · 75% cached · 25% pre-edit<\/span>/);
+
+  const preEditOnly = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07",
+    series: [{ ...baseDay, promptTokensByRole: { feature: 12000 }, preEditPromptTokensByRole: { feature: 3000 } }],
+    totals, coversFullWindow: true,
+  });
+  assert.match(preEditOnly, /Prompt tokens<\/span><span class='stat-value'>12000<\/span><span class='stat-sub'>≈ 1714 a day · 25% pre-edit<\/span>/);
+  assert.doesNotMatch(preEditOnly, /% cached/);
+
+  const preEditClamped = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07",
+    series: [{ ...baseDay, promptTokensByRole: { feature: 100 }, preEditPromptTokensByRole: { feature: 200 } }],
+    totals, coversFullWindow: true,
+  });
+  assert.match(preEditClamped, /100% pre-edit/);
 
   const empty = await runWith({
     days: 7, from: "2026-10-01", to: "2026-10-07",
@@ -632,6 +647,7 @@ test("the Usage Prompt tokens tile sums the series' prompt/cache maps and clamps
   });
   assert.match(empty, /Prompt tokens<\/span><span class='stat-value'>0<\/span><span class='stat-sub'>≈ 0 a day<\/span>/);
   assert.doesNotMatch(empty, /% cached/);
+  assert.doesNotMatch(empty, /% pre-edit/);
 
   const clamped = await runWith({
     days: 7, from: "2026-10-01", to: "2026-10-07",
