@@ -228,7 +228,7 @@ type SnapshotRole = StatusSnapshot["roles"][number];
  * numbers (roleRowCells single-homes the per-role live-tail read the GUI payload repeats). */
 interface StatusRowMetric {
   s: SnapshotRole;
-  m: { generated: number; peakCtx: number; prompt: number; cacheRead: number };
+  m: { generated: number; peakCtx: number; prompt: number; cacheRead: number; preEdit: number };
   live: LiveProgress | null;
   phase: string;
   role: string;
@@ -375,7 +375,7 @@ function statusRowMetrics(root: string, snap: StatusSnapshot): StatusRowMetric[]
     const cells = roleRowCells(snap, root, s);
     return {
       s,
-      m: { generated: cells.generated, peakCtx: cells.peakCtx, prompt: cells.prompt, cacheRead: cells.cacheRead },
+      m: { generated: cells.generated, peakCtx: cells.peakCtx, prompt: cells.prompt, cacheRead: cells.cacheRead, preEdit: cells.preEdit },
       live: cells.live,
       phase: cells.phase,
       role: s.role,
@@ -433,7 +433,7 @@ function statusRoleRows(
       statusCell(String(s.runs)),
       statusCell(String(s.commits)),
       statusCell(compactTokens(m.generated)),
-      statusCell(promptCell(m.prompt, m.cacheRead)),
+      statusCell(promptCell(m.prompt, m.cacheRead, m.preEdit)),
       statusCell(contextShareLabel(m.peakCtx, s.contextWindow)),
       statusCell(usd(s.totalCostUsd)),
       statusCell(usd(dailyCost(s))),
@@ -457,7 +457,11 @@ function statusTotalsRow(snap: StatusSnapshot, scoped: boolean, withMetrics: rea
     "",
     "",
     compactTokens(withMetrics.reduce((sum, { m }) => sum + m.generated, 0)),
-    promptCell(withMetrics.reduce((sum, { m }) => sum + m.prompt, 0), withMetrics.reduce((sum, { m }) => sum + m.cacheRead, 0)),
+    promptCell(
+      withMetrics.reduce((sum, { m }) => sum + m.prompt, 0),
+      withMetrics.reduce((sum, { m }) => sum + m.cacheRead, 0),
+      withMetrics.reduce((sum, { m }) => sum + m.preEdit, 0),
+    ),
     compactTokens(Math.max(0, ...withMetrics.map(({ m }) => m.peakCtx))),
     usd(snap.roles.reduce((sum, s) => sum + s.totalCostUsd, 0)),
     // The team's today-spend, from the snapshot's budget block — the same number the header

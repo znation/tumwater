@@ -869,16 +869,19 @@ test("a scoped status table filters roleCaps to the scoped group", () => {
 
 test("prompt cell: - when no completed run reported a prompt; 46.5k (67% cached); clamped; totals row sums", () => {
   const snap = snapshotWith([
-    { role: "clean", promptTokens: 46_500, cacheReadTokens: 31_000, generatedTokens: 1000 },
-    { role: "dedupe", promptTokens: 200, cacheReadTokens: 250, generatedTokens: 100 },
+    { role: "clean", promptTokens: 46_500, cacheReadTokens: 31_000, preEditPromptTokens: 12_000, generatedTokens: 1000 },
+    { role: "dedupe", promptTokens: 200, cacheReadTokens: 250, preEditPromptTokens: 400, generatedTokens: 100 },
+    { role: "tidy", promptTokens: 4650, preEditPromptTokens: 1000, generatedTokens: 10 },
   ]);
   const out = renderStatus(tmpdir(), snap);
   const cleanRow = rowOf(out, "clean");
-  assert.match(cleanRow, /46\.5k \(67% cached\)/);
+  assert.match(cleanRow, /46\.5k \(67% cached · 26% pre-edit\)/);
   const dedupeRow = rowOf(out, "dedupe");
-  assert.match(dedupeRow, /200 \(100% cached\)/, "cache above the prompt total clamps to 100%");
+  assert.match(dedupeRow, /200 \(100% cached · 100% pre-edit\)/, "cache and pre-edit above the prompt total clamp to 100%");
+  const tidyRow = rowOf(out, "tidy");
+  assert.match(tidyRow, /4650 \(22% pre-edit\)/, "pre-edit with no cache prints only the pre-edit share");
   const totals = out.split("\n").at(-1) ?? "";
-  assert.match(totals, /46\.7k \(67% cached\)/, "totals row pools prompt and cache");
+  assert.match(totals, /51\.4k \(61% cached · 26% pre-edit\)/, "totals row pools prompt, cache and pre-edit");
 
   const noPrompt = snapshotWith([{ role: "clean", promptTokens: 0, generatedTokens: 1000 }]);
   const out2 = renderStatus(tmpdir(), noPrompt);

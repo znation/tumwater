@@ -127,7 +127,7 @@ function roleActivityFields(phase: string, live: RoleLive) {
 /** The row's runs, commits, generated/peak context, and spend tallies: the run and commit
  * counts, the generated and peak context, the preformatted peak share, and the total and today
  * spend. */
-function roleTallyFields(s: RoleState, generated: number, peakCtx: number, prompt: number, cacheRead: number) {
+function roleTallyFields(s: RoleState, generated: number, peakCtx: number, prompt: number, cacheRead: number, preEdit: number) {
   return {
     runs: s.runs,
     commits: s.commits,
@@ -135,15 +135,17 @@ function roleTallyFields(s: RoleState, generated: number, peakCtx: number, promp
     peakCtx,
     prompt,
     cacheRead,
+    preEdit,
     // The preformatted peak-ctx share of the role's declared window (part 3c): shipped
     // beside `peakCtx` so `status --json` and the GUI carry the label the status table prints
     // without re-resolving the window. Present only where a window is declared, so a window-less
     // role's payload shape is unchanged.
     ...(s.contextWindow !== undefined ? { peakCtxLabel: contextShareLabel(peakCtx, s.contextWindow) } : {}),
-    // The prompt cell's exact text (compactTokens + ` (<share>% cached)` when cache is positive),
-    // shipped beside `prompt`/`cacheRead` so consumers need not re-format it. Present only when the
-    // prompt total is positive — the table's `-` cell has no label.
-    ...(prompt > 0 ? { promptLabel: promptCell(prompt, cacheRead) } : {}),
+    // The prompt cell's exact text (compactTokens + ` (<share>% cached · <share>% pre-edit)`
+    // when a share is positive), shipped beside `prompt`/`cacheRead`/`preEdit` so consumers
+    // need not re-format it. Present only when the prompt total is positive — the table's
+    // `-` cell has no label.
+    ...(prompt > 0 ? { promptLabel: promptCell(prompt, cacheRead, preEdit) } : {}),
     costUsd: s.totalCostUsd,
     // The role's spend for the local day (the daily budget window): 0 while its stamp
     // is stale or missing — same helper and semantics as the status table's `today` column.
@@ -210,13 +212,13 @@ function roleRows(snap: StatusSnapshot, root: string) {
     // roleRowCells single-homes the per-role tail read + metrics + phase derivation the
     // status table (status-render.ts's renderStatus) repeats, so the two surfaces cannot
     // drift apart.
-    const { live, generated, peakCtx, prompt, cacheRead, phase } = roleRowCells(snap, root, s);
+    const { live, generated, peakCtx, prompt, cacheRead, preEdit, phase } = roleRowCells(snap, root, s);
     return {
       ...roleIdentityFields(s),
       ...roleModelFields(s),
       ...roleInstanceFields(s),
       ...roleActivityFields(phase, live),
-      ...roleTallyFields(s, generated, peakCtx, prompt, cacheRead),
+      ...roleTallyFields(s, generated, peakCtx, prompt, cacheRead, preEdit),
       ...roleHistoryFields(s),
       ...roleScheduleFields(s),
     };

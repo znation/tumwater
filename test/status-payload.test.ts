@@ -196,15 +196,17 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   const s = freshRunnerState("feature");
   s.promptTokens = 46_500;
   s.cacheReadTokens = 31_000;
+  s.preEditPromptTokens = 12_000;
   saveRunnerState(repo, s);
   const payload = (await statusPayload(repo)) as {
-    roles: Array<{ role: string; prompt: number; cacheRead: number; promptLabel?: string }>;
+    roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;
   };
   const feature = payload.roles.find((l) => l.role === "feature");
   assert.ok(feature, "feature role present in payload");
   assert.equal(feature.prompt, 46_500);
   assert.equal(feature.cacheRead, 31_000);
-  assert.equal(feature.promptLabel, "46.5k (67% cached)");
+  assert.equal(feature.preEdit, 12_000);
+  assert.equal(feature.promptLabel, "46.5k (67% cached · 26% pre-edit)");
 
   // A cache reading above the prompt total clamps the share; a prompt with no cache is just bare.
   const repo2 = makeRepo();
@@ -214,7 +216,7 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   s2.cacheReadTokens = 25_000;
   saveRunnerState(repo2, s2);
   const payload2 = (await statusPayload(repo2)) as {
-    roles: Array<{ role: string; prompt: number; cacheRead: number; promptLabel?: string }>;
+    roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;
   };
   assert.equal(payload2.roles.find((l) => l.role === "feature")?.promptLabel, "20.0k (100% cached)");
 
@@ -225,7 +227,7 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   s3.cacheReadTokens = 0;
   saveRunnerState(repo3, s3);
   const payload3 = (await statusPayload(repo3)) as {
-    roles: Array<{ role: string; prompt: number; cacheRead: number; promptLabel?: string }>;
+    roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;
   };
   assert.equal(payload3.roles.find((l) => l.role === "feature")?.promptLabel, "46.5k");
 
@@ -235,11 +237,12 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   const s4 = freshRunnerState("feature");
   saveRunnerState(repo4, s4);
   const payload4 = (await statusPayload(repo4)) as {
-    roles: Array<{ role: string; prompt: number; cacheRead: number; promptLabel?: string }>;
+    roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;
   };
   const f4 = payload4.roles.find((l) => l.role === "feature");
   assert.equal(f4?.prompt, 0);
   assert.equal(f4?.cacheRead, 0);
+  assert.equal(f4?.preEdit, 0, "no completed prompt carries preEdit: 0");
   assert.equal(f4?.promptLabel, undefined, "no prompt carries no label");
 
   // A running role carries the zeroed mid-flight read even with the prior completed counts on disk.
@@ -248,14 +251,16 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   const s5 = freshRunnerState("feature");
   s5.promptTokens = 46_500;
   s5.cacheReadTokens = 31_000;
+  s5.preEditPromptTokens = 12_000;
   s5.running = true;
   saveRunnerState(repo5, s5);
   const payload5 = (await statusPayload(repo5)) as {
-    roles: Array<{ role: string; prompt: number; cacheRead: number; promptLabel?: string }>;
+    roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;
   };
   const f5 = payload5.roles.find((l) => l.role === "feature");
   assert.equal(f5?.prompt, 0, "in-flight role reads 0");
   assert.equal(f5?.cacheRead, 0, "in-flight role reads 0 cache");
+  assert.equal(f5?.preEdit, 0, "in-flight role reads 0 pre-edit");
   assert.equal(f5?.promptLabel, undefined, "no label while in flight");
 });
 

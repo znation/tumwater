@@ -337,7 +337,7 @@ export function roleRowCells(
   snap: StatusSnapshot,
   root: string,
   s: RunnerState,
-): { live: LiveProgress | null; generated: number; peakCtx: number; prompt: number; cacheRead: number; phase: string } {
+): { live: LiveProgress | null; generated: number; peakCtx: number; prompt: number; cacheRead: number; preEdit: number; phase: string } {
   const live = s.running && !s.parkedSince
     ? runProgress(root, s, undefined, progressKind(s))
     : null;
@@ -381,7 +381,7 @@ export function roleRowCells(
     // <step>` while no new run may start.
     restartHoldRolePhase(snap.build),
   );
-  return { live, generated: m.generated, peakCtx: m.peakCtx, prompt: m.prompt, cacheRead: m.cacheRead, phase };
+  return { live, generated: m.generated, peakCtx: m.peakCtx, prompt: m.prompt, cacheRead: m.cacheRead, preEdit: m.preEdit, phase };
 }
 
 /** The phase prefixes that make a role a permit holder — working, reviewing, merge. The
@@ -465,15 +465,18 @@ export function sortRolesByState<T extends RoleSortRow>(roles: readonly T[]): T[
 }
 
 /** The `prompt` cell: `-` when the role has no completed run with a prompt reading, else
- * `<prompt>` plus ` (<share>% cached)` when the cache read is positive. */
-export function promptCell(prompt: number, cache: number): string {
+ * `<prompt>` plus ` (<share>% cached · <share>% pre-edit)` when a share is positive. */
+export function promptCell(prompt: number, cache: number, preEdit = 0): string {
   if (!(prompt > 0)) return "-";
   const cell = compactTokens(prompt);
-  if (cache <= 0) return cell;
-  return `${cell} (${wholePercent(Math.min(cache, prompt), prompt)}% cached)`;
+  const shares: string[] = [];
+  if (cache > 0) shares.push(`${wholePercent(Math.min(cache, prompt), prompt)}% cached`);
+  if (preEdit > 0) shares.push(`${wholePercent(Math.min(preEdit, prompt), prompt)}% pre-edit`);
+  return shares.length === 0 ? cell : `${cell} (${shares.join(" · ")})`;
 }
 
-/** Token metrics for display. gen / peak ctx are per-run windows — runner-run.ts resets them at
+/** Token metrics for display. gen / peak ctx / prompt / cacheRead / preEdit are per-run windows —
+ * runner-run.ts resets them at
  * run start, so the persisted values hold only what the current (mid-flight) or last
  * completed run used, never lifetime totals. While a run is in flight the on-disk values
  * are 0 and the live log tail supplies exactly this run's output; idle roles show their
@@ -488,7 +491,7 @@ function displayTokenMetrics(
   root: string,
   s: RunnerState,
   live?: LiveProgress | null,
-): { generated: number; peakCtx: number; prompt: number; cacheRead: number } {
+): { generated: number; peakCtx: number; prompt: number; cacheRead: number; preEdit: number } {
   const inFlight = s.running && !s.parkedSince;
   const p = inFlight ? runProgress(root, s, live) : null;
   // A mid-run partial fold never reads as the last completed run: report 0 while a run is
@@ -499,6 +502,7 @@ function displayTokenMetrics(
     peakCtx: Math.max(s.peakContextTokens, p?.peakContextTokens ?? 0),
     prompt: inFlightRead,
     cacheRead: inFlight ? 0 : (s.cacheReadTokens ?? 0),
+    preEdit: inFlight ? 0 : (s.preEditPromptTokens ?? 0),
   };
 }
 
