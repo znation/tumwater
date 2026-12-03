@@ -435,7 +435,7 @@ function revertedOf(d: RunDetail, all: readonly HarnessEvent[]): RunDetail["reve
       kind: "operator", // vocabulary-ok: the deliberate-revert kind value names the operator role
       sha: e.commit,
       revert: typeof e.revert === "string" ? e.revert : "",
-      failingTests: Array.isArray(e.failingTests) ? (e.failingTests as string[]) : [],
+      failingTests: Array.isArray(e.failingTests) ? e.failingTests.filter((t): t is string => typeof t === "string") : [],
     };
   }
   return null;

@@ -27,7 +27,7 @@ import type { ConflictIntent } from "../prompt/gate-prompts.js";
 async function handbackIntent(wt: string, mainBranch: string, sha: string, conflicted: readonly string[]): Promise<ConflictIntent> {
   const change = (await commitMessage(wt, sha)) ?? "";
   const since = await changeBaseRev(wt, mainBranch, sha);
-  const { commits, omitted } = await mainCommitsTouching(wt, since, mainBranch, conflicted as string[]);
+  const { commits, omitted } = await mainCommitsTouching(wt, since, mainBranch, conflicted);
   return { change, main: commits, ...(omitted > 0 ? { mainOmitted: omitted } : {}) };
 }
 

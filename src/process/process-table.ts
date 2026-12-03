@@ -189,7 +189,10 @@ export const systemProcessProbe: ProcessProbe = {
     }
     try {
       const marks = runMarkersInPs(await readPsEnvironForPids(pids));
-      return new Map(pids.flatMap((p): Array<[number, string[]]> => (marks.has(p) ? [[p, marks.get(p) as string[]]] : [])));
+      return new Map(pids.flatMap((p): Array<[number, string[]]> => {
+        const values = marks.get(p);
+        return values === undefined ? [] : [[p, values]];
+      }));
     } catch {
       // No ps, a wedged table: a miss, never a failed doctor — the argv/cwd half still ran.
       return new Map();

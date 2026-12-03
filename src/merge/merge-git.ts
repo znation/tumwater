@@ -60,7 +60,7 @@ export async function mainCommitsTouching(
   wt: string,
   since: string,
   mainBranch: string,
-  files: string[],
+  files: readonly string[],
 ): Promise<{ commits: MainCommitIntent[]; omitted: number }> {
   if (files.length === 0) return { commits: [], omitted: 0 };
   const out = await gitTry(
