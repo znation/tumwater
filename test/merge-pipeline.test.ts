@@ -45,8 +45,8 @@ process.env.TUMWATER_REVIEW_CHECK_OVERLAP = "0";
  * an abort whose pin is already gone, the reviewer hold, the merge cell's stage, and the failure
  * recoveries. The pin-path basics live in merge-drain.test.ts. */
 // Unit coverage for src/merge/merge-drain.ts — the scheduler seam between the durable merge
-// queue and the merge pipeline (land-queue speed 2c): the dedupe against main, and the serial
-// drain (one gate-then-merge task per kept pin, on a shared
+// queue and the merge pipeline (land-queue speed 2c): the serial drain (one gate-then-merge
+// task per kept pin, on a shared
 // maxConcurrent permit), with the abort and shutdown rules and the marker records the observers
 // read. The review gate's pi runs are real subprocesses behind the fake shim, exactly as
 // merger.test.ts drives mergeApprovedChange.
