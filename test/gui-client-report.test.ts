@@ -306,6 +306,92 @@ test("the Dropped reviews chart stacks per role and seriesHasAny gates it", () =
   assert.equal(seriesHasAny(data, "droppedReviewsByRole"), true);
 });
 
+test("the Compactions chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByRole(d: ReportData): string;
+    chartCompactionsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByRole, chartCompactionsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByRole", "chartCompactionsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 3 }, { compactionsByRole: { feature: 2, bugfix: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { compactionsByRole: { qa: 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const got = titles(chartCompactionsByRole(data));
+  assert.equal(got.length, 3);
+  assert.ok(got.some((t) => t.includes("2026-09-01 · feature: 2 compactions")));
+  assert.ok(got.some((t) => t.includes("2026-09-01 · bugfix: 1 compaction")));
+  assert.ok(got.some((t) => t.includes("2026-09-02 · qa: 1 compaction")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartCompactionsByRole(data)), legendOf(chartRunsByRole(data)));
+  const zero = mk([mkDay("2026-09-01", { feature: 1 }, { compactionsByRole: { feature: 0 } })]);
+  assert.equal(titles(chartCompactionsByRole(zero)).length, 0);
+  assert.equal(seriesHasAny(zero, "compactionsByRole"), false);
+  assert.equal(seriesHasAny(data, "compactionsByRole"), true);
+});
+
+test("the Checkpoint compactions chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartRunsByRole(d: ReportData): string;
+    chartCheckpointCompactionsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartCheckpointCompactionsByRole, chartRunsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartCheckpointCompactionsByRole", "chartRunsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 2 }, { checkpointCompactionsByRole: { feature: 1, qa: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { checkpointCompactionsByRole: { qa: 2 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const got = titles(chartCheckpointCompactionsByRole(data));
+  assert.equal(got.length, 3);
+  assert.ok(got.some((t) => t.includes("2026-09-01 · feature: 1 checkpoint compaction")));
+  assert.ok(got.some((t) => t.includes("2026-09-01 · qa: 1 checkpoint compaction")));
+  assert.ok(got.some((t) => t.includes("2026-09-02 · qa: 2 checkpoint compactions")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartCheckpointCompactionsByRole(data)), legendOf(chartRunsByRole(data)));
+  const zero = mk([mkDay("2026-09-01", { feature: 1 }, { checkpointCompactionsByRole: { feature: 0 } })]);
+  assert.equal(titles(chartCheckpointCompactionsByRole(zero)).length, 0);
+  assert.equal(seriesHasAny(zero, "checkpointCompactionsByRole"), false);
+});
+
+test("reportRoleOrder seeds a role that only compacted with a zero-total row", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartCompactionsByRole(d: ReportData): string;
+  }
+  const { reportRoleOrder, chartCompactionsByRole } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportRoleOrder", "chartCompactionsByRole"],
+  );
+  const totals = zeroReportTotals();
+  const d: ReportData = {
+    days: 1, from: "2026-09-01", to: "2026-09-01",
+    series: [{ date: "2026-09-01", tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, compactionsByRole: { clean: 1 } }],
+    totals, coversFullWindow: true,
+  };
+  assert.deepEqual(reportRoleOrder(d), [["clean", 0]]);
+  const titles = [...chartCompactionsByRole(d).matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  assert.ok(titles.some((t) => t.includes("2026-09-01 · clean: 1 compaction")));
+});
+
 test("the Image reroutes chart stacks per role and seriesHasAny gates it", () => {
   interface Builders {
     reportRoleOrder(d: ReportData): Array<[string, number]>;
@@ -592,6 +678,22 @@ test("the Usage render chain gates the Dropped post-merge reviews by role chart 
   assert.ok(revisions > dropped, "Dropped post-merge reviews by role sits before Revisions by role");
   assert.match(chain, /seriesHasAny\(d, "droppedReviewsByRole"\) \? block\("Dropped post-merge reviews by role", chartDroppedReviewsByRole\(d\), undefined, DROPPED_REVIEWS_TIP\) : ""/);
   assert.equal((chain.match(/block\("Dropped post-merge reviews by role", chartDroppedReviewsByRole\(d\), undefined, DROPPED_REVIEWS_TIP\)/g) || []).length, 1);
+});
+
+test("the Usage render chain gates the Compactions charts right after Refusals by role", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const refusals = chain.indexOf('block("Refusals by role"');
+  const compact = chain.indexOf('block("Compactions by role"');
+  const checkpoint = chain.indexOf('block("Checkpoint compactions by role"');
+  const reroutes = chain.indexOf('block("Image reroutes by role"');
+  assert.ok(refusals >= 0, "the Refusals by role term exists");
+  assert.ok(compact > refusals, "Compactions by role sits after Refusals by role");
+  assert.ok(checkpoint > compact, "Checkpoint compactions by role sits directly after Compactions by role");
+  assert.ok(reroutes > checkpoint, "Image reroutes by role sits after Checkpoint compactions by role");
+  assert.match(chain, /seriesHasAny\(d, "compactionsByRole"\) \? block\("Compactions by role", chartCompactionsByRole\(d\)\) : ""/);
+  assert.match(chain, /seriesHasAny\(d, "checkpointCompactionsByRole"\) \? block\("Checkpoint compactions by role", chartCheckpointCompactionsByRole\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Compactions by role", chartCompactionsByRole\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Checkpoint compactions by role", chartCheckpointCompactionsByRole\(d\)\)/g) || []).length, 1);
 });
 
 test("the Usage render chain gates the Estimated spend by backend chart right after Estimated spend by provider", () => {

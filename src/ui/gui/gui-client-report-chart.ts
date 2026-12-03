@@ -49,7 +49,7 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // Object.prototype key whose inherited value would otherwise seed the counter and satisfy
   // the membership test (the browser twin of addTo's fix; BUGS.md 2026-10-10).
   function reportRoleOrder(data) {
-    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole"]);
+    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole", "compactionsByRole", "checkpointCompactionsByRole"]);
   }
 
   // X-axis labels: MM-DD, thinned to at most seven, counted back from the newest day so today
@@ -420,6 +420,16 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // way as its rejection/revision siblings.
   function chartRefusalsByRole(data) {
     return roleStackChart(data, "refusalsByRole", (n) => plural(n, "refusal"), countAxis, true);
+  }
+  // Session compactions per role, the browser twin of the report's "Compactions by role"
+  // line. A checkpoint-driven compaction is a subset of the total; the two charts read as a pair.
+  function chartCompactionsByRole(data) {
+    return roleStackChart(data, "compactionsByRole", (n) => plural(n, "compaction"), countAxis, true);
+  }
+  // Checkpoint compactions per role, the browser twin of the report's "Checkpoint compactions
+  // by role" line — same shape, same pairing read.
+  function chartCheckpointCompactionsByRole(data) {
+    return roleStackChart(data, "checkpointCompactionsByRole", (n) => plural(n, "checkpoint compaction"), countAxis, true);
   }
   // Image reroutes per role, drawn like the other role stacks: one segment per (day, role)
   // with a reroute.
