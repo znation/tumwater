@@ -762,6 +762,18 @@ test("a test id that only prefixes another test's id does not reuse that test's 
   assert.match(text, /### `test_alpha \(a phrase\)` failed/, "the single parenthesized phrase keeps its own id");
 });
 
+test("a prose heading quoting one parametrize variant covers another variant of the same test", async () => {
+  const root = makeRepo();
+  const heading = "`test_cells (mod.Cls.test_cells) (cell=(10, 1))` fails on some runs";
+  seedCommit(root, "BUGS.md", `# Bugs\n\n## Open\n\n### ${heading}\n\nBody.\n\n## Fixed\n`, "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: "test_cells (mod.Cls.test_cells) (cell=(76, 2))" }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 0, "the variant reuses the open bug instead of filing a quarantine entry");
+  assert.equal(filed.status === "filed" ? filed.bugs.get("test_cells (mod.Cls.test_cells) (cell=(76, 2))") : "", heading);
+});
+
 test("archiveFinishedOnMain skips and leaves the archive intact when an archive file cannot be read", async () => {
   const root = makeRepo();
   seedCommit(root, "PLANS.md", plans("### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n"), "seed plans");

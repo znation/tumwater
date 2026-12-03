@@ -90,12 +90,13 @@ function quarantinedTestId(heading: string): string | undefined {
   return at === -1 ? undefined : heading.slice(1, at);
 }
 
-/** Whether `text` quotes `id` (in backticks or double quotes) as a whole id: the closing quote
- * follows, so an id that merely prefixes a longer test's id does not match. A quarantine title's
- * parametrize variants are matched by quarantinedTestId/quarantineDedupeKey instead, so this
- * lookup never treats a longer id followed by ` (` as the same id. */
+/** Whether `text` quotes a whole id that is `id` or a parametrize variant of it (in backticks or
+ * double quotes): a quoted id matches when its dedupe key does, so a variant reuses its test's
+ * entry while an id that merely prefixes a longer test's id (or a distinct test whose single
+ * parenthesized phrase only follows it) does not. */
 function quotesId(text: string, id: string): boolean {
-  return [`\`${id}\``, `"${id}"`].some((quoted) => text.includes(quoted));
+  const key = quarantineDedupeKey(id);
+  return [...text.matchAll(/`([^`]+)`|"([^"]+)"/g)].some((m) => quarantineDedupeKey(m[1] ?? m[2] ?? "") === key);
 }
 
 /** The start of a quarantine entry's title for `test`, up to the date. appendBugEntryLocked
