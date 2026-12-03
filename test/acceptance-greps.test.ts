@@ -23,6 +23,7 @@ test("grepArgv splits quotes and refuses shell syntax", () => {
     args: ["-rnE", "a|b", "src dir", "--include=*.ts"],
   });
   assert.deepEqual(grepArgv("git grep -n x"), { file: "git", args: ["grep", "-n", "x"] });
+  assert.deepEqual(grepArgv("grep  -n x"), { file: "grep", args: ["-n", "x"] });
   assert.equal(grepArgv("grep x | wc -l"), undefined);
   assert.equal(grepArgv("grep 'x"), undefined);
 });
@@ -58,4 +59,5 @@ test("grepArgv honors an unquoted backslash escape and an unterminated backslash
 
 test("grepArgv returns undefined for a command that is not a grep", () => {
   assert.equal(grepArgv("ls -la"), undefined);
+  assert.equal(grepArgv("git status"), undefined);
 });
