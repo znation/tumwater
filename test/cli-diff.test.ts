@@ -16,6 +16,17 @@ import { allRoleIds } from "../src/roles/roles.js";
 // patch) and its worktree's uncommitted edits — via the CLI the way cli-history tests
 // `history`: seeded repos, child-process runs, output assertions.
 
+test("stripDiffAgeSuffix removes every commit's age suffix before a cross-run comparison", () => {
+  // The two CLI runs this helper exists for usually finish inside the same second, so the
+  // comparisons below would pass even if the normalizer did nothing. Pin the stripping itself
+  // against a literal, or a broken regex only shows up as the load-dependent flake returning.
+  assert.equal(
+    stripDiffAgeSuffix("8707d1f add widget.md · 4s ago\n8707d1f add docs.md · 2h ago"),
+    "8707d1f add widget.md\n8707d1f add docs.md",
+  );
+  assert.equal(stripDiffAgeSuffix("a subject · with a middot, not an age"), "a subject · with a middot, not an age");
+});
+
 /** An initialized repo whose feature worktree holds one unmerged commit ("add widget.md"). */
 async function seededFeatureRepo(): Promise<{ repo: string; wt: string }> {
   const repo = makeRepo();
