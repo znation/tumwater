@@ -1897,3 +1897,49 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
   assert.equal(B.textContent, "Click again to release");
   assert.equal(postedTests.length, 1, "the arm-switch never posts");
 });
+
+test("the GitHub issues by outcome chart stacks per outcome and reportGithubIssueOrder lists each key once", () => {
+  // The GitHub issues by outcome chart is the dashboard twin of the day report's "GitHub
+  // issues by outcome" line: one segment per (day, outcome) stacked in
+  // reportGithubIssueOrder's order. The map is sparse, so a day with none keeps its empty slot.
+  interface Builders {
+    reportGithubIssueOrder(d: ReportData): Array<[string, number]>;
+    chartGithubIssuesByOutcome(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportGithubIssueOrder, chartGithubIssuesByOutcome, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportGithubIssueOrder", "chartGithubIssuesByOutcome", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { githubIssuesByOutcome: { queued: 2, closed: 1 } }),
+    mkDay("2026-09-02", { githubIssuesByOutcome: { lost: 1 } }),
+    mkDay("2026-09-03"),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  assert.deepEqual(reportGithubIssueOrder(data), [["queued", 2], ["closed", 1], ["lost", 1]]);
+  assert.deepEqual(titles(chartGithubIssuesByOutcome(data)), ["2026-09-01 · queued: 2 issues", "2026-09-01 · closed: 1 issue", "2026-09-02 · lost: 1 issue"]);
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02"), mkDay("2026-09-03")]);
+  assert.equal(seriesHasAny(empty, "githubIssuesByOutcome"), false);
+  const zeros = mk([mkDay("2026-09-01", { githubIssuesByOutcome: { queued: 0 } })]);
+  assert.equal(seriesHasAny(zeros, "githubIssuesByOutcome"), false);
+  assert.equal(seriesHasAny(data, "githubIssuesByOutcome"), true);
+});
+
+test("the Usage render chain gates the GitHub issues by outcome chart right after Deferred runs by reason, team only", () => {
+  // The usage view's render chain must name the GitHub issues by outcome chart once, team-only
+  // and gated on the series carrying a positive count, sitting right after the Deferred runs
+  // by reason term.
+  const chain = GUI_CLIENT_REPORT_JS;
+  const deferred = chain.indexOf('block("Deferred runs by reason"');
+  const issues = chain.indexOf('block("GitHub issues by outcome"');
+  assert.ok(deferred >= 0, "the Deferred runs by reason term exists");
+  assert.ok(issues > deferred, "GitHub issues by outcome sits after Deferred runs by reason in the chain");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "githubIssuesByOutcome"\) \? block\("GitHub issues by outcome", chartGithubIssuesByOutcome\(d\), "per day · queued, closed, declined, lost"\) : ""/);
+  assert.equal((chain.match(/block\("GitHub issues by outcome", chartGithubIssuesByOutcome\(d\)/g) || []).length, 1);
+});

@@ -382,6 +382,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (!d.role && seriesHasAny(d, "costByModel") ? block("Cost by model", chartCostByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "notionalByModel") ? block("Estimated spend by model", chartNotionalByModel(d), "per day · API-equivalent, not in the cap") : "") +
         (!d.role && seriesHasAny(d, "deferredByReason") ? block("Deferred runs by reason", chartDeferredByReason(d), "per day · backlog, no-work, plans-full") : "") +
+        (!d.role && seriesHasAny(d, "githubIssuesByOutcome") ? block("GitHub issues by outcome", chartGithubIssuesByOutcome(d), "per day · queued, closed, declined, lost") : "") +
         (seriesHasAny(d, "mergeFailedByRole") ? block("Merge failures by role", chartMergeFailuresByRole(d)) : "") +
         (seriesHasAny(d, "mergeFailedByReason") ? block("Merge failures by reason", chartMergeFailuresByReason(d)) : "") +
         (!d.role && seriesHasAny(d, "validationGapsByTag") ? block("Validation gaps", chartValidationGaps(d), "per day · what made fixed bugs hard to confirm") : "") +

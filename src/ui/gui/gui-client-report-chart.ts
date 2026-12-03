@@ -250,6 +250,13 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return tallyAcross(data.series, ["mergeFailedByReason"], []);
   }
 
+  // Window tallies per GitHub-issues outcome, count desc then key asc — the outcome twin of
+  // reportDeferredOrder, so the "GitHub issues by outcome" chart matches the day report's
+  // line ordering.
+  function reportGithubIssueOrder(data) {
+    return tallyAcross(data.series, ["githubIssuesByOutcome"], []);
+  }
+
   // Window tallies per deferred-reason code, count desc then code asc — the reason twin of
   // reportModelOrder and reportMergeFailureOrder, so the "Deferred runs by reason" chart
   // matches the day report's line ordering, reusing the shared tallyAcross these dynamic-
@@ -313,6 +320,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // the " cached prompt tokens" label, keeping the same palette order and count axis.
   function chartCacheReadTokensByRole(data) {
     return roleStackChart(data, "cacheReadTokensByRole", (n) => fmtTokens(num(n)) + " cached prompt tokens", tokenAxis, true);
+  }
+
+  // GitHub-issues mirror outcomes, per day, stacked by outcome: each segment one (day,
+  // outcome), the dashboard twin of the day report's "GitHub issues by outcome" line.
+  function chartGithubIssuesByOutcome(data) {
+    return stackChart(data, reportGithubIssueOrder(data), "githubIssuesByOutcome", (n) => plural(n, "issue"), countAxis, true);
   }
 
   // The API-equivalent (notional) spend of subscription runs, per role, on the same axis as
