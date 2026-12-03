@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
 import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
-import { clientRegion, ESC_LINE, iconStub } from "./helpers/gui-client-scope.js";
+import { clientRegion, ESC_LINE, iconStub, noopClickClosest } from "./helpers/gui-client-scope.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 
 // The dashboard's detail drawer, browser-side (src/ui/gui/gui-client-drawer.ts): the open/close
@@ -132,7 +132,7 @@ function drawerEnv(opts: { status?: object | null; responses?: Record<string, un
       (d.scheduledWakes ?? (d.scheduledWake ? [d.scheduledWake] : [])).filter(
         (w) => w.atMs > Date.now() && (w.roles.includes(l.role) || (l.instanceOf && w.roles.includes(l.instanceOf))),
       ),
-    clickClosest: () => null,
+    clickClosest: noopClickClosest,
     rowAction: () => {},
     renderMarkdown: (md: string) => `<md>${md}</md>`,
     errorPanel: (title: string) => `<err>${title}</err>`,

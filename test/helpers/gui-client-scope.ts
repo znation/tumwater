@@ -54,3 +54,6 @@ export const identityMarkdown = (md: string) => md;
 
 /** The report seams' error panel: a div carrying the title verbatim. */
 export const errorPanelDiv = (title: string) => "<div class='error'>" + title + "</div>";
+
+/** The clickClosest stand-in for tests that never narrow to a target. */
+export const noopClickClosest = (): null => null;

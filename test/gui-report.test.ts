@@ -17,7 +17,7 @@ import { withGui } from "./fixtures/gui-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeLogLines } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
-import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv } from "./helpers/gui-client-scope.js";
+import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv, noopClickClosest } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
@@ -457,7 +457,7 @@ test("the lazily built Usage/Failures heads carry their blurbs — a dropped blu
       // sees the lazy-built head while the failure path exercises errorPanel wiring too.
       getJson: async () => { throw new Error("/api/report failed: HTTP 503"); },
       errorPanel: errorPanelDiv,
-      clickClosest: () => null,
+      clickClosest: noopClickClosest,
       renderMarkdown: identityMarkdown,
       icon: iconStub,
     });
@@ -508,7 +508,7 @@ test("the Usage sparse-window note is the shared SPARSE_WINDOW_NOTE, verbatim", 
     lastStatus: null,
     getJson: async () => report,
     errorPanel: errorPanelDiv,
-    clickClosest: () => null,
+    clickClosest: noopClickClosest,
     renderMarkdown: identityMarkdown,
     icon: iconStub,
     ...reportFormatStubs,
@@ -550,7 +550,7 @@ test("the scoped Usage render drops the team-only tiles and prints the scope lin
       lastStatus: { roles: [{ role: "feature" }, { role: "bugfix" }] },
       getJson: async () => payload,
       errorPanel: errorPanelDiv,
-      clickClosest: () => null,
+      clickClosest: noopClickClosest,
       renderMarkdown: identityMarkdown,
       icon: iconStub,
       ...reportFormatStubs,
@@ -597,7 +597,7 @@ test("the report Role picker offers base roles only, so an instance id never lab
     lastStatus: { roles: [{ role: "feature" }, { role: "feature-2", instanceOf: "feature" }, { role: "clean" }] },
     getJson: async () => ({ markdown: "# usage" }),
     errorPanel: (title: string) => title,
-    clickClosest: () => null,
+    clickClosest: noopClickClosest,
     renderMarkdown: identityMarkdown,
     icon: iconStub,
     ...reportFormatStubs,
@@ -681,7 +681,7 @@ test("reportEndpoint steps a since window back by its own length with untilMs", 
   const { reportEndpoint } = clientScope<{ reportEndpoint(r: string, d: number, role: string, ms: number | null, step?: number): string }>(
     ["panel-build", "view-scaffold"], ["reportEndpoint", "reportCanStepEarlier", "REPORT_MAX_MS"], {
       document: { getElementById: () => stub },
-      $: () => stub, recall: () => null, store: () => {}, markActive: () => {}, clickClosest: () => null, icon: iconStub,
+      $: () => stub, recall: () => null, store: () => {}, markActive: () => {}, clickClosest: noopClickClosest, icon: iconStub,
     });
   assert.equal(reportEndpoint("report", 14, "", 86400000, 1), "/api/report?sinceMs=172800000&untilMs=86400000");
   assert.equal(reportEndpoint("failures", 14, "clean", 3600000, 2), "/api/failures?sinceMs=10800000&untilMs=7200000&role=clean");
@@ -695,7 +695,7 @@ test("reportCanStepEarlier stops at the server's sinceMs cap", () => {
   const scope = clientScope<{ REPORT_MAX_MS: number; reportCanStepEarlier(ms: number | null, step: number): boolean }>(
     ["panel-build", "view-scaffold"], ["reportEndpoint", "reportCanStepEarlier", "REPORT_MAX_MS"], {
       document: { getElementById: () => stub },
-      $: () => stub, recall: () => null, store: () => {}, markActive: () => {}, clickClosest: () => null, icon: iconStub,
+      $: () => stub, recall: () => null, store: () => {}, markActive: () => {}, clickClosest: noopClickClosest, icon: iconStub,
     });
   assert.equal(scope.REPORT_MAX_MS, REPORT_SINCE_MAX_MS);
   assert.equal(scope.reportCanStepEarlier(86400000, 5), true);
@@ -790,7 +790,7 @@ test("the report window pickers normalize a persisted value outside their menu",
       lastStatus: null,
       getJson: async (url: string) => { getJsonUrls.push(url); return { markdown: "# usage" }; },
       errorPanel: (title: string) => title,
-      clickClosest: () => null,
+      clickClosest: noopClickClosest,
       renderMarkdown: identityMarkdown,
       icon: iconStub,
       ...reportFormatStubs,
@@ -855,7 +855,7 @@ test("the Usage notional chart and Spent-tile figure render only when notional s
       markActive: () => {}, recall: () => null, store: () => {}, lastStatus: null,
       getJson: async () => report,
       errorPanel: errorPanelDiv,
-      clickClosest: () => null, renderMarkdown: identityMarkdown, icon: iconStub,
+      clickClosest: noopClickClosest, renderMarkdown: identityMarkdown, icon: iconStub,
       ...reportFormatStubs,
       workSplit: () => "0 work / 0 maintenance",
     };
