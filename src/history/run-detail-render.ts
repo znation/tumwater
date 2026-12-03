@@ -114,6 +114,16 @@ function runPeakContextCell(d: RunDetail): string | null {
   return `peak ctx ${contextShareLabel(d.peakContextTokens ?? 0, d.contextWindow)}`;
 }
 
+/** The run's compaction cell: how many completed compactions the session wrote, and, when any
+ * were the operator's own checkpoints', that share. Omitted when the run reported none
+ * (byte-identical to today's header). */
+function runCompactionCell(d: RunDetail): string | null {
+  const compactions = d.compactions ?? 0;
+  if (compactions <= 0) return null;
+  const checkpoint = d.checkpointCompactions ?? 0;
+  return checkpoint > 0 ? `compactions ${compactions} (${checkpoint} checkpoint-driven)` : `compactions ${compactions}`;
+}
+
 /** The run's model cell, the model the run started on. */
 function runModelCell(d: RunDetail): string | null {
   if (d.model === null) return null;
@@ -121,9 +131,9 @@ function runModelCell(d: RunDetail): string | null {
 }
 
 /** The summary cells in today's push order — result, cut-off, duration, usage, prompt,
- * pre-edit, peak-context, model — each present only when its guard omits nothing. */
+ * pre-edit, peak-context, compactions, model — each present only when its guard omits nothing. */
 function runSummaryCells(d: RunDetail): string[] {
-  return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
+  return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runCompactionCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
 }
 
 /** The post-merge review cell: the live queue entry's state for the run's landed commit, so

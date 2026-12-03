@@ -1044,3 +1044,30 @@ test("renderRunDetail names the post-merge review cell, each of the four states,
   assert.match(header({ postReview: { state: "fixed", failures: 0, reasons: [], fixed: "bbbbbbbb2222" } }), / · post-merge review fixed as bbbbbbbb$/);
   assert.doesNotMatch(header({ postReview: undefined }), /post-merge review/);
 });
+
+test("renderRunDetail names the run's compactions and the checkpoint-driven share", () => {
+  const base: RunDetail = {
+    role: "feature",
+    run: 1,
+    startTs: 1000,
+    endTs: 2000,
+    durationMs: 1000,
+    result: "changed",
+    model: null,
+    tokens: 1200,
+    costUsd: 0.03,
+    usage: "1200 tok · $0.03",
+    events: [],
+    merge: null,
+    mergedSha: null,
+    reverted: null,
+  };
+  const withShare = renderRunDetail({ ...base, peakContextTokens: 110_000, contextWindow: 131_072, model: "claude", compactions: 3, checkpointCompactions: 2 }).split("\n")[0]!;
+  assert.match(withShare, /peak ctx 110\.0k/);
+  assert.match(withShare, /peak ctx .* · compactions 3 \(2 checkpoint-driven\) · claude/);
+  const noCheckpoints = renderRunDetail({ ...base, compactions: 3 }).split("\n")[0]!;
+  assert.match(noCheckpoints, /compactions 3(?! )/);
+  assert.doesNotMatch(noCheckpoints, /checkpoint-driven/);
+  const plain = renderRunDetail(base).split("\n")[0]!;
+  assert.doesNotMatch(plain, /compactions /);
+});

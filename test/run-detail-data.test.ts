@@ -477,3 +477,36 @@ test("postReview names the live queue entry for the run's landed sha, or is abse
   assert.equal(tornDetail.postReview, undefined);
   assert.ok(!("postReview" in tornDetail));
 });
+
+test("readRunDetail carries a run's compaction counts", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    startEvent({ ts: 1000 }),
+    endEvent({ ts: 2000, result: "changed", compactions: 3, checkpointCompactions: 2 }),
+  ]);
+  const detail = readRunDetail(root, "feature", 1)!;
+  assert.equal(detail.compactions, 3);
+  assert.equal(detail.checkpointCompactions, 2);
+
+  // A checkpoint share larger than the total clamps to it.
+  const clampRoot = tmpdir();
+  writeEvents(clampRoot, [
+    startEvent({ ts: 1000 }),
+    endEvent({ ts: 2000, result: "changed", compactions: 5, checkpointCompactions: 9 }),
+  ]);
+  const clamped = readRunDetail(clampRoot, "feature", 1)!;
+  assert.equal(clamped.compactions, 5);
+  assert.equal(clamped.checkpointCompactions, 5);
+
+  // Neither key on a compaction-free run or an in-flight run.
+  const noneRoot = tmpdir();
+  writeEvents(noneRoot, [startEvent({ ts: 1000 }), endEvent({ ts: 2000, result: "changed" })]);
+  const none = readRunDetail(noneRoot, "feature", 1)!;
+  assert.ok(!("compactions" in none));
+  assert.ok(!("checkpointCompactions" in none));
+  const inflightRoot = tmpdir();
+  writeEvents(inflightRoot, [startEvent({ ts: 1000 })]);
+  const inflight = readRunDetail(inflightRoot, "feature", 1)!;
+  assert.ok(!("compactions" in inflight));
+  assert.ok(!("checkpointCompactions" in inflight));
+});

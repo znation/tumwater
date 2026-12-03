@@ -80,6 +80,13 @@ export interface RunDetail {
    * context ceiling and the harness resumes its pinned session. Absent when the run did not
    * cut off (and for an in-flight run with no end), so a non-cut-off payload is unchanged. */
   cutOff?: boolean;
+  /** The `run_end`'s completed-compaction count (how many completed compactions the run's
+   * session wrote); 0 when the run reported none or is in flight. Absent on a run that
+   * reported none, so a compaction-free run keeps today's exact payload. */
+  compactions?: number;
+  /** The `run_end`'s checkpoint-driven share of `compactions` (clamped to the total); 0 when
+   * the run reported none or is in flight. Absent on a run that reported none. */
+  checkpointCompactions?: number;
   /** The role's resolved primary seam's declared context window — the same seam
    * `tumwater role <id>`'s `- Context window:` line prints — or null when it cannot be
    * known (an unresolvable pair, a broken config, or a missing catalog). Optional so
@@ -286,6 +293,19 @@ function runPromptFields(
   };
 }
 
+/** The run_end's compaction counts, zero-absent like runPromptFields: `checkpointCompactions`
+ * clamped to `compactions`, each key only when positive. */
+function runCompactionFields(
+  end: HarnessEvent | null,
+): Pick<RunDetail, "compactions" | "checkpointCompactions"> {
+  const compactions = end === null ? 0 : nonNegativeNumber(end.compactions, 0);
+  const checkpointCompactions = end === null ? 0 : Math.min(nonNegativeNumber(end.checkpointCompactions, 0), compactions);
+  return {
+    ...(compactions > 0 ? { compactions } : {}),
+    ...(checkpointCompactions > 0 ? { checkpointCompactions } : {}),
+  };
+}
+
 /** The run_end's ceiling-truncation flag, absent when the run did not cut off. */
 function runCutOffField(end: HarnessEvent | null): Pick<RunDetail, "cutOff"> {
   return end !== null && end.cutOff === true ? { cutOff: true } : {};
@@ -310,7 +330,8 @@ function runMergeLatencyField(
 
 /** Fill the payload around a collected block: each concern resolves in its own named helper
  * (runResultOf, runUsageOf, runTimesOf, runModelOf, runUsageTextOf, runPromptFields,
- * runCutOffField, runPeakContextOf, runMergeLatencyField), and this assembles their results.
+ * runCutOffField, runCompactionFields, runPeakContextOf, runMergeLatencyField), and this
+ * assembles their results.
  * Events stay oldest-first; usage/duration pair through the shared event-read helpers so this
  * view and the history rows cannot drift on what a span is. */
 function detailFrom(
@@ -339,6 +360,7 @@ function detailFrom(
     peakContextTokens: runPeakContextOf(end),
     ...runPromptFields(end),
     ...runCutOffField(end),
+    ...runCompactionFields(end),
     contextWindow: seamContextWindowForRole(loadConfigSafe(root).config ?? defaultConfig(), role, root),
     events: block,
     merge,
