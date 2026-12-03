@@ -239,3 +239,35 @@ test("history --summary keeps the empty-state output on an empty log", async () 
   assert.equal((await cli(repo, "history", "--summary")).stdout, "no runs yet\n");
   assert.deepEqual(JSON.parse((await cli(repo, "history", "--summary", "--json")).stdout), { rows: [] });
 });
+
+test("history --summary and --summary --by model name an est. cost column when a run reports notional spend", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli history notional");
+  writeEvents(repo, [
+    { ts: 1787222695956, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1000, notionalCostUsd: 0.42, costUsd: 0 }, // retired-name-ok: legacy event field in a fixture
+    { ts: 1787222696000, loop: "clean", type: "run_end", run: 1, result: "changed", tokens: 500, notionalCostUsd: 0.08 }, // retired-name-ok: legacy event field in a fixture
+    { ts: 1787222700000, loop: "bugfix", type: "run_end", run: 1, result: "changed", tokens: 100 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const text = await cli(repo, "history", "--summary");
+  assert.equal(text.code, 0);
+  const lines = text.stdout.trimEnd().split("\n");
+  assert.match(lines[0]!, /cost\s+est\. cost\s+time/);
+  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+0\s+0\s+100\s+—\s+\$0\.00\s+—\s+—/);
+  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+0\s+0\s+500\s+—\s+\$0\.00\s+\$0\.08/);
+  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+0\s+0\s+1000\s+—\s+\$0\.00\s+\$0\.42/);
+  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+0\s+0\s+1600\s+—\s+\$0\.00\s+\$0\.50/);
+  const json = await cli(repo, "history", "--summary", "--json");
+  const payload = JSON.parse(json.stdout) as { roles: { role: string; notionalCostUsd?: number }[]; total: { notionalCostUsd?: number } };
+  assert.equal(payload.roles.find((r) => r.role === "feature")!.notionalCostUsd, 0.42);
+  assert.equal(payload.roles.find((r) => r.role === "clean")!.notionalCostUsd, 0.08);
+  assert.equal(payload.roles.find((r) => r.role === "bugfix")!.notionalCostUsd, undefined);
+  assert.equal(payload.total.notionalCostUsd, 0.5);
+  const byModel = await cli(repo, "history", "--summary", "--by", "model");
+  assert.equal(byModel.code, 0);
+  // No runs carried a model, so every run lands in the (unknown) bucket; the est. cost column
+  // appears once with the window total, not twice.
+  const modelLines = byModel.stdout.trimEnd().split("\n");
+  assert.match(modelLines[0]!, /cost\s+est\. cost\s+time/);
+  assert.match(modelLines[1]!, /^\(unknown\)\s+3\s+3\s+0.*\$0\.50/);
+  assert.match(modelLines[2]!, /^total\s+3\s+3\s+0.*\$0\.50/);
+});

@@ -87,6 +87,11 @@ export interface HistorySummaryRow {
    * when at least one contributing row carried the flag, so a group with none keeps today's
    * exact JSON shape. Counted in `none` as well — this column only names the subset. */
   cutOffRuns?: number;
+  /** The sum of the summarized rows' `notionalCostUsd` (the subscription-equivalent API spend),
+   * positive-only like the sibling optional fields: the key appears only when at least one
+   * contributing row carried a notional, so a group whose rows reported none keeps today's
+   * exact JSON shape. */
+  notionalCostUsd?: number;
   lastChangeTs: number | null;
 }
 
@@ -110,6 +115,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (row.durationMs !== null) t.durationMs = (t.durationMs ?? 0) + row.durationMs;
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
       if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
+      if (row.notionalCostUsd !== undefined) t.notionalCostUsd = (t.notionalCostUsd ?? 0) + row.notionalCostUsd;
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
   }
@@ -220,6 +226,9 @@ export interface RunRow {
    * self-check's one-turn fix-up reverted the whole change, ending the run `no_change`),
    * true-only like cutOff: absent when the end carried no such flag. */
   selfCheckReverted?: boolean;
+  /** The run_end's subscription-equivalent API spend, positive-only like the peak field: the key
+   * is absent when the end carried none (or zero), so an older run_end keeps today's exact row. */
+  notionalCostUsd?: number;
   usage: string;
   detail: string;
 }
@@ -435,6 +444,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     ...(peak > 0 ? { peakContextTokens: peak } : {}),
     ...(e.cutOff === true ? { cutOff: true } : {}),
     ...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {}),
+    ...(usage.notionalCostUsd > 0 ? { notionalCostUsd: usage.notionalCostUsd } : {}),
     role: eventRole(e),
     run: eventRun(e),
     result: queuedRowResult(e, outcomeText(e), evidence),

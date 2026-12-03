@@ -632,14 +632,18 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // none. Pure — the view's render paints what this returns.
   function summaryTableHtml(header, entries) {
     const cell = (r, key, fmt) => "<td class='num'>" + esc(fmt ? fmt(r[key]) : r[key]) + "</td>";
+    const showEst = entries.some((e) => (e.row.notionalCostUsd ?? 0) > 0);
     const rowsHtml = entries.map((e) => { const r = e.row; return (
       "<tr" + (e.total ? " class='hist-total'" : "") + ">" +
       "<td class='mono'>" + (e.labelHtml || esc(e.label)) + "</td>" +
       cell(r, "runs") + cell(r, "changes") + cell(r, "none") + cell(r, "cutOffRuns", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "refused") + cell(r, "problems") +
       cell(r, "tokens", (n) => fmtTokens(Number(n))) + cell(r, "peakContextTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) + cell(r, "costUsd", (n) => fmtUsd(Number(n))) +
+      (showEst ? "<td class='num'>" + (r.notionalCostUsd === undefined || r.notionalCostUsd === null ? "—" : esc(fmtUsd(Number(r.notionalCostUsd)))) + "</td>" : "") +
       "<td class='num'>" + durCell(r.durationMs) + "</td>" +
       "<td>" + esc(r.lastChangeTs === null || r.lastChangeTs === undefined ? "—" : fmtAgo(Number(r.lastChangeTs))) + "</td></tr>"); }).join("");
-    return "<div class='table-wrap'><table class='table history'><thead><tr><th>" + esc(header) + "</th><th class='num'>Runs</th><th class='num'>Merged</th><th class='num'>None</th><th class='num'>Cut off</th><th class='num'>Refused</th><th class='num'>Problems</th><th class='num'>Tokens</th><th class='num'>Peak ctx</th><th class='num'>Cost</th><th class='num'>Time</th><th>Last change</th></tr></thead><tbody>" +
+    return "<div class='table-wrap'><table class='table history'><thead><tr><th>" + esc(header) + "</th><th class='num'>Runs</th><th class='num'>Merged</th><th class='num'>None</th><th class='num'>Cut off</th><th class='num'>Refused</th><th class='num'>Problems</th><th class='num'>Tokens</th><th class='num'>Peak ctx</th><th class='num'>Cost</th>" +
+      (showEst ? "<th class='num'>Est. cost</th>" : "") +
+      "<th class='num'>Time</th><th>Last change</th></tr></thead><tbody>" +
       rowsHtml + "</tbody></table></div>";
   }
   function histSummaryHtml(summary) {

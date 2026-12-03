@@ -915,3 +915,51 @@ test("runRowsOnModels keeps exact, case-sensitive matches and drops null-model r
   assert.deepEqual(runRowsOnModels(rows, ["M-A"]), [], "a case-different selector matches nothing");
   assert.equal(runRowsOnModels(rows, ["null"]).length, 0);
 });
+
+test("runRows carries a positive notionalCostUsd and omits an absent or zero one", () => {
+  const rows = runRows(
+    [
+      endEvent({ ts: 1000, run: 1, tokens: 1000, notionalCostUsd: 0.42 }),
+      endEvent({ ts: 2000, run: 2 }),
+      endEvent({ ts: 3000, run: 3, notionalCostUsd: 0 }),
+    ],
+    20,
+    null,
+  );
+  // Newest first: the zero-notional run, then the no-notional run, then the carrying run.
+  assert.equal(rows[2]!.notionalCostUsd, 0.42);
+  assert.equal(rows[2]!.costUsd, 0);
+  assert.equal("notionalCostUsd" in rows[0]!, false);
+  assert.equal("notionalCostUsd" in rows[1]!, false);
+});
+
+test("summarizeRunRows sums notional per group and total, zero-absent", () => {
+  const row = (role: string, notionalCostUsd?: number): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(notionalCostUsd !== undefined ? { notionalCostUsd } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([row("feature", 0.42), row("feature", 0.08), row("clean"), row("bugfix")]);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.notionalCostUsd, 0.5);
+  assert.equal("notionalCostUsd" in summary.roles.find((r) => r.role === "clean")!, false);
+  assert.equal(summary.total.notionalCostUsd, 0.5);
+  assert.equal("notionalCostUsd" in summarizeRunRows([]).total, false);
+  const byModel = summarizeRunRowsByModel([
+    { ...row("feature", 0.42), model: "a/m1" },
+    { ...row("feature", 0.08), model: "b/m2" },
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.notionalCostUsd, 0.42);
+  assert.equal(byModel.models.find((m) => m.model === "b/m2")!.notionalCostUsd, 0.08);
+});
+
+test("renderSummary shows an est. cost column between cost and time only when a row carries notional", () => {
+  const row = (role: string, notionalCostUsd?: number): HistorySummaryRow => ({
+    role, runs: 1, changes: 1, none: 0, refused: 0, problems: 0, tokens: 1000, costUsd: 0, ...(notionalCostUsd !== undefined ? { notionalCostUsd } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({ roles: [row("feature", 0.42), row("clean")], total: row("total", 0.42) });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /cost\s+est\. cost\s+time/);
+  assert.match(lines[1]!, /\$0\.42/);
+  assert.match(lines[2]!, /—/); // the notional-free role shows a dash
+  assert.match(lines[3]!, /\$0\.42/); // the total carries it too
+  const free = renderSummary({ roles: [row("feature")], total: row("total") });
+  assert.equal(free.split("\n")[0]!.includes("est. cost"), false);
+});
