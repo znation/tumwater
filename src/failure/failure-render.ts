@@ -145,6 +145,7 @@ export function renderFailureMarkdown(data: FailureReportData): string {
   pushFailedRunsByModel(lines, data);
   pushTimeAndSpend(lines, data);
   pushPromptStats(lines, data);
+  pushPromptModelStats(lines, data);
   pushDeltas(lines, data);
   pushClusterSections(lines, data);
   pushMergedSection(lines, data);
@@ -344,6 +345,22 @@ function pushPromptStats(lines: string[], data: FailureReportData): void {
       }
       lines.push(line);
     }
+  }
+}
+
+/** The model twin of pushPromptStats: one line per start model, the heaviest first. Absent
+ * (or empty) when the team digest carries no prompt-model rows, e.g. a role-scoped digest. */
+function pushPromptModelStats(lines: string[], data: FailureReportData): void {
+  if (data.promptStatsByModel === undefined || data.promptStatsByModel.length === 0) return;
+  lines.push("");
+  lines.push("## Prompt tokens by model");
+  for (const row of data.promptStatsByModel) {
+    const share = percent(row.preEditShare, 1);
+    let line = `- ${row.model}: median ${row.medianPromptTokens} prompt tokens/run · ${share} before first edit`;
+    if (row.cacheReadShare !== undefined) {
+      line += ` · ${percent(row.cacheReadShare, 1)} cache reads`;
+    }
+    lines.push(line);
   }
 }
 

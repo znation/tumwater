@@ -1274,3 +1274,65 @@ test("a digest whose starts name no model prints no failed-runs-by-model line", 
   assert.ok(!("failedRunsByModel" in data), "no known start model leaves the field absent");
   assert.doesNotMatch(renderFailureMarkdown(data), /Failed runs by model/);
 });
+
+test("the digest names each start model's prompt-token median and pre-edit share", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0, 1), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 1), loop: "feature", type: "run_start", run: 2, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 1), loop: "bugfix", type: "run_start", run: 1, model: "acme/m2" }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, preEditPromptTokens: 40 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 2, result: "changed", promptTokens: 300, preEditPromptTokens: 20 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "bugfix", type: "run_end", run: 1, result: "changed", promptTokens: 50, preEditPromptTokens: 50, cacheReadTokens: 40 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "qa", type: "run_end", result: "changed", promptTokens: 10, preEditPromptTokens: 4 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectFailureReport(root, 1);
+  assert.deepEqual(data.promptStatsByModel, [
+    { model: "acme/m1", runs: 2, medianPromptTokens: 200, preEditShare: 0.15 },
+    { model: "acme/m2", runs: 1, medianPromptTokens: 50, preEditShare: 1, cacheReadShare: 0.8 },
+  ]);
+  const md = renderFailureMarkdown(data);
+  assert.match(md, /^## Prompt tokens by model$/m);
+  assert.ok(md.indexOf("## Prompt tokens by role") < md.indexOf("## Prompt tokens by model"));
+  assert.match(md, /^- acme\/m1: median 200 prompt tokens\/run · 15% before first edit$/m);
+  assert.match(md, /^- acme\/m2: median 50 prompt tokens\/run · 100% before first edit · 80% cache reads$/m);
+});
+
+test("a role-scoped digest omits the prompt-tokens-by-model section and key", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0, 1), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, preEditPromptTokens: 40 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "qa", type: "run_end", result: "changed", promptTokens: 50, preEditPromptTokens: 5 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const scoped = collectFailureReport(root, 1, "feature");
+  assert.ok(!("promptStatsByModel" in scoped), "a model is not a role: the key stays absent");
+  assert.doesNotMatch(renderFailureMarkdown(scoped), /Prompt tokens by model/);
+  const team = collectFailureReport(root, 1);
+  assert.deepEqual(team.promptStatsByModel, [
+    { model: "acme/m1", runs: 1, medianPromptTokens: 100, preEditShare: 0.4 },
+  ]);
+});
+
+test("a model-less prompt run appears in the role section only", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0, 1), loop: "feature", type: "run_start", run: 1 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, preEditPromptTokens: 40 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectFailureReport(root, 1);
+  assert.equal(data.promptStats.length, 1, "the role row survives");
+  assert.ok(!("promptStatsByModel" in data), "no start model: the model section stays absent");
+  assert.doesNotMatch(renderFailureMarkdown(data), /Prompt tokens by model/);
+});
+
+test("a non-finite prompt reading leaves the model section off too", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    `{"ts":${at(0)},"loop":"feature","type":"run_start","run":1,"model":"acme/m1"}`,
+    `{"ts":${at(0)},"loop":"feature","type":"run_end","run":1,"result":"changed","promptTokens":1e999}`,
+  ]);
+  const data = collectFailureReport(root, 1);
+  assert.ok(!("promptStatsByModel" in data), "a non-finite prompt reading contributes nothing");
+  assert.doesNotMatch(renderFailureMarkdown(data), /Prompt tokens by model|NaN|Infinity/);
+});

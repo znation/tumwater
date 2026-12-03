@@ -24,6 +24,17 @@ export interface OutcomeRow {
   counts: Partial<Record<RunResult, number>>;
 }
 
+/** One start model's prompt-token telemetry over the window: the median prompt tokens a run
+ * sent on that selector, the share of those sent before the run's first edit, and (when some
+ * run reported cache reads) the share read from cache. The model twin of PromptStatRow. */
+export interface PromptModelStatRow {
+  model: string;
+  runs: number; // run_end events with a promptTokens reading
+  medianPromptTokens: number;
+  preEditShare: number; // sum(preEditPromptTokens) / sum(promptTokens), in [0, 1]
+  cacheReadShare?: number; // sum(cacheReadTokens) / sum(promptTokens), in [0, 1]; absent when no run reported a cache read
+}
+
 /** One role's prompt-token telemetry over the window:
  * the median prompt tokens a run sent, and the share of those sent before the run's first
  * edit. Built only from run_end events that carry `promptTokens`; a log written before the
@@ -98,6 +109,7 @@ export interface FailureReportData {
   lossCauses: LossCause[]; // top LOSS_TOP causes by time: error clusters, no_change, context cut-off, self-check-reverted, review-rejected and merge-conflict/merge-blocked authoring
   lossCausesHidden: number; // distinct causes the LOSS_TOP cut dropped — the render marks the cut
   promptStats: PromptStatRow[]; // per-role prompt-token medians, empty when no run_end carries them
+  promptStatsByModel?: PromptModelStatRow[]; // per-start-model prompt-token medians; team digest only, absent when empty
   errors: ClusterSection;
   warnings: ClusterSection;
   reviewFailures: ClusterSection;
