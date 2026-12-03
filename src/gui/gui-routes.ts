@@ -1,8 +1,9 @@
 /** The dashboard's route table: the `METHOD path` key → handler map `startGui` dispatches on,
  * keyed so dispatch is a single lookup. The table is split out of gui-server.ts so the server
- * keeps only the socket, the gates, and the reload wiring — this module owns the routing.
- * `servePage` serves the static HTML page; the rest adapt HTTP onto the per-domain endpoint
- * handlers (GET via gui-endpoints.ts, POST via gui-endpoint-commands.ts). */
+ * keeps only the socket and the reload wiring (the gates live in gui-gates.ts) — this module
+ * owns the routing and the static page. `servePage` serves the static HTML page; the rest adapt
+ * HTTP onto the per-domain endpoint handlers (GET via gui-endpoints.ts, POST via
+ * gui-endpoint-commands.ts). */
 import type http from "node:http";
 import { GUI_PAGE } from "../ui/gui/gui-page.js";
 import { statusPayload } from "../ui/status-payload.js";

@@ -5,8 +5,8 @@
  * failures), and gui-admin-endpoints (prompt-text, doctor, config, config-diff, retire-list,
  * brief, and principles) — the read-only surface, split one family per file the way the POST side
  * keeps a file per command domain. The per-family modules adapt HTTP onto the domain work a
- * layer down; server lifecycle, the socket and the static page stay
- * in gui/gui-server.ts; routing lives in gui/gui-routes.ts and the gates in gui/gui-gates.ts.
+ * layer down; server lifecycle and the socket stay in gui/gui-server.ts, while routing and the
+ * static page live in gui/gui-routes.ts and the gates in gui/gui-gates.ts.
  */
 export { handleTranscript, handleHistory, handleLogs, handleRun, handleRole } from "./gui-history-endpoints.js";
 export { handleBacklog, handleBacklogMatch, handleDiff } from "./gui-backlog-endpoints.js";

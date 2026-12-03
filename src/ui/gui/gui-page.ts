@@ -8,14 +8,14 @@
  * one role, today's progress, every role grouped by what it is doing, the backlog, and the
  * notable activity), History, Usage, Failures, Pending, or Settings. A drawer opens any
  * role's detail and live transcript, or any backlog entry in full. Kept apart from
- * the server module (gui/gui-server.ts) stays about serving. */
+ * the route table (gui/gui-routes.ts), which stays about serving. */
 import { GUI_CLIENT_JS } from "./gui-client.js";
 import { GUI_STYLES } from "./gui-styles.js";
 import { iconSvg, LOGO_SVG } from "./gui-icons.js";
 
 const FAVICON = `data:image/svg+xml,${encodeURIComponent(LOGO_SVG.replace(' class="logo"', ""))}`;
 
-/** The dashboard's HTML page, served by the server module (gui/gui-server.ts): one
+/** The dashboard's HTML page, served by the route table (gui/gui-routes.ts): one
  * template literal with the styles, the client JS and the FAVICON inlined. */
 export const GUI_PAGE = `<!doctype html>
 <html lang="en">
