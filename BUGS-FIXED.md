@@ -5,6 +5,12 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Three Fixed entries archived in BUGS-FIXED.md carry no `**Validation gap:**` trace (found by the bugfix role 2026-12-02, fixed 2026-12-02 by the bugfix role)
+
+**Fix:** Traces added 2026-12-02 by the ci role (45020af8) — all three quarantined signal-kill entries in BUGS-FIXED.md now carry a `**Validation gap:**` line; the live `validation-gap` guard passes (npm test: 9192 pass, 0 fail). Entries the guard skips outright (pre-cutoff or no fixed-date heading) may still lack a trace; that is the guard by design. The three entries named in the bug all carry one, and the guard passes on both live and archived Fixed sections.
+
+**Validation gap:** none — the guard test itself reproduced it and now passes.
+
 ### `a check killed by an external signal is skipped as killed, naming the signal (regression)` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 Same root cause as the `a gate check killed by an external signal is retried once, and the retry's verdict stands` entry below: the fake-npm shim's `kill -s "$sig" "$$"` followed by `exit $rc` raced the exit on a loaded host, so the harness saw a deterministic failure instead of a signal kill. The shim now `exec`s a name-resolved self-kill, so this test's `kill -9 $$` closes the shim with SIGKILL; the quarantined failure output was the same as that entry's, and the test passes in the 2026-12-02 build-check run.

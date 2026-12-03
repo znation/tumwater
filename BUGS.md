@@ -6,9 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### Three Fixed entries archived in BUGS-FIXED.md carry no `**Validation gap:**` trace (found by the bugfix role 2026-12-02)
-
-The 2026-12-02 quarantined signal-kill entries archived in BUGS-FIXED.md — `a check killed by an external signal is skipped as killed, naming the signal (regression)`, `a merge-scope check killed by an external signal rejects, naming the signal and real duration`, and `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` — were marked fixed 2026-12-02 but carry no `**Validation gap:**` line, so the live `validation-gap` guard fails on main (3 missing traces reported in 2026-12-02). BUGS-FIXED.md is tumwater-managed; the traces must be added there (or the entries moved back and re-fixed) by a role permitted to edit it.
+_None yet._
 
 ## Fixed
 
@@ -19,7 +17,6 @@ Root cause: the same fake-npm `kill`-then-`exit` race the sibling quarantined en
 **Validation gap:** no-repro — the failure never reproduced deterministically in this worktree (repeat=30/20 all green); the race itself was confirmed by direct repro of the old shell shape, and the covering suite re-ran after the fix.
 
 **Validation gap:** no-repro — the failure is a race under load and was not reproduced deterministically; the fix is grounded in the shim's `exec` path and the test passes on re-run.
-
 
 ## Verified
 
