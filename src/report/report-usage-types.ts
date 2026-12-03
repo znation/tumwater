@@ -186,6 +186,10 @@ export interface UsageFold {
    * (each run's compactions attributed to the model its `run_start` named). Team-only like the
    * other model maps; zero-means-absent. */
   compactionsByModel: Record<string, number>;
+  /** run_end `checkpointCompactions` summed per model selector — the model twin of
+   * `checkpointCompactionsByRole` (each run's checkpoint count attributed to the model its
+   * `run_start` named). Team-only like the other model maps; zero-means-absent. */
+  checkpointCompactionsByModel: Record<string, number>;
   /** run_end notional (subscription, API-equivalent) cost per model selector — the same
    * `run_start` attribution as costByModel on the notional line: a run whose start named no
    * model contributes no entry, and a run that reported no notional spend leaves none.

@@ -94,6 +94,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     deferredByReason: {},
     githubIssuesByOutcome: {},
   };
@@ -213,6 +214,8 @@ function foldRunModelAttribution(
       if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByModel, model, 1);
       const compactions = nonNegativeNumber(ev.compactions, 0);
       if (compactions > 0) addTo(target.compactionsByModel, model, compactions);
+      const checkpointCompactions = nonNegativeNumber(ev.checkpointCompactions, 0);
+      if (checkpointCompactions > 0) addTo(target.checkpointCompactionsByModel, model, checkpointCompactions);
     }
   }
 }

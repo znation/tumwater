@@ -178,6 +178,9 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // The model twin of the role line below: each run's compactions attributed to the model its
   // run_start named; only set when the day had one (zero means absent), like its siblings.
   setMapIfNonempty(day, "compactionsByModel", fold.compactionsByModel);
+  // The checkpoint-driven share of the compactions line above, the model twin of
+  // checkpointCompactionsByRole; only set when the day had one (zero means absent).
+  setMapIfNonempty(day, "checkpointCompactionsByModel", fold.checkpointCompactionsByModel);
   // Deferred runs are a team attribution (a reason is not a role), so only the team
   // series carries the map; only set when a day actually deferred (zero means absent),
   // so a deferral-free day keeps its exact pre-feature shape.

@@ -444,6 +444,8 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
     // The per-model twin of the Compactions by role line below: each run's compactions summed
     // under the model its run_start named; zero-means-absent like its siblings.
     pushPresentRankedLine(lines, "Compactions by model", rankedBy(data.series, "compactionsByModel"));
+    // The per-model twin of Checkpoint compactions by role, directly after the line above.
+    pushPresentRankedLine(lines, "Checkpoint compactions by model", rankedBy(data.series, "checkpointCompactionsByModel"));
   }
 }
 

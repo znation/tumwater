@@ -238,6 +238,7 @@ function sinceRoleMaps(
   | "cutOffRunsByModel"
   | "selfCheckRevertedRunsByModel"
   | "compactionsByModel"
+  | "checkpointCompactionsByModel"
 > &
   Partial<
     Pick<
@@ -313,6 +314,8 @@ function sinceRoleMaps(
     selfCheckRevertedRunsByModel: scopedByRole(acc.selfCheckRevertedRunsByModel, bases),
     // The model twin of the compactions line, same team-only / always-present rule.
     compactionsByModel: scopedByRole(acc.compactionsByModel, bases),
+    // The model twin of the compactions line, same team-only / always-present rule.
+    checkpointCompactionsByModel: scopedByRole(acc.checkpointCompactionsByModel, bases),
     ...nonemptyObj<SinceReport>("deferredByReason", deferred),
     ...nonemptyObj<SinceReport>("githubIssuesByOutcome", issues),
     ...nonemptyObj<SinceReport>("droppedReviewsByRole", scopedByRole(acc.droppedReviewsByRole, bases)),

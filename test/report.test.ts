@@ -751,6 +751,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -794,6 +795,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -839,6 +841,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -879,6 +882,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -912,6 +916,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -947,6 +952,7 @@ test("renderSinceReportMarkdown shows (N failed) on the merge line when a merge 
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -985,6 +991,7 @@ test("renderSinceReportMarkdown prints Commits by role and Estimated by role mat
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1023,6 +1030,7 @@ test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit 
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1064,6 +1072,7 @@ test("renderSinceReportMarkdown renders an empty window's Commits by role and om
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1103,6 +1112,7 @@ test("renderSinceReportMarkdown prints Main red wall-clock for a positive window
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
     compactionsByModel: {},
+    checkpointCompactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
     mainRedMs: 0,
@@ -1640,6 +1650,38 @@ test("report folds compactions per model, day and --since, zero-means-absent", a
   assert.ok(!("compactionsByModel" in quietJson.series[0]), "a compaction-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.deepEqual(quietSince.compactionsByModel, {}, "a compaction-free --since JSON carries an empty map");
+});
+
+test("report folds checkpointCompactions per model, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", compactions: 2, checkpointCompactions: 1 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", compactions: 1 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Compactions by model:\*\* acme\/m1 — 2 · acme\/m2 — 1/);
+  assert.match(md.out, /\*\*Checkpoint compactions by model:\*\* acme\/m1 — 1/, "the checkpoint line prints directly after the compactions line");
+  assert.ok(md.out.indexOf("**Compactions by model:**") < md.out.indexOf("**Checkpoint compactions by model:**"), "checkpoint line follows compactions line");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].checkpointCompactionsByModel, { "acme/m1": 1 });
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Checkpoint compactions by model:\*\* acme\/m1 — 1/, "the window prints the same line");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.checkpointCompactionsByModel, { "acme/m1": 1 });
+  const scoped = await runCli(root, "report", "--role", "feature", "--json", "--since", "6h");
+  assert.deepEqual(JSON.parse(scoped.out).checkpointCompactionsByModel, {}, "a scoped window carries an empty map");
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Checkpoint compactions by model/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("checkpointCompactionsByModel" in quietJson.series[0]), "a checkpoint-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.deepEqual(quietSince.checkpointCompactionsByModel, {}, "a checkpoint-free --since JSON carries an empty map");
 });
 
 test("report folds cut-off runs per role, day and --since, zero-means-absent", async () => {

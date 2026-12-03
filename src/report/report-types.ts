@@ -152,6 +152,10 @@ export interface ReportDay {
    * team-only like selfCheckRevertedRunsByModel; absent when the day has none
    * (zero means absent). */
   compactionsByModel?: Record<string, number>;
+  /** run_end `checkpointCompactions` summed per model selector (the model twin of
+   * checkpointCompactionsByRole); team-only like compactionsByModel; absent when the day
+   * has none (zero means absent). */
+  checkpointCompactionsByModel?: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); team-only like costByModel. Absent when the day's modelled runs
    * reported no notional spend (zero means absent). */
@@ -369,6 +373,10 @@ export interface SinceReport {
   /** run_end `compactions` summed per model selector (the model twin of compactionsByRole);
    * always present (empty map when none), team-only like selfCheckRevertedRunsByModel. */
   compactionsByModel: Record<string, number>;
+  /** run_end `checkpointCompactions` summed per model selector (the model twin of
+   * checkpointCompactionsByRole); always present (empty map when none), team-only like
+   * compactionsByModel. */
+  checkpointCompactionsByModel: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); always present (empty map when none), team-only like costByModel. */
   notionalByModel: Record<string, number>;

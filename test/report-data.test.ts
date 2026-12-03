@@ -1827,6 +1827,23 @@ test("compactions attribute to their run_start model, team day only", () => {
   assert.deepEqual(scoped.compactionsByModel, {}, "a scoped report's map is empty");
 });
 
+test("checkpointCompactions attribute to their run_start model, team day only", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", checkpointCompactions: 2 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "feature", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "feature", type: "run_end", run: 2, result: "no_change", checkpointCompactions: 1 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectReport(root, 3);
+  assert.deepEqual(data.series[2]?.checkpointCompactionsByModel, { "acme/m1": 2, "acme/m2": 1 });
+  assert.ok(!("checkpointCompactionsByModel" in (data.series[0] ?? {})), "a checkpoint-free day omits the key");
+  const since = collectReportSince(root, 3 * 24 * HOUR);
+  assert.deepEqual(since.checkpointCompactionsByModel, { "acme/m1": 2, "acme/m2": 1 });
+  const scoped = collectReportSince(root, 3 * 24 * HOUR, "feature");
+  assert.deepEqual(scoped.checkpointCompactionsByModel, {}, "a scoped report's map is empty");
+});
+
 test("self-check-reverted runs attribute to their run_start model, team day only", () => {
   const root = tmpdir();
   writeEvents(root, [

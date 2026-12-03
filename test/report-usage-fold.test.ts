@@ -313,6 +313,23 @@ test("run_end: compactions are attributed to the model their run_start named", (
   assert.deepEqual(f.compactionsByRole, { feature: 4, bugfix: 5 });
 });
 
+test("run_end: checkpointCompactions are attributed to the model their run_start named", () => {
+  const f = fresh();
+  const models = new Map<string, string>();
+  foldUsageEvent(f, ev("run_start", { source: "feature", run: 1, model: "acme/m1" }));
+  models.set("feature#1", "acme/m1");
+  models.set("feature#2", "acme/m2");
+  models.set("feature#3", "acme/m1");
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "no_change", checkpointCompactions: 2, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "no_change", checkpointCompactions: 1, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 3, result: "no_change", checkpointCompactions: 1, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", run: 4, result: "no_change", checkpointCompactions: 5, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 5, result: "no_change", checkpointCompactions: 0, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 6, result: "no_change", checkpointCompactions: NaN, tokens: 0, costUsd: 0 }), new Map([["feature#6", "acme/m1"]]));
+  assert.deepEqual(f.checkpointCompactionsByModel, { "acme/m1": 3, "acme/m2": 1 });
+  assert.deepEqual(f.checkpointCompactionsByRole, { feature: 4, bugfix: 5 });
+});
+
 test("run_end: cutOff: true counts only runs truncated at the ceiling, per role", () => {
   const f = fresh();
   foldUsageEvent(f, ev("run_end", { source: "feature", result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }));

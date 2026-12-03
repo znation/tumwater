@@ -137,6 +137,8 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedRoleMap(data.selfCheckRevertedRunsByModel));
     // The per-model twin of the Compactions by role line below, same zero-means-absent.
     pushPresentRankedLine(lines, "Compactions by model", rankedRoleMap(data.compactionsByModel));
+    // The per-model twin of the Checkpoint compactions by role line below, same zero-means-absent.
+    pushPresentRankedLine(lines, "Checkpoint compactions by model", rankedRoleMap(data.checkpointCompactionsByModel));
   }
 }
 
