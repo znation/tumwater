@@ -88,6 +88,42 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     ].join("");
   }
 
+  // report-held:start
+  // The browser twin of src/text/duration.ts's durationLabel: the largest whole d/h/m unit
+  // when one divides the span, else the composite 1h30m/1m30s form, else the raw-millisecond
+  // form — so the held-by-gates line echoes the CLI's exact spans.
+  function heldSpanLabel(ms) {
+    const units = [["d", 86400000], ["h", 3600000], ["m", 60000], ["s", 1000]];
+    if (ms === 0) return "0s";
+    for (const [unit, size] of units) {
+      if (size >= 60000 && ms % size === 0) return ms / size + unit;
+    }
+    let rest = ms;
+    const parts = [];
+    for (const [unit, size] of units) {
+      if (rest >= size) {
+        parts.push(Math.floor(rest / size) + unit);
+        rest %= size;
+      }
+    }
+    return rest === 0 ? parts.join("") : ms + "ms";
+  }
+  // The held-by-gates line in the CLI's wording, without the Markdown bold markers (the
+  // paragraph is plain text), in the fixed gate order budget, quiet hours, disk floor,
+  // maintenance, skipping a zero or absent gate. Empty when the totals carry no hold.
+  function heldByGatesText(t) {
+    const held = t && t.heldByGateMs;
+    if (!held) return "";
+    const labels = { budget: "budget", "quiet-hours": "quiet hours", disk: "disk floor", maintenance: "maintenance" };
+    const parts = [];
+    for (const id of ["budget", "quiet-hours", "disk", "maintenance"]) {
+      const ms = held[id];
+      if (ms !== undefined && ms > 0) parts.push(labels[id] + " " + heldSpanLabel(ms));
+    }
+    return parts.length > 0 ? "Held by gates: " + parts.join(" · ") : "";
+  }
+  // report-held:end
+
   // report-role:start
   // The Role picker's options: the team-wide "All roles" empty option plus one option per
   // role, in the team's own order. syncRolePicker escapes every role through it, so the three
@@ -365,7 +401,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       }
       // A scoped report drops to the four scoped tiles and says what it left out, mirroring the
       // CLI's --role report. The team-wide render is unchanged.
-      return "<div class='stats" + (d.role ? "" : " six") + "'>" + reportSummary(d) + "</div>" + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
+      return "<div class='stats" + (d.role ? "" : " six") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
         block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)) +
         block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)) +
         (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +

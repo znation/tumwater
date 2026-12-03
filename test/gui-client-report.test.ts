@@ -1642,6 +1642,51 @@ test("the Usage render chain draws the cost-per-commit lines under the merge-sha
   assert.match(chain, /d\.totals\.notionalCostUsd > 0 \? "<p class='muted cost-per-commit'>" \+ esc\(estimatedPerCommitText\(d\.series\)\) \+ "<\/p>" : ""/);
 });
 
+test("heldSpanLabel pins the CLI's durationLabel forms", () => {
+  const { heldSpanLabel } = clientScope<{ heldSpanLabel(ms: number): string }>(
+    ["report-held"],
+    ["heldSpanLabel"],
+  );
+  assert.equal(heldSpanLabel(7200000), "2h");
+  assert.equal(heldSpanLabel(5400000), "90m");
+  assert.equal(heldSpanLabel(90000), "1m30s");
+  assert.equal(heldSpanLabel(1500), "1500ms");
+  assert.equal(heldSpanLabel(86400000), "1d");
+  assert.equal(heldSpanLabel(45000), "45s");
+  assert.equal(heldSpanLabel(0), "0s");
+});
+
+test("heldByGatesText phrases the held-by-gates line in the CLI's fixed gate order", () => {
+  const { heldByGatesText } = clientScope<{ heldByGatesText(t: ReportTotals): string }>(
+    ["report-held"],
+    ["heldByGatesText"],
+  );
+  const totals: ReportTotals = {
+    tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0,
+    heldByGateMs: { maintenance: 45000, disk: 90000, "quiet-hours": 5400000, budget: 7200000 },
+  };
+  assert.equal(
+    heldByGatesText(totals),
+    "Held by gates: budget 2h \u00b7 quiet hours 90m \u00b7 disk floor 1m30s \u00b7 maintenance 45s",
+  );
+  const zeroHeld: ReportTotals = { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, heldByGateMs: { budget: 0 } };
+  assert.equal(heldByGatesText(zeroHeld), "");
+  const none: ReportTotals = { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 };
+  assert.equal(heldByGatesText(none), "");
+});
+
+test("the Usage render chain draws the held-by-gates paragraph after the stats grid and before the merge-share paragraph", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const summary = chain.indexOf("reportSummary(d)");
+  const held = chain.indexOf("heldByGatesText(d.totals) ?");
+  const merge = chain.indexOf("merge-share");
+  assert.ok(summary >= 0, "the reportSummary term exists");
+  assert.ok(held > summary, "the held-by-gates paragraph sits after reportSummary(d)");
+  assert.ok(held < merge, "the held-by-gates paragraph sits before the merge-share paragraph");
+  assert.match(chain, /heldByGatesText\(d\.totals\) \? "<p class='muted held-by-gates'>" \+ esc\(heldByGatesText\(d\.totals\)\) \+ "<\/p>" : ""/);
+  assert.equal((chain.match(/<p class='muted held-by-gates'>/g) || []).length, 1);
+});
+
 test("quarantineCardHtml renders a Release button per entry and returns empty for none", () => {
   // The Failures view paints the server-served { warning, rows } quarantine as a structured
   // card below the digest, one Release button per row — the twin of `tumwater quarantine
