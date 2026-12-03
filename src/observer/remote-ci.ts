@@ -148,8 +148,9 @@ async function resolveGitHubTarget(
 }
 
 /** The GitHub repo and base branch the project pushes to, or null when there is none: the same
- * resolution as `remoteCiTarget` minus the workflow-file check, so the GitHub issues mirror can
- * use it on any project. Returns `{ repo, branch }` (no remote). */
+ * resolution as `remoteCiTarget` minus its workflow-file check and its `roles.ci.remote: false`
+ * opt-out (that opt-out silences the ci role, not the issues mirror), so the GitHub issues
+ * mirror can use it on any project. Returns `{ repo, branch }` (no remote). */
 export async function githubTarget(
   root: string,
   config: TumwaterConfig,
