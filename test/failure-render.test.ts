@@ -1281,9 +1281,11 @@ test("the digest names each start model's prompt-token median and pre-edit share
     { ts: at(0, 1), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
     { ts: at(0, 1), loop: "feature", type: "run_start", run: 2, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
     { ts: at(0, 1), loop: "bugfix", type: "run_start", run: 1, model: "acme/m2" }, // retired-name-ok: legacy event field in a fixture
+    // The lighter model's run_end comes first so insertion order is not the median-descending
+    // order the section requires; the assertions below would fail if the sort were dropped.
+    { ts: at(0, 2), loop: "bugfix", type: "run_end", run: 1, result: "changed", promptTokens: 50, preEditPromptTokens: 50, cacheReadTokens: 40 }, // retired-name-ok: legacy event field in a fixture
     { ts: at(0, 2), loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 100, preEditPromptTokens: 40 }, // retired-name-ok: legacy event field in a fixture
     { ts: at(0, 2), loop: "feature", type: "run_end", run: 2, result: "changed", promptTokens: 300, preEditPromptTokens: 20 }, // retired-name-ok: legacy event field in a fixture
-    { ts: at(0, 2), loop: "bugfix", type: "run_end", run: 1, result: "changed", promptTokens: 50, preEditPromptTokens: 50, cacheReadTokens: 40 }, // retired-name-ok: legacy event field in a fixture
     { ts: at(0, 2), loop: "qa", type: "run_end", result: "changed", promptTokens: 10, preEditPromptTokens: 4 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const data = collectFailureReport(root, 1);
@@ -1294,6 +1296,7 @@ test("the digest names each start model's prompt-token median and pre-edit share
   const md = renderFailureMarkdown(data);
   assert.match(md, /^## Prompt tokens by model$/m);
   assert.ok(md.indexOf("## Prompt tokens by role") < md.indexOf("## Prompt tokens by model"));
+  assert.ok(md.indexOf("- acme/m1:") < md.indexOf("- acme/m2:"), "the heavier model's line prints first");
   assert.match(md, /^- acme\/m1: median 200 prompt tokens\/run · 15% before first edit$/m);
   assert.match(md, /^- acme\/m2: median 50 prompt tokens\/run · 100% before first edit · 80% cache reads$/m);
 });
