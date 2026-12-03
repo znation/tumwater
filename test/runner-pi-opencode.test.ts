@@ -81,6 +81,11 @@ test("a priced opencode run whose cache write fails still returns the run", asyn
       const result = await runnerPi.runRolePi(root, "work", "tumwater-feature-1-author");
       assert.equal(result.ok, true, `a best-effort demotion must not fail the agent run: ${result.errorMessage}`);
       assert.equal(result.costUsd, 0.05, "the run's own cost is unchanged by the failed write");
+      // Proves the demotion write actually failed (and so the catch-all ran): a write that
+      // landed would have stamped billedAt and read back as priced.
+      const cache = readJson(opencodeModelsPath(root)) as OpencodeCatalogCache;
+      assert.equal(cache.models[FREE_KEY]?.billedAt, undefined, "the unwritable cache stayed untouched");
+      assert.equal(opencodeModelFree(cache, FREE_KEY), true, "the failed write left the model free");
     });
   } finally {
     fs.chmodSync(stateDir, 0o755);
