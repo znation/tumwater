@@ -93,6 +93,26 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 
 **Do not.** Read the subscription account file, infer billing from `costUsd`, `notionalCostUsd`, the model selector or the config, or name the reporter's `agent` (the model cell already carries the backend-qualified selector); add the cell when the run reported no billing, or change the listing rows, the summary table, the report, the `run_end` writer, or `usageText`.
 
+### `tumwater-team runs` marks a run whose pre-queue self-check reverted its whole change with a ` (self-check reverted)` suffix, so a run reading its team sees a sibling discarded its work instead of taking the `no_change` at face value (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the `tumwater history --summary` est. cost entry (src/history/history-data.ts, src/history/history-render.ts, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/gui-client-history.test.ts), and the `tumwater history <role> <n>` billing-cell entry (src/history/run-detail-data.ts, src/history/run-detail-render.ts, test/run-detail-data.test.ts, test/run-detail.test.ts); it reads the already-landed `RunRow.selfCheckReverted` without changing history code, adds no flag, config key, event field, status field, report line or dashboard surface, and touches src/team-cli.ts test/team-cli.test.ts docs/how-it-works.md)
+
+**Goal.** A run can end `no_change` because its pre-queue self-check could not close its findings and reverted the whole change; `run_end` carries `selfCheckReverted: true` for it, and `tumwater history`'s result cell already appends ` (self-check reverted)`. `tumwater-team runs` reads the same `RunRow` but appends only the cut-off suffix, so the team-context view shows that discarded run as an ordinary `no_change` — the one surface a run uses to read its siblings' recent work is the one that hides the loss.
+
+**Approach.**
+- src/team-cli.ts: in `runLine`, add `const reverted = row.selfCheckReverted === true ? " (self-check reverted)" : "";` and place it after the existing `cutOff` fragment and before the model fragment, matching `runRowCells`' result order (` (cut off)` then ` (self-check reverted)`). Update the module docblock's `runs` description, the `USAGE` runs sentence, and `cmdRuns`'s doc comment where they name the suffixes, so the comment and the printed line cannot disagree.
+- docs/how-it-works.md: in the `tumwater-team` paragraph, extend the `tumwater-team runs` sentence beside its cut-off suffix: a run whose `run_end` was reverted by the pre-queue self-check carries ` (self-check reverted)`, the same suffix `tumwater history`'s result cell appends.
+- test/team-cli.test.ts: add a case beside the existing "runs marks a cut-off run with the history suffix" case, using a `run_end` with `result: "no_change", selfCheckReverted: true` and a sibling without the flag, asserting the exact two lines. Add one case covering a `run_end` carrying both `cutOff: true` and `selfCheckReverted: true`, asserting `(cut off) (self-check reverted)` in that order.
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a run whose `run_end` carries `result: "no_change", selfCheckReverted: true` and one whose `run_end` carries the same result without the flag, `tumwater-team runs` prints the first line as `<time> <role> #<n> no_change (self-check reverted) ...` and the second with no suffix.
+- Given a `run_end` carrying both `cutOff: true` and `selfCheckReverted: true`, the line reads `... no_change (cut off) (self-check reverted) ...`; a `run_end` carrying only `cutOff: true` keeps today's ` (cut off)` line unchanged (the existing cut-off test stays unedited and passes).
+- `tumwater-team runs --role <id> -n <n>` still filters and bounds the same rows, and no other view's line changes.
+- test/team-cli.test.ts gains the two cases; docs/how-it-works.md's `tumwater-team runs` sentence names the new suffix and its source flag.
+
+**Do not.** Change `src/history/` or the `RunRow` shape, add the suffix for any other result, infer the reversion from a `no_change` result alone, reorder the existing cut-off/model/duration fragments, or touch `tumwater-team status`, the dashboard, the report, or the `run_end` writer.
+
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
