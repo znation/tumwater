@@ -468,6 +468,7 @@ function pushReportFrictionLines(lines: string[], data: ReportData): void {
   // failure-free window renders no line and an all-zero window renders "-" like the others.
   pushRankedRoleLine(lines, "Failed runs by role", rankedBy(data.series, "failedRunsByRole"));
   pushPresentRankedLine(lines, "Cut-off runs by role", rankedBy(data.series, "cutOffRunsByRole"));
+  pushPresentRankedLine(lines, "Self-check reverted runs by role", rankedBy(data.series, "selfCheckRevertedRunsByRole"));
   pushRankedRoleLine(lines, "Image reroutes by role", rankedBy(data.series, "imageReroutesByRole"));
 }
 

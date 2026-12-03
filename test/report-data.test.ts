@@ -1796,3 +1796,16 @@ test("collectReport narrows a day's cutOffRunsByRole to the scoped base role", (
   const scoped = collectReport(root, 2, "feature");
   assert.deepEqual(scoped.series.at(-1)?.cutOffRunsByRole, { feature: 2 });
 });
+
+test("collectReport narrows a day's selfCheckRevertedRunsByRole to the scoped base role", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "no_change", selfCheckReverted: true, tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature-2", type: "run_end", run: 2, result: "no_change", selfCheckReverted: true, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "clean", type: "run_end", run: 3, result: "no_change", selfCheckReverted: true, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const teamToday = collectReport(root, 2).series.at(-1);
+  assert.deepEqual(teamToday?.selfCheckRevertedRunsByRole, { feature: 1, "feature-2": 1, clean: 1 });
+  const scoped = collectReport(root, 2, "feature");
+  assert.deepEqual(scoped.series.at(-1)?.selfCheckRevertedRunsByRole, { feature: 2 });
+});

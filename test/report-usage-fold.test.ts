@@ -286,3 +286,12 @@ test("run_end: cutOff: true counts only runs truncated at the ceiling, per role"
   assert.deepEqual(f.runsByRole, { feature: 1, bugfix: 1, clean: 1 });
   assert.deepEqual(f.failedRunsByRole, {});
 });
+
+test("run_end: selfCheckReverted: true counts only reverted runs, per role", () => {
+  const f = fresh();
+  foldUsageEvent(f, ev("run_end", { source: "feature", result: "no_change", selfCheckReverted: true, tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "feature", result: "no_change", selfCheckReverted: false, tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "clean", result: "no_change", tokens: 0, costUsd: 0 }));
+  assert.deepEqual(f.selfCheckRevertedRunsByRole, { feature: 1 });
+  assert.deepEqual(f.runsByRole, { feature: 2, clean: 1 });
+});

@@ -241,6 +241,7 @@ function sinceRoleMaps(
       SinceReport,
       | "promptTokensByRole"
       | "cutOffRunsByRole"
+      | "selfCheckRevertedRunsByRole"
       | "cacheReadTokensByRole"
       | "notionalByRole"
       | "notionalByBackend"
@@ -270,6 +271,7 @@ function sinceRoleMaps(
     revisionsByRole: scopedByRole(acc.revisionsByRole, bases),
     refusalsByRole: scopedByRole(acc.refusalsByRole, bases),
     ...nonemptyObj<SinceReport>("cutOffRunsByRole", scopedByRole(acc.cutOffRunsByRole, bases)),
+    ...nonemptyObj<SinceReport>("selfCheckRevertedRunsByRole", scopedByRole(acc.selfCheckRevertedRunsByRole, bases)),
     failedRunsByRole: scopedByRole(acc.failedRunsByRole, bases),
     imageReroutesByRole: scopedByRole(acc.imageReroutesByRole, bases),
     compactionsByRole: scopedByRole(acc.compactionsByRole, bases),

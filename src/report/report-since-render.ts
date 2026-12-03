@@ -179,6 +179,7 @@ function pushSinceFrictionLines(lines: string[], data: SinceReport): void {
   // none renders "-" like the other lines.
   pushRankedRoleLine(lines, "Failed runs by role", rankedRoleMap(data.failedRunsByRole));
   pushPresentRankedLine(lines, "Cut-off runs by role", rankedRoleMap(data.cutOffRunsByRole ?? {}));
+  pushPresentRankedLine(lines, "Self-check reverted runs by role", rankedRoleMap(data.selfCheckRevertedRunsByRole ?? {}));
   pushRankedRoleLine(lines, "Image reroutes by role", rankedRoleMap(data.imageReroutesByRole));
 }
 

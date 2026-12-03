@@ -53,6 +53,10 @@ export interface UsageFold {
    * context ceiling. A parallel tally to runsByRole (never subtracted), the same shape as
    * refusalsByRole; the failure digest's loss ranking is the other reader of the same field. */
   cutOffRunsByRole: Record<string, number>;
+  /** run_end events per role id whose `selfCheckReverted` is true — the discarded-work
+   * subset of the no-change runs (a one-turn fix-up reverted the whole change). A parallel
+   * tally never subtracted from runsByRole, like cutOffRunsByRole. */
+  selfCheckRevertedRunsByRole: Record<string, number>;
   /** Wall-clock ms of each passing full-suite build_check (isPassingFullCheck), unsorted. */
   checkDurationsMs: number[];
   /** Count of failed full-suite build_check events (isRedFullCheck), so a day whose checks went
@@ -262,6 +266,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     revisionsByRole: {},
     refusalsByRole: {},
     cutOffRunsByRole: {},
+    selfCheckRevertedRunsByRole: {},
     checkDurationsMs: [],
     checkFailures: 0,
     mergeWaitsMs: [],
@@ -340,6 +345,7 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
   // runsByRole; a refused run still counts as a run.
   if (ev.result === "refused") addTo(target.refusalsByRole, role, 1);
   if (ev.cutOff === true) addTo(target.cutOffRunsByRole, role, 1);
+  if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByRole, role, 1);
   if (target.runs !== undefined) target.runs++;
 }
 

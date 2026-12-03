@@ -49,6 +49,9 @@ export interface ReportDay {
   /** run_end events per role id whose `cutOff` is true — runs truncated at the model's context
    * ceiling; absent when the day has none (zero means absent). */
   cutOffRunsByRole?: Record<string, number>;
+  /** run_end events per role id whose `selfCheckReverted` is true — the discarded-work
+   * subset of the no-change runs; absent when the day has none (zero means absent). */
+  selfCheckRevertedRunsByRole?: Record<string, number>;
   /** Lower median of the day's passing full-suite check durations (ms); absent when the day
    * has none. */
   checkMedianMs?: number;
@@ -269,6 +272,9 @@ export interface SinceReport {
   refusalsByRole: Record<string, number>;
   /** run_end events per role id whose `cutOff` is true; absent when the window has none. */
   cutOffRunsByRole?: Record<string, number>;
+  /** run_end events per role id whose `selfCheckReverted` is true; absent when the window
+   * has none (zero means absent). */
+  selfCheckRevertedRunsByRole?: Record<string, number>;
   /** error-class run_end events per role id; empty when the window has none. */
   failedRunsByRole: Record<string, number>;
   /** image_reroute events per role id; empty when the window has none. */
