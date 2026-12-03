@@ -326,16 +326,18 @@ test("snapshot carries roleCaps with the figures the footnote needs", async () =
   const cfg = loadConfig(repo);
   cfg.maxDailyCostUsdPerRole = { clean: 10, dedupe: 1 };
   saveConfig(repo, cfg);
-  saveRunnerState(repo, spentRunnerState("clean", 4));
-  saveRunnerState(repo, spentRunnerState("dedupe", 3));
-  // One pinned clock for the snapshot and the expectation: projectCapHit extrapolates from
-  // `now`, so a second Date.now() read a few ms later moves the forecast and fails the match.
-  const now = Date.now();
-  const snap = await snapshot(repo, undefined, now);
+  // Pin one instant through snapshot's clock seam (as the daily-budget test above does): the
+  // spend's day stamp, the snapshot's internal Date.now() read and the expected projection
+  // all derive from it, so the comparison cannot race the two clocks.
+  const now = new Date();
+  now.setHours(12, 0, 0, 0);
+  saveRunnerState(repo, spentRunnerState("clean", 4, now.getTime()));
+  saveRunnerState(repo, spentRunnerState("dedupe", 3, now.getTime()));
+  const snap = await snapshot(repo, undefined, now.getTime());
   assert.deepEqual(snap.roleCaps?.map((c) => c.base), ["clean", "dedupe"]);
   const clean = snap.roleCaps?.find((c) => c.base === "clean");
   assert.equal(clean?.spentUsd, 4);
-  assert.equal(clean?.capHitAt, projectCapHit({ spentUsd: 4, capUsd: 10 }, now), "capHitAt comes from projectCapHit on the same spend and cap");
+  assert.equal(clean?.capHitAt, projectCapHit({ spentUsd: 4, capUsd: 10 }, now.getTime()), "capHitAt comes from projectCapHit on the same spend and cap");
   assert.equal(clean?.over, false);
   assert.deepEqual(clean?.roleIds, ["clean"]);
   const dedupe = snap.roleCaps?.find((c) => c.base === "dedupe");
