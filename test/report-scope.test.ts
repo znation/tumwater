@@ -255,12 +255,27 @@ test("report --since names the prior equal-length window under the Totals line",
   assert.equal(json.totals.tokensOut, 1332);
 });
 
-test("report --since --until compares against the 6h ending 7h ago", async () => {
+test("report --since --until compares against the 5h ending 6h ago", async () => {
   const root = makeRepo();
   seedWindowEvents(root);
   const md = await runCli(root, "report", "--since", "6h", "--until", "1h");
   assert.equal(md.code, 0);
-  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 999 → 555 output tokens · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.25/);
+  assert.match(md.out, /\*\*Compared with the 5h before:\*\* 999 → 555 output tokens · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.25/);
+});
+
+test("report --since --until's prior span is the bounded window's own length", async () => {
+  const root = makeRepo();
+  // The reported window is [6h ago, 1h ago) — 5h long — so its equal-length prior span is
+  // [11h ago, 6h ago). The 11.5h run proves coverage but must stay out of the prior totals; a
+  // prior span read as sinceMs (12h ago) would wrongly fold its 222 tokens in.
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(11.5 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 222 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 999 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 555, costUsd: 0.25 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--until", "1h", "--json")).out);
+  assert.equal(json.totals.tokensOut, 555);
+  assert.equal(json.priorTotals.tokensOut, 999);
 });
 
 test("report --since scopes priorTotals the same way it scopes totals", async () => {

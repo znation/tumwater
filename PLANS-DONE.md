@@ -482,9 +482,10 @@ browser gains the line with no GUI change, the same way the CLI and browser shar
   hand-built test literals typechecking unchanged.
 - `collectReportSince` (src/report/report-since-data.ts) folds the prior span with the one existing
   `foldSinceWindow` reader and turns its accumulator through `sinceScopedTotals` with the same base
-  roles the current window used. The prior span is `[cutoff − sinceMs, cutoff)`, where `cutoff` is
-  `sinceWindowTiming`'s current window start; with `--until` that is
-  `[now − until − since, now − until)`. Set `priorTotals` only when
+  roles the current window used. The prior span is `[cutoff − length, cutoff)`, where `cutoff` is
+  the reported window's start (`now − sinceMs`) and `length` is that window's own length
+  (`sinceMs − untilMs`, or `sinceMs` without `--until`); with `--until` that is
+  `[now − 2·sinceMs + untilMs, now − sinceMs)`. Set `priorTotals` only when
   `eventWindowCovers(prior.raw, priorCutoff)` holds. One extra window read, no new read path and no
   new flag.
 - `pushSinceSummary` (src/report/report-since-render.ts) prints one line directly under
@@ -502,8 +503,8 @@ browser gains the line with no GUI change, the same way the CLI and browser shar
   `**Compared with the 6h before:** 999 → 1332 output tokens · 1 → 2 runs · 0 → 0 commits · $0.00 → $0.25`
   directly under its `**Totals:**` line (`compactTokens` keeps four low digits exact; it only
   shortens at 10,000).
-- `tumwater report --since 6h --until 1h` compares against the 6h ending 7h ago, so its prior side
-  names the 8h run and its current side the 3h run: `999 → 555 output tokens`.
+- `tumwater report --since 6h --until 1h` compares against the equal-length 5h ending 6h ago, so
+  its prior side names the 8h run and its current side the 3h run: `999 → 555 output tokens`.
 - `tumwater report --since 6h --json` carries `priorTotals.tokensOut`, `.runs`, `.commits` and
   `.costUsd` with the prior window's figures; `--role feature --since 6h` scopes `priorTotals` the
   same way it scopes `totals`.

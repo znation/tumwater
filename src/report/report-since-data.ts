@@ -42,11 +42,12 @@ export function collectReportSince(
   const { raw, acc } = foldSinceWindow(root, cutoff, now, end, untilMs);
   const coversFullWindow = eventWindowCovers(raw, cutoff);
   const bases = scopeBases(role);
-  // The prior span is the equal-length window immediately before the reported one: `[cutoff -
-  // sinceMs, cutoff)`, where `cutoff` is the reported window's start (with `--until`, the
-  // window ends `untilMs` ago and starts `untilMs + sinceMs` ago). One more window read, through
-  // the same fold, no new read path.
-  const priorCutoff = cutoff - sinceMs;
+  // The prior span is the equal-length window immediately before the reported one:
+  // `[cutoff - length, cutoff)`, where `cutoff` is the reported window's start (`now - sinceMs`)
+  // and `length` is that window's own length (`sinceMs - untilMs`, or `sinceMs` without
+  // `--until`). One more window read, through the same fold, no new read path.
+  const priorLength = sinceMs - (untilMs ?? 0);
+  const priorCutoff = cutoff - priorLength;
   const prior = foldSinceWindow(root, priorCutoff, now, cutoff, now - cutoff);
   const priorTotals = eventWindowCovers(prior.raw, priorCutoff)
     ? sinceScopedTotals(prior.acc, bases)

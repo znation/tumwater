@@ -73,7 +73,8 @@ function comparisonLine(data: SinceReport): string | undefined {
   if (data.priorTotals === undefined) return undefined;
   const prior = data.priorTotals;
   const cur = data.totals;
-  return `**Compared with the ${durationLabel(data.sinceMs)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
+  const priorLength = data.sinceMs - (data.untilMs ?? 0);
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
 }
 
 /** Runs / tokens / prompt-tokens / cost breakdowns by role. */
