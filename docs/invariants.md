@@ -6415,7 +6415,8 @@ line (`src/events/events.ts`, `src/events/event-labels.ts`, `src/events/event-fo
 
 **Pinned by.** `test/github-issue-scan.test.ts` — "an issue the next listing stops reporting is
 recorded as closed upstream, not lost", "a listing that stopped at MAX_ISSUE_PAGES records no
-upstream closes", "an upstream close skips an issue tumwater closed, and a reopen clears its
+upstream closes", "a capped listing clears a carried upstream close it lists open, and records no
+new loss", "an upstream close skips an issue tumwater closed, and a reopen clears its
 record", "an upstream-close record whose issue the ledger still lists open is never queued or
 closed again", "the upstream-close list keeps the 50 newest records, stored ascending", "a gh
 outage or a failed listing records no upstream close and keeps the records it holds", "losing an
