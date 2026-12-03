@@ -207,13 +207,21 @@ async function queuedMergeClaimKeys(root: string, runners: readonly RoleRunner[]
   // (part 3j/7) is its queue record. A role that still holds a queue file is already covered
   // above, and a pin with no Claim trailer simply holds nothing (a user-request run).
   const queuedRoles = queuedMergeRoles(root);
-  for (const r of runners) {
-    if (queuedRoles.has(r.role) || !INSTANCE_ROLES.has(baseRoleOf(r.role))) continue;
-    const sha = await mergePinSha(root, r.role);
-    if (!sha) continue;
-    const message = await commitMessage(root, sha).catch(() => null);
-    const claim = message === null ? undefined : claimOf(message);
-    if (claim !== undefined) add(r.role, claim.key);
+  // Each pin read is independent: run them concurrently instead of serializing one
+  // ref read + commit read per instance runner. The results feed `add` in order, so the
+  // sets end up identical to the serial loop.
+  const pinned = runners.filter((r) => !queuedRoles.has(r.role) && INSTANCE_ROLES.has(baseRoleOf(r.role)));
+  const reads = await Promise.all(
+    pinned.map(async (r) => {
+      const sha = await mergePinSha(root, r.role);
+      if (!sha) return null;
+      const message = await commitMessage(root, sha).catch(() => null);
+      const claim = message === null ? undefined : claimOf(message);
+      return claim === undefined ? null : { role: r.role, key: claim.key };
+    }),
+  );
+  for (const hit of reads) {
+    if (hit !== null) add(hit.role, hit.key);
   }
   return byBase;
 }
@@ -460,8 +468,13 @@ async function directorPinOwedRun(
   if (sha === null) return { owedRun: false, drainingSha: null };
   const streak = runners.find((r) => r.role === DIRECTOR_ROLE)?.state.mergeConflicts;
   const attempts = conflictAttempts(streak, sha);
-  const present = await commitExists(root, sha).catch(() => false);
-  const stale = present && (await isMergedInto(root, sha, mainBranch));
+  // The two existence probes are independent: run them concurrently — one `cat-file` and one
+  // `merge-base --is-ancestor` instead of two serial spawns per poll.
+  const [present, merged] = await Promise.all([
+    commitExists(root, sha).catch(() => false),
+    isMergedInto(root, sha, mainBranch),
+  ]);
+  const stale = present && merged;
   const draining = present && !stale && attempts < MERGE_CONFLICT_LIMIT;
   return { owedRun: !draining, drainingSha: draining ? sha : null };
 }
