@@ -565,30 +565,47 @@ test("a fresh scope over shared storage paints the director's stored draft, and 
 
 test("an accepted send clears only that target's stored draft; a refused send leaves box and draft intact", async () => {
   const shared = new Map<string, string>();
-  const submit = async (s: ReturnType<typeof composerScope>, text: string) => {
+  const type = (s: ReturnType<typeof composerScope>, text: string) => {
     s.input().value = text;
+    s.fire(s.input(), "input");
+  };
+  const submit = async (s: ReturnType<typeof composerScope>) => {
     await s.fire(s.form(), "submit", SUBMIT);
     await s.flush();
   };
   const s1 = composerScope({ storage: shared });
   s1.scope.renderComposer(STATUS);
-  await submit(s1, "queued message");
+  type(s1, "queued message");
+  await submit(s1);
   assert.equal(s1.input().value, "", "the sent draft is cleared from the box");
+  assert.equal(shared.get("tumwater-draft-director"), "", "the sent target's stored draft is cleared");
 
   const s2 = composerScope({ storage: shared });
   assert.equal(s2.input().value, "", "a sent draft does not come back on reload");
 
-  // A refused send keeps the box text and the stored draft.
+  // A send clears only its own target's stored draft: keep a director draft while sending qa's.
   const s3 = composerScope({ storage: shared });
   s3.scope.renderComposer(STATUS);
-  const input = s3.input();
-  input.value = "keep me";
-  s3.fire(input, "input");
-  s3.setFail(true);
-  await submit(s3, "keep me");
-  assert.equal(input.value, "keep me", "a refused send leaves the box in place");
+  type(s3, "director draft");
+  s3.scope.setTarget("qa");
+  type(s3, "qa message");
+  await submit(s3);
+  assert.equal(s3.input().value, "director draft", "the box returns to the director's kept draft");
   const s4 = composerScope({ storage: shared });
-  assert.equal(s4.input().value, "keep me", "a refused send leaves the stored draft intact");
+  assert.equal(s4.input().value, "director draft", "the other target's stored draft survives the send");
+  s4.scope.setTarget("qa");
+  assert.equal(s4.input().value, "", "the sent target's stored draft is cleared");
+
+  // A refused send keeps the box text and the stored draft.
+  const s5 = composerScope({ storage: shared });
+  s5.scope.renderComposer(STATUS);
+  const input = s5.input();
+  type(s5, "keep me");
+  s5.setFail(true);
+  await submit(s5);
+  assert.equal(input.value, "keep me", "a refused send leaves the box in place");
+  const s6 = composerScope({ storage: shared });
+  assert.equal(s6.input().value, "keep me", "a refused send leaves the stored draft intact");
 });
 
 test("browsing sent-prompt recall then reloading restores the unsent draft, not the recalled entry", async () => {
@@ -603,6 +620,10 @@ test("browsing sent-prompt recall then reloading restores the unsent draft, not 
   s1.fire(input, "input");
   s1.fire(input, "keydown", { key: "ArrowUp", isComposing: false, preventDefault: () => {} });
   assert.equal(input.value, "sent one", "Up browses into the history");
+  // Editing the recalled entry is not the live draft: it must not overwrite the stored slot.
+  input.value = "edited while browsing";
+  s1.fire(input, "input");
+  assert.equal(shared.get("tumwater-draft-director"), "draft in progress", "editing a recalled entry leaves the stored live draft alone");
 
   const s2 = composerScope({ storage: shared });
   assert.equal(s2.input().value, "draft in progress", "reload restores the unsent draft, not the recalled entry");
