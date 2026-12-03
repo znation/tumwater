@@ -22,6 +22,7 @@ import {
 } from "./report-fold.js";
 import { foldUsageEvent, type UsageFold, zeroUsageFold } from "./report-usage-fold.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
+import { gateHeldMs } from "./report-holds.js";
 import type { ReportTotals, SinceReport } from "./report-types.js";
 
 /** Aggregate team usage over the trailing `sinceMs` window ending now (or `untilMs` ago, which
@@ -62,7 +63,6 @@ export function collectReportSince(
   return {
     ...slice,
     ...(bases === undefined ? {} : { role: bases.join(",") }),
-    totals: sinceScopedTotals(acc, bases),
     ...(priorTotals !== undefined ? { priorTotals } : {}),
     ...sinceRoleMaps(acc, bases),
     // Main's red time is main's own (G1's rule), not any role's, so a role-scoped window
@@ -73,6 +73,18 @@ export function collectReportSince(
         : 0,
     ...nonemptyObj<SinceReport>("mainRedByTest", sinceMainRedByTest(raw, cutoff, end, bases)),
     ...nonemptyObj<SinceReport>("mainRedByCulprit", sinceMainRedByCulprit(raw, cutoff, end, bases)),
+    // Team-only: gate holds are team-wide. A hold whose opener lies before the cutoff is not
+    // counted — the same rule report-main-red.ts documents for an open red spell — so the
+    // window's held wall-clock is measured only over events inside [cutoff, end).
+    totals: {
+      ...sinceScopedTotals(acc, bases),
+      ...(bases === undefined
+        ? (() => {
+            const held = gateHeldMs(raw.events, cutoff, end);
+            return Object.keys(held).length > 0 ? { heldByGateMs: held } : {};
+          })()
+        : {}),
+    },
     coversFullWindow,
   };
 }

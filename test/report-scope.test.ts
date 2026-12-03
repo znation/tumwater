@@ -285,3 +285,47 @@ test("report --since omits the comparison line when the log cannot cover the pri
   const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
   assert.ok(!("priorTotals" in json), "no priorTotals key when the prior span is unproven");
 });
+
+test("report names the window's held wall-clock by gate, team-only", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(4 * HOUR), loop: "feature", type: "budget_paused", source: "t" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * HOUR), loop: "feature", type: "budget_resumed", source: "t" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(9 * 60_000), loop: "feature", type: "disk_low", source: "t", freeGB: 1, holdGB: 2 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const team = await runCli(root, "report", "--since", "6h");
+  assert.equal(team.code, 0);
+  assert.match(team.out, /\*\*Held by gates:\*\* budget 2h · disk floor/);
+  // Team-only: a scoped report omits it (gates stop the whole team, not one role).
+  const scoped = await runCli(root, "report", "--since", "6h", "--role", "feature");
+  assert.ok(!scoped.out.includes("Held by gates:"), "a scoped --since report omits the held-by-gates line");
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.totals.heldByGateMs.budget, 2 * HOUR);
+  assert.ok(json.totals.heldByGateMs.disk >= 9 * 60_000 && json.totals.heldByGateMs.disk < 10 * 60_000, "the open disk hold reaches the window end");
+});
+
+test("report names the day report's held wall-clock by gate, team-only", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(4 * 60_000), loop: "feature", type: "maintenance_quota_hold", source: "t", work: 1, maint: 4, allowance: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * 60_000), loop: "feature", type: "maintenance_quota_resumed", source: "t", work: 1, maint: 4, allowance: 5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Held by gates:\*\* maintenance 2m/);
+  const scoped = await runCli(root, "report", "--role", "feature");
+  assert.ok(!scoped.out.includes("Held by gates:"), "a scoped day report omits the held-by-gates line");
+});
+
+test("report --since does not count a hold that opened before the window", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(10 * HOUR), loop: "feature", type: "budget_paused", source: "t" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(1 * HOUR), loop: "feature", type: "budget_resumed", source: "t" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.ok(!md.out.includes("Held by gates:"), "a hold opened before the window contributes nothing");
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.ok(!("heldByGateMs" in json.totals), "no heldByGateMs key in the --json payload");
+});

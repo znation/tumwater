@@ -529,6 +529,10 @@ the watch's confirming re-run each add the failing tests that passed on the re-r
   cause stops burning workspaces until `tumwater resume --role <id>` lifts it; the director
   included.
 
+The day report and `--since` also name the window's held wall-clock by gate — budget cap,
+quiet hours, the disk floor and the maintenance allowance — so an operator sees why the team
+started fewer runs instead of only the runs that happened.
+
 ## Interruptions
 
 Stopping the team mid-run loses nothing: on the next `tumwater start`, the role resumes its pi

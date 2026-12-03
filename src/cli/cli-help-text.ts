@@ -67,7 +67,10 @@ Usage:
                                    14 days); totals also include merge runs (reviewer + conflict
                                    resolution); --role <id>[,<id>...] scopes the report to the
                                    listed roles' runs, tokens, cost, and commits (merge runs
-                                   and backlog tallies omitted); --json prints
+                                   and backlog tallies omitted); names the window's held
+                                   wall-clock by gate — budget cap, quiet hours, disk floor and
+                                   the maintenance allowance (team-only, so scoped reports omit
+                                   it); --json prints
                                    machine-readable usage data — the collector's own
                                    payload, not the Markdown render;
                                    -f/--follow repaints the report, or with --failures the
@@ -94,7 +97,10 @@ Usage:
                                    not combinable with --days; prints a comparison line under
                                    the Totals line naming the equal-length window before the
                                    reported one (prior → current tokens/runs/commits/cost), and
-                                   carries the same figures as the priorTotals key in --json
+                                   carries the same figures as the priorTotals key in --json;
+                                   also names the window's held wall-clock by gate — budget cap,
+                                   quiet hours, disk floor and the maintenance allowance
+                                   (team-only, so scoped reports omit it)
   tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak

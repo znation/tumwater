@@ -15,6 +15,7 @@ import type { DayMapKey } from "./report-data.js";
 import { foldBaseRoles } from "./report-fold.js";
 import { compactTokens, usd, wholePercent } from "../text/format.js";
 import { durationLabel } from "../text/duration.js";
+import { GATE_HOLD_PAIRS, type GateId } from "./report-holds.js";
 import { monthDay, reportWindow } from "../text/datetime.js";
 import { eventsRotationLabel } from "../events/events.js";
 import { SPARSE_WINDOW_NOTE } from "../events/event-window.js";
@@ -234,9 +235,31 @@ function notionalLines(t: ReportTotals): string[] {
 const ROLE_SCOPE_NOTE =
   "role scope: merge runs and backlog tallies (features done / bugs fixed / plans added / bugs filed) are team-wide and omitted";
 
+/** The held-by-gates line both report shapes print, in the gate's fixed order:
+ * `**Held by gates:** budget 2h · quiet hours 8h · disk floor 30m · maintenance 1h`.
+ * One home so the day report and the --since window cannot drift on the order, the labels or
+ * the omission predicate; a window with no gate hold prints nothing. */
+function heldByGatesLine(t: ReportTotals): string | undefined {
+  const held = t.heldByGateMs;
+  if (held === undefined) return undefined;
+  const parts: string[] = [];
+  const labels: Record<GateId, string> = {
+    budget: "budget",
+    "quiet-hours": "quiet hours",
+    disk: "disk floor",
+    maintenance: "maintenance",
+  };
+  for (const p of GATE_HOLD_PAIRS) {
+    const ms = held[p.id];
+    if (ms !== undefined && ms > 0) parts.push(`${labels[p.id]} ${durationLabel(ms)}`);
+  }
+  return parts.length > 0 ? `**Held by gates:** ${parts.join(" · ")}` : undefined;
+}
+
 /** The summary block both report shapes print, in the same order: the totals line (carrying
- * the caller's extra `tail` cells), the merge-share line and the notional line when each is
- * nonzero (zero means absent, so an API-only or merge-free window renders as before), and the
+ * the caller's extra `tail` cells), the prior-window comparison line, the held-by-gates line
+ * when any gate held, the merge-share line and the notional line when each is nonzero
+ * (zero means absent, so an API-only or merge-free window renders as before), and the
  * role-scope note when the report is scoped. One home so the day report and the --since window
  * cannot drift on the order, the omission predicates, or the scope note. */
 export function pushReportSummary(
@@ -248,6 +271,8 @@ export function pushReportSummary(
 ): void {
   lines.push(totalsLine(t, tail));
   if (priorLine !== undefined) lines.push(priorLine);
+  const gatesLine = heldByGatesLine(t);
+  if (gatesLine !== undefined) lines.push(gatesLine);
   if (t.mergeRuns > 0) lines.push(mergeShareLine(t));
   if ((t.notionalCostUsd ?? 0) > 0) lines.push(...notionalLines(t));
   if (scoped) lines.push(ROLE_SCOPE_NOTE);

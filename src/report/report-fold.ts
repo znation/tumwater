@@ -18,6 +18,7 @@ import { isPassingMainCheck, isRedMain } from "../baseline/main-guardrails.js";
 import { addTo, distinctOrdered, memoSetLru } from "../collections.js";
 import { asList } from "../text/text.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
+import { GATE_HOLD_PAIRS } from "./report-holds.js";
 import {
   foldUsageEvent,
   type DayFold,
@@ -25,6 +26,9 @@ import {
   zeroMergeCounts,
   zeroUsageFold,
 } from "./report-usage-fold.js";
+const GATE_OPENER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.opener));
+const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.closer));
+
 // Re-exported for the day/window total builders, which start from the same empty commit and
 // merge counter groups: their one home is now beside the fold that writes them.
 export { zeroCommitCounts, zeroMergeCounts };
@@ -63,6 +67,10 @@ interface ReportFoldEntry {
    * reads. Only the three shapes it needs are kept, so the list stays tiny across the
    * append-only fold. */
   redEvents: HarnessEvent[];
+  /** The gate-hold events (openers and closers of the four team-wide gates) folded so far,
+   * in fold order — the retained input the report's gate-hold walk reads. Same retention
+   * rule as `redEvents`: only the events the walk needs are kept. */
+  holdEvents: HarnessEvent[];
 }
 
 /** Bounded memo of window folds. Eight entries cover a dashboard flipping among a few day
@@ -185,6 +193,7 @@ function foldEventInto(entry: ReportFoldEntry, ev: HarnessEvent): void {
     entry.firstEventTs = typeof ev.ts === "number" ? ev.ts : undefined;
   }
   if (isRedMain(ev) || isPassingMainCheck(ev) || ev.type === "main_culprit") entry.redEvents.push(ev);
+  if (GATE_OPENER_TYPES.has(ev.type) || GATE_CLOSER_TYPES.has(ev.type)) entry.holdEvents.push(ev);
   // Grow the start→model pairing before folding the event, so a run_end folded here can
   // already see a run_start that preceded it in the same stream. applyRunStartModel is
   // runStartModelMap's rule spelled against one event: a later start for the same key
@@ -252,6 +261,7 @@ export function foldWindowEvents(root: string, fromKey: string): ReportFoldEntry
     hadEvents: false,
     days: new Map(),
     redEvents: [],
+    holdEvents: [],
     runModels: new Map(),
   };
   for (const ev of raw.events) foldEventInto(entry, ev);

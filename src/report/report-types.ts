@@ -1,3 +1,4 @@
+import type { GateId } from "./report-holds.js";
 /** The usage report's shapes: `ReportDay`, `ReportTotals`, `ReportData` (the per-day window) and
  * `SinceReport` (the trailing-window totals). Produced by the collectors in
  * src/report/report-data.ts and read by the Markdown render in src/report/report-render.ts and
@@ -189,6 +190,9 @@ export interface ReportTotals {
   mergeFailed?: number; // of those runs, the merge_failed events (absent when none)
   plansAdded?: number; // window filing-stamp count (absent when zero)
   bugsFiled?: number; // window filing-stamp count (absent when zero)
+  /** Each team-wide gate's held wall-clock in the window (budget cap, quiet hours, disk
+   * floor, maintenance allowance), in ms; team-only, absent when no gate held. */
+  heldByGateMs?: Partial<Record<GateId, number>>;
 }
 
 /** The day report's `totals` group: the window totals plus the backlog-file tallies only the

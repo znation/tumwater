@@ -36,6 +36,7 @@ import {
   zeroMergeCounts,
 } from "./report-fold.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
+import { gateHeldMs } from "./report-holds.js";
 import type { DayFold } from "./report-usage-fold.js";
 import type { DayTotals, ReportData, ReportDay } from "./report-types.js";
 
@@ -496,6 +497,12 @@ export function collectReport(root: string, days: number, role?: string | readon
   const { totals, notionalCostUsd, mergeFailed, plansAdded, bugsFiled, notionalByBackend } =
     foldSeriesTotals(series);
 
+  // Team-only: gate holds are team-wide (a hold stops every role), so a role-scoped report
+  // omits them.
+  const fromMs = dayAt(days - 1, now).getTime();
+  const heldByGateMs =
+    bases === undefined ? gateHeldMs(foldEntry.holdEvents, fromMs, now.getTime()) : {};
+
   const coversFullWindow = windowCoverage(foldEntry, days, now);
   return {
     days,
@@ -511,6 +518,7 @@ export function collectReport(root: string, days: number, role?: string | readon
       ...(plansAdded > 0 ? { plansAdded } : {}),
       ...(bugsFiled > 0 ? { bugsFiled } : {}),
       ...nonemptyObj<DayTotals>("validationGapsByTag", validationGaps),
+      ...(Object.keys(heldByGateMs).length > 0 ? { heldByGateMs } : {}),
     },
     coversFullWindow,
   };

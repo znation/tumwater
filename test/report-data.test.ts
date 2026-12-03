@@ -1295,6 +1295,32 @@ test("collectReport counts each day's red full-suite merge checks, team scope on
   for (const d of collectReport(root, 2, "feature").series) assert.ok(!("checkFailures" in d));
 });
 
+test("collectReport and collectReportSince carry heldByGateMs, team scope only", () => {
+  const root = tmpdir();
+  const ev = (ts: number, type: string, extra: Record<string, unknown>) =>
+    JSON.stringify({ ts, loop: "feature", type, source: "t", ...extra }); // retired-name-ok: legacy event field in a fixture
+  const holdTs = todayTs();
+  writeEvents(root, [
+    ev(holdTs - 90 * 60_000, "budget_paused", {}),
+    ev(holdTs - 30 * 60_000, "budget_resumed", {}),
+  ]);
+  const data = collectReport(root, 2);
+  assert.equal(data.totals.heldByGateMs?.budget, 60 * 60_000, "the closed spell prices its 60 min");
+  assert.ok(!("heldByGateMs" in collectReport(root, 2, "feature").totals), "a scoped day report omits the held-by-gates key");
+  const since = collectReportSince(root, 2 * 24 * HOUR);
+  assert.equal(since.totals.heldByGateMs?.budget, 60 * 60_000, "--since sums the closed spell over the window");
+  assert.ok(!("heldByGateMs" in collectReportSince(root, 2 * 24 * HOUR, "feature").totals), "a scoped --since omits it");
+});
+
+test("collectReport and collectReportSince omit heldByGateMs when no gate held", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.ok(!("heldByGateMs" in collectReport(root, 2).totals), "a hold-free day report carries no heldByGateMs key");
+  assert.ok(!("heldByGateMs" in collectReportSince(root, 2 * 24 * HOUR).totals), "a hold-free --since window carries none");
+});
+
 test("collectReport gives each day main's red wall-clock from a main_red_hold closed by a passing main_check, team scope only", () => {
   const root = tmpdir();
   const ev = (ts: number, type: string, extra: Record<string, unknown>) =>
