@@ -672,6 +672,9 @@ test("the snapshot's unmirrored count spares a director-reported fix and still c
     checkedAt: now,
     gh: "ok",
     open: [row(1), row(2)],
+    // #1 sits inside its queue hold: the fold still counts it as waiting (INV-DE4), so this case
+    // pins the "still counts a queued one" half of the test's name beside the fixed one it spares.
+    queued: { "1": { at: now - 7_200_000, updatedAt } },
     fixedIn: { "2": { sha: "abc1234", at: now - 60_000 } },
   });
   const snap = await snapshot(repo, undefined, now);
@@ -685,6 +688,7 @@ test("the snapshot's unmirrored count spares a director-reported fix and still c
     checkedAt: now,
     gh: "ok",
     open: [row(1), row(2)],
+    queued: { "1": { at: now - 7_200_000, updatedAt } },
   });
   assert.equal((await snapshot(repo, undefined, now)).githubIssues?.unmirrored, 2, "without fixedIn both wait");
 });
