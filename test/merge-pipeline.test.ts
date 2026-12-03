@@ -46,10 +46,9 @@ process.env.TUMWATER_REVIEW_CHECK_OVERLAP = "0";
  * recoveries. The pin-path basics live in merge-drain.test.ts. */
 // Unit coverage for src/merge/merge-drain.ts — the scheduler seam between the durable merge
 // queue and the merge pipeline (land-queue speed 2c): the serial drain (one gate-then-merge
-// task per kept pin, on a shared
-// maxConcurrent permit), with the abort and shutdown rules and the marker records the observers
-// read. The review gate's pi runs are real subprocesses behind the fake shim, exactly as
-// merger.test.ts drives mergeApprovedChange.
+// task per kept pin, on a shared maxConcurrent permit), with the abort and shutdown rules and
+// the marker records the observers read. The review gate's pi runs are real subprocesses
+// behind the fake shim, exactly as merger.test.ts drives mergeApprovedChange.
 
 test("a single queued pinned entry merges through the pipeline: main advances, ref and entry and marker clear", async () => {
   const root = makeRepo();
