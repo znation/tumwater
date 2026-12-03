@@ -637,8 +637,8 @@ Usage:
                                    heading or body contains the text, case-insensitively,
                                    numbered as without it; --role keeps only the questions whose
                                    heading's "(asked by <role> …)" clause names a listed role
-                                   (a base id includes its instances), composing with --grep,
-                                   -n and -f; --json prints the {questions}
+                                   (a base id includes its instances), composing with --grep
+                                   and -f; --json prints the {questions}
                                    array — position, title, body — as data
                                    -f/--follow repaints the outbox every couple of seconds
                                    until Ctrl+C or the process that started it exits, so a
