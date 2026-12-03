@@ -1312,6 +1312,27 @@ test("collectReport and collectReportSince carry heldByGateMs, team scope only",
   assert.ok(!("heldByGateMs" in collectReportSince(root, 2 * 24 * HOUR, "feature").totals), "a scoped --since omits it");
 });
 
+test("collectReport prices a budget spell the fallback lifted", () => {
+  // The day collector reads its gate trace from the fold's holdEvents, which keeps the
+  // closer set report-holds.ts names: budget_fallback lifts a pause just as budget_resumed
+  // does. Without it in that set the pause would run on to the resume, overcounting by the
+  // fallback's slot.
+  const root = tmpdir();
+  const ev = (ts: number, type: string) =>
+    JSON.stringify({ ts, loop: "feature", type, source: "t" }); // retired-name-ok: legacy event field in a fixture
+  const holdTs = todayTs();
+  writeEvents(root, [
+    ev(holdTs - 90 * 60_000, "budget_paused"),
+    ev(holdTs - 60 * 60_000, "budget_fallback"),
+    ev(holdTs - 30 * 60_000, "budget_resumed"),
+  ]);
+  assert.equal(
+    collectReport(root, 2).totals.heldByGateMs?.budget,
+    30 * 60_000,
+    "the fallback lifts the pause after its 30 min",
+  );
+});
+
 test("collectReport and collectReportSince omit heldByGateMs when no gate held", () => {
   const root = tmpdir();
   writeEvents(root, [
