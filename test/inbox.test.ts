@@ -454,7 +454,7 @@ test("a malformed or missing not-before marker reads as deliverable", () => {
       preview: "stamped",
       queuedAtMs: queueFileStamp(path.basename(f3)),
       notBeforeMs: 1_000_000_000,
-      chars: 53,
+      chars: "stamped".length,
     },
   ]);
 });
@@ -508,4 +508,14 @@ test("deferredRolePrompts names the count and earliest delivery time, null when 
   // Past the deferral: nothing is deferred, reads as null.
   clock.tick(2 * 3600_000); // retired-name-ok: node:test mock clock
   assert.equal(deferredRolePrompts(dir, "feature", Date.now()), null);
+});
+
+test("a deferred prompt's chars excludes the not-before marker plumbing", () => {
+  const dir = tmpdir();
+  const f = enqueueRolePrompt(dir, "qa", "deferred body", Date.now() + 60_000);
+  const raw = fs.readFileSync(f, "utf8");
+  assert.ok(raw.startsWith("tumwater:not-before "), "sanity: the file carries the marker");
+  const entries = queuedRolePromptEntries(dir, "qa");
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0]?.chars, "deferred body".length, "marker plumbing is not content");
 });

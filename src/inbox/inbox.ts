@@ -228,7 +228,9 @@ export function queuedRolePromptEntries(root: string, role: string): QueuedPromp
     preview: promptPreview(e.text),
     queuedAtMs: e.queuedAtMs,
     notBeforeMs: e.notBeforeMs,
-    chars: e.text.length,
+    // Measure the content, not the raw file: a deferred prompt's marker line is plumbing,
+    // not content, so it must not inflate the length against the prefill cap.
+    chars: stripNotBeforeMarker(e.text).length,
   }));
 }
 
