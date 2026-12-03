@@ -115,7 +115,7 @@ lint: clean
 
 ### `a merge-scope check killed by an external signal rejects, naming the signal and real duration` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
-**Symptom.** The merge-scope signal-kill test flipped failed→passed on a re-run of the same tree; tumwater quarantined it 2026-12-02. The same pasted failure block rides on the other three quarantined entries.
+**Symptom.** The merge-scope signal-kill test flipped failed→passed on a re-run of the same tree; tumwater quarantined it 2026-12-02. The same pasted failure block rides on the sibling quarantined entries on this fake.
 
 **Root cause.** The fake `npm` fixture (`test/fixtures/fake-npm.sh`) re-raised the signal an `exec sh -c`-style body died on, by computing 128+n and self-killing with a short race between `kill` and `exit` — whether the kill landed before the script exited was non-deterministic, so the harness could sometimes read an environmental kill as a plain exit (status 137) and the kill verdict fell back to `failed`.
 
