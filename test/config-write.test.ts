@@ -929,8 +929,9 @@ test("replaceConfigText refuses malformed JSON, a non-object, and an invalid val
   const before = fs.readFileSync(file, "utf8");
   const cases: Array<[string, RegExp]> = [
     ["{ not json", /is not valid JSON/],
-    ["42", /must hold a JSON object/],
-    ["[1, 2]", /must hold a JSON object/],
+    ["42", /must hold a JSON object \(got number\)/],
+    ["[1, 2]", /must hold a JSON object \(got an array\)/],
+    ["null", /must hold a JSON object \(got null\)/],
     [canonical({ maxConcurrent: 0 }), /maxConcurrent/],
   ];
   for (const [text, pattern] of cases) {

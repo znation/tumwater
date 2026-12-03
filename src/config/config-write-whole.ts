@@ -5,6 +5,7 @@
  * `unsetConfigKey` — live in config-write.ts, split off so this module is the "whole config"
  * family rather than everything in config-write.ts. */
 import { isJsonObject, objectOrEmpty } from "../files/json-object.js";
+import { typeName } from "./config-field-checks.js";
 import { jsonSlipSuffix } from "../files/json-syntax.js";
 import { errorMessage } from "../text/text.js";
 import { configPath, CONFIG_BASENAME } from "../paths.js";
@@ -140,7 +141,7 @@ export function replaceConfigText(
       } catch (err) {
         return fail(`${CONFIG_BASENAME} is not valid JSON: ${errorMessage(err)}${jsonSlipSuffix(text)}`);
       }
-      if (!isJsonObject(raw)) return fail(`${CONFIG_BASENAME} must hold a JSON object`);
+      if (!isJsonObject(raw)) return fail(`${CONFIG_BASENAME} must hold a JSON object (got ${typeName(raw)})`);
       // Collapse legacy/new pi spellings so an editor that wrote both forms never lands them;
       // the collapse is idempotent, so it cannot alter a file that held one spelling.
       const collapsed = collapseBackendAliases(raw as unknown as TumwaterConfig);
