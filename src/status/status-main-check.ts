@@ -340,11 +340,10 @@ function clearedMainCheckStatus(cleared: MainCheckScan["cleared"]): MainCheckSta
  * the merge it precedes. Without the baseline branch an hour-old green is shown "at" the newest
  * head the interval has not covered yet, which is the implication part 4/4 exists to remove. ("what
  * head does a check cover?") */
-function mainCheckCoveredSha(scan: MainCheckScan, check: HarnessEvent, cfg: TumwaterConfig, root: string): string | undefined {
-  const branch = targetBranch(cfg.baseBranch, currentBranchFromHeadFile(root));
+function mainCheckCoveredSha(scan: MainCheckScan, check: HarnessEvent, head: () => string | null): string | undefined {
   return check.scope === "baseline"
-    ? scan.mergeDoneBeforeSpawnCommit ?? scan.mergeDoneBeforeCommit ?? readBranchHead(root, branch) ?? scan.mergeDoneAfterCommit
-    : scan.mergeDoneAfterCommit ?? readBranchHead(root, branch) ?? scan.mergeDoneBeforeCommit;
+    ? scan.mergeDoneBeforeSpawnCommit ?? scan.mergeDoneBeforeCommit ?? head() ?? scan.mergeDoneAfterCommit
+    : scan.mergeDoneAfterCommit ?? head() ?? scan.mergeDoneBeforeCommit;
 }
 
 /** The red detail the status payload carries (it rides the machine-readable `status --json`
@@ -413,7 +412,12 @@ export function mainCheckForPoll(root: string, cfg: TumwaterConfig): MainCheckSt
   if (cleared) return cleared;
   const check = scan.check;
   if (!check || typeof check.ts !== "number" || !isMainCheckStatus(check.status)) return undefined;
-  const sha = mainCheckCoveredSha(scan, check, cfg, root);
+  const branch = targetBranch(cfg.baseBranch, currentBranchFromHeadFile(root));
+  // One branch-head read per poll, memoized: the covered-sha fallback and the staleness
+  // check below both read the same branch, so an hour-old green reads one file, not two.
+  let headCache: string | null | undefined;
+  const head = (): string | null => (headCache === undefined ? (headCache = readBranchHead(root, branch)) : headCache);
+  const sha = mainCheckCoveredSha(scan, check, head);
   const counts = asTestCounts(check.counts);
   const red = mainCheckRedDetail(check, sha, scan);
   const { checkedAt, hasVerdict, nextDueAt } = mainCheckCadence(check, cfg);
@@ -426,9 +430,7 @@ export function mainCheckForPoll(root: string, cfg: TumwaterConfig): MainCheckSt
   // `currentBranchFromHeadFile` and `readBranchHead` are the same imports the covered-sha
   // read above uses, and `readBranchHead` returns null (not throws) when the repo or ref is
   // unreadable, so a null tip leaves the verdict word intact.
-  const tipSha = sha && check.status === "passed"
-    ? readBranchHead(root, targetBranch(cfg.baseBranch, currentBranchFromHeadFile(root)))
-    : null;
+  const tipSha = sha && check.status === "passed" ? head() : null;
   return {
     ...(sha ? { sha } : {}),
     status: check.status,
