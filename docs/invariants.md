@@ -2722,13 +2722,16 @@ clause — checked over a generated space of accepted counts, which is what hold
 order. The `kind` argument decides the zero clause alone.
 
 **Binds.** `src/text/text.ts` (`decimalSlipClause`); consumers `src/cli/cli-args.ts`
-(`parseCountFlag`, `parsePositionFlag`, `parsePortFlag`) and `src/cli/cli-question-commands.ts`
-(`questions answer <n>`).
+(`parseCountFlag`, `parsePositionFlag`, `parsePortFlag`), `src/cli/cli-question-commands.ts`
+(`questions answer <n>`), and `src/gui/gui-args.ts` (`intQuery`, the GUI's count/position
+validator).
 
 **Pinned by.** `test/text-count-slip.test.ts` — "decimalSlipClause names nothing for a count the
 parsers accept", "decimalSlipClause names the shape of each rejected count",
 "decimalSlipClause's zero clause follows the caller's kind" and "decimalSlipClause is always an
-appended clause, never a report of its own"; end-to-end shape pins in
+appended clause, never a report of its own"; `test/gui-args.test.ts` — "intQuery names the count
+slip in its 400"; and `test/gui-issues.test.ts` — "GET /api/issues-show refuses a missing or
+malformed position with the shared 400 wording"; end-to-end shape pins in
 `test/cli-flag-value-errors.test.ts`.
 
 ## Untrusted JSON: a torn, foreign or wrong-shaped value reads as no data, never as a throw or a stand-in
