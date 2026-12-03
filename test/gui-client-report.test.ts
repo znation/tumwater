@@ -2058,6 +2058,8 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
   const A = buttons["test/A.test.ts"]!;
   const B = buttons["test/B.test.ts"]!;
   let relButton: { dataset: Record<string, string>; textContent: string } | null = null;
+  // The card's Search box, when clickClosest is asked for it; a click on it must still disarm.
+  let searchInput: { dataset: Record<string, string>; textContent: string } | null = null;
   const postedTests: string[] = [];
   const inject = {
     document: { getElementById: (id: string) => els[id] ?? null },
@@ -2082,7 +2084,11 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
       return { markdown: "# usage" };
     },
     errorPanel: errorPanelDiv,
-    clickClosest: (_ev: unknown, sel: string) => (sel === "[data-action='quarantine-release']" ? relButton : null),
+    clickClosest: (_ev: unknown, sel: string) => {
+      if (sel === "[data-action='quarantine-release']") return relButton;
+      if (sel === "input[data-action='quarantine-grep']") return searchInput;
+      return null;
+    },
     renderMarkdown: identityMarkdown,
     icon: iconStub,
     ...reportFormatStubs,
@@ -2105,7 +2111,18 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
   await fetchReport(true);
   assert.equal(A.textContent, "Click again to release", "a throttled refetch that rebuilds nothing must not disarm");
 
-  // Clicking elsewhere disarms and restores the armed row's label.
+  // The Search box is one of the card's "any other click" targets: focusing it must not
+  // slip past the arm rule (the feature's click guard did), so it disarms like anywhere else.
+  relButton = null;
+  searchInput = { dataset: {}, textContent: "" };
+  click();
+  assert.equal(A.textContent, "Release", "a click on the Search box restores the armed label");
+  searchInput = null;
+
+  // Clicking anywhere else disarms and restores the armed row's label too.
+  relButton = A;
+  click(); // re-arm A
+  assert.equal(A.textContent, "Click again to release");
   relButton = null;
   click();
   assert.equal(A.textContent, "Release", "a click elsewhere restores the armed label");
