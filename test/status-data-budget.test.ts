@@ -328,11 +328,14 @@ test("snapshot carries roleCaps with the figures the footnote needs", async () =
   saveConfig(repo, cfg);
   saveRunnerState(repo, spentRunnerState("clean", 4));
   saveRunnerState(repo, spentRunnerState("dedupe", 3));
-  const snap = await snapshot(repo);
+  // One pinned clock for the snapshot and the expectation: projectCapHit extrapolates from
+  // `now`, so a second Date.now() read a few ms later moves the forecast and fails the match.
+  const now = Date.now();
+  const snap = await snapshot(repo, undefined, now);
   assert.deepEqual(snap.roleCaps?.map((c) => c.base), ["clean", "dedupe"]);
   const clean = snap.roleCaps?.find((c) => c.base === "clean");
   assert.equal(clean?.spentUsd, 4);
-  assert.equal(clean?.capHitAt, projectCapHit({ spentUsd: 4, capUsd: 10 }, Date.now()), "capHitAt comes from projectCapHit on the same spend and cap");
+  assert.equal(clean?.capHitAt, projectCapHit({ spentUsd: 4, capUsd: 10 }, now), "capHitAt comes from projectCapHit on the same spend and cap");
   assert.equal(clean?.over, false);
   assert.deepEqual(clean?.roleIds, ["clean"]);
   const dedupe = snap.roleCaps?.find((c) => c.base === "dedupe");
