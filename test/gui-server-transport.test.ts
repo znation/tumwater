@@ -503,41 +503,56 @@ test("gui releases a stalled request instead of pinning its handler's socket", a
   // production uses GUI_HEADERS_TIMEOUT_MS/GUI_REQUEST_TIMEOUT_MS.
   const repo = makeRepo();
   await initProject(repo, "gui stalled-request test");
-  const server = await startGui(repo, 0, false, "", {
+  const closed = (port: number, write: string): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      const socket = net.connect(port, "127.0.0.1");
+      let settled = false;
+      const done = (): void => {
+        if (!settled) { settled = true; socket.destroy(); resolve(true); }
+      };
+      socket.on("close", done);
+      socket.on("end", done);
+      socket.on("error", done);
+      socket.write(write);
+      setTimeout(() => {
+        if (!settled) { settled = true; socket.destroy(); resolve(false); }
+      }, 1500);
+    });
+  // Headers that never terminate the request: released by headersTimeout. requestTimeout is
+  // far above both headersTimeout and this probe's own deadline on purpose: Node also cuts a
+  // partial-header request at requestTimeout, so with a short requestTimeout (as the body case
+  // uses) the assertion would pass on requestTimeout alone and never exercise headersTimeout.
+  const headerServer = await startGui(repo, 0, false, "", {
+    timeouts: { requestTimeout: 5_000, headersTimeout: 150, keepAliveTimeout: 1000 },
+  });
+  const headerAddr = headerServer.address();
+  assert.ok(headerAddr && typeof headerAddr === "object");
+  try {
+    assert.equal(
+      await closed(headerAddr.port, "POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\n"),
+      true,
+      "a stalled-headers request is cut off",
+    );
+  } finally {
+    headerServer.close();
+  }
+  // A full request whose body never completes: released by requestTimeout.
+  const bodyServer = await startGui(repo, 0, false, "", {
     timeouts: { requestTimeout: 250, headersTimeout: 150, keepAliveTimeout: 1000 },
   });
-  const addr = server.address();
-  assert.ok(addr && typeof addr === "object");
-  const port = addr.port;
+  const bodyAddr = bodyServer.address();
+  assert.ok(bodyAddr && typeof bodyAddr === "object");
   try {
-    const closed = (write: string): Promise<boolean> =>
-      new Promise<boolean>((resolve) => {
-        const socket = net.connect(port, "127.0.0.1");
-        let settled = false;
-        const done = (): void => {
-          if (!settled) { settled = true; socket.destroy(); resolve(true); }
-        };
-        socket.on("close", done);
-        socket.on("end", done);
-        socket.on("error", done);
-        socket.write(write);
-        setTimeout(() => {
-          if (!settled) { settled = true; socket.destroy(); resolve(false); }
-        }, 1500);
-      });
-    // Headers that never terminate the request: released by headersTimeout.
-    assert.equal(await closed("POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\n"), true, "a stalled-headers request is cut off");
-    // A full request whose body never completes: released by requestTimeout.
     assert.equal(
-      await closed("POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 34\r\n\r\n{\"text\":"),
+      await closed(bodyAddr.port, "POST /api/prompt HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 34\r\n\r\n{\"text\":"),
       true,
       "a stalled-body request is cut off",
     );
     // The server stays healthy afterwards.
-    const ok = await postJson(`http://127.0.0.1:${port}`, "/api/prompt", { text: "still alive" });
+    const ok = await postJson(`http://127.0.0.1:${bodyAddr.port}`, "/api/prompt", { text: "still alive" });
     assert.equal(ok.status, 200);
     assert.equal(inboxSize(repo), 1);
   } finally {
-    server.close();
+    bodyServer.close();
   }
 });
