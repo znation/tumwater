@@ -63,3 +63,9 @@ export const noopClickClosest = (): null => null;
 export const noopRecall = (): null => null;
 export const noopStore = (): void => {};
 export const noopMarkActive = (): void => {};
+
+/** The `els[id] ?? null` lookup shared by the report/client tests: a stand-in for both the
+ * DOM `document.getElementById` and the `$` alias, keyed by the element-record id. */
+export function byId<T>(els: Record<string, T>): (id: string) => T | null {
+  return (id: string) => els[id] ?? null;
+}

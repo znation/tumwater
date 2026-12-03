@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { rolePhase, roleRank, sortRolesByState } from "../src/ui/status-model.js";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { clientScope, iconStub, byId } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { shortSha as tsShortSha, usd as tsUsd, usdCap as tsUsdCap } from "../src/text/format.js";
 import { inFlightDetail } from "../src/ui/run-progress-model.js";
@@ -486,7 +486,7 @@ function operatorScope(state: { lastStatus?: object | null } = {}) {
     stopControlHtml(d: object | null): string;
   }>(["format", "post-action", "click-delegate", "shared-operator", "budget-edit", "pause-control", "stop-control"], ["budgetCardHtml", "parseBudgetField", "capFieldValue", "saveBudget", "pauseControlHtml", "setTeamPause", "windowLinesHtml", "renderBudgetBadge", "stopControlHtml"], {
     document: { addEventListener: () => {}, createElement: () => ({ setAttribute() {}, remove() {} }) },
-    $: (id: string) => els[id] ?? null,
+    $: byId(els),
     paintPanel: (id: string, html: string) => { panels[id] = html; return true; },
     lastPaint: {},
     icon: iconStub,

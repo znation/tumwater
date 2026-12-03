@@ -17,7 +17,7 @@ import { withGui } from "./fixtures/gui-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeLogLines } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
-import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv, noopClickClosest, noopRecall, noopStore, noopMarkActive } from "./helpers/gui-client-scope.js";
+import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv, noopClickClosest, noopRecall, noopStore, noopMarkActive, byId } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
@@ -447,8 +447,8 @@ test("the lazily built Usage/Failures heads carry their blurbs — a dropped blu
   }
   const scope = clientScope<{ fetchReport(throttled?: boolean): Promise<void>; fetchFailures(): Promise<void>; viewHead(title: string, blurb?: string, pickerId?: string, choices?: number[], current?: number, refreshId?: string): string }>(
     ["panel-build", "view-scaffold"], ["fetchReport", "fetchFailures", "viewHead"], {
-      document: { getElementById: (id: string) => els[id] ?? null },
-      $: (id: string) => els[id] ?? null,
+      document: { getElementById: byId(els) },
+      $: byId(els),
       markActive: noopMarkActive,
       recall: noopRecall,
       store: noopStore,
@@ -500,8 +500,8 @@ test("the Usage sparse-window note is the shared SPARSE_WINDOW_NOTE, verbatim", 
   // reportSummary sits outside the marked regions, so the whole report blob runs here (the
   // composer test's seam) with stand-ins for its helpers — esc rides in via ESC_LINE.
   const inject = {
-    document: { getElementById: (id: string) => els[id] ?? null },
-    $: (id: string) => els[id] ?? null,
+    document: { getElementById: byId(els) },
+    $: byId(els),
     markActive: noopMarkActive,
     recall: noopRecall,
     store: noopStore,
@@ -542,8 +542,8 @@ test("the scoped Usage render drops the team-only tiles and prints the scope lin
       els[id] = { dataset: {}, innerHTML: "", addEventListener() {} };
     }
     const inject = {
-      document: { getElementById: (id: string) => els[id] ?? null },
-      $: (id: string) => els[id] ?? null,
+      document: { getElementById: byId(els) },
+      $: byId(els),
       markActive: noopMarkActive,
       recall: noopRecall,
       store: noopStore,
@@ -588,8 +588,8 @@ test("the report Role picker offers base roles only, so an instance id never lab
   }
   const stored: Array<[string, string]> = [];
   const inject = {
-    document: { getElementById: (id: string) => els[id] ?? null },
-    $: (id: string) => els[id] ?? null,
+    document: { getElementById: byId(els) },
+    $: byId(els),
     markActive: noopMarkActive,
     // The persisted report scope names the instance id old builds offered.
     recall: (key: string) => (key === "usage-role" ? "feature-2" : null),
@@ -636,8 +636,8 @@ test("the Usage trailing-window control fetches ?sinceMs, renders markdown, and 
   let sinceClick: { dataset: Record<string, string> } | null = null;
   let daysClick: { dataset: Record<string, string> } | null = null;
   const inject = {
-    document: { getElementById: (id: string) => els[id] ?? null },
-    $: (id: string) => els[id] ?? null,
+    document: { getElementById: byId(els) },
+    $: byId(els),
     markActive: (_box: unknown, attr: string, cur: unknown) => { markCalls.push([attr, cur]); },
     recall: (key: string) => (key === "usage-since" ? "3600000" : null),
     store: noopStore,
@@ -722,8 +722,8 @@ test("the report step buttons walk a since window back and a since or day click 
   let stepClick: { dataset: Record<string, string> } | null = null;
   let daysClick: { dataset: Record<string, string> } | null = null;
   const inject = {
-    document: { getElementById: (id: string) => els[id] ?? null },
-    $: (id: string) => els[id] ?? null,
+    document: { getElementById: byId(els) },
+    $: byId(els),
     markActive: noopMarkActive,
     recall: (key: string) => (key === "usage-since" ? "3600000" : null),
     store: noopStore,
@@ -782,8 +782,8 @@ test("the report window pickers normalize a persisted value outside their menu",
       els[id] = { dataset: {}, innerHTML: "", addEventListener() {} };
     }
     const inject = {
-      document: { getElementById: (id: string) => els[id] ?? null },
-      $: (id: string) => els[id] ?? null,
+      document: { getElementById: byId(els) },
+      $: byId(els),
       markActive: (_box: unknown, attr: string, cur: unknown) => { markCalls.push([attr, cur]); },
       recall: (key: string) => stored[key] ?? null,
       store: noopStore,
@@ -850,8 +850,8 @@ test("the Usage notional chart and Spent-tile figure render only when notional s
       els[id] = { dataset: {}, innerHTML: "", addEventListener() {} };
     }
     const inject = {
-      document: { getElementById: (id: string) => els[id] ?? null },
-      $: (id: string) => els[id] ?? null,
+      document: { getElementById: byId(els) },
+      $: byId(els),
       markActive: noopMarkActive, recall: noopRecall, store: noopStore, lastStatus: null,
       getJson: async () => report,
       errorPanel: errorPanelDiv,
