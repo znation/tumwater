@@ -93,8 +93,9 @@ export interface StatusSnapshot {
    * spend can never accumulate against a cap that cannot be reached, so both dashboards read
    * `· budget: n/a` instead of a dollar figure. `fallback` is the cost-free model roles
    * switch to once the cap is reached (plans/fallback-model.md) — non-null ONLY when one is
-   * configured AND pi's definitions price it at zero, i.e. exactly when the gate would engage
-   * it rather than pausing, so the dashboards' three-valued gate matches the scheduler's. */
+   * configured AND free on its own backend (a zero-cost pi/opencode pair or a subscription
+   * account), i.e. exactly when the gate would engage it rather than pausing, so the
+   * dashboards' three-valued gate matches the scheduler's. */
   budget: {
     /** The spend to date, in USD (the running team's materialized total). */
     spentUsd: number;
