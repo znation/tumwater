@@ -274,6 +274,34 @@ test("a passing check carries no red detail", () => {
   assert.equal(result?.red, undefined);
 });
 
+test("mainCheckForPoll reads the branch head once per poll when the covered sha falls back to it", (t) => {
+  // A passed merge check with no lander event after it: the covered sha falls back to the branch
+  // head, and the green's staleness check reads that same head. Counting the ref reads, not just
+  // comparing values, is what pins the memo: the old double read still returned one correct sha.
+  const root = makeRepo();
+  const ts = Date.now() - 20 * 60_000;
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", ts },
+  ]);
+  const expected = mainSha(root);
+  const refFile = path.join(root, ".git", "refs", "heads", "main");
+  const originalReadFileSync = fs.readFileSync.bind(fs);
+  let reads = 0;
+  t.mock.method(fs, "readFileSync", ((...args: unknown[]) => {
+    if (args[0] === refFile) reads++;
+    return originalReadFileSync(...(args as [string | URL, "utf8"]));
+  }) as typeof fs.readFileSync);
+  let result: ReturnType<typeof mainCheckForPoll>;
+  try {
+    result = mainCheckForPoll(root, configForStatus(root));
+  } finally {
+    t.mock.restoreAll();
+  }
+  assert.equal(result?.status, "passed");
+  assert.equal(result?.sha, expected, "the covered sha falls back to the branch head");
+  assert.equal(reads, 1, "the fallback and the staleness check share one branch-head read per poll");
+});
+
 test("mainCheckForPoll derives nextDueAt from the verdict's checked time and the interval (part 4/4)", () => {
   const root = makeRepo();
   const tip = mainSha(root);
