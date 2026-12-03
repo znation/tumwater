@@ -1241,3 +1241,12 @@ test("finishedTitle strips the completion stamp from every heading shape", () =>
     assert.equal(re.test(got), false, `dateRe matches the result for ${input}`);
   }
 });
+
+test("backlogStructureReason passes a deletion of a genuinely new ## Notes section", async () => {
+  const wt = await structureFixture(
+    "PLANS.md",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Notes\n\n### B\n\n## Done\n",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Done\n",
+  );
+  assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
+});
