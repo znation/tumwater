@@ -2732,7 +2732,8 @@ test("checkGithubIssues warns when an open plan still mirrors a lost issue, nami
   const repo = githubRepoFixture();
   writeIssuesLedgerWithLosses(repo, now - 60 * 60 * 1000, 1);
   fs.writeFileSync(path.join(repo, "PLANS.md"), "# Plans\n\n## Planned\n\n### Fix the widget (mirrors GitHub issue #400)\n\nBody.\n\n## Done\n\n_None yet._\n");
-  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), fakeGh().probe);
+  const gh = fakeGh();
+  const outcome = await checkGithubIssues(repo, githubConfig(), envPath(), gh.probe);
   assert.equal(outcome?.level, "warn");
   assert.equal(
     outcome?.detail,
@@ -2740,6 +2741,8 @@ test("checkGithubIssues warns when an open plan still mirrors a lost issue, nami
       githubUpstreamClosedSentence("znation/tumwater", 1) +
       " · 1 open backlog entry still mirrors a lost issue: \"Fix the widget (mirrors GitHub issue #400)\" (PLANS.md) — retire the entry or reopen the issue on GitHub",
   );
+  // The stranded walk reads the backlog, not gh: the probe count stays the readiness pair.
+  assert.deepEqual(gh.calls, [["--version"], ["auth", "status", "--hostname", "github.com"]]);
 });
 
 test("checkGithubIssues warns when an open bug still mirrors a lost issue, naming the file", async () => {

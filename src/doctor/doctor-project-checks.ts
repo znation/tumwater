@@ -543,14 +543,18 @@ export async function checkRemoteCi(
  * when the project pushes to no GitHub repo (githubTarget is null) or `githubIssues.enabled` is
  * false — the way the remote CI row omits itself — and no gh call is made then. A missing or
  * logged-out gh is a warn naming the fix, or turning the mirror off; otherwise ok naming the
- * repo. The `gh` half keeps precedence: both unreadable-`gh` warns come before any read of the
- * ledger. An old ledger never warns: the scan's age only says the team was not running, and a
- * running team with a hung poll loop is the poll-stall alert's job. The ok detail appends the
- * upstream-close clause (INV-DG2) when the ledger's `upstreamClosed` list is non-empty, counted by
- * the mirror's one count source `countUpstreamClosed` over the ledger this row reads — no `gh` call
- * beyond the readiness probe. At a zero count, or with no ledger, the clause drops out, so the ok
- * detail is the readiness phrase alone. Read-only against .tumwater/ and the local gh install and
- * its login (ghReadiness): no GitHub API call. */
+ * repo, unless an open plan or bug still mirrors a lost issue (below). The `gh` half keeps
+ * precedence: both unreadable-`gh` warns come before any read of the ledger. The scan's age never
+ * warns: it only says the team was not running, and a running team with a hung poll loop is the
+ * poll-stall alert's job. The detail appends the upstream-close clause (INV-DG2) when the ledger's
+ * `upstreamClosed` list is non-empty, counted by the mirror's one count source
+ * `countUpstreamClosed` over the ledger this row reads — no `gh` call beyond the readiness probe.
+ * At a zero count, or with no ledger, the clause drops out, so the detail is the readiness phrase
+ * alone. A non-empty list also warns when a PLANS.md `## Planned` or BUGS.md `## Open` heading
+ * still mirrors one of its lost numbers: the detail keeps the readiness phrase and clause, then
+ * names the first stranded entry with its file, the rest through `andMore`, and the
+ * retire-or-reopen remedy. Read-only against .tumwater/ and the local gh install and its login
+ * (ghReadiness): no GitHub API call. */
 export async function checkGithubIssues(
   root: string,
   config: TumwaterConfig | undefined,

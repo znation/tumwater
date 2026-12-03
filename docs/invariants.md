@@ -6451,11 +6451,12 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
  stale the scan is). It claims no missing fix: a lost issue may have had a fix merged on main but
  not yet pushed, whose `waitingPush` record the same scan drops. Both
  standing surfaces render that sentence over that count: `checkGithubIssues` appends it to the
- `github issues` row's ok detail when the count is above 0 — the row is `ok` except when an open
- plan or bug still mirrors one of the lost issues, in which case it is `warn`, naming the stranded
- entry and the retire-or-reopen remedy — after the readiness sentence
- `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the row
- is ok whatever the scan's age, and the row is the sole reader of the backlog files for it); `buildGithubScanAlerts` raises one blue
+ `github issues` row's detail when the count is above 0 — the row is `ok` over that count unless
+ an open plan or bug still mirrors one of the lost issues, in which case it is `warn`, naming the
+ stranded entry and the retire-or-reopen remedy — after the readiness sentence
+ `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the
+ scan's age never warns — the row is `ok` over its count whatever the scan's age — and the row
+ is the sole reader of the backlog files for it); `buildGithubScanAlerts` raises one blue
  `github-upstream-closes` banner with that detail when the count is above 0, last among the scan
  banners, with no `actions` entry, so `alertNeedsYou` stays false and the dashboard's needs-you count
  and page title do not move while `tumwater status`'s banner block prints the line. A count of 0 —
@@ -6475,7 +6476,11 @@ lost-issue list", "an absent, empty or malformed upstreamClosed list counts 0" a
 sentence agrees with its count and names the repo"; `test/doctor-checks.test.ts` — "checkGithubIssues
 names the upstream closes on its ok row over a fresh ledger", "checkGithubIssues drops the clause for
 an empty or absent upstreamClosed list", "a month-old ledger stays ok and keeps its upstream-close clause"
-and "the doctor row and the alert band count one written ledger the same way";
+and "the doctor row and the alert band count one written ledger the same way", "checkGithubIssues
+warns when an open plan still mirrors a lost issue, naming the entry and remedy", "checkGithubIssues
+warns when an open bug still mirrors a lost issue, naming the file", "checkGithubIssues names the plan
+first and the bug through andMore when both mirror a lost issue" and "checkGithubIssues adds nothing
+for a heading mirroring a non-lost issue, and stays ok over lost issues with no mirroring entry";
 `test/status-data.test.ts` — "the snapshot counts the ledger's upstream closes, screened rows only"
 and "the snapshot counts only the screened rows of a hand-edited upstreamClosed list";
 `test/team-alert-status.test.ts` — "two upstream closes raise one blue github-upstream-closes banner
