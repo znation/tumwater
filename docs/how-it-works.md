@@ -743,7 +743,7 @@ stale settings.
   view/hash path to the Settings view's Health check card (`#doctorcard`), which keeps each
   alert's detail as a `tumwater doctor` row. The Backlog tile in today's progress names how many open entries are ready and how many are held, so an operator can tell whether an idle team has claimable work.
   Then the prompt
-  box, today's progress, the roles grouped by what they are doing — the Roles card's Search box narrows the rows to the roles whose id or label contains the text, case-insensitively, and the group headers and their counts follow the kept rows, remembered across reloads like the other card searches —
+  box — each target's unsent draft is remembered across reloads, like the card filters — today's progress, the roles grouped by what they are doing — the Roles card's Search box narrows the rows to the roles whose id or label contains the text, case-insensitively, and the group headers and their counts follow the kept rows, remembered across reloads like the other card searches —
   the backlog, and the notable activity — a `Role picker` and a case-insensitive Search box narrow
   the events the card carries, and an active picker or Search filter also searches the log's
   recent slice through `/api/logs` (well past the events a status poll carries), persisted like

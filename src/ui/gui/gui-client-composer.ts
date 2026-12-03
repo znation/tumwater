@@ -18,6 +18,16 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
   let promptTarget = "director";
   let targetKey = "";
   const drafts = {}; // each target keeps its own unsent draft
+  // The key store()/recall() prefix with "tumwater-": each target's unsent draft is persisted
+  // under it so a page reload keeps the draft (the card filters persist the same way).
+  const draftKey = (t) => "draft-" + t;
+  // Hydrate the current target's unsent draft from the stored one (a page reload must not lose
+  // a long steering message) — renderComposer never writes the box, so without this a reload
+  // would paint empty until the operator switched targets.
+  drafts[promptTarget] = recall(draftKey(promptTarget)) || "";
+  promptInput.value = drafts[promptTarget];
+  autosize();
+  updateCount();
   // Recall of recently sent prompts: Up steps back through the prompts you have sent, Down steps
   // forward and restores the live draft you were typing. promptHistory holds the text of
   // each successfully sent prompt, oldest first; recallIndex is null while the live draft
@@ -75,11 +85,13 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
     // old target's slot so no unsent draft
     // is lost, then end recall.
     drafts[promptTarget] = recallIndex !== null ? recallDraft : promptInput.value;
+    store(draftKey(promptTarget), drafts[promptTarget] || "");
     promptTarget = t;
     recallIndex = null;
     recallDraft = "";
     targetSelect.value = t;
-    promptInput.value = drafts[t] || "";
+    drafts[t] = drafts[t] !== undefined ? drafts[t] : (recall(draftKey(t)) || "");
+    promptInput.value = drafts[t];
     composerHint();
     autosize();
     updateCount();
@@ -115,7 +127,16 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
     promptInput.focus({ preventScroll: true });
   }
   targetSelect.addEventListener("change", () => setTarget(targetSelect.value));
-  promptInput.addEventListener("input", () => { autosize(); updateCount(); });
+  promptInput.addEventListener("input", () => {
+    autosize();
+    updateCount();
+    // Only a live draft is persisted — a recalled sent-prompt entry must never overwrite the
+    // stored unsent draft.
+    if (recallIndex === null) {
+      drafts[promptTarget] = promptInput.value;
+      store(draftKey(promptTarget), promptInput.value);
+    }
+  });
   // Recall one recently sent prompt: step is -1 for Up (older) and 1 for Down (newer).
   // Returns true when the box changed (so the caller can stop the browser's own Up/Down
   // cursor move). Up from the live draft saves it and moves to the newest entry; Up steps
@@ -295,6 +316,7 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
     renderPromptImages();
     promptInput.value = "";
     drafts[target] = "";
+    store(draftKey(target), "");
     // Record the sent prompt for recall: consecutive duplicates add one entry (re-sending the
     // same nudge does not fill the history with copies), the oldest drop past the cap, and the
     // recall position returns to the live draft for the next browse.

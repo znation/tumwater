@@ -85,8 +85,9 @@ function composerEls() {
 /** Everything the composer blob reaches beyond its own helpers: the DOM, the team view state
  * it inherits from the concatenation, and the server. `failRead` makes the FileReader stand-in
  * error, to drive the unreadable-attachment path. */
-function composerScope(opts: { activeView?: string; innerWidth?: number; failRead?: boolean } = {}) {
+function composerScope(opts: { activeView?: string; innerWidth?: number; failRead?: boolean; storage?: Map<string, string>; storageThrow?: boolean } = {}) {
   const { el, input, form, images, fire } = composerEls();
+  const storage = (opts.storage as Map<string, string> | undefined) ?? new Map();
   const posts: Array<{ path: string; body: unknown }> = [];
   const flashes: string[] = [];
   let refreshes = 0;
@@ -116,7 +117,15 @@ function composerScope(opts: { activeView?: string; innerWidth?: number; failRea
   const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), GUI_CLIENT_COMPOSER_JS,
     `return { renderComposer, setTarget, draftForDirector, focusComposer, addPromptImages, isImageFile, fmtImageSize };`]
     .join("\n");
-  const keys = ["$", "window", "location", "activeView", "drawer", "closeDrawer", "showFlash", "refresh", "postJson", "Element", "clickClosest", "FileReader"];
+  // The real store/recall wrap the underlying localStorage in try/catch: a storage whose
+  // getItem/setItem throw is swallowed, never surfaced to the caller. Emulate that with the
+  // same shape: the underlying accessors throw, the wrappers swallow.
+  const raw = opts.storageThrow
+    ? { get: () => { throw new Error("storage unavailable"); }, set: () => { throw new Error("storage unavailable"); } }
+    : { get: (k: string) => storage.get(k), set: (k: string, v: string) => storage.set(k, v) };
+  const store = (k: string, v: string) => { try { raw.set("tumwater-" + k, v); } catch { /* swallowed */ } };
+  const recall = (k: string) => { try { const v = raw.get("tumwater-" + k); return v === undefined ? null : v; } catch { return null; } };
+  const keys = ["$", "window", "location", "activeView", "drawer", "closeDrawer", "showFlash", "refresh", "postJson", "Element", "clickClosest", "FileReader", "store", "recall"];
   const run = new Function(...keys, code) as (...args: unknown[]) => ComposerFns;
   const scope = run(
     el,
@@ -136,13 +145,15 @@ function composerScope(opts: { activeView?: string; innerWidth?: number; failRea
     Element,
     (ev: { target?: unknown }, _sel: string) => (ev.target instanceof Element ? ev.target.closest() : null),
     FileReader,
+    store,
+    recall,
   );
   /** Let the submit handler's awaits (file reads, posts) settle. */
   const flush = async () => {
     for (let i = 0; i < 3; i++) await sleep(0);
   };
   return {
-    scope, el, input, form, images, fire, posts, flashes, refreshes: () => refreshes, closeDrawerCalls, location,
+    scope, el, input, form, images, fire, posts, flashes, refreshes: () => refreshes, closeDrawerCalls, location, storage,
     setFail: (v: boolean) => { fail = v; },
     holdNextPost: () => { gate = new Promise<void>((r) => { openGate = r; }); },
     releaseHold: () => { openGate?.(); openGate = null; },
@@ -530,4 +541,86 @@ test("the image note under the chips names where a text-only role's image prompt
   s.scope.renderComposer({ roles: [{ role: "qa", imageInput: false, imageReroute: null }, { role: "bugfix", imageInput: true, imageReroute: null }], inbox: 0, roleInbox: {} });
   s.scope.setTarget("qa");
   assert.equal(s.el("promptimagenote").hidden, true);
+});
+
+// Draft persistence across reloads: one unsent draft per target, kept in localStorage under
+// `tumwater-draft-<target>`, hydrated at script load so a fresh scope paints the stored draft
+// before any target switch.
+test("a fresh scope over shared storage paints the director's stored draft, and switches targets restore each target's draft", () => {
+  const shared = new Map<string, string>();
+  const s1 = composerScope({ storage: shared });
+  const input = s1.input();
+  s1.scope.renderComposer(STATUS);
+  input.value = "fix the flake";
+  s1.fire(input, "input");
+  s1.scope.setTarget("qa");
+  input.value = "retest --watch";
+  s1.fire(input, "input");
+
+  const s2 = composerScope({ storage: shared });
+  assert.equal(s2.input().value, "fix the flake", "a fresh scope paints the director's stored draft before any target switch");
+  s2.scope.setTarget("qa");
+  assert.equal(s2.input().value, "retest --watch", "switching targets restores the other target's stored draft");
+});
+
+test("an accepted send clears only that target's stored draft; a refused send leaves box and draft intact", async () => {
+  const shared = new Map<string, string>();
+  const submit = async (s: ReturnType<typeof composerScope>, text: string) => {
+    s.input().value = text;
+    await s.fire(s.form(), "submit", SUBMIT);
+    await s.flush();
+  };
+  const s1 = composerScope({ storage: shared });
+  s1.scope.renderComposer(STATUS);
+  await submit(s1, "queued message");
+  assert.equal(s1.input().value, "", "the sent draft is cleared from the box");
+
+  const s2 = composerScope({ storage: shared });
+  assert.equal(s2.input().value, "", "a sent draft does not come back on reload");
+
+  // A refused send keeps the box text and the stored draft.
+  const s3 = composerScope({ storage: shared });
+  s3.scope.renderComposer(STATUS);
+  const input = s3.input();
+  input.value = "keep me";
+  s3.fire(input, "input");
+  s3.setFail(true);
+  await submit(s3, "keep me");
+  assert.equal(input.value, "keep me", "a refused send leaves the box in place");
+  const s4 = composerScope({ storage: shared });
+  assert.equal(s4.input().value, "keep me", "a refused send leaves the stored draft intact");
+});
+
+test("browsing sent-prompt recall then reloading restores the unsent draft, not the recalled entry", async () => {
+  const shared = new Map<string, string>();
+  const s1 = composerScope({ storage: shared });
+  s1.scope.renderComposer(STATUS);
+  const input = s1.input();
+  input.value = "sent one";
+  await s1.fire(s1.form(), "submit", SUBMIT);
+  await s1.flush();
+  input.value = "draft in progress";
+  s1.fire(input, "input");
+  s1.fire(input, "keydown", { key: "ArrowUp", isComposing: false, preventDefault: () => {} });
+  assert.equal(input.value, "sent one", "Up browses into the history");
+
+  const s2 = composerScope({ storage: shared });
+  assert.equal(s2.input().value, "draft in progress", "reload restores the unsent draft, not the recalled entry");
+});
+
+test("a throwing storage leaves the composer working with drafts kept in memory for the session", async () => {
+  const s = composerScope({ storageThrow: true });
+  s.scope.renderComposer(STATUS);
+  const input = s.input();
+  input.value = "hello";
+  s.fire(input, "input");
+  s.scope.setTarget("qa");
+  input.value = "qa draft";
+  s.fire(input, "input");
+  s.scope.setTarget("director");
+  assert.equal(input.value, "hello", "the in-memory draft survives a throwing storage");
+  await s.fire(s.form(), "submit", SUBMIT);
+  await s.flush();
+  assert.equal(input.value, "", "send still clears the box");
+  assert.equal(s.posts.length, 1, "the prompt was posted");
 });
