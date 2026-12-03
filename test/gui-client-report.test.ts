@@ -4,7 +4,7 @@ import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
 import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv } from "./helpers/gui-client-scope.js";
 import type { ReportData, ReportDay, ReportTotals } from "../src/report/report-types.js";
-import { zeroReportTotals } from "./fixtures/report-fixtures.js";
+import { zeroReportTotals, mkReportDay, mkReport } from "./fixtures/report-fixtures.js";
 
 // The report tab's hover chip (gui-client-report.ts's report-tip region) runs in the
 // browser, so it is exercised here through the same regex-extract + new Function seam as
@@ -250,11 +250,8 @@ test("the Post-merge rejections by role chart stacks per role and stays empty wi
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartPostMergeRejectionsByRole"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   // A role that rejected post-merge but never ran (qa) still keeps a stack row.
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { rejectionsByRole: { feature: 2, bugfix: 1 }, postMergeRejectionsByRole: { feature: 2, bugfix: 1 } }),
@@ -283,11 +280,8 @@ test("the Dropped reviews chart stacks per role and seriesHasAny gates it", () =
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartDroppedReviewsByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { droppedReviewsByRole: { feature: 2, bugfix: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { droppedReviewsByRole: { qa: 1 } }),
@@ -316,11 +310,8 @@ test("the Compactions chart stacks per role and seriesHasAny gates it", () => {
     ["format", "report-chart"],
     ["chartRunsByRole", "chartCompactionsByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { compactionsByRole: { feature: 2, bugfix: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { compactionsByRole: { qa: 1 } }),
@@ -350,11 +341,8 @@ test("the Checkpoint compactions chart stacks per role and seriesHasAny gates it
     ["format", "report-chart"],
     ["chartCheckpointCompactionsByRole", "chartRunsByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 2 }, { checkpointCompactionsByRole: { feature: 1, qa: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { checkpointCompactionsByRole: { qa: 2 } }),
@@ -403,11 +391,8 @@ test("the Image reroutes chart stacks per role and seriesHasAny gates it", () =>
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartImageReroutesByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { imageReroutesByRole: { qa: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { imageReroutesByRole: { bugfix: 2 } }),
@@ -436,11 +421,8 @@ test("the Failed runs and Merge failures charts stack per role and seriesHasAny 
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartFailedRunsByRole", "chartMergeFailuresByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { failedRunsByRole: { feature: 2 }, mergeFailedByRole: { qa: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { failedRunsByRole: { bugfix: 1 } }),
@@ -508,11 +490,8 @@ test("the Merged by role chart stacks per role and seriesHasAny gates it", () =>
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartMergedByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { mergedByRole: { feature: 2, qa: 1 } }),
     mkDay("2026-09-02", { feature: 1 }),
@@ -539,11 +518,8 @@ test("the Commits by role chart stacks per role in the runs order", () => {
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartCommitsByRole"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { commitsByRole: { feature: 2, qa: 1 } }),
     mkDay("2026-09-02", { feature: 1 }, { commitsByRole: {} }),
@@ -568,11 +544,8 @@ test("the Revisions chart stacks per role and seriesHasAny gates it", () => {
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartRevisionsByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { revisionsByRole: { feature: 2 } }),
     mkDay("2026-09-02", { feature: 1 }, { revisionsByRole: { bugfix: 1 } }),
@@ -601,11 +574,8 @@ test("the Refusals chart stacks per role and seriesHasAny gates it", () => {
     ["format", "report-chart"],
     ["reportRoleOrder", "chartRunsByRole", "chartRefusalsByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, { runsByRole, ...extra });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3 }, { refusalsByRole: { feature: 2 } }),
     mkDay("2026-09-02", { feature: 1 }, { refusalsByRole: { bugfix: 1 } }),
@@ -797,8 +767,7 @@ test("the Tokens by role chart stacks per role and matches the runs legend", () 
     date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0,
     ...(tokensByRole ? { tokensByRole } : {}),
   });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3, bugfix: 1 }, { feature: 1_500, bugfix: 2_000 }),
     mkDay("2026-09-02", { qa: 2 }, { qa: 1_500_000 }),
@@ -834,8 +803,7 @@ test("the Prompt tokens by role and Cached prompt tokens by role charts stack pe
     ...(prompt?.promptTokensByRole ? { promptTokensByRole: prompt.promptTokensByRole } : {}),
     ...(prompt?.cacheReadTokensByRole ? { cacheReadTokensByRole: prompt.cacheReadTokensByRole } : {}),
   });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { feature: 3, bugfix: 1 }, { promptTokensByRole: { feature: 1_500, bugfix: 2_000 }, cacheReadTokensByRole: { feature: 1_200 } }),
     mkDay("2026-09-02", { qa: 2 }, { promptTokensByRole: { qa: 1_500_000 }, cacheReadTokensByRole: { qa: 200 } }),
@@ -874,11 +842,8 @@ test("the Merge check median chart draws one bar per checked day and seriesHasCh
     ["format", "report-chart"],
     ["chartCommits", "chartCheckMedian", "seriesHasCheckMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { checkMedianMs: 95_000 }),
     mkDay("2026-09-02"),
@@ -903,11 +868,8 @@ test("the Merge wait median chart draws one bar per timed day and seriesHasMerge
     ["format", "report-chart"],
     ["chartCommits", "chartMergeWaitMedian", "seriesHasMergeWaitMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mergeWaitMedianMs: 95_000 }),
     mkDay("2026-09-02"),
@@ -932,11 +894,8 @@ test("the Merge slot median chart draws one bar per timed day and seriesHasMerge
     ["format", "report-chart"],
     ["chartCommits", "chartMergeSlotMedian", "seriesHasMergeSlotMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mergeSlotMedianMs: 95_000 }),
     mkDay("2026-09-02"),
@@ -971,11 +930,8 @@ test("the Run duration median chart draws one bar per timed day and seriesHasRun
     ["format", "report-chart"],
     ["chartCommits", "chartRunMedian", "seriesHasRunMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { runMedianMs: 95_000 }),
     mkDay("2026-09-02"),
@@ -1000,11 +956,8 @@ test("the Review duration median chart draws one bar per timed day and seriesHas
     ["format", "report-chart"],
     ["chartCommits", "chartReviewMedian", "seriesHasReviewMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { reviewMedianMs: 95_000 }),
     mkDay("2026-09-02"),
@@ -1030,11 +983,8 @@ test("the Backlog lag median chart draws one bar per lagged day and seriesHasBac
     ["format", "report-chart"],
     ["chartCommits", "chartBacklogLagMedian", "seriesHasBacklogLagMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { backlogLagMedianDays: 2 }),
     mkDay("2026-09-02"),
@@ -1072,11 +1022,8 @@ test("the Provider wait median chart draws one bar per timed day and seriesHasPr
     ["format", "report-chart"],
     ["chartCommits", "chartProviderWaitMedian", "seriesHasProviderWaitMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { providerWaitMedianMs: 40_000 }),
     mkDay("2026-09-02"),
@@ -1101,11 +1048,8 @@ test("the Workspace wait median chart draws one bar per timed day and seriesHasS
     ["format", "report-chart"],
     ["chartCommits", "chartSlotWaitMedian", "seriesHasSlotWaitMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { slotWaitMedianMs: 40_000 }),
     mkDay("2026-09-02"),
@@ -1130,11 +1074,8 @@ test("the Check wait median chart draws one bar per timed day and seriesHasCheck
     ["format", "report-chart"],
     ["chartCommits", "chartCheckWaitMedian", "seriesHasCheckWaitMedian"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { checkWaitMedianMs: 40_000 }),
     mkDay("2026-09-02"),
@@ -1159,11 +1100,8 @@ test("the Red merge checks chart draws one bar per red day and seriesHasCheckFai
     ["format", "report-chart"],
     ["chartCommits", "chartCheckFailures", "seriesHasCheckFailures"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { checkFailures: 3 }),
     mkDay("2026-09-02"),
@@ -1188,11 +1126,8 @@ test("the Main red time chart draws one bar per red day and seriesHasMainRedMs g
     ["format", "report-chart"],
     ["chartCommits", "chartMainRedMs", "seriesHasMainRedMs"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mainRedMs: 63 * 60_000 }),
     mkDay("2026-09-02"),
@@ -1217,11 +1152,8 @@ test("the Backlog items chart stacks features and bugs per day and seriesHasBack
     ["format", "report-chart"],
     ["chartCommits", "chartBacklogItems", "seriesHasBacklogItems"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { featuresDone: 2, bugsFixed: 1 }),
     mkDay("2026-09-02"),
@@ -1246,11 +1178,8 @@ test("the Backlog items opened chart stacks plans added and bugs filed and serie
     ["format", "report-chart"],
     ["chartCommits", "chartBacklogItemsOpened", "seriesHasBacklogAdded"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { plansAdded: 2, bugsFiled: 1 }),
     mkDay("2026-09-02"),
@@ -1280,11 +1209,8 @@ test("the Spend by provider charts stack per provider and reportProviderOrder li
     ["format", "report-chart"],
     ["reportProviderOrder", "chartCostByProvider", "chartNotionalByProvider", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { costByProvider: { hf: 1.2 }, notionalByProvider: { claude: 0.5 } }),
     mkDay("2026-09-02", { costByProvider: { claude: 0.8 } }),
@@ -1318,11 +1244,8 @@ test("the Spend by backend chart stacks per backend and reportBackendOrder lists
     ["format", "report-chart"],
     ["reportBackendOrder", "chartNotionalByBackend", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { notionalByBackend: { claude: 0.5 } }),
     mkDay("2026-09-02", { notionalByBackend: { codex: 0.25 } }),
@@ -1347,11 +1270,8 @@ test("the Work vs maintenance chart stacks work and maintenance per day and matc
     ["format", "report-chart"],
     ["chartCommits", "chartCommitTiers"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { workCommits: 2, maintenanceCommits: 1, commits: 3 }),
     mkDay("2026-09-02"),
@@ -1379,11 +1299,8 @@ test("the Runs by model chart stacks per model and reportModelOrder lists each m
     ["format", "report-chart"],
     ["reportModelOrder", "chartRunsByModel", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { runsByModel: { "acme/m2": 1, "acme/m1": 2 } }),
     mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 } }),
@@ -1438,11 +1355,8 @@ test("the tokens/cost/notional by model charts stack per model and share reportM
     ["format", "report-chart"],
     ["reportModelOrder", "chartTokensByModel", "chartCostByModel", "chartNotionalByModel", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
     mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, tokensByModel: { "acme/m1": 12000, "acme/m2": 4000 }, costByModel: { "acme/m1": 1.5, "acme/m2": 0.25 }, notionalByModel: { "acme/m1": 3.0 } }),
     mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, tokensByModel: { "acme/m1": 6000 }, costByModel: { "acme/m1": 0.5 }, notionalByModel: { "acme/m1": 1.0 } }),
@@ -1531,11 +1445,8 @@ test("reportMergeFailureOrder lists each reason once and chartMergeFailuresByRea
     ["format", "report-chart"],
     ["reportMergeFailureOrder", "chartMergeFailuresByReason", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mergeFailedByReason: { rejected: 2, unknown: 1 } }),
     mkDay("2026-09-02", { mergeFailedByReason: { merge_conflict: 1, rejected: 1 } }),
@@ -1575,11 +1486,8 @@ test("reportValidationGapOrder lists each tag once and chartValidationGaps stack
     ["format", "report-chart"],
     ["reportValidationGapOrder", "chartValidationGaps", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { validationGapsByTag: { "no-repro": 2 } }),
     mkDay("2026-09-02", { validationGapsByTag: { "no-repro": 1, "no-fake": 1 } }),
@@ -1621,11 +1529,8 @@ test("reportMainRedTestOrder and chartMainRedByTest rank and stack each day's fa
     ["format", "report-chart"],
     ["reportMainRedTestOrder", "chartMainRedByTest", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mainRedByTest: { "test/a.test.ts": 2 } }),
     mkDay("2026-09-02", { mainRedByTest: { "test/a.test.ts": 1, "test/b.test.ts": 1 } }),
@@ -1658,11 +1563,8 @@ test("reportMainRedCulpritOrder and chartMainRedByMerge stack each day's blamed 
     ["format", "report-chart"],
     ["reportMainRedCulpritOrder", "chartMainRedByMerge", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { mainRedByCulprit: { "feature abc12345": 1 } }),
     mkDay("2026-09-02", { mainRedByCulprit: { "bugfix def67890": 2 } }),
@@ -1711,11 +1613,8 @@ test("the Deferred runs by reason chart stacks per reason and reportDeferredOrde
     ["format", "report-chart"],
     ["reportDeferredOrder", "chartDeferredByReason", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { deferredByReason: { "no-work": 1, backlog: 2 } }),
     mkDay("2026-09-02", { deferredByReason: { backlog: 1 } }),
@@ -2164,11 +2063,8 @@ test("the GitHub issues by outcome chart stacks per outcome and reportGithubIssu
     ["format", "report-chart"],
     ["reportGithubIssueOrder", "chartGithubIssuesByOutcome", "seriesHasAny"],
   );
-  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
-    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
-  });
-  const totals = zeroReportTotals();
-  const mk = (series: ReportDay[]): ReportData => ({ days: 3, from: "2026-09-01", to: "2026-09-03", series, totals, coversFullWindow: true });
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 3);
   const data = mk([
     mkDay("2026-09-01", { githubIssuesByOutcome: { queued: 2, closed: 1 } }),
     mkDay("2026-09-02", { githubIssuesByOutcome: { lost: 1 } }),
