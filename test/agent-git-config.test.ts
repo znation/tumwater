@@ -76,10 +76,26 @@ test("a run's `git config --global` write stays in the run; it reads the operato
 
 test("runGitConfigEnv writes the git config atomically: no tmp remnant, no torn file", () => {
   const dir = tmpdir("tumwater-run-git-config-");
-  const env: NodeJS.ProcessEnv = { HOME: path.join(dir, "h") };
+  const home = path.join(dir, "h");
+  const env: NodeJS.ProcessEnv = { HOME: home };
+  // A resumed run rewrites the file the previous spawn left, so seed it: the write must replace
+  // that file, not truncate it in place where a reader could catch it half-written.
+  const file = path.join(dir, ".tumwater-gitconfig");
+  fs.writeFileSync(file, "stale\n");
+  const before = fs.statSync(file);
   const { GIT_CONFIG_GLOBAL } = runGitConfigEnv(dir, env);
-  assert.equal(path.dirname(GIT_CONFIG_GLOBAL), dir);
-  assert.match(fs.readFileSync(GIT_CONFIG_GLOBAL, "utf8"), /\[include\]\n/);
+  assert.equal(GIT_CONFIG_GLOBAL, file);
+  // tmp+rename swaps in a new inode; writeFileSync at the final path would keep this one.
+  assert.notEqual(fs.statSync(file).ino, before.ino);
+  // The exact content: the header plus one include per file git would read as global, quoted.
+  assert.equal(
+    fs.readFileSync(file, "utf8"),
+    "# tumwater: this run's global git config. Reads include the user's global config\n" +
+      "# below; a `git config --global` write lands in this file and is removed with the run.\n" +
+      "[include]\n" +
+      `\tpath = "${path.join(home, ".config", "git", "config")}"\n` +
+      `\tpath = "${path.join(home, ".gitconfig")}"\n`,
+  );
   const leftovers = fs.readdirSync(dir).filter((n) => n.includes(".tmp-"));
   assert.deepEqual(leftovers, []);
 });
