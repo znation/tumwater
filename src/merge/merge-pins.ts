@@ -44,14 +44,18 @@ export async function readMergePins(
   roleIds?: readonly string[],
 ): Promise<{ entries: MergePinEntry[]; unreadable: number }> {
   const pins = await livePins(root, roleIds);
+  // Each pin's `git log` read is independent, so they run concurrently instead of serializing
+  // one spawn per pin. The results keep the pins' order, so entries and unreadable agree on
+  // the earlier behavior; only the wait's wall-clock shrinks to the slowest read.
+  const reads = await Promise.all(pins.map(async ({ role, sha }) => ({ role, sha, read: await commitDateOrMessage(root, sha) })));
   const entries: MergePinEntry[] = [];
   let unreadable = 0;
-  for (const { role, sha } of pins) {
+  for (const { role, sha, read } of reads) {
     // A dangling pin — the ref names a commit the repository no longer holds — cannot build an
     // entry and cannot merge: count it `unreadable`, the pin analog of the queue's skipped file.
     // The pin's one `git log` read decides this (it peels to a commit and fails otherwise), so
     // the probe costs no extra spawn.
-    const { date, message, readable } = await commitDateOrMessage(root, sha);
+    const { date, message, readable } = read;
     if (!readable) {
       unreadable++;
       continue;
