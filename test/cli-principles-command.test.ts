@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { initializedRepo, makeRepo, sh } from "./fixtures/repo-fixtures.js";
+import { initializedRepo, makeRepo, sh, teamWorkspace } from "./fixtures/repo-fixtures.js";
+import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
 import { cli } from "./helpers/cli-harness.js";
 
 test("principles prints the file, the usage line, and the text (trimmed)", async () => {
@@ -50,6 +51,13 @@ test("principles fails when PRINCIPLES.md is missing, even with --json", async (
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /no PRINCIPLES\.md found/);
   assert.equal(r.stdout, "");
+});
+
+test("principles in a team workspace names the owning team root", async () => {
+  const { root, slot } = teamWorkspace();
+  const r = await cli(slot, "principles");
+  assert.equal(r.code, 1);
+  assert.ok(r.stderr.includes(teamWorkspaceMessage(root)));
 });
 
 test("principles refuses unknown arguments and writes nothing", async () => {
