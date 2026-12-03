@@ -6371,21 +6371,24 @@ the other writer lands, so the window is real rather than assumed.
  deletes, or converts to a pull request) upstream simply stops appearing in the listing. The ledger's
  `upstreamClosed` list is the one place that loss is recorded: `scanGithubIssues` fills it through
  one helper, `recordUpstreamCloses`, with the last full row of each issue its previous scan listed
- open that the fresh listing omits, stamped `closedAt` with that scan's instant. The helper runs only
- for a listing known to be complete — `listOpenIssues` reports `capped` when the walk stopped at
- `MAX_ISSUE_PAGES` with a full page in hand, and a capped or failed listing, and a scan that made no
- listing at all, record nothing, so the ledger never claims a loss the scan has no evidence for. A
- number the fresh listing reports open again is dropped from the list, and an issue already held in
+ open that the fresh listing omits, stamped `closedAt` with that scan's instant. The helper runs on
+ every successful listing; only one known to be complete may record a loss — `listOpenIssues`
+ reports `capped` when the walk stopped at `MAX_ISSUE_PAGES` with a full page in hand, and a capped
+ listing records no new loss (a failed listing, and a scan that made no listing at all, do not run
+ the helper), so the ledger never claims a loss the scan has no evidence for. A
+ number the fresh listing reports open again is dropped from the list — on a capped listing too,
+ since a page that lists the issue is evidence it reopened — and an issue already held in
  `closedRows` is never recorded, so the two lists stay disjoint and a reopened issue leaves no record
  behind. The list is capped at `ISSUE_ROW_LIST_MAX` records, trimmed to the newest `closedAt` and
  stored ascending by number, the shared trim `keepNewestIssueRows` applies to it and to the closed
  rows. Nothing else in the ledger is touched by a loss except `waitingPush`: `closed`, `queued` and
  `declined` records stay owed, because they are the read's history and `isReopened`'s clock, while a
- `waitingPush` record is a promise of a future close — the same complete listing drops that issue's
+ `waitingPush` record is a promise of a future close — every successful listing drops that issue's
  `waitingPush` entry, over every number its stored `upstreamClosed` list holds (so a ledger written
- before the drop existed self-heals on its next complete scan), and deletes the map when that leaves
- it empty; a capped, failed or absent listing drops none, so on a repo past `MAX_ISSUE_PAGES` the
- entry stays. Because of that drop the surfaces cannot raise the blue `github-close` push banner for
+ before the drop existed self-heals on its next scan), and deletes the map when that leaves
+ it empty; a failed or absent listing drops none, and a capped listing records no new loss to drop,
+ so on a repo past `MAX_ISSUE_PAGES` a newly missed issue keeps its entry. Because of that drop the
+ surfaces cannot raise the blue `github-close` push banner for
  a lost issue — `githubCloseForStatus` counts exactly that map — and the queue and the close pass
  iterate `open`, so a lost issue is neither offered nor closed. The
  same fold logs one `github_issue_upstream_closed` event per newly recorded loss — repo, issue and

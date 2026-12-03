@@ -423,6 +423,39 @@ test("a listing that stopped at MAX_ISSUE_PAGES records no upstream closes", asy
   }
 });
 
+test("a capped listing clears a carried upstream close it lists open, and records no new loss", async () => {
+  // The capped walk records no loss — it never saw issue #600, past the fifth page — but the rows
+  // its five pages do list are evidence: #8, carried in `upstreamClosed`, is open again, so its
+  // record must go even though the walk was cut short.
+  const { dir, config, cleanup } = githubRepo({});
+  try {
+    const pages = Array.from({ length: 6 }, (_, p) =>
+      Array.from({ length: 100 }, (_, i) => issue(p * 100 + i + 1)),
+    );
+    const base = row8(1_000);
+    writeGithubIssues(dir, {
+      repo: "o/r",
+      branch: "main",
+      checkedAt: 1_000,
+      gh: "ok",
+      open: [base, { ...base, number: 600, title: "Issue 600", url: "https://github.com/o/r/issues/600" }],
+      upstreamClosed: [base],
+    });
+    await scanGithubIssues(dir, config, fakeGh({ issues: pages }).probe, 2_000);
+    const ledger = readGithubIssues(dir)!;
+    assert.equal(ledger.open.some((r) => r.number === 8), true, "#8 is on the first page the capped walk read");
+    assert.equal(ledger.upstreamClosed, undefined, "the reopen clears the record despite the capped walk");
+    assert.equal(ledger.open.some((r) => r.number === 600), false, "#600 is past the fifth page, so unlisted");
+    assert.equal(
+      readEvents(dir).filter((e) => e.type === "github_issue_upstream_closed").length,
+      0,
+      "and the capped walk logs no loss it has no evidence for",
+    );
+  } finally {
+    cleanup();
+  }
+});
+
 test("an upstream close skips an issue tumwater closed, and a reopen clears its record", async () => {
   // Two arms of one helper. First: #7 sits in `closedRows` as well as in the previous `open` (a
   // hand-edited or transient ledger) — the ledger already records why it left, so no upstream

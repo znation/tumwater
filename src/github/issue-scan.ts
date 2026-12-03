@@ -203,10 +203,10 @@ function toRow(
  * both ways. Carried records whose number the listing reports open again are dropped, the same
  * rule the reopen filter above applies to `closedRows`. The trim keeps the `ISSUE_ROW_LIST_MAX`
  * newest `closedAt` (a tie breaking toward the higher number) and stores
- * the list back in ascending number order, the order the read prints. Only a listing known to be
- * complete may call this: a walk cut short at `MAX_ISSUE_PAGES` never saw the issue, so it cannot
- * have missed it, and `recordLosses` is false for that walk — but the rows it does list can still
- * clear a previous loss that reopened. Mutates the ledger; the only other record a loss settles is
+ * the list back in ascending number order, the order the read prints. Only a complete listing may
+ * record a new loss: a walk cut short at `MAX_ISSUE_PAGES` never saw the issue, so it cannot have
+ * missed it, and `recordLosses` is false for that walk — but the rows it does list can still clear
+ * a previous loss that reopened. Mutates the ledger; the only other record a loss settles is
  * `waitingPush`, which is dropped for a lost issue because the push banner promises a close GitHub
  * has already made — `closed`, `queued` and `declined` records stay owed even though GitHub no
  * longer lists the issue, since they are the read's history and `isReopened`'s clock, not a
