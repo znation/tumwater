@@ -9,6 +9,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fail } from "./terminal.js";
 import { removeTree } from "./files/files.js";
+import { errCode } from "./errno.js";
 
 /** Signal number → name, for the shell's 128+n convention: a shell that does not re-raise a
  * signal-killed child (dash on Linux) exits with 128+signo, so node sees an exit status where
@@ -36,13 +37,25 @@ function exitReason(r: { error?: Error; signal: NodeJS.Signals | null; status: n
   return signalled ? `signal ${signalled}` : `status ${r.status}`;
 }
 
+/** How long the editor may run before it is killed and the command fails the editor's way.
+ * Generous on purpose: a human editing a long file in `code -w` waits longer than any bound
+ * tighter than this. */
+const EDITOR_TIMEOUT_MS = 15 * 60_000;
+
 /** Write `initial` to a temp file named `fileName`, run `$VISUAL` (else `$EDITOR`) on it, and
  * return the saved text. The editor value runs through `sh -c` (git's convention) so one with
  * arguments, like `code -w`, works. There is no `vi` fallback: a script without a TTY must fail
- * rather than hang. A missing editor, a spawn error, a non-zero exit, or a signal fails the
- * command (`fallback` ends the no-editor message); the temp dir is removed before the failure
- * exits. */
-export function editInEditor(initial: string, fileName: string, fallback = "pass the new text or --file <path>"): string {
+ * rather than hang. The spawn is bounded by EDITOR_TIMEOUT_MS (an injectable seam): a wedged
+ * editor otherwise hangs the command with no bound at all. A missing editor, a spawn error, a
+ * non-zero exit, a signal, or a timeout fails the command (`fallback` ends the no-editor
+ * message); the temp dir is removed before the failure exits. */
+
+export function editInEditor(
+  initial: string,
+  fileName: string,
+  fallback = "pass the new text or --file <path>",
+  timeoutMs = EDITOR_TIMEOUT_MS,
+): string {
   const editor = (process.env.VISUAL || process.env.EDITOR || "").trim();
   if (editor === "") fail(`no editor: set $VISUAL or $EDITOR, or ${fallback}`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tumwater-edit-"));
@@ -51,8 +64,15 @@ export function editInEditor(initial: string, fileName: string, fallback = "pass
   try {
     const file = path.join(dir, fileName);
     fs.writeFileSync(file, `${initial}\n`);
-    const r = spawnSync("sh", ["-c", `${editor} "$1"`, "sh", file], { stdio: "inherit" });
-    if (r.error || r.status !== 0) {
+    const r = spawnSync("sh", ["-c", `${editor} "$1"`, "sh", file], {
+      stdio: "inherit",
+      timeout: timeoutMs,
+      // SIGKILL, not TERM: a wedged editor that catches SIGTERM must still be stopped.
+      killSignal: "SIGKILL",
+    });
+    if (errCode(r.error) === "ETIMEDOUT") {
+      failure = `editor timed out after ${Math.round(timeoutMs / 1000)}s; nothing changed`;
+    } else if (r.error || r.status !== 0) {
       failure = `editor exited with ${exitReason(r)}; nothing changed`;
     } else {
       saved = fs.readFileSync(file, "utf8");
