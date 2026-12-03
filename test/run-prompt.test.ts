@@ -1260,4 +1260,7 @@ test("the <team> block reports an instance role's default count when the config 
   assert.ok(result);
   assert.match(result.prompt, new RegExp(`^- feature \\(${DEFAULT_INSTANCES} instances in parallel\\)`, "m"));
   assert.match(result.prompt, new RegExp(`^- bugfix \\(${DEFAULT_INSTANCES} instances in parallel\\)`, "m"));
+  // Only feature and bugfix may split; the rejected 1e94f780 resolved every roster role
+  // through configuredInstances, which put the default count on single-runner rows too.
+  assert.doesNotMatch(result.prompt, /^- (?!feature\b|bugfix\b)\S+ \(\d+ instances in parallel\)/m);
 });
