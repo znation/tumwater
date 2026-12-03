@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { dirEntryNames, removeQuiet, unlinkAllMissingTolerant, writeBytesAtomic } from "../files/files.js";
+import { dirEntryNames, unlinkAllMissingTolerant, writeBytesAtomic } from "../files/files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { roleInboxDir } from "../paths.js";
 import { errorMessage, isNonBlankString } from "../text/text.js";
@@ -209,28 +209,22 @@ export function savePromptImages(
   // that does not exist yet leaves the set empty; the write below creates it.
   const taken = takenImageSiblings(dir, stem);
   const paths: string[] = [];
-  // The image whose write is in flight: it only joins `paths` once its write returns, so a
-  // write that throws after creating the file (ENOSPC, EIO) would otherwise be the one
-  // partial file the catch below cannot see.
-  let inFlight: string | null = null;
   try {
     for (const image of images) {
       const ext = path.extname(image.name).toLowerCase();
       const name = uniqueStemName(stem, ext, taken);
       const file = path.join(dir, name);
-      inFlight = file;
       writeBytesAtomic(file, Buffer.from(image.dataBase64, "base64"));
-      inFlight = null;
       paths.push(path.resolve(file));
     }
   } catch (err) {
     // A write that failed after earlier images were written (EISDIR on an occupied target,
     // ENOSPC, …) must not strand those earlier images in the inbox dir: nothing here is
     // ever referenced by a queue file yet, so an unwound partial save removes its own
-    // writes and leaves the directory exactly as it found it. removeQuiet best-effort also
-    // takes the in-flight target a failed write left part-written, without masking `err`
-    // (and without touching a pre-existing directory the write could not overwrite).
-    if (inFlight !== null) removeQuiet(inFlight);
+    // writes and leaves the directory exactly as it found it. The failed image needs no
+    // cleanup here: writeBytesAtomic writes through a same-dir tmp, removes that tmp on
+    // failure, and never renames it onto the final path, so no part-written attachment
+    // ever appears there.
     unlinkAllMissingTolerant(paths);
     throw err;
   }

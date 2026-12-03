@@ -195,9 +195,11 @@ test("savePromptImages removes the image whose own write throws after a partial 
   const dir = roleInboxDir(root, "qa");
   const stem = path.basename(queueFile, ".md");
   const target = path.join(dir, `${stem}.png`);
+  const before = fs.readdirSync(dir);
   // The failing image is the one whose write never returns, so it is not yet in the written
-  // list: leave a truncated file behind (as ENOSPC does) and throw. The pre-fix catch cleans
-  // only earlier writes, so this partial file would survive in the inbox dir forever.
+  // list: leave truncated bytes in the write's tmp (as ENOSPC does) and throw. The atomic
+  // writer must remove that tmp rather than rename it, so nothing — neither the final path
+  // nor a `.tmp-<pid>` remnant — survives the failed save.
   const restoreWrite = patchFsMethod("writeFileSync", (orig) => (file, data, ...rest) => {
     if (String(file).startsWith(target + ".tmp-")) {
       orig(file, PNG.subarray(0, 4));
@@ -210,7 +212,7 @@ test("savePromptImages removes the image whose own write throws after a partial 
   } finally {
     restoreWrite();
   }
-  assert.ok(!fs.existsSync(target), "the half-written image is removed again");
+  assert.deepEqual(fs.readdirSync(dir), before, "neither the half-written image nor its tmp remnant survives");
 });
 
 test("savePromptImages keeps the validated extension when the client name's safe characters all strip away", () => {
