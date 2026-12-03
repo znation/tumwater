@@ -1466,6 +1466,51 @@ test("the Usage render chain gates the Cut-off runs by model chart right after E
   assert.equal((chain.match(/block\("Cut-off runs by model", chartCutOffRunsByModel\(d\)\)/g) || []).length, 1);
 });
 
+
+test("the Self-check reverted runs by model chart stacks per model and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByModel(d: ReportData): string;
+    chartSelfCheckRevertedRunsByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByModel, chartSelfCheckRevertedRunsByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByModel", "chartSelfCheckRevertedRunsByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, selfCheckRevertedRunsByModel: { "acme/m1": 2, "acme/m2": 1 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, selfCheckRevertedRunsByModel: { "acme/m1": 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(titles(chartSelfCheckRevertedRunsByModel(data)), ["2026-09-01 · acme/m1: 2 self-check reverted runs", "2026-09-01 · acme/m2: 1 self-check reverted run", "2026-09-02 · acme/m1: 1 self-check reverted run"]);
+  assert.equal(legendOf(chartSelfCheckRevertedRunsByModel(data)), legendOf(chartRunsByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "selfCheckRevertedRunsByModel"), false);
+  assert.equal(seriesHasAny(data, "selfCheckRevertedRunsByModel"), true);
+  const onlyZero = mk([mkDay("2026-09-01", { selfCheckRevertedRunsByModel: { "acme/m1": 0 } }), mkDay("2026-09-02")]);
+  assert.equal(titles(chartSelfCheckRevertedRunsByModel(onlyZero)).length, 0);
+  assert.equal(seriesHasAny(onlyZero, "selfCheckRevertedRunsByModel"), false);
+});
+
+test("the Usage render chain gates the Self-check reverted runs by model chart right after Cut-off runs by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const cutOff = chain.indexOf('block("Cut-off runs by model"');
+  const selfCheck = chain.indexOf('block("Self-check reverted runs by model"');
+  const deferred = chain.indexOf('block("Deferred runs by reason"');
+  assert.ok(cutOff >= 0, "the Cut-off runs by model term exists");
+  assert.ok(selfCheck > cutOff, "Self-check reverted runs by model sits after Cut-off runs by model");
+  assert.ok(selfCheck < deferred, "Self-check reverted runs by model sits before Deferred runs by reason");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "selfCheckRevertedRunsByModel"\) \? block\("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel\(d\)\)/g) || []).length, 1);
+});
+
+
 test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
   // Three team-only gated terms, in order, each after the Runs by model term.
   const chain = GUI_CLIENT_REPORT_JS;

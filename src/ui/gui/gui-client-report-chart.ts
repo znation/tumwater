@@ -372,6 +372,13 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return stackChart(data, reportModelOrder(data), "cutOffRunsByModel", (n) => plural(n, "cut-off run"), countAxis, true);
   }
 
+  // The team's self-check-reverted runs, per day, stacked by model: each segment one
+  // (day, model), the dashboard twin of the day report's "Self-check reverted runs by model"
+  // line, placed after the cut-off-by-model chart as the report prints the two lines.
+  function chartSelfCheckRevertedRunsByModel(data) {
+    return stackChart(data, reportModelOrder(data), "selfCheckRevertedRunsByModel", (n) => plural(n, "self-check reverted run"), countAxis, true);
+  }
+
   // The team's deferred maintenance runs, per day, stacked by reason: each segment one
   // (day, reason code), the dashboard twin of the day report's "Deferred runs by reason"
   // line. Sparse like the model chart; the reason codes are the legend labels.
