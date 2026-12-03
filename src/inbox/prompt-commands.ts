@@ -227,9 +227,9 @@ function scopedListRows(rows: QueuedListRow[], listRoles: string[] | null): Queu
  * <id>` takes. One payload, two shapes: the prose render and the --json output both come from
  * the same array, so the per-role positions --cancel consumes can never disagree with the
  * data a script reads. */
-function promptListFrame(root: string, args: string[], grep: string | null, validIds: string[] | null): string {
-  const listRoles = parseRoleListFlag(args, validIds as string[]);
-  const scoped = scopedListRows(queuedListRows(root, null, validIds as string[]), listRoles);
+function promptListFrame(root: string, args: string[], grep: string | null, validIds: string[]): string {
+  const listRoles = parseRoleListFlag(args, validIds);
+  const scoped = scopedListRows(queuedListRows(root, null, validIds), listRoles);
   const prompts = queuedRowsMatching(scoped, grep ?? null);
   if (prompts.length === 0 && scoped.length > 0) {
     return `no queued prompt matches "${grep}"`;
@@ -249,7 +249,7 @@ function promptListFrame(root: string, args: string[], grep: string | null, vali
  * composing with `--role` and `--grep` and refusing `--json` (a live view is one repainted
  * document, not one snapshot); without it the one-shot prose or --json print, unchanged. One
  * helper so `--list`'s rules are found by name. */
-function runPromptList(root: string, args: string[], json: boolean, grep: string | null, validIds: string[] | null, follow: boolean, seams: FollowViewSeams): Promise<void> | void {
+function runPromptList(root: string, args: string[], json: boolean, grep: string | null, validIds: string[], follow: boolean, seams: FollowViewSeams): Promise<void> | void {
   if (follow && json) {
     failFollowJsonRival("prompt --json");
   }
@@ -258,8 +258,8 @@ function runPromptList(root: string, args: string[], json: boolean, grep: string
   }
   if (json) {
     // An empty queue still prints the document, the history --json empty-rows precedent.
-    const listRoles = parseRoleListFlag(args, validIds as string[]);
-    const scoped = scopedListRows(queuedListRows(root, null, validIds as string[]), listRoles);
+    const listRoles = parseRoleListFlag(args, validIds);
+    const scoped = scopedListRows(queuedListRows(root, null, validIds), listRoles);
     sayJson({ prompts: queuedRowsMatching(scoped, grep ?? null) });
     return;
   }
@@ -550,18 +550,22 @@ export async function cmdPrompt(root: string, args: string[], seams: FollowViewS
   // broken tumwater.json must not block steering the director — while cancel resolves its
   // position across the per-role sections --list prints, through the same cached, never-throwing
   // id set --list uses, so it cancels exactly what the list showed even under a broken config.
-  const validIds = parsed.mode === "list" || parsed.mode === "show"
-    ? knownRoleIdsCached(root)
-    : parsed.role !== null
-      ? knownRoleIds(loadConfig(root))
-      : null;
-  if (parsed.mode !== "list" && validIds !== null && parsed.role !== null && !validIds.includes(parsed.role)) {
-    fail(unknownRoleMessage(parsed.role, validIds));
-  }
+  // List mode reads through the cached, never-throwing id set — a broken tumwater.json must
+  // not take --list down (the cancel branch below resolves the same way) — so it is handled
+  // before any config gate. Every other mode that resolves ids uses the cached set for show
+  // and the loud load for a named role; the director-only enqueue passes null.
   const role = parsed.role;
   if (parsed.mode === "list") {
-    await runPromptList(root, args, parsed.json, parsed.grep, validIds, parsed.follow, seams);
+    await runPromptList(root, args, parsed.json, parsed.grep, knownRoleIdsCached(root), parsed.follow, seams);
     return;
+  }
+  const validIds = parsed.mode === "show"
+    ? knownRoleIdsCached(root)
+    : role !== null
+      ? knownRoleIds(loadConfig(root))
+      : null;
+  if (validIds !== null && role !== null && !validIds.includes(role)) {
+    fail(unknownRoleMessage(role, validIds));
   }
   if (parsed.mode === "cancel") {
     runPromptCancel(root, parsed.position, role, parsed.json);
