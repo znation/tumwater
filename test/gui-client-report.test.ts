@@ -461,6 +461,42 @@ test("the Failed runs and Merge failures charts stack per role and seriesHasAny 
   assert.equal(seriesHasAny(data, "mergeFailedByRole"), true);
 });
 
+test("the Cut-off runs by role chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartRunsByRole(d: ReportData): string;
+    chartCutOffRunsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportRoleOrder, chartRunsByRole, chartCutOffRunsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportRoleOrder", "chartRunsByRole", "chartCutOffRunsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 3 }, { cutOffRunsByRole: { feature: 2, bugfix: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { cutOffRunsByRole: { qa: 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const ts = titles(chartCutOffRunsByRole(data));
+  assert.equal(ts.length, 3);
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · feature: 2 cut-off runs")));
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · bugfix: 1 cut-off run")));
+  assert.ok(ts.some((t) => t.includes("2026-09-02 · qa: 1 cut-off run")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartCutOffRunsByRole(data)), legendOf(chartRunsByRole(data)));
+  const plain = mk([mkDay("2026-09-01", { feature: 1 }), mkDay("2026-09-02", { feature: 1 }, { cutOffRunsByRole: { feature: 0 } })]);
+  assert.equal(seriesHasAny(plain, "cutOffRunsByRole"), false);
+  assert.equal(seriesHasAny(data, "cutOffRunsByRole"), true);
+  const onlyCutOff = mk([mkDay("2026-09-01", {}, { cutOffRunsByRole: { clean: 1 } }), mkDay("2026-09-02", {})]);
+  assert.ok(reportRoleOrder(onlyCutOff).some(([role]) => role === "clean"));
+  assert.ok(titles(chartCutOffRunsByRole(onlyCutOff)).some((t) => t.includes("clean: 1 cut-off run")));
+});
+
 test("the Merged by role chart stacks per role and seriesHasAny gates it", () => {
   interface Builders {
     reportRoleOrder(d: ReportData): Array<[string, number]>;
@@ -1374,6 +1410,18 @@ test("the Usage render chain gates the Runs by model chart right after Merged by
   assert.match(chain, /!d\.role && seriesHasAny\(d, "runsByModel"\) \? block\("Runs by model", chartRunsByModel\(d\)\) : ""/);
   // Exactly one such gated term.
   assert.equal((chain.match(/block\("Runs by model", chartRunsByModel\(d\)\)/g) || []).length, 1);
+});
+
+test("the Usage render chain gates the Cut-off runs by role chart right after Failed runs by role", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const failed = chain.indexOf('block("Failed runs by role"');
+  const cutOff = chain.indexOf('block("Cut-off runs by role"');
+  const merged = chain.indexOf('block("Merged by role"');
+  assert.ok(failed >= 0, "the Failed runs by role term exists");
+  assert.ok(cutOff > failed, "Cut-off runs by role sits after Failed runs by role");
+  assert.ok(cutOff < merged, "Cut-off runs by role sits before Merged by role");
+  assert.match(chain, /seriesHasAny\(d, "cutOffRunsByRole"\) \? block\("Cut-off runs by role", chartCutOffRunsByRole\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Cut-off runs by role", chartCutOffRunsByRole\(d\)\)/g) || []).length, 1);
 });
 
 test("the tokens/cost/notional by model charts stack per model and share reportModelOrder", () => {

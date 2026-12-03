@@ -414,6 +414,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (seriesHasAny(d, "checkpointCompactionsByRole") ? block("Checkpoint compactions by role", chartCheckpointCompactionsByRole(d)) : "") +
         (seriesHasAny(d, "imageReroutesByRole") ? block("Image reroutes by role", chartImageReroutesByRole(d)) : "") +
         (seriesHasAny(d, "failedRunsByRole") ? block("Failed runs by role", chartFailedRunsByRole(d)) : "") +
+        (seriesHasAny(d, "cutOffRunsByRole") ? block("Cut-off runs by role", chartCutOffRunsByRole(d)) : "") +
         (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : "") +
         (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "tokensByModel") ? block("Tokens by model", chartTokensByModel(d)) : "") +
