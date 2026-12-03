@@ -154,6 +154,8 @@ export class RunUsage {
   private foldLifetimeTotals(s: RunnerState, run: PiRunResult): void {
     s.generatedTokens = counter(s.generatedTokens) + run.outputTokens;
     s.peakContextTokens = Math.max(counter(s.peakContextTokens), run.peakContextTokens);
+    s.promptTokens = counter(s.promptTokens) + run.promptTokens;
+    s.cacheReadTokens = counter(s.cacheReadTokens) + run.cacheReadTokens;
     s.totalCostUsd = counter(s.totalCostUsd) + run.costUsd;
   }
 

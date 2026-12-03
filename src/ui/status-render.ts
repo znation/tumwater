@@ -4,7 +4,7 @@ import type { SubscriptionWindowBlock } from "../agent/subscription-account.js";
 import { dailyCost } from "../budget/budget.js";
 import type { LiveProgress } from "./progress-data.js";
 import { clipToWidth, displayWidth } from "../text/text-width.js";
-import { compactTokens, contextShareLabel, usd } from "../text/format.js";
+import { compactTokens, contextShareLabel, usd, wholePercent } from "../text/format.js";
 import { DAY_MS, clockHm, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
 import { projectName } from "../project-name.js";
 import { bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
@@ -111,9 +111,9 @@ function stateCell(root: string, s: RunnerState, phase: string, live?: LiveProgr
  * fixed-width cell: never flexible.)
  * The name column (index 0) gives way after all of these, down to the longest bare role label. */
 const FLEXIBLE_COLUMNS: Array<{ index: number; minWidth: number }> = [
-  { index: 10, minWidth: 12 },
+  { index: 11, minWidth: 12 },
   { index: 1, minWidth: 12 },
-  { index: 8, minWidth: 10 },
+  { index: 9, minWidth: 10 },
 ];
 const COLUMN_GAP = 2;
 
@@ -228,7 +228,7 @@ type SnapshotRole = StatusSnapshot["roles"][number];
  * numbers (roleRowCells single-homes the per-role live-tail read the GUI payload repeats). */
 interface StatusRowMetric {
   s: SnapshotRole;
-  m: { generated: number; peakCtx: number };
+  m: { generated: number; peakCtx: number; prompt: number; cacheRead: number };
   live: LiveProgress | null;
   phase: string;
   role: string;
@@ -362,6 +362,15 @@ function statusHeaderLine(root: string, snap: StatusSnapshot, now: number): Stat
   ];
 }
 
+/** The `prompt` cell: `-` when the role has no completed run with a prompt reading, else
+ * `<prompt>` plus ` (<share>% cached)` when the cache read is positive. */
+function promptCell(prompt: number, cache: number): string {
+  if (!(prompt > 0)) return "-";
+  const cell = compactTokens(prompt);
+  if (cache <= 0) return cell;
+  return `${cell} (${wholePercent(Math.min(cache, prompt), prompt)}% cached)`;
+}
+
 /** Status stage — each role's metric inputs for its status row. One live tail read per
  * running role per frame, threaded through every cell that shows in-flight detail (metrics,
  * state, current work) — each helper used to re-read the log on its own, up to three stats +
@@ -375,7 +384,7 @@ function statusRowMetrics(root: string, snap: StatusSnapshot): StatusRowMetric[]
     const cells = roleRowCells(snap, root, s);
     return {
       s,
-      m: { generated: cells.generated, peakCtx: cells.peakCtx },
+      m: { generated: cells.generated, peakCtx: cells.peakCtx, prompt: cells.prompt, cacheRead: cells.cacheRead },
       live: cells.live,
       phase: cells.phase,
       role: s.role,
@@ -433,6 +442,7 @@ function statusRoleRows(
       statusCell(String(s.runs)),
       statusCell(String(s.commits)),
       statusCell(compactTokens(m.generated)),
+      statusCell(promptCell(m.prompt, m.cacheRead)),
       statusCell(contextShareLabel(m.peakCtx, s.contextWindow)),
       statusCell(usd(s.totalCostUsd)),
       statusCell(usd(dailyCost(s))),
@@ -456,6 +466,7 @@ function statusTotalsRow(snap: StatusSnapshot, scoped: boolean, withMetrics: rea
     "",
     "",
     compactTokens(withMetrics.reduce((sum, { m }) => sum + m.generated, 0)),
+    promptCell(withMetrics.reduce((sum, { m }) => sum + m.prompt, 0), withMetrics.reduce((sum, { m }) => sum + m.cacheRead, 0)),
     compactTokens(Math.max(0, ...withMetrics.map(({ m }) => m.peakCtx))),
     usd(snap.roles.reduce((sum, s) => sum + s.totalCostUsd, 0)),
     // The team's today-spend, from the snapshot's budget block — the same number the header
@@ -579,7 +590,7 @@ function renderStatusSpans(
   // `next run` is a short fixed-width cell like `today`, never flexible: the columns that
   // give way when the table is wider than the terminal are `last result`, then `state`, then
   // `last run`, in FLEXIBLE_COLUMNS' order.
-  const cols = ["role", "state", "runs", "commits", "output", "peak ctx", "cost", "today", "last run", "last merged", "last result", "next run"];
+  const cols = ["role", "state", "runs", "commits", "output", "prompt", "peak ctx", "cost", "today", "last run", "last merged", "last result", "next run"];
   // Status stages, each one named builder (see above): role metric inputs, the shared-model
   // footnote, the per-role rows, the totals row, column widths, the line formatter, and the
   // per-role summaries. renderStatusSpans stays the shared locals plus the calls and the

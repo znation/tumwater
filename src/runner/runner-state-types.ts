@@ -234,6 +234,11 @@ export interface RunnerState {
   /** Largest single-request context of this runner's current or last completed run (per-run
    * window, reset at run start). */
   peakContextTokens: number;
+  /** Prompt tokens folded into this runner's current or last completed run — a per-run window
+   * (runner-run.ts resets it at run start), the last completed run's input total. */
+  promptTokens?: number;
+  /** The cache-read share of promptTokens for the same window. */
+  cacheReadTokens?: number;
   totalCostUsd: number;
   /** Local calendar day (YYYY-MM-DD) that `dayCostUsd` belongs to; a stale or missing stamp
    * reads as $0 today — spend before this field existed is unknown, and a run crossing local

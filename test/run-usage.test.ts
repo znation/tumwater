@@ -307,3 +307,12 @@ test("fold charges a real run's cost to its pair and leaves dayCostByPair alone 
   u.fold(s, run({ costUsd: 3, billing: "subscription", usedOverage: true }), true, "claude", "claude/sonnet");
   assert.deepEqual(s.dayCostByPair, { "hf/m": 2, "claude/sonnet": 3 });
 });
+
+test("fold persists prompt/cache-read totals on the state", () => {
+  const s: RunnerState = freshRunnerState("coverage");
+  const u = new RunUsage();
+  u.fold(s, run({ promptTokens: 100, cacheReadTokens: 80 }));
+  u.fold(s, run({ promptTokens: 200, cacheReadTokens: 150 }));
+  assert.equal(s.promptTokens, 300);
+  assert.equal(s.cacheReadTokens, 230);
+});

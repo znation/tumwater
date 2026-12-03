@@ -336,7 +336,7 @@ export function roleRowCells(
   snap: StatusSnapshot,
   root: string,
   s: RunnerState,
-): { live: LiveProgress | null; generated: number; peakCtx: number; phase: string } {
+): { live: LiveProgress | null; generated: number; peakCtx: number; prompt: number; cacheRead: number; phase: string } {
   const live = s.running && !s.parkedSince
     ? runProgress(root, s, undefined, progressKind(s))
     : null;
@@ -380,7 +380,7 @@ export function roleRowCells(
     // <step>` while no new run may start.
     restartHoldRolePhase(snap.build),
   );
-  return { live, generated: m.generated, peakCtx: m.peakCtx, phase };
+  return { live, generated: m.generated, peakCtx: m.peakCtx, prompt: m.prompt, cacheRead: m.cacheRead, phase };
 }
 
 /** The phase prefixes that make a role a permit holder — working, reviewing, merge. The
@@ -478,13 +478,17 @@ function displayTokenMetrics(
   root: string,
   s: RunnerState,
   live?: LiveProgress | null,
-): { generated: number; peakCtx: number } {
-  const p = s.running && !s.parkedSince
-    ? runProgress(root, s, live)
-    : null;
+): { generated: number; peakCtx: number; prompt: number; cacheRead: number } {
+  const inFlight = s.running && !s.parkedSince;
+  const p = inFlight ? runProgress(root, s, live) : null;
+  // A mid-run partial fold never reads as the last completed run: report 0 while a run is
+  // in flight (the persisted counters only hold the last completed run).
+  const inFlightRead = inFlight ? 0 : (s.promptTokens ?? 0);
   return {
     generated: s.generatedTokens + (p?.outputTokens ?? 0),
     peakCtx: Math.max(s.peakContextTokens, p?.peakContextTokens ?? 0),
+    prompt: inFlightRead,
+    cacheRead: inFlight ? 0 : (s.cacheReadTokens ?? 0),
   };
 }
 

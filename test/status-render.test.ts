@@ -866,3 +866,30 @@ test("a scoped status table filters roleCaps to the scoped group", () => {
   assert.match(renderStatus(tmpdir(), scoped, undefined, true), /daily cap \(feature\)/);
   assert.doesNotMatch(renderStatus(tmpdir(), scoped, undefined, true), /daily cap \(clean\)/);
 });
+
+test("prompt cell: - when no completed run reported a prompt; 46.5k (67% cached); clamped; totals row sums", () => {
+  const snap = snapshotWith([
+    { role: "clean", promptTokens: 46_500, cacheReadTokens: 31_000, generatedTokens: 1000 },
+    { role: "dedupe", promptTokens: 200, cacheReadTokens: 250, generatedTokens: 100 },
+  ]);
+  const out = renderStatus(tmpdir(), snap);
+  const cleanRow = rowOf(out, "clean");
+  assert.match(cleanRow, /46\.5k \(67% cached\)/);
+  const dedupeRow = rowOf(out, "dedupe");
+  assert.match(dedupeRow, /200 \(100% cached\)/, "cache above the prompt total clamps to 100%");
+  const totals = out.split("\n").at(-1) ?? "";
+  assert.match(totals, /46\.7k \(67% cached\)/, "totals row pools prompt and cache");
+
+  const noPrompt = snapshotWith([{ role: "clean", promptTokens: 0, generatedTokens: 1000 }]);
+  const out2 = renderStatus(tmpdir(), noPrompt);
+  assert.match(rowOf(out2, "clean"), /(^|\s)-(\s|$)/);
+});
+
+test("prompt cell is - while a run is in flight", () => {
+  const root = tmpdir();
+  const snap = snapshotWith([{ role: "clean", promptTokens: 46_500, cacheReadTokens: 31_000, running: true, generatedTokens: 1000 }]);
+  snap.running = true;
+  const out = renderStatus(root, snap);
+  const row = rowOf(out, "clean");
+  assert.doesNotMatch(row, /46\.5k/);
+});

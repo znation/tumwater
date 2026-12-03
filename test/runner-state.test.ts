@@ -596,3 +596,22 @@ for (const skip of [0, 1]) {
     );
   });
 }
+
+test("zeroCounters clears prompt/cache-read counters", () => {
+  const s = freshRunnerState("feature");
+  s.promptTokens = 300;
+  s.cacheReadTokens = 230;
+  const z = zeroCounters(s);
+  assert.equal(z.promptTokens, 0);
+  assert.equal(z.cacheReadTokens, 0);
+});
+
+test("loadRunnerState heals a corrupt persisted promptTokens", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "dirty-prompt");
+  ensureParentDir(file);
+  fs.writeFileSync(file, JSON.stringify({ role: "dirty-prompt", promptTokens: "lots", cacheReadTokens: -5 }));
+  const s = loadRunnerState(dir, "dirty-prompt");
+  assert.equal(s.promptTokens, 0);
+  assert.equal(s.cacheReadTokens, 0);
+});

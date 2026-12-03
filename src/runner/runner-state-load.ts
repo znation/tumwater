@@ -101,6 +101,8 @@ function healScalarNumbers(s: RunnerState): void {
   s.backoffSeconds = healNumber(s.backoffSeconds, 0);
   s.generatedTokens = healNumber(s.generatedTokens, 0);
   s.peakContextTokens = healNumber(s.peakContextTokens, 0);
+  healOptionalNumber(s, "promptTokens");
+  healOptionalNumber(s, "cacheReadTokens");
   s.totalCostUsd = healNumber(s.totalCostUsd, 0);
   s.dayCostUsd = healNumber(s.dayCostUsd, 0);
   if (s.dayCostByPair !== undefined) s.dayCostByPair = healPairCosts(s.dayCostByPair);

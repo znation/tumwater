@@ -946,3 +946,25 @@ test("a session-prune marker leaves each row's phase unchanged", () => {
   running.lastRunStartedAt = Date.now() - 5_000;
   assert.match(roleRowCells(snap, root, running).phase, /^working /);
 });
+
+test("roleRowCells reports prompt/cacheRead for idle roles but 0 while a run is in flight", () => {
+  const repo = tmpdir();
+  const idle = freshRunnerState("feature");
+  idle.promptTokens = 46_500;
+  idle.cacheReadTokens = 31_000;
+  const snap = snapshotWith([{ role: "feature", promptTokens: 46_500, cacheReadTokens: 31_000 }]);
+  const cells = roleRowCells(snap, repo, idle);
+  assert.equal(cells.prompt, 46_500);
+  assert.equal(cells.cacheRead, 31_000);
+
+  const running = freshRunnerState("feature");
+  running.running = true;
+  running.promptTokens = 100;
+  running.cacheReadTokens = 80;
+  running.lastRunStartedAt = Date.now() - 5_000;
+  const runningSnap = snapshotWith([{ role: "feature", running: true, promptTokens: 100, cacheReadTokens: 80 }]);
+  runningSnap.running = true;
+  const runningCells = roleRowCells(runningSnap, repo, running);
+  assert.equal(runningCells.prompt, 0, "a mid-run partial fold never reads as the last completed run");
+  assert.equal(runningCells.cacheRead, 0);
+});
