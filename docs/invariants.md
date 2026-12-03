@@ -5814,9 +5814,9 @@ index, rather than skipping the preserve".
 
 ### INV-CS2: tumwater-team only reads: it never writes under the team's .tumwater, takes its root only from TUMWATER_TEAM_ROOT, and cuts each view at 4,096 bytes
 
-**Guarantee.** `tumwater-team status` and `tumwater-team runs` read the team through `snapshotForStatus` and `readRunRows` and write nothing under `<root>/.tumwater`: a recursive listing of it, with each file's size and mtime, is the same after either view. The root comes only from `TUMWATER_TEAM_ROOT` (unset, the command exits 1 with one line), never from an argument or the cwd. Each view is cut at a line boundary to at most 4,096 bytes, the cut ending in `… (<k> more lines)`. The `tumwater-team` shim that `ensureNotesShim` writes beside `tumwater-notes` bakes the root in, so every backend's run reads the same team.
+**Guarantee.** `tumwater-team status` and `tumwater-team runs` read the team through `snapshotForStatus`, `readRunRows` and `backlogHolds` and write nothing under `<root>/.tumwater`: a recursive listing of it, with each file's size and mtime, is the same after either view. The root comes only from `TUMWATER_TEAM_ROOT` (unset, the command exits 1 with one line), never from an argument or the cwd. Each view is cut at a line boundary to at most 4,096 bytes, the cut ending in `… (<k> more lines)`. The `tumwater-team` shim that `ensureNotesShim` writes beside `tumwater-notes` bakes the root in, so every backend's run reads the same team.
 
-**Binds.** `src/team-cli.ts` (`boundedView`, `main`), `src/agent/notes-shim.ts` (`ensureNotesShim`).
+**Binds.** `src/team-cli.ts` (`boundedView`, `statusLines`, `main`), `src/backlog/backlog-eligibility.ts` (`backlogHolds`), `src/agent/notes-shim.ts` (`ensureNotesShim`).
 
 **Pinned by.** `test/team-cli.test.ts` — "status prints the header, one line per role in runner order with a cut title, and the queued line", "a status view that would pass 4,096 bytes cuts at a line boundary and names the dropped lines", "neither view writes anything under the team root's .tumwater" and "with TUMWATER_TEAM_ROOT unset the command exits 1 with the one-line message"; `test/notes-shim.test.ts` — "ensureNotesShim writes both shims executable, the team shim with its root baked in".
 

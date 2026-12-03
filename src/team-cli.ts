@@ -15,7 +15,8 @@
  *                                    and how long ago and, while it waits one out, its next
  *                                    run), one line per queued merge
  *                                    (each line names its whole-queue position, its wait and, while
- *                                    merging, the live merge stage)
+ *                                    merging, the live merge stage); the header names the merge
+ *                                    queue and the backlog's ready/plans/bugs (and held) counts
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     each run names how long it took (from its run_start)
  *                                     and the model selector its run_start named, and its
@@ -44,7 +45,8 @@ import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
-import { shortSpanPhrase } from "./text/phrases.js";
+import { plural, shortSpanPhrase } from "./text/phrases.js";
+import { backlogHolds } from "./backlog/backlog-eligibility.js";
 import { compactTokens, wholePercent } from "./text/format.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
@@ -62,7 +64,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused markers, a pending scheduled wake and a scheduled stop), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
+  "  status shows the team state (paused markers, a pending scheduled wake and a scheduled stop), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), the backlog's ready/plans/bugs (and held) counts, each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took, the model selector its run_start named, and its prompt tokens with their cache-read and pre-edit shares (` · prompt <compact> tok` plus a parenthetical naming each share), and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -125,6 +127,20 @@ function budgetText(snap: StatusSnapshot, now: number): string {
   return budgetBadge(snap.budget, snap.chain, snap.subscriptionWindows, snap.subscriptionOnly, now).replace(/^ · /, "");
 }
 
+/** The backlog fragment: `<ready> ready · <plans> plans · <bugs> bugs` (plural'd with `plural`),
+ * plus ` · <held> held` appended only when at least one entry is held — the exact wording the
+ * dashboard's Backlog tile sub-line uses (`renderStats`). `ready` is the count of eligible entries
+ * across both arrays. */
+function backlogText(root: string): string {
+  const holds = backlogHolds(root);
+  const plans = holds.plans.length;
+  const bugs = holds.bugs.length;
+  let held = 0;
+  for (const h of holds.plans) if (h !== null) held++;
+  for (const h of holds.bugs) if (h !== null) held++;
+  return `${plans + bugs - held} ready · ${plural(plans, "plan")} · ${plural(bugs, "bug")}` + (held > 0 ? ` · ${held} held` : "");
+}
+
 /** The main check's state and how long ago it was taken, or a note that none has run yet. A
  * red that carries `red.failingTests` names its first three failing tests (`a; b; c (+N more)`);
  * every other case renders byte-identically to before this suffix. The verdict, covered sha,
@@ -150,7 +166,9 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
  * for an indefinite pause with no reason), a pending scheduled wake (`wakeBadge`), a scheduled
  * stop (`runWindowBadge`) and a configured quiet-hours window (`quietBadge`) and, while a stamped
  * harness runs, the running build (`buildText`) between the team state and the main check, and
- * a non-running role whose runner is paused reads `paused` instead of `idle`. */
+ * a non-running role whose runner is paused reads `paused` instead of `idle`. The header ends
+ * with the merge queue and the backlog's ready/plans/bugs (and held) counts, the same wording
+ * the dashboard's Backlog tile sub-line uses. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
   // The reason is operator text (or a hand-edited marker), so it crosses this view's terminal
@@ -167,7 +185,7 @@ function statusLines(root: string, now: number): string[] {
   // The bootstrap fragment carries its own leading ` · ` and returns "" when inactive, so it
   // drops cleanly beside the build fragment exactly like the build one.
   const bootstrap = bootstrapBadge(snap.bootstrap);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${wake}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${wake}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth} · backlog: ${backlogText(root)}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"

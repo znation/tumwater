@@ -92,7 +92,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   const lines = res.stdout.trimEnd().split("\n");
 
   assert.match(lines[0]!, /^team: stopped · .*?bootstrap: 0\/5 plans done · main check not run yet/, "the header names the team state, the bootstrap progress and the main check");
-  assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
+  assert.match(lines[0]!, /merge queue: 1 · backlog: 0 ready · 0 plans · 0 bugs$/, "the header names the queue depth and the backlog counts");
 
   const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued "));
   // A surplus instance with nothing to show gets no row, so the rows are a subsequence of
@@ -128,7 +128,7 @@ test("the header names today's spend against the daily cap", async () => {
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.trimEnd().split("\n")[0]!;
-  assert.match(header, /^team: stopped · budget: \$12\.34\/\$50 today( · ~cap at \d\d:\d\d)? · bootstrap: 0\/5 plans done · main check not run yet · merge queue: 1$/, "the header names the spend against the cap, then bootstrap, the main check and the queue");
+  assert.match(header, /^team: stopped · budget: \$12\.34\/\$50 today( · ~cap at \d\d:\d\d)? · bootstrap: 0\/5 plans done · main check not run yet · merge queue: 1 · backlog: 0 ready · 0 plans · 0 bugs$/, "the header names the spend against the cap, then bootstrap, the main check, the queue and the backlog counts");
 });
 
 test("the header names the bootstrap progress as done plans land", async () => {
@@ -138,6 +138,44 @@ test("the header names the bootstrap progress as done plans land", async () => {
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout.trimEnd().split("\n")[0]!, /bootstrap: 2\/5 plans done/, "two done plans move the badge to 2/5");
+});
+
+test("the header names ready/plans/bugs and the held counts on a mixed backlog", async () => {
+  const root = tmpdir();
+  await initProject(root, "backlog header fixture");
+  const plans = path.join(root, "PLANS.md");
+  const bugs = path.join(root, "BUGS.md");
+  const planBlock = "\n### Planned one (planned 2026-12-01 by the plan role)\n\n### Planned two (planned 2026-12-02 by the plan role)\n\n**Refused 2026-12-03 by feature: too large for one run**\n\n### Planned three (planned 2026-12-02 by the plan role)\n";
+  fs.writeFileSync(plans, fs.readFileSync(plans, "utf8").replace("## Done", planBlock + "\n## Done"));
+  const bugBlock = "\n### Bug one (reported 2026-12-01)\n\n### Bug two (reported 2026-12-02)\n\n**Needs review 2026-12-03 by bugfix: the next failure's message**\n";
+  fs.writeFileSync(bugs, fs.readFileSync(bugs, "utf8").replace("## Fixed", bugBlock + "\n## Fixed"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout.trimEnd().split("\n")[0]!, / · merge queue: 0 · backlog: 3 ready · 3 plans · 2 bugs · 2 held$/, "a refused plan and a needs-review bug are held");
+});
+
+test("all entries eligible drops the held segment", async () => {
+  const root = tmpdir();
+  await initProject(root, "backlog header eligible fixture");
+  const plans = path.join(root, "PLANS.md");
+  const bugs = path.join(root, "BUGS.md");
+  const planBlock = "\n### Planned one (planned 2026-12-01 by the plan role)\n\n### Planned two (planned 2026-12-02 by the plan role)\n\n### Planned three (planned 2026-12-02 by the plan role)\n";
+  fs.writeFileSync(plans, fs.readFileSync(plans, "utf8").replace("## Done", planBlock + "\n## Done"));
+  const bugBlock = "\n### Bug one (reported 2026-12-01)\n\n### Bug two (reported 2026-12-02)\n";
+  fs.writeFileSync(bugs, fs.readFileSync(bugs, "utf8").replace("## Fixed", bugBlock + "\n## Fixed"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.trimEnd().split("\n")[0]!;
+  assert.match(header, / · merge queue: 0 · backlog: 5 ready · 3 plans · 2 bugs$/);
+  assert.ok(!header.includes("held"), "no held segment");
+});
+
+test("the seeded empty backlog prints zero counts", async () => {
+  const root = tmpdir();
+  await initProject(root, "backlog header empty fixture");
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.match(res.stdout.trimEnd().split("\n")[0]!, / · merge queue: 0 · backlog: 0 ready · 0 plans · 0 bugs$/);
 });
 
 test("a project with no bootstrap config prints today's header, with no bootstrap fragment", async () => {
@@ -208,7 +246,7 @@ test("queued lines name whole-queue position, wait and live merge stage; marker 
   writeMergeMarker(root, { role: "feature", sha: "a".repeat(40), summary: "first change", startedAt: now - 10 * 60_000, stage: "build-check", changes: [{ role: "feature", sha: "a".repeat(40), summary: "first change", status: "merging", startedAt: now - 10 * 60_000, stage: "build-check" }] });
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout.split("\n")[0]!, /merge queue: 2$/, "the header still names the two-entry queue depth");
+  assert.match(res.stdout.split("\n")[0]!, /merge queue: 2 · backlog: 0 ready · 0 plans · 0 bugs$/, "the header still names the two-entry queue depth and the backlog counts");
   const lines = res.stdout.trimEnd().split("\n").filter((l) => l.startsWith("queued "));
   assert.deepEqual(lines, [
     "queued 1/2: feature — first change · waiting 10m · merging 10m · checking",
