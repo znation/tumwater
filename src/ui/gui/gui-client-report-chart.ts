@@ -353,6 +353,19 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return stackChart(data, reportModelOrder(data), "tokensByModel", (n) => fmtTokens(num(n)) + " output tokens", tokenAxis, true);
   }
 
+  // The team's prompt tokens, per day, stacked by model: each segment one (day, model), the
+  // dashboard twin of the day report's "Prompt tokens by model" line and the per-model twin of
+  // chartPromptTokensByRole, placed right after chartTokensByModel as the report prints the lines.
+  function chartPromptTokensByModel(data) {
+    return stackChart(data, reportModelOrder(data), "promptTokensByModel", (n) => fmtTokens(num(n)) + " prompt tokens", tokenAxis, true);
+  }
+
+  // The team's cache-read prompt tokens, per day, stacked by model: the per-model twin of
+  // chartCacheReadTokensByRole, same order and axis with the " cached prompt tokens" label.
+  function chartCacheReadTokensByModel(data) {
+    return stackChart(data, reportModelOrder(data), "cacheReadTokensByModel", (n) => fmtTokens(num(n)) + " cached prompt tokens", tokenAxis, true);
+  }
+
   // The team's real spend, per day, stacked by model: each segment one (day, model), the
   // dashboard twin of the day report's "Cost by model" line.
   function chartCostByModel(data) {

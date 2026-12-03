@@ -1423,6 +1423,52 @@ test("the tokens/cost/notional by model charts stack per model and share reportM
   assert.equal(seriesHasAny(data, "notionalByModel"), true);
 });
 
+test("the Prompt/Cached prompt tokens by model charts stack per model and share reportModelOrder", () => {
+  interface Builders {
+    reportModelOrder(d: ReportData): Array<[string, number]>;
+    chartTokensByModel(d: ReportData): string;
+    chartPromptTokensByModel(d: ReportData): string;
+    chartCacheReadTokensByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportModelOrder, chartTokensByModel, chartPromptTokensByModel, chartCacheReadTokensByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportModelOrder", "chartTokensByModel", "chartPromptTokensByModel", "chartCacheReadTokensByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
+  const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, promptTokensByModel: { "acme/m1": 12000, "acme/m2": 4000 }, cacheReadTokensByModel: { "acme/m1": 9000 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, promptTokensByModel: { "acme/m1": 9000 }, cacheReadTokensByModel: { "acme/m1": 4000 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(reportModelOrder(data), [["acme/m1", 3], ["acme/m2", 1]]);
+  assert.deepEqual(titles(chartPromptTokensByModel(data)), ["2026-09-01 · acme/m1: 12.0k prompt tokens", "2026-09-01 · acme/m2: 4000 prompt tokens", "2026-09-02 · acme/m1: 9000 prompt tokens"]);
+  assert.deepEqual(titles(chartCacheReadTokensByModel(data)), ["2026-09-01 · acme/m1: 9000 cached prompt tokens", "2026-09-02 · acme/m1: 4000 cached prompt tokens"]);
+  assert.equal(legendOf(chartPromptTokensByModel(data)), legendOf(chartTokensByModel(data)));
+  assert.equal(legendOf(chartCacheReadTokensByModel(data)), legendOf(chartTokensByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "promptTokensByModel"), false);
+  assert.equal(seriesHasAny(empty, "cacheReadTokensByModel"), false);
+  assert.equal(seriesHasAny(data, "promptTokensByModel"), true);
+  assert.equal(seriesHasAny(data, "cacheReadTokensByModel"), true);
+});
+
+test("the Usage render chain gates the Prompt/Cached prompt tokens by model charts right after Tokens by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const tokens = chain.indexOf('block("Tokens by model"');
+  const prompt = chain.indexOf('block("Prompt tokens by model"');
+  const cached = chain.indexOf('block("Cached prompt tokens by model"');
+  const cost = chain.indexOf('block("Cost by model"');
+  assert.ok(tokens >= 0, "the Tokens by model term exists");
+  assert.ok(tokens < prompt && prompt < cached && cached < cost, "prompt/cache model terms sit between Tokens by model and Cost by model");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "promptTokensByModel"\) \? block\("Prompt tokens by model", chartPromptTokensByModel\(d\)\) : ""/);
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "cacheReadTokensByModel"\) \? block\("Cached prompt tokens by model", chartCacheReadTokensByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Prompt tokens by model", chartPromptTokensByModel\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Cached prompt tokens by model", chartCacheReadTokensByModel\(d\)\)/g) || []).length, 1);
+});
+
 test("the Cut-off runs by model chart stacks per model and seriesHasAny gates it", () => {
   interface Builders {
     chartRunsByModel(d: ReportData): string;

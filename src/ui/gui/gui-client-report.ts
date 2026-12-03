@@ -419,6 +419,8 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : "") +
         (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "tokensByModel") ? block("Tokens by model", chartTokensByModel(d)) : "") +
+        (!d.role && seriesHasAny(d, "promptTokensByModel") ? block("Prompt tokens by model", chartPromptTokensByModel(d)) : "") +
+        (!d.role && seriesHasAny(d, "cacheReadTokensByModel") ? block("Cached prompt tokens by model", chartCacheReadTokensByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "costByModel") ? block("Cost by model", chartCostByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "notionalByModel") ? block("Estimated spend by model", chartNotionalByModel(d), "per day · API-equivalent, not in the cap") : "") +
         (!d.role && seriesHasAny(d, "cutOffRunsByModel") ? block("Cut-off runs by model", chartCutOffRunsByModel(d)) : "") +
