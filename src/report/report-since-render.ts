@@ -68,8 +68,8 @@ function pushSinceSummary(lines: string[], data: SinceReport): void {
 /** The prior-window comparison line, printed directly under the `**Totals:**` line when the
  * collector carried the equal-length prior window's totals (absent when the retained log cannot
  * cover the whole prior span). Uses the totals line's own `compactTokens`/`usd` formatting and
- * `durationLabel` for the span; names the output-token, prompt-token and cache-share, runs,
- * commits and cost pairs. */
+ * `durationLabel` for the span; names the output-token, prompt-token and cache-share and
+ * pre-edit share, runs, commits and cost pairs. */
 function comparisonLine(data: SinceReport): string | undefined {
   if (data.priorTotals === undefined) return undefined;
   const prior = data.priorTotals;
@@ -81,19 +81,29 @@ function comparisonLine(data: SinceReport): string | undefined {
 
 /** The prompt-token clause of the comparison line: ` · 40.0k → 60.0k prompt tokens` plus, when
  * both windows reported a prompt and at least one side reported a cache read, the per-window
- * cache share clamped to that window's prompt total. Empty when neither window reported a
- * prompt, keeping a prompt-free window byte-identical to the output/runs/commits/cost line. */
+ * cache share clamped to that window's prompt total, and the same for the pre-edit share. Empty
+ * when neither window reported a prompt, keeping a prompt-free window byte-identical to the
+ * output/runs/commits/cost line. */
 function promptComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
   const priorPrompt = prior.promptTokens ?? 0;
   const curPrompt = cur.promptTokens ?? 0;
   if (priorPrompt <= 0 && curPrompt <= 0) return "";
-  const cacheRead = (prompt: number, cacheRead: number | undefined): number =>
-    cacheRead !== undefined && cacheRead > 0 && prompt > 0 ? Math.min(cacheRead, prompt) : 0;
-  const priorCache = cacheRead(priorPrompt, prior.cacheReadTokens);
-  const curCache = cacheRead(curPrompt, cur.cacheReadTokens);
+  const clamped = (prompt: number, value: number | undefined): number =>
+    value !== undefined && value > 0 && prompt > 0 ? Math.min(value, prompt) : 0;
+  const priorCache = clamped(priorPrompt, prior.cacheReadTokens);
+  const curCache = clamped(curPrompt, cur.cacheReadTokens);
+  const priorPreEdit = clamped(priorPrompt, prior.preEditPromptTokens);
+  const curPreEdit = clamped(curPrompt, cur.preEditPromptTokens);
   let cell = ` · ${compactTokens(priorPrompt)} → ${compactTokens(curPrompt)} prompt tokens`;
-  if (priorPrompt > 0 && curPrompt > 0 && (priorCache > 0 || curCache > 0)) {
-    cell += ` (${wholePercent(priorCache, priorPrompt)}% → ${wholePercent(curCache, curPrompt)}% cached)`;
+  if (priorPrompt > 0 && curPrompt > 0) {
+    const pairs: string[] = [];
+    if (priorCache > 0 || curCache > 0) {
+      pairs.push(`${wholePercent(priorCache, priorPrompt)}% → ${wholePercent(curCache, curPrompt)}% cached`);
+    }
+    if (priorPreEdit > 0 || curPreEdit > 0) {
+      pairs.push(`${wholePercent(priorPreEdit, priorPrompt)}% → ${wholePercent(curPreEdit, curPrompt)}% before first edit`);
+    }
+    if (pairs.length > 0) cell += ` (${pairs.join(" · ")})`;
   }
   return cell;
 }

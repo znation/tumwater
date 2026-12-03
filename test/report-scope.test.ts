@@ -267,6 +267,55 @@ test("report --since comparison line names the prompt pair and both windows' cac
   assert.match(md.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 40\.0k → 60\.0k prompt tokens \(63% → 75% cached\) · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.50/);
 });
 
+test("report --since comparison line names both windows' pre-edit shares", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000, cacheReadTokens: 25000, preEditPromptTokens: 10000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, costUsd: 0.5, promptTokens: 60000, cacheReadTokens: 45000, preEditPromptTokens: 15000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 40\.0k → 60\.0k prompt tokens \(63% → 75% cached · 25% → 25% before first edit\) · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.50/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.priorTotals.preEditPromptTokens, 10000);
+  assert.equal(json.totals.preEditPromptTokens, 15000);
+});
+
+test("report --since comparison line names the pre-edit pair with no cache reads", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000, preEditPromptTokens: 10000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000, preEditPromptTokens: 30000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\(25% → 50% before first edit\)/);
+});
+
+test("report --since comparison line clamps the pre-edit share and prints 0% for an absent side", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000, preEditPromptTokens: 50000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000, preEditPromptTokens: 15000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\(100% → 25% before first edit\)/);
+
+  const root2 = makeRepo();
+  writeEvents(root2, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000, preEditPromptTokens: 15000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md2 = await runCli(root2, "report", "--since", "6h");
+  assert.equal(md2.code, 0);
+  assert.match(md2.out, /\(0% → 25% before first edit\)/);
+});
+
 test("report --since comparison line omits cache parenthetical when neither side read from cache", async () => {
   const root = makeRepo();
   writeEvents(root, [
