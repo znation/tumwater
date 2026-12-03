@@ -135,6 +135,8 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     pushPresentRankedLine(lines, "Cut-off runs by model", rankedRoleMap(data.cutOffRunsByModel));
     // The model twin of the role line below, after Cut-off runs by model, same zero-means-absent.
     pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedRoleMap(data.selfCheckRevertedRunsByModel));
+    // The per-model twin of the Compactions by role line below, same zero-means-absent.
+    pushPresentRankedLine(lines, "Compactions by model", rankedRoleMap(data.compactionsByModel));
   }
 }
 

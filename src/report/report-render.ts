@@ -441,6 +441,9 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
     // The model twin of the role line below: each self-check-reverted run attributed to
     // the model its run_start named, after Cut-off runs by model, same zero-means-absent.
     pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedBy(data.series, "selfCheckRevertedRunsByModel"));
+    // The per-model twin of the Compactions by role line below: each run's compactions summed
+    // under the model its run_start named; zero-means-absent like its siblings.
+    pushPresentRankedLine(lines, "Compactions by model", rankedBy(data.series, "compactionsByModel"));
   }
 }
 

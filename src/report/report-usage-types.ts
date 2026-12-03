@@ -182,6 +182,10 @@ export interface UsageFold {
    * selfCheckRevertedRunsByRole. Team-only: a model is not a role, so a role-scoped
    * report carries an empty map. Never subtracted from selfCheckRevertedRunsByRole. */
   selfCheckRevertedRunsByModel: Record<string, number>;
+  /** run_end `compactions` summed per model selector — the model twin of `compactionsByRole`
+   * (each run's compactions attributed to the model its `run_start` named). Team-only like the
+   * other model maps; zero-means-absent. */
+  compactionsByModel: Record<string, number>;
   /** run_end notional (subscription, API-equivalent) cost per model selector — the same
    * `run_start` attribution as costByModel on the notional line: a run whose start named no
    * model contributes no entry, and a run that reported no notional spend leaves none.

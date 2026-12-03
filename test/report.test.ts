@@ -750,6 +750,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -792,6 +793,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -836,6 +838,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -875,6 +878,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -907,6 +911,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -941,6 +946,7 @@ test("renderSinceReportMarkdown shows (N failed) on the merge line when a merge 
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -978,6 +984,7 @@ test("renderSinceReportMarkdown prints Commits by role and Estimated by role mat
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1015,6 +1022,7 @@ test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit 
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1055,6 +1063,7 @@ test("renderSinceReportMarkdown renders an empty window's Commits by role and om
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1093,6 +1102,7 @@ test("renderSinceReportMarkdown prints Main red wall-clock for a positive window
     costByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
     mainRedMs: 0,
@@ -1595,6 +1605,41 @@ test("report folds self-check-reverted runs per model, day and --since, zero-mea
   assert.ok(!("selfCheckRevertedRunsByModel" in quietJson.series[0]), "a revert-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.deepEqual(quietSince.selfCheckRevertedRunsByModel, {}, "a revert-free --since JSON carries an empty map");
+});
+
+test("report folds compactions per model, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", compactions: 2 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", compactions: 1 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(240_000), loop: "bugfix", type: "run_end", run: 3, result: "no_change", compactions: 9 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Compactions by model:\*\* acme\/m1 — 2 · acme\/m2 — 1/, "each run's compactions attribute to its start's model");
+  assert.ok(md.out.indexOf("**Self-check reverted runs by model:**") < md.out.indexOf("**Compactions by model:**") || !md.out.includes("**Self-check reverted runs by model:**"), "the compaction line follows the self-check line");
+  assert.match(md.out, /\*\*Compactions by role:\*\* (feature|clean|bugfix)/, "the unpaired bugfix run still counts by role");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].compactionsByModel, { "acme/m1": 2, "acme/m2": 1 });
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Compactions by model:\*\* acme\/m1 — 2 · acme\/m2 — 1/, "the window prints the same line");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.compactionsByModel, { "acme/m1": 2, "acme/m2": 1 });
+  const scoped = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.doesNotMatch(scoped.out, /Compactions by model/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--since", "6h")).out);
+  assert.deepEqual(scopedJson.compactionsByModel, {});
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Compactions by model/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("compactionsByModel" in quietJson.series[0]), "a compaction-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.deepEqual(quietSince.compactionsByModel, {}, "a compaction-free --since JSON carries an empty map");
 });
 
 test("report folds cut-off runs per role, day and --since, zero-means-absent", async () => {

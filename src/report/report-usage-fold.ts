@@ -93,6 +93,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     notionalByModel: {},
     cutOffRunsByModel: {},
     selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
     deferredByReason: {},
     githubIssuesByOutcome: {},
   };
@@ -210,6 +211,8 @@ function foldRunModelAttribution(
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
       if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);
       if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByModel, model, 1);
+      const compactions = nonNegativeNumber(ev.compactions, 0);
+      if (compactions > 0) addTo(target.compactionsByModel, model, compactions);
     }
   }
 }
