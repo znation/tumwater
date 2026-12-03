@@ -130,3 +130,36 @@ test("two check-permit.mjs suite runs under a cap of 1 do not overlap on the hos
     `the two suites overlapped (first ended ${ends[0]} after second started ${starts[1]})`,
   );
 });
+
+// --- check-permit.mjs wrapper ------------------------------------------------
+
+test("check-permit.mjs with no command prints usage and exits 2", { timeout: 30_000 }, async () => {
+  const script = path.resolve("scripts/check-permit.mjs");
+  const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
+    const p = spawn(process.execPath, [script], { stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    p.stderr.on("data", (d) => (err += d));
+    p.on("exit", (code) => resolve({ code, stderr: err }));
+    p.on("error", reject);
+  });
+  assert.equal(code, 2);
+  assert.match(stderr, /usage: node scripts\/check-permit\.mjs <cmd>/);
+});
+
+test("check-permit.mjs exits 1 with a failed-to-start warning when the wrapped command cannot be spawned", { timeout: 30_000 }, async () => {
+  const script = path.resolve("scripts/check-permit.mjs");
+  const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
+    const p = spawn(
+      process.execPath,
+      [script, "tumwater-nonexistent-binary-for-test", "--definitely-not-a-thing"],
+      // A fresh cwd with no .tumwater/state ancestor: the wrapper takes no slot and warns.
+      { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir() },
+    );
+    let err = "";
+    p.stderr.on("data", (d) => (err += d));
+    p.on("exit", (code) => resolve({ code, stderr: err }));
+    p.on("error", reject);
+  });
+  assert.equal(code, 1);
+  assert.match(stderr, /failed to start tumwater-nonexistent-binary-for-test/);
+});
