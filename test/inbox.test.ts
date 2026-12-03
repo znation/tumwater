@@ -454,6 +454,7 @@ test("a malformed or missing not-before marker reads as deliverable", () => {
       preview: "stamped",
       queuedAtMs: queueFileStamp(path.basename(f3)),
       notBeforeMs: 1_000_000_000,
+      // The marker is plumbing, not prompt text: 7, like `prompt --list` and the length cap.
       chars: "stamped".length,
     },
   ]);

@@ -173,7 +173,8 @@ interface QueuedPromptEntry {
   queuedAtMs: number | null;
   notBeforeMs: number | null;
   /** The full prompt text's length in UTF-16 code units (text.length — not UTF-8 bytes),
-   * the same measurement promptLengthProblem and `prompt --list` use. */
+   * with its not-before marker excluded like `prompt --list`: the same measurement
+   * promptLengthProblem and `prompt --list` use. */
   chars: number;
 }
 
