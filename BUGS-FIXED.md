@@ -131,7 +131,7 @@ lint: clean
 
 ### `a check killed by an external signal is skipped as killed, naming the signal (regression)` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
-Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`; on a loaded host the `exit` could win the race, the shim closed with exit 137 instead of signal SIGKILL, and the harness classified the kill as a deterministic failure. The shim now `exec`s the self-kill (resolving the numeric signal to a name via `kill -l`), so it cannot reach its exit on the killed path — landed in 0abaa95c. The covering suite (`node --test dist/test/build-check.test.js dist/test/fake-commands.test.js`, 51 pass, 0 fail; build-check.test.js run 10x and 30x with 0 failures) confirms the kill path.
+Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`; on a loaded host the `exit` could win the race, the shim closed with exit 137 instead of signal SIGKILL, and the harness classified the kill as a deterministic failure. The fake now `exec`s the registered script body directly (`sh -c "$BODY" npm …`), so the shim process becomes the script and a body that self-kills dies with the signal the harness reads — landed in 96562038, replacing 0abaa95c's `kill -l` self-kill. The covering suite (`node --test dist/test/build-check.test.js dist/test/fake-commands.test.js`, 51 pass, 0 fail; build-check.test.js run 10x and 30x with 0 failures) confirms the kill path.
 
 **Validation gap:** none — the existing suite reproduces and confirms the kill path; the shim fix is pinned by its own tests plus direct shell reproduction of the shim under load (200/200 runs closing with signal SIGKILL).
 
@@ -156,7 +156,7 @@ lint: clean
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`.
 
-Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`. On a loaded host the `exit` can win the race, so the shim closes with exit 137 instead of signal SIGKILL — the harness reads the kill as a deterministic failure and the gate test sees `failed` instead of `skipped`. The shim now `exec`s the self-kill (`exec kill -s "$sig_name" "$$"`), so the shim cannot reach its `exit` at all on the killed path; the signal is guaranteed to be what closes the shim.
+Root cause: the fake-npm shim (test/fixtures/fake-npm.sh) self-delivered the signal with `kill -s "$sig" "$$"` followed by `exit $rc`. On a loaded host the `exit` can win the race, so the shim closes with exit 137 instead of signal SIGKILL — the harness reads the kill as a deterministic failure and the gate test sees `failed` instead of `skipped`. The fake now `exec`s the registered script body directly (`exec sh -c "$BODY" npm …`), so the shim process becomes the script and a body that self-kills dies with the signal the harness reads; the signal is guaranteed to be what closes the shim.
 
 ~~~~
 ✖ a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout (88.879ms)
@@ -173,7 +173,7 @@ diff: 'simple'
 lint: clean
 ~~~~
 
-**Validation gap:** unclear-invariant — had to reconstruct what the shim must guarantee first; now pinned in test/fixtures/fake-npm.sh with the exec self-kill and verified by direct shell reproduction of the shim under load.
+**Validation gap:** unclear-invariant — had to reconstruct what the shim must guarantee first; now pinned in test/fixtures/fake-npm.sh with the direct exec of the script body and verified by direct shell reproduction of the shim under load.
 
 ### The live-orchestrator e2e `a role rejected in its verify runs again while another queued change is still in review` (test/orchestrator-3.e2e.test.ts:564) fails on GitHub CI at 7ba17df4f on both attempts but passes on macOS: the rejected role's fix run never starts within 30 s (reported by the user 2026-12-02) — fixed 2026-12-02 by the operator
 
