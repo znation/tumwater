@@ -623,7 +623,7 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // history-summary:start
   // The Summary table: one row per role plus the total, in the same column set the CLI's
   // history --summary prints (runs, changes, none, cut off, self-check reverted, refused,
-  // problems, tokens, prompt tok, cached, peak ctx, compactions, checkpoint compactions,
+  // problems, tokens, prompt tok, pre-edit, cached, peak ctx, compactions, checkpoint compactions,
   // cost, time, last change), so the dashboard and
   // the CLI cannot drift column for column.
   // Every number comes from the
@@ -639,11 +639,11 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
       "<tr" + (e.total ? " class='hist-total'" : "") + ">" +
       "<td class='mono'>" + (e.labelHtml || esc(e.label)) + "</td>" +
       cell(r, "runs") + cell(r, "changes") + cell(r, "none") + cell(r, "cutOffRuns", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "selfCheckRevertedRuns", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "refused") + cell(r, "problems") +
-      cell(r, "tokens", (n) => fmtTokens(Number(n))) + cell(r, "promptTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) + cell(r, "cacheReadTokens", (n) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%")) + cell(r, "peakContextTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) + cell(r, "compactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "checkpointCompactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "costUsd", (n) => fmtUsd(Number(n))) +
+      cell(r, "tokens", (n) => fmtTokens(Number(n))) + cell(r, "promptTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) + cell(r, "preEditPromptTokens", (n) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%")) + cell(r, "cacheReadTokens", (n) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%")) + cell(r, "peakContextTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) + cell(r, "compactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "checkpointCompactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) + cell(r, "costUsd", (n) => fmtUsd(Number(n))) +
       (showEst ? "<td class='num'>" + (r.notionalCostUsd === undefined || r.notionalCostUsd === null ? "—" : esc(fmtUsd(Number(r.notionalCostUsd)))) + "</td>" : "") +
       "<td class='num'>" + durCell(r.durationMs) + "</td>" +
       "<td>" + esc(r.lastChangeTs === null || r.lastChangeTs === undefined ? "—" : fmtAgo(Number(r.lastChangeTs))) + "</td></tr>"); }).join("");
-    return "<div class='table-wrap'><table class='table history'><thead><tr><th>" + esc(header) + "</th><th class='num'>Runs</th><th class='num'>Merged</th><th class='num'>None</th><th class='num'>Cut off</th><th class='num'>Self-check reverted</th><th class='num'>Refused</th><th class='num'>Problems</th><th class='num'>Tokens</th><th class='num'>Prompt tok</th><th class='num'>Cached</th><th class='num'>Peak ctx</th><th class='num'>Compactions</th><th class='num'>Checkpoint compactions</th><th class='num'>Cost</th>" +
+    return "<div class='table-wrap'><table class='table history'><thead><tr><th>" + esc(header) + "</th><th class='num'>Runs</th><th class='num'>Merged</th><th class='num'>None</th><th class='num'>Cut off</th><th class='num'>Self-check reverted</th><th class='num'>Refused</th><th class='num'>Problems</th><th class='num'>Tokens</th><th class='num'>Prompt tok</th><th class='num'>Pre-edit</th><th class='num'>Cached</th><th class='num'>Peak ctx</th><th class='num'>Compactions</th><th class='num'>Checkpoint compactions</th><th class='num'>Cost</th>" +
       (showEst ? "<th class='num'>Est. cost</th>" : "") +
       "<th class='num'>Time</th><th>Last change</th></tr></thead><tbody>" +
       rowsHtml + "</tbody></table></div>";

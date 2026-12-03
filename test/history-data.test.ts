@@ -1064,59 +1064,75 @@ test("renderSummary shows an est. cost column between cost and time only when a 
 test("runRows carries a positive promptTokens and cacheReadTokens clamped to it", () => {
   const rows = runRows(
     [
-      endEvent({ ts: 1000, run: 1, promptTokens: 12000, cacheReadTokens: 9000 }),
-      endEvent({ ts: 2000, run: 2, promptTokens: 100, cacheReadTokens: 500 }),
-      endEvent({ ts: 3000, run: 3, promptTokens: 0, cacheReadTokens: 0 }),
-      endEvent({ ts: 4000, run: 4 }),
+      endEvent({ ts: 1000, run: 1, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }),
+      endEvent({ ts: 2000, run: 2, promptTokens: 100, cacheReadTokens: 500, preEditPromptTokens: 9999 }),
+      endEvent({ ts: 3000, run: 3, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 5 }),
+      endEvent({ ts: 4000, run: 4, promptTokens: 50, preEditPromptTokens: 1e999 }),
+      endEvent({ ts: 5000, run: 5, promptTokens: 50, preEditPromptTokens: -7 }),
+      endEvent({ ts: 6000, run: 6 }),
     ],
     20,
     null,
   );
-  // Newest first: run4, run3 (zero), run2, run1.
+  // Newest first: run6, run5 (negative), run4 (non-finite), run3 (zero), run2, run1.
   assert.equal(rows[0]!.promptTokens, undefined);
   assert.equal("cacheReadTokens" in rows[0]!, false);
-  assert.equal("promptTokens" in rows[1]!, false);
-  assert.equal(rows[2]!.promptTokens, 100);
-  assert.equal(rows[2]!.cacheReadTokens, 100);
-  assert.equal(rows[3]!.promptTokens, 12000);
-  assert.equal(rows[3]!.cacheReadTokens, 9000);
+  assert.equal("preEditPromptTokens" in rows[0]!, false);
+  assert.equal(rows[1]!.promptTokens, 50);
+  assert.equal("preEditPromptTokens" in rows[1]!, false);
+  assert.equal(rows[2]!.promptTokens, 50);
+  assert.equal("preEditPromptTokens" in rows[2]!, false);
+  assert.equal("promptTokens" in rows[3]!, false);
+  assert.equal("preEditPromptTokens" in rows[3]!, false);
+  assert.equal(rows[4]!.promptTokens, 100);
+  assert.equal(rows[4]!.cacheReadTokens, 100);
+  assert.equal(rows[4]!.preEditPromptTokens, 100);
+  assert.equal(rows[5]!.promptTokens, 12000);
+  assert.equal(rows[5]!.cacheReadTokens, 9000);
+  assert.equal(rows[5]!.preEditPromptTokens, 3000);
 });
 
-test("summarizeRunRows sums promptTokens and cacheReadTokens per group and total, zero-absent", () => {
-  const row = (role: string, promptTokens?: number, cacheReadTokens?: number): RunRow => ({
-    ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), usage: "", detail: "",
+test("summarizeRunRows sums promptTokens, preEditPromptTokens and cacheReadTokens per group and total, zero-absent", () => {
+  const row = (role: string, promptTokens?: number, cacheReadTokens?: number, preEditPromptTokens?: number): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), ...(preEditPromptTokens !== undefined ? { preEditPromptTokens } : {}), usage: "", detail: "",
   });
   const summary = summarizeRunRows([
-    row("feature", 12000, 9000),
+    row("feature", 12000, 9000, 3000),
+    row("feature", 5000, undefined, 500),
     row("bugfix", 5000),
     row("clean"),
   ]);
-  assert.equal(summary.roles.find((r) => r.role === "feature")!.promptTokens, 12000);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.promptTokens, 17000);
   assert.equal(summary.roles.find((r) => r.role === "feature")!.cacheReadTokens, 9000);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.preEditPromptTokens, 3500);
   assert.equal(summary.roles.find((r) => r.role === "bugfix")!.promptTokens, 5000);
   assert.equal("cacheReadTokens" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal("preEditPromptTokens" in summary.roles.find((r) => r.role === "bugfix")!, false);
   assert.equal("promptTokens" in summary.roles.find((r) => r.role === "clean")!, false);
-  assert.equal(summary.total.promptTokens, 17000);
+  assert.equal(summary.total.promptTokens, 22000);
   assert.equal(summary.total.cacheReadTokens, 9000);
+  assert.equal(summary.total.preEditPromptTokens, 3500);
   const byModel = summarizeRunRowsByModel([
-    { ...row("feature", 12000, 9000), model: "a/m1" },
-    { ...row("feature", 5000, 0), model: "b/m2" },
+    { ...row("feature", 12000, 9000, 3000), model: "a/m1" },
+    { ...row("feature", 5000, 0, 500), model: "b/m2" },
   ]);
   assert.equal(byModel.models.find((m) => m.model === "a/m1")!.cacheReadTokens, 9000);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.preEditPromptTokens, 3000);
   assert.equal(byModel.total.cacheReadTokens, 9000);
+  assert.equal(byModel.total.preEditPromptTokens, 3500);
 });
 
-test("renderSummary prints prompt tok and cached between tokens and peak ctx", () => {
-  const row = (role: string, promptTokens?: number, cacheReadTokens?: number): HistorySummaryRow => ({
-    role, runs: 1, changes: 1, none: 0, refused: 0, problems: 0, tokens: 14000, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), lastChangeTs: null,
+test("renderSummary prints prompt tok, pre-edit and cached between tokens and peak ctx", () => {
+  const row = (role: string, promptTokens?: number, cacheReadTokens?: number, preEditPromptTokens?: number): HistorySummaryRow => ({
+    role, runs: 1, changes: 1, none: 0, refused: 0, problems: 0, tokens: 14000, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), ...(preEditPromptTokens !== undefined ? { preEditPromptTokens } : {}), lastChangeTs: null,
   });
   const out = renderSummary({
-    roles: [row("feature", 12000, 9000), row("clean")],
-    total: row("total", 12000, 9000),
+    roles: [row("feature", 12000, 9000, 3000), row("clean", 12000)],
+    total: row("total", 12000, 9000, 3000),
   });
   const lines = out.split("\n");
-  assert.match(lines[0]!, /tokens\s+prompt tok\s+cached\s+peak ctx/);
-  assert.match(lines[1]!, /12\.0k\s+75%/); // prompt tok, cached
-  assert.match(lines[2]!, /—\s+—/); // clean: prompt tok and cached dashes
-  assert.match(lines[3]!, /12\.0k\s+75%/); // total
+  assert.match(lines[0]!, /tokens\s+prompt tok\s+pre-edit\s+cached\s+peak ctx/);
+  assert.match(lines[1]!, /12\.0k\s+25%\s+75%/); // prompt tok, pre-edit, cached
+  assert.match(lines[2]!, /12\.0k\s+—\s+—/); // clean: prompt tok, then pre-edit and cached dashes
+  assert.match(lines[3]!, /12\.0k\s+25%\s+75%/); // total
 });

@@ -89,10 +89,10 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
-  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "prompt", "cached", "peak", "compactions", "checkpoint", "cost", "time"];
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
+  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "prompt", "preedit", "cached", "peak", "compactions", "checkpoint", "cost", "time"];
   const cols: Col[] = showNotional ? baseCols.flatMap((c) => (c === "time" ? ["notional", "time"] : [c])) : baseCols;
-  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", prompt: "prompt tok", cached: "cached", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
+  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", prompt: "prompt tok", preedit: "pre-edit", cached: "cached", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
   const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: Col): string =>
     c === "tokens"
       ? compactTokens(r.tokens)
@@ -100,6 +100,10 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
         ? r.promptTokens === undefined
           ? "—"
           : compactTokens(r.promptTokens)
+        : c === "preedit"
+          ? r.preEditPromptTokens === undefined || r.promptTokens === undefined
+            ? "—"
+            : `${wholePercent(r.preEditPromptTokens, r.promptTokens)}%`
         : c === "cached"
           ? r.cacheReadTokens === undefined || r.promptTokens === undefined
             ? "—"

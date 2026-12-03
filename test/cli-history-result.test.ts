@@ -187,11 +187,11 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   assert.deepEqual(text.stdout.split("\n").map((l) => l.trimEnd()), [
-    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  cached  peak ctx  compactions  checkpoint compactions   cost  time  last change",
-    "bugfix      1        0     0        —                    —        0         1       0           —       —         —            —                       —  $0.00     —  —",
-    "clean       1        0     1        —                    —        0         0       0           —       —         —            —                       —  $0.00     —  —",
-    `feature     1        1     0        —                    —        0         0    2400           —       —         —            —                       —  $0.02    4s  ${when}`,
-    `total       3        1     1        —                    —        0         1    2400           —       —         —            —                       —  $0.02    4s  ${when}`,
+    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  last change",
+    "bugfix      1        0     0        —                    —        0         1       0           —         —       —         —            —                       —  $0.00     —  —",
+    "clean       1        0     1        —                    —        0         0       0           —         —       —         —            —                       —  $0.00     —  —",
+    `feature     1        1     0        —                    —        0         0    2400           —         —       —         —            —                       —  $0.02    4s  ${when}`,
+    `total       3        1     1        —                    —        0         1    2400           —         —       —         —            —                       —  $0.02    4s  ${when}`,
     "",
   ]);
 
@@ -208,7 +208,7 @@ test("history --summary tallies each role's outcomes over the rows the table wou
 
   const problems = await cli(repo, "history", "--summary", "--result", "problems");
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
-  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +— +— +— +\$0\.00 +— +—$/m);
+  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
 });
 
@@ -252,10 +252,10 @@ test("history --summary and --summary --by model name an est. cost column when a
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
   assert.match(lines[0]!, /compactions\s+checkpoint compactions\s+cost\s+est\. cost\s+time/);
-  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+100\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+—\s+—/);
-  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+500\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.08/);
-  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+1000\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.42/);
-  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+0\s+0\s+1600\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.50/);
+  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+100\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+—\s+—/);
+  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+500\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.08/);
+  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+1000\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.42/);
+  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+0\s+0\s+1600\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.50/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; notionalCostUsd?: number }[]; total: { notionalCostUsd?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.notionalCostUsd, 0.42);
@@ -283,9 +283,9 @@ test("history --summary names the checkpoint-driven share of each group's compac
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
   assert.match(lines[0]!, /compactions\s+checkpoint compactions\s+cost/);
-  assert.match(lines[1]!, /^clean\s+1\s+0\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+2\s+—/);
-  assert.match(lines[2]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+4\s+3/);
-  assert.match(lines[3]!, /^total\s+2\s+1\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+6\s+3/);
+  assert.match(lines[1]!, /^clean\s+1\s+0\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+2\s+—/);
+  assert.match(lines[2]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+4\s+3/);
+  assert.match(lines[3]!, /^total\s+2\s+1\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+6\s+3/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; compactions?: number; checkpointCompactions?: number }[]; total: { compactions?: number; checkpointCompactions?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.checkpointCompactions, 3);
@@ -297,27 +297,30 @@ test("history --summary prints prompt tok and cached columns and JSON rows carry
   const repo = makeRepo();
   await initProject(repo, "cli history prompt tok");
   writeEvents(repo, [
-    { ts: 1787222695956, loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 12000, cacheReadTokens: 9000, tokens: 100 }, // retired-name-ok: legacy event field in a fixture
+    { ts: 1787222695956, loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000, tokens: 100 }, // retired-name-ok: legacy event field in a fixture
     { ts: 1787222696000, loop: "bugfix", type: "run_end", run: 1, result: "changed", promptTokens: 5000 }, // retired-name-ok: legacy event field in a fixture
     { ts: 1787222700000, loop: "clean", type: "run_end", run: 1, result: "no_change" }, // retired-name-ok: legacy event field in a fixture
   ]);
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
-  assert.match(lines[0]!, /tokens\s+prompt tok\s+cached\s+peak ctx/);
-  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0[^\n]*5000\s+—/);
+  assert.match(lines[0]!, /tokens\s+prompt tok\s+pre-edit\s+cached\s+peak ctx/);
+  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0[^\n]*5000\s+—\s+—/);
   assert.match(lines[2]!, /^clean/);
   assert.match(lines[2]!, /—\s+—/);
   assert.match(lines[3]!, /^feature/);
-  assert.match(lines[3]!, /12\.0k\s+75%/);
+  assert.match(lines[3]!, /12\.0k\s+25%\s+75%/);
   assert.match(lines[4]!, /^total/);
-  assert.match(lines[4]!, /17\.0k\s+53%/);
+  assert.match(lines[4]!, /17\.0k\s+18%\s+53%/);
   const json = await cli(repo, "history", "--summary", "--json");
-  const payload = JSON.parse(json.stdout) as { roles: { role: string; promptTokens?: number; cacheReadTokens?: number }[]; total: { promptTokens?: number; cacheReadTokens?: number } };
+  const payload = JSON.parse(json.stdout) as { roles: { role: string; promptTokens?: number; cacheReadTokens?: number; preEditPromptTokens?: number }[]; total: { promptTokens?: number; cacheReadTokens?: number; preEditPromptTokens?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.promptTokens, 12000);
   assert.equal(payload.roles.find((r) => r.role === "feature")!.cacheReadTokens, 9000);
+  assert.equal(payload.roles.find((r) => r.role === "feature")!.preEditPromptTokens, 3000);
   assert.equal(payload.roles.find((r) => r.role === "bugfix")!.promptTokens, 5000);
   assert.equal(payload.roles.find((r) => r.role === "bugfix")!.cacheReadTokens, undefined);
+  assert.equal(payload.roles.find((r) => r.role === "bugfix")!.preEditPromptTokens, undefined);
   assert.equal(payload.total.promptTokens, 17000);
   assert.equal(payload.total.cacheReadTokens, 9000);
+  assert.equal(payload.total.preEditPromptTokens, 3000);
 });

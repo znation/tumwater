@@ -106,6 +106,9 @@ export interface HistorySummaryRow {
    * fields: the key appears only when at least one contributing row carried a positive prompt
    * total, so a group whose rows reported none keeps today's exact JSON shape. */
   promptTokens?: number;
+  /** The sum of the summarized rows' `preEditPromptTokens`, positive-only like the sibling
+   * summable fields. */
+  preEditPromptTokens?: number;
   /** The sum of the summarized rows' `cacheReadTokens`, also clamped per-row to the row's
    * `promptTokens`, positive-only like the sibling summable fields. */
   cacheReadTokens?: number;
@@ -142,6 +145,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (row.compactions !== undefined) t.compactions = (t.compactions ?? 0) + row.compactions;
       if (row.checkpointCompactions !== undefined) t.checkpointCompactions = (t.checkpointCompactions ?? 0) + row.checkpointCompactions;
       if (row.promptTokens !== undefined) t.promptTokens = (t.promptTokens ?? 0) + row.promptTokens;
+      if (row.preEditPromptTokens !== undefined) t.preEditPromptTokens = (t.preEditPromptTokens ?? 0) + row.preEditPromptTokens;
       if (row.cacheReadTokens !== undefined) t.cacheReadTokens = (t.cacheReadTokens ?? 0) + row.cacheReadTokens;
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
@@ -262,6 +266,9 @@ export interface RunRow {
   selfCheckReverted?: boolean;
   /** The `run_end`'s prompt-token total, positive-only and zero-absent like the peak field. */
   promptTokens?: number;
+  /** The `run_end`'s pre-edit prompt-token reading, clamped to `promptTokens` and positive-only
+   * like the peak field. */
+  preEditPromptTokens?: number;
   /** The `run_end`'s cache-read token count, clamped to `promptTokens` and positive-only
    * like the peak field. */
   cacheReadTokens?: number;
@@ -479,6 +486,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
   const compactions = nonNegativeNumber(e.compactions, 0);
   const checkpointCompactions = Math.min(nonNegativeNumber(e.checkpointCompactions, 0), compactions);
   const promptTokens = nonNegativeNumber(e.promptTokens, 0);
+  const preEditPromptTokens = Math.min(nonNegativeNumber(e.preEditPromptTokens, 0), promptTokens);
   const cacheReadTokens = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), promptTokens);
   return {
     ts: e.ts,
@@ -489,6 +497,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     ...(compactions > 0 ? { compactions } : {}),
     ...(checkpointCompactions > 0 ? { checkpointCompactions } : {}),
     ...(promptTokens > 0 ? { promptTokens } : {}),
+    ...(preEditPromptTokens > 0 ? { preEditPromptTokens } : {}),
     ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
     ...(e.cutOff === true ? { cutOff: true } : {}),
     ...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {}),

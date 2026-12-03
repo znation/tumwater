@@ -965,9 +965,9 @@ test("histSummaryHtml adds an Est. cost column only when the served summary carr
   });
   assert.match(html, /<th class='num'>Est\. cost<\/th>/);
   assert.match(html, /<th class='num'>Cost<\/th><th class='num'>Est\. cost<\/th><th class='num'>Time<\/th>/);
-  assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Cached<\/th><th class='num'>Peak ctx<\/th><th class='num'>Compactions<\/th><th class='num'>Checkpoint compactions<\/th><th class='num'>Cost<\/th>/);
-  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
-  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
+  assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Pre-edit<\/th><th class='num'>Cached<\/th><th class='num'>Peak ctx<\/th><th class='num'>Compactions<\/th><th class='num'>Checkpoint compactions<\/th><th class='num'>Cost<\/th>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
+  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
   // With no notional anywhere, the header set stays exactly today's twelve.
   const free = histSummaryHtml({ roles: [{ role: "clean", ...z }], total: { role: "total", ...z } });
   assert.doesNotMatch(free, /Est\. cost/);
@@ -981,10 +981,10 @@ test("histSummaryHtml adds Prompt tok and Cached columns after Tokens", () => {
   );
   const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
   const html = histSummaryHtml({
-    roles: [{ role: "feature", ...z, promptTokens: 12000, cacheReadTokens: 9000 }, { role: "bugfix", ...z }],
-    total: { role: "total", ...z, promptTokens: 12000, cacheReadTokens: 9000 },
+    roles: [{ role: "feature", ...z, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }, { role: "bugfix", ...z, promptTokens: 5000 }],
+    total: { role: "total", ...z, promptTokens: 17000, cacheReadTokens: 9000, preEditPromptTokens: 3000 },
   });
-  assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Cached<\/th>/);
-  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>12\.0k<\/td><td class='num'>75%<\/td>/);
-  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td>/);
+  assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Pre-edit<\/th><th class='num'>Cached<\/th>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>12\.0k<\/td><td class='num'>25%<\/td><td class='num'>75%<\/td>/);
+  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>5000<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td>/);
 });
