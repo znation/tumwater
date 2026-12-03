@@ -11,10 +11,9 @@
  * squash-merges then credited "tumwater ci" as a co-author. The prompt now says not to run such
  * steps; this keeps the next model that runs one anyway from reaching outside its run. */
 
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { xdgConfigHomeDir } from "../files/files.js";
+import { xdgConfigHomeDir, writeTextAtomic } from "../files/files.js";
 
 /** The run's global config file's name inside its TMPDIR: a dotfile, so a model's
  * `rm -rf "$TMPDIR"/*` cleanup does not glob it away mid-run. */
@@ -48,6 +47,6 @@ export function runGitConfigEnv(runTmp: string, env: NodeJS.ProcessEnv): { GIT_C
     "# tumwater: this run's global git config. Reads include the user's global config\n" +
     "# below; a `git config --global` write lands in this file and is removed with the run.\n" +
     `[include]\n${includes.join("")}`;
-  fs.writeFileSync(file, content);
+  writeTextAtomic(file, content);
   return { GIT_CONFIG_GLOBAL: file };
 }

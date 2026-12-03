@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { registerAgentBackend, type AgentBackend } from "../src/agent/agent-backend.js";
 import { runAgent } from "../src/agent/agent-run.js";
-import { globalGitConfigFiles } from "../src/agent/agent-git-config.js";
+import { globalGitConfigFiles, runGitConfigEnv } from "../src/agent/agent-git-config.js";
 import { defaultConfig } from "../src/config/config.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -72,4 +72,14 @@ test("a run's `git config --global` write stays in the run; it reads the operato
     "Operator",
     "after the run, the operator's repos still commit as the operator",
   );
+});
+
+test("runGitConfigEnv writes the git config atomically: no tmp remnant, no torn file", () => {
+  const dir = tmpdir("tumwater-run-git-config-");
+  const env: NodeJS.ProcessEnv = { HOME: path.join(dir, "h") };
+  const { GIT_CONFIG_GLOBAL } = runGitConfigEnv(dir, env);
+  assert.equal(path.dirname(GIT_CONFIG_GLOBAL), dir);
+  assert.match(fs.readFileSync(GIT_CONFIG_GLOBAL, "utf8"), /\[include\]\n/);
+  const leftovers = fs.readdirSync(dir).filter((n) => n.includes(".tmp-"));
+  assert.deepEqual(leftovers, []);
 });
