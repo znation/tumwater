@@ -133,6 +133,19 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     }
     return parts.length > 0 ? "Held by gates: " + parts.join(" · ") : "";
   }
+  // The held-by-role-caps line in the CLI's wording (Held by role caps: feature 2h · bugfix
+  // 30m), the browser twin of src/report/report-render.ts's heldByRoleCapsLine: the same
+  // ranking (held ms descending, then role id ascending), the same omission predicate
+  // (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans.
+  function heldByRoleCapsText(t) {
+    const held = t && t.heldByRoleCapMs;
+    if (!held) return "";
+    const parts = Object.entries(held)
+      .filter(([, ms]) => ms > 0)
+      .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0))
+      .map(([role, ms]) => role + " " + heldSpanLabel(ms));
+    return parts.length > 0 ? "Held by role caps: " + parts.join(" · ") : "";
+  }
   // report-held:end
 
   // report-role:start
@@ -412,7 +425,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       }
       // A scoped report drops to the four scoped tiles and says what it left out, mirroring the
       // CLI's --role report. The team-wide render is unchanged.
-      return "<div class='stats" + (d.role ? " five" : " seven") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
+      return "<div class='stats" + (d.role ? " five" : " seven") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
         block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)) +
         block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)) +
         (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +
