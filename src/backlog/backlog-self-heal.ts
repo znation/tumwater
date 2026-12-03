@@ -10,6 +10,7 @@ import { commitOperatorBacklogEdit } from "./backlog-commit.js";
 import fs from "node:fs";
 import path from "node:path";
 import { stampedSubject } from "../run/commit-message.js";
+import { writeTextAtomic } from "../files/files.js";
 
 /** How often the running team re-scans for stale refusals. An opinionated default;
  * no config key. */
@@ -73,7 +74,7 @@ export async function releaseStaleRefusals(
         // A commit that cannot land (no git, or off the base branch) restores the file; the
         // lift must survive regardless — the caller only cares that the lift is written.
         if (!ok && content !== null && readFileSafe(root, file) !== content) {
-          fs.writeFileSync(path.join(root, file), content);
+          writeTextAtomic(path.join(root, file), content);
         }
       }
     }
