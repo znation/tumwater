@@ -191,7 +191,6 @@ function usageFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
   };
 }
 
-// The payload's identity: who the role is and where it sits in the config.
 /** Assemble the returned `RoleViewPayload` object literal in today's key order, so the `--json`
  * document and the Markdown renderer (one shape, two surfaces) stay byte-identical. Every field
  * is spread from the named builders' results in exactly the order `rolePayload` produces today:
