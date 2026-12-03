@@ -314,14 +314,6 @@ export function parseNonNegativeInt(raw: string): number | null {
   return parseDecimalInt(raw);
 }
 
-/** Whether a string is an exponent spelling of a number ("1e2", "2.5E-3", "4e1") rather
- * than a plain decimal: a run of digits Number() represents exactly. `Number()` would read an
- * exponent spelling as a real number ("1e2" → 100), which is why every integer-writing
- * surface refuses it — JSON.parse would silently read it past an integer validator — while
- * the plain-decimal rule above admits only the literal spelling. The two shapes are mutually
- * exclusive (a plain decimal has no `e`), so the plain-decimal exclusion is kept here as the
- * shape's honest statement: one home for the predicate the config writer and the CLI role
- * writes' local helper each hand-rolled. */
 /** Whether a string is a plain decimal literal — a run of digits with an optional
  * fractional part (`25`, `12.34`, `.5`, `300`), at least one digit. The one home of the
  * shape rule behind parseDecimalInt's plain-decimal policy: `Number()` would otherwise also
