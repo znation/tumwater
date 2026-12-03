@@ -41,10 +41,11 @@ export function mkReportDay(date: string, extra: Partial<ReportDay> = {}): Repor
 }
 
 /** A `days`-day window of stand-in days — `from`/`to` follow the day count (the window is
- * always 2026-09-01 plus [0, days)). Each call returns a fresh series so a test mutating it
- * cannot leak into another. */
+ * always 2026-09-01 plus [0, days)), so `to` is derived from `days` rather than hardcoded to
+ * one window length. Each call returns a fresh `totals` so a test mutating it cannot leak into
+ * another; `series` is the caller's array. */
 export function mkReport(series: ReportDay[], days: number): ReportData {
   const from = "2026-09-01";
-  const to = days === 2 ? "2026-09-02" : "2026-09-03";
+  const to = new Date(Date.UTC(2026, 8, 1) + (days - 1) * 86_400_000).toISOString().slice(0, 10);
   return { days, from, to, series, totals: zeroReportTotals(), coversFullWindow: true };
 }
