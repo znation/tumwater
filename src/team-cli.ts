@@ -5,9 +5,9 @@
  * root never comes from an argument or the cwd — a run cannot be pointed at another team.
  *
  * Subcommands:
- *   status                            the team header (pause/stop markers, a pending scheduled
- *                                    wake, the new-project bootstrap's progress while the
- *                                    hold is active,
+ *   status                            the team header (pause markers, a pending scheduled wake
+ *                                    and a scheduled stop, the new-project bootstrap's progress
+ *                                    while the hold is active,
  *                                    main's check with its first failing tests when red), one
  *                                    line per role
  *                                    (paused state; a claimed role names how long it has held
@@ -62,7 +62,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers and a pending scheduled wake), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
+  "  status shows the team state (paused markers, a pending scheduled wake and a scheduled stop), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took, the model selector its run_start named, and its prompt tokens with their cache-read and pre-edit shares (` · prompt <compact> tok` plus a parenthetical naming each share), and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
