@@ -43,15 +43,16 @@ test("acceptanceGrepFindings reports a matches-nothing grep that still matches",
 });
 
 test("grepArgv honors double-quoted \\\" and \\\\ escapes", () => {
-  // Inside double quotes the shell honours only \" and \\, so \ and \" must not be literal.
+  // Inside double quotes the shell honours only \" and \\; any other backslash stays literal.
   assert.deepEqual(grepArgv('grep "a\\"b" c'), { file: "grep", args: ['a"b', "c"] });
   assert.deepEqual(grepArgv('grep "a\\\\b" c'), { file: "grep", args: ["a\\b", "c"] });
+  assert.deepEqual(grepArgv('grep "a\\nb" c'), { file: "grep", args: ["a\\nb", "c"] });
 });
 
 test("grepArgv honors an unquoted backslash escape and an unterminated backslash", () => {
   // An unquoted backslash consumes the next character (including a space) into the word.
   assert.deepEqual(grepArgv("grep a\\ b"), { file: "grep", args: ["a b"] });
-  // A trailing unquoted backslash opens no word of its own.
+  // A trailing unquoted backslash adds no character to the word it ends.
   assert.deepEqual(grepArgv("grep a\\"), { file: "grep", args: ["a"] });
 });
 
