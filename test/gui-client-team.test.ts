@@ -507,6 +507,35 @@ test("the Runs today tile names the prompt-token side and its cache share", () =
   assert.match(html, /1500 output tokens · 12\.0k prompt tokens \(75% cached\) · \$0\.75/, "output and prompt sides with cache share");
 });
 
+test("the Runs today tile names the prompt side with cache and pre-edit shares", () => {
+  const { scope, panels } = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000, costUsd: 0.75 },
+  });
+  scope.renderStats({ running: true, roles: [] });
+  assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens \(75% cached · 25% pre-edit\) · \$0\.75/, "cache-then-pre-edit order");
+});
+
+test("the Runs today tile names a pre-edit-only share and clamps it above the prompt total", () => {
+  const { scope, panels } = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, preEditPromptTokens: 3000, costUsd: 0.75 },
+  });
+  scope.renderStats({ running: true, roles: [] });
+  assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens \(25% pre-edit\) · \$0\.75/, "pre-edit-only share");
+  const over = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 100, promptTokens: 100, preEditPromptTokens: 130, costUsd: 0 },
+  });
+  over.scope.renderStats({ running: true, roles: [] });
+  assert.match(over.panels["stats"] ?? "", /100 output tokens · 100 prompt tokens \(100% pre-edit\)/, "pre-edit reading above prompt total clamps to 100%");
+});
+
+test("the Runs today tile keeps the cache-only parenthetical when no pre-edit reading is present", () => {
+  const { scope, panels } = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, cacheReadTokens: 9000, costUsd: 0.75 },
+  });
+  scope.renderStats({ running: true, roles: [] });
+  assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens \(75% cached\) · \$0\.75/, "cache-only stays today's form");
+});
+
 test("the Runs today tile omits prompt clause when promptTokens is absent or zero", () => {
   const { scope, panels } = statsScope({
     totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, costUsd: 0.75 },

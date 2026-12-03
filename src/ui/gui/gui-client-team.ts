@@ -2,7 +2,8 @@
  * project name and team status (roles running, build state, main's check, quiet hours),
  * the alerts band for whatever needs a human (a failing role, a red main, a spent budget,
  * an old build, open questions, a pause), and today's progress tiles with their per-day bar
- * chart (the backlog card lives in gui-client-backlog.ts, the notable activity feed in
+ * chart (the Runs today tile names the prompt tokens with their cache-read and pre-edit shares;
+ * the backlog card lives in gui-client-backlog.ts, the notable activity feed in
  * gui-client-feed.ts, the roles table with its per-row actions in gui-client-roles.ts, and the
  * composer rendered onto this view in gui-client-composer.ts). renderTeam repaints all of it
  * from each /api/status poll. Spliced into gui-client.ts's script, reaching its helpers (esc,
@@ -300,6 +301,13 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
     if (lastStatus && activeView === "team") renderStats(lastStatus);
   }
   // stats:start
+  function promptShareParenthetical(t) {
+    if (!t.promptTokens) return "";
+    const shares = [];
+    if (t.cacheReadTokens > 0) shares.push(Math.min(100, Math.round((100 * t.cacheReadTokens) / t.promptTokens)) + "% cached");
+    if (t.preEditPromptTokens > 0) shares.push(Math.min(100, Math.round((100 * t.preEditPromptTokens) / t.promptTokens)) + "% pre-edit");
+    return shares.length ? " (" + shares.join(" · ") + ")" : "";
+  }
   function statTile(t) {
     const open = t.act ? "<button type='button' class='stat' data-act='" + t.act + "'" + (t.arg ? " data-arg='" + esc(t.arg) + "'" : "") + (t.hint ? " title='" + esc(t.hint) + "'" : "") + ">" : "<div class='stat'>";
     return open + "<span class='stat-label'>" + icon(t.icon) + esc(t.label) + "</span><span class='stat-value'>" + t.value + "</span>" +
@@ -334,7 +342,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
         sub: t ? esc(plural(t.featuresDone, "feature") + " done · " + plural(t.bugsFixed, "bug") + " fixed · " + workSplit(t)) : "counting…" },
       { label: "Runs today", icon: "refresh", act: "view", arg: "usage", hint: "See usage per day and per role",
         value: t ? String(t.runs) + " <small>" + agree(t.runs, "run", "runs") + "</small>" : "—",
-        sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.promptTokens > 0 ? " · " + fmtTokens(t.promptTokens) + " prompt tokens" + (t.cacheReadTokens > 0 ? " (" + Math.min(100, Math.round((100 * t.cacheReadTokens) / t.promptTokens)) + "% cached)" : "") : "") + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")) : "counting…" },
+        sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.promptTokens > 0 ? " · " + fmtTokens(t.promptTokens) + " prompt tokens" + promptShareParenthetical(t) : "") + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")) : "counting…" },
       { label: "Backlog", icon: "inbox", act: "backlog", hint: "Jump to the backlog", value: String(plans + bugs) + " <small>open</small>",
         sub: esc(ready + " ready" + " · " + plural(plans, "plan") + " · " + plural(bugs, "bug") + (held > 0 ? " · " + held + " held" : "") + (qs ? " · " + plural(qs, "question") : "")) },
     ].map(statTile).join(""));
