@@ -799,6 +799,17 @@ test("a prose heading quoting one parametrize variant covers another variant of 
   assert.equal(filed.status === "filed" ? filed.bugs.get("test_cells (mod.Cls.test_cells) (cell=(76, 2))") : "", heading);
 });
 
+test("a nested base id does not reuse a shorter distinct test's quarantine entry", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n### `test_the_shape` fails on some runs\n\nBody.\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: "test_the_shape (a (b)) (cell=1)" }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 1, "the variant files its own entry instead of reusing the shorter test's");
+  assert.match(text, /### `test_the_shape \(a \(b\)\) \(cell=1\)` failed/, "the full variant id is filed");
+});
+
 test("archiveFinishedOnMain skips and leaves the archive intact when an archive file cannot be read", async () => {
   const root = makeRepo();
   seedCommit(root, "PLANS.md", plans("### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n"), "seed plans");

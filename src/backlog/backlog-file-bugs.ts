@@ -99,6 +99,13 @@ function quotesId(text: string, id: string): boolean {
   return [...text.matchAll(/`([^`]+)`|"([^"]+)"/g)].some((m) => quarantineDedupeKey(m[1] ?? m[2] ?? "") === key);
 }
 
+/** Whether `text` quotes `id` exactly (in backticks or double quotes). Used for the dedupe key
+ * itself: normalizing it again could strip a parenthesized phrase that is part of the test's
+ * name and let a shorter, distinct test match. */
+function quotesExactId(text: string, id: string): boolean {
+  return [`\`${id}\``, `"${id}"`].some((quoted) => text.includes(quoted));
+}
+
 /** The start of a quarantine entry's title for `test`, up to the date. appendBugEntryLocked
  * collapses whitespace in the title, so the test part is collapsed the same way; collapsing the
  * whole prefix would trim its trailing space. */
@@ -305,7 +312,7 @@ export async function fileQuarantineBugsOnMain(
           return filed !== undefined && quarantineDedupeKey(filed) === dedupeKey;
         }) ??
         open.find((t) => quotesId(t, test)) ??
-        open.find((t) => quotesId(t, dedupeKey)),
+        open.find((t) => quotesExactId(t, dedupeKey)),
       amend: (md: string, heading: string) => recordRecurrence(md, heading, test, date, tail),
     });
   }
