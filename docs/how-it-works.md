@@ -448,8 +448,9 @@ the watch's confirming re-run each add the failing tests that passed on the re-r
   legacy `fallbackModel` object still parses). Each model job runs its tier's resolved fallback:
   the tier's own entry, else the nearest other tier's own fallback (small → default → strong;
   default → strong → small; strong → default and never small — a weak reviewer costs more than
-  a paused one). Only a model pi's `models.json` prices at zero is accepted; anything else
-  leaves the team paused. Free is not enough either: a fallback whose backend cannot serve
+  a paused one). Only a pair free on its own backend is accepted — a pi or opencode model
+  priced at zero, or a subscription account not spending into overage; anything else leaves
+  the team paused. Free is not enough either: a fallback whose backend cannot serve
   (three consecutive
   role runs failing on it) is demoted to the same pause, then retried with one probe run after
   a cool-down of 5 minutes doubling to at most 30. When the gate reopens (the cap raised, or a

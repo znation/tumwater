@@ -198,7 +198,7 @@ function budgetWarningEdge(input: BudgetGateEventInput, warn: boolean, topRoles:
 
 /** The identity fields a `budget_fallback` event carries so a reader can resolve the operator's
  * "why this and not the other one" — which free pair took over, which configured pair was
- * refused because pi's definitions do not price it at zero, or which free pair the breaker
+ * refused because it is not free on its own backend, or which free pair the breaker
  * demoted after its runs kept failing (and after how many). */
 function fallbackTransitionFields(input: BudgetGateEventInput): Record<string, unknown> {
   const { gate, pair, servingResolved } = input;

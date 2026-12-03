@@ -78,11 +78,13 @@ Claude first, then HF capped at $5 a day, then a local model:
 The legacy `provider` key and `fallbackModel` object still parse for existing configs, but
 tumwater writes the model id forms above.
 
-Only a provider/model pair pi's `models.json` prices at zero is accepted as a fallback, so the
-switch cannot spend past the cap: an unknown id, a priced model, or a missing definitions file is
-refused and the team pauses instead. `teamModelsFree()` reads that same catalog to decide the
-budget badge, which reads `· budget: $10.02/$10 today · fallback: <model> (cost n/a)` while the
-fallback is carrying the team.
+Only a pair that is free on its own backend is accepted as a fallback — a pi or opencode model
+priced at zero, or a subscription-billed claude/codex account not spending into overage — so the
+switch cannot spend past the cap: an unknown id, a priced model, a billed account, or a missing
+definitions/catalog file is refused and the team pauses instead. `teamModelsFree()` applies the
+same free-ness rule to decide the budget badge, which reads
+`· budget: $10.02/$10 today · fallback: <model> (cost n/a)` while the fallback is carrying the
+team.
 
 ### Notes for local fallbacks
 

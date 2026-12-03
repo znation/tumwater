@@ -89,8 +89,9 @@ export interface StatusSnapshot {
    * per-role rows always read their persisted copies, so while runs are in flight the
    * per-role cells can sit under the header/total figure: that difference is exactly the
    * charge the scheduler has already counted. `free` is true when every model the team could
-   * use resolves to an unpriced or zero-cost entry in pi's models.json (src/pi/pi-models.ts):
-   * spend can never accumulate against a cap that cannot be reached, so both dashboards read
+   * use is free on its own backend (an unpriced or zero-cost pi/opencode entry, or a
+   * subscription account; src/pi/pi-models.ts): spend can never accumulate against a cap
+   * that cannot be reached, so both dashboards read
    * `· budget: n/a` instead of a dollar figure. `fallback` is the cost-free model roles
    * switch to once the cap is reached (plans/fallback-model.md) — non-null ONLY when one is
    * configured AND free on its own backend (a zero-cost pi/opencode pair or a subscription
@@ -109,8 +110,9 @@ export interface StatusSnapshot {
      * computed fact rather than three derivations. `status --json` and `/api/status` carry it
      * to scripts through the snapshot's own serialization. */
     capHitAt: number | null;
-    /** True when every model the team could use is unpriced or zero-cost, so spend can
-     * never reach a cap (both dashboards show `· budget: n/a`). */
+    /** True when every model the team could use is free on its own backend (an unpriced or
+     * zero-cost pi/opencode entry, or a subscription account), so spend can never reach a
+     * cap (both dashboards show `· budget: n/a`). */
     free: boolean;
     /** The cost-free fallback pair roles switch to once the cap is reached; null unless one
      * is configured, free on its own backend (a zero-cost pi/opencode pair or a subscription

@@ -201,8 +201,9 @@ function budgetBlock(
     // when no forecast may be stated (no cap, no spend, cap reached, burn misses midnight).
     capHitAt: projectCapHit({ spentUsd, capUsd: cfg.maxDailyCostUsd }, now),
     free: teamModelsFree(cfg, modelsPath, accounts, catalog),
-    // Null unless the gate could actually engage it (configured AND priced at zero AND not
-    // demoted by the running orchestrator's breaker): a fallback the scheduler would refuse
+    // Null unless the gate could actually engage it (configured AND free on its own backend
+    // — a zero-cost pi/opencode pair or a subscription account — AND not demoted by the
+    // running orchestrator's breaker): a fallback the scheduler would refuse
     // must not be advertised as one that will save the team — and a demoted one is refused
     // until its probe serves, so the dashboards read `budget paused` exactly while the
     // scheduler is (BUGS.md 2026-09-20). The pair is the price-aware default tier's

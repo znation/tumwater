@@ -155,9 +155,10 @@ interface ReviewConfig {
 /** The free ("cost n/a") model the team falls back to once the daily cost budget is spent
  * (plans/fallback-model.md). Each field falls back to the top-level value, exactly like a
  * role's or the reviewer's overrides — so naming only `model` keeps the current provider.
- * The pair is engaged ONLY when pi's models.json prices it at zero; an unknown, unpriced-by-
- * absence, or paid pair is refused and the team pauses as it did before, because a fallback
- * that can spend would defeat the cap it is meant to survive. */
+ * The pair is engaged ONLY when it is free on its own backend (a zero-cost pi/opencode
+ * model or a subscription account); an unknown, unresolvable, or priced pair is refused,
+ * and the team pauses as it did before, because a fallback that can spend would defeat the
+ * cap it is meant to survive. */
 export interface FallbackModelConfig {
   /** The non-pi backend the pair routes to (`claude`); absent for a pi pair. `provider` then
    * carries the same id as the pair's seam key, never a pi provider. */
