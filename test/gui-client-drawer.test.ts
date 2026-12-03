@@ -1804,6 +1804,30 @@ test("the drawer renders the ci parity and shows none without it", async () => {
   t3.scope.toggleRole("ci");
   await flush();
   assert.doesNotMatch(t3.paintedFor("drawerrole"), /CI parity/);
+
+  // An unknown state adds nothing even when the other fields are well-formed (the payload
+  // contract is current|stale|failed, not any string).
+  const t4 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=ci": { notes: null, nextPrompt: null, ciParity: { state: "bogus", covered: "a1b2c3d4e5f6", lastRunAt: Date.now() - 60_000 } },
+    },
+  });
+  t4.scope.toggleRole("ci");
+  await flush();
+  assert.doesNotMatch(t4.paintedFor("drawerrole"), /CI parity/);
+
+  // A numeric-string lastRunAt adds nothing: the payload contract is a number, and the age
+  // formatter must not be handed a coerced string.
+  const t5 = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: {
+      "/api/role?role=ci": { notes: null, nextPrompt: null, ciParity: { state: "current", covered: "a1b2c3d4e5f6", lastRunAt: String(Date.now() - 60_000) } },
+    },
+  });
+  t5.scope.toggleRole("ci");
+  await flush();
+  assert.doesNotMatch(t5.paintedFor("drawerrole"), /CI parity/);
 });
 
 test("the role drawer renders the claim the role holds, with its age", async () => {
