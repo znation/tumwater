@@ -316,3 +316,22 @@ test("fold persists prompt/cache-read totals on the state", () => {
   assert.equal(s.promptTokens, 300);
   assert.equal(s.cacheReadTokens, 230);
 });
+
+test("fold persists the pre-edit counter, frozen at the first edit", () => {
+  const s: RunnerState = freshRunnerState("coverage");
+  const u = new RunUsage();
+  u.fold(s, run({ promptTokens: 100, cacheReadTokens: 80, preEditPromptTokens: 100 }));
+  u.fold(s, run({ promptTokens: 200, cacheReadTokens: 150, preEditPromptTokens: 200,
+    firstEditTurn: 2 }));
+  u.fold(s, run({ promptTokens: 50, cacheReadTokens: 40, preEditPromptTokens: 50,
+    firstEditTurn: 1 }));
+  assert.equal(s.preEditPromptTokens, 300, "frozen at the editing run's prefix");
+
+  const s2: RunnerState = freshRunnerState("coverage");
+  const u2 = new RunUsage();
+  u2.fold(s2, run({ promptTokens: 100, cacheReadTokens: 80, preEditPromptTokens: 100 }), false);
+  assert.equal(s2.preEditPromptTokens, 0,
+    "a review/merge run's pre-edit is not the authoring prefix");
+  assert.equal(s2.promptTokens, 100);
+  assert.equal(s2.cacheReadTokens, 80);
+});

@@ -139,7 +139,7 @@ export class RunUsage {
     this.foldLifetimeTotals(s, run);
     this.foldCost(s, run, provider, pair);
     this.foldAccount(run);
-    this.foldPromptTokens(run, authoring);
+    this.foldPromptTokens(s, run, authoring);
     this.turns += run.turns;
     // Compactions count every pi run of the run — authoring, retry, review and merge alike —
     // since every one of them can have its session rewritten.
@@ -190,14 +190,17 @@ export class RunUsage {
   /** Advance the token counters: the prompt and cache-read shares count every run, while the
    * pre-edit prefix freezes at the first edit — authoring-only, and skipped for a merge/review
    * run. */
-  private foldPromptTokens(run: PiRunResult, authoring: boolean): void {
+  private foldPromptTokens(s: RunnerState, run: PiRunResult, authoring: boolean): void {
     this.promptTokens += run.promptTokens;
     this.cacheReadTokens += run.cacheReadTokens;
     // The pre-edit prefix freezes at the run's first edit: every authoring run while no edit
     // has been seen adds its pre-edit count (including the run that edits), and once one
     // reports an edit later runs add nothing. A review/merge run is skipped entirely.
     if (authoring) {
-      if (!this.editSeen) this.preEditPromptTokens += run.preEditPromptTokens;
+      if (!this.editSeen) {
+        this.preEditPromptTokens += run.preEditPromptTokens;
+        s.preEditPromptTokens = counter(s.preEditPromptTokens) + run.preEditPromptTokens;
+      }
       if (run.firstEditTurn !== undefined) this.editSeen = true;
     }
   }

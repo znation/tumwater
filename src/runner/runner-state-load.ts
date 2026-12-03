@@ -90,10 +90,11 @@ function migrateLegacyStateKeys(saved: Record<string, unknown>): void {
 }
 
 /** Heal every scalar numeric field of a persisted state in place: the eight non-optional
- * top-level counts (runs … dayCostUsd), the per-pair dayCostByPair map, and the optional
- * stamps and streaks through parkedSince. All are counts, durations, epoch-ms stamps, or
- * amounts, so each heals to 0, and an absent optional stays absent — "which scalar numbers
- * does a load heal to 0?" reads by name here. */
+ * top-level counts (runs … dayCostUsd), the per-pair dayCostByPair map, the optional
+ * prompt/cache/pre-edit totals, and the optional stamps and streaks through parkedSince.
+ * All are counts, durations, epoch-ms stamps, or amounts, so each heals to 0, and an
+ * absent optional stays absent — "which scalar numbers does a load heal to 0?" reads
+ * by name here. */
 function healScalarNumbers(s: RunnerState): void {
   s.runs = healNumber(s.runs, 0);
   s.commits = healNumber(s.commits, 0);
@@ -103,6 +104,7 @@ function healScalarNumbers(s: RunnerState): void {
   s.peakContextTokens = healNumber(s.peakContextTokens, 0);
   healOptionalNumber(s, "promptTokens");
   healOptionalNumber(s, "cacheReadTokens");
+  healOptionalNumber(s, "preEditPromptTokens");
   s.totalCostUsd = healNumber(s.totalCostUsd, 0);
   s.dayCostUsd = healNumber(s.dayCostUsd, 0);
   if (s.dayCostByPair !== undefined) s.dayCostByPair = healPairCosts(s.dayCostByPair);

@@ -239,6 +239,10 @@ export interface RunnerState {
   promptTokens?: number;
   /** The cache-read share of promptTokens for the same window. */
   cacheReadTokens?: number;
+  /** The pre-edit share of promptTokens for the same window: the tokens emitted before the
+   * authoring run's first edit (authoring runs only, frozen at that edit). Positive-only, and
+   * never above promptTokens in the surfaces that divide them. */
+  preEditPromptTokens?: number;
   totalCostUsd: number;
   /** Local calendar day (YYYY-MM-DD) that `dayCostUsd` belongs to; a stale or missing stamp
    * reads as $0 today — spend before this field existed is unknown, and a run crossing local

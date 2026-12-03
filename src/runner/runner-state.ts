@@ -27,6 +27,7 @@ export function freshRunnerState(role: string): RunnerState {
     peakContextTokens: 0,
     promptTokens: 0,
     cacheReadTokens: 0,
+    preEditPromptTokens: 0,
     totalCostUsd: 0,
     dayStamp: "",
     dayCostUsd: 0,
@@ -61,7 +62,8 @@ export function saveRunnerStateBestEffort(root: string, state: RunnerState): voi
  * window — zeroing today's spend would let the cap be bypassed by running reset-counters.
  */
 export function zeroCounters(s: RunnerState): RunnerState {
-  return { ...s, runs: 0, commits: 0, generatedTokens: 0, peakContextTokens: 0, promptTokens: 0, cacheReadTokens: 0, totalCostUsd: 0 };
+  return { ...s, runs: 0, commits: 0, generatedTokens: 0, peakContextTokens: 0, promptTokens: 0,
+    cacheReadTokens: 0, preEditPromptTokens: 0, totalCostUsd: 0 };
 }
 
 /** The skip reason a runner's persisted state yields when it does not run this round: a pending

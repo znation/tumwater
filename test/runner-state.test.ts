@@ -601,17 +601,35 @@ test("zeroCounters clears prompt/cache-read counters", () => {
   const s = freshRunnerState("feature");
   s.promptTokens = 300;
   s.cacheReadTokens = 230;
+  s.preEditPromptTokens = 120;
   const z = zeroCounters(s);
   assert.equal(z.promptTokens, 0);
   assert.equal(z.cacheReadTokens, 0);
+  assert.equal(z.preEditPromptTokens, 0);
 });
 
 test("loadRunnerState heals a corrupt persisted promptTokens", () => {
   const dir = tmpdir();
   const file = statePath(dir, "dirty-prompt");
   ensureParentDir(file);
-  fs.writeFileSync(file, JSON.stringify({ role: "dirty-prompt", promptTokens: "lots", cacheReadTokens: -5 }));
+  fs.writeFileSync(file, JSON.stringify({
+    role: "dirty-prompt", promptTokens: "lots", cacheReadTokens: -5,
+    preEditPromptTokens: "lots" }));
   const s = loadRunnerState(dir, "dirty-prompt");
   assert.equal(s.promptTokens, 0);
   assert.equal(s.cacheReadTokens, 0);
+  assert.equal(s.preEditPromptTokens, 0);
+
+  const file2 = statePath(dir, "dirty-preedit");
+  ensureParentDir(file2);
+  fs.writeFileSync(file2, JSON.stringify({ role: "dirty-preedit", preEditPromptTokens: -5 }));
+  assert.equal(loadRunnerState(dir, "dirty-preedit").preEditPromptTokens, 0);
+});
+
+test("a valid preEditPromptTokens survives a save/load round trip", () => {
+  const dir = tmpdir();
+  const s = freshRunnerState("roundtrip");
+  s.preEditPromptTokens = 1234;
+  saveRunnerState(dir, s);
+  assert.equal(loadRunnerState(dir, "roundtrip").preEditPromptTokens, 1234);
 });
