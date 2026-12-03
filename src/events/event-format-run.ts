@@ -60,15 +60,20 @@ function runEndMessage(e: HarnessEvent): string {
   return `run #${eventRun(e)} ${eventTypeLabel(outcomeText(e))}${runEndFlags(e)}${extra}${usagePhrase(e)}${runPromptSuffix(e)}${runCompactionSuffix(e)}`;
 }
 
-/** The prompt-token suffix appended after usage: ` · prompt N tok` with ` (M% cached)` when
- * the cache-read share is positive — the per-run twin of the history trail header's prompt
- * cell. Clamped to the prompt total, never above 100%; empty when the prompt total is not
- * positive. */
+/** The prompt-token suffix appended after usage: ` · prompt N tok` with a ` (M% cached ·
+ * M% pre-edit)` parenthetical when either share is positive — the per-run twin of the history
+ * trail header's prompt cell. Share shares are clamped to the prompt total, never above 100%;
+ * empty when the prompt total is not positive. */
 function runPromptSuffix(e: HarnessEvent): string {
   const prompt = finiteNumber(e.promptTokens, 0);
   if (prompt <= 0) return "";
   const cached = Math.min(finiteNumber(e.cacheReadTokens, 0), prompt);
-  return cached > 0 ? ` · prompt ${compactTokens(prompt)} tok (${wholePercent(cached, prompt)}% cached)` : ` · prompt ${compactTokens(prompt)} tok`;
+  const preEdit = Math.min(finiteNumber(e.preEditPromptTokens, 0), prompt);
+  const parts: string[] = [];
+  if (cached > 0) parts.push(`${wholePercent(cached, prompt)}% cached`);
+  if (preEdit > 0) parts.push(`${wholePercent(preEdit, prompt)}% pre-edit`);
+  const parenthetical = parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+  return ` · prompt ${compactTokens(prompt)} tok${parenthetical}`;
 }
 
 /** The compactions suffix appended after usage: ` · compactions N` when the run completed

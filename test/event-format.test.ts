@@ -1371,15 +1371,28 @@ test("formatEvent renders permit_reserve with the withheld count as plural", () 
 test("formatEvent renders run_end prompt suffix after usage", () => {
   const both = formatEvent({
     ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
-    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000, compactions: 2, checkpointCompactions: 1,
+    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000, compactions: 2, checkpointCompactions: 1,
   } as never);
-  assert.match(both, /run #7 merged — add usage · 18\.4k tok · \$0\.37 · prompt 12\.0k tok \(75% cached\) · compactions 2 \(1 checkpoint-driven\)$/, both);
+  assert.match(both, /run #7 merged — add usage · 18\.4k tok · \$0\.37 · prompt 12\.0k tok \(75% cached · 25% pre-edit\) · compactions 2 \(1 checkpoint-driven\)$/, both);
 
   const promptOnly = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 8, result: "no_change", promptTokens: 5000 } as never);
   assert.match(promptOnly, /run #8 no change · prompt 5000 tok$/, promptOnly);
 
   const clamped = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 100, cacheReadTokens: 500 } as never);
   assert.match(clamped, /prompt 100 tok \(100% cached\)$/, clamped);
+
+  const preEditOnly = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 5000, preEditPromptTokens: 1000 } as never);
+  assert.match(preEditOnly, /prompt 5000 tok \(20% pre-edit\)$/, preEditOnly);
+
+  const preEditClamped = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 100, preEditPromptTokens: 500 } as never);
+  assert.match(preEditClamped, /prompt 100 tok \(100% pre-edit\)$/, preEditClamped);
+
+  const zeroPreEdit = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 5000, preEditPromptTokens: 0 } as never);
+  assert.match(zeroPreEdit, /prompt 5000 tok$/, zeroPreEdit);
+  const negativePreEdit = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 5000, preEditPromptTokens: -1 } as never);
+  assert.match(negativePreEdit, /prompt 5000 tok$/, negativePreEdit);
+  const nonFinitePreEdit = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 5000, preEditPromptTokens: 1e999 } as never);
+  assert.match(nonFinitePreEdit, /prompt 5000 tok$/, nonFinitePreEdit);
 
   const absent = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change" } as never);
   assert.match(absent, /run #10 no change$/, absent);
@@ -1395,7 +1408,7 @@ test("formatEvent renders run_end prompt suffix after usage", () => {
 test("eventFeedItem carries the same prompt suffix", () => {
   const item = eventFeedItem({
     ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
-    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000,
+    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000,
   } as never);
-  assert.match(item.message, / · prompt 12\.0k tok \(75% cached\)$/, item.message);
+  assert.match(item.message, / · prompt 12\.0k tok \(75% cached · 25% pre-edit\)$/, item.message);
 });
