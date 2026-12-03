@@ -11,7 +11,7 @@
  * event-format-fragments.ts, beside this dispatcher, so no family re-declares a fragment and
  * this module keeps its public accessors by re-exporting them from there. */
 import { type HarnessEvent, TUMWATER_SOURCE } from "./events.js";
-import { usageText, gigabytes, untilClockSuffix, windowSuffix, windowResetPhrase, backendLabel, eventResult, outcomeText, deferredReasonText } from "./event-format-fragments.js";
+import { usageText, runUsageText, gigabytes, untilClockSuffix, windowSuffix, windowResetPhrase, backendLabel, eventResult, outcomeText, deferredReasonText } from "./event-format-fragments.js";
 import { eventRole } from "./event-read.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { padToWidth } from "../text/text-width.js";
@@ -28,7 +28,7 @@ import { configEventMessage } from "./event-format-config.js";
 import { imageRestartEventMessage } from "./event-format-image-restart.js";
 import { checkWaitEventMessage } from "./event-format-check-wait.js";
 import { warningEventMessage } from "./event-format-warning.js";
-export { usageText, gigabytes, untilClockSuffix, windowSuffix, windowResetPhrase, backendLabel, eventResult, outcomeText, deferredReasonText };
+export { usageText, runUsageText, gigabytes, untilClockSuffix, windowSuffix, windowResetPhrase, backendLabel, eventResult, outcomeText, deferredReasonText };
 
 /** Human one-liner for an event, shared by `logs`, `run` output, and the activity pane:
  * the local `YYYY-MM-DD HH:MM:SS` stamp (formatTimestamp — the same zero-padded, locale-

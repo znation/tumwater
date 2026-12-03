@@ -16,8 +16,7 @@ import { roleLabel } from "../roles/role-labels.js";
 import { roleInScope } from "../roles/runner-ids.js";
 import { asList, squash, textOr } from "../text/text.js";
 import { shortSpanPhrase } from "../text/phrases.js";
-import { outcomeText, usageText } from "../events/event-format.js";
-import { compactTokens, usd, wholePercent } from "../text/format.js";
+import { outcomeText, runUsageText } from "../events/event-format.js";
 import { compareCodeUnits } from "../collections.js";
 import { bucketMergeEvents, resolveQueuedResult } from "./history-queued.js";
 import { nonNegativeNumber } from "../files/json-object.js";
@@ -482,22 +481,6 @@ function queuedRowResult(e: HarnessEvent, rawResult: string, evidence: RunRowEvi
       evidence.floorTs,
     )?.result ?? rawResult
   );
-}
-
-/** The Usage cell for a run row: the same `usageText` output-token/cost string, with the
- * input side (prompt total and cache-read share) inserted between the two when the run
- * reported one. A run whose `run_end` carries no positive `promptTokens` returns
- * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell. */
-function runUsageText(e: HarnessEvent): string {
-  const prompt = nonNegativeNumber(e.promptTokens, 0);
-  if (prompt <= 0) return usageText(e);
-  const usage = eventUsage(e);
-  const cache = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), prompt);
-  const parts: string[] = [];
-  if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
-  parts.push(cache > 0 ? `${compactTokens(prompt)} prompt tok (${wholePercent(cache, prompt)}% cached)` : `${compactTokens(prompt)} prompt tok`);
-  if (usage.costUsd > 0) parts.push(usd(usage.costUsd));
-  return parts.join(" · ");
 }
 
 /** Assemble one row from its `run_end` and the shared evidence: the raw usage numbers folded

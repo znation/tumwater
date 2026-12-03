@@ -1849,3 +1849,39 @@ test("the role drawer renders the claim the role holds, with its age", async () 
   await flush();
   assert.doesNotMatch(t2.paintedFor("drawerrole"), /Claim:/);
 });
+
+test("the role drawer shows the usage segment in Recent outcomes rows", async () => {
+  const now = Date.now();
+  const responses: Record<string, unknown> = {
+    "/api/role?role=clean": {
+      notes: null,
+      nextPrompt: null,
+      recentOutcomes: [
+        { ts: now - 60_000, result: "changed", durationMs: 30_000, summary: "added a thing", usage: "3000 tok · 12.0k prompt tok (75% cached) · $0.50" },
+        { ts: now - 120_000, result: "no_change", summary: "nothing to do" },
+      ],
+    },
+  };
+  const t = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  assert.match(role, /3000 tok · 12\.0k prompt tok \(75% cached\) · \$0\.50/);
+});
+
+test("the role drawer's Recent runs row appends the usage segment", async () => {
+  const now = Date.now();
+  const t = openDrawer(["toggleRole", "loadRoleRuns"], {
+    status: workingStatus(),
+    responses: {
+      "/api/history?n=8&role=clean": { rows: [
+        { run: 3, ts: now - 120_000, result: "changed", detail: "tidied the drawer", durationMs: 65_000, time: "12:00:00", usage: "3000 tok · $0.50" },
+        { run: 2, ts: now - 240_000, result: "changed", detail: "raced the cutoff", durationMs: 119_999, time: "11:58:00" },
+      ] },
+    },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const meta = t.paintedFor("drawermeta");
+  assert.match(meta, /3000 tok · \$0\.50/);
+});

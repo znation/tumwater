@@ -1316,3 +1316,40 @@ test("role payload and render name the claim the role holds, with its age", () =
   assert.equal(fresh.claim, undefined);
   assert.doesNotMatch(renderRoleMarkdown(fresh, NOW), /- Claim:/);
 });
+
+test("recentOutcomes carry the usage segment", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", durationMs: 30_000, summary: "added a thing", tokens: 3000, promptTokens: 12000, cacheReadTokens: 9000, costUsd: 0.5 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.recentOutcomes![0]!.usage, "3000 tok · 12.0k prompt tok (75% cached) · $0.50");
+  const md = renderRoleMarkdown(p);
+  assert.match(md, /- .* · changed · 30s · 3000 tok · 12\.0k prompt tok \(75% cached\) · \$0\.50 — added a thing/);
+
+  // No usage (prompt-free): the entry carries no usage key and the bullet omits the segment.
+  const dir2 = root();
+  writeEvents(dir2, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "no_change", summary: "nothing", tokens: 3000, costUsd: 0.5 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p2 = rolePayload(dir2, "feature", NO_MODELS);
+  assert.equal(p2.recentOutcomes![0]!.usage, "3000 tok · $0.50");
+  // A zero-usage run carries no usage key.
+  const dir3 = root();
+  writeEvents(dir3, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "no_change", summary: "nothing" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p3 = rolePayload(dir3, "feature", NO_MODELS);
+  assert.equal("usage" in p3.recentOutcomes![0]!, false);
+});
+
+test("recentOutcomes clamp a cache share above 100% to 100%", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 100, promptTokens: 1000, cacheReadTokens: 2000, costUsd: 0.01 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.match(p.recentOutcomes![0]!.usage!, /\(100% cached\)/);
+});

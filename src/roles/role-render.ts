@@ -311,9 +311,10 @@ function chainStepLine(p: RoleViewPayload): string | null {
  * shortSpanPhrase renders for holdPhrase and the event feed's countdowns; the summary is
  * appended when the event carried one. Unset halves are dropped, never printed as a literal
  * `undefined`. */
-function recentOutcomeLine(o: { ts: number; result: string; durationMs?: number; summary?: string }): string {
+function recentOutcomeLine(o: { ts: number; result: string; durationMs?: number; summary?: string; usage?: string }): string {
   let line = `${formatTimestamp(o.ts)} · ${o.result}`;
   if (o.durationMs !== undefined) line += ` · ${shortSpanPhrase(o.durationMs)}`;
+  if (o.usage) line += ` · ${o.usage}`;
   if (o.summary) line += ` — ${o.summary}`;
   return line;
 }

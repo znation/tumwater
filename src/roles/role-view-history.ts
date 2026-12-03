@@ -6,6 +6,7 @@
 
 import type { RoleViewPayload } from "./role-view-types.js";
 import { eventRole, eventUsage, readEvents } from "../events/event-read.js";
+import { runUsageText } from "../events/event-format-fragments.js";
 import { finiteNumber } from "../files/json-object.js";
 
 /** The run-history fold — "what did this role recently do and cost?": the single
@@ -40,12 +41,16 @@ export function historyOf(
       return finiteNumber(ev.ts, null) !== null && typeof ev.result === "string" && ev.result !== "";
     })
     .slice(-8)
-    .map((ev) => ({
-      ts: ev.ts,
-      result: ev.result as string,
-      ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
-      ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
-    }))
+    .map((ev) => {
+      const usage = runUsageText(ev);
+      return {
+        ts: ev.ts,
+        result: ev.result as string,
+        ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
+        ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
+        ...(usage !== "" ? { usage } : {}),
+      };
+    })
     .reverse();
   // The role's own spend over the same retained window, summed per-run_end through the shared
   // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric

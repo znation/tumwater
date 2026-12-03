@@ -1,10 +1,10 @@
 import type { HarnessEvent } from "./events.js";
 import { eventUsage } from "./event-read.js";
 import { shortSpanPhrase } from "../text/phrases.js";
-import { compactTokens, formatGB, usd } from "../text/format.js";
+import { compactTokens, formatGB, usd, wholePercent } from "../text/format.js";
 import { isNonBlankString, textOr } from "../text/text.js";
 import { formatClock } from "../text/datetime.js";
-import { finiteNumber, isJsonObject } from "../files/json-object.js";
+import { finiteNumber, isJsonObject, nonNegativeNumber } from "../files/json-object.js";
 
 /** The ` (most by <role> $1.23, …)` suffix on the budget lines: the event's `topRoles` array
  * (budget.ts's topDailySpenders, written onto the event by budget-gates.ts) rendered in the
@@ -36,6 +36,23 @@ export function usageText(e: HarnessEvent): string {
     (tokens > 0 ? `${compactTokens(tokens)} tok` : "") +
     (costUsd > 0 ? `${tokens > 0 ? " · " : ""}${usd(costUsd)}` : "")
   );
+}
+
+/** The usage cell for a run: the same `usageText` output-token/cost string, with the
+ * input side (prompt total and cache-read share) inserted between the two when the run
+ * reported one. A run whose `run_end` carries no positive `promptTokens` returns
+ * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell.
+ * The cache share is clamped to the prompt total. */
+export function runUsageText(e: HarnessEvent): string {
+  const prompt = nonNegativeNumber(e.promptTokens, 0);
+  if (prompt <= 0) return usageText(e);
+  const usage = eventUsage(e);
+  const cache = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), prompt);
+  const parts: string[] = [];
+  if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
+  parts.push(cache > 0 ? `${compactTokens(prompt)} prompt tok (${wholePercent(cache, prompt)}% cached)` : `${compactTokens(prompt)} prompt tok`);
+  if (usage.costUsd > 0) parts.push(usd(usage.costUsd));
+  return parts.join(" · ");
 }
 
 /** The same fragment as a sentence clause: empty events contribute nothing, non-empty ones

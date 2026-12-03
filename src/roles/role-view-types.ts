@@ -176,7 +176,7 @@ export interface RoleViewPayload {
    * Absent when the role has no `run_end` events, so the JSON shape is unchanged for a
    * never-run role. Read straight from the event log so the command runs with the team
    * stopped and never touches the live state. */
-  recentOutcomes?: Array<{ ts: number; result: string; durationMs?: number; summary?: string }>;
+  recentOutcomes?: Array<{ ts: number; result: string; durationMs?: number; summary?: string; usage?: string }>;
   /** The `qa` observer's flow-coverage ledger (plans/observer-roles.md 2/2), surfaced to its
    * one reader: each flow's last exercise and result in the prompt block's order
    * (never-exercised first, then stalest-first) via observer/qa-coverage.ts's `coverageRows`.
