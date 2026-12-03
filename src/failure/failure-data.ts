@@ -6,7 +6,8 @@
  * apart from "how it prints" (column layout, cell wording), which change for different
  * reasons. The cluster-key rules themselves — normalization, timeout pooling, grouping — live
  * in failure-cluster.ts, shared with the error-storm reducer. The time-and-spend fold —
- * the per-role × outcome-class pricing and the loss ranking — lives in failure-time-spend.ts.
+ * the per-role × outcome-class pricing and the loss ranking — lives in failure-time-spend.ts; the
+ * prompt-token fold (per-role and per-start-model medians) lives in failure-prompt-stats.ts.
  */
 import type { RunResult } from "../run/run-outcome.js";
 import { assertReportSinceMs, eventWindowCovers, readWindowEvents, sinceWindowTiming, type EventLogState } from "../events/event-window.js";
@@ -14,17 +15,17 @@ import { eventDayKey, eventRole, eventWithheldFix, runStartModel, runStartModelM
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { scopeBases } from "../report/report-fold.js";
 import { OUTCOME_CLASS, timeAndSpend } from "./failure-time-spend.js";
+import { promptStatsFor, promptModelStatsFor } from "./failure-prompt-stats.js";
 import type { HarnessEvent } from "../events/events.js";
 import { dayAt, dayKey, dayWindow, DAY_MS, formatDate } from "../text/datetime.js";
-import { sortByRoleAscending } from "../collections.js";
 import { describeStateChange, STATE_CHANGE_TOP, STATE_CHANGE_TYPES } from "./failure-state-change.js";
 import { clusterMessages, errorTextOrPlaceholder, truncateExample, type Cluster } from "./failure-cluster.js";
 import { addTo, distinctOrdered, getOrCreate, memoSetLru, rankByCount } from "../collections.js";
 import { firstReason } from "../text/phrases.js";
 import { sameStatIdentity, statIdentityOrZero, statOrNull } from "../files/files.js";
-import { nonNegativeNumber, stringList } from "../files/json-object.js";
+import { stringList } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
-import type { ClusterSection, DeltaRow, FailureReportData, MergedCommit, OutcomeRow, PromptModelStatRow, PromptStatRow, RoleStats, StateChange } from "./failure-types.js";
+import type { ClusterSection, DeltaRow, FailureReportData, MergedCommit, OutcomeRow, RoleStats, StateChange } from "./failure-types.js";
 
 /** The live event log's identity at the moment a digest was folded. An append, truncation, or
  * rotation changes at least one field; `dev`/`ino` catch a replaced file whose size matches. */
@@ -620,84 +621,6 @@ function stateChangeRows(current: HarnessEvent[]): { stateChanges: StateChange[]
     .map((ev) => ({ ts: ev.ts, role: eventRole(ev), description: describeStateChange(ev) }))
     .sort((a, b) => a.ts - b.ts);
   return { stateChanges: allStateChanges.slice(-STATE_CHANGE_TOP), stateChangesTotal: allStateChanges.length };
-}
-
-/** Median of a non-empty numeric list (the mean of the two middles for an even count). */
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1]! + sorted[mid]!) / 2 : sorted[mid]!;
-}
-
-/** Per-role prompt-token stats from the window's run_end events. Runs without a
- * `promptTokens` reading contribute nothing (and skip a role entirely), so the section only
- * appears once some run ran on a build that records the field. Both reads go through
- * nonNegativeNumber like every other event-log number: a torn or hand-edited line whose
- * `promptTokens` is `1e999` (JSON parses to Infinity) would otherwise land in the median and
- * the `preEditSum / promptSum` ratio as a non-finite value no report can render. */
-function promptStatsFor(runs: HarnessEvent[]): PromptStatRow[] {
-  return sortByRoleAscending(
-    [...foldPromptRuns(runs, (ev) => eventRole(ev)).entries()].map(([role, acc]) => ({
-      role,
-      runs: acc.prompts.length,
-      medianPromptTokens: median(acc.prompts),
-      preEditShare: acc.preEditSum / acc.promptSum,
-      ...(acc.cacheReadSum > 0 ? { cacheReadShare: acc.cacheReadSum / acc.promptSum } : {}),
-    })),
-  );
-}
-
-/** Per-start-model prompt-token stats: the model twin of promptStatsFor. Keyed by each run's
- * run_start model; a run whose start is missing or named no model contributes nothing (it
- * lands in the role rows only). Sorted by median prompt tokens descending, model ascending. */
-function promptModelStatsFor(runs: HarnessEvent[], allEvents: HarnessEvent[]): PromptModelStatRow[] {
-  const models = runStartModelMap(allEvents);
-  const folded = foldPromptRuns(runs, (ev) => runStartModel(ev, models));
-  return [...folded.entries()]
-    .map(([model, acc]) => ({
-      model,
-      runs: acc.prompts.length,
-      medianPromptTokens: median(acc.prompts),
-      preEditShare: acc.preEditSum / acc.promptSum,
-      ...(acc.cacheReadSum > 0 ? { cacheReadShare: acc.cacheReadSum / acc.promptSum } : {}),
-    }))
-    .sort((a, b) => b.medianPromptTokens - a.medianPromptTokens || a.model.localeCompare(b.model));
-}
-
-interface PromptAcc {
-  prompts: number[];
-  promptSum: number;
-  preEditSum: number;
-  cacheReadSum: number;
-}
-
-/** The shared prompt fold behind both prompt builders: `keyOf` maps a run_end to its grouping
- * key (role, or start model); a null/empty key skips the run. Guards are the same
- * nonNegativeNumber reads the role builder used. */
-function foldPromptRuns(runs: HarnessEvent[], keyOf: (ev: HarnessEvent) => string | null): Map<string, PromptAcc> {
-  const byKey = new Map<string, PromptAcc>();
-  for (const ev of runs) {
-    const prompt = nonNegativeNumber(ev.promptTokens, 0);
-    // Per-run clamp like every other prompt/cache surface (the report fold, history and the
-    // run_end event formatter): a torn or hand-edited line must not push a run's cache read or
-    // pre-edit prefix past its own prompt total, so a role's share never renders above 100%.
-    const preEdit = Math.min(nonNegativeNumber(ev.preEditPromptTokens, 0), prompt);
-    const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
-    if (prompt === 0 && preEdit === 0 && cacheRead === 0) continue;
-    const key = keyOf(ev);
-    if (key === null || key === "") continue;
-    const acc = getOrCreate(byKey, key, () => ({ prompts: [], promptSum: 0, preEditSum: 0, cacheReadSum: 0 }));
-    if (prompt > 0) {
-      acc.prompts.push(prompt);
-      acc.promptSum += prompt;
-    }
-    acc.preEditSum += preEdit;
-    acc.cacheReadSum += cacheRead;
-  }
-  for (const [key, acc] of byKey) {
-    if (acc.promptSum <= 0) byKey.delete(key);
-  }
-  return byKey;
 }
 
 function total(counts: Partial<Record<RunResult, number>>): number {

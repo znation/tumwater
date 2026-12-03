@@ -101,7 +101,7 @@ export async function finalizeRun(deps: FinalizeRunDeps): Promise<RunOutcome> {
   saveRunnerStateBestEffort(root, s);
   warnOnStreakCrossings(root, role, s, outcome);
   // The run's wall-clock span rides on run_end too: the
-  // failure digest prices a run by its own durationMs first (src/failure/failure-data.ts
+  // failure digest prices a run by its own durationMs first (src/failure/failure-time-spend.ts
   // runDurationMs), so the field is ALWAYS present — a run that ends within the same
   // Date.now() millisecond it started (an instant early-abort error run) or crosses a
   // backward clock step still attests its 0 ms, where the old omit-when-zero convention

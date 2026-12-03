@@ -36,7 +36,8 @@ export function distinctOrdered<T>(items: Iterable<T>): T[] {
 
 /** Return `map`'s value for `key`, creating and storing `make()`'s result first when the key is
  * absent — the single home of the `map.get(key) ?? fresh; …; map.set(key, value)` step, shared
- * by the failure digest's per-role stats, outcome, and prompt-token accumulators (failure-data.ts),
+ * by the failure digest's per-role stats, outcome, and prompt-token accumulators
+ * (failure-data.ts and failure-prompt-stats.ts),
  * its time-and-spend per-role row (failure-time-spend.ts), the team hold's provider+kind grouping
  * (team-hold.ts), the error-storm reducer's roles-by-key set (src/team/team-error-storm.ts), and
  * `groupBy` above, so those sites cannot drift on how a missing key is seeded. `make` runs only
@@ -185,7 +186,7 @@ export function topAndHidden<T>(items: readonly T[], top: number): { visible: T[
 /** The lower median of a non-empty numeric list: the middle value, or the smaller of the
  * middle two for an even count. Returns a fresh sorted copy; the input is never mutated.
  * Shared by report-data.ts's per-day medians, doctor-project-checks.ts's and doctor-backlog.ts's
- * 24 h phrase medians. (failure-data.ts's `median` is deliberately different: the mean of
+ * 24 h phrase medians. (failure-prompt-stats.ts's `median` is deliberately different: the mean of
  * the middle two for an even count.) */
 export function lowerMedian(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -243,7 +244,7 @@ export function sortEntriesByKey<K extends string | undefined, T>(
 /** Sort objects with a `role` string field ascending by role — the single home of the
  * `(a, b) => a.role.localeCompare(b.role)` step that just-sorts by role alone, shared by the
  * runner-state rows (doctor-holds.ts's loadRunnerStates) and the per-role prompt summary
- * (failure-data.ts's promptStatsFor), so those sites cannot drift on how roles order. This
+ * (failure-prompt-stats.ts's promptStatsFor), so those sites cannot drift on how roles order. This
  * is the plain single-key form; the multi-key comparators that carry role as a secondary
  * tiebreak (status-model.ts's sortRolesByState, failure-data.ts's deltaRows, and
  * the GUI page's browser copy gui-client-model.ts) sort by a different axis and are

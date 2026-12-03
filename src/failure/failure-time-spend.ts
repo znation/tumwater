@@ -2,7 +2,8 @@
  * the per-role × outcome-class table (runs, summed wall-clock ms, cost) plus the loss-cause
  * ranking that weighs causes by agent-hours rather than run counts. Split from
  * src/failure/failure-data.ts, which owns the rest of the collection (outcome tallies, deltas,
- * clustered sections) and calls into timeAndSpend here; the Markdown rendering of both stays in
+ * clustered sections) and calls into timeAndSpend here — and from the prompt-token fold
+ * (failure-prompt-stats.ts); the Markdown rendering of both stays in
  * src/failure/failure-render.ts as a pure function of the collected data. */
 import type { RunResult } from "../run/run-outcome.js";
 import type { HarnessEvent } from "../events/events.js";
