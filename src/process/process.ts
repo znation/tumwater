@@ -8,8 +8,8 @@ import { errCode } from "../errno.js";
  * team/team-orchestrator-info.ts), the group-signal helpers behind every teardown, the
  * register/abort race helper the spawns and merge's shutdown wiring share, and the child
  * environment that keeps the harness's Node processes out of LaunchServices on macOS. Reading the
- * host's process table lives in process-table.ts; the per-run TUMWATER_RUN marks live in
- * run-marker.ts and the sweep in run-marker-sweep.ts, all on top of the exec helper here. */
+ * host's process table lives in process-table.ts and the sweep in run-marker-sweep.ts, both
+ * on top of the exec helper here; the per-run TUMWATER_RUN marks live in run-marker.ts. */
 
 const execFileRaw = promisify(execFile);
 
