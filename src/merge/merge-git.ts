@@ -134,9 +134,10 @@ async function attemptRebase(
   mainBranch: string,
 ): Promise<"rebased" | "conflict" | "other"> {
   // rebaseAlreadyCurrent checks cleanliness before trusting the memo: a dirty worktree
-  // leaves HEAD and main where the memo recorded them but makes git refuse the rebase, so it
-  // must spawn and fail. Otherwise a clean rebase followed by an uncommitted edit would
-  // report "rebased" without git ever refusing the dirty tree.
+  // leaves HEAD and main where the memo recorded them, but an uncommitted edit makes git
+  // refuse the rebase and an untracked path can be overwritten by one, so it must spawn.
+  // Otherwise a clean rebase followed by an uncommitted edit would report "rebased" without
+  // git ever seeing the dirty tree.
   if (await rebaseAlreadyCurrent(wt, mainBranch)) return "rebased";
   const mainBefore = refShaFromFiles(wt, mainBranch);
   try {
