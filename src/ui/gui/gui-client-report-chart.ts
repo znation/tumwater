@@ -322,6 +322,13 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return roleStackChart(data, "cacheReadTokensByRole", (n) => fmtTokens(num(n)) + " cached prompt tokens", tokenAxis, true);
   }
 
+  // The day's pre-edit prompt tokens, per role, the browser twin of the report's "Prompt
+  // tokens by role" line's before-first-edit share and the pre-edit sibling of
+  // chartCacheReadTokensByRole — same roleStackChart shape, sharing reportRoleOrder.
+  function chartPreEditPromptTokensByRole(data) {
+    return roleStackChart(data, "preEditPromptTokensByRole", (n) => fmtTokens(num(n)) + " pre-edit prompt tokens", tokenAxis, true);
+  }
+
   // GitHub-issues mirror outcomes, per day, stacked by outcome: each segment one (day,
   // outcome), the dashboard twin of the day report's "GitHub issues by outcome" line.
   function chartGithubIssuesByOutcome(data) {
@@ -364,6 +371,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // chartCacheReadTokensByRole, same order and axis with the " cached prompt tokens" label.
   function chartCacheReadTokensByModel(data) {
     return stackChart(data, reportModelOrder(data), "cacheReadTokensByModel", (n) => fmtTokens(num(n)) + " cached prompt tokens", tokenAxis, true);
+  }
+
+  // The day's pre-edit prompt tokens, per model, the model twin of
+  // chartPreEditPromptTokensByRole — same stackChart shape, sharing reportModelOrder.
+  function chartPreEditPromptTokensByModel(data) {
+    return stackChart(data, reportModelOrder(data), "preEditPromptTokensByModel", (n) => fmtTokens(num(n)) + " pre-edit prompt tokens", tokenAxis, true);
   }
 
   // The team's real spend, per day, stacked by model: each segment one (day, model), the

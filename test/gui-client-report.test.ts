@@ -789,6 +789,7 @@ test("the Usage render chain gates the Cached prompt tokens by role chart right 
   const tokensOut = chain.indexOf('block("Tokens by role"');
   const prompt = chain.indexOf('block("Prompt tokens by role"');
   const cached = chain.indexOf('block("Cached prompt tokens by role"');
+  const preEdit = chain.indexOf('block("Pre-edit prompt tokens by role"');
   const spend = chain.indexOf('block("Spend by role"');
   assert.ok(tokensOut >= 0, "the Tokens by role term exists");
   assert.ok(prompt >= 0, "the Prompt tokens by role term exists");
@@ -796,9 +797,13 @@ test("the Usage render chain gates the Cached prompt tokens by role chart right 
   assert.ok(spend >= 0, "the Spend by role term exists");
   assert.ok(cached > prompt, "Cached prompt tokens by role sits after Prompt tokens by role in the chain");
   assert.ok(cached < spend, "Cached prompt tokens by role sits before Spend by role in the chain");
+  assert.ok(preEdit > cached, "Pre-edit prompt tokens by role sits after Cached prompt tokens by role in the chain");
+  assert.ok(preEdit < spend, "Pre-edit prompt tokens by role sits before Spend by role in the chain");
   assert.match(chain, /seriesHasAny\(d, "cacheReadTokensByRole"\) \? block\("Cached prompt tokens by role", chartCacheReadTokensByRole\(d\)\) : ""/);
+  assert.match(chain, /seriesHasAny\(d, "preEditPromptTokensByRole"\) \? block\("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole\(d\)\) : ""/);
   // Exactly one such gated term.
   assert.equal((chain.match(/block\("Cached prompt tokens by role", chartCacheReadTokensByRole\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole\(d\)\)/g) || []).length, 1);
 });
 
 test("the Tokens by role chart stacks per role and matches the runs legend", () => {
@@ -840,21 +845,23 @@ test("the Prompt tokens by role and Cached prompt tokens by role charts stack pe
     chartRunsByRole(d: ReportData): string;
     chartPromptTokensByRole(d: ReportData): string;
     chartCacheReadTokensByRole(d: ReportData): string;
+    chartPreEditPromptTokensByRole(d: ReportData): string;
     seriesHasAny(d: ReportData, field: string): boolean;
   }
-  const { reportRoleOrder, chartRunsByRole, chartPromptTokensByRole, chartCacheReadTokensByRole, seriesHasAny } = clientScope<Builders>(
+  const { reportRoleOrder, chartRunsByRole, chartPromptTokensByRole, chartCacheReadTokensByRole, chartPreEditPromptTokensByRole, seriesHasAny } = clientScope<Builders>(
     ["format", "report-chart"],
-    ["reportRoleOrder", "chartRunsByRole", "chartPromptTokensByRole", "chartCacheReadTokensByRole", "seriesHasAny"],
+    ["reportRoleOrder", "chartRunsByRole", "chartPromptTokensByRole", "chartCacheReadTokensByRole", "chartPreEditPromptTokensByRole", "seriesHasAny"],
   );
-  const mkDay = (date: string, runsByRole: Record<string, number>, prompt?: { promptTokensByRole?: Record<string, number>; cacheReadTokensByRole?: Record<string, number> }): ReportDay => ({
+  const mkDay = (date: string, runsByRole: Record<string, number>, prompt?: { promptTokensByRole?: Record<string, number>; cacheReadTokensByRole?: Record<string, number>; preEditPromptTokensByRole?: Record<string, number> }): ReportDay => ({
     date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0,
     ...(prompt?.promptTokensByRole ? { promptTokensByRole: prompt.promptTokensByRole } : {}),
     ...(prompt?.cacheReadTokensByRole ? { cacheReadTokensByRole: prompt.cacheReadTokensByRole } : {}),
+    ...(prompt?.preEditPromptTokensByRole ? { preEditPromptTokensByRole: prompt.preEditPromptTokensByRole } : {}),
   });
   const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
-    mkDay("2026-09-01", { feature: 3, bugfix: 1 }, { promptTokensByRole: { feature: 1_500, bugfix: 2_000 }, cacheReadTokensByRole: { feature: 1_200 } }),
-    mkDay("2026-09-02", { qa: 2 }, { promptTokensByRole: { qa: 1_500_000 }, cacheReadTokensByRole: { qa: 200 } }),
+    mkDay("2026-09-01", { feature: 3, bugfix: 1 }, { promptTokensByRole: { feature: 1_500, bugfix: 2_000 }, cacheReadTokensByRole: { feature: 1_200 }, preEditPromptTokensByRole: { feature: 300 } }),
+    mkDay("2026-09-02", { qa: 2 }, { promptTokensByRole: { qa: 1_500_000 }, cacheReadTokensByRole: { qa: 200 }, preEditPromptTokensByRole: { qa: 900 } }),
   ]);
   assert.deepEqual(reportRoleOrder(data), [["feature", 3], ["qa", 2], ["bugfix", 1]]);
   const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
@@ -867,17 +874,25 @@ test("the Prompt tokens by role and Cached prompt tokens by role charts stack pe
     "2026-09-01 · feature: 1200 cached prompt tokens",
     "2026-09-02 · qa: 200 cached prompt tokens",
   ]);
+  assert.deepEqual(titles(chartPreEditPromptTokensByRole(data)), [
+    "2026-09-01 · feature: 300 pre-edit prompt tokens",
+    "2026-09-02 · qa: 900 pre-edit prompt tokens",
+  ]);
   const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
   assert.equal(legendOf(chartPromptTokensByRole(data)), legendOf(chartRunsByRole(data)), "same per-role order and colors as the runs element");
   assert.equal(legendOf(chartCacheReadTokensByRole(data)), legendOf(chartRunsByRole(data)), "same per-role order and colors as the runs element");
+  assert.equal(legendOf(chartPreEditPromptTokensByRole(data)), legendOf(chartRunsByRole(data)), "same per-role order and colors as the runs element");
   // A series with neither map renders no segments, and seriesHasAny stays false.
   const plain = mk([mkDay("2026-09-01", { feature: 1 }), mkDay("2026-09-02", { feature: 1 })]);
   assert.equal(titles(chartPromptTokensByRole(plain)).length, 0);
   assert.equal(titles(chartCacheReadTokensByRole(plain)).length, 0);
+  assert.equal(titles(chartPreEditPromptTokensByRole(plain)).length, 0);
   assert.equal(seriesHasAny(plain, "promptTokensByRole"), false);
   assert.equal(seriesHasAny(plain, "cacheReadTokensByRole"), false);
+  assert.equal(seriesHasAny(plain, "preEditPromptTokensByRole"), false);
   assert.equal(seriesHasAny(data, "promptTokensByRole"), true);
   assert.equal(seriesHasAny(data, "cacheReadTokensByRole"), true);
+  assert.equal(seriesHasAny(data, "preEditPromptTokensByRole"), true);
 });
 
 test("the Merge check median chart draws one bar per checked day and seriesHasCheckMedian gates it", () => {
@@ -1429,30 +1444,35 @@ test("the Prompt/Cached prompt tokens by model charts stack per model and share 
     chartTokensByModel(d: ReportData): string;
     chartPromptTokensByModel(d: ReportData): string;
     chartCacheReadTokensByModel(d: ReportData): string;
+    chartPreEditPromptTokensByModel(d: ReportData): string;
     seriesHasAny(d: ReportData, field: string): boolean;
   }
-  const { reportModelOrder, chartTokensByModel, chartPromptTokensByModel, chartCacheReadTokensByModel, seriesHasAny } = clientScope<Builders>(
+  const { reportModelOrder, chartTokensByModel, chartPromptTokensByModel, chartCacheReadTokensByModel, chartPreEditPromptTokensByModel, seriesHasAny } = clientScope<Builders>(
     ["format", "report-chart"],
-    ["reportModelOrder", "chartTokensByModel", "chartPromptTokensByModel", "chartCacheReadTokensByModel", "seriesHasAny"],
+    ["reportModelOrder", "chartTokensByModel", "chartPromptTokensByModel", "chartCacheReadTokensByModel", "chartPreEditPromptTokensByModel", "seriesHasAny"],
   );
   const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => mkReportDay(date, extra);
   const mk = (series: ReportDay[]): ReportData => mkReport(series, 2);
   const data = mk([
-    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, promptTokensByModel: { "acme/m1": 12000, "acme/m2": 4000 }, cacheReadTokensByModel: { "acme/m1": 9000 } }),
-    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, promptTokensByModel: { "acme/m1": 9000 }, cacheReadTokensByModel: { "acme/m1": 4000 } }),
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, promptTokensByModel: { "acme/m1": 12000, "acme/m2": 4000 }, cacheReadTokensByModel: { "acme/m1": 9000 }, preEditPromptTokensByModel: { "acme/m1": 3000 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, promptTokensByModel: { "acme/m1": 9000 }, cacheReadTokensByModel: { "acme/m1": 4000 }, preEditPromptTokensByModel: { "acme/m1": 500 } }),
   ]);
   const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
   const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
   assert.deepEqual(reportModelOrder(data), [["acme/m1", 3], ["acme/m2", 1]]);
   assert.deepEqual(titles(chartPromptTokensByModel(data)), ["2026-09-01 · acme/m1: 12.0k prompt tokens", "2026-09-01 · acme/m2: 4000 prompt tokens", "2026-09-02 · acme/m1: 9000 prompt tokens"]);
   assert.deepEqual(titles(chartCacheReadTokensByModel(data)), ["2026-09-01 · acme/m1: 9000 cached prompt tokens", "2026-09-02 · acme/m1: 4000 cached prompt tokens"]);
+  assert.deepEqual(titles(chartPreEditPromptTokensByModel(data)), ["2026-09-01 · acme/m1: 3000 pre-edit prompt tokens", "2026-09-02 · acme/m1: 500 pre-edit prompt tokens"]);
   assert.equal(legendOf(chartPromptTokensByModel(data)), legendOf(chartTokensByModel(data)));
   assert.equal(legendOf(chartCacheReadTokensByModel(data)), legendOf(chartTokensByModel(data)));
+  assert.equal(legendOf(chartPreEditPromptTokensByModel(data)), legendOf(chartTokensByModel(data)));
   const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
   assert.equal(seriesHasAny(empty, "promptTokensByModel"), false);
   assert.equal(seriesHasAny(empty, "cacheReadTokensByModel"), false);
+  assert.equal(seriesHasAny(empty, "preEditPromptTokensByModel"), false);
   assert.equal(seriesHasAny(data, "promptTokensByModel"), true);
   assert.equal(seriesHasAny(data, "cacheReadTokensByModel"), true);
+  assert.equal(seriesHasAny(data, "preEditPromptTokensByModel"), true);
 });
 
 test("the Usage render chain gates the Prompt/Cached prompt tokens by model charts right after Tokens by model", () => {
@@ -1460,13 +1480,18 @@ test("the Usage render chain gates the Prompt/Cached prompt tokens by model char
   const tokens = chain.indexOf('block("Tokens by model"');
   const prompt = chain.indexOf('block("Prompt tokens by model"');
   const cached = chain.indexOf('block("Cached prompt tokens by model"');
+  const preEdit = chain.indexOf('block("Pre-edit prompt tokens by model"');
   const cost = chain.indexOf('block("Cost by model"');
   assert.ok(tokens >= 0, "the Tokens by model term exists");
   assert.ok(tokens < prompt && prompt < cached && cached < cost, "prompt/cache model terms sit between Tokens by model and Cost by model");
+  assert.ok(preEdit > cached, "Pre-edit prompt tokens by model sits after Cached prompt tokens by model in the chain");
+  assert.ok(preEdit < cost, "Pre-edit prompt tokens by model sits before Cost by model in the chain");
   assert.match(chain, /!d\.role && seriesHasAny\(d, "promptTokensByModel"\) \? block\("Prompt tokens by model", chartPromptTokensByModel\(d\)\) : ""/);
   assert.match(chain, /!d\.role && seriesHasAny\(d, "cacheReadTokensByModel"\) \? block\("Cached prompt tokens by model", chartCacheReadTokensByModel\(d\)\) : ""/);
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "preEditPromptTokensByModel"\) \? block\("Pre-edit prompt tokens by model", chartPreEditPromptTokensByModel\(d\)\) : ""/);
   assert.equal((chain.match(/block\("Prompt tokens by model", chartPromptTokensByModel\(d\)\)/g) || []).length, 1);
   assert.equal((chain.match(/block\("Cached prompt tokens by model", chartCacheReadTokensByModel\(d\)\)/g) || []).length, 1);
+  assert.equal((chain.match(/block\("Pre-edit prompt tokens by model", chartPreEditPromptTokensByModel\(d\)\)/g) || []).length, 1);
 });
 
 test("the Cut-off runs by model chart stacks per model and seriesHasAny gates it", () => {
