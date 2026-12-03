@@ -570,6 +570,19 @@ test("formatEvent renders per-run usage on run_end after result, summary, and er
   assert.match(absent, /run #5 no change$/);
 });
 
+// run_end cut-off / self-check-reverted flags (PLANS.md): the same suffixes the team and
+// history views print, appended after the outcome and before the payload and usage.
+test("formatEvent renders run_end cutOff / selfCheckReverted suffixes", () => {
+  const cut = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 6, result: "no_change", cutOff: true, tokens: 900 } as never);
+  assert.match(cut, /run #6 no change \(cut off\) · 900 tok$/, `cut-off flag: ${cut}`);
+  const rev = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 7, result: "no_change", selfCheckReverted: true, tokens: 500 } as never);
+  assert.match(rev, /run #7 no change \(self-check reverted\) · 500 tok$/, `self-check-reverted flag: ${rev}`);
+  const both = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 8, result: "no_change", cutOff: true, selfCheckReverted: true } as never);
+  assert.match(both, /run #8 no change \(cut off\) \(self-check reverted\)$/, `both flags: ${both}`);
+  const withSummary = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "merged", summary: "add flags", cutOff: true } as never);
+  assert.match(withSummary, /run #9 merged \(cut off\) — add flags$/, `summary after flags: ${withSummary}`);
+});
+
 // The user-abort feature's events (PLANS.md, abort plan item (f)): when the orchestrator
 // consumes a role's abort marker it logs run_aborted under that role, and the killed run
 // ends with result "user_aborted". These are the lines an operator reads in logs/GUI to
