@@ -28,6 +28,10 @@ import {
 import type { DayFold } from "./report-usage-types.js";
 const GATE_OPENER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.opener));
 const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.flatMap((p) => p.closers));
+// role_cap_paused/resumed are kept for roleCapHeldMs (report-holds.ts): gateHeldMs ignores
+// types outside its pair map, so one trace array serves both lines and the day collector needs
+// no second log read.
+const ROLE_CAP_TYPES = new Set<string>(["role_cap_paused", "role_cap_resumed"]);
 
 // Re-exported for the day/window total builders, which start from the same empty commit and
 // merge counter groups: their one home is now beside the fold that writes them.
@@ -193,7 +197,9 @@ function foldEventInto(entry: ReportFoldEntry, ev: HarnessEvent): void {
     entry.firstEventTs = typeof ev.ts === "number" ? ev.ts : undefined;
   }
   if (isRedMain(ev) || isPassingMainCheck(ev) || ev.type === "main_culprit") entry.redEvents.push(ev);
-  if (GATE_OPENER_TYPES.has(ev.type) || GATE_CLOSER_TYPES.has(ev.type)) entry.holdEvents.push(ev);
+  if (GATE_OPENER_TYPES.has(ev.type) || GATE_CLOSER_TYPES.has(ev.type) || ROLE_CAP_TYPES.has(ev.type)) {
+    entry.holdEvents.push(ev);
+  }
   // Grow the start→model pairing before folding the event, so a run_end folded here can
   // already see a run_start that preceded it in the same stream. applyRunStartModel is
   // runStartModelMap's rule spelled against one event: a later start for the same key

@@ -229,6 +229,9 @@ export interface ReportTotals {
   /** Each team-wide gate's held wall-clock in the window (budget cap, quiet hours, disk
    * floor, maintenance allowance), in ms; team-only, absent when no gate held. */
   heldByGateMs?: Partial<Record<GateId, number>>;
+  /** Each base role's held wall-clock under its own daily cap, in ms; absent when no role
+   * was held. Unlike the team-wide gates, a scoped report narrows this to the scoped base roles. */
+  heldByRoleCapMs?: Record<string, number>;
   /** The sum of the window's positive `run_end.promptTokens` readings (the same events as
    * `promptTokensByRole`/`promptTokensByModel`); zero means absent, so a prompt-free window
    * keeps the exact pre-feature shape. */

@@ -29,6 +29,7 @@ import { commitTier } from "../roles/roles.js";
 import {
   foldWindowEvents,
   narrowToRole,
+  scopedByRole,
   nonemptyObj,
   roleSum,
   scopeBases,
@@ -36,7 +37,7 @@ import {
   zeroMergeCounts,
 } from "./report-fold.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
-import { gateHeldMs } from "./report-holds.js";
+import { gateHeldMs, roleCapHeldMs } from "./report-holds.js";
 import type { DayFold } from "./report-usage-types.js";
 import type { DayTotals, ReportData, ReportDay } from "./report-types.js";
 
@@ -536,6 +537,7 @@ export function collectReport(root: string, days: number, role?: string | readon
   const fromMs = dayAt(days - 1, now).getTime();
   const heldByGateMs =
     bases === undefined ? gateHeldMs(foldEntry.holdEvents, fromMs, now.getTime()) : {};
+  const heldByRoleCapMs = scopedByRole(roleCapHeldMs(foldEntry.holdEvents, fromMs, now.getTime()), bases);
 
   const coversFullWindow = windowCoverage(foldEntry, days, now);
   return {
@@ -553,6 +555,7 @@ export function collectReport(root: string, days: number, role?: string | readon
       ...(bugsFiled > 0 ? { bugsFiled } : {}),
       ...nonemptyObj<DayTotals>("validationGapsByTag", validationGaps),
       ...(Object.keys(heldByGateMs).length > 0 ? { heldByGateMs } : {}),
+      ...(Object.keys(heldByRoleCapMs).length > 0 ? { heldByRoleCapMs } : {}),
     },
     coversFullWindow,
   };

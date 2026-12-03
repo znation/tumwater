@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gateHeldMs } from "../src/report/report-holds.js";
+import { gateHeldMs, roleCapHeldMs } from "../src/report/report-holds.js";
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
@@ -139,4 +139,61 @@ test("a torn event with no numeric ts is ignored", () => {
     at(24),
   );
   assert.deepEqual(held, {});
+});
+
+// --- src/report/report-holds.ts: roleCapHeldMs ---
+// Pure per-role held wall-clock from role_cap_paused/resumed spells; the same spell rules as
+// gateHeldMs but keyed by the base role the cap wrote.
+
+test("a closed role-cap spell prices the elapsed span", () => {
+  const t = at(10);
+  const held = roleCapHeldMs(
+    [
+      { type: "role_cap_paused", ts: t, role: "feature", source: "t" } as never,
+      { type: "role_cap_resumed", ts: t + 2 * HOUR, role: "feature", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { feature: 2 * HOUR });
+});
+
+test("a role-cap spell outside the window contributes nothing", () => {
+  const t = at(10);
+  const held = roleCapHeldMs(
+    [
+      { type: "role_cap_paused", ts: t - 2 * HOUR, role: "feature", source: "t" } as never,
+      { type: "role_cap_resumed", ts: t, role: "feature", source: "t" } as never,
+    ],
+    at(9),
+    at(24),
+  );
+  assert.deepEqual(held, {});
+});
+
+test("two role-cap spells accrue to their role, and a torn event is ignored", () => {
+  const t = at(6);
+  const held = roleCapHeldMs(
+    [
+      { type: "role_cap_paused", ts: t, role: "feature", source: "t" } as never,
+      { type: "role_cap_resumed", ts: t + HOUR, role: "feature", source: "t" } as never,
+      { type: "role_cap_paused", ts: t + 3 * HOUR, role: "feature", source: "t" } as never,
+      { source: "t", type: "role_cap_paused" } as never,
+      { type: "role_cap_resumed", ts: t + 4 * HOUR, role: "feature", source: "t" } as never,
+      { type: "role_cap_resumed", ts: t + 5 * HOUR, source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { feature: 2 * HOUR });
+});
+
+test("a role-cap spell still open at toMs counts to toMs", () => {
+  const t = at(10);
+  const held = roleCapHeldMs(
+    [{ type: "role_cap_paused", ts: t, role: "feature", source: "t" } as never],
+    at(0),
+    at(12),
+  );
+  assert.deepEqual(held, { feature: 2 * HOUR });
 });

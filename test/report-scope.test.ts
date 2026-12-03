@@ -365,6 +365,36 @@ test("report names the window's held wall-clock by gate, team-only", async () =>
   assert.ok(json.totals.heldByGateMs.disk >= 9 * 60_000 && json.totals.heldByGateMs.disk < 10 * 60_000, "the open disk hold reaches the window end");
 });
 
+test("report names the window's held wall-clock by role cap, scope-aware", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(4 * HOUR), loop: "feature", type: "role_cap_paused", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * HOUR), loop: "feature", type: "role_cap_resumed", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(4 * HOUR), loop: "bugfix", type: "role_cap_paused", source: "t", role: "bugfix" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * HOUR), loop: "bugfix", type: "role_cap_resumed", source: "t", role: "bugfix" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const team = await runCli(root, "report", "--since", "6h");
+  assert.equal(team.code, 0);
+  assert.match(team.out, /\*\*Held by role caps:\*\* bugfix 2h · feature 2h/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.totals.heldByRoleCapMs.feature, 2 * HOUR);
+  const scoped = await runCli(root, "report", "--since", "6h", "--role", "bugfix");
+  assert.ok(scoped.out.includes("**Held by role caps:** bugfix 2h"), "a scoped --since report keeps the scoped role's hold");
+  assert.ok(!scoped.out.includes("feature 2h"), "a scoped --since report omits the unscoped role's hold");
+  assert.ok(!scoped.out.includes("Held by gates:"), "gate holds are team-only and stay out");
+});
+
+test("report names the day report's held wall-clock by role cap", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(4 * 60_000), loop: "feature", type: "role_cap_paused", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * 60_000), loop: "feature", type: "role_cap_resumed", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Held by role caps:\*\* feature 2m/);
+});
+
 test("report names the day report's held wall-clock by gate, team-only", async () => {
   const root = makeRepo();
   writeEvents(root, [

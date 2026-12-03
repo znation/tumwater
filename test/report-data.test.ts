@@ -1363,6 +1363,40 @@ test("collectReport prices a budget spell the fallback lifted", () => {
   );
 });
 
+test("collectReport and collectReportSince carry heldByRoleCapMs, scope-aware", () => {
+  const root = tmpdir();
+  const ev = (ts: number, type: string, extra: Record<string, unknown>) =>
+    JSON.stringify({ ts, loop: "feature", type, source: "t", ...extra }); // retired-name-ok: legacy event field in a fixture
+  const holdTs = todayTs();
+  writeEvents(root, [
+    ev(holdTs - 90 * 60_000, "role_cap_paused", { role: "feature" }),
+    ev(holdTs - 30 * 60_000, "role_cap_resumed", { role: "feature" }),
+    ev(holdTs - 90 * 60_000, "role_cap_paused", { role: "bugfix" }),
+    ev(holdTs - 30 * 60_000, "role_cap_resumed", { role: "bugfix" }),
+  ]);
+  const data = collectReport(root, 2);
+  assert.equal(data.totals.heldByRoleCapMs?.feature, 60 * 60_000, "the closed spell prices its 60 min");
+  assert.equal(data.totals.heldByRoleCapMs?.bugfix, 60 * 60_000);
+  const scoped = collectReport(root, 2, "bugfix");
+  assert.ok(!("heldByRoleCapMs" in scoped.totals) || Object.keys(scoped.totals.heldByRoleCapMs ?? {}).every((r) => r === "bugfix"));
+  assert.equal(scoped.totals.heldByRoleCapMs?.bugfix, 60 * 60_000);
+  assert.ok(!("feature" in (scoped.totals.heldByRoleCapMs ?? {})), "a scoped day report narrows to the scoped role");
+  const since = collectReportSince(root, 2 * 24 * HOUR);
+  assert.equal(since.totals.heldByRoleCapMs?.feature, 60 * 60_000, "--since prices the closed spell");
+  const scopedSince = collectReportSince(root, 2 * 24 * HOUR, "bugfix");
+  assert.equal(scopedSince.totals.heldByRoleCapMs?.bugfix, 60 * 60_000);
+  assert.ok(!("feature" in (scopedSince.totals.heldByRoleCapMs ?? {})));
+});
+
+test("collectReport and collectReportSince omit heldByRoleCapMs when no role was held", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.ok(!("heldByRoleCapMs" in collectReport(root, 2).totals), "a hold-free day report carries no heldByRoleCapMs key");
+  assert.ok(!("heldByRoleCapMs" in collectReportSince(root, 2 * 24 * HOUR).totals), "a hold-free --since window carries none");
+});
+
 test("collectReport and collectReportSince omit heldByGateMs when no gate held", () => {
   const root = tmpdir();
   writeEvents(root, [

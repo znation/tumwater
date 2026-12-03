@@ -70,7 +70,8 @@ Usage:
                                    and backlog tallies omitted); names the window's held
                                    wall-clock by gate — budget cap, quiet hours, disk floor and
                                    the maintenance allowance (team-only, so scoped reports omit
-                                   it); --json prints
+                                   it) — and a role's own daily-cap holds by role the same way,
+                                   narrowed to the scoped roles; --json prints
                                    machine-readable usage data — the collector's own
                                    payload, not the Markdown render;
                                    -f/--follow repaints the report, or with --failures the
@@ -100,7 +101,8 @@ Usage:
                                    carries the same figures as the priorTotals key in --json;
                                    also names the window's held wall-clock by gate — budget cap,
                                    quiet hours, disk floor and the maintenance allowance
-                                   (team-only, so scoped reports omit it)
+                                   (team-only, so scoped reports omit it) — and a role's own
+                                   daily-cap holds by role the same way, narrowed to the scoped roles
   tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak

@@ -65,3 +65,42 @@ export function gateHeldMs(
   }
   return result;
 }
+
+/** Per-base-role held wall-clock under that role's own daily cap over `[fromMs, toMs)`, from
+ * the same spell rules as `gateHeldMs` but keyed by the `role` the role-cap gate wrote (its
+ * base id), so instances fold into their group naturally. A role's opener `role_cap_paused`
+ * while its spell is already open keeps the earlier start; a closer `role_cap_resumed` with an
+ * open start adds `ts - start`; a closer with no opener is ignored; a spell still open at
+ * `toMs` adds `toMs - start`. Events whose `ts` is not a number, lies outside `[fromMs, toMs)`,
+ * or carry no `role` are ignored; only roles whose summed ms is above 0 are returned. */
+export function roleCapHeldMs(
+  events: readonly HarnessEvent[],
+  fromMs: number,
+  toMs: number,
+): Record<string, number> {
+  const held: Record<string, number> = {};
+  const openStart = new Map<string, number>();
+  for (const e of events) {
+    if (typeof e.ts !== "number" || e.ts < fromMs || e.ts >= toMs) continue;
+    const role = e.role as string | undefined;
+    if (typeof role !== "string" || role.length === 0) continue;
+    const ts = e.ts;
+    if (e.type === "role_cap_paused") {
+      if (!openStart.has(role)) openStart.set(role, ts);
+      continue;
+    }
+    if (e.type !== "role_cap_resumed") continue;
+    const start = openStart.get(role);
+    if (start === undefined) continue;
+    openStart.delete(role);
+    held[role] = (held[role] ?? 0) + (ts - start);
+  }
+  for (const [role, start] of openStart) {
+    held[role] = (held[role] ?? 0) + (toMs - start);
+  }
+  const result: Record<string, number> = {};
+  for (const [role, ms] of Object.entries(held)) {
+    if (ms > 0) result[role] = ms;
+  }
+  return result;
+}
