@@ -465,3 +465,53 @@ test("role validates its arguments like every other command", async () => {
   assert.equal(r.code, 0);
   assert.match(r.stdout, /# tumwater role: qa/);
 });
+
+test("role --clear-lessons empties the store, keeps its next-id counter, and refuses the director", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role clear lessons");
+  const store = roleLessonsPath(repo, "feature");
+  writeRoleLessons(store, 3, [
+    { id: "L1", date: "2026-11-20", text: "first" },
+    { id: "L2", date: "2026-11-21", text: "second" },
+  ]);
+
+  // Prose clear: the confirmation line, an empty store, and the next-id counter kept.
+  let r = await cli(repo, "role", "feature", "--clear-lessons");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature: lessons cleared/);
+  const after = readRoleLessons(store);
+  assert.deepEqual(after.lessons, []);
+  assert.equal(after.nextId, 3, "clear keeps the counter, like retire does, so a later add never reuses an id");
+
+  // The --role spelling reaches the same write, and --json prints the clear acknowledgement
+  // (no value: lessons carry no key, and a clear names neither a value nor an old value).
+  writeRoleLessons(store, 3, [{ id: "L1", date: "2026-11-20", text: "first" }]);
+  r = await cli(repo, "role", "--role", "feature", "--clear-lessons", "--json");
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    command: "role",
+    action: "clear",
+    role: "feature",
+    key: "lessons",
+    status: "cleared",
+  });
+  assert.deepEqual(readRoleLessons(store).lessons, []);
+
+  // The director has no lessons store: the refusal fires before any write or read.
+  r = await cli(repo, "role", "director", "--clear-lessons");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /the director has no lessons/);
+  r = await cli(repo, "role", "director", "--clear-lessons", "--json");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /the director has no lessons/);
+  assert.equal(r.stdout, "", "the refusal prints nothing to stdout");
+
+  // Clearing an absent store writes the empty store (the contract: the file exists afterwards).
+  const emptyRepo = makeRepo();
+  await initProject(emptyRepo, "cli role clear lessons empty");
+  const emptyStore = roleLessonsPath(emptyRepo, "feature");
+  r = await cli(emptyRepo, "role", "feature", "--clear-lessons");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /feature: lessons cleared/);
+  assert.deepEqual(readRoleLessons(emptyStore), { nextId: 1, lessons: [] });
+});
