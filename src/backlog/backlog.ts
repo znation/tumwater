@@ -184,12 +184,12 @@ export function isRetiredTitle(title: string): boolean {
  * (stage-check.ts's archiveFindings, stage-backlog-checks.ts's finishedDuplicateFindings) pass it
  * instead of DONE_DATE_RE; the report and lag reads keep DONE_DATE_RE alone. */
 export const FINISHED_PLAN_RE = /\b(?:done|retired) (\d{4}-\d{2}-\d{2})/;
-// The completion verbs track the phrasing the harness's own roles actually write: the bugfix prompt
-// pins the date, not the verb, and the re-merge flow's own epitaph — "re-merged <date>" on an entry
-// whose first merge was rejected in review — is a completion the report must count (a rejected
-// merge is not a fix, the re-merge is). Body verbs without a date ("was fixed;") match nothing, and
-// a bare "merged <date>" stays out: headings mention sibling merges, and a sibling's date is not
-// this entry's. The completion stamp of a `## Fixed` bug heading. */
+/** The completion verbs track the phrasing the harness's own roles actually write: the bugfix
+ * prompt pins the date, not the verb, and the re-merge flow's own epitaph — "re-merged <date>" on
+ * an entry whose first merge was rejected in review — is a completion the report must count (a
+ * rejected merge is not a fix, the re-merge is). Body verbs without a date ("was fixed;") match
+ * nothing, and a bare "merged <date>" stays out: headings mention sibling merges, and a sibling's
+ * date is not this entry's. The completion stamp of a `## Fixed` bug heading. */
 export const FIXED_DATE_RE = /\b(?:re-landed|fixed|closed|resolved) (\d{4}-\d{2}-\d{2})/;
 
 /** The date a finished entry's heading records for `dateRe` (DONE_DATE_RE / FIXED_DATE_RE): its
