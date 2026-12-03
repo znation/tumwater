@@ -17,7 +17,7 @@ import { withGui } from "./fixtures/gui-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeLogLines } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
-import { clientScope, clientRegion, ESC_LINE, iconStub } from "./helpers/gui-client-scope.js";
+import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
@@ -456,9 +456,9 @@ test("the lazily built Usage/Failures heads carry their blurbs — a dropped blu
       // The fetch itself rejects: the head is built before the body renders, so the assertion
       // sees the lazy-built head while the failure path exercises errorPanel wiring too.
       getJson: async () => { throw new Error("/api/report failed: HTTP 503"); },
-      errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
+      errorPanel: errorPanelDiv,
       clickClosest: () => null,
-      renderMarkdown: (md: string) => md,
+      renderMarkdown: identityMarkdown,
       icon: iconStub,
     });
 
@@ -507,15 +507,12 @@ test("the Usage sparse-window note is the shared SPARSE_WINDOW_NOTE, verbatim", 
     store: () => {},
     lastStatus: null,
     getJson: async () => report,
-    errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
+    errorPanel: errorPanelDiv,
     clickClosest: () => null,
-    renderMarkdown: (md: string) => md,
+    renderMarkdown: identityMarkdown,
     icon: iconStub,
-    plural: (n: number, one: string) => `${n} ${one}`,
+    ...reportFormatStubs,
     workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
-    fmtTokens: (n: number) => String(n),
-    fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -552,15 +549,12 @@ test("the scoped Usage render drops the team-only tiles and prints the scope lin
       store: () => {},
       lastStatus: { roles: [{ role: "feature" }, { role: "bugfix" }] },
       getJson: async () => payload,
-      errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
+      errorPanel: errorPanelDiv,
       clickClosest: () => null,
-      renderMarkdown: (md: string) => md,
+      renderMarkdown: identityMarkdown,
       icon: iconStub,
-      plural: (n: number, one: string) => `${n} ${one}`,
+      ...reportFormatStubs,
       workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
-      fmtTokens: (n: number) => String(n),
-      fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -604,13 +598,10 @@ test("the report Role picker offers base roles only, so an instance id never lab
     getJson: async () => ({ markdown: "# usage" }),
     errorPanel: (title: string) => title,
     clickClosest: () => null,
-    renderMarkdown: (md: string) => md,
+    renderMarkdown: identityMarkdown,
     icon: iconStub,
-    plural: (n: number, one: string) => `${n} ${one}`,
+    ...reportFormatStubs,
     workSplit: (t: { workCommits?: number }) => String(t.workCommits ?? 0),
-    fmtTokens: (n: number) => String(n),
-    fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const make = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -655,15 +646,12 @@ test("the Usage trailing-window control fetches ?sinceMs, renders markdown, and 
       getJsonUrls.push(url);
       return { markdown: "# tumwater usage report\n\nwindow: last 1h" };
     },
-    errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
+    errorPanel: errorPanelDiv,
     clickClosest: (_ev: unknown, sel: string) => (sel === "[data-since]" ? sinceClick : sel === "[data-days]" ? daysClick : null),
     renderMarkdown: (md: string) => "<rendered>" + md + "</rendered>",
     icon: iconStub,
-    plural: (n: number, one: string) => `${n} ${one}`,
+    ...reportFormatStubs,
     workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
-    fmtTokens: (n: number) => String(n),
-    fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -743,13 +731,10 @@ test("the report step buttons walk a since window back and a since or day click 
     getJson: async (url: string) => { urls.push(url); return { markdown: "# usage\n\nbody" }; },
     errorPanel: (title: string) => title,
     clickClosest: (_ev: unknown, sel: string) => (sel === "[data-step]" ? stepClick : sel === "[data-days]" ? daysClick : null),
-    renderMarkdown: (md: string) => md,
+    renderMarkdown: identityMarkdown,
     icon: iconStub,
-    plural: (n: number, one: string) => `${n} ${one}`,
+    ...reportFormatStubs,
     workSplit: () => "",
-    fmtTokens: (n: number) => String(n),
-    fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -806,13 +791,10 @@ test("the report window pickers normalize a persisted value outside their menu",
       getJson: async (url: string) => { getJsonUrls.push(url); return { markdown: "# usage" }; },
       errorPanel: (title: string) => title,
       clickClosest: () => null,
-      renderMarkdown: (md: string) => md,
+      renderMarkdown: identityMarkdown,
       icon: iconStub,
-      plural: (n: number, one: string) => `${n} ${one}`,
+      ...reportFormatStubs,
       workSplit: (t: { workCommits?: number }) => String(t.workCommits ?? 0),
-      fmtTokens: (n: number) => String(n),
-      fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const make = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -872,13 +854,10 @@ test("the Usage notional chart and Spent-tile figure render only when notional s
       $: (id: string) => els[id] ?? null,
       markActive: () => {}, recall: () => null, store: () => {}, lastStatus: null,
       getJson: async () => report,
-      errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
-      clickClosest: () => null, renderMarkdown: (md: string) => md, icon: iconStub,
-      plural: (n: number, one: string) => `${n} ${one}`,
+      errorPanel: errorPanelDiv,
+      clickClosest: () => null, renderMarkdown: identityMarkdown, icon: iconStub,
+      ...reportFormatStubs,
       workSplit: () => "0 work / 0 maintenance",
-      fmtTokens: (n: number) => String(n),
-      fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (

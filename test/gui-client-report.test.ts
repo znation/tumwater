@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
-import { clientScope, clientRegion, ESC_LINE, iconStub } from "./helpers/gui-client-scope.js";
+import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv } from "./helpers/gui-client-scope.js";
 import type { ReportData, ReportDay, ReportTotals } from "../src/report/report-types.js";
 import { zeroReportTotals } from "./fixtures/report-fixtures.js";
 
@@ -1990,15 +1990,12 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
       }
       return { markdown: "# usage" };
     },
-    errorPanel: (title: string) => "<div class='error'>" + title + "</div>",
+    errorPanel: errorPanelDiv,
     clickClosest: (_ev: unknown, sel: string) => (sel === "[data-action='quarantine-release']" ? relButton : null),
-    renderMarkdown: (md: string) => md,
+    renderMarkdown: identityMarkdown,
     icon: iconStub,
-    plural: (n: number, one: string) => `${n} ${one}`,
+    ...reportFormatStubs,
     workSplit: () => "",
-    fmtTokens: (n: number) => String(n),
-    fmtUsd: (n: number) => "$" + n.toFixed(2),
-    num: (x: unknown) => Number(x) || 0,
     postAction: (_path: string, body: unknown, pick: (d: unknown) => unknown) => { postedTests.push((body as { test: string }).test); return pick({ message: "ok" }); },
   };
   const keys = Object.keys(inject);

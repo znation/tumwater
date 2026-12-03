@@ -38,3 +38,19 @@ export function clientScope<T>(regions: string[], names: string[], inject: Recor
 
 /** An icon() stand-in: the icon's name in a marker the assertions can find. */
 export const iconStub = (name: string): string => `<i:${name}>`;
+
+/** Shared report-test stand-ins: the trivial formatters the report/usage regions reach for.
+ * One home so the ~9 report-test call sites cannot drift on the stub — identity token counts,
+ * two-decimal dollars, the Number(x) || 0 scalar guard, and the "<n> <one>" pluralizer. */
+export const reportFormatStubs = {
+  fmtTokens: (n: number) => String(n),
+  fmtUsd: (n: number) => "$" + n.toFixed(2),
+  num: (x: unknown) => Number(x) || 0,
+  plural: (n: number, one: string) => `${n} ${one}`,
+};
+
+/** Identity markdown stub — the renderer is not under test in the report seams. */
+export const identityMarkdown = (md: string) => md;
+
+/** The report seams' error panel: a div carrying the title verbatim. */
+export const errorPanelDiv = (title: string) => "<div class='error'>" + title + "</div>";
