@@ -317,9 +317,11 @@ export function queuedRowsMatching(rows: readonly QueuedListRow[], grep: string 
 
 /** Render the list-shaped queue view as the prose `prompt --list` prints: consecutive rows
  * grouped by role, one `<role>:` section per role holding
- * `"<position>. <text><queuedAgeSuffix>"` lines, sections joined by `\n`. Empty rows render
- * the empty string, so the caller keeps its own empty-state note. One renderer so
- * `prompt --list` cannot drift on order, numbering, or the age/countdown wording. */
+ * `"<position>. <text><queuedAgeSuffix> [<chars> of <maxChars> chars]"` lines, sections joined
+ * by `\n`; `maxChars` is the prefill cap each row's `chars` is measured against. Empty rows
+ * render the empty string, so the caller keeps its own empty-state note. One renderer so
+ * `prompt --list` cannot drift on order, numbering, the age/countdown wording, or the size
+ * bracket. */
 export function renderQueuedList(rows: readonly QueuedListRow[], now: number, maxChars: number): string {
   const sections: string[] = [];
   let currentRole: string | null = null;

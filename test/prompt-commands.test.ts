@@ -90,7 +90,8 @@ test("queuedListRows/renderQueuedList is the list-shaped view of the queued prom
   assert.equal(lines[2], "clean:");
   assert.match(lines[3]!, /^1\. clean one \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
   assert.match(lines[4]!, /^2\. clean two \(queued \S+ ago\) \[\d+ of 4096 chars\]$/);
-  assert.match(lines[5]!, /^3\. deliver later \(delivers in \d+h\) \[\d+ of 4096 chars\]$/);
+  // The size counts the marker-stripped text, not the queue file's not-before marker line.
+  assert.match(lines[5]!, /^3\. deliver later \(delivers in \d+h\) \[13 of 4096 chars\]$/);
 });
 
 test("prompt --list renders a hand-placed unstamped file without an age suffix", async () => {
@@ -318,7 +319,8 @@ test("prompt --list shows a deferred prompt's countdown instead of its age", asy
   enqueueRolePrompt(root, DIRECTOR_ROLE, "re-check coverage", Date.now() + 90 * 60_000);
   enqueueRolePrompt(root, DIRECTOR_ROLE, "deliverable now");
   const { stdout } = await expectOk(() => cmdPrompt(root, ["--list"]));
-  assert.match(stdout, /^1\. re-check coverage \(delivers in 2h\) \[\d+ of 4096 chars\]$/m);
+  // The marker is plumbing: the count is the content's 17 units, not the marker's bytes.
+  assert.match(stdout, /^1\. re-check coverage \(delivers in 2h\) \[17 of 4096 chars\]$/m);
   // A deliverable entry keeps the age suffix; the countdown never replaces it.
   assert.match(stdout, /^2\. deliverable now \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
   const json = await expectOk(() => cmdPrompt(root, ["--list", "--json"]));
@@ -328,7 +330,7 @@ test("prompt --list shows a deferred prompt's countdown instead of its age", asy
   // The queued preview never shows the marker line — plumbing, not content.
   t.mock.timers.tick(91 * 60_000); // retired-name-ok: node:test mock clock
   const due = await expectOk(() => cmdPrompt(root, ["--list"]));
-  assert.match(due.stdout, /^1\. re-check coverage \(queued \S+ ago\) \[\d+ of 4096 chars\]$/m);
+  assert.match(due.stdout, /^1\. re-check coverage \(queued \S+ ago\) \[17 of 4096 chars\]$/m);
 });
 
 test("prompt --list --json carries notBeforeMs for a deferred role prompt", async (t) => {
