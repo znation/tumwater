@@ -1,6 +1,6 @@
 /**
  * The dashboard's flake-quarantine handlers (barrelled into gui/gui-endpoint-commands.ts, which
- * routes to them from src/gui/gui-server.ts): quarantine-release, a POST — the twin of
+ * routes to them from src/gui/gui-routes.ts): quarantine-release, a POST — the twin of
  * `tumwater quarantine --release <n>`. The dashboard Failures view's per-entry "Release" button
  * and the CLI predicate run the same releaseQuarantinedTest core, so the operator who decides a
  * quarantined test's filed bug is fixed can retire it from the card without opening a terminal.

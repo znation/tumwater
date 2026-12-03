@@ -6267,7 +6267,7 @@ no file, so the card's
 two states cannot be conflated.
 
 **Binds.** `src/gui/gui-issues-commands.ts` (`handleIssuesList`, `handleIssuesShow`, `noLedgerBody`), `src/github/issue-mirrors.ts` (`mirrorsAtTip`),
-`src/gui/gui-server.ts` (the `GET /api/issues` and `GET /api/issues-show` routes),
+`src/gui/gui-routes.ts` (the `GET /api/issues` and `GET /api/issues-show` routes),
 `src/gui/gui-endpoint-commands.ts` (their
 re-export), `src/github/github-issues-render.ts` (`issueRows`, `issuesHeader`, `stateIssueRows`,
 `grepIssueRows`, `issuesJson`, `issueAtPosition`, `renderIssueDetail`, `ISSUE_STATES`,
@@ -6550,7 +6550,7 @@ domain's own sentence (the CLI's out-of-range wording, or `could not read salvag
 The read creates no directory, changes no file and applies nothing.
 
 **Binds.** `src/gui/gui-salvage-commands.ts` (`handleSalvageShow`, beside
-`handleSalvageList`/`handleSalvageApply`/`handleSalvageDrop`), `src/gui/gui-server.ts` (the
+`handleSalvageList`/`handleSalvageApply`/`handleSalvageDrop`), `src/gui/gui-routes.ts` (the
 `GET /api/salvage-show` route), `src/gui/gui-args.ts` (`intQuery`), and
 `src/status/status-salvage.ts` (`collectSalvagePatches`, `salvagePatchAt`, `readSalvagePatch`).
 

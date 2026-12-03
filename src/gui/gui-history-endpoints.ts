@@ -1,5 +1,5 @@
 /**
- * The dashboard's GET run/event-log drill-down handlers (src/gui/gui-server.ts routes to them):
+ * The dashboard's GET run/event-log drill-down handlers (src/gui/gui-routes.ts routes to them):
  * transcript, history, logs, run, and role. Each answers its request and touches no socket
  * beyond its own `res`; the domain work lives one layer down (ui/transcript.ts,
  * history/history-data.ts, history/run-detail-data.ts, events/event-read.ts), so this module only
@@ -47,7 +47,7 @@ import type http from "node:http";
  * User-defined roles are valid targets too — the GUI marks them with an asterisk, so clicking
  * one must open its transcript: ids validate through rejectBadRole. The 400 message lists
  * exactly the ids accepted. The query arrives pre-parsed — the server parses the target
- * once (gui/gui-server.ts's parseRequestTarget) and threads it down, so the parse idiom lives
+ * once (gui/gui-gates.ts's parseRequestTarget) and threads it down, so the parse idiom lives
  * in one place and cannot disagree with the routing or the token gate about what the URL said. */
 export function handleTranscript(q: URLSearchParams, res: http.ServerResponse, root: string): void {
   const role = q.get("role");

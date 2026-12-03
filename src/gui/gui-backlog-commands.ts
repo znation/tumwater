@@ -1,6 +1,6 @@
 /**
  * The dashboard's POST backlog/QUESTIONS command handlers (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts):
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts):
  * question-answer, backlog-file, backlog-cancel, backlog-retire, backlog-release, backlog-top,
  * backlog-bottom, and backlog-edit — the `checkedBacklogKind` / `checkedEntryPositionAndTitle`
  * validators they share ride with them. Each handler adapts

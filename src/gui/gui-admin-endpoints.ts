@@ -1,5 +1,5 @@
 /**
- * The dashboard's GET settings/admin handlers (src/gui/gui-server.ts routes to them):
+ * The dashboard's GET settings/admin handlers (src/gui/gui-routes.ts routes to them):
  * prompt-text, doctor, config, config-diff, retire-list, brief, and principles. Each answers
  * its request and touches no socket beyond its own `res`; the domain work lives one layer down
  * (doctor/doctor.js, config/config.js, operator/operator-retire.js), so this module only adapts

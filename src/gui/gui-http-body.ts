@@ -4,8 +4,9 @@
  * (the shared front half of every /api POST handler). Extracted from gui/gui-endpoints.ts so the
  * handlers there (and, since the POST operators moved to gui/gui-endpoint-commands.ts, those too)
  * read as endpoint logic alone — the streaming internals and the buffered-bytes
- * counter live here, one layer down from any single endpoint. Server lifecycle, routing, the
- * static page, and the token gate stay in gui/gui-server.ts.
+ * counter live here, one layer down from any single endpoint. Server lifecycle and the
+ * static page stay in gui/gui-server.ts; routing lives in gui/gui-routes.ts; the gates live
+ * in gui/gui-gates.ts.
  */
 import type http from "node:http";
 import { parseJsonObject } from "../files/json-object.js";

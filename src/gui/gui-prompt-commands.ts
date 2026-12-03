@@ -1,6 +1,6 @@
 /**
  * The dashboard's POST prompt-queueing command handlers (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): prompt,
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts): prompt,
  * prompt-role, prompt-cancel, prompt-edit, prompt-top, and prompt-bottom — the
  * `checkedPromptImages` / `checkedPromptDefer` / `checkedPromptFields` validators they share
  * ride with them. Each handler adapts HTTP onto the domain work one layer down (inbox-submit,

@@ -1,5 +1,5 @@
 /**
- * The dashboard's GET report and failures handlers (src/gui/gui-server.ts routes to them):
+ * The dashboard's GET report and failures handlers (src/gui/gui-routes.ts routes to them):
  * report and failures. Each answers its request and touches no socket beyond its own `res`;
  * the domain work lives one layer down (report/report-data.ts, failure/failure-data.ts), so
  * this module only adapts HTTP onto it. Barrelled into gui/gui-endpoints.ts beside the other

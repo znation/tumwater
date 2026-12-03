@@ -1,6 +1,6 @@
 /**
  * The dashboard's GitHub-issues mirror endpoints (barrelled into
- * src/gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts):
+ * src/gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts):
  * GET /api/issues answers the mirror ledger — the browser twin of `tumwater issues` — and
  * GET /api/issues-show?position=<n> answers one issue's whole detail, the twin of
  * `tumwater issues --show <n>`. The

@@ -1,5 +1,5 @@
 /**
- * The dashboard's GET backlog and unmerged-change handlers (src/gui/gui-server.ts routes to
+ * The dashboard's GET backlog and unmerged-change handlers (src/gui/gui-routes.ts routes to
  * them): backlog, backlog-match, and diff. Each answers its request and touches no socket
  * beyond its own `res`; the domain work lives one layer down (backlog/backlog.ts,
  * inbox/inbox.ts, change/change-data.ts), so this module only adapts HTTP onto it. Barrelled
@@ -41,7 +41,7 @@ const BACKLOG_FILE_VALUES = BACKLOG_FILE_NAMES.join(", ");
  * order, unlike done/fixed) — zero-based.
  * Unknown/missing file, missing or bad index, and out-of-range index
  * → 400 JSON error via sendJson.
- * The query arrives pre-parsed (gui/gui-server.ts's parseRequestTarget), like every
+ * The query arrives pre-parsed (gui/gui-gates.ts's parseRequestTarget), like every
  * GET-data handler here. */
 export function handleBacklog(q: URLSearchParams, res: http.ServerResponse, root: string): void {
   const file = q.get("file");

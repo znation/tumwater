@@ -1,5 +1,5 @@
 /**
- * The dashboard's POST operator endpoint namespace (src/gui/gui-server.ts routes to these
+ * The dashboard's POST operator endpoint namespace (src/gui/gui-routes.ts routes to these
  * handlers): one file per domain, each adapting HTTP onto the domain work one layer down, all
  * gathered here. The GET data endpoints are barrelled into gui/gui-endpoints.ts from one module
  * per family (gui-history-endpoints, gui-backlog-endpoints, gui-report-endpoints,

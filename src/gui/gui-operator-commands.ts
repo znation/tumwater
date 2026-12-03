@@ -1,6 +1,6 @@
 /**
  * The dashboard's POST operator-lifecycle command handlers (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): reset-counters,
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts): reset-counters,
  * restart, reclaim, abort, stop-schedule, role-notes, role-lessons, retire, revert, brief-edit,
  * post-review-accept/requeue/show/match, commit-backlog, and archive-backlog — every POST handler
  * that is not prompt/backlog/config/team (post-review-show and reviews-match are the two GET

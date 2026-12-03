@@ -21,6 +21,11 @@ import { previewRun } from "./role-view-preview.js";
 import { observerLedgers } from "./role-view-ledgers.js";
 import { defaultConfig, loadConfigSafe } from "../config/config.js";
 import { piModelsPath } from "../pi/pi-models.js";
+import { pausedRoles } from "../team/team-state.js";
+import { runnerPaused } from "./runner-ids.js";
+import { roleImageInfo } from "../agent/image-input.js";
+import { readPiListedModels } from "../pi/pi-listed-models.js";
+import { queuedRolePromptCount } from "../inbox/inbox.js";
 
 /** Collect one role's inspection payload. `modelsPath` overrides pi's model definitions location
  * — a test seam, like status/status-data.ts's snapshot — consulted only when a fallback pair is
@@ -51,11 +56,13 @@ export function rolePayload(
   const overrides = overrideFieldsOf(root, base);
   const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride } = overrides;
   const { flowCoverage, filings, ciParity } = observerLedgers(role, root, now, cfg);
+  const paused = runnerPaused(new Set(pausedRoles(root)), role);
+  const imageInfo = roleImageInfo(cfg, role, modelsPath, readPiListedModels(root));
+  const inboxCount = queuedRolePromptCount(root, role);
   return assemblePayload({
     role,
     resolved,
     cfg,
-    root,
     effective,
     piDefault,
     backend: effective.agent ?? "pi",
@@ -65,13 +72,16 @@ export function rolePayload(
     billingBackend,
     billingWindow,
     chainStep,
-    modelsPath,
     minRunIntervalOverride,
     providerOverride,
     modelOverride,
     thinkingOverride,
     backendOverride,
     base,
+    paused,
+    imageInput: imageInfo.imageInput,
+    imageReroute: imageInfo.imageReroute,
+    inboxCount,
     note,
     noteSavedAt,
     noteBytes,

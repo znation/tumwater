@@ -605,11 +605,11 @@ function alertFields(root: string, snap: StatusSnapshot, questions: ReturnType<t
   };
 }
 
-/** The one team-state document both observer surfaces carry: `GET /api/status` (gui/gui-server.ts)
+/** The one team-state document both observer surfaces carry: `GET /api/status` (gui/gui-routes.ts)
  * spreads it and adds the serving process's own `serverBuildSha` (the page's cue to notice a
  * newer build and reload), while `tumwater status --json` (cli.ts) prints it verbatim — every
  * other field is shared, so the dashboard and the CLI can never drift apart. Assembled here —
- * not in gui/gui-server.ts — because it is shared data collection for observers, not part of
+ * not in gui/gui-routes.ts — because it is shared data collection for observers, not part of
  * serving HTTP: snapshot() supplies the core state, and the per-role phase/metrics fields come
  * from the same status-model helpers the status table uses.
  *

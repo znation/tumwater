@@ -1,6 +1,6 @@
 /**
  * The dashboard's POST team-pause/wake command handlers (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts): pause,
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts): pause,
  * pause-role, wake, and wake-cancel — with the `pauseForSecondsMs` / `pauseReasonField` /
  * `wakeInSecondsMs` body rules they share. Each handler adapts HTTP onto the domain work one
  * layer down (team/team-state, operator-intent) and touches no socket beyond its own `res`.

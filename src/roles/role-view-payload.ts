@@ -3,25 +3,22 @@
  * claim, usage) and `assemblePayload`, which spreads them in the payload's key order. Split
  * from role-view.ts so the collector (the one read of the team) and the assembly that renders
  * it stay separate: the builder half is pure over its `AssemblePayloadParams`, while the
- * collector does the I/O. `RoleScheduleView` and `AssemblePayloadParams` live here too; the
- * payload's contract shape lives in role-view-types.ts. */
+ * collector does the I/O (pause state, image info, inbox count) and passes the values in.
+ * `RoleScheduleView` and `AssemblePayloadParams` live here too; the payload's contract
+ * shape lives in role-view-types.ts. */
 
 import type { FallbackModelConfig, TumwaterConfig } from "../config/config-schema.js";
 import type { RoleViewPayload } from "./role-view-types.js";
 import { enabledRoleIds, isCustomRole } from "../config/config.js";
 import { DIRECTOR_ROLE, roleTier } from "./roles.js";
-import { pausedRoles } from "../team/team-state.js";
-import { baseRoleOf, runnerPaused } from "./runner-ids.js";
+import { baseRoleOf } from "./runner-ids.js";
 import { resolvedModelFields, roleSeamTier, type ResolvedModelConfig } from "../config/config-views.js";
-import { roleImageInfo } from "../agent/image-input.js";
-import { readPiListedModels } from "../pi/pi-listed-models.js";
 import type { RoleLessonUsage } from "./role-notes-write.js";
 import type { CoverageRow } from "../observer/qa-coverage.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { FilingRow } from "../observer/feedback-filings.js";
 import type { CiParityStatus } from "../status/status-polls.js";
 import type { ClaudeBilling } from "../agent/claude/claude-account.js";
-import { queuedRolePromptCount } from "../inbox/inbox.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 
 /** The role's persisted schedule (runner-state-types.ts) surfaced read-only in the payload: the
@@ -41,8 +38,11 @@ interface AssemblePayloadParams {
   role: string;
   resolved: { title: string; find: string };
   cfg: TumwaterConfig;
-  root: string;
   effective: ResolvedModelConfig;
+  paused: boolean;
+  imageInput: boolean | null;
+  imageReroute: string | null;
+  inboxCount: number;
   piDefault?: string;
   backend: string;
   fallback: FallbackModelConfig | null;
@@ -51,7 +51,6 @@ interface AssemblePayloadParams {
   billingBackend?: string;
   billingWindow?: string;
   chainStep: ChainTierInfo | null;
-  modelsPath: string;
   minRunIntervalOverride?: number;
   providerOverride?: string;
   modelOverride?: string;
@@ -80,13 +79,13 @@ interface AssemblePayloadParams {
 
 // The payload's identity: who the role is and where it sits in the config.
 function identityFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, cfg, root } = p;
+  const { role, resolved, cfg, paused } = p;
   return {
     id: role,
     title: resolved.title,
     custom: isCustomRole(cfg, role),
     enabled: enabledRoleIds(cfg).includes(role),
-    paused: runnerPaused(new Set(pausedRoles(root)), role),
+    paused,
     tier: roleTier(role),
     modelTier: roleSeamTier(cfg, role),
   };
@@ -94,7 +93,7 @@ function identityFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 
 // The payload's model seam: the resolved seam and its fallback, billing, and image story.
 function modelFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { effective, piDefault, backend, fallback, fallbackFree, account, billingBackend, billingWindow, chainStep, cfg, role, modelsPath, root } = p;
+  const { effective, piDefault, backend, fallback, fallbackFree, account, billingBackend, billingWindow, chainStep, imageInput, imageReroute } = p;
   return {
     ...resolvedModelFields(effective.provider, effective.model, effective.thinking),
     ...(piDefault ? { piDefault } : {}),
@@ -104,7 +103,8 @@ function modelFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
     ...(account !== null ? { billing: account.billing, billingBackend } : {}),
     ...(billingWindow !== undefined ? { billingWindow } : {}),
     chainStep,
-    ...roleImageInfo(cfg, role, modelsPath, readPiListedModels(root)),
+    imageInput,
+    imageReroute,
     minRunIntervalSeconds: effective.minRunIntervalSeconds,
   };
 }
@@ -134,7 +134,7 @@ function overrideFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
 // The payload's role context: the search text, notes, observer ledgers, and the next-run
 // preview seam.
 function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
-  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, ciParity, contextWindow, nextPrompt, deferredInbox, root } = p;
+  const { role, resolved, note, noteSavedAt, noteBytes, lessons, lessonsUsage, flowCoverage, filings, ciParity, contextWindow, inboxCount, nextPrompt, deferredInbox } = p;
   return {
     find: role === DIRECTOR_ROLE ? null : resolved.find,
     notes: note,
@@ -145,7 +145,7 @@ function contextFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
     ...(flowCoverage !== undefined ? { flowCoverage } : {}),
     ...(filings !== undefined ? { filings } : {}),
     ...(ciParity !== undefined ? { ciParity } : {}),
-    inboxCount: queuedRolePromptCount(root, role),
+    inboxCount,
     // The resolved primary seam's declared context window in tokens, or null when it cannot
     // be known (a non-pi seam, an unresolvable provider/model pair, or a model with no
     // declared window) — the same seam `- Next run:` previews. Independent of the fallback.

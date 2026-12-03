@@ -1,6 +1,6 @@
 /**
  * The dashboard's POST config/budget command handlers (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts):
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts):
  * config-set, config-unset, budget, role-cap, role-enable,
  * role-disable, and
  * notify-test — the

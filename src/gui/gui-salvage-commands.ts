@@ -1,6 +1,6 @@
 /**
  * The dashboard's salvaged workspace patch endpoints (barrelled into
- * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-server.ts):
+ * gui/gui-endpoint-commands.ts, which routes to them from src/gui/gui-routes.ts):
  * GET /api/salvage lists every kept patch, optionally narrowed by a `q` filter the way
  * `tumwater salvage --grep <text>` narrows the CLI list, GET /api/salvage-show reads one back
  * for reading,
