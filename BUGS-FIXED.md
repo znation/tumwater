@@ -21,27 +21,6 @@ Suspected cause: `lastOutcomeText` in src/team-cli.ts mirrored the status table'
 
 **Validation gap:** none — the guard test itself reproduced it and now passes.
 
-### `a check killed by an external signal is skipped as killed, naming the signal (regression)` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
-
-Same root cause as the `a gate check killed by an external signal is retried once, and the retry's verdict stands` entry below: the fake-npm shim's `kill -s "$sig" "$$"` followed by `exit $rc` raced the exit on a loaded host, so the harness saw a deterministic failure instead of a signal kill. The shim now `exec`s a name-resolved self-kill, so this test's `kill -9 $$` closes the shim with SIGKILL; the quarantined failure output was the same as that entry's, and the test passes in the 2026-12-02 build-check run.
-
-**Validation gap:** no-repro — not reproduced deterministically in this worktree; the shim's exec path is the fix and the test passes on re-run.
-
-
-### `a merge-scope check killed by an external signal rejects, naming the signal and real duration` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
-
-Same root cause and fix as the entry above: the fake-npm shim now `exec`s a name-resolved self-kill instead of racing `exit 128+n`, so the merge-scope test closes with SIGKILL and rejects with the signal name. The quarantined failure output was the same as the gate retry entry's, and the test passes in the 2026-12-02 build-check run.
-
-**Validation gap:** no-repro — not reproduced deterministically in this worktree; the shim's exec path is the fix and the test passes on re-run.
-
-
-### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
-
-Same root cause and fix as the entry above: the fake-npm shim now `exec`s a name-resolved self-kill instead of racing `exit 128+n`, so both killed attempts close with SIGKILL and the gate stays skipped with the signal named. This was the failure output pasted into all four quarantine entries, and the test passes in the 2026-12-02 build-check run.
-
-**Validation gap:** no-repro — not reproduced deterministically in this worktree; the shim's exec path is the fix and the test passes on re-run.
-
-
 ### `diff --path limits the view to one file's commits, patch and uncommitted edits` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
