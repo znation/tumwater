@@ -136,6 +136,18 @@ function foldSinceWindow(
  * the role branch sums just the base roles through `roleSum` and zeroes the merge counts — a
  * role's merge usage is the merge slot's, not the role's. */
 function sinceScopedTotals(acc: UsageFold, bases: string[] | undefined): ReportTotals {
+  const prompt =
+    bases === undefined
+      ? Object.values(acc.promptTokensByRole).reduce((sum, n) => sum + n, 0)
+      : roleSum(acc.promptTokensByRole, bases);
+  const cache =
+    bases === undefined
+      ? Object.values(acc.cacheReadTokensByRole).reduce((sum, n) => sum + n, 0)
+      : roleSum(acc.cacheReadTokensByRole, bases);
+  const promptCell =
+    prompt > 0
+      ? { promptTokens: prompt, ...(cache > 0 ? { cacheReadTokens: Math.min(cache, prompt) } : {}) }
+      : {};
   return bases === undefined
     ? {
         tokensOut: acc.tokensOut + (acc.mergeTokens ?? 0),
@@ -148,6 +160,7 @@ function sinceScopedTotals(acc: UsageFold, bases: string[] | undefined): ReportT
         mergeTokens: acc.mergeTokens ?? 0,
         mergeCostUsd: acc.mergeCostUsd ?? 0,
         ...((acc.mergeFailed ?? 0) > 0 ? { mergeFailed: acc.mergeFailed } : {}),
+        ...promptCell,
       }
     : (() => {
         // The role's own notional spend, from its run_end events; the merge slot's
@@ -160,6 +173,7 @@ function sinceScopedTotals(acc: UsageFold, bases: string[] | undefined): ReportT
           costUsd: roleSum(acc.costByRole, bases),
           ...(notional > 0 ? { notionalCostUsd: notional } : {}),
           ...zeroMergeCounts(),
+          ...promptCell,
         };
       })();
 }

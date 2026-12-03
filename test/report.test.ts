@@ -6,7 +6,7 @@ import { renderReportMarkdown, promptTokensLine } from "../src/report/report-ren
 import { renderSinceReportMarkdown } from "../src/report/report-since-render.js";
 import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
-import { zeroReportTotals } from "./fixtures/report-fixtures.js";
+import { mkReportDay, zeroReportTotals } from "./fixtures/report-fixtures.js";
 import { makeRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { runCli } from "./helpers/cli-harness.js";
 
@@ -1803,4 +1803,96 @@ test("report folds prompt tokens per model, day and --since, zero-means-absent",
   assert.doesNotMatch(quietMd.out, /Prompt tokens by model/);
   const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
   assert.ok(!("promptTokensByModel" in quietJson.series[0]), "a prompt-free day omits the key");
+});
+
+test("renderReportMarkdown names prompt tokens and the cache-read share on the Totals line", () => {
+  const data: ReportData = {
+    days: 2,
+    from: "2026-09-09",
+    to: "2026-09-10",
+    series: [
+      mkReportDay("2026-09-09", { promptTokensByRole: { feature: 9000 }, cacheReadTokensByRole: { feature: 6750 } }),
+      mkReportDay("2026-09-10", { promptTokensByRole: { feature: 3000 }, cacheReadTokensByRole: { feature: 2250 } }),
+    ],
+    totals: { tokensOut: 1500, runs: 5, commits: 1, costUsd: 0.75, featuresDone: 0, bugsFixed: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, promptTokens: 12000, cacheReadTokens: 9000 },
+    coversFullWindow: true,
+  };
+  const out = renderReportMarkdown(data);
+  assert.match(out, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens \(75% cached\) · 5 runs · 1 commits · \$0\.75/);
+
+  // Prompt-only (no cache reading): bare cell.
+  const promptOnly = renderReportMarkdown({
+    ...data,
+    totals: { ...data.totals, cacheReadTokens: undefined },
+  });
+  assert.match(promptOnly, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens · 5 runs · 1 commits · \$0\.75/);
+
+  // No prompt pair: byte-identical to today's line.
+  const noPrompt = renderReportMarkdown({
+    ...data,
+    totals: { tokensOut: 1500, runs: 5, commits: 1, costUsd: 0.75, featuresDone: 0, bugsFixed: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
+  });
+  assert.match(noPrompt, /\*\*Totals:\*\* 1500 output tokens · 5 runs · 1 commits · \$0\.75/);
+  assert.ok(!noPrompt.includes("prompt tokens"), "no prompt cell without a positive prompt total");
+});
+
+test("renderSinceReportMarkdown names the prompt cell on its Totals line", () => {
+  const since = renderSinceReportMarkdown({
+    sinceMs: 90 * 60_000,
+    fromIso: new Date(ago(90 * 60_000)).toISOString(),
+    mainRedMs: 0,
+    totals: { tokensOut: 1500, runs: 5, commits: 1, costUsd: 0.75, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, promptTokens: 12000, cacheReadTokens: 9000 },
+    runsByRole: { feature: 5 },
+    costByRole: { feature: 0.75 },
+    rejectionsByRole: {},
+    postMergeRejectionsByRole: {},
+    revisionsByRole: {},
+    refusalsByRole: {},
+    failedRunsByRole: {},
+    imageReroutesByRole: {},
+    compactionsByRole: {},
+    checkpointCompactionsByRole: {},
+    tokensByRole: { feature: 1500 },
+    promptTokensByRole: { feature: 12000 },
+    cacheReadTokensByRole: { feature: 9000 },
+    commitsByRole: { feature: 1 },
+    mergedByRole: {},
+    mergeFailedByRole: {},
+    mergeFailedByReason: {},
+    costByProvider: {},
+    notionalByProvider: {},
+    runsByModel: {},
+    tokensByModel: {},
+    costByModel: {},
+    cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
+    checkpointCompactionsByModel: {},
+    notionalByModel: {},
+    coversFullWindow: true,
+  });
+  assert.match(since, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens \(75% cached\) · 5 runs · 1 commits · \$0\.75/);
+});
+
+test("report --json carries totals.promptTokens/cacheReadTokens only when positive", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 313, costUsd: 0.31, promptTokens: 12000, cacheReadTokens: 9000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "bugfix", type: "run_end", run: 2, result: "changed", tokens: 42, promptTokens: 100 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.equal(json.totals.promptTokens, 12100);
+  assert.equal(json.totals.cacheReadTokens, 9000);
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.equal(sinceJson.totals.promptTokens, 12100);
+  assert.equal(sinceJson.totals.cacheReadTokens, 9000);
+
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("promptTokens" in quietJson.totals) && !("cacheReadTokens" in quietJson.totals), "a prompt-free window carries no prompt keys");
+  const quietSinceJson = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.ok(!("promptTokens" in quietSinceJson.totals) && !("cacheReadTokens" in quietSinceJson.totals));
 });

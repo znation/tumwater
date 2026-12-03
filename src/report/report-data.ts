@@ -413,6 +413,8 @@ function foldRunAndCommitCounts(acc: SeriesTotals, d: ReportDay): void {
   for (const n of Object.values(d.runsByRole)) acc.totals.runs += n;
   acc.totals.commits += d.commits;
   for (const [role, n] of Object.entries(d.commitsByRole ?? {})) addTo(acc.totals.commitsByRole, role, n);
+  for (const n of Object.values(d.promptTokensByRole ?? {})) acc.totals.promptTokens = (acc.totals.promptTokens ?? 0) + n;
+  for (const n of Object.values(d.cacheReadTokensByRole ?? {})) acc.totals.cacheReadTokens = (acc.totals.cacheReadTokens ?? 0) + n;
   acc.totals.workCommits += d.workCommits ?? 0;
   acc.totals.maintenanceCommits += d.maintenanceCommits ?? 0;
   acc.totals.costUsd += d.costUsd;
@@ -467,6 +469,17 @@ function foldSeriesTotals(series: ReportDay[]): SeriesTotals {
     foldRunAndCommitCounts(acc, d);
     foldNotionalSpend(acc, d);
     foldOutcomeCounts(acc, d);
+  }
+  // Zero means absent: a prompt-free window keeps the exact pre-feature shape. Clamp the
+  // cache reading to the prompt total and write it only when positive.
+  const prompt = acc.totals.promptTokens ?? 0;
+  if (prompt <= 0) {
+    delete acc.totals.promptTokens;
+    delete acc.totals.cacheReadTokens;
+  } else {
+    const cache = acc.totals.cacheReadTokens ?? 0;
+    if (cache <= 0) delete acc.totals.cacheReadTokens;
+    else acc.totals.cacheReadTokens = Math.min(cache, prompt);
   }
   return acc;
 }

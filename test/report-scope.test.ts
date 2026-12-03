@@ -344,3 +344,21 @@ test("report --since does not count a hold that opened before the window", async
   const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
   assert.ok(!("heldByGateMs" in json.totals), "no heldByGateMs key in the --json payload");
 });
+
+test("role-scoped report totals sum only the listed roles' prompt and cache reads", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 100, costUsd: 0.5, promptTokens: 7000, cacheReadTokens: 5600 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "bugfix", type: "run_end", run: 2, result: "changed", tokens: 100, costUsd: 0.5, promptTokens: 5000, cacheReadTokens: 4000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.match(md.out, /\*\*Totals:\*\* 100 output tokens · 7000 prompt tokens \(80% cached\) · 1 runs · 0 commits · \$0\.50/);
+  const json = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--days", "1")).out);
+  assert.equal(json.totals.promptTokens, 7000);
+  assert.equal(json.totals.cacheReadTokens, 5600);
+  const since = await runCli(root, "report", "--role", "feature", "--since", "6h");
+  assert.match(since.out, /7000 prompt tokens \(80% cached\)/);
+  const sinceJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--since", "6h")).out);
+  assert.equal(sinceJson.totals.promptTokens, 7000);
+  assert.equal(sinceJson.totals.cacheReadTokens, 5600);
+});

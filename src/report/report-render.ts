@@ -182,7 +182,15 @@ export function pushCostAndNotionalLines(
  * (a sub-day window cannot subdivide their day-granular dates, so the --since render passes
  * nothing). */
 function totalsLine(t: ReportTotals, tail = ""): string {
-  return `**Totals:** ${compactTokens(t.tokensOut)} output tokens · ${t.runs} runs · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;
+  const promptCell =
+    t.promptTokens && t.promptTokens > 0
+      ? ` · ${compactTokens(t.promptTokens)} prompt tokens${
+          t.cacheReadTokens && t.cacheReadTokens > 0
+            ? ` (${wholePercent(Math.min(t.cacheReadTokens, t.promptTokens), t.promptTokens)}% cached)`
+            : ""
+        }`
+      : "";
+  return `**Totals:** ${compactTokens(t.tokensOut)} output tokens${promptCell} · ${t.runs} runs · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;
 }
 
 /** The "of which merge runs …" line under a totals line — one home for the merge share's

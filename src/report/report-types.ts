@@ -229,6 +229,12 @@ export interface ReportTotals {
   /** Each team-wide gate's held wall-clock in the window (budget cap, quiet hours, disk
    * floor, maintenance allowance), in ms; team-only, absent when no gate held. */
   heldByGateMs?: Partial<Record<GateId, number>>;
+  /** The sum of the window's positive `run_end.promptTokens` readings (the same events as
+   * `promptTokensByRole`/`promptTokensByModel`); zero means absent, so a prompt-free window
+   * keeps the exact pre-feature shape. */
+  promptTokens?: number;
+  /** The cache-read share of `promptTokens`, clamped to it; absent when zero/absent. */
+  cacheReadTokens?: number;
 }
 
 /** The day report's `totals` group: the window totals plus the backlog-file tallies only the
