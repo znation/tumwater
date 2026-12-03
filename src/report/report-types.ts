@@ -238,6 +238,9 @@ export interface ReportTotals {
   promptTokens?: number;
   /** The cache-read share of `promptTokens`, clamped to it; absent when zero/absent. */
   cacheReadTokens?: number;
+  /** The pre-edit share of `promptTokens` (`run_end.preEditPromptTokens`), clamped to
+   * `promptTokens`; absent when zero/absent — the pre-edit twin of `cacheReadTokens`. */
+  preEditPromptTokens?: number;
 }
 
 /** The day report's `totals` group: the window totals plus the backlog-file tallies only the

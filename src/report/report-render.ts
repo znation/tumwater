@@ -185,9 +185,14 @@ function totalsLine(t: ReportTotals, tail = ""): string {
   const promptCell =
     t.promptTokens && t.promptTokens > 0
       ? ` · ${compactTokens(t.promptTokens)} prompt tokens${
-          t.cacheReadTokens && t.cacheReadTokens > 0
-            ? ` (${wholePercent(Math.min(t.cacheReadTokens, t.promptTokens), t.promptTokens)}% cached)`
-            : ""
+          (() => {
+            const parts: string[] = [];
+            if (t.cacheReadTokens && t.cacheReadTokens > 0)
+              parts.push(`${wholePercent(Math.min(t.cacheReadTokens, t.promptTokens), t.promptTokens)}% cached`);
+            if (t.preEditPromptTokens && t.preEditPromptTokens > 0)
+              parts.push(`${wholePercent(Math.min(t.preEditPromptTokens, t.promptTokens), t.promptTokens)}% before first edit`);
+            return parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+          })()
         }`
       : "";
   return `**Totals:** ${compactTokens(t.tokensOut)} output tokens${promptCell} · ${t.runs} runs · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;

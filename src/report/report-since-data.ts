@@ -148,9 +148,17 @@ function sinceScopedTotals(acc: UsageFold, bases: string[] | undefined): ReportT
     bases === undefined
       ? Object.values(acc.cacheReadTokensByRole).reduce((sum, n) => sum + n, 0)
       : roleSum(acc.cacheReadTokensByRole, bases);
+  const preEdit =
+    bases === undefined
+      ? Object.values(acc.preEditPromptTokensByRole).reduce((sum, n) => sum + n, 0)
+      : roleSum(acc.preEditPromptTokensByRole, bases);
   const promptCell =
     prompt > 0
-      ? { promptTokens: prompt, ...(cache > 0 ? { cacheReadTokens: Math.min(cache, prompt) } : {}) }
+      ? {
+          promptTokens: prompt,
+          ...(cache > 0 ? { cacheReadTokens: Math.min(cache, prompt) } : {}),
+          ...(preEdit > 0 ? { preEditPromptTokens: Math.min(preEdit, prompt) } : {}),
+        }
       : {};
   return bases === undefined
     ? {

@@ -421,6 +421,19 @@ test("report --since does not count a hold that opened before the window", async
   assert.ok(!("heldByGateMs" in json.totals), "no heldByGateMs key in the --json payload");
 });
 
+test("report --since Totals line names the pre-edit share beside the cache share", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(4 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 100, costUsd: 0.5, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.match(md.out, /\*\*Totals:\*\* 100 output tokens · 12\.0k prompt tokens \(75% cached · 25% before first edit\) · 1 runs · 0 commits · \$0\.50/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.totals.promptTokens, 12000);
+  assert.equal(json.totals.cacheReadTokens, 9000);
+  assert.equal(json.totals.preEditPromptTokens, 3000);
+});
+
 test("role-scoped report totals sum only the listed roles' prompt and cache reads", async () => {
   const root = makeRepo();
   writeEvents(root, [

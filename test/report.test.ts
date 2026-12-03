@@ -1827,6 +1827,27 @@ test("renderReportMarkdown names prompt tokens and the cache-read share on the T
   });
   assert.match(promptOnly, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens · 5 runs · 1 commits · \$0\.75/);
 
+  // Cache + pre-edit together.
+  const both = renderReportMarkdown({
+    ...data,
+    totals: { ...data.totals, preEditPromptTokens: 3000 },
+  });
+  assert.match(both, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens \(75% cached · 25% before first edit\) · 5 runs · 1 commits · \$0\.75/);
+
+  // Pre-edit only.
+  const preOnly = renderReportMarkdown({
+    ...data,
+    totals: { ...data.totals, cacheReadTokens: undefined, preEditPromptTokens: 3000 },
+  });
+  assert.match(preOnly, /12\.0k prompt tokens \(25% before first edit\)/);
+
+  // Pre-edit clamped to prompt total.
+  const clamped = renderReportMarkdown({
+    ...data,
+    totals: { ...data.totals, cacheReadTokens: undefined, preEditPromptTokens: 50000 },
+  });
+  assert.match(clamped, /12\.0k prompt tokens \(100% before first edit\)/);
+
   // No prompt pair: byte-identical to today's line.
   const noPrompt = renderReportMarkdown({
     ...data,
@@ -1877,15 +1898,17 @@ test("renderSinceReportMarkdown names the prompt cell on its Totals line", () =>
 test("report --json carries totals.promptTokens/cacheReadTokens only when positive", async () => {
   const root = makeRepo();
   writeEvents(root, [
-    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 313, costUsd: 0.31, promptTokens: 12000, cacheReadTokens: 9000 }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: todayTs(60_000), loop: "bugfix", type: "run_end", run: 2, result: "changed", tokens: 42, promptTokens: 100 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 313, costUsd: 0.31, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "bugfix", type: "run_end", run: 2, result: "changed", tokens: 42, promptTokens: 100, preEditPromptTokens: 250 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
   assert.equal(json.totals.promptTokens, 12100);
   assert.equal(json.totals.cacheReadTokens, 9000);
+  assert.equal(json.totals.preEditPromptTokens, 3100);
   const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
   assert.equal(sinceJson.totals.promptTokens, 12100);
   assert.equal(sinceJson.totals.cacheReadTokens, 9000);
+  assert.equal(sinceJson.totals.preEditPromptTokens, 3100);
 
   const quiet = makeRepo();
   writeEvents(quiet, [

@@ -416,6 +416,7 @@ function foldRunAndCommitCounts(acc: SeriesTotals, d: ReportDay): void {
   for (const [role, n] of Object.entries(d.commitsByRole ?? {})) addTo(acc.totals.commitsByRole, role, n);
   for (const n of Object.values(d.promptTokensByRole ?? {})) acc.totals.promptTokens = (acc.totals.promptTokens ?? 0) + n;
   for (const n of Object.values(d.cacheReadTokensByRole ?? {})) acc.totals.cacheReadTokens = (acc.totals.cacheReadTokens ?? 0) + n;
+  for (const n of Object.values(d.preEditPromptTokensByRole ?? {})) acc.totals.preEditPromptTokens = (acc.totals.preEditPromptTokens ?? 0) + n;
   acc.totals.workCommits += d.workCommits ?? 0;
   acc.totals.maintenanceCommits += d.maintenanceCommits ?? 0;
   acc.totals.costUsd += d.costUsd;
@@ -477,10 +478,14 @@ function foldSeriesTotals(series: ReportDay[]): SeriesTotals {
   if (prompt <= 0) {
     delete acc.totals.promptTokens;
     delete acc.totals.cacheReadTokens;
+    delete acc.totals.preEditPromptTokens;
   } else {
     const cache = acc.totals.cacheReadTokens ?? 0;
     if (cache <= 0) delete acc.totals.cacheReadTokens;
     else acc.totals.cacheReadTokens = Math.min(cache, prompt);
+    const preEdit = acc.totals.preEditPromptTokens ?? 0;
+    if (preEdit <= 0) delete acc.totals.preEditPromptTokens;
+    else acc.totals.preEditPromptTokens = Math.min(preEdit, prompt);
   }
   return acc;
 }
