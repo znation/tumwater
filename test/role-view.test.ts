@@ -1081,6 +1081,12 @@ test("role payload and render surface the role's schedule from persisted state",
   const freshMd = renderRoleMarkdown(fresh, now);
   assert.match(freshMd, /- Next run: not scheduled yet/);
   assert.match(freshMd, /- Last run: never/);
+
+  // A corrupt stamp heals to 0, which reads as `never`, not the 1970 epoch plus a 56-year age.
+  const zeroDir = root();
+  saveRunnerState(zeroDir, { ...freshRunnerState("feature"), lastRunEndedAt: 0 });
+  const zeroMd = renderRoleMarkdown(rolePayload(zeroDir, "feature", NO_MODELS), now);
+  assert.match(zeroMd, /- Last run: never/);
 });
 
 // The role view's Schedule must not understate a quiet yield-scaled role's effective gap: a

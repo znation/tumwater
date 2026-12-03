@@ -148,7 +148,9 @@ function rankedFiles(commits: ParsedCommit[]): string[] {
  * many commits merged to main since the anchor. */
 function headerLine(state: RunnerState, commitCount: number, main: string, now: number): string {
   const since =
-    state.lastRunEndedAt !== undefined ? `last run ${humanSince(state.lastRunEndedAt, now)} ago` : "no recorded end time";
+    state.lastRunEndedAt !== undefined && state.lastRunEndedAt > 0
+      ? `last run ${humanSince(state.lastRunEndedAt, now)} ago`
+      : "no recorded end time";
   const result = state.lastResult ? `it ended as \`${state.lastResult}\`` : "no result was recorded";
   const summary = state.lastSummary ? ` (${state.lastSummary})` : "";
   return `Since your last run (${since}) — ${result}${summary}; ${commitCount} commit${

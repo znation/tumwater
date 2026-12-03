@@ -50,6 +50,21 @@ test("collectSinceLastRun lists the commits that landed after the anchor, newest
   assert.doesNotMatch(out!, /Nothing has changed/);
 });
 
+test("a healed zero last-run stamp reads as no recorded end time", () => {
+  const d = repo();
+  const anchor = headSha(d);
+  commit(d, "zero.txt", "z\n", "after the anchor");
+  const out = collectSinceLastRun(
+    d,
+    "feature",
+    defaultConfig(),
+    state({ lastMainHead: anchor, lastRunEndedAt: 0 }),
+    NOW,
+  );
+  assert.ok(out);
+  assert.match(out!, /Since your last run \(no recorded end time\)/);
+});
+
 test("a commit authored by the role itself is marked as its own merge", () => {
   const d = repo();
   const anchor = sh(d, "git", "rev-parse", "main");

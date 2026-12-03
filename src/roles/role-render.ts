@@ -493,7 +493,7 @@ function scheduleLine(p: RoleViewPayload, now: number): string[] {
     next = nextRunPhrase(remain, p.backoffSeconds > 0, "due now", true) + suffix;
   }
   const last =
-    p.lastRunEndedAt !== undefined
+    p.lastRunEndedAt !== undefined && p.lastRunEndedAt > 0
       ? `${formatTimestamp(p.lastRunEndedAt)} (${humanAgo(p.lastRunEndedAt, now)})`
       : "never";
   return [`- Next run: ${next}`, `- Last run: ${last}`, ...(p.quietHours ?? []).map(quietHoursLine)];
