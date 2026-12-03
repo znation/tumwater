@@ -1885,3 +1885,26 @@ test("the role drawer's Recent runs row appends the usage segment", async () => 
   const meta = t.paintedFor("drawermeta");
   assert.match(meta, /3000 tok · \$0\.50/);
 });
+
+test("the drawer's Prompt row reads the payload's preformatted label and falls back to -", async () => {
+  const base = workingStatus();
+  base.roles[0]!.phase = "sleeping";
+  base.roles[0]!.inFlight = false;
+  const labelled = { ...base, roles: [{ ...base.roles[0], prompt: 46500, cacheRead: 31000, promptLabel: "46.5k (67% cached)" }] };
+  const t = openDrawer(["toggleRole"], { status: labelled as never });
+  t.scope.toggleRole("clean");
+  const meta = t.paintedFor("drawermeta");
+  assert.match(meta, /Tokens, last run/);
+  assert.match(meta, /<dt>Prompt, last run<\/dt><dd title='46\.5k \(67% cached\)'>46\.5k \(67% cached\)<\/dd>/);
+  assert.match(meta, /<dt>Prompt, last run<\/dt>[\s\S]*<\/dl>|<\/dd><div><dt>Peak context, last run</);
+  const tokIdx = meta.indexOf("Tokens, last run");
+  const promptIdx = meta.indexOf("Prompt, last run");
+  const peakIdx = meta.indexOf("Peak context, last run");
+  assert.ok(tokIdx < promptIdx && promptIdx < peakIdx, "Prompt row must sit between Tokens and Peak context");
+
+  const bareStatus = { ...base, roles: [{ ...base.roles[0] }] };
+  const bare = openDrawer(["toggleRole"], { status: bareStatus as never });
+  bare.scope.toggleRole("clean");
+  const bareMeta = bare.paintedFor("drawermeta");
+  assert.match(bareMeta, /<dt>Prompt, last run<\/dt><dd title='-'>-<\/dd>/);
+});
