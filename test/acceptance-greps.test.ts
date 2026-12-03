@@ -41,3 +41,20 @@ test("acceptanceGrepFindings reports a matches-nothing grep that still matches",
   const missing = { title: "T", body: `\`grep -rn x nowhere\` ${NOTHING}.` };
   assert.deepEqual(await acceptanceGrepFindings(dir, [missing]), []);
 });
+
+test("grepArgv honors double-quoted \\\" and \\\\ escapes", () => {
+  // Inside double quotes the shell honours only \" and \\, so \ and \" must not be literal.
+  assert.deepEqual(grepArgv('grep "a\\"b" c'), { file: "grep", args: ['a"b', "c"] });
+  assert.deepEqual(grepArgv('grep "a\\\\b" c'), { file: "grep", args: ["a\\b", "c"] });
+});
+
+test("grepArgv honors an unquoted backslash escape and an unterminated backslash", () => {
+  // An unquoted backslash consumes the next character (including a space) into the word.
+  assert.deepEqual(grepArgv("grep a\\ b"), { file: "grep", args: ["a b"] });
+  // A trailing unquoted backslash opens no word of its own.
+  assert.deepEqual(grepArgv("grep a\\"), { file: "grep", args: ["a"] });
+});
+
+test("grepArgv returns undefined for a command that is not a grep", () => {
+  assert.equal(grepArgv("ls -la"), undefined);
+});
