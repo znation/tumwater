@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkBudget, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours } from "../src/doctor/doctor-holds.js";
+import { checkBudget, checkCutOffStreaks, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours } from "../src/doctor/doctor-holds.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { pauseTeam, pauseRole } from "../src/team/team-state.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { humanSeconds } from "../src/text/datetime.js";
-import { ERROR_STREAK_BREAKER, ERROR_STREAK_WARN } from "../src/run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, ERROR_STREAK_WARN } from "../src/run/run-apply.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 test("checkPause: no markers is ok", () => {
@@ -210,6 +210,14 @@ test("checkMaintenanceQuota: unreadable config is not checked", () => {
   assert.match(r.detail, /not checked/);
 });
 
+function cutOffRoot(streaks: Record<string, number>): string {
+  const root = tmpdir("tw-cutoff-");
+  for (const [id, n] of Object.entries(streaks)) {
+    saveRunnerState(root, { ...freshRunnerState(id), cutOffStreak: n });
+  }
+  return root;
+}
+
 function streakRoot(streaks: Record<string, number>, lastError = "boom"): string {
   const root = tmpdir("tw-streak-");
   for (const [id, n] of Object.entries(streaks)) {
@@ -346,4 +354,24 @@ test("checkProviderHolds: a backend-failure kind is named verbatim", () => {
   assert.equal(out.level, "warn");
   assert.match(out.detail, /connection/);
   assert.match(out.detail, /reviewer/);
+});
+
+test("checkCutOffStreaks: unreadable config is not checked", () => {
+  const r = checkCutOffStreaks(tmpdir("tw-cutoff-"), undefined);
+  assert.equal(r.level, "ok");
+  assert.match(r.detail, /not checked/);
+});
+
+test("checkCutOffStreaks: no role at or past the warn bar is ok", () => {
+  assert.deepEqual(checkCutOffStreaks(tmpdir("tw-cutoff-"), bcfg({})), { level: "ok", detail: "no role cut off run after run" });
+  const r = checkCutOffStreaks(cutOffRoot({ feature: CUT_OFF_STREAK_WARN - 1 }), bcfg({}));
+  assert.equal(r.level, "ok");
+});
+
+test("checkCutOffStreaks: a role at the bar warns naming the role and the fix", () => {
+  const r = checkCutOffStreaks(cutOffRoot({ feature: CUT_OFF_STREAK_WARN, clean: 1 }), bcfg({ roles: { feature: { enabled: true }, clean: { enabled: true } } }));
+  assert.equal(r.level, "warn");
+  assert.match(r.detail, /feature: 2 consecutive runs cut off at the context ceiling/);
+  assert.match(r.detail, /give the role a smaller task or a longer context window$/);
+  assert.ok(!r.detail.includes("clean"));
 });

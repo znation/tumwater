@@ -78,6 +78,10 @@ export const ERROR_STREAK_BREAKER = 10;
  * ` · cut off ×N` (status-model.ts rolePhase). */
 export const CUT_OFF_RESUME_LIMIT = 3;
 
+/** The bar the status cell and the doctor's `cut-off streaks` row share: two or more consecutive
+ * cut-off runs is a pattern; one is ordinary. One sensible default, no knob. */
+export const CUT_OFF_STREAK_WARN = 2;
+
 /** Resumes granted to one quiet-kill streak before the role abandons the starved pi session
  * and takes a fresh run on the idle ladder. A session the backend defers past the quiet
  * watchdog every attempt would otherwise re-send the same input immediately and forever,

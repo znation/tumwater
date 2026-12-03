@@ -11,7 +11,7 @@ import { maintenanceQuotaForPoll } from "../status/status-polls.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
 import { baseRoleOf, runnerIds, runnerPaused } from "../roles/runner-ids.js";
-import { ERROR_STREAK_BREAKER, errorStreakAtWarn } from "../run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, errorStreakAtWarn } from "../run/run-apply.js";
 import { squash } from "../text/text.js";
 import { usd } from "../text/format.js";
 import { parseQuietHours, quietHoursStatus, quietWindowEnd, roleQuietHold } from "../scheduling/quiet-hours.js";
@@ -222,6 +222,21 @@ export function checkErrorStreaks(root: string, config: TumwaterConfig | undefin
     return phrase;
   });
   return warnOutcome(`failing run after run: ${phrases.join("; ")}`);
+}
+
+/** The `cut-off streaks` check: names each enabled role whose `cutOffStreak` is at or past
+ * CUT_OFF_STREAK_WARN, with its streak and the fix. Read-only; it reads the same
+ * `cutOffStreak` the status cell and the once-per-episode crossing warning read. A warn, not a
+ * fail: a context-ceiling episode does not stop the team from running. */
+export function checkCutOffStreaks(root: string, config: TumwaterConfig | undefined): CheckOutcome {
+  if (config === undefined) return uncheckedConfigOutcome();
+  const hit = loadRunnerStates(root, config).filter((s) => (s.cutOffStreak ?? 0) >= CUT_OFF_STREAK_WARN);
+  if (hit.length === 0) return okOutcome("no role cut off run after run");
+  const phrases = hit.map((s) => `${roleLabel(s.role)}: ${s.cutOffStreak ?? 0} consecutive runs cut off at the context ceiling`);
+  const fix = hit.length === 1
+    ? " — give the role a smaller task or a longer context window"
+    : " — give each role a smaller task or a longer context window";
+  return warnOutcome(`cut off run after run: ${phrases.join("; ")}${fix}`);
 }
 
 /** The `main red` check: warns when main has been red over RED_MAIN_WARN_MS (the guardrail,

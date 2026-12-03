@@ -21,6 +21,7 @@ export const DOCTOR_CHECK_NAMES = [
   "provider contention",
   "check contention",
   "repeated failures",
+  "cut-off streaks",
   "main's check",
   "model check",
   "over-cap model",

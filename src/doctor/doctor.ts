@@ -3,7 +3,7 @@ import { envPath } from "../files/files.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import { type ProcessProbe, systemProcessProbe } from "../process/process-table.js";
 import { checkOrphans } from "./doctor-orphans.js";
-import { checkBudget, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours } from "./doctor-holds.js";
+import { checkBudget, checkCutOffStreaks, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours } from "./doctor-holds.js";
 import { checkRootInstall } from "./doctor-install.js";
 import { checkNotify } from "./doctor-notify.js";
 import { checkRoleNotes } from "./doctor-role-notes.js";
@@ -186,6 +186,7 @@ function doctorSteps(
     { name: "provider contention", run: () => checkProviderContention(root, config) },
     { name: "check contention", run: () => checkCheckContention(root, config) },
     { name: "repeated failures", run: () => checkErrorStreaks(root, config) },
+    { name: "cut-off streaks", run: () => checkCutOffStreaks(root, config) },
     { name: "main's check", run: () => checkMainRed(root, config) },
     { name: "model check", run: () => checkModelChecks(orchestratorAlive(root, info), (orchestratorAlive(root, info) && info?.modelChecks) || null) },
     { name: "over-cap model", run: () => checkFallbackModel(root, undefined, (orchestratorAlive(root, info) && info?.fallbackDemoted) || null, (orchestratorAlive(root, info) && info?.modelChecks) || null) },

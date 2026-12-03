@@ -2,7 +2,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { StatusSnapshot } from "../status/status-types.js";
-import { errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js";
 import { readLiveProgress, type LiveProgress } from "./progress-data.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
@@ -299,7 +299,7 @@ export function rolePhase(
   // (the once-per-episode crossing warning comes from run-finalize.ts).
   function restingStreakSuffix(s: RunnerState): string {
     const cutOff = s.cutOffStreak ?? 0;
-    if (cutOff >= 2) return ` · cut off ×${cutOff}`;
+    if (cutOff >= CUT_OFF_STREAK_WARN) return ` · cut off ×${cutOff}`;
     const streak = s.noChangeStreak ?? 0;
     if (streak >= 2) return ` · no change ×${streak}`;
     return "";
