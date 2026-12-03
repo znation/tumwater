@@ -56,6 +56,7 @@ import type { ModelCheckGate } from "../model-check/model-check-gate.js";
 import { requestPrinciplesConsolidation } from "../prompt/principles-consolidation.js";
 import { requestCheckDeclaration } from "../prompt/check-declaration-request.js";
 import { newIssueScanClock, pollGithubIssues, type IssueScanClock } from "../github/issue-scan.js";
+import { releaseStaleRefusals, REFUSAL_HEAL_INTERVAL_MS } from "../backlog/backlog-self-heal.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { heartbeatPath } from "../paths.js";
 
@@ -121,6 +122,9 @@ export interface PollState {
   /** The last poll at which the orphan reap ran (src/doctor/doctor-orphans.ts's
    * reapAttributableOrphans), 0 before the first reap so the first poll reaps immediately. */
   lastOrphanReapAt: number;
+  /** The last poll at which the stale-refusal self-heal ran (src/backlog/backlog-self-heal.ts),
+   * 0 before the first heal so the first poll heals immediately. */
+  lastRefusalHealAt: number;
   /** The GitHub issues scan's clock (src/github/issue-scan.ts): when the next hourly read of the
    * project's open issues is due, and whether one is still running. */
   githubScan: IssueScanClock;
@@ -136,6 +140,7 @@ export function newPollState(): PollState {
     warnedBranchDivergence: false,
     lastReserve: 0,
     lastOrphanReapAt: 0,
+    lastRefusalHealAt: 0,
     githubScan: newIssueScanClock(),
   };
 }
@@ -175,6 +180,21 @@ export async function pollOrphanReap(
   if (dueForOrphanReap(state.lastOrphanReapAt, Date.now())) {
     state.lastOrphanReapAt = Date.now();
     await reap(root);
+  }
+}
+
+/** The stale-refusal self-heal (src/backlog/backlog-self-heal.ts): at most once per interval,
+ * lifting every Refused note whose own text names a prerequisite that has since landed. The
+ * time is stamped before the await, so a slow read cannot overlap the next poll's heal — the
+ * same shape as the orphan reap. `heal` is injectable for tests, which stub the lift. */
+export async function pollRefusalHeal(
+  root: string,
+  state: PollState,
+  heal: (root: string) => Promise<unknown> = releaseStaleRefusals,
+): Promise<void> {
+  if (Date.now() - state.lastRefusalHealAt >= REFUSAL_HEAL_INTERVAL_MS) {
+    state.lastRefusalHealAt = Date.now();
+    await heal(root);
   }
 }
 
@@ -223,6 +243,9 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // each listed orphan old enough that no live run can still own it, at most once per
   // interval. This await holds the poll step, so a slow scan cannot overlap the next poll's.
   await pollOrphanReap(root, state);
+  // The stale-refusal self-heal: lift a refusal whose own note names a prerequisite that has
+  // landed, so the entry is claimable in the same poll and the indigo refused alert clears.
+  await pollRefusalHeal(root, state);
   // The GitHub issues scan (src/github/issue-scan.ts): an hourly read of the project's open issues
   // through the operator's gh. The clock keeps it to one scan per interval, and a failed scan only
   // warns.

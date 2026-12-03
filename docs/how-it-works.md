@@ -83,7 +83,11 @@ already exists, another entry already carries it, or a measurement disproves it 
 defect: the feature role hands it back to the plan role with the plan-defect note naming the
 evidence, and the plan role checks the evidence and retires the entry. A `Refused` note is
 reserved for a product or design decision that is the user's to make; the refused-entries alert
-and `plan|bug --release` cover that set.
+and `plan|bug --release` cover that set. One exception is mechanical, not personal: a refusal
+whose own note names a `part N/M` prerequisite that has since landed lifts itself on the next
+poll (the team's stale-refusal self-heal), so the entry becomes claimable without a person
+reading a stale question. Any other refusal — a product or design objection, a too-large note,
+a Needs-review note — waits for a person.
 
 ## The merge pipeline
 
