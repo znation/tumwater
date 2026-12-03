@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { eventMessage, eventResult, formatEvent, outcomeText, usageText } from "../src/events/event-format.js";
+import { eventMessage, eventResult, eventFeedItem, formatEvent, outcomeText, usageText } from "../src/events/event-format.js";
 import { EVENT_TYPE_LABELS } from "../src/events/event-labels.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { formatTimestamp } from "../src/text/datetime.js";
@@ -581,6 +581,40 @@ test("formatEvent renders run_end cutOff / selfCheckReverted suffixes", () => {
   assert.match(both, /run #8 no change \(cut off\) \(self-check reverted\)$/, `both flags: ${both}`);
   const withSummary = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "merged", summary: "add flags", cutOff: true } as never);
   assert.match(withSummary, /run #9 merged \(cut off\) — add flags$/, `summary after flags: ${withSummary}`);
+});
+
+// run_end compactions suffix (PLANS.md): the per-run twin of the history trail header's
+// compactions cell — appended after usage; clamped share; absent when total is not positive.
+test("formatEvent renders run_end compactions suffix after usage", () => {
+  const both = formatEvent({
+    ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
+    tokens: 18400, costUsd: 0.37, compactions: 2, checkpointCompactions: 1,
+  } as never);
+  assert.match(both, /run #7 merged — add usage · 18\.4k tok · \$0\.37 · compactions 2 \(1 checkpoint-driven\)$/, both);
+
+  const totalOnly = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 8, result: "no_change", compactions: 3 } as never);
+  assert.match(totalOnly, /run #8 no change · compactions 3$/, totalOnly);
+
+  const clamped = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", compactions: 2, checkpointCompactions: 5 } as never);
+  assert.match(clamped, /compactions 2 \(2 checkpoint-driven\)$/, clamped);
+
+  const absent = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change" } as never);
+  assert.match(absent, /run #10 no change$/, absent);
+  const zero = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change", compactions: 0 } as never);
+  assert.equal(zero, absent, "zero compactions must render like absent");
+  const negative = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change", compactions: -1 } as never);
+  assert.equal(negative, absent, "negative compactions must render like absent");
+
+  const noUsage = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 11, result: "changed", summary: "compactions", compactions: 2 } as never);
+  assert.match(noUsage, /run #11 merged — compactions · compactions 2$/, noUsage);
+});
+
+test("eventFeedItem carries the same compactions suffix", () => {
+  const item = eventFeedItem({
+    ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
+    tokens: 18400, costUsd: 0.37, compactions: 2, checkpointCompactions: 1,
+  } as never);
+  assert.match(item.message, / · compactions 2 \(1 checkpoint-driven\)$/, item.message);
 });
 
 // The user-abort feature's events (PLANS.md, abort plan item (f)): when the orchestrator

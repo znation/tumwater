@@ -56,7 +56,18 @@ function runEndMessage(e: HarnessEvent): string {
   // "run #N refused" would force operators to open the transcript for the reason.
   const extra = e.summary ? ` — ${textOr(e.summary)}` : e.error ? ` — ${textOr(e.error)}` : "";
   // Per-run usage: where the day's spend went.
-  return `run #${eventRun(e)} ${eventTypeLabel(outcomeText(e))}${runEndFlags(e)}${extra}${usagePhrase(e)}`;
+  return `run #${eventRun(e)} ${eventTypeLabel(outcomeText(e))}${runEndFlags(e)}${extra}${usagePhrase(e)}${runCompactionSuffix(e)}`;
+}
+
+/** The compactions suffix appended after usage: ` · compactions N` when the run completed
+ * compactions (the same words the history cell prints), with ` (M checkpoint-driven)` when
+ * that share is positive; the share is clamped to the total. Empty when the total is not
+ * positive. */
+function runCompactionSuffix(e: HarnessEvent): string {
+  const total = finiteNumber(e.compactions, 0);
+  if (total <= 0) return "";
+  const checkpoint = Math.min(finiteNumber(e.checkpointCompactions, 0), total);
+  return checkpoint > 0 ? ` · compactions ${total} (${checkpoint} checkpoint-driven)` : ` · compactions ${total}`;
 }
 
 /** The flags a run_end carries: ` (cut off)` when the agent was truncated at its model's
