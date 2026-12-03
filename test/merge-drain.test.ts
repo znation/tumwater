@@ -31,12 +31,11 @@ import { execFileSync } from "node:child_process";
 // the merge pipeline: this slice drives every merge from a role's merge pin (part 1d/5) — the
 // kept-pin path the pin-only writers of parts 3e/7 and 3i/7 leave behind, with no queue file —
 // covering the one serial gate-then-merge task per kept pin (a change is gated and merged by
-// the one task) and the one task per poll across overlapping drains,
-// with the review and post-merge review the task settles. The queue-file cases the pin-only
-// writers replaced (a torn head, an entry main already holds, the dedupe-cache eviction) are
-// the queue's own story; the drain still reads the pins. The review gate's pi runs are
-// real subprocesses behind
-// the fake shim, exactly as merger.test.ts drives mergeApprovedChange directly.
+// the one task) and the one task per poll across overlapping drains, with the review and
+// post-merge review the task settles. The queue-file cases the pin-only writers replaced (a
+// torn head, an entry main already holds, the dedupe-cache eviction) are the queue's own
+// story; the drain still reads the pins. The review gate's pi runs are real subprocesses
+// behind the fake shim, exactly as merger.test.ts drives mergeApprovedChange directly.
 
 test("an empty queue and no pins drain nothing", async () => {
   const root = makeRepo();

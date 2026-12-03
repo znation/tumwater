@@ -70,15 +70,13 @@ export async function drainMergeQueue(ctx: MergePipelineContext, p: MergePipelin
 /** The merge drain — the queue's one whole stage: start ONE gate-then-merge task for the oldest
  * eligible kept pin (its commit's date; runner order breaks ties). A queue file in
  * `.tumwater/merge-queue/` an older build left starts nothing: the drain reads only the live
- * merge pins. The stale/dangling-pin drops and
- * `startHeld` — checks the verify stage used to own — run here in the serial drain, so
- * a pinned change is gated and merged by the one task (startMerge) and no separate
- * verification starts at all. A pin whose gate/merge the pipeline does not reach is left
- * for the next poll; the
- * merge slot frees when its task settles, so the next poll starts the next pin. The drain is
- * single-flight (INV-G6): it checks the slot before its first await and re-checks it right
- * before each startMerge, so overlapping drains (a test that runs a background pump and a
- * pumpUntil) never start a duplicate task for the same pin. */
+ * merge pins. The stale/dangling-pin drops and `startHeld` — checks the verify stage used to
+ * own — run here in the serial drain, so a pinned change is gated and merged by the one task
+ * (startMerge) and no separate verification starts at all. A pin whose gate/merge the pipeline
+ * does not reach is left for the next poll; the merge slot frees when its task settles, so the
+ * next poll starts the next pin. The drain is single-flight (INV-G6): it checks the slot before
+ * its first await and re-checks it right before each startMerge, so overlapping drains (a test
+ * that runs a background pump and a pumpUntil) never start a duplicate task for the same pin. */
 export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): Promise<void> {
   // First gate (INV-G6): a merge already in flight means this poll starts nothing. Because this
   // runs before the drain's first await, a concurrent drain that begins while one is in flight
@@ -114,10 +112,9 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
     const entry = await pinnedMergeEntry(ctx.root, runner.role, sha, { currentRun: runner.state.runs });
     if (await pinClaimWithdrawn(ctx, runner, entry.run)) continue;
     if (ctx.startHeld(runner.role)) continue;
-    // Same single-flight re-check as the serial drain's one-task rule: the pin's
-    // pinnedRetrySha / pinnedMergeEntry /
-    // pinClaimWithdrawn each awaited git, so a concurrent drain may have assigned the slot since
-    // the reservation at the top of the drain.
+    // Same single-flight re-check as the serial drain's one-task rule: the pin's pinnedRetrySha /
+    // pinnedMergeEntry / pinClaimWithdrawn each awaited git, so a concurrent drain may have
+    // assigned the slot since the reservation at the top of the drain.
     if (p.merge !== null) return;
     p.merge = startMerge(ctx, p, entry, null);
     return;
