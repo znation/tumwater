@@ -239,6 +239,30 @@ function duplicateSectionReason(
   return undefined;
 }
 
+/** The spliced-section rule: a newly added `## ` heading whose title starts with one of this
+ * file's known section names but is not exactly that name (e.g. a splice or a truncated heading
+ * edit leaves `## Planned`), and bugfix…`), which no reader treats as the known section —
+ * every entry under it is invisible while the heading still reads like one. A title the base
+ * already carried passes (the rule fires only on a newly added title, matching the
+ * duplicate-heading rule); a genuinely new name (a project-grown `## Notes`) passes untouched. */
+function splicedSectionReason(
+  file: string,
+  headCounts: Map<string, number>,
+  baseCounts: Map<string, number>,
+): string | undefined {
+  const known = KNOWN_SECTIONS[file] ?? [];
+  for (const title of headCounts.keys()) {
+    if (baseCounts.has(title)) continue;
+    for (const name of known) {
+      if (title.startsWith(name) && title !== name)
+        return (
+          `${file} adds the "## ${title}" heading — it starts with the known section "${name}" but is not that section, so entries under it are invisible to every section reader; restore the line to prose or give the heading a title of its own`
+        );
+    }
+  }
+  return undefined;
+}
+
 /** The dropped-known-section rule (b): the first `## ` title the base carried but `head` dropped,
  * restricted to this file's KNOWN_SECTIONS, or undefined when none. A `## ` title that is not one
  * of this file's known sections is not load-bearing: ADDING one is a legitimate project extension
@@ -377,7 +401,9 @@ function hiddenFixedRecordReason(
  * `### ` under a known section is the repair (BUGS.md 2026-10-23) — while dropping a known
  * section stays rejected. ADDING a `## ` heading is still a legitimate project extension (this
  * repo's `## Verified`, a doc-only stack's `## Notes`), so the rule stays about heading sets, not
- * section names. A base that already carries a duplicate never blocks unrelated edits — rule (a)
+ * section names — one exception: a heading that starts with a known section name but is not
+ * that section (a splice) is rejected like a duplicate. A base that already carries a
+ * duplicate never blocks unrelated edits — rule (a)
  * fires only when the head's count EXCEEDS the base's, so a change that removes a duplicate always
  * passes. For PLANS.md there is a third rule (part 4/4): a head that ADDS a `### ` entry directly
  * under `## Done` whose joined heading metadata carries `(planned YYYY-MM-DD` but no `done
@@ -413,6 +439,7 @@ export async function backlogStructureReason(
     const baseCounts = sectionTitleCounts(base);
     const reason =
       duplicateSectionReason(file, headCounts, baseCounts) ??
+      splicedSectionReason(file, headCounts, baseCounts) ??
       droppedSectionReason(file, headCounts, baseCounts) ??
       readdedHeadingReason(file, base, head) ??
       (await misplacedPlanReason(file, wt, baseRev, base, head)) ??

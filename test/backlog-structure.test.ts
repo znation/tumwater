@@ -502,6 +502,33 @@ test("backlogStructureReason rejects a head that drops a section the base had", 
   assert.match(reason!, /drops the "## Done" section/);
 });
 
+test("backlogStructureReason rejects a head that adds a spliced ## heading onto a known section name", async () => {
+  const wt = await structureFixture(
+    "PLANS.md",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Done\n",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Planned), and bugfix (claims, fixes, and refuses `## Open`)\n\n## Done\n",
+  );
+  const reason = await backlogStructureReason(wt, "main", ["PLANS.md"]);
+  assert.match(reason!, /^PLANS\.md adds the "## Planned/);
+  assert.match(reason!, /starts with the known section "Planned"/);
+});
+
+test("backlogStructureReason passes a genuinely new ## Notes heading added to a base with only known sections", async () => {
+  const wt = await structureFixture(
+    "PLANS.md",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Done\n",
+    "## Planned\n\n### A (planned 2026-09-25)\n\n## Notes\n\n### B\n\n## Done\n",
+  );
+  assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
+});
+
+test("backlogStructureReason passes an unchanged base that already carries a spliced heading", async () => {
+  const base = "## Planned\n\n### A (planned 2026-09-25)\n\n## Planned), and bugfix (claims, fixes, and refuses `## Open`)\n\n## Done\n";
+  const head = base.replace("## Planned\n\n", "## Planned\n\n### C (planned 2026-09-26)\n\n");
+  const wt = await structureFixture("PLANS.md", base, head);
+  assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
+});
+
 test("backlogStructureReason ignores a heading quoted inside a fenced block", async () => {
   const wt = await structureFixture(
     "PLANS.md",
