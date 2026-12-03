@@ -39,18 +39,24 @@ export function usageText(e: HarnessEvent): string {
 }
 
 /** The usage cell for a run: the same `usageText` output-token/cost string, with the
- * input side (prompt total and cache-read share) inserted between the two when the run
- * reported one. A run whose `run_end` carries no positive `promptTokens` returns
+ * input side (prompt total and the cache-read and pre-edit shares) inserted between the two
+ * when the run reported one. A run whose `run_end` carries no positive `promptTokens` returns
  * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell.
- * The cache share is clamped to the prompt total. */
+ * The cache and pre-edit shares are each clamped to the prompt total and rendered in
+ * cache-then-pre-edit order joined with " · ". */
 export function runUsageText(e: HarnessEvent): string {
   const prompt = nonNegativeNumber(e.promptTokens, 0);
   if (prompt <= 0) return usageText(e);
   const usage = eventUsage(e);
   const cache = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), prompt);
+  const preEdit = Math.min(nonNegativeNumber(e.preEditPromptTokens, 0), prompt);
+  const shares: string[] = [];
+  if (cache > 0) shares.push(`${wholePercent(cache, prompt)}% cached`);
+  if (preEdit > 0) shares.push(`${wholePercent(preEdit, prompt)}% pre-edit`);
+  const promptPart = `${compactTokens(prompt)} prompt tok` + (shares.length > 0 ? ` (${shares.join(" · ")})` : "");
   const parts: string[] = [];
   if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
-  parts.push(cache > 0 ? `${compactTokens(prompt)} prompt tok (${wholePercent(cache, prompt)}% cached)` : `${compactTokens(prompt)} prompt tok`);
+  parts.push(promptPart);
   if (usage.costUsd > 0) parts.push(usd(usage.costUsd));
   return parts.join(" · ");
 }

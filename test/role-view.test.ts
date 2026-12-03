@@ -1321,12 +1321,12 @@ test("recentOutcomes carry the usage segment", () => {
   const dir = root();
   const now = Date.now();
   writeEvents(dir, [
-    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", durationMs: 30_000, summary: "added a thing", tokens: 3000, promptTokens: 12000, cacheReadTokens: 9000, costUsd: 0.5 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", durationMs: 30_000, summary: "added a thing", tokens: 3000, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000, costUsd: 0.5 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const p = rolePayload(dir, "feature", NO_MODELS);
-  assert.equal(p.recentOutcomes![0]!.usage, "3000 tok · 12.0k prompt tok (75% cached) · $0.50");
+  assert.equal(p.recentOutcomes![0]!.usage, "3000 tok · 12.0k prompt tok (75% cached · 25% pre-edit) · $0.50");
   const md = renderRoleMarkdown(p);
-  assert.match(md, /- .* · changed · 30s · 3000 tok · 12\.0k prompt tok \(75% cached\) · \$0\.50 — added a thing/);
+  assert.match(md, /- .* · changed · 30s · 3000 tok · 12\.0k prompt tok \(75% cached · 25% pre-edit\) · \$0\.50 — added a thing/);
 
   // No usage (prompt-free): the entry carries no usage key and the bullet omits the segment.
   const dir2 = root();
@@ -1342,6 +1342,16 @@ test("recentOutcomes carry the usage segment", () => {
   ]);
   const p3 = rolePayload(dir3, "feature", NO_MODELS);
   assert.equal("usage" in p3.recentOutcomes![0]!, false);
+});
+
+test("recentOutcomes render a pre-edit share beside the cache share", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 100, promptTokens: 12000, preEditPromptTokens: 3000, costUsd: 0.01 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.recentOutcomes![0]!.usage, "100 tok · 12.0k prompt tok (25% pre-edit) · $0.01");
 });
 
 test("recentOutcomes clamp a cache share above 100% to 100%", () => {

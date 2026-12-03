@@ -218,18 +218,32 @@ test("runRows keeps a base id's instances only under the withInstances scope", (
 
 test("runRows inserts prompt total and cache share between output tokens and cost", () => {
   const full = runRows(
-    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46_500, cacheReadTokens: 31_000 })],
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46_500, cacheReadTokens: 31_000, preEditPromptTokens: 12_000 })],
     20,
     null,
   )[0]!;
-  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached) · $0.50");
+  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached · 26% pre-edit) · $0.50");
   // Prompt-only run: no output tokens or cost, no leading separator.
   const promptOnly = runRows(
-    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, cacheReadTokens: 31_000 })],
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, cacheReadTokens: 31_000, preEditPromptTokens: 12_000 })],
     20,
     null,
   )[0]!;
-  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached)");
+  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached · 26% pre-edit)");
+  // Pre-edit-only run: no cache reading.
+  const preEditOnly = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, preEditPromptTokens: 12_000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(preEditOnly.usage, "46.5k prompt tok (26% pre-edit)");
+  // Pre-edit above the prompt total clamps to 100%.
+  const preEditClamped = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, preEditPromptTokens: 50_000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(preEditClamped.usage, "46.5k prompt tok (100% pre-edit)");
   // Prompt total with no cache reading: no parenthetical.
   const noCache = runRows([endEvent({ ts: 1000, run: 1, promptTokens: 46_500 })], 20, null)[0]!;
   assert.equal(noCache.usage, "46.5k prompt tok");
@@ -264,18 +278,32 @@ test("runRows shows tokens and cost only when the event carries them", () => {
 
 test("runRows adds prompt tokens and cache share to the Usage cell", () => {
   const full = runRows(
-    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46500, cacheReadTokens: 31000 })],
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46500, cacheReadTokens: 31000, preEditPromptTokens: 12000 })],
     20,
     null,
   )[0]!;
-  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached) · $0.50");
+  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached · 26% pre-edit) · $0.50");
 
   const promptOnly = runRows(
-    [endEvent({ ts: 1000, run: 1, promptTokens: 46500, cacheReadTokens: 31000 })],
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46500, cacheReadTokens: 31000, preEditPromptTokens: 12000 })],
     20,
     null,
   )[0]!;
-  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached)");
+  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached · 26% pre-edit)");
+
+  const preEditOnly = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46500, preEditPromptTokens: 12000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(preEditOnly.usage, "46.5k prompt tok (26% pre-edit)");
+
+  const preEditClamped = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 100, preEditPromptTokens: 200 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(preEditClamped.usage, "100 prompt tok (100% pre-edit)");
 
   const noCache = runRows(
     [endEvent({ ts: 1000, run: 1, promptTokens: 46500 })],

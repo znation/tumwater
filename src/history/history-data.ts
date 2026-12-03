@@ -228,8 +228,9 @@ interface RunRowJoin {
  * loose-typing coercion, shared with the event feed's fragment): the three fields
  * `tumwater history --json` and the GUI's /api/history serve so a script gets the
  * numbers, not the table's rendering of them. `usage` also names the prompt total and its
- * cache-read share (`46.5k prompt tok (67% cached)`) when the run reported one, between the
- * output tokens and the cost — the same cell the dashboard's History table prints. `model`
+ * cache-read and pre-edit shares (`46.5k prompt tok (67% cached · 26% pre-edit)`) when the
+ * run reported them, between the output tokens and the cost — the same cell the dashboard's
+ * History table prints. `model`
  * is the selector string the run's run_start named (the agent-qualified selector — a
  * per-role override, a fallback, or the primary), or null when the start is outside the
  * scanned window or carried no model — the same absent-start rule durationMs uses, so a
@@ -279,8 +280,9 @@ export interface RunRow {
    * is absent when the end carried none (or zero), so an older run_end keeps today's exact row. */
   notionalCostUsd?: number;
   /** The row's rendered Usage cell: output tokens and cost, plus the prompt total and its
-   * cache-read share when the run reported them (`46.5k prompt tok (67% cached)`), else
-   * exactly `usageText(e)`. Served to `--json` and the dashboard's History table unchanged. */
+   * cache-read and pre-edit shares when the run reported them (`46.5k prompt tok (67% cached ·
+   * 26% pre-edit)`), else exactly `usageText(e)`. Served to `--json` and the dashboard's
+   * History table unchanged. */
   usage: string;
   detail: string;
 }
