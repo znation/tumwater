@@ -334,7 +334,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
         sub: t ? esc(plural(t.featuresDone, "feature") + " done · " + plural(t.bugsFixed, "bug") + " fixed · " + workSplit(t)) : "counting…" },
       { label: "Runs today", icon: "refresh", act: "view", arg: "usage", hint: "See usage per day and per role",
         value: t ? String(t.runs) + " <small>" + agree(t.runs, "run", "runs") + "</small>" : "—",
-        sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")) : "counting…" },
+        sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.promptTokens > 0 ? " · " + fmtTokens(t.promptTokens) + " prompt tokens" + (t.cacheReadTokens > 0 ? " (" + Math.min(100, Math.round((100 * t.cacheReadTokens) / t.promptTokens)) + "% cached)" : "") : "") + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")) : "counting…" },
       { label: "Backlog", icon: "inbox", act: "backlog", hint: "Jump to the backlog", value: String(plans + bugs) + " <small>open</small>",
         sub: esc(ready + " ready" + " · " + plural(plans, "plan") + " · " + plural(bugs, "bug") + (held > 0 ? " · " + held + " held" : "") + (qs ? " · " + plural(qs, "question") : "")) },
     ].map(statTile).join(""));
