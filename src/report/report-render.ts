@@ -464,6 +464,7 @@ function pushReportFrictionLines(lines: string[], data: ReportData): void {
   // through review, which rejections/revisions would miss entirely. Zero-means-absent, so a
   // failure-free window renders no line and an all-zero window renders "-" like the others.
   pushRankedRoleLine(lines, "Failed runs by role", rankedBy(data.series, "failedRunsByRole"));
+  pushPresentRankedLine(lines, "Cut-off runs by role", rankedBy(data.series, "cutOffRunsByRole"));
   pushRankedRoleLine(lines, "Image reroutes by role", rankedBy(data.series, "imageReroutesByRole"));
 }
 

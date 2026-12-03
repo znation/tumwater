@@ -119,6 +119,7 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   setMapIfNonempty(day, "droppedReviewsByRole", fold.droppedReviewsByRole);
   setMapIfNonempty(day, "revisionsByRole", fold.revisionsByRole);
   setMapIfNonempty(day, "refusalsByRole", fold.refusalsByRole);
+  setMapIfNonempty(day, "cutOffRunsByRole", fold.cutOffRunsByRole);
   // Checks belong to the merge slot, so only the team series carries the median.
   setLowerMedian(day, "checkMedianMs", fold.checkDurationsMs);
   if (fold.checkFailures > 0) day.checkFailures = fold.checkFailures;
@@ -214,6 +215,7 @@ function applyRoleDay(day: ReportDay, fold: DayFold, bases: string[]): void {
   setMapIfNonempty(day, "droppedReviewsByRole", narrowToRole(fold.droppedReviewsByRole, bases));
   setMapIfNonempty(day, "revisionsByRole", narrowToRole(fold.revisionsByRole, bases));
   setMapIfNonempty(day, "refusalsByRole", narrowToRole(fold.refusalsByRole, bases));
+  setMapIfNonempty(day, "cutOffRunsByRole", narrowToRole(fold.cutOffRunsByRole, bases));
   setMapIfNonempty(day, "failedRunsByRole", narrowToRole(fold.failedRunsByRole, bases));
   setMapIfNonempty(day, "imageReroutesByRole", narrowToRole(fold.imageReroutesByRole, bases));
   setMapIfNonempty(day, "compactionsByRole", narrowToRole(fold.compactionsByRole, bases));

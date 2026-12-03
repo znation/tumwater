@@ -175,6 +175,7 @@ function pushSinceFrictionLines(lines: string[], data: SinceReport): void {
   // going through review, which rejections/revisions would miss entirely. A window with
   // none renders "-" like the other lines.
   pushRankedRoleLine(lines, "Failed runs by role", rankedRoleMap(data.failedRunsByRole));
+  pushPresentRankedLine(lines, "Cut-off runs by role", rankedRoleMap(data.cutOffRunsByRole ?? {}));
   pushRankedRoleLine(lines, "Image reroutes by role", rankedRoleMap(data.imageReroutesByRole));
 }
 

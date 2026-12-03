@@ -1505,3 +1505,39 @@ test("report prints no Dropped post-merge reviews line on a drop-free report", a
   const since = await runCli(root, "report", "--json", "--since", "1d");
   assert.ok(!("droppedReviewsByRole" in JSON.parse(since.out)), "a drop-free --since JSON omits the key");
 });
+
+test("report folds cut-off runs per role, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "no_change", cutOff: true, tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(30 * 60_000), loop: "feature", type: "run_end", run: 2, result: "no_change", cutOff: true, tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(90 * 60_000), loop: "clean", type: "run_end", run: 3, result: "no_change", cutOff: true, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(2 * 60_000), loop: "bugfix", type: "run_end", run: 4, result: "no_change", tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(3 * 60_000), loop: "clean", type: "run_end", run: 5, result: "no_change", cutOff: false, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Cut-off runs by role:\*\* feature — 2 · clean — 1/, "a day sums every cut-off run in it");
+  assert.ok(md.out.indexOf("**Failed runs by role:**") < md.out.indexOf("**Cut-off runs by role:**"), "the cut-off line follows the failed-runs line");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].cutOffRunsByRole, { feature: 2, clean: 1 });
+
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Cut-off runs by role:\*\* feature — 2 · clean — 1/, "the window sums across days, count desc then name asc");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.cutOffRunsByRole, { feature: 2, clean: 1 });
+
+  const scoped = await runCli(root, "report", "--role", "feature", "--json", "--since", "6h");
+  assert.deepEqual(JSON.parse(scoped.out).cutOffRunsByRole, { feature: 2 }, "role scope narrows cutOffRunsByRole");
+
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Cut-off runs/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("cutOffRunsByRole" in quietJson.series[0]), "a cut-off-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.ok(!("cutOffRunsByRole" in quietSince), "a cut-off-free --since JSON omits the key");
+});

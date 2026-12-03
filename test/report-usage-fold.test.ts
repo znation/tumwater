@@ -260,3 +260,13 @@ test("review_dropped folds into droppedReviewsByRole by source role; other revie
   assert.deepEqual(f.droppedReviewsByRole, { feature: 2, bugfix: 1 });
   assert.deepEqual(fresh().droppedReviewsByRole, {});
 });
+
+test("run_end: cutOff: true counts only runs truncated at the ceiling, per role", () => {
+  const f = fresh();
+  foldUsageEvent(f, ev("run_end", { source: "feature", result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", result: "no_change", tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "clean", result: "no_change", cutOff: false, tokens: 0, costUsd: 0 }));
+  assert.deepEqual(f.cutOffRunsByRole, { feature: 1 });
+  assert.deepEqual(f.runsByRole, { feature: 1, bugfix: 1, clean: 1 });
+  assert.deepEqual(f.failedRunsByRole, {});
+});

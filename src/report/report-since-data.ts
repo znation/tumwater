@@ -237,6 +237,7 @@ function sinceRoleMaps(
     Pick<
       SinceReport,
       | "promptTokensByRole"
+      | "cutOffRunsByRole"
       | "cacheReadTokensByRole"
       | "notionalByRole"
       | "notionalByBackend"
@@ -265,6 +266,7 @@ function sinceRoleMaps(
     postMergeRejectionsByRole: scopedByRole(acc.postMergeRejectionsByRole, bases),
     revisionsByRole: scopedByRole(acc.revisionsByRole, bases),
     refusalsByRole: scopedByRole(acc.refusalsByRole, bases),
+    ...nonemptyObj<SinceReport>("cutOffRunsByRole", scopedByRole(acc.cutOffRunsByRole, bases)),
     failedRunsByRole: scopedByRole(acc.failedRunsByRole, bases),
     imageReroutesByRole: scopedByRole(acc.imageReroutesByRole, bases),
     compactionsByRole: scopedByRole(acc.compactionsByRole, bases),

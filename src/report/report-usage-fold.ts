@@ -49,6 +49,10 @@ export interface UsageFold {
    * tally never subtracted from runsByRole. `refused` is not error-class, so this is an
    * explicit check, not OUTCOME_CLASS. */
   refusalsByRole: Record<string, number>;
+  /** run_end events per role id whose `cutOff` is true — runs truncated at the model's
+   * context ceiling. A parallel tally to runsByRole (never subtracted), the same shape as
+   * refusalsByRole; the failure digest's loss ranking is the other reader of the same field. */
+  cutOffRunsByRole: Record<string, number>;
   /** Wall-clock ms of each passing full-suite build_check (isPassingFullCheck), unsorted. */
   checkDurationsMs: number[];
   /** Count of failed full-suite build_check events (isRedFullCheck), so a day whose checks went
@@ -249,6 +253,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     droppedReviewsByRole: {},
     revisionsByRole: {},
     refusalsByRole: {},
+    cutOffRunsByRole: {},
     checkDurationsMs: [],
     checkFailures: 0,
     mergeWaitsMs: [],
@@ -325,6 +330,7 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
   // day report should surface beside rejections, revisions and falls. Never subtracted from
   // runsByRole; a refused run still counts as a run.
   if (ev.result === "refused") addTo(target.refusalsByRole, role, 1);
+  if (ev.cutOff === true) addTo(target.cutOffRunsByRole, role, 1);
   if (target.runs !== undefined) target.runs++;
 }
 

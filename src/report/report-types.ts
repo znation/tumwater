@@ -46,6 +46,9 @@ export interface ReportDay {
   /** run_end events per role id (its result is `refused` — a run that deliberately declined
    * its entry); absent when the day has none (zero means absent). */
   refusalsByRole?: Record<string, number>;
+  /** run_end events per role id whose `cutOff` is true — runs truncated at the model's context
+   * ceiling; absent when the day has none (zero means absent). */
+  cutOffRunsByRole?: Record<string, number>;
   /** Lower median of the day's passing full-suite check durations (ms); absent when the day
    * has none. */
   checkMedianMs?: number;
@@ -260,6 +263,8 @@ export interface SinceReport {
   /** run_end events per role id whose result is `refused` (a run that deliberately declined
    * its entry); empty when the window has none. */
   refusalsByRole: Record<string, number>;
+  /** run_end events per role id whose `cutOff` is true; absent when the window has none. */
+  cutOffRunsByRole?: Record<string, number>;
   /** error-class run_end events per role id; empty when the window has none. */
   failedRunsByRole: Record<string, number>;
   /** image_reroute events per role id; empty when the window has none. */
