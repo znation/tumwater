@@ -334,6 +334,54 @@ test("runs names each run's model selector between the result and the duration",
   );
 });
 
+test("runs names each run's prompt tokens with cache and pre-edit shares", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs prompt tokens");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1 },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "first", promptTokens: 46500, cacheReadTokens: 31000, preEditPromptTokens: 15810 },
+    { ts: base + 30_000, source: "feature", type: "run_start", run: 2 },
+    { ts: base + 160_000, source: "feature", type: "run_end", run: 2, result: "changed", summary: "second", promptTokens: 46500, cacheReadTokens: 31000 },
+    { ts: base + 200_000, source: "feature", type: "run_end", run: 3, result: "changed", summary: "third" },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 200_000)} feature #3 changed — third`,
+      `${localStamp(base + 160_000)} feature #2 changed · 2m · prompt 46.5k tok (67% cached) — second`,
+      `${localStamp(base + 90_000)} feature #1 changed · 90s · prompt 46.5k tok (67% cached · 34% pre-edit) — first`,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("runs clamps shares above the prompt total and drops empties", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs prompt clamp");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1 },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "first", promptTokens: 1000, cacheReadTokens: 5000, preEditPromptTokens: 400 },
+    { ts: base + 30_000, source: "feature", type: "run_start", run: 2 },
+    { ts: base + 160_000, source: "feature", type: "run_end", run: 2, result: "changed", summary: "second", promptTokens: 1000, preEditPromptTokens: 400 },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 160_000)} feature #2 changed · 2m · prompt 1000 tok (40% pre-edit) — second`,
+      `${localStamp(base + 90_000)} feature #1 changed · 90s · prompt 1000 tok (100% cached · 40% pre-edit) — first`,
+      "",
+    ].join("\n"),
+  );
+});
+
 test("runs marks a cut-off run with the history suffix", async () => {
   const root = tmpdir();
   await initProject(root, "team runs cut off");

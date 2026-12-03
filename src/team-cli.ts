@@ -18,7 +18,8 @@
  *                                    merging, the live merge stage)
  *   runs [--role <id>] [-n <n>]       the newest runs, one line each (default 10, at most 30);
  *                                     each run names how long it took (from its run_start)
- *                                     and the model selector its run_start named;
+ *                                     and the model selector its run_start named, and its
+ *                                     prompt tokens with their cache-read and pre-edit shares;
  *                                     a run whose run_end was truncated at the model's
  *                                     context ceiling names ` (cut off)` and a run whose pre-queue
  *                                     self-check reverted its whole change names
@@ -44,6 +45,7 @@ import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
+import { compactTokens, wholePercent } from "./text/format.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
 import { rolePhase, restingStreakSuffix } from "./ui/status-model.js";
@@ -61,7 +63,7 @@ const RUNS_MAX = 30;
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
   "  status shows the team state (paused and scheduled-stop markers and a pending scheduled wake), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
-  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took and the model selector its run_start named, and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
+  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took, the model selector its run_start named, and its prompt tokens with their cache-read and pre-edit shares (` · prompt <compact> tok` plus a parenthetical naming each share), and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
 
@@ -236,14 +238,31 @@ function statusLines(root: string, now: number): string[] {
   return [header, ...roles, ...queued];
 }
 
+/** The prompt-token fragment for a run line: ` · prompt <compactTokens(n)> tok` plus a
+ * parenthetical naming the cache-read and pre-edit shares (each clamped to the prompt total),
+ * joined with ` · ` in cache-then-pre-edit order. Empty when the row carries no positive
+ * prompt total, so an old or prompt-free run's line stays byte-identical. */
+function promptFragment(row: RunRow): string {
+  const promptTokens = row.promptTokens ?? 0;
+  if (promptTokens <= 0) return "";
+  const shares: string[] = [];
+  const cache = row.cacheReadTokens ?? 0;
+  const preEdit = row.preEditPromptTokens ?? 0;
+  if (cache > 0) shares.push(`${wholePercent(Math.min(cache, promptTokens), promptTokens)}% cached`);
+  if (preEdit > 0) shares.push(`${wholePercent(Math.min(preEdit, promptTokens), promptTokens)}% pre-edit`);
+  const parenthetical = shares.length > 0 ? ` (${shares.join(" · ")})` : "";
+  return ` · prompt ${compactTokens(promptTokens)} tok${parenthetical}`;
+}
+
 /** One run's line: its local `YYYY-MM-DD HH:MM`, the role, `#<run>`, the result, the model
  * selector the run's run_start named (omitted when the start is not in the scanned log, when
  * it carried no model, or when the selector renders empty after strip/squash), the paired
  * run_start-to-run_end duration (omitted when the run's start is not in the scanned log),
  * the ` (cut off)` suffix on a run whose run_end was truncated at the model's context
  * ceiling (omitted otherwise), the ` (self-check reverted)` suffix on a run whose run_end
- * was reverted by the pre-queue self-check (omitted otherwise), and the detail squashed to
- * TEXT_MAX. The model rides the same control-strip and TEXT_MAX squash as the detail. */
+ * was reverted by the pre-queue self-check (omitted otherwise), the prompt-token fragment
+ * (omitted when the row carries no positive prompt total), and the detail squashed to TEXT_MAX.
+ * The model rides the same control-strip and TEXT_MAX squash as the detail. */
 function runLine(row: RunRow): string {
   const when = `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`;
   const modelText = row.model ? displayText(row.model) : "";
@@ -251,7 +270,8 @@ function runLine(row: RunRow): string {
   const span = row.durationMs === null ? "" : ` · ${shortSpanPhrase(row.durationMs)}`;
   const cutOff = row.cutOff === true ? " (cut off)" : "";
   const reverted = row.selfCheckReverted === true ? " (self-check reverted)" : "";
-  return `${when} ${row.role} #${row.run} ${row.result}${cutOff}${reverted}${model}${span} — ${displayText(row.detail)}`;
+  const prompt = promptFragment(row);
+  return `${when} ${row.role} #${row.run} ${row.result}${cutOff}${reverted}${model}${span}${prompt} — ${displayText(row.detail)}`;
 }
 
 /** The status subcommand: the team's live state, read through the snapshot `tumwater status`
