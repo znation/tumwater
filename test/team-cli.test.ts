@@ -759,10 +759,10 @@ test("a claim-less idle role names its cut-off streak at two or more", async () 
   await initProject(root, "team cut-off streak fixture");
   writeOrchestratorMarker(root, []);
   const base = Date.now();
-  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2 });
-  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 1, nextRunAt: base + 10 * 60_000 });
-  saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 3 });
-  saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2, noChangeStreak: 2 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 1, noChangeStreak: 1, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 3, noChangeStreak: 5 });
+  saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2, noChangeStreak: 2, nextRunAt: base + 10 * 60_000 });
   saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, noChangeStreak: 4 });
   saveRunnerState(root, { ...freshRunnerState("coverage"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, revertedStreak: 2, nextRunAt: base + 10 * 60_000 });
   saveRunnerState(root, freshRunnerState("readme"));
