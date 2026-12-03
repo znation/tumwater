@@ -21,6 +21,8 @@ Suspected cause: `lastOutcomeText` in src/team-cli.ts mirrored the status table'
 
 **Validation gap:** none — the guard test itself reproduced it and now passes.
 
+**Validation gap:** no-repro — the failure never reproduced deterministically in this worktree (repeat=30/20 all green); the cause was identified from the identical quarantined merge-scope entry whose fix is already on main, and the suite re-ran after that fix.
+
 ### `diff --path limits the view to one file's commits, patch and uncommitted edits` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
