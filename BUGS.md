@@ -6,7 +6,11 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `a twice-failed gate on a red main that names no test goes on to review` failed, then passed on the same tree (flake under load) (found by the ci role 2026-12-03)
+
+Symptom: `node --test` full-suite run at tip 96c7fc6 recorded one failure in `test/review-precheck-watch.test.ts` — `AssertionError: main's gate command fails too: the failure is main's` (`actual: 'rejected'`, `expected: 'approved'`). Re-running the file isolated passes (6/6), and a full `npm test` re-run at the same tip passes (0 fail). Same shape as the earlier quarantined gate-race entries; no source fix applied.
+
+**Validation gap:** no-repro — did not reproduce deterministically; two green re-runs (isolated and full suite) at the same tip.
 
 ## Fixed
 
