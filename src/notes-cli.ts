@@ -51,8 +51,9 @@ import {
   type RoleLesson,
 } from "./roles/role-notes-write.js";
 
-/** The note's path, read ONLY from the environment — never from an argument. */
-const NOTES_PATH = process.env.TUMWATER_NOTES_PATH;
+/** The note's path, read ONLY from the environment — never from an argument. main() rejects
+ * an undefined/empty TUMWATER_NOTES_PATH before any helper runs; helpers take the path
+ * explicitly, so the non-null check lives in one place, not five `!` casts. */
 
 /** The lessons file beside the note: `<dirname(note)>/lessons/<basename>`. Derived, never an
  * argument (plans/typed-role-notes.md "Commands"). */
@@ -74,16 +75,16 @@ function readStdin(): string {
 
 /** Read the note's current text; a missing note reads as empty (show prints no note usage line
  * and no note). Any other read failure (EACCES, EISDIR) throws, never mistaken for empty. */
-function readNote(): string {
-  return readTextIfExists(NOTES_PATH!) ?? "";
+function readNote(notesPath: string): string {
+  return readTextIfExists(notesPath) ?? "";
 }
 
 /** Read the lessons' current text; a missing or empty store reads as the empty string (show
  * prints no lessons section). Any other read failure throws, like readNote. Returns the rendered
  * lesson lines (each naming its own text size) plus, when the store holds at least one lesson,
  * the lessons-store usage line — the same live count/bytes line `lesson list` prints. */
-function readLessonsText(): { text: string; usage: string | null } {
-  const text = readTextIfExists(lessonsPath(NOTES_PATH!));
+function readLessonsText(notesPath: string): { text: string; usage: string | null } {
+  const text = readTextIfExists(lessonsPath(notesPath));
   if (text === null) return { text: "", usage: null };
   const store = parseRoleLessonsText(text);
   // The next-id marker is internal bookkeeping, not a lesson: render only the lesson lines,
@@ -118,15 +119,16 @@ function refuse(message: string): number {
   return 1;
 }
 
-/** Write a non-empty note and announce it; assumes NOTES_PATH is set. Returns the exit code. */
-function writeNote(text: string): number {
+/** Write a non-empty note and announce it; main() has already checked TUMWATER_NOTES_PATH
+ * is set. Returns the exit code. */
+function writeNote(notesPath: string, text: string): number {
   if (text === "") {
     return refuse("nothing to write — use `tumwater-notes clear` to empty the note");
   }
   const error = validateRoleNote(text);
   if (error) return refuse(error);
   try {
-    writeRoleNote(NOTES_PATH!, text);
+    writeRoleNote(notesPath, text);
   } catch (err) {
     return refuse(`could not save the note: ${errorMessage(err)}`);
   }
@@ -134,9 +136,9 @@ function writeNote(text: string): number {
   return 0;
 }
 
-function cmdWrite(args: string[]): number {
+function cmdWrite(args: string[], notesPath: string): number {
   const [, flag, flagArg] = args;
-  if (flag === undefined) return writeNote(readStdin());
+  if (flag === undefined) return writeNote(notesPath, readStdin());
   if (flag === "--file") {
     if (flagArg === undefined || args.length > 3) return refuse(USAGE);
     let text: string;
@@ -145,22 +147,22 @@ function cmdWrite(args: string[]): number {
     } catch (err) {
       return refuse(`cannot read ${JSON.stringify(flagArg)}: ${errorMessage(err)}`);
     }
-    return writeNote(text);
+    return writeNote(notesPath, text);
   }
   return refuse(USAGE);
 }
 
-function cmdShow(flag: string | undefined): number {
+function cmdShow(flag: string | undefined, notesPath: string): number {
   if (flag !== undefined) return refuse(USAGE);
   let lessons: { text: string; usage: string | null };
   try {
-    lessons = readLessonsText();
+    lessons = readLessonsText(notesPath);
   } catch (err) {
     return refuse(`could not read the lessons: ${errorMessage(err)}`);
   }
   let note: string;
   try {
-    note = readNote();
+    note = readNote(notesPath);
   } catch (err) {
     return refuse(`could not read the note: ${errorMessage(err)}`);
   }
@@ -182,10 +184,10 @@ function cmdShow(flag: string | undefined): number {
   return 0;
 }
 
-function cmdClear(flag: string | undefined): number {
+function cmdClear(flag: string | undefined, notesPath: string): number {
   if (flag !== undefined) return refuse(USAGE);
   try {
-    writeRoleNote(NOTES_PATH!, "");
+    writeRoleNote(notesPath, "");
   } catch (err) {
     return refuse(`could not clear the note: ${errorMessage(err)}`);
   }
@@ -271,9 +273,9 @@ function lessonList(args: string[], lp: string): number {
 /** The `lesson` subcommands dispatch: `lesson <sub> <id?>`; `add` and `replace` read the
  * lesson's text from stdin. The lessons file and today's date are computed once and passed to
  * the mode helper each, which carries its own arity guard, IO, and print. */
-function cmdLesson(args: string[]): number {
+function cmdLesson(args: string[], notesPath: string): number {
   const [, sub] = args;
-  const lp = lessonsPath(NOTES_PATH!);
+  const lp = lessonsPath(notesPath);
   const date = formatDate(new Date());
   if (sub === "add") return lessonAdd(args, lp, date);
   if (sub === "replace") return lessonReplace(args, lp, date);
@@ -283,7 +285,8 @@ function cmdLesson(args: string[]): number {
 }
 
 function main(): number {
-  if (NOTES_PATH === undefined || NOTES_PATH === "") {
+  const notesPath = process.env.TUMWATER_NOTES_PATH;
+  if (!notesPath) {
     return refuse("this run keeps no notes");
   }
 
@@ -291,13 +294,13 @@ function main(): number {
   const [command, flag] = args;
   switch (command) {
     case "write":
-      return cmdWrite(args);
+      return cmdWrite(args, notesPath);
     case "show":
-      return cmdShow(flag);
+      return cmdShow(flag, notesPath);
     case "clear":
-      return cmdClear(flag);
+      return cmdClear(flag, notesPath);
     case "lesson":
-      return cmdLesson(args);
+      return cmdLesson(args, notesPath);
     default:
       process.stderr.write(`${USAGE}\n`);
       return 2;
