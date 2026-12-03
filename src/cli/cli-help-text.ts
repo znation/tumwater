@@ -422,7 +422,9 @@ Usage:
                                    url, author and its association, labels, the update time,
                                    tumwater's state for it (queued, declined with its reason, fixed
                                    by a sha, closed, waiting for a push, or every mirroring entry
-                                   retired) and the body excerpt when the ledger holds one;
+                                   retired), each backlog entry (file, section and heading) whose
+                                   heading mirrors it, read at the ledger's branch tip, and the
+                                   body excerpt when the ledger holds one;
                                    read-only, needing no ready repo and no gh; -f/--follow
                                    repaints this read every couple of seconds until Ctrl+C or the
                                    process that started it exits, re-reading the ledger each frame
