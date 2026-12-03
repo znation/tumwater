@@ -60,14 +60,23 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   }
   // report-tip:end
 
-  // The six totals above the charts, each with its average per day of the window.
+  // The totals above the charts, each with its average per day of the window.
   function reportSummary(data) {
     const t = data.totals;
     const days = Math.max(1, Number(data.days) || data.series.length || 1);
+    // The window's prompt-token readings, summed across the day series from the already-landed
+    // promptTokensByRole/cacheReadTokensByRole maps; a missing map or value is zero and the cache
+    // total clamps to the prompt total.
+    let prompt = 0, cache = 0;
+    for (const day of data.series || []) {
+      for (const v of Object.values(day.promptTokensByRole || {})) prompt += Number(v) || 0;
+      for (const v of Object.values(day.cacheReadTokensByRole || {})) cache += Number(v) || 0;
+    }
+    cache = Math.min(cache, prompt);
     // The per-day average every tile's sub-line carries: the shared "≈ " prefix and division by
     // the window's day count, with the tile's own formatter for the quotient (counts keep one
     // decimal, runs and tokens round, money reuses fmtUsd). One home for the prefix and the
-    // divisor, so the six tiles cannot drift on how an average is stated.
+    // divisor, so the tiles cannot drift on how an average is stated.
     const perDay = (value, fmt) => "≈ " + fmt(value / days);
     const tile = (label, ic, value, avg, extra) => "<div class='stat'><span class='stat-label'>" + icon(ic) + esc(label) +
       "</span><span class='stat-value'>" + esc(value) + "</span><span class='stat-sub'>" + esc(avg + " a day" + (extra || "")) + "</span></div>";
@@ -83,6 +92,8 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       ]),
       tile("Runs", "refresh", String(t.runs), perDay(t.runs, Math.round)),
       tile("Output tokens", "bars", fmtTokens(t.tokensOut), perDay(t.tokensOut, (v) => fmtTokens(Math.round(v)))),
+      tile("Prompt tokens", "bars", fmtTokens(prompt), perDay(prompt, (v) => fmtTokens(Math.round(v))),
+        prompt > 0 && cache > 0 ? " · " + Math.min(100, Math.round((100 * cache) / prompt)) + "% cached" : undefined),
       tile("Spent", "dollar", fmtUsd(t.costUsd), perDay(t.costUsd, fmtUsd),
         t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : undefined),
     ].join("");
@@ -401,7 +412,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       }
       // A scoped report drops to the four scoped tiles and says what it left out, mirroring the
       // CLI's --role report. The team-wide render is unchanged.
-      return "<div class='stats" + (d.role ? "" : " six") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
+      return "<div class='stats" + (d.role ? " five" : " seven") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
         block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)) +
         block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)) +
         (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +
