@@ -125,6 +125,14 @@ test("a suffixed phase still parses to its real key, and the streak renders once
   assert.equal(phaseInfo("deferred (backlog open) · no change ×2").detail, "backlog open");
   assert.equal(phaseDetail({ phase: "deferred (backlog open) · no change ×2", noChangeStreak: 2 },
     phaseInfo("deferred (backlog open) · no change ×2"), { running: true }), "backlog open · no change ×2");
+  // The self-check-reverted fragment, alone or after a cut-off one, is stripped the same way
+  // so the idle/deferred detail does not carry it twice.
+  assert.equal(phaseInfo("sleeping (for 1h) · self-check reverted ×2").key, "sleeping");
+  assert.equal(phaseInfo("idle: no unclaimed plans · self-check reverted ×2").detail, "no unclaimed plans");
+  assert.equal(phaseDetail({ phase: "due · self-check reverted ×2", revertedStreak: 2, nextRunAt: now - 5_000, backoffSeconds: 0 },
+    phaseInfo("due · self-check reverted ×2"), { running: true }), "starts on the next poll · self-check reverted ×2");
+  assert.equal(phaseDetail({ phase: "idle: no unclaimed plans · cut off ×2 · self-check reverted ×3", noChangeStreak: 2, cutOffStreak: 2, revertedStreak: 3 },
+    phaseInfo("idle: no unclaimed plans · cut off ×2 · self-check reverted ×3"), { running: true }), "no unclaimed plans · cut off ×2 · self-check reverted ×3");
   // A suffixed phase with a missing/zero streak parses clean and renders no suffix at all.
   assert.equal(phaseDetail({ phase: "due · no change ×3", nextRunAt: now - 5_000, backoffSeconds: 0 },
     phaseInfo("due · no change ×3"), { running: true }), "starts on the next poll");
