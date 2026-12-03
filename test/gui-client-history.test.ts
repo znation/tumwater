@@ -5,7 +5,7 @@ import { GUI_CLIENT_HISTORY_JS } from "../src/ui/gui/gui-client-history.js";
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { historyClass as sharedHistoryClass } from "../src/history/history-data.js";
 import { LOGS_SINCE_MAX_MS, SPARSE_WINDOW_NOTE } from "../src/events/event-window.js";
-import { clientRegion, clientScope, ESC_LINE, iconStub, CAPITALIZE_LINE, TIMESPAN_LINE } from "./helpers/gui-client-scope.js";
+import { clientRegion, clientScope, ESC_LINE, iconStub, CAPITALIZE_LINE, TIMESPAN_LINE, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
 
 // The dashboard's History view (src/ui/gui/gui-client-history.ts): the table it paints from
 // /api/history's rows, its run drill-down (the per-row details toggle and the card /api/run
@@ -104,12 +104,12 @@ function historyFetchScope(recallGrep: string | null, paths: string[]) {
   };
   return run(
     (key: string) => (key === "hist-grep" ? recallGrep : null),
-    () => {},
+    noopStore,
     () => false,
     () => undefined,
     iconStub,
     null,
-    () => {},
+    noopMarkActive,
     (title: string) => title,
     async (path: string) => {
       paths.push(path);
@@ -184,12 +184,12 @@ test("fetchHistory normalizes a persisted run count the toolbar does not offer",
   const run = new Function(...keys, code) as (...args: unknown[]) => { fetchHistory(throttled?: boolean): Promise<void> };
   await run(
     (key: string) => (key === "hist-n" ? "30" : null),
-    () => {},
+    noopStore,
     () => false,
     () => undefined,
     iconStub,
     null,
-    () => {},
+    noopMarkActive,
     (title: string) => title,
     async (path: string) => {
       paths.push(path);
@@ -361,7 +361,7 @@ test("fetchHistory drops and re-persists a role scope the team no longer lists",
     (id: string) => (id === "histrole" ? select : undefined),
     iconStub,
     { roles: [{ role: "feature" }, { role: "qa" }] },
-    () => {},
+    noopMarkActive,
     (title: string) => title,
     async (path: string) => { paths.push(path); return { rows: [] }; },
   ).fetchHistory(false);
@@ -451,12 +451,12 @@ test("fetchHistory keeps the server's modelSummary and a persisted By model mode
   };
   const scope = run(
     (key: string) => (key === "hist-mode" ? "models" : null),
-    () => {},
+    noopStore,
     () => false,
     () => undefined,
     iconStub,
     null,
-    () => {},
+    noopMarkActive,
     (title: string) => title,
     async () => ({ rows: [{ role: "clean" }], modelSummary: { models: [{ model: "m" }], total: { role: "total" } } }),
   );
@@ -487,12 +487,12 @@ test("fetchHistory rides the server summary and a persisted Summary mode survive
   };
   const scope = run(
     (key: string) => (key === "hist-mode" ? "summary" : null),
-    () => {},
+    noopStore,
     () => false,
     () => undefined,
     iconStub,
     null,
-    () => {},
+    noopMarkActive,
     (title: string) => title,
     async () => ({ rows: [{ role: "clean" }], summary: { roles: [{ role: "clean" }], total: { role: "total" } } }),
   );
@@ -587,7 +587,7 @@ test("clicking a By model button fetches that model's table; the chip clears it"
     el,
     iconStub,
     null,
-    () => {},
+    noopMarkActive,
     (t: string) => t,
     async (p: string) => { paths.push(p); return { rows: [] }; },
     FakeElement,

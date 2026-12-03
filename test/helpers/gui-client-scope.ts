@@ -58,8 +58,8 @@ export const errorPanelDiv = (title: string) => "<div class='error'>" + title + 
 /** The clickClosest stand-in for tests that never narrow to a target. */
 export const noopClickClosest = (): null => null;
 
-/** Shared no-op stand-ins for the report/team seams: recall() returns null, store() and
- * markActive() are side-effect-free. */
+/** Shared no-op stand-ins for the report/team/history seams: recall() returns null, store()
+ * and markActive() are side-effect-free. */
 export const noopRecall = (): null => null;
 export const noopStore = (): void => {};
 export const noopMarkActive = (): void => {};
