@@ -73,12 +73,13 @@ test("snapshot carries the quiet-hours window when configured and nothing when n
 test("snapshot evaluates the quiet-hours flag against the poll's `now`, not the wall clock", async () => {
   const repo = makeRepo();
   await initProject(repo, "test project");
-  // A 23:00-07:00 window. `now` is pinned to midnight (inside the window) even though the
-  // wall clock may sit outside it — the snapshot must take `now`, like the rest of the poll.
+  // A 23:00-07:00 window. One `now` sits inside it and one outside, so whichever side of the
+  // window the wall clock is on, the wall-clock reading disagrees with one of these assertions.
   writeConfig(repo, { quietHours: "23:00-07:00" });
-  const now = new Date("2026-12-02T00:30:00").getTime();
-  const snap = await snapshot(repo, undefined, now);
-  assert.equal(snap.inQuietHours, true, "the in-window flag follows the poll's clock");
+  const inside = new Date("2026-12-02T00:30:00").getTime();
+  const outside = new Date("2026-12-02T12:30:00").getTime();
+  assert.equal((await snapshot(repo, undefined, inside)).inQuietHours, true, "the in-window flag follows the poll's clock");
+  assert.equal((await snapshot(repo, undefined, outside)).inQuietHours, false, "the out-of-window flag follows the poll's clock");
 });
 
 test("snapshot lists one row per role id for a multi-instance role (part 5b/7)", async () => {
