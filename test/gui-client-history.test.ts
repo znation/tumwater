@@ -29,6 +29,7 @@ test("the History table renders run rows, escapes them, and filters by outcome",
     { ts: now - 5 * 60_000, time: "2026-09-29 15:33:31", role: "coverage", run: 5, result: "queued", model: "acme/m1", durationMs: 45_000, usage: "12.0k tok · $0.04", detail: "bumped coverage" },
     { ts: now - 9 * 60_000, time: "2026-09-29 15:29:00", role: "gone-loop", run: 7, result: "no_change", model: null, durationMs: null, usage: "", detail: "", cutOff: true },
     { ts: now - 20 * 60_000, time: "2026-09-29 15:18:00", role: "qa", run: 2, result: "error", model: "claude/x", durationMs: 240_000, usage: "900 tok", detail: "<script>x</script>" },
+    { ts: now - 30 * 60_000, time: "2026-09-29 15:08:00", role: "bugfix", run: 4, result: "no_change", model: null, durationMs: 60_000, usage: "1.0k tok", detail: "", selfCheckReverted: true },
   ];
   const html = historyTableHtml(rows, "all", new Set(["coverage", "qa"]));
   assert.match(html, /<th class='c-model'>Model<\/th>/, "the History table names a Model column after Result");
@@ -48,6 +49,7 @@ test("the History table renders run rows, escapes them, and filters by outcome",
   assert.match(html, /cut off/);
   assert.match(html, /title='cut off at the context ceiling'/);
   assert.equal((html.match(/<span class='muted' title='cut off at the context ceiling'>cut off<\/span>/g) ?? []).length, 1, "only the cut-off row carries the marker");
+  assert.equal((html.match(/<span class='muted' title='self-check reverted the whole change'>self-check reverted<\/span>/g) ?? []).length, 1, "only the self-check-reverted row carries the marker");
   assert.match(html, /<td class='num c-dur'>45s<\/td>/);
   assert.match(html, /<td class='num c-dur'>4m<\/td>/);
   assert.match(html, /<td class='num c-dur'>—<\/td>/, "a missing duration is a dash, never NaN");

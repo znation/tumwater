@@ -266,6 +266,26 @@ test("runRows carries a run's context cut-off and marks its result cell", () => 
   assert.equal(runRowsMatchingGrep([rows[1]!], "cut off").length, 1);
 });
 
+test("runRows carries self-check-reverted flags and marks the result cell", () => {
+  const rows = runRows(
+    [
+      endEvent({ ts: 1000, run: 1, result: "no_change", selfCheckReverted: true }),
+      endEvent({ ts: 3000, run: 2, result: "no_change", cutOff: true, selfCheckReverted: true }),
+      endEvent({ ts: 4000, run: 3, result: "no_change" }),
+    ],
+    20,
+    null,
+  );
+  assert.equal("selfCheckReverted" in rows[0]!, false);
+  assert.equal(rows[1]!.selfCheckReverted, true);
+  assert.equal(rows[2]!.selfCheckReverted, true);
+  assert.equal(runRowCells(rows[0]!).result, "no change");
+  assert.equal(runRowCells(rows[1]!).result, "no change (cut off) (self-check reverted)");
+  assert.equal(runRowCells(rows[2]!).result, "no change (self-check reverted)");
+  assert.equal(runRowsMatchingGrep([rows[2]!], "self-check reverted").length, 1);
+  assert.equal(runRowsMatchingGrep([rows[0]!], "self-check reverted").length, 0);
+});
+
 test("runRows collapses and truncates the detail to keep the row one line", () => {
   const rows = runRows(
     [endEvent({ ts: 1000, run: 1, summary: "wrapped  across\nmany   lines" })],

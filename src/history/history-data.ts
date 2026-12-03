@@ -216,6 +216,10 @@ export interface RunRow {
    * when the end carried no such flag, so an older run_end or a deliberate no-op keeps
    * today's exact row and `history --json` shape. */
   cutOff?: boolean;
+  /** The `run_end`'s self-check-reverted flag (`selfCheckReverted: true` when the pre-queue
+   * self-check's one-turn fix-up reverted the whole change, ending the run `no_change`),
+   * true-only like cutOff: absent when the end carried no such flag. */
+  selfCheckReverted?: boolean;
   usage: string;
   detail: string;
 }
@@ -242,7 +246,11 @@ export function runRowCells(row: RunRow): RunRowCells {
   return {
     role: roleLabel(row.role),
     run: String(row.run),
-    result: row.cutOff === true ? `${eventTypeLabel(row.result)} (cut off)` : eventTypeLabel(row.result),
+    result: [
+      eventTypeLabel(row.result),
+      row.cutOff === true ? "(cut off)" : null,
+      row.selfCheckReverted === true ? "(self-check reverted)" : null,
+    ].filter((x) => x !== null).join(" "),
     model: row.model ?? "",
     duration: row.durationMs === null ? "—" : shortSpanPhrase(row.durationMs),
     usage: row.usage,
@@ -426,6 +434,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     costUsd: usage.costUsd,
     ...(peak > 0 ? { peakContextTokens: peak } : {}),
     ...(e.cutOff === true ? { cutOff: true } : {}),
+    ...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {}),
     role: eventRole(e),
     run: eventRun(e),
     result: queuedRowResult(e, outcomeText(e), evidence),

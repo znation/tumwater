@@ -610,7 +610,7 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
           "<td title='" + esc(r.time) + "'><span class='clamp1'>" + esc(fmtAgo(r.ts)) + "</span></td>" +
           "<td class='mono'>" + esc(roleLabel(r.role)) + "</td>" +
           "<td class='c-run num muted'>#" + esc(r.run) + "</td>" +
-          "<td><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span>" + (r.cutOff === true ? " <span class='muted' title='cut off at the context ceiling'>cut off</span>" : "") + "</td>" +
+          "<td><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span>" + (r.cutOff === true ? " <span class='muted' title='cut off at the context ceiling'>cut off</span>" : "") + (r.selfCheckReverted === true ? " <span class='muted' title='self-check reverted the whole change'>self-check reverted</span>" : "") + "</td>" +
           clampedCellHtml("c-model", "clamp1", r.model) +
           clampedCellHtml("c-detail", "clamp2", r.detail) +
           "<td class='num c-dur'>" + durCell(r.durationMs) + "</td>" +
