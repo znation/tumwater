@@ -656,6 +656,16 @@ test("doctor --grep prints only matching check names without running a check", a
   assert.equal(miss.stdout, "no doctor check names match \"nonexistent\"\n");
 });
 
+test("doctor --grep treats a flag-shaped pattern as the pattern, not a mode", async () => {
+  const dir = tmpdir();
+  // --list-checks sits in --grep's value slot, so it is the pattern: the run path finds no
+  // check name containing it and fails (it must not route into the listing mode).
+  const r = await cli(dir, "doctor", "--grep", "--list-checks");
+  assert.equal(r.code, 1, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stderr, /no doctor check names match/);
+  assert.equal(r.stdout, "");
+});
+
 test("doctor --grep prints no-match line (exit 0) on --list-checks, fails a run (exit 1)", async () => {
   const dir = tmpdir();
   // The run path uses the full check pipeline; a grep miss must fail before any check runs.

@@ -153,18 +153,20 @@ export async function cmdDoctor(root: string, args: string[], seams: FollowViewS
   // The names-only listing mode, before parseDoctorChecks so it never imports the check
   // modules or touches the repo: text prints each name on its own line in array order with
   // no header, verdict or blank line; --json prints the same names as one `checks` array.
-  if (args.includes("--list-checks")) {
+  // Every mode and rival-flag scan below reads `noGrepValue`, not `args`: a flag-shaped
+  // --grep pattern is the pattern, so it must not route the command (parseGrepFlag's rest).
+  if (noGrepValue.includes("--list-checks")) {
     runDoctorListChecks(noGrepValue, checkNames, grepLower, grepRaw);
     return;
   }
-  const follow = hasFollowFlag(args);
+  const follow = hasFollowFlag(noGrepValue);
   const parsed = parseDoctorChecks(checkNames);
   const only = grepLower === null ? parsed : grepNarrow(parsed, grepLower, grepRaw);
   if (follow) {
-    await runDoctorFollow(root, args, only, seams);
+    await runDoctorFollow(root, noGrepValue, only, seams);
     return; // A Ctrl+C or parent-death end leaves process.exitCode untouched (the one-shot exit contract below is the one-shot's).
   }
-  await runDoctorOnce(root, args, only);
+  await runDoctorOnce(root, noGrepValue, only);
 }
 
 /** Narrow a parsed check-name list to the grep intersection (or the grep matches alone when

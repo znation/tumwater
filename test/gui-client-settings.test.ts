@@ -401,6 +401,11 @@ test("the settings region is spliced into the served script, and the boot routes
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='issues-view'\]/);
   assert.match(GUI_CLIENT_BOOT_JS, /issueViewClick\(issView\.dataset\.position\)/);
   assert.match(GUI_CLIENT_BOOT_JS, /data-action='doctor-rerun'/);
+  // The Health card's Search box is in the settings region and rides the same change delegate,
+  // handing its value to setDoctorGrep.
+  assert.match(GUI_CLIENT_BOOT_JS, /input\[data-action='doctor-grep'\]/);
+  assert.match(GUI_CLIENT_BOOT_JS, /setDoctorGrep\(docGrep\.value\)/);
+  assert.match(clientRegion("settings-view"), /data-action='doctor-grep'/);
   // …and the boot carries the Clear click selector beside the Save submit wiring.
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='unset'\]/);
   assert.match(GUI_CLIENT_BOOT_JS, /clearSetting\(form\)/);
