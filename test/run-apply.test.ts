@@ -766,6 +766,30 @@ test("applyRunOutcome: any non-quiet-kill outcome resets the quiet-kill streak",
   assert.equal(s.consecutiveErrors, 1);
 });
 
+test("applyRunOutcome: a reverted run grows the reverted streak; any other outcome resets it", () => {
+  const cfg = testConfig();
+  const s = freshRunnerState("feature");
+  applyRunOutcome(s, cfg, "feature", { result: "no_change", selfCheckReverted: true });
+  assert.equal(s.revertedStreak, 1);
+  applyRunOutcome(s, cfg, "feature", { result: "no_change", selfCheckReverted: true });
+  assert.equal(s.revertedStreak, 2);
+  // A plain no_change (no flag) does not count: only the discarded-work subset does.
+  const p = freshRunnerState("feature");
+  p.revertedStreak = 2;
+  applyRunOutcome(p, cfg, "feature", { result: "no_change" });
+  assert.equal(p.revertedStreak, 0);
+  for (const result of ["changed", "queued", "error", "skipped"] as const) {
+    const r = freshRunnerState("feature");
+    r.revertedStreak = 2;
+    applyRunOutcome(r, cfg, "feature", { result });
+    assert.equal(r.revertedStreak, 0, `${result} resets the reverted streak`);
+  }
+  const c = freshRunnerState("feature");
+  c.revertedStreak = 2;
+  applyRunOutcome(c, cfg, "feature", { result: "no_change", cutOff: true });
+  assert.equal(c.revertedStreak, 0, "a cut-off-only no_change resets it");
+});
+
 test("applyRunOutcome: a no_change run grows the no-change streak; any other result resets it", () => {
   const cfg = testConfig();
   // A no_change run increments the streak, from absent or from a prior count.

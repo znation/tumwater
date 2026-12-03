@@ -11,7 +11,7 @@ import { maintenanceQuotaForPoll } from "../status/status-polls.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
 import { baseRoleOf, runnerIds, runnerPaused } from "../roles/runner-ids.js";
-import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, errorStreakAtWarn } from "../run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, REVERTED_STREAK_WARN, errorStreakAtWarn } from "../run/run-apply.js";
 import { squash } from "../text/text.js";
 import { usd } from "../text/format.js";
 import { parseQuietHours, quietHoursStatus, quietWindowEnd, roleQuietHold } from "../scheduling/quiet-hours.js";
@@ -237,6 +237,19 @@ export function checkCutOffStreaks(root: string, config: TumwaterConfig | undefi
     ? " — give the role a smaller task or a longer context window"
     : " — give each role a smaller task or a longer context window";
   return warnOutcome(`cut off run after run: ${phrases.join("; ")}${fix}`);
+}
+
+/** The `self-check reverts` check: names each enabled role whose `revertedStreak` is at or past
+ * REVERTED_STREAK_WARN, with its streak and the fix — the filed bug's finding. Read-only; it
+ * reads the same persisted streak the run-detail/digest price the discarded work from. A warn,
+ * not a fail: a reverted run burns the run's authoring spend but does not stop the team. */
+export function checkSelfCheckRevertStreaks(root: string, config: TumwaterConfig | undefined): CheckOutcome {
+  if (config === undefined) return uncheckedConfigOutcome();
+  const hit = loadRunnerStates(root, config).filter((s) => (s.revertedStreak ?? 0) >= REVERTED_STREAK_WARN);
+  if (hit.length === 0) return okOutcome("no role losing runs to its own self-check");
+  const phrases = hit.map((s) => `${roleLabel(s.role)}: ${s.revertedStreak ?? 0} consecutive runs reverted by the pre-queue self-check`);
+  const fix = " — fix the finding the run's filed bug names, or give the role a smaller task";
+  return warnOutcome(`reverted run after run: ${phrases.join("; ")}${fix}`);
 }
 
 /** The `main red` check: warns when main has been red over RED_MAIN_WARN_MS (the guardrail,

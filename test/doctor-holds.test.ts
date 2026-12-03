@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkBudget, checkCutOffStreaks, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours } from "../src/doctor/doctor-holds.js";
+import { checkBudget, checkCutOffStreaks, checkErrorStreaks, checkMainRed, checkMaintenanceQuota, checkPause, checkProviderHolds, checkQuietHours, checkSelfCheckRevertStreaks } from "../src/doctor/doctor-holds.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { pauseTeam, pauseRole } from "../src/team/team-state.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { humanSeconds } from "../src/text/datetime.js";
-import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, ERROR_STREAK_WARN } from "../src/run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, ERROR_STREAK_BREAKER, ERROR_STREAK_WARN, REVERTED_STREAK_WARN } from "../src/run/run-apply.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 test("checkPause: no markers is ok", () => {
@@ -354,6 +354,28 @@ test("checkProviderHolds: a backend-failure kind is named verbatim", () => {
   assert.equal(out.level, "warn");
   assert.match(out.detail, /connection/);
   assert.match(out.detail, /reviewer/);
+});
+
+test("checkSelfCheckRevertStreaks: unreadable config is not checked", () => {
+  const r = checkSelfCheckRevertStreaks(tmpdir("tw-revert-"), undefined);
+  assert.equal(r.level, "ok");
+  assert.match(r.detail, /not checked/);
+});
+
+test("checkSelfCheckRevertStreaks: no role at or past the warn bar is ok", () => {
+  assert.deepEqual(checkSelfCheckRevertStreaks(tmpdir("tw-revert-"), bcfg({})), { level: "ok", detail: "no role losing runs to its own self-check" });
+  const root = tmpdir("tw-revert-");
+  saveRunnerState(root, { ...freshRunnerState("feature"), revertedStreak: REVERTED_STREAK_WARN - 1 });
+  assert.equal(checkSelfCheckRevertStreaks(root, bcfg({})).level, "ok");
+});
+
+test("checkSelfCheckRevertStreaks: a role at the bar warns naming the role, the streak and the fix", () => {
+  const root = tmpdir("tw-revert-");
+  saveRunnerState(root, { ...freshRunnerState("feature"), revertedStreak: REVERTED_STREAK_WARN });
+  const r = checkSelfCheckRevertStreaks(root, bcfg({}));
+  assert.equal(r.level, "warn");
+  assert.match(r.detail, /feature: 2 consecutive runs reverted by the pre-queue self-check/);
+  assert.match(r.detail, /fix the finding the run's filed bug names, or give the role a smaller task$/);
 });
 
 test("checkCutOffStreaks: unreadable config is not checked", () => {

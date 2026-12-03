@@ -82,6 +82,11 @@ export const CUT_OFF_RESUME_LIMIT = 3;
  * cut-off runs is a pattern; one is ordinary. One sensible default, no knob. */
 export const CUT_OFF_STREAK_WARN = 2;
 
+/** The bar the doctor's `self-check reverts` row shares: two or more consecutive reverted runs
+ * is a pattern; one is ordinary — the same "two is a pattern, one is ordinary" rationale as
+ * CUT_OFF_STREAK_WARN. One sensible default, no knob. */
+export const REVERTED_STREAK_WARN = 2;
+
 /** Resumes granted to one quiet-kill streak before the role abandons the starved pi session
  * and takes a fresh run on the idle ladder. A session the backend defers past the quiet
  * watchdog every attempt would otherwise re-send the same input immediately and forever,
@@ -91,9 +96,10 @@ export const CUT_OFF_STREAK_WARN = 2;
 export const QUIET_KILL_RESUME_LIMIT = 3;
 
 /** Bump a streak counter to `current + 1` when `hit`, and reset it to 0 otherwise — the one
- * home of the cut-off, quiet-kill and no-change streaks' shared shape in applyRunOutcome, so
- * the three count identically. (The consecutive-error streak does NOT share it: it resumes
- * from a `queued`-ended run rather than resetting, so it keeps its own longer arm.) */
+ * home of the shared streak shape in applyRunOutcome (cut-off, quiet-kill, no-change, skipped
+ * and self-check-reverted), so each counts identically. (The consecutive-error streak
+ * does NOT share it: it resumes from a `queued`-ended run rather than resetting, so it
+ * keeps its own longer arm.) */
 function bumpOrResetStreak(current: number | undefined, hit: boolean | undefined): number {
   return hit ? (current ?? 0) + 1 : 0;
 }
@@ -128,6 +134,8 @@ function applyRunStreaks(s: RunnerState, outcome: RunOutcome): void {
   // resume limit too: the next fresh run's prompt names how many attempts the window has eaten
   // (buildCutOffNote), so the count must not freeze at the limit. Any other outcome resets it.
   s.cutOffStreak = bumpOrResetStreak(s.cutOffStreak, outcome.cutOff);
+  // A reverted run is also a `no_change`, but only the discarded-work subset grows this count.
+  s.revertedStreak = bumpOrResetStreak(s.revertedStreak, outcome.selfCheckReverted === true);
   // The error streak counts consecutive failed runs; any other result resets it
   // (BUGS.md 2026-09-15: 44 identical failures raised no alarm). A run whose leftover
   // recovery re-pinned a pin its last merge failed counts too, even though the run

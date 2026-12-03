@@ -109,6 +109,7 @@ function healScalarNumbers(s: RunnerState): void {
   healOptionalNumber(s, "lastMergedAt");
   healOptionalNumber(s, "wokenAt");
   healOptionalNumber(s, "cutOffStreak");
+  healOptionalNumber(s, "revertedStreak");
   healOptionalNumber(s, "quietKillStreak");
   healOptionalNumber(s, "consecutiveErrors");
   healOptionalNumber(s, "noChangeStreak");

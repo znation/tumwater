@@ -104,6 +104,12 @@ export interface RunnerState {
   /** Consecutive runs that ended truncated at the context ceiling. Bounds cut-off resumes:
    * past the limit the runner abandons the runaway task and falls back to a fresh run. */
   cutOffStreak?: number;
+  /** Consecutive runs whose pre-queue self-check fix-up reverted the whole change (`no_change`
+   * flagged `selfCheckReverted`). Observational only — read by the doctor's `self-check reverts`
+   * row, never by scheduling — so a role that keeps losing runs to its own self-check is visible
+   * instead of a run of quiet `no change`s. Reset by any outcome that is not a reverted run.
+   * Absent on states written before the field existed — reads as 0. */
+  revertedStreak?: number;
   /** Consecutive runs ended by the quiet watchdog (`quiet_killed`). Bounds quiet-kill
    * resumes: while at or under the limit the runner resumes the starved session promptly,
    * past it the runner abandons the session and takes a fresh run on the idle ladder, so a
