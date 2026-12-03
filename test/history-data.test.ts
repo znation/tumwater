@@ -262,6 +262,43 @@ test("runRows shows tokens and cost only when the event carries them", () => {
   assert.equal(zero.usage, "");
 });
 
+test("runRows adds prompt tokens and cache share to the Usage cell", () => {
+  const full = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46500, cacheReadTokens: 31000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached) · $0.50");
+
+  const promptOnly = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46500, cacheReadTokens: 31000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached)");
+
+  const noCache = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46500 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(noCache.usage, "46.5k prompt tok");
+
+  const clamped = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 100, cacheReadTokens: 200 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(clamped.usage, "100 prompt tok (100% cached)");
+
+  const noPrompt = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(noPrompt.usage, "1234 tok · $0.50");
+});
+
 test("runRows carries a positive peakContextTokens and omits an absent or zero one", () => {
   const rows = runRows(
     [

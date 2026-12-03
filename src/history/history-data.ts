@@ -279,6 +279,9 @@ export interface RunRow {
   /** The run_end's subscription-equivalent API spend, positive-only like the peak field: the key
    * is absent when the end carried none (or zero), so an older run_end keeps today's exact row. */
   notionalCostUsd?: number;
+  /** The row's rendered Usage cell: output tokens and cost, plus the prompt total and its
+   * cache-read share when the run reported them (`46.5k prompt tok (67% cached)`), else
+   * exactly `usageText(e)`. Served to `--json` and the dashboard's History table unchanged. */
   usage: string;
   detail: string;
 }

@@ -9,8 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-_None yet._
-
 ### The event feed marks a run whose `run_end` was cut off at its context ceiling or reverted by the pre-queue self-check, so an operator scanning `tumwater logs` or the dashboard's activity rows sees discarded or truncated work instead of reading it as an ordinary `no change` (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the in-flight `tumwater history --summary` compactions entry (src/history/, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/cli-start.test.ts, test/gui-client-history.test.ts, docs/cli.md) and the in-flight `tumwater report` per-model self-check entry (src/report/, test/report*.test.ts, docs/cli.md); none names src/events/event-format-run.ts or test/event-format.test.ts, and this entry adds no report fold, history column, status cell, CLI flag, config key, event field, endpoint or GUI chart; it reads the already-landed `run_end.cutOff` and `run_end.selfCheckReverted` and edits docs/cli.md's `tumwater logs` clause, which neither waiting entry edits; touches src/events/event-format-run.ts test/event-format.test.ts docs/cli.md)
 
 **Goal.** `tumwater history`'s listing and trail header, `tumwater-team runs`, the day report, the status resting cell and the failure digest all name a run the pre-queue self-check reverted or the model cut off at its context ceiling. The live event feed does not: `runEndMessage` prints `run #N <outcome>` with any summary and usage, so a discarded or truncated run's own `run_end` line reads exactly like a benign no-change, and only a separate warning event hints at the revert. Append the same ` (cut off)` and ` (self-check reverted)` suffixes the other run listings print, so an operator scanning `tumwater logs` (or the dashboard's activity rows, which render the same line builder) sees what happened on the run's own line.
@@ -28,6 +26,8 @@ _None yet._
 - The dashboard's activity row message for those same events (`eventFeedItem`) carries the same suffix, because it renders the same line builder, and the history trail's `run_end` line shows it too; the trail header's own `cut off at the context ceiling` and `change reverted by the pre-queue self-check` markers are unchanged.
 - `tumwater logs --grep "(cut off)"` matches the cut-off `run_end` line as well as any other line whose rendered text names it, because the shared grep haystack is the rendered line.
 - docs/cli.md's `tumwater logs` clause names both suffixes, and the existing event-format tests pass with only the new cases added.
+
+**Needs review 2026-12-03 by feature: plan defect — already landed on main.** `runEndFlags` and its tests are in src/events/event-format-run.ts and test/event-format.test.ts at main's tip (commit 92b5438ba / bc9b07545), and docs/cli.md's `tumwater logs` clause already names both suffixes; nothing remains to build.
 
 **Do not.** Change the `run_end` writer, the warning event the self-check logs, the history listing or trail-header markers, `tumwater-team runs`, the report folds or lines, the status cells, the failure digest or the dashboard charts; add an event field, CLI flag, config key, endpoint or GUI surface; or touch src/history/, src/report/, src/ui/gui/, src/team-cli.ts, src/runner/, src/run/ or src/doctor/.
 

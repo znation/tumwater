@@ -325,17 +325,18 @@ test("history --summary prints prompt tok and cached columns and JSON rows carry
   assert.equal(payload.total.preEditPromptTokens, 3000);
 });
 
-test("history listing Usage cell names prompt tokens and cache share", async () => {
+test("history listing Usage cell and --json row carry prompt tokens and cache share", async () => {
   const repo = makeRepo();
-  await initProject(repo, "cli history prompt");
+  await initProject(repo, "cli history prompt usage");
   writeEvents(repo, [
     { ts: 1787222695956, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1234, costUsd: 0.5, promptTokens: 46500, cacheReadTokens: 31000 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const text = await cli(repo, "history");
   assert.equal(text.code, 0);
-  assert.match(text.stdout, /1234 tok · 46\.5k prompt tok \(67% cached\) · \$0\.50/);
+  assert.match(text.stdout, /feature\s+#1\s+merged[^\n]*1234 tok · 46\.5k prompt tok \(67% cached\) · \$0\.50/);
   const json = await cli(repo, "history", "--json");
-  const payload = JSON.parse(json.stdout) as { rows: Array<{ usage?: string; promptTokens?: number; cacheReadTokens?: number }> };
+  assert.equal(json.code, 0);
+  const payload = JSON.parse(json.stdout) as { rows: Array<{ usage: string; promptTokens?: number; cacheReadTokens?: number }> };
   assert.equal(payload.rows.length, 1);
   assert.equal(payload.rows[0]!.usage, "1234 tok · 46.5k prompt tok (67% cached) · $0.50");
   assert.equal(payload.rows[0]!.promptTokens, 46500);
