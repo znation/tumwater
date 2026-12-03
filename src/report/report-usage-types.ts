@@ -236,9 +236,10 @@ export interface UsageFold {
  * `runs` (the per-day series derives it by summing `runsByRole`), and the merge trio required
  * rather than optional as in `UsageFold` — a day slot is seeded from `zeroUsageFold()`, so it
  * always carries the zeros, where a bare window accumulator may carry no merge fields at all.
- * `mergeFailed` stays optional (absent until the first `merge_failed`). `zeroUsageFold()` below
- * returns this shape minus that one optional field, so the per-day slot and the trailing-window
- * accumulator cannot drift. `src/report/report-fold.ts` keeps the day-keyed cache of these. */
+ * `mergeFailed` stays optional (absent until the first `merge_failed`). `zeroUsageFold()` in
+ * src/report/report-usage-fold.ts returns this shape minus that one optional field, so the per-day
+ * slot and the trailing-window accumulator cannot drift. `src/report/report-fold.ts` keeps the
+ * day-keyed cache of these. */
 export type DayFold = Omit<UsageFold, "runs"> &
   Required<Pick<UsageFold, "mergeRuns" | "mergeTokens" | "mergeCostUsd">>;
 
