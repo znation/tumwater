@@ -35,6 +35,9 @@ test("the History table renders run rows, escapes them, and filters by outcome",
   assert.match(html, /<td class='c-model'><span class='clamp1' title='acme\/m1'>acme\/m1<\/span><\/td>/, "a row that ran on a model shows its selector");
   assert.match(html, /<td class='c-model'><span class='clamp1' title='claude\/x'>claude\/x<\/span><\/td>/);
   assert.match(html, /<td class='c-model'><span class='clamp1' title=''><span class='muted'>—<\/span><\/span><\/td>/, "a row with no model shows a muted dash");
+  assert.match(html, /<td class='c-detail'><span class='clamp2' title='bumped coverage'>bumped coverage<\/span><\/td>/, "a row's detail shows in its own clamp with the verbatim tooltip");
+  assert.match(html, /<td class='c-detail'><span class='clamp2' title=''><span class='muted'>—<\/span><\/span><\/td>/, "a row with no detail shows a muted dash");
+  assert.match(html, /<td class='c-detail'><span class='clamp2' title='&lt;script&gt;x&lt;\/script&gt;'>&lt;script&gt;x&lt;\/script&gt;<\/span><\/td>/, "detail is escaped in both the body and the tooltip");
   assert.match(html, /<tr class='clickable' data-open='coverage'>/, "a team role's row opens its drawer");
   assert.match(html, /<tr><td class='c-x'><\/td><td title='2026-09-29 15:29:00'>/, "a row for a role no longer in the team is plain and carries no toggle");
   assert.match(html, /5m ago/);

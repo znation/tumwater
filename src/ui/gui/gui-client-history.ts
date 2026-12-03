@@ -567,9 +567,10 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // the set of the team's role ids, whose rows open that role's drawer. Pure — the view's
   // render paints what this returns.
   // One clamped list cell: a muted dash when the value is empty (so a missing model or
-  // detail never renders as an empty clamped span with an empty title), otherwise the value
-  // escaped in its clamp class with the verbatim text in the tooltip. Shared by the Model
-  // and Detail cells so the two cannot drift on the empty-value rule or the clamp class.
+  // detail shows a dash rather than a blank cell), otherwise the value escaped in its clamp
+  // class with the verbatim text in the tooltip (empty when the value is empty). Shared by
+  // the Model and Detail cells so the two cannot drift on the empty-value rule or the clamp
+  // class.
   function clampedCellHtml(cls, clamp, value) {
     const v = value === null || value === undefined ? "" : String(value);
     const body = v ? esc(v) : "<span class='muted'>—</span>";
