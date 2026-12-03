@@ -287,9 +287,10 @@ export interface RunRowCells {
   usage: string;
 }
 
-/** One run row's rendered cells — the label each column shows, including the `(cut off)` suffix on
- * a cut-off result, the em dash for a run with no duration, and the preformatted usage. The one
- * home of those renderings; history-render.ts's row writers lay the cells out. */
+/** One run row's rendered cells — the label each column shows, including the `(cut off)` and
+ * `(self-check reverted)` suffixes on a flagged result, the em dash for a run with no duration,
+ * and the preformatted usage. The one home of those renderings; history-render.ts's row writers
+ * lay the cells out. */
 export function runRowCells(row: RunRow): RunRowCells {
   return {
     role: roleLabel(row.role),
@@ -470,8 +471,8 @@ function queuedRowResult(e: HarnessEvent, rawResult: string, evidence: RunRowEvi
 }
 
 /** Assemble one row from its `run_end` and the shared evidence: the raw usage numbers folded
- * into the payload, the positive-only peak and cut-off flags, the join-or-plain model map,
- * the paired duration, and the detail squash. */
+ * into the payload, the positive-only peak and the true-only cut-off and self-check-reverted
+ * flags, the join-or-plain model map, the paired duration, and the detail squash. */
 function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
   const usage = eventUsage(e);
   const peak = nonNegativeNumber(e.peakContextTokens, 0);
