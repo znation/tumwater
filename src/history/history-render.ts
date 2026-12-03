@@ -88,8 +88,8 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
-  const cols = ["runs", "changes", "none", "refused", "problems", "tokens", "peak", "cost", "time"] as const;
-  const colLabel: Record<(typeof cols)[number], string> = { runs: "runs", changes: "changes", none: "none", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", cost: "cost", time: "time" };
+  const cols = ["runs", "changes", "none", "cutoff", "refused", "problems", "tokens", "peak", "cost", "time"] as const;
+  const colLabel: Record<(typeof cols)[number], string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", cost: "cost", time: "time" };
   const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: (typeof cols)[number]): string =>
     c === "tokens"
       ? compactTokens(r.tokens)
@@ -103,7 +103,11 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
             ? r.durationMs === undefined
               ? "—"
               : humanSeconds(r.durationMs / 1000)
-            : String(c === "runs" ? r.runs : r[c]);
+            : c === "cutoff"
+              ? r.cutOffRuns === undefined
+                ? "—"
+                : String(r.cutOffRuns)
+              : String(c === "runs" ? r.runs : r[c]);
   const widths = cols.map((c) => Math.max(colLabel[c].length, ...all.map((r) => cell(r.row, c).length)));
   const line = (role: string, cells: string[], lastChange: string): string =>
     [padToWidth(role, roleWidth), ...cells.map((c, i) => c.padStart(widths[i] ?? 0)), lastChange].join("  ").trimEnd();

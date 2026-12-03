@@ -187,11 +187,11 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   assert.deepEqual(text.stdout.split("\n").map((l) => l.trimEnd()), [
-    "role     runs  changes  none  refused  problems  tokens  peak ctx   cost  time  last change",
-    "bugfix      1        0     0        0         1       0         —  $0.00     —  —",
-    "clean       1        0     1        0         0       0         —  $0.00     —  —",
-    `feature     1        1     0        0         0    2400         —  $0.02    4s  ${when}`,
-    `total       3        1     1        0         1    2400         —  $0.02    4s  ${when}`,
+    "role     runs  changes  none  cut off  refused  problems  tokens  peak ctx   cost  time  last change",
+    "bugfix      1        0     0        —        0         1       0         —  $0.00     —  —",
+    "clean       1        0     1        —        0         0       0         —  $0.00     —  —",
+    `feature     1        1     0        —        0         0    2400         —  $0.02    4s  ${when}`,
+    `total       3        1     1        —        0         1    2400         —  $0.02    4s  ${when}`,
     "",
   ]);
 
@@ -208,8 +208,29 @@ test("history --summary tallies each role's outcomes over the rows the table wou
 
   const problems = await cli(repo, "history", "--summary", "--result", "problems");
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
-  assert.match(problems.stdout, /^total +1 +0 +0 +0 +1 +0 +— +\$0\.00 +— +—$/m);
+  assert.match(problems.stdout, /^total +1 +0 +0 +— +0 +1 +0 +— +\$0\.00 +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
+});
+
+test("history --summary counts a cut-off run in a `cut off` column while still counting it in `none`", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli history cutoff");
+  writeEvents(repo, [
+    { ts: 1787222695956, loop: "clean", type: "run_end", run: 1, result: "no_change", cutOff: true }, // retired-name-ok: legacy event field in a fixture
+    { ts: 1787222700000, loop: "clean", type: "run_end", run: 2, result: "no_change" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const text = await cli(repo, "history", "--summary");
+  const lines = text.stdout.trimEnd().split("\n");
+  assert.match(lines[0]!, /cut off/);
+  assert.match(lines[1]!, /^clean +2 +0 +2 +1 +0 +0/);
+  const json = await cli(repo, "history", "--summary", "--json");
+  const payload = JSON.parse(json.stdout) as { roles: { role: string; none: number; cutOffRuns?: number }[]; total: { none: number; cutOffRuns?: number } };
+  assert.deepEqual(
+    payload.roles.find((r) => r.role === "clean"),
+    { role: "clean", runs: 2, changes: 0, none: 2, cutOffRuns: 1, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null },
+  );
+  assert.equal(payload.total.cutOffRuns, 1);
+  assert.equal(payload.total.none, 2);
 });
 
 test("history --summary keeps the empty-state output on an empty log", async () => {

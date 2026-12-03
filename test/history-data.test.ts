@@ -840,6 +840,42 @@ test("runRows takes a list of role ids, joining each queued row's merge verdict"
   assert.deepEqual(runRows(events, 10, ["feature"]), runRows(events, 10, "feature"));
 });
 
+test("summarizeRunRows counts cut-off rows in cutOffRuns beside none, zero-absent", () => {
+  const row = (role: string, cutOff?: boolean): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "no_change", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(cutOff === true ? { cutOff: true } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([row("clean", true), row("clean"), row("clean", true), row("bugfix")]);
+  assert.equal(summary.roles.find((r) => r.role === "clean")!.cutOffRuns, 2);
+  assert.equal(summary.roles.find((r) => r.role === "clean")!.none, 3);
+  assert.equal("cutOffRuns" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal(summary.total.cutOffRuns, 2);
+  assert.equal(summary.total.none, 4);
+  assert.equal("cutOffRuns" in summarizeRunRows([]).total, false);
+  const byModel = summarizeRunRowsByModel([
+    { ...row("clean", true), model: "a/m1" },
+    { ...row("clean"), model: "a/m1" },
+    { ...row("clean", true), model: "b/m2" },
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.cutOffRuns, 1);
+  assert.equal(byModel.models.find((m) => m.model === "b/m2")!.cutOffRuns, 1);
+});
+
+test("renderSummary prints the cut off column between none and refused", () => {
+  const row = (role: string, cutOffRuns?: number): HistorySummaryRow => ({
+    role, runs: 2, changes: 0, none: 2, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(cutOffRuns !== undefined ? { cutOffRuns } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({
+    roles: [row("clean", 2), row("bugfix")],
+    total: row("total", 2),
+  });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /none\s+cut off\s+refused/);
+  const clean = lines[1]!.split(/\s+/);
+  assert.equal(clean[4], "2"); // role, runs, changes, none, cut off
+  const bugfix = lines[2]!.split(/\s+/);
+  assert.equal(bugfix[4], "—");
+});
+
 test("summarizeRunRowsByModel tallies per model with the null bucket last and the same total", () => {
   const row = (model: string | null, result: string): RunRow => ({
     ts: 0, time: "", role: "feature", run: 1, result, model, durationMs: null, tokens: 0, costUsd: 0, usage: "", detail: "",

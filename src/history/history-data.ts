@@ -82,6 +82,11 @@ export interface HistorySummaryRow {
    * JSON shape. Absent for a role whose rows all carried a null span (their starts sat outside
    * the scanned window). */
   durationMs?: number;
+  /** Count of the group's rows with `cutOff: true` (truncated at the model's context
+   * ceiling). Optional and zero-absent like the sibling optional fields: the key appears only
+   * when at least one contributing row carried the flag, so a group with none keeps today's
+   * exact JSON shape. Counted in `none` as well — this column only names the subset. */
+  cutOffRuns?: number;
   lastChangeTs: number | null;
 }
 
@@ -104,6 +109,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       t.costUsd += row.costUsd;
       if (row.durationMs !== null) t.durationMs = (t.durationMs ?? 0) + row.durationMs;
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
+      if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
   }
