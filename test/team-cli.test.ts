@@ -397,6 +397,33 @@ test("runs names each run's prompt tokens with cache and pre-edit shares", async
   );
 });
 
+test("runs names each run's spend (real then estimated) beside its prompt tokens", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs spend");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1 },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "real only", promptTokens: 46500, cacheReadTokens: 31000, costUsd: 0.05 },
+    { ts: base + 30_000, source: "feature", type: "run_start", run: 2 },
+    { ts: base + 160_000, source: "feature", type: "run_end", run: 2, result: "changed", summary: "notional only", notionalCostUsd: 0.42 },
+    { ts: base + 200_000, source: "feature", type: "run_end", run: 3, result: "changed", summary: "both", promptTokens: 46500, cacheReadTokens: 31000, costUsd: 0.05, notionalCostUsd: 0.42 },
+    { ts: base + 400_000, source: "feature", type: "run_end", run: 4, result: "changed", summary: "neither" },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [
+      `${localStamp(base + 400_000)} feature #4 changed — neither`,
+      `${localStamp(base + 200_000)} feature #3 changed · prompt 46.5k tok (67% cached) · $0.05 · $0.42 est. — both`,
+      `${localStamp(base + 160_000)} feature #2 changed · 2m · $0.42 est. — notional only`,
+      `${localStamp(base + 90_000)} feature #1 changed · 90s · prompt 46.5k tok (67% cached) · $0.05 — real only`,
+      "",
+    ].join("\n"),
+  );
+});
+
 test("runs clamps shares above the prompt total and drops empties", async () => {
   const root = tmpdir();
   await initProject(root, "team runs prompt clamp");
