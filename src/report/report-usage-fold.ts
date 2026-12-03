@@ -89,6 +89,8 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     notionalByBackend: {},
     runsByModel: {},
     tokensByModel: {},
+    promptTokensByModel: {},
+    cacheReadTokensByModel: {},
     costByModel: {},
     notionalByModel: {},
     cutOffRunsByModel: {},
@@ -145,6 +147,14 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
   if (target.runs !== undefined) target.runs++;
 }
 
+/** The finite guard and the clamp the prompt counters share: prompt and the cache-read
+ * share of it, clamped to never exceed the prompt total. */
+function promptCacheFor(ev: HarnessEvent): { prompt: number; cacheRead: number } {
+  const prompt = nonNegativeNumber(ev.promptTokens, 0);
+  const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
+  return { prompt, cacheRead };
+}
+
 /** Fold a run_end's duration and token bill: the run-duration median sample, the role's
  * output-token total, the prompt/cache split, and the output total. */
 function foldRunUsage(target: UsageFold, ev: HarnessEvent): void {
@@ -158,8 +168,7 @@ function foldRunUsage(target: UsageFold, ev: HarnessEvent): void {
   // digest's promptStatsFor rule, and the Math.min clamp keeps a torn log's cache share from
   // ever exceeding the prompt total — together they pin a rendered share to <= 100% and keep
   // a non-finite reading (1e999 → Infinity) out of the maps as absent, not NaN.
-  const prompt = nonNegativeNumber(ev.promptTokens, 0);
-  const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
+  const { prompt, cacheRead } = promptCacheFor(ev);
   if (prompt > 0) addTo(target.promptTokensByRole, role, prompt);
   if (cacheRead > 0) addTo(target.cacheReadTokensByRole, role, cacheRead);
   // The compaction count the same run rode (run-finalize.ts omits it when zero): the finite
@@ -208,6 +217,9 @@ function foldRunModelAttribution(
     const model = runStartModel(ev, runModels);
     if (model !== null) {
       if (tokens > 0) addTo(target.tokensByModel, model, tokens);
+      const { prompt, cacheRead } = promptCacheFor(ev);
+      if (prompt > 0) addTo(target.promptTokensByModel, model, prompt);
+      if (cacheRead > 0) addTo(target.cacheReadTokensByModel, model, cacheRead);
       if (costUsd !== 0) addTo(target.costByModel, model, costUsd);
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
       if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);

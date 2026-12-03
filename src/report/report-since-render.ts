@@ -120,6 +120,11 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     // team report like the runs line; a window whose modelled runs reported no tokens
     // prints no line (zero means absent), and compactTokens formats it like Tokens by role.
     pushPresentRankedLine(lines, "Tokens by model", rankedRoleMap(data.tokensByModel), compactTokens);
+    // The prompt twin of the token line above, gated the same way.
+    const promptPairs = rankedRoleMap(data.promptTokensByModel ?? {});
+    if (promptPairs.some(([, n]) => n > 0)) {
+      lines.push(promptTokensLine(promptPairs, rankedRoleMap(data.cacheReadTokensByModel ?? {}), "Prompt tokens by model"));
+    }
     // The spend twins of the model lines above: each run's real and notional spend attributed
     // to the model it started on, beside the runs/tokens lines so a mixed team sees which
     // exact selector cost the window, not just its tokens. Gated to the team report like the

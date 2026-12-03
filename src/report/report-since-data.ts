@@ -244,6 +244,8 @@ function sinceRoleMaps(
     Pick<
       SinceReport,
       | "promptTokensByRole"
+      | "promptTokensByModel"
+      | "cacheReadTokensByModel"
       | "cutOffRunsByRole"
       | "selfCheckRevertedRunsByRole"
       | "cacheReadTokensByRole"
@@ -305,6 +307,8 @@ function sinceRoleMaps(
     // Output tokens attributed to the model each run started on — the token twin of the
     // runsByModel line above, the same team-only / always-present rule.
     tokensByModel: scopedByRole(acc.tokensByModel, bases),
+    ...nonemptyObj<SinceReport>("promptTokensByModel", scopedByRole(acc.promptTokensByModel, bases)),
+    ...nonemptyObj<SinceReport>("cacheReadTokensByModel", scopedByRole(acc.cacheReadTokensByModel, bases)),
     // The spend twins of the model lines above: each run's real and notional spend
     // attributed to the model it started on, the same team-only / always-present rule.
     costByModel: scopedByRole(acc.costByModel, bases),

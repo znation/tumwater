@@ -137,6 +137,14 @@ export interface ReportDay {
    * its run_start named; team-only like runsByModel (a model is not a role). Absent when
    * the day's modelled runs reported no tokens (zero means absent). */
   tokensByModel?: Record<string, number>;
+  /** run_end prompt tokens per model selector — each run's `promptTokens` attributed to
+   * the model its `run_start` named; team-only like tokensByModel (a model is not a role).
+   * Absent when the day's modelled runs reported no prompt (zero means absent). */
+  promptTokensByModel?: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` its backend served from cache; team-only
+   * like promptTokensByModel; absent when the day's modelled runs reported no cache read
+   * (zero means absent). */
+  cacheReadTokensByModel?: Record<string, number>;
   /** run_end real cost per model selector (each run's `costUsd` attributed to the model
    * its `run_start` named); team-only like tokensByModel (a model is not a role). Absent
    * when the day's modelled runs reported no cost (zero means absent). */
@@ -358,6 +366,15 @@ export interface SinceReport {
    * --since render can gate its `Tokens by model` line on the window's own events. A model
    * is not a role, so a scoped report carries an empty map. */
   tokensByModel: Record<string, number>;
+  /** run_end prompt tokens per model selector — each run's `promptTokens` attributed to
+   * the model its `run_start` named; team-only like tokensByModel (a model is not a role).
+   * Optional so a hand-built fixture or a pre-feature JSON keeps its exact shape; absent when
+   * the window's modelled runs reported no prompt (zero means absent). */
+  promptTokensByModel?: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` its backend served from cache; team-only
+   * like tokensByModel; absent when the window's modelled runs reported no cache read
+   * (zero means absent). */
+  cacheReadTokensByModel?: Record<string, number>;
   /** run_end real cost per model selector (each run's `costUsd` attributed to the model
    * its `run_start` named); always present (empty map when none, like tokensByModel) so
    * the --since render can gate its `Cost by model` line on the window's own events. A

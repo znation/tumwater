@@ -160,6 +160,14 @@ export interface UsageFold {
    * role-scoped report carries an empty map. Never subtracted from tokensOut or
    * tokensByRole — the model is an attribution, not a partition. */
   tokensByModel: Record<string, number>;
+  /** run_end prompt tokens per model selector — each run's `promptTokens` attributed to the
+   * model its `run_start` named (the fold's runModels pairing), the model twin of
+   * promptTokensByRole: team-only, zero means absent, never larger than the prompt total. */
+  promptTokensByModel: Record<string, number>;
+  /** The per-model subset of `promptTokensByModel` its backend served from cache (the
+   * `run_end.cacheReadTokens` share), the model twin of cacheReadTokensByRole; never larger
+   * than the prompt total (foldUsageEvent clamps it), zero means absent. */
+  cacheReadTokensByModel: Record<string, number>;
   /** run_end real cost per model selector (the `costUsd` each run_end carried) — each run's
    * spend attributed to the model its `run_start` named (the fold's runModels pairing), a
    * parallel attribution to costByRole keyed by model instead of role. A run whose start is

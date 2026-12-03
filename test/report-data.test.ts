@@ -1860,3 +1860,22 @@ test("self-check-reverted runs attribute to their run_start model, team day only
   const scoped = collectReportSince(root, 3 * 24 * HOUR, "feature");
   assert.deepEqual(scoped.selfCheckRevertedRunsByModel, {}, "a scoped report's map is empty");
 });
+
+test("prompt and cache attribute to their run_start model, team day only", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "feature", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "feature", type: "run_end", run: 2, result: "no_change", promptTokens: 5000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectReport(root, 3);
+  assert.deepEqual(data.series[2]?.promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
+  assert.deepEqual(data.series[2]?.cacheReadTokensByModel, { "acme/m1": 9000 });
+  const since = collectReportSince(root, 3 * 24 * HOUR);
+  assert.deepEqual(since.promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
+  assert.deepEqual(since.cacheReadTokensByModel, { "acme/m1": 9000 });
+  const scoped = collectReportSince(root, 3 * 24 * HOUR, "feature");
+  assert.ok(!("promptTokensByModel" in scoped), "a scoped window omits the prompt map");
+  assert.ok(!("cacheReadTokensByModel" in scoped), "a scoped window omits the cache map");
+});

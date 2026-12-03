@@ -73,7 +73,7 @@ export function rankedRoleLine(label: string, pairs: [string, number][], fmt: (n
  * — with zero-total roles omitted (the same zero-means-absent rule the sibling lines apply)
  * and "-" when no role sent a prompt. `prompt` arrives already ranked (prompt desc then
  * name asc). The one home of the share format, so the day and `--since` lines cannot drift. */
-export function promptTokensLine(prompt: [string, number][], cache: [string, number][]): string {
+export function promptTokensLine(prompt: [string, number][], cache: [string, number][], label = "Prompt tokens by role"): string {
   const cacheByRole = new Map(cache);
   const cells = prompt
     .filter(([, n]) => n > 0)
@@ -81,7 +81,7 @@ export function promptTokensLine(prompt: [string, number][], cache: [string, num
       const c = cacheByRole.get(role) ?? 0;
       return `${role} — ${compactTokens(n)}${c > 0 ? ` (${wholePercent(c, n)}% cached)` : ""}`;
     });
-  return `**Prompt tokens by role:** ${cells.length === 0 ? "-" : cells.join(" · ")}`;
+  return `**${label}:** ${cells.length === 0 ? "-" : cells.join(" · ")}`;
 }
 
 /** Push one "**Label:** …" ranked-role line, dropping roles with a non-positive value (zero
@@ -424,6 +424,13 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
       rankedBy(data.series, "tokensByModel"),
       compactTokens,
     );
+    // The prompt twin of the token line above: each model's prompt-token total and, when
+    // some run reported a cache read, the share of it served from cache — the input side
+    // of the same bill, gated and formatted like Tokens by model.
+    const promptPairs = rankedBy(data.series, "promptTokensByModel");
+    if (promptPairs.some(([, n]) => n > 0)) {
+      lines.push(promptTokensLine(promptPairs, rankedBy(data.series, "cacheReadTokensByModel"), "Prompt tokens by model"));
+    }
     // The spend twins of the model lines above: each run's real and notional spend attributed
     // to the model it started on, beside the runs/tokens lines so a mixed team sees which
     // exact selector cost the window, not just its tokens. Gated to the team report like the

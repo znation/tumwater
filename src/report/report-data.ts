@@ -164,6 +164,8 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // started on; only set when a model actually burned tokens (zero means absent), so a
   // model-free or zero-token day keeps its exact pre-feature shape.
   setMapIfNonempty(day, "tokensByModel", fold.tokensByModel);
+  setMapIfNonempty(day, "promptTokensByModel", fold.promptTokensByModel);
+  setMapIfNonempty(day, "cacheReadTokensByModel", fold.cacheReadTokensByModel);
   // The spend twins of the model lines above: each run's real and notional spend attributed
   // to the model it started on; only set when a modelled run actually spent (zero means
   // absent), so a spend-free day keeps its exact pre-feature shape.

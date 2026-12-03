@@ -1756,3 +1756,34 @@ test("report folds self-check-reverted runs per role, day and --since, zero-mean
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.ok(!("selfCheckRevertedRunsByRole" in quietSince), "a reverted-free --since JSON omits the key");
 });
+
+test("report folds prompt tokens per model, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", promptTokens: 5000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached\) · acme\/m2 — 5000/);
+  assert.ok(md.out.indexOf("**Tokens by model:**") < md.out.indexOf("**Prompt tokens by model:**"), "the prompt-by-model line follows Tokens by model");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
+  assert.deepEqual(json.series[0].cacheReadTokensByModel, { "acme/m1": 9000 });
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Prompt tokens by model:\*\* acme\/m1 — 12\.0k \(75% cached\) · acme\/m2 — 5000/, "the window prints the same line");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.promptTokensByModel, { "acme/m1": 12000, "acme/m2": 5000 });
+  assert.deepEqual(sinceJson.cacheReadTokensByModel, { "acme/m1": 9000 });
+  const scoped = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.doesNotMatch(scoped.out, /Prompt tokens by model/);
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Prompt tokens by model/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("promptTokensByModel" in quietJson.series[0]), "a prompt-free day omits the key");
+});

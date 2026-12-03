@@ -348,3 +348,22 @@ test("run_end: selfCheckReverted: true counts only reverted runs, per role", () 
   assert.deepEqual(f.selfCheckRevertedRunsByRole, { feature: 1 });
   assert.deepEqual(f.runsByRole, { feature: 2, clean: 1 });
 });
+
+test("run_end: prompt tokens and cache reads attribute to their run_start model", () => {
+  const f = fresh();
+  const models = new Map<string, string>();
+  models.set("feature#1", "acme/m1");
+  models.set("feature#2", "acme/m2");
+  models.set("feature#3", "acme/m1");
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "no_change", promptTokens: 12000, cacheReadTokens: 9000 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "no_change", promptTokens: 5000 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 3, result: "no_change", promptTokens: 100, cacheReadTokens: 500 }), models);
+  // Unpaired start, zero prompt, and zero/absent cache: no model entry.
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", run: 4, result: "no_change", promptTokens: 100, cacheReadTokens: 50 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 5, result: "no_change", promptTokens: 0, cacheReadTokens: 0 }), new Map([["feature#5", "acme/m1"]]));
+  assert.deepEqual(f.promptTokensByModel, { "acme/m1": 12100, "acme/m2": 5000 });
+  assert.deepEqual(f.cacheReadTokensByModel, { "acme/m1": 9000 + 100 }, "cache clamped to prompt per run");
+  // Role maps still attribute (the model map is parallel, never subtracted).
+  assert.deepEqual(f.promptTokensByRole, { feature: 17100, bugfix: 100 });
+  assert.deepEqual(f.cacheReadTokensByRole, { feature: 9100, bugfix: 50 });
+});
