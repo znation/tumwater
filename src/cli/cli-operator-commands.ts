@@ -1,5 +1,5 @@
 import { knownRoleIds, loadConfig } from "../config/config.js";
-import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
+import { fail, CliExit, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { failOverDurationCap, flagValue, optionalFlagValue, parseDurationFlag, parsePositionFlag, parseRoleFlag, rejectFlagLookingValue } from "./cli-args.js";
 import { errorMessage, splitCommaList } from "../text/text.js";
 import { PAUSE_FOR_OVERFLOW_HINT, REASON_VALUE_ERROR } from "./cli-flag-specs.js";
@@ -68,6 +68,9 @@ function namedRole(root: string, args: string[]): string | null {
   try {
     return parseRoleFlag(args, knownRoleIds(loadConfig(root)));
   } catch (err) {
+    // parseRoleFlag's own refusal and fail() both throw CliExit inside a runCli pass; rethrow
+    // it rather than re-wrapping it as a generic error (the message is already on the sink).
+    if (err instanceof CliExit) throw err;
     fail(errorMessage(err)); // same message main().catch would print, but via the standard fail()
   }
 }

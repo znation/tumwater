@@ -75,6 +75,18 @@ test("a fail() inside a command's try/catch stays one line and the command's cod
   assert.doesNotMatch(h.errText(), /cli exit 1/);
 });
 
+test("a fail() inside another command's try/catch stays one line", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "in-process nested fail wake");
+  const h = harness(repo);
+  // wake's unknown-role refusal comes from parseRoleFlag inside namedRole's try, whose catch
+  // re-fails; the pass must surface the unknown-role line only, not a second "cli exit 1" line.
+  const code = await runCli(["wake", "--role", "nosuchrole"], h.io);
+  assert.equal(code, 1);
+  assert.match(h.errText(), /unknown role: nosuchrole/);
+  assert.doesNotMatch(h.errText(), /cli exit 1/);
+});
+
 test("process state is unchanged after a pass", async () => {
   const repo = makeRepo();
   const beforeCwd = process.cwd();
