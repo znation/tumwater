@@ -1461,6 +1461,49 @@ test("the tokens/cost/notional by model charts stack per model and share reportM
   assert.equal(seriesHasAny(data, "notionalByModel"), true);
 });
 
+test("the Cut-off runs by model chart stacks per model and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByModel(d: ReportData): string;
+    chartCutOffRunsByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByModel, chartCutOffRunsByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByModel", "chartCutOffRunsByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, cutOffRunsByModel: { "acme/m1": 2, "acme/m2": 1 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, cutOffRunsByModel: { "acme/m1": 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(titles(chartCutOffRunsByModel(data)), ["2026-09-01 · acme/m1: 2 cut-off runs", "2026-09-01 · acme/m2: 1 cut-off run", "2026-09-02 · acme/m1: 1 cut-off run"]);
+  assert.equal(legendOf(chartCutOffRunsByModel(data)), legendOf(chartRunsByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "cutOffRunsByModel"), false);
+  assert.equal(seriesHasAny(data, "cutOffRunsByModel"), true);
+  const onlyZero = mk([mkDay("2026-09-01", { cutOffRunsByModel: { "acme/m1": 0 } }), mkDay("2026-09-02")]);
+  assert.equal(titles(chartCutOffRunsByModel(onlyZero)).length, 0);
+  assert.equal(seriesHasAny(onlyZero, "cutOffRunsByModel"), false);
+});
+
+test("the Usage render chain gates the Cut-off runs by model chart right after Estimated spend by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const estimated = chain.indexOf('block("Estimated spend by model"');
+  const cutOff = chain.indexOf('block("Cut-off runs by model"');
+  const deferred = chain.indexOf('block("Deferred runs by reason"');
+  assert.ok(estimated >= 0, "the Estimated spend by model term exists");
+  assert.ok(cutOff > estimated, "Cut-off runs by model sits after Estimated spend by model");
+  assert.ok(cutOff < deferred, "Cut-off runs by model sits before Deferred runs by reason");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "cutOffRunsByModel"\) \? block\("Cut-off runs by model", chartCutOffRunsByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Cut-off runs by model", chartCutOffRunsByModel\(d\)\)/g) || []).length, 1);
+});
+
 test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
   // Three team-only gated terms, in order, each after the Runs by model term.
   const chain = GUI_CLIENT_REPORT_JS;

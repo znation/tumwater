@@ -365,6 +365,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   function chartNotionalByModel(data) {
     return stackChart(data, reportModelOrder(data), "notionalByModel", fmtUsd, usdAxis, false);
   }
+  // The team's cut-off runs, per day, stacked by model: each segment one (day, model), the
+  // dashboard twin of the day report's "Cut-off runs by model" line, same sparse shape as the
+  // runs chart.
+  function chartCutOffRunsByModel(data) {
+    return stackChart(data, reportModelOrder(data), "cutOffRunsByModel", (n) => plural(n, "cut-off run"), countAxis, true);
+  }
 
   // The team's deferred maintenance runs, per day, stacked by reason: each segment one
   // (day, reason code), the dashboard twin of the day report's "Deferred runs by reason"
