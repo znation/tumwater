@@ -479,6 +479,54 @@ test("the Cut-off runs by role chart stacks per role and seriesHasAny gates it",
   assert.ok(titles(chartCutOffRunsByRole(onlyCutOff)).some((t) => t.includes("clean: 1 cut-off run")));
 });
 
+test("the Self-check reverted runs by role chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartRunsByRole(d: ReportData): string;
+    chartSelfCheckRevertedRunsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportRoleOrder, chartRunsByRole, chartSelfCheckRevertedRunsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportRoleOrder", "chartRunsByRole", "chartSelfCheckRevertedRunsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 3 }, { selfCheckRevertedRunsByRole: { feature: 2, bugfix: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { selfCheckRevertedRunsByRole: { qa: 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const ts = titles(chartSelfCheckRevertedRunsByRole(data));
+  assert.equal(ts.length, 3);
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · feature: 2 self-check reverted runs")));
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · bugfix: 1 self-check reverted run")));
+  assert.ok(ts.some((t) => t.includes("2026-09-02 · qa: 1 self-check reverted run")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartSelfCheckRevertedRunsByRole(data)), legendOf(chartRunsByRole(data)));
+  const plain = mk([mkDay("2026-09-01", { feature: 1 }), mkDay("2026-09-02", { feature: 1 }, { selfCheckRevertedRunsByRole: { feature: 0 } })]);
+  assert.equal(seriesHasAny(plain, "selfCheckRevertedRunsByRole"), false);
+  assert.equal(seriesHasAny(data, "selfCheckRevertedRunsByRole"), true);
+  const onlySelfCheck = mk([mkDay("2026-09-01", {}, { selfCheckRevertedRunsByRole: { clean: 1 } }), mkDay("2026-09-02", {})]);
+  assert.ok(reportRoleOrder(onlySelfCheck).some(([role]) => role === "clean"));
+  assert.ok(titles(chartSelfCheckRevertedRunsByRole(onlySelfCheck)).some((t) => t.includes("clean: 1 self-check reverted run")));
+});
+
+test("the Usage render chain gates the Self-check reverted runs by role chart right after Cut-off runs by role", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const cutOff = chain.indexOf('block("Cut-off runs by role"');
+  const selfCheck = chain.indexOf('block("Self-check reverted runs by role"');
+  const merged = chain.indexOf('block("Merged by role"');
+  assert.ok(cutOff >= 0, "the Cut-off runs by role term exists");
+  assert.ok(selfCheck > cutOff, "Self-check reverted runs by role sits after Cut-off runs by role");
+  assert.ok(selfCheck < merged, "Self-check reverted runs by role sits before Merged by role");
+  assert.match(chain, /seriesHasAny\(d, "selfCheckRevertedRunsByRole"\) \? block\("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole\(d\)\)/g) || []).length, 1);
+});
+
 test("the Merged by role chart stacks per role and seriesHasAny gates it", () => {
   interface Builders {
     reportRoleOrder(d: ReportData): Array<[string, number]>;

@@ -49,7 +49,7 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // Object.prototype key whose inherited value would otherwise seed the counter and satisfy
   // the membership test (the browser twin of addTo's fix; BUGS.md 2026-10-10).
   function reportRoleOrder(data) {
-    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole", "compactionsByRole", "checkpointCompactionsByRole", "cutOffRunsByRole"]);
+    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole", "compactionsByRole", "checkpointCompactionsByRole", "cutOffRunsByRole", "selfCheckRevertedRunsByRole"]);
   }
 
   // X-axis labels: MM-DD, thinned to at most seven, counted back from the newest day so today
@@ -450,6 +450,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // line (the adjacent failed/cut-off pair, as the report prints it).
   function chartCutOffRunsByRole(data) {
     return roleStackChart(data, "cutOffRunsByRole", (n) => plural(n, "cut-off run"), countAxis, true);
+  }
+  // Self-check-reverted runs per role, the browser twin of the report's "Self-check
+  // reverted runs by role" line, drawn beside the cut-off chart as the report prints the
+  // two lines.
+  function chartSelfCheckRevertedRunsByRole(data) {
+    return roleStackChart(data, "selfCheckRevertedRunsByRole", (n) => plural(n, "self-check reverted run"), countAxis, true);
   }
   // Merges that were blocked or conflicted, per role, drawn the same way.
   function chartMergeFailuresByRole(data) {
