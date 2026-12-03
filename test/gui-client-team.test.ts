@@ -172,6 +172,26 @@ test("the Queued tab paints a Move to back button on every row except its role's
   assert.equal((html.match(/data-action='promptbottom'/g) || []).length, 2);
 });
 
+test("the Queued tab paints a View button before Cancel/Edit, and the handler opens the prompt drawer", () => {
+  const { scope, panels } = backlogScope();
+  scope.renderBacklog({
+    questions: [], plans: [], bugs: [],
+    inboxPrompts: ["docs pass"],
+    inboxFiles: ["a.md"],
+    inboxQueuedAt: [null],
+    roleInboxPrompts: { qa: [{ file: "q.md", preview: "run the qa suite", queuedAtMs: null }] },
+  });
+  const html = panels["backlog"] ?? "";
+  assert.match(html, /data-action='promptview' data-file='a\.md' data-role='director'/);
+  assert.match(html, /data-action='promptview' data-file='q\.md' data-role='qa'/);
+  const viewIdx = html.indexOf("promptview");
+  const cancelIdx = html.indexOf("promptcancel");
+  const editIdx = html.indexOf("promptedit");
+  assert.ok(viewIdx < cancelIdx && viewIdx < editIdx, "View precedes Cancel/Edit");
+  assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='promptview'\]/);
+  assert.match(GUI_CLIENT_BACKLOG_JS, /openPrompt\(view\.dataset\.role, view\.dataset\.file\)/);
+});
+
 test("the queued row's delegated handler carries the edit arms", () => {
   assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='promptedit'\]/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='prompteditsave'\]/);

@@ -6,7 +6,7 @@ import { readEventsTailWithEnd } from "../src/events/event-read.js";
 import { eventFeedItem, eventMatchesGrep } from "../src/events/event-format.js";
 import { statusPayload } from "../src/ui/status-payload.js";
 import { runNotFoundLastMessage } from "../src/history/run-detail.js";
-import { handleBrief, handlePrinciples, handleConfig, handleConfigDiff, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
+import { handleBrief, handlePrinciples, handleConfig, handleConfigDiff, handleDoctor, handleDiff, handleReport, handleFailures, handleHistory, handleLogs, handlePromptText, handlePromptShow, handleRun, handleRole } from "../src/gui/gui-endpoints.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { handleBriefEdit, handleBudget, handleRoleCap, handleRoleEnable, handleRoleDisable, handleRoleInstances, handleRoleInterval, handleRoleInstructions, handleRoleModel, handleRoleQuietHours, handleConfigSet, handleConfigUnset, handleNotifyTest, handleBacklogFile, handleBacklogCancel, handleBacklogRetire, handleBacklogRelease, handleBacklogTop, handleBacklogBottom, handleBacklogEdit, handlePrompt, handlePromptEdit, handlePromptTop, handleQuestionAnswer, handleReclaim, handleKillOrphans, handleDropBrokenPins, handleCommitBacklog, handleResyncInstall, handleRetireLeftovers, handleArchiveBacklog, handleRestart, handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, handleStopSchedule } from "../src/gui/gui-endpoint-commands.js";
 import { rootInstallResyncLines, type RootInstallResync } from "../src/build/dep-install.js";
@@ -2206,6 +2206,10 @@ function servePromptText(root: string, query: string) {
   return captureJson((res) => handlePromptText(new URLSearchParams(query), res, root));
 }
 
+function servePromptShow(root: string, query: string) {
+  return captureJson((res) => handlePromptShow(new URLSearchParams(query), res, root));
+}
+
 function servePromptEdit(root: string, body: unknown) {
   return captureJson((res) => handlePromptEdit(fakeReq(JSON.stringify(body)), res, root));
 }
@@ -2240,6 +2244,37 @@ test("handlePromptText serves a queue file's editable body, with gone and the gu
   const unknown = await servePromptText(root, "?role=ghost&file=q.md");
   assert.equal(unknown.captured.status, 400);
   assert.match((unknown.data as { error: string }).error, /unknown role "ghost"/);
+});
+
+test("handlePromptShow serves a queue file's full text, with marker stripped and image lines kept, and gone/400 guards", async () => {
+  const root = tmpdir();
+  seedPromptFile(root, "clean", "c.md", notBeforeMarker(Date.now() + 60_000) + "the queued body\n[image attached: photo.png]\n");
+
+  const { captured, data } = await servePromptShow(root, "?role=clean&file=c.md");
+  assert.equal(captured.status, 200);
+  const prompt = (data as { prompt: { role: string; position: number; file: string; text: string; chars: number; queuedAtMs: number | null; notBeforeMs: number | null } }).prompt;
+  assert.equal(prompt.role, "clean");
+  assert.equal(prompt.file, "c.md");
+  assert.equal(prompt.position, 1);
+  assert.equal(prompt.text, "the queued body\n[image attached: photo.png]\n");
+  assert.equal(prompt.chars, prompt.text.length);
+  assert.ok(prompt.notBeforeMs !== null && prompt.notBeforeMs > Date.now() - 1000);
+  assert.equal(prompt.queuedAtMs, null); // the c.md basename carries no enqueue stamp
+
+  // Absent role reads the director's queue.
+  seedPromptFile(root, DIRECTOR_ROLE, "d.md", "director body");
+  const asDirector = await servePromptShow(root, "?file=d.md");
+  assert.equal(asDirector.captured.status, 200);
+  assert.equal((asDirector.data as { prompt: { role: string } }).prompt.role, DIRECTOR_ROLE);
+
+  // Gone / 400s follow /api/prompt-text's rules.
+  const gone = await servePromptShow(root, "?role=clean&file=missing.md");
+  assert.equal(gone.captured.status, 200);
+  assert.deepEqual(gone.data, { ok: true, status: "gone" });
+  const missing = await servePromptShow(root, "?role=clean");
+  assert.equal(missing.captured.status, 400);
+  const unknown = await servePromptShow(root, "?role=ghost&file=c.md");
+  assert.equal(unknown.captured.status, 400);
 });
 
 test("handlePromptEdit rewrites the named file, leaving a sibling intact, with gone and the guards", async () => {

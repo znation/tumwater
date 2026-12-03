@@ -759,7 +759,7 @@ stale settings.
   remembered across reloads like the Search text and the Ready/Held toggles, and the Questions tab carries the same Role picker, keeping only the open and recently answered questions whose heading's `(asked by …)` clause names one role (a base id includes its instances) and narrowing the Answered recently rows the same way — the browser twin of `tumwater questions --role` — and each row can be edited in place — Edit loads the prompt's body, Save replaces it
   through the same path `tumwater prompt --edit` uses — and can be moved to the front of its role's
   queue, the same reorder `tumwater prompt --top` makes, or to its back, the same reorder
-  `tumwater prompt --bottom` makes, each addressed by the row's queue file; an open question's Answer button opens its
+  `tumwater prompt --bottom` makes, each addressed by the row's queue file — and each row's View button opens the message in full, read-only, in the detail drawer, the browser twin of `tumwater prompt --show <n>`; an open question's Answer button opens its
   drawer, whose Record answer form writes the decision to QUESTIONS.md as `tumwater questions
   answer` does. The Backlog card's Plans and Bugs tabs each carry a Ready only toggle that
   keeps only the entries an operator could pick — hiding their held/`Blocked (n)` section while

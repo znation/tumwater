@@ -56,6 +56,9 @@ interface DrawerScope {
   transcriptHtml(lines: string[]): string;
   loadRoleRuns(force: boolean): Promise<void>;
   refreshEntry(): Promise<void>;
+  openPrompt(role: string, file: string): void;
+  openPromptKey(): string | null;
+  refreshPrompt(): Promise<void>;
   refreshDrawer(): Promise<void>;
 }
 
@@ -212,6 +215,47 @@ test("the role drawer for a role the team no longer has says so, paints no actio
   assert.match(meta, /tumwater\/gone/);
   assert.match(meta, /deadbee unlanded/);
   assert.match(meta, /<pre class='mono diff'>diff --git a\/x b\/x/);
+});
+
+test("the prompt drawer paints the full message read-only, and drops stale answers", async () => {
+  const deferred: Array<{ path: string; resolve: (v: unknown) => void }> = [];
+  const t = openDrawer(["openPrompt", "refreshPrompt", "openPromptKey"], {
+    status: { roles: [] },
+    overrides: {
+      getJson: (path: string) => new Promise<unknown>((resolve) => deferred.push({ path, resolve })),
+    },
+  });
+  t.scope.openPrompt("clean", "c.md");
+  await flush();
+  assert.equal(t.scope.openPromptKey(), "clean:c.md");
+  t.scope.openPrompt("clean", "other.md");
+  await flush();
+  const old = deferred.find((d) => d.path === "/api/prompt-show?role=clean&file=c.md");
+  assert.ok(old, "c.md never fetched");
+  old.resolve({ prompt: { role: "clean", position: 1, file: "c.md", text: "OLD TEXT", chars: 9, queuedAtMs: null, notBeforeMs: null } });
+  await flush();
+  assert.ok(!t.painted.some(([, html]) => html.includes("OLD TEXT")), "a stale prompt response was painted");
+  const fresh = deferred.find((d) => d.path === "/api/prompt-show?role=clean&file=other.md");
+  assert.ok(fresh, "other.md never fetched");
+  fresh.resolve({ prompt: { role: "clean", position: 3, file: "other.md", text: "a very long line that would not fit the 80-char preview\n[image attached: photo.png]", chars: 100, queuedAtMs: null, notBeforeMs: null } });
+  await flush();
+  assert.match(t.paintedFor("drawerhead"), /Queued prompt/);
+  assert.match(t.paintedFor("drawerhead"), /clean #3/);
+  assert.match(t.paintedFor("entrybody"), /very long line/);
+  assert.match(t.paintedFor("entrybody"), /\[image attached: photo\.png\]/);
+  assert.doesNotMatch(t.paintedFor("entrybody"), /<textarea|Save/);
+});
+
+test("the prompt drawer shows the no-longer-in-the-inbox empty state", async () => {
+  const t = openDrawer(["openPrompt", "refreshPrompt"], {
+    status: { roles: [] },
+    responses: { "/api/prompt-show?role=qa&file=gone.md": { ok: true, status: "gone" } },
+  });
+  t.scope.openPrompt("qa", "gone.md");
+  await flush();
+  assert.match(t.paintedFor("entrybody"), /No longer in the inbox/);
+  assert.match(t.paintedFor("entrybody"), /already took it/);
+  assert.doesNotMatch(t.paintedFor("entrybody"), /<pre class='mono'>/);
 });
 
 test("the drawer's Pending change section toggles between the full patch and the diffstat, and reopens on the full patch", async () => {

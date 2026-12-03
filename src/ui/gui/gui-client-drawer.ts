@@ -6,8 +6,9 @@ import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } 
  * leaves out (tokens, context, cost, timings), its recent runs (/api/history filtered to the
  * role), and its live transcript (/api/transcript, re-fetched on the 1 s poll and kept pinned
  * to the bottom while the reader is there; a "Show prompts" button adds each agent run's prompt
- * with `&prompt=1`; a search box narrows it with `&grep=`). For a backlog entry it shows the entry
- * in full (/api/backlog), rendered as Markdown, with a shortcut into the composer — answering a
+ * with `&prompt=1`; a search box narrows it with `&grep=`). For a queued prompt it shows the full
+ * message, read-only, the browser twin of `tumwater prompt --show <n>`. For a backlog entry it
+ * shows the entry in full (/api/backlog), rendered as Markdown, with a shortcut into the composer
  * question, or asking the director about a plan or bug — and, for a plan or bug, a two-click
  * Delete that removes the entry with no record (/api/backlog-cancel), and a two-click Close
  * without building/fixing that moves it to `## Done`/`## Fixed` as a retired record
@@ -17,7 +18,7 @@ import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } 
 export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = ${ROLE_LESSONS_MAX_COUNT};
   const ROLE_LESSONS_MAX_BYTES = ${ROLE_LESSONS_MAX_BYTES};
   const ROLE_NOTES_MAX_BYTES = ${ROLE_NOTES_MAX_BYTES};
-  let drawer = null; // { kind: "role", role } | { kind: "entry", file, index } while open
+  let drawer = null; // { kind: "role", role } | { kind: "entry", file, index } | { kind: "prompt", role, file } while open
   let drawerRuns = null; // the open role's recent history rows (null until fetched)
   let drawerRunsAt = 0;
   let drawerChangeStat = false;
@@ -25,6 +26,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   let drawerRole = null; // the open role's /api/role payload: { role, state: "loading"|"ok"|"error", view, message }
   const openEntryKey = () => (drawer && drawer.kind === "entry" ? drawer.file + ":" + drawer.index : null);
   const openRoleId = () => (drawer && drawer.kind === "role" ? drawer.role : null);
+  const openPromptKey = () => (drawer && drawer.kind === "prompt" ? drawer.role + ":" + drawer.file : null);
   // One key/value row builder shared by the role-metrics table (renderRoleDrawer) and the
   // Configuration section (drawerConfigHtml, in gui-client-drawer-config.ts): identical markup,
   // formerly copy-pasted into two local consts (kv and row) so the row shape could drift.
@@ -117,6 +119,37 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     showDrawer("<div id='entrybody'><div class='empty'>Loading…</div></div>");
     if (lastStatus) renderTeam(lastStatus);
     refreshEntry();
+  }
+  function openPrompt(role, file) {
+    drawer = { kind: "prompt", role, file };
+    showDrawer("<div id='entrybody'><div class='empty'>Loading…</div></div>");
+    if (lastStatus) renderTeam(lastStatus);
+    refreshPrompt();
+  }
+  async function refreshPrompt() {
+    if (!drawer || drawer.kind !== "prompt") return;
+    const role = drawer.role;
+    const file = drawer.file;
+    let d;
+    try {
+      d = await getJson("/api/prompt-show?role=" + encodeURIComponent(role) + "&file=" + encodeURIComponent(file), pollSignal());
+    } catch (err) {
+      if (openPromptKey() !== role + ":" + file) return;
+      paintPanel("drawerhead", "<div class='kicker'>Queued prompt</div><h2 id='drawertitle' class='mono'>" + esc(roleLabel(role)) + "</h2>");
+      paintPanel("entrybody", errorPanel("Could not load this prompt", err));
+      return;
+    }
+    if (openPromptKey() !== role + ":" + file) return; // stale answer: a drawer reopened or closed
+    if (!d || d.status === "gone" || !d.prompt) {
+      paintPanel("drawerhead", "<div class='kicker'>Queued prompt</div><h2 id='drawertitle' class='mono'>" + esc(roleLabel(role)) + "</h2>");
+      paintPanel("entrybody", "<div class='empty'><strong>No longer in the inbox</strong></div>" +
+        "<p class='muted'>" + esc(roleLabel(role)) + " already took it.</p>");
+      return;
+    }
+    const p = d.prompt;
+    paintPanel("drawerhead", "<div class='kicker'>Queued prompt</div>" +
+      "<h2 id='drawertitle' class='mono'>" + esc(roleLabel(p.role || role)) + " #" + esc(String(p.position)) + "</h2>");
+    paintPanel("entrybody", "<pre class='mono'>" + esc(p.text || "") + "</pre>");
   }
   function toggleEntry(file, index) {
     if (openEntryKey() === file + ":" + index) closeDrawer();
@@ -623,6 +656,8 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     if (drawer.kind === "role") {
       if (lastStatus) renderRoleDrawer(lastStatus);
       await refreshTranscript(false);
+    } else if (drawer.kind === "prompt") {
+      await refreshPrompt();
     } else {
       await refreshEntry();
     }

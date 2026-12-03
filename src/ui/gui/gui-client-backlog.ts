@@ -224,6 +224,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
         if (!hit(q.preview + " " + q.role) && !queuedHit(q)) return "";
         shown++;
         const topBtn = alreadyFirst ? qbtn("prompttop", "Move to top") : "";
+        const viewBtn = qbtn("promptview", "View");
         const bottomBtn = lastOfRole.get(q.role) !== q.file ? qbtn("promptbottom", "Move to back") : "";
         return "<div class='list-item'><span class='li-icon'>" + icon("chat") + "</span><div class='li-main'><span class='li-title'>" + esc(q.preview) +
           "</span><span class='li-meta'>" + esc((q.role === "director" ? "for the director" : "for the " + roleLabel(q.role) + " role") +
@@ -232,6 +233,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
             (typeof q.chars === "number" && Number.isFinite(q.chars) ? " · " + q.chars + " of " + INBOX_PROMPT_MAX + " chars" : "")) + "</span></div>" +
           topBtn +
           bottomBtn +
+          viewBtn +
           qbtn("promptcancel", "Cancel") +
           qbtn("promptedit", "Edit") + "</div>";
       }).join("");
@@ -393,6 +395,8 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           : "No longer in the inbox — " + (cancel.dataset.role ? roleLabel(cancel.dataset.role) : "the director") + " already took it");
       return;
     }
+    const view = clickClosest(ev, "button.rowaction[data-action='promptview']");
+    if (view) { openPrompt(view.dataset.role, view.dataset.file); return; }
     const edit = clickClosest(ev, "button.rowaction[data-action='promptedit']");
     if (edit) {
       try {

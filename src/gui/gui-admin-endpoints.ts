@@ -18,6 +18,7 @@ import { PRINCIPLES_MAX_CHARS } from "../prompt/principles.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import path from "node:path";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
+import { listWideScope, queuedListRows } from "../inbox/inbox.js";
 import { rejectBadQueueFileName, rejectBadRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { okGone, sendJson } from "./gui-http-body.js";
@@ -131,4 +132,24 @@ export function handleBrief(res: http.ServerResponse, root: string): void {
   const brief = readBrief(root);
   if (brief === null) return sendJson(res, 404, { error: "no project brief with a prompt block found — run `tumwater init` first" });
   sendJson(res, 200, { file: brief.file, prompt: brief.prompt, chars: brief.prompt.length, maxChars: BRIEF_TEXT_MAX_CHARS });
+}
+/** Handle GET /api/prompt-show?role=<id>&file=<name>: one queued prompt's full text — the
+ * browser twin of `tumwater prompt --show <n>`, for the dashboard's Queued-tab View button
+ * (PLANS.md 2026-12-02). Reads the same list-shaped row the CLI's --list --json carries, so
+ * `position`/`notBeforeMs` cannot drift from --list; the text is the queue body with the
+ * `tumwater:not-before` marker stripped and the `[image attached: …]` reference lines kept.
+ * A missing row answers the shared gone shape; a name failing the shared basename guard or an
+ * unknown role follows /api/prompt-text's 400 rules. */
+export function handlePromptShow(q: URLSearchParams, res: http.ServerResponse, root: string): void {
+  const roleParam = q.get("role");
+  if (roleParam !== null && rejectBadRole(root, res, roleParam)) return;
+  const role = roleParam ?? DIRECTOR_ROLE;
+  const file = q.get("file");
+  if (rejectBadQueueFileName(res, file)) return;
+  const row = queuedListRows(root, role, listWideScope(root)).find((r) => r.file === file);
+  if (!row) {
+    okGone(res);
+    return;
+  }
+  sendJson(res, 200, { ok: true, prompt: row });
 }

@@ -11,4 +11,4 @@
 export { handleTranscript, handleHistory, handleLogs, handleRun, handleRole } from "./gui-history-endpoints.js";
 export { handleBacklog, handleBacklogMatch, handleDiff } from "./gui-backlog-endpoints.js";
 export { handleReport, handleFailures } from "./gui-report-endpoints.js";
-export { handlePromptText, handleDoctor, handleConfig, handleConfigDiff, handleRetireList, handleBrief, handlePrinciples } from "./gui-admin-endpoints.js";
+export { handlePromptShow, handlePromptText, handleDoctor, handleConfig, handleConfigDiff, handleRetireList, handleBrief, handlePrinciples } from "./gui-admin-endpoints.js";
