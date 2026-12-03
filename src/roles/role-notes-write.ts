@@ -150,8 +150,8 @@ export function parseRoleLessons(text: string): { nextId: number; lessons: RoleL
 /** One lesson's display line: `- L<n> (YYYY-MM-DD): <text>` — the one home of the shape every
  * surface renders a lesson in. parseRoleLessons reads back exactly this line, so the store
  * file (renderRoleLessons) and each display surface — the run prompt, the role view, and
- * `tumwater-notes lesson list`/`show` — all quote the same format and cannot drift on what a
- * lesson looks like. */
+ * `tumwater-notes lesson list`/`show`, whose listing adds the text's byte count — all share
+ * this format and cannot drift on what a lesson looks like. */
 export function roleLessonLine(l: RoleLesson): string {
   return `- ${l.id} (${l.date}): ${l.text}`;
 }
@@ -166,9 +166,10 @@ export function roleLessonListLine(l: RoleLesson): string {
 }
 
 /** A role's lessons as their display lines joined by newlines, one lesson per line — the
- * canonical form the run prompt's `<role-lessons>` block uses. Empty for an empty store.
- * The next-id marker is internal bookkeeping, so it is dropped here (the file's
- * renderRoleLessons is the one surface that keeps it). */
+ * text the run prompt shows for the role's lessons (the role view and the notes command's
+ * `lesson list`/`show` add each lesson's byte count). Empty for an empty store. The next-id
+ * marker is internal bookkeeping, so it is dropped here (the file's renderRoleLessons is the
+ * one surface that keeps it). */
 export function roleLessonsText(lessons: RoleLesson[]): string {
   return lessons.map((l) => roleLessonLine(l)).join("\n");
 }
