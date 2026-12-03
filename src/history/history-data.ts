@@ -87,6 +87,12 @@ export interface HistorySummaryRow {
    * when at least one contributing row carried the flag, so a group with none keeps today's
    * exact JSON shape. Counted in `none` as well — this column only names the subset. */
   cutOffRuns?: number;
+  /** Count of the group's rows with `selfCheckReverted: true` (the pre-queue self-check's
+   * one-turn fix-up reverted the whole change). Optional and zero-absent like the sibling
+   * optional fields: the key appears only when at least one contributing row carried the flag,
+   * so a group with none keeps today's exact JSON shape. Counted in `none` as well — this
+   * column only names the subset. */
+  selfCheckRevertedRuns?: number;
   /** The sum of the summarized rows' `notionalCostUsd` (the subscription-equivalent API spend),
    * positive-only like the sibling optional fields: the key appears only when at least one
    * contributing row carried a notional, so a group whose rows reported none keeps today's
@@ -115,6 +121,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (row.durationMs !== null) t.durationMs = (t.durationMs ?? 0) + row.durationMs;
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
       if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
+      if (row.selfCheckReverted === true) t.selfCheckRevertedRuns = (t.selfCheckRevertedRuns ?? 0) + 1;
       if (row.notionalCostUsd !== undefined) t.notionalCostUsd = (t.notionalCostUsd ?? 0) + row.notionalCostUsd;
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }

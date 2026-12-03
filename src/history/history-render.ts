@@ -89,10 +89,10 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "refused" | "problems" | "tokens" | "peak" | "cost" | "notional" | "time";
-  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "refused", "problems", "tokens", "peak", "cost", "time"];
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "peak" | "cost" | "notional" | "time";
+  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "peak", "cost", "time"];
   const cols: Col[] = showNotional ? baseCols.flatMap((c) => (c === "time" ? ["notional", "time"] : [c])) : baseCols;
-  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", cost: "cost", notional: "est. cost", time: "time" };
+  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", cost: "cost", notional: "est. cost", time: "time" };
   const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: Col): string =>
     c === "tokens"
       ? compactTokens(r.tokens)
@@ -114,6 +114,10 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
                 ? r.cutOffRuns === undefined
                   ? "—"
                   : String(r.cutOffRuns)
+                : c === "reverted"
+                  ? r.selfCheckRevertedRuns === undefined
+                    ? "—"
+                    : String(r.selfCheckRevertedRuns)
                 : String(c === "runs" ? r.runs : r[c]);
   const widths = cols.map((c) => Math.max(colLabel[c].length, ...all.map((r) => cell(r.row, c).length)));
   const line = (role: string, cells: string[], lastChange: string): string =>

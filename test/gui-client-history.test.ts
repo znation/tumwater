@@ -379,16 +379,16 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   const now = Date.now();
   const summary = {
     roles: [
-      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, lastChangeTs: now - 5 * 60_000 },
+      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, lastChangeTs: now - 5 * 60_000 },
       { role: "feature", runs: 1, changes: 0, none: 1, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null },
       { role: "qa", runs: 1, changes: 0, none: 0, refused: 0, problems: 1, tokens: 12_500, costUsd: 0, lastChangeTs: null },
     ],
-    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, lastChangeTs: now - 5 * 60_000 },
+    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, lastChangeTs: now - 5 * 60_000 },
   };
   const html = histSummaryHtml(summary);
   // The column set mirrors history --summary: role, runs, changes, none, refused, problems,
   // tokens, cost, time, last change, so the dashboard and the CLI cannot drift column for column.
-  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Refused", "Problems", "Tokens", "Peak ctx", "Cost", "Time", "Last change"]) {
+  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Self-check reverted", "Refused", "Problems", "Tokens", "Peak ctx", "Cost", "Time", "Last change"]) {
     assert.match(html, new RegExp("<th[^>]*>" + h + "</th>"), "the " + h + " header");
   }
   // The time cell folds the role's run spans via fmtSpan (an hour reads "60m", its minute bucket);
@@ -396,6 +396,10 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   assert.match(html, /<td class='num'>60m<\/td>/, "the timed role's run time via fmtSpan");
   assert.match(html, /<td class='num'>110\.0k<\/td>/, "the peak-carrying role's peak via fmtTokens");
   assert.match(html, /<td class='num'>—<\/td>/, "a role without a peak (or timed span) shows a dash");
+  // The cut-off/self-check-reverted-carrying role renders its count; a role without one
+  // renders a dash.
+  assert.match(html, /<tr><td class='mono'>clean<\/td><td class='num'>2<\/td><td class='num'>2<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>1<\/td>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>—<\/td><td class='num'>—<\/td>/);
   // One row per role plus the total, the total row marked.
   assert.equal((html.match(/<tr/g) ?? []).length, 5, "the header row, the three roles, and the total");
   assert.match(html, /<tr class='hist-total'><td class='mono'>total<\/td>/);
@@ -408,7 +412,6 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   assert.match(html, /<td>5m ago<\/td>/);
   assert.match(html, /<td>—<\/td>/);
   // The cut-off-carrying role renders its count; a role without one renders a dash.
-  assert.match(html, /<tr><td class='mono'>clean<\/td><td class='num'>2<\/td><td class='num'>2<\/td><td class='num'>0<\/td><td class='num'>1<\/td>/);
 });
 
 test("histModelSummaryHtml paints one row per model, (unknown) for null, an escaped id, and the total", () => {
@@ -424,7 +427,8 @@ test("histModelSummaryHtml paints one row per model, (unknown) for null, an esca
   });
   assert.match(html, /<th>Model<\/th>/);
   assert.match(html, /<th class='num'>Cut off<\/th>/);
-  assert.match(html, /<td class='mono'>\(unknown\)<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>—<\/td>/);
+  assert.match(html, /<th class='num'>Self-check reverted<\/th>/);
+  assert.match(html, /<td class='mono'>\(unknown\)<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>—<\/td><td class='num'>—<\/td>/);
   assert.match(html, /<td class='mono'><button type='button' class='linkish mono' data-histmodel='a&lt;b'>a&lt;b<\/button><\/td>/, "the model id is escaped");
   assert.match(html, /data-histmodel='claude'>claude<\/button>/);
   assert.equal((html.match(/data-histmodel=/g) ?? []).length, 2, "no button for (unknown) or the total");
@@ -951,15 +955,15 @@ test("histSummaryHtml adds an Est. cost column only when the served summary carr
     ["histSummaryHtml"],
     { icon: iconStub },
   );
-  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
+  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
   const html = histSummaryHtml({
     roles: [{ role: "feature", ...z, notionalCostUsd: 0.42 }, { role: "bugfix", ...z }],
     total: { role: "total", ...z, notionalCostUsd: 0.42 },
   });
   assert.match(html, /<th class='num'>Est\. cost<\/th>/);
   assert.match(html, /<th class='num'>Cost<\/th><th class='num'>Est\. cost<\/th><th class='num'>Time<\/th>/);
-  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
-  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
+  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
   // With no notional anywhere, the header set stays exactly today's twelve.
   const free = histSummaryHtml({ roles: [{ role: "clean", ...z }], total: { role: "total", ...z } });
   assert.doesNotMatch(free, /Est\. cost/);

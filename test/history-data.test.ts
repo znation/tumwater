@@ -880,7 +880,29 @@ test("summarizeRunRows counts cut-off rows in cutOffRuns beside none, zero-absen
   assert.equal(byModel.models.find((m) => m.model === "b/m2")!.cutOffRuns, 1);
 });
 
-test("renderSummary prints the cut off column between none and refused", () => {
+
+test("summarizeRunRows counts self-check-reverted rows beside none, zero-absent", () => {
+  const row = (role: string, reverted?: boolean, cutOff?: boolean): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "no_change", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(reverted === true ? { selfCheckReverted: true } : {}), ...(cutOff === true ? { cutOff: true } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([row("clean", true, true), row("clean", true), row("clean"), row("bugfix")]);
+  const clean = summary.roles.find((r) => r.role === "clean")!;
+  assert.equal(clean.selfCheckRevertedRuns, 2);
+  assert.equal(clean.cutOffRuns, 1);
+  assert.equal(clean.none, 3);
+  assert.equal("selfCheckRevertedRuns" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal(summary.total.selfCheckRevertedRuns, 2);
+  assert.equal("selfCheckRevertedRuns" in summarizeRunRows([]).total, false);
+  const byModel = summarizeRunRowsByModel([
+    { ...row("clean", true), model: "a/m1" },
+    { ...row("clean", true), model: "a/m1" },
+    { ...row("clean"), model: "b/m2" },
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.selfCheckRevertedRuns, 2);
+  assert.equal("selfCheckRevertedRuns" in byModel.models.find((m) => m.model === "b/m2")!, false);
+});
+
+test("renderSummary prints the cut off column between none and self-check reverted", () => {
   const row = (role: string, cutOffRuns?: number): HistorySummaryRow => ({
     role, runs: 2, changes: 0, none: 2, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(cutOffRuns !== undefined ? { cutOffRuns } : {}), lastChangeTs: null,
   });
@@ -889,11 +911,28 @@ test("renderSummary prints the cut off column between none and refused", () => {
     total: row("total", 2),
   });
   const lines = out.split("\n");
-  assert.match(lines[0]!, /none\s+cut off\s+refused/);
+  assert.match(lines[0]!, /none\s+cut off\s+self-check reverted/);
   const clean = lines[1]!.split(/\s+/);
   assert.equal(clean[4], "2"); // role, runs, changes, none, cut off
   const bugfix = lines[2]!.split(/\s+/);
   assert.equal(bugfix[4], "—");
+});
+
+test("renderSummary prints the self-check reverted column between cut off and refused", () => {
+  const row = (role: string, selfCheckRevertedRuns?: number): HistorySummaryRow => ({
+    role, runs: 2, changes: 0, none: 3, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(selfCheckRevertedRuns !== undefined ? { selfCheckRevertedRuns } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({
+    roles: [row("clean", 2), row("bugfix")],
+    total: row("total", 2),
+  });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /none\s+cut off\s+self-check reverted\s+refused/);
+  const clean = lines[1]!.split(/\s+/);
+  assert.equal(clean[3], "3"); // none
+  assert.equal(clean[5], "2"); // self-check reverted
+  const bugfix = lines[2]!.split(/\s+/);
+  assert.equal(bugfix[5], "—");
 });
 
 test("summarizeRunRowsByModel tallies per model with the null bucket last and the same total", () => {
