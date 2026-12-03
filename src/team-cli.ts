@@ -5,9 +5,11 @@
  * root never comes from an argument or the cwd — a run cannot be pointed at another team.
  *
  * Subcommands:
- *   status                            the team header (pause/stop markers, the new-project
- *                                    bootstrap's progress while the hold is active, main's check
- *                                    with its first failing tests when red), one line per role
+ *   status                            the team header (pause/stop markers, a pending scheduled
+ *                                    wake, the new-project bootstrap's progress while the
+ *                                    hold is active,
+ *                                    main's check with its first failing tests when red), one
+ *                                    line per role
  *                                    (paused state; a claimed role names how long it has held
  *                                    the claim, a claim-less role also names its last outcome
  *                                    and how long ago), one line per queued merge
@@ -39,7 +41,7 @@ import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
-import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
+import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
 import { rolePhase } from "./ui/status-model.js";
 
@@ -55,7 +57,7 @@ const RUNS_MAX = 30;
 
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
-  "  status shows the team state (paused and scheduled-stop markers), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
+  "  status shows the team state (paused and scheduled-stop markers and a pending scheduled wake), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago",
   "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took and the model selector its run_start named, and a run whose run_end was truncated at the model's context ceiling names ` (cut off)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
@@ -146,10 +148,10 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
  * line per queued merge, naming its wait and, while
  * the merge marker holds the change, the live merge stage. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
- * for an indefinite pause with no reason), a scheduled stop (`runWindowBadge`) and a configured
- * quiet-hours window (`quietBadge`) and, while a stamped harness runs, the running build
- * (`buildText`) between the team state and the main check, and a non-running role whose runner
- * is paused reads `paused` instead of `idle`. */
+ * for an indefinite pause with no reason), a pending scheduled wake (`wakeBadge`), a scheduled
+ * stop (`runWindowBadge`) and a configured quiet-hours window (`quietBadge`) and, while a stamped
+ * harness runs, the running build (`buildText`) between the team state and the main check, and
+ * a non-running role whose runner is paused reads `paused` instead of `idle`. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
   // The reason is operator text (or a hand-edited marker), so it crosses this view's terminal
@@ -158,6 +160,7 @@ function statusLines(root: string, now: number): string[] {
   // an all-control reason fall through to the bare paused marker.
   const reason = snap.pauseReason === undefined ? undefined : stripTerminalControls(snap.pauseReason);
   const pause = snap.paused ? pauseBadge(snap.pausedUntil, now, reason) || " · paused" : "";
+  const wake = wakeBadge(snap.scheduledWake, now);
   const stop = runWindowBadge(snap.runStopsAt, now);
   const quiet = quietBadge(snap.quietHours, snap.inQuietHours);
   const build = buildText(snap.build, now);
@@ -165,7 +168,7 @@ function statusLines(root: string, now: number): string[] {
   // The bootstrap fragment carries its own leading ` · ` and returns "" when inactive, so it
   // drops cleanly beside the build fragment exactly like the build one.
   const bootstrap = bootstrapBadge(snap.bootstrap);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${wake}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"

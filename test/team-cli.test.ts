@@ -568,6 +568,42 @@ test("status strips terminal controls from a pause reason before printing it", a
   );
 });
 
+test("status header names a pending scheduled wake between pause and scheduled stop", async () => {
+  const { root } = await fixtureTeam();
+  const { writeOrchestratorInfo } = await import("../src/team/team-orchestrator-info.js");
+  const { scheduledWakeDir } = await import("../src/paths.js");
+  writeOrchestratorInfo(root, { pid: process.pid, startedAt: Date.now(), roles: ["feature"] });
+  const { writeMarker } = await import("./fixtures/log-fixtures.js");
+  writeMarker(path.join(scheduledWakeDir(root), "1-1-aa.json"), { at: Date.now(), roles: ["ci"], notBeforeMs: Date.now() + 3 * 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.split("\n")[0]!;
+  assert.match(header, /^team: \w+ · wake scheduled in \S+ \(ci\) · /);
+  assert.match(header, / · main check .* · merge queue: /);
+
+  // An already-past marker reads as no wake: the header matches today's shape.
+  writeMarker(path.join(scheduledWakeDir(root), "1-1-aa.json"), { at: Date.now(), roles: ["ci"], notBeforeMs: Date.now() - 1 });
+  const past = run(["status"], root);
+  assert.equal(past.status, 0, past.stderr);
+  assert.doesNotMatch(past.stdout.split("\n")[0]!, /wake scheduled in/);
+
+  // Pause then wake then stop: pause fragment first, then wake, then stop and quiet fragments.
+  fs.mkdirSync(scheduledWakeDir(root), { recursive: true });
+  writeMarker(path.join(scheduledWakeDir(root), "1-1-bb.json"), { at: Date.now(), roles: ["ci"], notBeforeMs: Date.now() + 3 * 60_000 });
+  const { scheduleStop } = await import("../src/team/team-state.js");
+  scheduleStop(root, Date.now() + 10 * 60_000);
+  const { pauseTeam } = await import("../src/team/team-state.js");
+  pauseTeam(root, Date.now() + 10 * 60_000, "maint");
+  const paused = run(["status"], root);
+  assert.equal(paused.status, 0, paused.stderr);
+  const pausedHeader = paused.stdout.split("\n")[0]!;
+  const pauseIdx = pausedHeader.indexOf("paused");
+  const wakeIdx = pausedHeader.indexOf("wake scheduled in");
+  const stopIdx = pausedHeader.indexOf("stops in");
+  assert.ok(pauseIdx !== -1 && wakeIdx !== -1 && stopIdx !== -1, `fragments present: ${pausedHeader}`);
+  assert.ok(pauseIdx < wakeIdx && wakeIdx < stopIdx, `order pause < wake < stop: ${pausedHeader}`);
+});
+
 test("status header names a scheduled stop: stops in <duration> while live, stopping once past", async () => {
   const { root } = await fixtureTeam();
   const { scheduleStop } = await import("../src/team/team-state.js");
