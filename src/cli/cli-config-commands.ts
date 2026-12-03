@@ -37,7 +37,8 @@ import { unknownRoleMessage } from "../roles/roles.js";
  * change up on its next ~2 s config poll (newLiveConfigReload). A malformed or invalid
  * tumwater.json fails with validateConfig's actionable message and prints no JSON — the same
  * surfacing doctor's config check produces. The reading/writing halves live beside it in
- * config.ts and config-write.ts; this file holds only the command shell around them. */
+ * config.ts, config-write.ts and config-write-whole.ts; this file holds only the command
+ * shell around them. */
 
 /** The config command's malformed-shapes usage line: cli.ts's arity gate fails a non-get/set
  * or wrongly-shaped subcommand with it, and cmdConfig repeats it as the defensive tail for an
