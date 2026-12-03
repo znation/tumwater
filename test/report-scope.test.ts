@@ -255,6 +255,52 @@ test("report --since names the prior equal-length window under the Totals line",
   assert.equal(json.totals.tokensOut, 1332);
 });
 
+test("report --since comparison line names the prompt pair and both windows' cache shares", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000, cacheReadTokens: 25000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, costUsd: 0.5, promptTokens: 60000, cacheReadTokens: 45000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 40\.0k → 60\.0k prompt tokens \(63% → 75% cached\) · 1 → 1 runs · 0 → 0 commits · \$0\.00 → \$0\.50/);
+});
+
+test("report --since comparison line omits cache parenthetical when neither side read from cache", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 40\.0k → 60\.0k prompt tokens · 1 → 1 runs/);
+});
+
+test("report --since comparison line covers prompt pair without cache, no-prompt prior side and a clamped cache share", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900, promptTokens: 40000 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000, cacheReadTokens: 70000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 40\.0k → 60\.0k prompt tokens \(0% → 100% cached\) · 1 → 1 runs/);
+
+  const root2 = makeRepo();
+  writeEvents(root2, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 900 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 1000, promptTokens: 60000 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md2 = await runCli(root2, "report", "--since", "6h");
+  assert.equal(md2.code, 0);
+  assert.match(md2.out, /\*\*Compared with the 6h before:\*\* 900 → 1000 output tokens · 0 → 60\.0k prompt tokens · 1 → 1 runs/);
+});
+
 test("report --since --until compares against the 5h ending 6h ago", async () => {
   const root = makeRepo();
   seedWindowEvents(root);

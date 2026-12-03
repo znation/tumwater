@@ -8,8 +8,8 @@
  * day report and the --since window cannot drift. Pure function of SinceReport: no I/O, no clock
  * reads (the window line's local time is rendered from the collector's captured cutoff, so the
  * printed window matches the aggregated one). */
-import type { SinceReport } from "./report-types.js";
-import { compactTokens, usd } from "../text/format.js";
+import type { ReportTotals, SinceReport } from "./report-types.js";
+import { compactTokens, wholePercent, usd } from "../text/format.js";
 import { durationLabel, trailingWindowLine } from "../text/duration.js";
 import { SPARSE_WINDOW_NOTE } from "../events/event-window.js";
 import { foldBaseRoles } from "./report-fold.js";
@@ -68,13 +68,34 @@ function pushSinceSummary(lines: string[], data: SinceReport): void {
 /** The prior-window comparison line, printed directly under the `**Totals:**` line when the
  * collector carried the equal-length prior window's totals (absent when the retained log cannot
  * cover the whole prior span). Uses the totals line's own `compactTokens`/`usd` formatting and
- * `durationLabel` for the span. */
+ * `durationLabel` for the span; names the output-token, prompt-token and cache-share, runs,
+ * commits and cost pairs. */
 function comparisonLine(data: SinceReport): string | undefined {
   if (data.priorTotals === undefined) return undefined;
   const prior = data.priorTotals;
   const cur = data.totals;
   const priorLength = data.sinceMs - (data.untilMs ?? 0);
-  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
+  const prompt = promptComparisonCell(prior, cur);
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
+}
+
+/** The prompt-token clause of the comparison line: ` · 40.0k → 60.0k prompt tokens` plus, when
+ * both windows reported a prompt and at least one side reported a cache read, the per-window
+ * cache share clamped to that window's prompt total. Empty when neither window reported a
+ * prompt, keeping a prompt-free window byte-identical to the output/runs/commits/cost line. */
+function promptComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
+  const priorPrompt = prior.promptTokens ?? 0;
+  const curPrompt = cur.promptTokens ?? 0;
+  if (priorPrompt <= 0 && curPrompt <= 0) return "";
+  const cacheRead = (prompt: number, cacheRead: number | undefined): number =>
+    cacheRead !== undefined && cacheRead > 0 && prompt > 0 ? Math.min(cacheRead, prompt) : 0;
+  const priorCache = cacheRead(priorPrompt, prior.cacheReadTokens);
+  const curCache = cacheRead(curPrompt, cur.cacheReadTokens);
+  let cell = ` · ${compactTokens(priorPrompt)} → ${compactTokens(curPrompt)} prompt tokens`;
+  if (priorPrompt > 0 && curPrompt > 0 && (priorCache > 0 || curCache > 0)) {
+    cell += ` (${wholePercent(priorCache, priorPrompt)}% → ${wholePercent(curCache, curPrompt)}% cached)`;
+  }
+  return cell;
 }
 
 /** Runs / tokens / prompt-tokens / cost breakdowns by role. */
