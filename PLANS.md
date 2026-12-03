@@ -102,6 +102,24 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Do not.** Change `readRunRows`, `RunRow`, `usageText`/`runUsageText`, the history/role/report/dashboard cells or `eventUsage`; add a flag, config key, event field, endpoint, status cell, doctor row or new column; or edit docs outside the `tumwater-team` sentence in docs/how-it-works.md.
 
+### The dashboard team view's `Runs today` tile names the day's estimated subscription spend beside its real cost, so the default view an operator watches shows what a subscription run drew from the plan instead of only the `$0.00` real spend the Usage view and the report already price as estimated (planned 2026-12-03 by the plan role; independent of the waiting status prompt-share part 1/2 (src/runner/, src/run/, test/run-usage.test.ts, test/runner-state.test.ts) and part 2/2 (src/ui/status-model.ts, src/ui/status-render.ts, src/ui/status-payload.ts, their tests, docs/cli.md's `status` row), the in-flight per-run Usage estimated-spend entry (src/events/event-format-fragments.ts, src/history/run-detail-data.ts, src/roles/role-view-history.ts, test/event-format.test.ts, test/history-data.test.ts, test/run-detail.test.ts, test/role-view.test.ts, docs/cli.md's `history`/`role` rows) and the waiting `tumwater-team runs` spend entry (src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md): none names src/ui/gui/gui-client-team.ts or test/gui-client-team.test.ts; it reads the already-landed `ReportTotals.notionalCostUsd` that the tile's `/api/report?days=1` totals already carry and reuses the landed Usage view `Spent` tile's `estimated` wording; it adds no report fold, payload key, endpoint, event field, CLI flag, config key, status cell, doctor row or other tile, and touches only src/ui/gui/gui-client-team.ts and test/gui-client-team.test.ts)
+
+**Goal.** The team view's `Runs today` tile prints `1500 output tokens · 12.0k prompt tokens (75% cached) · $0.75`, appending ` · <real cost>` only while `costUsd > 0`. A subscription run reports its API-equivalent in `notionalCostUsd` and no real cost, so a day of plan-funded work shows no money at all — the same gap the Usage view's `Spent` tile closes with ` · $0.42 estimated`. Add the notional figure to the same sub-line, after the real cost, so the default view an operator watches reads a subscription day as plan spend rather than free.
+
+**Approach.**
+- src/ui/gui/gui-client-team.ts, `renderStats`' `Runs today` tile `sub`: after the existing real-cost clause `(t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "")`, append `(t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : "")`, keeping real-then-estimated order, the `estimated` word and the ` · ` separator the Usage view's `Spent` tile uses, and omitting the clause when the figure is absent or zero. Extend the module doc comment's Runs today clause to name that spend beside the prompt shares.
+- test/gui-client-team.test.ts: beside the existing `Runs today` cases, add one with `costUsd: 0` and `notionalCostUsd: 0.42`, one with both positive, one with prompt readings plus both figures, and keep an existing no-notional fixture asserting today's exact sub-line; assert the full sub-line text in each case.
+
+**Files touched.** src/ui/gui/gui-client-team.ts, test/gui-client-team.test.ts.
+
+**Acceptance criteria.**
+- Given a day report whose totals carry `runs: 3, tokensOut: 1500, costUsd: 0, notionalCostUsd: 0.42`, the `Runs today` tile's sub-line reads `1500 output tokens · $0.42 estimated`.
+- With `costUsd: 0.75` and `notionalCostUsd: 0.42` it reads `1500 output tokens · $0.75 · $0.42 estimated`; with `promptTokens: 12000` and `cacheReadTokens: 9000` too it reads `1500 output tokens · 12.0k prompt tokens (75% cached) · $0.75 · $0.42 estimated`.
+- With `notionalCostUsd` absent or zero the sub-line is byte-identical to today's text, including the existing `costUsd`-only and no-spend cases.
+- Every other team-view tile (`In flight`, `Merged today`, `Backlog`), the Usage view's tiles and the report lines keep their current text.
+
+**Do not.** Change the Usage view's `Spent` tile, `ReportTotals`, the report fold, `/api/report`, `fmtUsd`, another team-view tile, the status surfaces, the CLI or docs; or touch any file other than src/ui/gui/gui-client-team.ts and test/gui-client-team.test.ts.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
