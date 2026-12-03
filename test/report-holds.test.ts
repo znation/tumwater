@@ -39,6 +39,20 @@ test("two budget spells in the window sum", () => {
   assert.deepEqual(held, { budget: 3 * HOUR });
 });
 
+test("a budget fallback lifts a paused spell when roles start on the fallback", () => {
+  const t = at(6);
+  const held = gateHeldMs(
+    [
+      { type: "budget_paused", ts: t, source: "t" } as never,
+      { type: "budget_fallback", ts: t + HOUR, source: "t" } as never,
+      { type: "budget_resumed", ts: t + 3 * HOUR, source: "t" } as never,
+    ],
+    at(0),
+    at(12),
+  );
+  assert.deepEqual(held, { budget: HOUR });
+});
+
 test("a second opener while open keeps the earlier start", () => {
   const t = at(10);
   const held = gateHeldMs(

@@ -11,16 +11,19 @@ import type { HarnessEvent } from "../events/events.js";
 export type GateId = "budget" | "quiet-hours" | "disk" | "maintenance";
 
 /** The four team-wide gates and their opener/closer event types. Fixed order is the
- * render's order too. */
+ * render's order too. A gate may have more than one closer: the budget pause lifts either
+ * when the cap reopens (`budget_resumed`) or when a cost-free fallback becomes usable and
+ * roles start again on it (`budget_fallback`). */
 export const GATE_HOLD_PAIRS = [
-  { opener: "budget_paused", closer: "budget_resumed", id: "budget" },
-  { opener: "quiet_hours_started", closer: "quiet_hours_ended", id: "quiet-hours" },
-  { opener: "disk_low", closer: "disk_ok", id: "disk" },
-  { opener: "maintenance_quota_hold", closer: "maintenance_quota_resumed", id: "maintenance" },
-] as const satisfies readonly { opener: HarnessEvent["type"]; closer: HarnessEvent["type"]; id: GateId }[];
+  { opener: "budget_paused", closers: ["budget_resumed", "budget_fallback"], id: "budget" },
+  { opener: "quiet_hours_started", closers: ["quiet_hours_ended"], id: "quiet-hours" },
+  { opener: "disk_low", closers: ["disk_ok"], id: "disk" },
+  { opener: "maintenance_quota_hold", closers: ["maintenance_quota_resumed"], id: "maintenance" },
+] as const satisfies readonly { opener: HarnessEvent["type"]; closers: readonly HarnessEvent["type"][]; id: GateId }[];
 
 const PAIR_BY_OPENER = new Map<string, GateId>(GATE_HOLD_PAIRS.map((p) => [p.opener, p.id]));
-const PAIR_BY_CLOSER = new Map<string, GateId>(GATE_HOLD_PAIRS.map((p) => [p.closer, p.id]));
+const PAIR_BY_CLOSER = new Map<string, GateId>();
+for (const p of GATE_HOLD_PAIRS) for (const closer of p.closers) PAIR_BY_CLOSER.set(closer, p.id);
 
 /** Total held wall-clock per gate over `[fromMs, toMs)`. One open start per gate, kept in
  * log order: an opener while the gate is already open keeps the earlier start (a repeated

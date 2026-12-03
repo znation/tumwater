@@ -27,7 +27,7 @@ import {
   zeroUsageFold,
 } from "./report-usage-fold.js";
 const GATE_OPENER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.opener));
-const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.map((p) => p.closer));
+const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.flatMap((p) => p.closers));
 
 // Re-exported for the day/window total builders, which start from the same empty commit and
 // merge counter groups: their one home is now beside the fold that writes them.

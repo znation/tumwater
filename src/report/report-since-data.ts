@@ -61,9 +61,22 @@ export function collectReportSince(
   // fields stay out, so a scoped --since report sums exactly the same events the scoped day
   // report would. The scope is the base roles, so instances (`feature-2`) aggregate into their
   // group as the cap does.
+  // Team-only: gate holds are team-wide. A hold whose opener lies before the cutoff is not
+  // counted — the same rule report-main-red.ts documents for an open red spell — so the
+  // window's held wall-clock is measured only over events inside [cutoff, end).
+  const sinceTotals: ReportTotals = {
+    ...sinceScopedTotals(acc, bases),
+    ...(bases === undefined
+      ? (() => {
+          const held = gateHeldMs(raw.events, cutoff, end);
+          return Object.keys(held).length > 0 ? { heldByGateMs: held } : {};
+        })()
+      : {}),
+  };
   return {
     ...slice,
     ...(bases === undefined ? {} : { role: bases.join(",") }),
+    totals: sinceTotals,
     ...(priorTotals !== undefined ? { priorTotals } : {}),
     ...sinceRoleMaps(acc, bases),
     // Main's red time is main's own (G1's rule), not any role's, so a role-scoped window
@@ -74,18 +87,6 @@ export function collectReportSince(
         : 0,
     ...nonemptyObj<SinceReport>("mainRedByTest", sinceMainRedByTest(raw, cutoff, end, bases)),
     ...nonemptyObj<SinceReport>("mainRedByCulprit", sinceMainRedByCulprit(raw, cutoff, end, bases)),
-    // Team-only: gate holds are team-wide. A hold whose opener lies before the cutoff is not
-    // counted — the same rule report-main-red.ts documents for an open red spell — so the
-    // window's held wall-clock is measured only over events inside [cutoff, end).
-    totals: {
-      ...sinceScopedTotals(acc, bases),
-      ...(bases === undefined
-        ? (() => {
-            const held = gateHeldMs(raw.events, cutoff, end);
-            return Object.keys(held).length > 0 ? { heldByGateMs: held } : {};
-          })()
-        : {}),
-    },
     coversFullWindow,
   };
 }
