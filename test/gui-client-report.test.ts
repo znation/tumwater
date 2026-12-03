@@ -1510,6 +1510,49 @@ test("the Usage render chain gates the Self-check reverted runs by model chart r
   assert.equal((chain.match(/block\("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel\(d\)\)/g) || []).length, 1);
 });
 
+test("the Compactions by model chart stacks per model and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByModel(d: ReportData): string;
+    chartCompactionsByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByModel, chartCompactionsByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByModel", "chartCompactionsByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, compactionsByModel: { "acme/m1": 3, "acme/m2": 1 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, compactionsByModel: { "acme/m1": 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(titles(chartCompactionsByModel(data)), ["2026-09-01 · acme/m1: 3 compactions", "2026-09-01 · acme/m2: 1 compaction", "2026-09-02 · acme/m1: 1 compaction"]);
+  assert.equal(legendOf(chartCompactionsByModel(data)), legendOf(chartRunsByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "compactionsByModel"), false);
+  assert.equal(seriesHasAny(data, "compactionsByModel"), true);
+  const onlyZero = mk([mkDay("2026-09-01", { compactionsByModel: { "acme/m1": 0 } }), mkDay("2026-09-02")]);
+  assert.equal(titles(chartCompactionsByModel(onlyZero)).length, 0);
+  assert.equal(seriesHasAny(onlyZero, "compactionsByModel"), false);
+});
+
+test("the Usage render chain gates the Compactions by model chart right after Self-check reverted runs by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const selfCheck = chain.indexOf('block("Self-check reverted runs by model"');
+  const compactions = chain.indexOf('block("Compactions by model"');
+  const deferred = chain.indexOf('block("Deferred runs by reason"');
+  assert.ok(selfCheck >= 0, "the Self-check reverted runs by model term exists");
+  assert.ok(compactions > selfCheck, "Compactions by model sits after Self-check reverted runs by model");
+  assert.ok(compactions < deferred, "Compactions by model sits before Deferred runs by reason");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "compactionsByModel"\) \? block\("Compactions by model", chartCompactionsByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Compactions by model", chartCompactionsByModel\(d\)\)/g) || []).length, 1);
+});
+
 
 test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
   // Three team-only gated terms, in order, each after the Runs by model term.

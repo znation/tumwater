@@ -423,6 +423,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (!d.role && seriesHasAny(d, "notionalByModel") ? block("Estimated spend by model", chartNotionalByModel(d), "per day · API-equivalent, not in the cap") : "") +
         (!d.role && seriesHasAny(d, "cutOffRunsByModel") ? block("Cut-off runs by model", chartCutOffRunsByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "selfCheckRevertedRunsByModel") ? block("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel(d)) : "") +
+        (!d.role && seriesHasAny(d, "compactionsByModel") ? block("Compactions by model", chartCompactionsByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "deferredByReason") ? block("Deferred runs by reason", chartDeferredByReason(d), "per day · backlog, no-work, plans-full") : "") +
         (!d.role && seriesHasAny(d, "githubIssuesByOutcome") ? block("GitHub issues by outcome", chartGithubIssuesByOutcome(d), "per day · queued, closed, declined, lost") : "") +
         (seriesHasAny(d, "mergeFailedByRole") ? block("Merge failures by role", chartMergeFailuresByRole(d)) : "") +

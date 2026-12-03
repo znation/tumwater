@@ -379,6 +379,14 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
     return stackChart(data, reportModelOrder(data), "selfCheckRevertedRunsByModel", (n) => plural(n, "self-check reverted run"), countAxis, true);
   }
 
+  // The team's session compactions, per day, stacked by model: each segment one (day, model),
+  // the browser twin of the report's "Compactions by model" line and the per-model twin of
+  // chartCompactionsByRole, placed after the self-check-reverted-by-model chart as the report
+  // prints the two lines.
+  function chartCompactionsByModel(data) {
+    return stackChart(data, reportModelOrder(data), "compactionsByModel", (n) => plural(n, "compaction"), countAxis, true);
+  }
+
   // The team's deferred maintenance runs, per day, stacked by reason: each segment one
   // (day, reason code), the dashboard twin of the day report's "Deferred runs by reason"
   // line. Sparse like the model chart; the reason codes are the legend labels.
