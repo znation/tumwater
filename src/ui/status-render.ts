@@ -4,11 +4,11 @@ import type { SubscriptionWindowBlock } from "../agent/subscription-account.js";
 import { dailyCost } from "../budget/budget.js";
 import type { LiveProgress } from "./progress-data.js";
 import { clipToWidth, displayWidth } from "../text/text-width.js";
-import { compactTokens, contextShareLabel, usd, wholePercent } from "../text/format.js";
+import { compactTokens, contextShareLabel, usd } from "../text/format.js";
 import { DAY_MS, clockHm, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
 import { projectName } from "../project-name.js";
 import { bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
-import { idleClaimText, isActivePhase, roleRowCells, onErrorStreak, sortRolesByState } from "./status-model.js";
+import { idleClaimText, isActivePhase, promptCell, roleRowCells, onErrorStreak, sortRolesByState } from "./status-model.js";
 import { runProgress } from "./run-progress-model.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { roleLabel } from "../roles/role-labels.js";
@@ -360,15 +360,6 @@ function statusHeaderLine(root: string, snap: StatusSnapshot, now: number): Stat
     ...headerHealthSpans(snap, now),
     ...headerScheduleSpans(snap, now),
   ];
-}
-
-/** The `prompt` cell: `-` when the role has no completed run with a prompt reading, else
- * `<prompt>` plus ` (<share>% cached)` when the cache read is positive. */
-function promptCell(prompt: number, cache: number): string {
-  if (!(prompt > 0)) return "-";
-  const cell = compactTokens(prompt);
-  if (cache <= 0) return cell;
-  return `${cell} (${wholePercent(Math.min(cache, prompt), prompt)}% cached)`;
 }
 
 /** Status stage — each role's metric inputs for its status row. One live tail read per

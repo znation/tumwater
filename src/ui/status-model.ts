@@ -17,6 +17,7 @@ import {
 } from "./run-progress-model.js";
 import { mergeChanges, MERGE_STAGE_LABELS, type MergeChange } from "../merge/merge-slot.js";
 import { restartHoldRolePhase } from "./badges.js";
+import { compactTokens, wholePercent } from "../text/format.js";
 
 /** The status DISPLAY MODEL: the role's cycle position (the phase ladder), its merge cell,
  * and its per-role row derivation (the header badges live next door in badges.ts, the
@@ -461,6 +462,15 @@ export function sortRolesByState<T extends RoleSortRow>(roles: readonly T[]): T[
     if (ta !== tb) return tb - ta;
     return a.role.localeCompare(b.role);
   });
+}
+
+/** The `prompt` cell: `-` when the role has no completed run with a prompt reading, else
+ * `<prompt>` plus ` (<share>% cached)` when the cache read is positive. */
+export function promptCell(prompt: number, cache: number): string {
+  if (!(prompt > 0)) return "-";
+  const cell = compactTokens(prompt);
+  if (cache <= 0) return cell;
+  return `${cell} (${wholePercent(Math.min(cache, prompt), prompt)}% cached)`;
 }
 
 /** Token metrics for display. gen / peak ctx are per-run windows — runner-run.ts resets them at
