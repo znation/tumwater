@@ -2375,3 +2375,12 @@ test("the Usage render chain gates the GitHub issues by outcome chart right afte
   assert.match(chain, /!d\.role && seriesHasAny\(d, "githubIssuesByOutcome"\) \? block\("GitHub issues by outcome", chartGithubIssuesByOutcome\(d\), "per day · queued, closed, declined, lost"\) : ""/);
   assert.equal((chain.match(/block\("GitHub issues by outcome", chartGithubIssuesByOutcome\(d\)/g) || []).length, 1);
 });
+
+test("mkReport derives the window's `to` from its day count, not one hardcoded length", () => {
+  // The shared window fixture is 2026-09-01 plus [0, days), so `to` is the last day of that
+  // range. Expected values are worked out from that documented window, not from mkReport's
+  // arithmetic, so a fixture hardcoded to one length fails on the 1- and 4-day cases.
+  assert.deepEqual([mkReport([], 2).from, mkReport([], 2).to], ["2026-09-01", "2026-09-02"]);
+  assert.equal(mkReport([], 1).to, "2026-09-01");
+  assert.equal(mkReport([], 4).to, "2026-09-04");
+});
