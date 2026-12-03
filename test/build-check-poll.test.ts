@@ -47,14 +47,22 @@ test("a root absent from the throttle cache detects even when a sibling was just
   resetProcessCaches();
   const rootA = tmpdir("tumwater-bcp-");
   const rootB = tmpdir("tumwater-bcp-");
-  buildCheckForPoll(rootA, { ...defaultConfig(), check: { command: "make a" } });
-  buildCheckForPoll(rootB, { ...defaultConfig(), check: { command: "make b" } });
-  const a = buildCheckForPoll(rootA, { ...defaultConfig(), check: { command: "make a" } });
-  const b = buildCheckForPoll(rootB, { ...defaultConfig(), check: { command: "make b" } });
+  // One check slice for both roots: the roots themselves are what distinguish the cached
+  // values (each command check's cwd is resolved from its own root). A cache keyed only by the
+  // slice, or holding one entry, would answer rootB with rootA's entry.
+  const cfg = { ...defaultConfig(), check: { command: "make check" } };
+  const a = buildCheckForPoll(rootA, cfg);
   assert.equal(a?.kind, "command");
+  if (a?.kind !== "command") return;
+  assert.equal(a.cwd, rootA, "the first root detects its own working dir");
+
+  const b = buildCheckForPoll(rootB, cfg);
   assert.equal(b?.kind, "command");
-  if (a?.kind === "command" && b?.kind === "command") {
-    assert.equal(a.command, "make a");
-    assert.equal(b.command, "make b");
-  }
+  if (b?.kind !== "command") return;
+  assert.equal(b.cwd, rootB, "a sibling root is not served the first root's cached value");
+
+  const again = buildCheckForPoll(rootA, cfg);
+  assert.equal(again, a, "the sibling's detection did not evict the first root's cache entry");
+  if (again?.kind !== "command") return;
+  assert.equal(again.cwd, rootA, "the first root still answers from its own entry");
 });
