@@ -3904,9 +3904,10 @@ new one-line record that introduces a name the tree lacks".
 **Guarantee.** The code haystack covers the whole tree in any language and any layout — a project
 whose code lives in tools/ and tests/ rather than src/ backs its symbols like a src/ one — skips
 node_modules, dist, .git and .tumwater trees plus unambiguous build output (target, __pycache__,
-.next, .nuxt) at any depth, skips any file above 1 MiB except package.json and tsconfig.json
-(always read), so a large build artifact is never decoded, excludes Markdown, and tolerates
-unreadable files. A deleted BUGS.md passes this check and leaves the report to the structure check.
+.next, .nuxt) at any depth, skips any file above 1 MiB except a root package.json or
+tsconfig.json (always read), so a large build artifact is never decoded, excludes Markdown, and
+tolerates unreadable files. A deleted BUGS.md passes this check and leaves the report to the
+structure check.
 
 **Binds.** `src/verdict/fix-claim.ts` (`sourceHaystack`).
 
