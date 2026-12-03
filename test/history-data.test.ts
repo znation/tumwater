@@ -216,6 +216,39 @@ test("runRows keeps a base id's instances only under the withInstances scope", (
   assert.deepEqual(ids(runRows(events, 10, { withInstances: ["feature-2"] })), ["feature-2#1"]);
 });
 
+test("runRows inserts prompt total and cache share between output tokens and cost", () => {
+  const full = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5, promptTokens: 46_500, cacheReadTokens: 31_000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(full.usage, "1234 tok · 46.5k prompt tok (67% cached) · $0.50");
+  // Prompt-only run: no output tokens or cost, no leading separator.
+  const promptOnly = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, cacheReadTokens: 31_000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(promptOnly.usage, "46.5k prompt tok (67% cached)");
+  // Prompt total with no cache reading: no parenthetical.
+  const noCache = runRows([endEvent({ ts: 1000, run: 1, promptTokens: 46_500 })], 20, null)[0]!;
+  assert.equal(noCache.usage, "46.5k prompt tok");
+  // Cache reading above the prompt total clamps to 100%.
+  const clamped = runRows(
+    [endEvent({ ts: 1000, run: 1, promptTokens: 46_500, cacheReadTokens: 50_000 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(clamped.usage, "46.5k prompt tok (100% cached)");
+  // A run with no prompt reading keeps today's output-token/cost string byte-identically.
+  const noPrompt = runRows(
+    [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5 })],
+    20,
+    null,
+  )[0]!;
+  assert.equal(noPrompt.usage, "1234 tok · $0.50");
+});
+
 test("runRows shows tokens and cost only when the event carries them", () => {
   const withUsage = runRows(
     [endEvent({ ts: 1000, run: 1, tokens: 1234, costUsd: 0.5 })],

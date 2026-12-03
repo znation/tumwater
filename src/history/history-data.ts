@@ -17,6 +17,7 @@ import { roleInScope } from "../roles/runner-ids.js";
 import { asList, squash, textOr } from "../text/text.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { outcomeText, usageText } from "../events/event-format.js";
+import { compactTokens, usd, wholePercent } from "../text/format.js";
 import { compareCodeUnits } from "../collections.js";
 import { bucketMergeEvents, resolveQueuedResult } from "./history-queued.js";
 import { nonNegativeNumber } from "../files/json-object.js";
@@ -227,11 +228,14 @@ interface RunRowJoin {
  * numbers `usage` folds into one string (0 when the event carries none — eventUsage's
  * loose-typing coercion, shared with the event feed's fragment): the three fields
  * `tumwater history --json` and the GUI's /api/history serve so a script gets the
- * numbers, not the table's rendering of them. `model` is the selector string the run's
- * run_start named (the agent-qualified selector — a per-role override, a fallback, or the
- * primary), or null when the start is outside the scanned window or carried no model — the
- * same absent-start rule durationMs uses, so a run whose start sits outside a `--since`
- * cutoff still names its model whenever the log holds the start. */
+ * numbers, not the table's rendering of them. `usage` also names the prompt total and its
+ * cache-read share (`46.5k prompt tok (67% cached)`) when the run reported one, between the
+ * output tokens and the cost — the same cell the dashboard's History table prints. `model`
+ * is the selector string the run's run_start named (the agent-qualified selector — a
+ * per-role override, a fallback, or the primary), or null when the start is outside the
+ * scanned window or carried no model — the same absent-start rule durationMs uses, so a
+ * run whose start sits outside a `--since` cutoff still names its model whenever the log
+ * holds the start. */
 export interface RunRow {
   ts: number;
   time: string;
@@ -477,6 +481,22 @@ function queuedRowResult(e: HarnessEvent, rawResult: string, evidence: RunRowEvi
   );
 }
 
+/** The Usage cell for a run row: the same `usageText` output-token/cost string, with the
+ * input side (prompt total and cache-read share) inserted between the two when the run
+ * reported one. A run whose `run_end` carries no positive `promptTokens` returns
+ * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell. */
+function runUsageText(e: HarnessEvent): string {
+  const prompt = nonNegativeNumber(e.promptTokens, 0);
+  if (prompt <= 0) return usageText(e);
+  const usage = eventUsage(e);
+  const cache = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), prompt);
+  const parts: string[] = [];
+  if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
+  parts.push(cache > 0 ? `${compactTokens(prompt)} prompt tok (${wholePercent(cache, prompt)}% cached)` : `${compactTokens(prompt)} prompt tok`);
+  if (usage.costUsd > 0) parts.push(usd(usage.costUsd));
+  return parts.join(" · ");
+}
+
 /** Assemble one row from its `run_end` and the shared evidence: the raw usage numbers folded
  * into the payload, the positive-only peak and the true-only cut-off and self-check-reverted
  * flags, the join-or-plain model map, the paired duration, and the detail squash. */
@@ -507,7 +527,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     result: queuedRowResult(e, outcomeText(e), evidence),
     model: runStartModel(e, evidence.joinModels),
     durationMs: runSpanMs(e, evidence.starts),
-    usage: usageText(e),
+    usage: runUsageText(e),
     detail: squash(textOr(e.summary, textOr(e.error, "")), DETAIL_MAX),
   };
 }
