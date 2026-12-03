@@ -196,6 +196,21 @@ test("exit 3 exits 3 and kill -9 $$ reports SIGKILL", () => {
   assert.equal(r2.signal, "SIGKILL", `killed script must report SIGKILL, got status ${r2.status} signal ${r2.signal} (${r2.stdout}\n${r2.stderr})`);
 });
 
+test("a script that exits 128 keeps status 128, not a kill-diagnostic failure", () => {
+  const root = tmpdir("fake-npm-exit-128-");
+  const manifest = projManifest({ test: "exit 128" });
+  fs.writeFileSync(path.join(root, "package.json"), manifest);
+  const registry = tmpdir("registry-");
+  const restore = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try { registerTestNpmManifest(manifest); } finally { restore(); }
+  const r = runFakeNpm(["run", "test"], {
+    cwd: root,
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+  });
+  // 128 is a plain exit, not signal 0: the shim must not rewrite it to a kill error (exit 2).
+  assert.equal(r.status, 128, `exit 128 must stay 128, got status ${r.status} signal ${r.signal} (${r.stdout}\n${r.stderr})`);
+});
+
 test("the banner is printed and suppressed by --silent", () => {
   const root = tmpdir("fake-npm-banner-");
   const manifest = projManifest({ test: "echo ran" });
