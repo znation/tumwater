@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { clientScope, iconStub, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { GUI_CLIENT_FEED_JS } from "../src/ui/gui/gui-client-feed.js";
 import { GUI_PAGE } from "../src/ui/gui/gui-page.js";
@@ -40,7 +40,7 @@ function backlogScope(backlogTab = "queued", extra: Record<string, unknown> = {}
     paintPanel: (id: string, html: string) => { panels[id] = html; },
     icon: iconStub,
     openEntryKey: () => null,
-    store: () => {},
+    store: noopStore,
     lastStatus: undefined,
     $: (id: string) => (els[id] ||= { addEventListener: () => {} }),
     ...extra,
@@ -553,7 +553,7 @@ function feedScope(recalled: Record<string, string> = {}, extra: Record<string, 
       recall: (key: string) => recalled[key] ?? null,
       store: (key: string, value: string) => { stores[key] = String(value); },
       paintPanel: (id: string, html: string) => { panels[id] = html; },
-      markActive: () => {},
+      markActive: noopMarkActive,
       icon: iconStub,
       lastStatus: undefined,
       // The debounced /api/logs fetch needs these free variables bound; the default answers an

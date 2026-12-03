@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
-import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv } from "./helpers/gui-client-scope.js";
+import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv, noopRecall, noopStore, noopMarkActive } from "./helpers/gui-client-scope.js";
 import type { ReportData, ReportDay, ReportTotals } from "../src/report/report-types.js";
 import { zeroReportTotals, mkReportDay, mkReport } from "./fixtures/report-fixtures.js";
 
@@ -2011,9 +2011,9 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
   const inject = {
     document: { getElementById: (id: string) => els[id] ?? null },
     $: (id: string) => els[id] ?? null,
-    markActive: () => {},
-    recall: () => null,
-    store: () => {},
+    markActive: noopMarkActive,
+    recall: noopRecall,
+    store: noopStore,
     lastStatus: null,
     getJson: async (url: string) => {
       if (url.startsWith("/api/failures")) {

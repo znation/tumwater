@@ -4,7 +4,7 @@ import { GUI_CLIENT_PENDING_JS } from "../src/ui/gui/gui-client-pending.js";
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { postReviewState as serverPostReviewState } from "../src/review/post-merge-review-render.js";
 import type { PostReview } from "../src/review/post-merge-review.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { clientScope, noopStore } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Pending view (src/ui/gui/gui-client-pending.ts): the roster it paints from
 // /api/diff's team document — each role's branch, state, commits ahead with their subjects,
@@ -817,7 +817,7 @@ function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: 
       pendingReviewGrep: opts.grep ?? "",
       pendingReviewMatch: opts.match ?? null,
       pendingReviewMatchAt: opts.matchAt ?? Date.now(),
-      store: () => {},
+      store: noopStore,
       // Only a focused-date test supplies a document; every other scope leaves it undefined,
       // where the guard's `typeof document` check short-circuits.
       ...(focusId ? { document: { activeElement: { id: focusId } } } : {}),
@@ -996,7 +996,7 @@ test("fetchPendingReviewMatch drops an answer whose text the operator has alread
       pendingReviewMatchAt: Date.now(),
       $: () => fakeCard,
       lastStatus: { postReviews: [] },
-      store: () => {},
+      store: noopStore,
       pendingAcceptCommit: "",
       pendingReviewRole: "",
       pendingReviewState: "",
