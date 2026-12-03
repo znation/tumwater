@@ -33,6 +33,25 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Do not.** Add a RunnerState or status field, an event field, a report or history line, a CLI flag, config key, endpoint, doctor row or new dashboard view; change `run_end` writing or the history table's columns; touch src/report/, src/status/, src/runner/, src/team-cli.ts or any docs/cli.md row other than `role`.
 
+### The dashboard's day Usage view names how long each role's own daily cap held its runs, the browser twin of the report's `Held by role caps` line, so an operator watching the browser sees which role ran out of its own budget instead of only why the whole team paused (planned 2026-12-03 by the plan role; independent of the waiting role-view usage entry (src/roles/, src/ui/gui/gui-client-drawer.ts, src/events/event-format-fragments.ts, src/history/history-data.ts, docs/cli.md's `role` row) and the in-flight `tumwater status --json` prompt-fields entry (src/ui/status-model.ts, src/ui/status-render.ts, src/ui/status-payload.ts, test/status-payload.test.ts, docs/cli.md's `status` row); neither names src/ui/gui/gui-client-report.ts or test/gui-client-report.test.ts; it reads the already-landed `ReportTotals.heldByRoleCapMs` that the day report's `--json` totals already carries, adds no report fold, server change, endpoint, event field, CLI flag, config key, status cell, doctor row or stylesheet rule, and touches only src/ui/gui/gui-client-report.ts and test/gui-client-report.test.ts)
+
+**Goal.** The dashboard day Usage view prints the report's `Held by gates` paragraph, but the report also prints `Held by role caps` and the browser has no twin. An operator watching the browser sees why a team-wide gate held new runs, but not which role spent its own daily cap or for how long. Draw the same line from the day report's totals.
+
+**Approach.**
+- src/ui/gui/gui-client-report.ts: inside the `report-held` marked region beside `heldSpanLabel` and `heldByGatesText`, add `heldByRoleCapsText(t)` returning `""` when `t.heldByRoleCapMs` is absent or holds no positive value, else `"Held by role caps: "` plus the positive entries mapped to `<role> <heldSpanLabel(ms)>` joined with `" · "`, ranked by held ms descending then role id ascending — the same order and wording as the CLI's `heldByRoleCapsLine`, and labelled in a comment as its browser twin.
+- src/ui/gui/gui-client-report.ts: in the Usage `render` chain, render it as its own muted paragraph directly after the held-by-gates paragraph and before the merge-share paragraph, with the same empty-string omission: `(heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "")`.
+- test/gui-client-report.test.ts: beside the `heldByGatesText` case, a `heldByRoleCapsText` case extracting the `report-held` region, asserting the ranked wording, the role-id tie order, and the empty result for an absent, empty or all-zero map; beside the held-by-gates render-chain case, a render-chain case asserting the new paragraph is drawn once, after the held-by-gates paragraph and before `merge-share`.
+
+**Files touched.** src/ui/gui/gui-client-report.ts, test/gui-client-report.test.ts.
+
+**Acceptance criteria.**
+- Given a day report whose totals carry `heldByRoleCapMs: { feature: 7200000, bugfix: 1800000 }`, the Usage view renders the paragraph `Held by role caps: feature 2h · bugfix 30m` directly after the held-by-gates paragraph, or directly after the stats grid when no gate was held, and before the merge-share paragraph.
+- A totals object with `heldByRoleCapMs` absent, empty, or holding only zero values renders no held-by-role-caps paragraph, leaving the view's existing output unchanged.
+- Roles holding 30m and 2h render the 2h role first; equal held times render in role id ascending order.
+- The existing held-by-gates, merge-share and cost-per-commit paragraphs keep their current text and relative order.
+
+**Do not.** Touch src/report/, src/status/, src/ui/status-*.ts, src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-styles.ts, docs or test files other than test/gui-client-report.test.ts; add a chart, tile, endpoint, CLI flag, config key, event field or CSS rule; or change the day report's data.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
