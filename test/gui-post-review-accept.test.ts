@@ -194,6 +194,7 @@ test("GET /api/reviews-match?grep answers the ascending indexes of entries whose
   const { captured, data } = await match(root, "grep=zebra");
   assert.equal(captured.status, 200);
   assert.deepEqual((data as { indexes: number[] }).indexes, [0]);
+  assert.deepEqual((data as { commits: string[] }).commits, ["a".repeat(40)], "the answer carries the matched entry's commit, not just its index");
 });
 
 test("GET /api/reviews-match matches case-insensitively across the fields tumwater reviews --grep reads", async () => {

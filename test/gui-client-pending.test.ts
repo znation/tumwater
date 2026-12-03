@@ -801,7 +801,7 @@ const REVIEW_ENTRIES = [
   { role: "clean", commit: REVIEW_B, summary: "second change", rejected: ["<b>&</b>"] },
 ];
 
-function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: string, opts: { grep?: string; match?: unknown } = {}) {
+function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: string, opts: { grep?: string; match?: unknown; matchAt?: number; entries?: unknown[] } = {}) {
   const els: Record<string, { innerHTML: string }> = { pendingreviews: { innerHTML: "" } };
   const scope = clientScope<ReviewViewFns>(
     ["err-message", "format", "labels", "pending-table"],
@@ -810,13 +810,13 @@ function reviewViewScope(getJson: (path: string) => Promise<unknown>, focusId?: 
       $: (id: string) => els[id],
       getJson,
       reviewAcceptSlot: { armed: () => false, arm: () => {}, disarm: () => {} },
-      lastStatus: { postReviews: REVIEW_ENTRIES },
+      lastStatus: { postReviews: opts.entries ?? REVIEW_ENTRIES },
       pendingAcceptCommit: "",
       pendingReviewRole: "",
       pendingReviewState: "",
       pendingReviewGrep: opts.grep ?? "",
       pendingReviewMatch: opts.match ?? null,
-      pendingReviewMatchAt: Date.now(),
+      pendingReviewMatchAt: opts.matchAt ?? Date.now(),
       store: () => {},
       // Only a focused-date test supplies a document; every other scope leaves it undefined,
       // where the guard's `typeof document` check short-circuits.
@@ -945,6 +945,21 @@ test("reviewViewScope's grep and body-match overrides keep a body-only row and d
   assert.match(stale.card(), /post-merge reviews \(0 of 2\):/);
 });
 
+test("fetchPendingReviewMatch trusts the server's commit, so a stale status poll cannot claim its body match", async () => {
+  const other = { role: "docs", commit: "c".repeat(40), summary: "other change" };
+  const { renderPendingReviews, card } = reviewViewScope(
+    async () => ({ indexes: [1], commits: [REVIEW_B] }),
+    undefined,
+    { grep: "zebra", matchAt: 0, entries: [REVIEW_ENTRIES[0]!, other] },
+  );
+  renderPendingReviews({ postReviews: [REVIEW_ENTRIES[0]!, other] });
+  await new Promise((r) => setTimeout(r, 10));
+  // The answer was read from [A, B], but the poll still holds [A, C]. The index must not hand
+  // B's body match to C; the row B is not shown until the next poll carries it.
+  assert.doesNotMatch(card(), /docs cccccccc/);
+  assert.match(card(), /post-merge reviews \(0 of 2\):/);
+});
+
 test("postReviewsHtml composes the Search box with the Role and State pickers", () => {
   const { postReviewsHtml } = clientScope<{ postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number, open?: unknown, since?: string, grep?: string): string }>(
     ["format", "labels", "pending-table"],
@@ -956,9 +971,9 @@ test("postReviewsHtml composes the Search box with the Role and State pickers", 
     { role: "clean", commit: "c".repeat(40), summary: "other", rejected: ["rework it"] },
   ];
   const html = postReviewsHtml(entries, "", "clean", "rejected", 0, null, "", "fix");
-  assert.match(html, new RegExp(`clean ${"b".repeat(8)} · fix y`));
-  assert.doesNotMatch(html, new RegExp(`feature ${"a".repeat(8)}`), "the Role picker still excludes feature");
-  assert.doesNotMatch(html, new RegExp(`clean ${"c".repeat(8)}`), "the State and text filters still exclude the non-matching clean review");
+  assert.match(html, new RegExp(`clean ${entries[1]!.commit.slice(0, 8)} · fix y`));
+  assert.doesNotMatch(html, new RegExp(`feature ${entries[0]!.commit.slice(0, 8)}`), "the Role picker still excludes feature");
+  assert.doesNotMatch(html, new RegExp(`clean ${entries[2]!.commit.slice(0, 8)}`), "the State and text filters still exclude the non-matching clean review");
   assert.match(html, /post-merge reviews \(1 of 3\):/, "the head counts kept rows of the whole queue");
 });
 
@@ -987,6 +1002,12 @@ test("fetchPendingReviewMatch drops an answer whose text the operator has alread
       pendingReviewState: "",
       reviewAcceptSlot: { armed: () => false },
       getJson: (path: string) => path.includes("zebra") ? oldAnswer : Promise.resolve({ indexes: [0] }),
+      postReviewStatusLabel: () => "",
+      postReviewFindingNote: () => "",
+      postReviewState: () => "waiting",
+      requeueControlsHtml: () => "",
+      requeueSinceNow: () => "",
+      postReviewsHtml: () => "card",
     },
   );
   scope.setPendingReviewGrep("zebra");

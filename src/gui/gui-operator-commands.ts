@@ -393,8 +393,10 @@ export async function handlePostReviewRequeue(req: http.IncomingMessage, res: ht
 /** Handle GET /api/reviews-match?grep=<text>: the Post-merge reviews card's body-match read —
  * the browser twin of `tumwater reviews --grep`, answering the ascending 0-based indexes of the
  * entries in readPostReviews(root) whose verdict body (or any other field) contains the trimmed
- * text. /api/status carries the queue without its bodies, so this is the only way the card finds
- * a body-only match without bodies riding the 1-second status poll. A missing or blank grep is a
+ * text, beside the commit at each index. The card remembers those commits so an answer read
+ * from a newer queue cannot hand its body match to a different row in a stale status poll.
+ * /api/status carries the queue without its bodies, so this is the only way the card finds a
+ * body-only match without bodies riding the 1-second status poll. A missing or blank grep is a
  * 400 and writes nothing. */
 export function handleReviewsMatch(q: URLSearchParams, res: http.ServerResponse, root: string): void {
   const needle = (q.get("grep") ?? "").trim();
@@ -407,7 +409,7 @@ export function handleReviewsMatch(q: URLSearchParams, res: http.ServerResponse,
   entries.forEach((entry, i) => {
     if (postReviewMatchesGrep(entry, needle)) indexes.push(i);
   });
-  sendJson(res, 200, { indexes });
+  sendJson(res, 200, { indexes, commits: indexes.map((i) => entries[i]!.commit) });
 }
 /** Handle GET /api/post-review-show?sha=<commit>: the Post-merge reviews card row's View — the
  * browser twin of `tumwater reviews --show <n>`, answering renderPostReviewDetail's whole text

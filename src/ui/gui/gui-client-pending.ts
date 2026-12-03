@@ -333,10 +333,15 @@ export const GUI_CLIENT_PENDING_JS = String.raw`  let pendingTeam = null;
       const d = await getJson("/api/reviews-match?grep=" + encodeURIComponent(needle));
       if (pendingReviewGrep !== needle) return;
       const indexes = d && Array.isArray(d.indexes) ? d.indexes : [];
+      // The server's commit for each index, not the client status's: the status may be a poll
+      // behind the queue the answer was read from, so a commit taken from the stale row would
+      // hand its body match to whichever entry now occupies that index.
       const entries = lastStatus && Array.isArray(lastStatus.postReviews) ? lastStatus.postReviews : [];
-      const commits = indexes.every((i) => entries[i] && typeof entries[i].commit === "string")
+      const serverCommits = d && Array.isArray(d.commits) && d.commits.length === indexes.length &&
+        d.commits.every((c) => typeof c === "string") ? d.commits : null;
+      const commits = serverCommits ?? (indexes.every((i) => entries[i] && typeof entries[i].commit === "string")
         ? indexes.map((i) => entries[i].commit)
-        : null;
+        : null);
       pendingReviewMatch = { needle, indexes, ...(commits ? { commits } : {}) };
       renderPendingReviews(lastStatus);
     } catch (e) { /* keep shown-text matching */ }
