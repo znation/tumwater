@@ -730,6 +730,31 @@ test("a variant whose parametrize group nests parens still dedupes to one entry"
   assert.equal(Number(sh(root, "git", "rev-list", "--count", "HEAD")), Number(commits) + 1);
 });
 
+test("a lone parametrize group that nests parens dedupes to one entry", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const a = "test_cells (cell=(10, (1, 2)))";
+  const b = "test_cells (cell=(76, (3, 4)))";
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: a }, { test: b }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 1, "both variants of the lone nested group collapse to one entry");
+  assert.match(text, /\(cell=\(10, \(1, 2\)\)\)/, "the first variant's full id is kept in the filed title");
+});
+
+test("a parenthesized group followed by more text is not a trailing parametrize group", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
+  ignoreInRepo(root, ".tumwater/");
+  const a = "test_alpha (a) (b) extra one";
+  const b = "test_alpha (a) (b) extra two";
+  const filed = await fileQuarantineBugsOnMain(root, [{ test: a }, { test: b }]);
+  assert.equal(filed.status, "filed");
+  const text = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.equal(text.split("(quarantined by tumwater").length - 1, 2, "ids whose last group is not trailing stay distinct");
+});
+
 test("a later variant of a flake reuses the earlier entry instead of appending a second", async () => {
   const root = makeRepo();
   seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n## Fixed\n", "seed");
