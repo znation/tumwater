@@ -1,14 +1,15 @@
 /** Direct unit tests for the live merge-pin view (src/merge/merge-pins.ts `readMergePins`).
  * The doctor and orchestrator reach it indirectly, but this file pins the pin-reader's own
  * contract: the per-role read (roleIds), the no-roles-named listing that derives each pin's
- * role from its ref name, and the dangling-pin unreadable count — the branches a caller that
- * names roles never exercises. */
+ * role from its ref name, the dangling-pin unreadable count — the branches a caller that names
+ * roles never exercises — and the per-pin reads' concurrency. */
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readMergePins } from "../src/merge/merge-pins.js";
+import { gitTry } from "../src/git/git-run.js";
 import { mergeRefName } from "../src/paths.js";
 import { makeRepo, sh, seedCommit, headSha } from "./fixtures/repo-fixtures.js";
 
@@ -127,4 +128,42 @@ test("readMergePins builds one entry per live pin, roleIds and listing agreeing"
   assert.equal(entries.length, 2);
   assert.ok(entries[0] && entries[1], "both entries present");
   assert.notEqual(entries[0].sha, entries[1].sha, "two distinct commits in one repo have two shas");
+});
+
+test("readMergePins reads the pins' commits concurrently, keeping their order", async () => {
+  const root = makeRepo();
+  const now = Date.now();
+  const a = (file: string, role: string, subject: string): void =>
+    pinCommit(root, role, file, subject, `tumwater(${role}): ${subject}`, 60 * 1000, now);
+  a("a.txt", "improve", "tidy");
+  a("b.txt", "organize", "move");
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let calls = 0;
+  let releaseSecond: (() => void) | undefined;
+  const secondDone = new Promise<void>((resolve) => {
+    releaseSecond = () => resolve();
+  });
+  // Yield once before the real read, so both pins' reads start before either reaches git. The
+  // first result then waits for the second, so a collector that pushed on completion would
+  // reverse the entries; serial code (maxInFlight 1) never starts a sibling to wait for.
+  const overlapping = async (cwd: string, ...args: string[]): Promise<string | null> => {
+    const call = ++calls;
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      const out = await gitTry(cwd, ...args);
+      if (call === 1 && maxInFlight > 1) await secondDone;
+      else if (call === 2) releaseSecond?.();
+      return out;
+    } finally {
+      inFlight -= 1;
+    }
+  };
+
+  const { entries, unreadable } = await readMergePins(root, ["improve", "organize"], overlapping);
+  assert.ok(maxInFlight > 1, `both pins' log reads were in flight at once (max ${maxInFlight})`);
+  assert.equal(unreadable, 0);
+  assert.deepEqual(entries.map((e) => e.role), ["improve", "organize"], "Promise.all keeps the pins' order");
 });

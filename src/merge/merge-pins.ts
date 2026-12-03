@@ -38,16 +38,20 @@ interface MergePinEntry {
  * trailer. That one call also settles whether the pinned object is a commit the repository
  * holds: the rev is passed as `<sha>^{commit}`, which fails for a dangling ref exactly as
  * `git cat-file -e <sha>^{commit}` does, so no separate existence probe rides along.
- * Returns `{ entries, unreadable }` in the `readMergeQueue` shape. */
+ * Returns `{ entries, unreadable }` in the `readMergeQueue` shape. `run` is the git runner the
+ * per-pin reads go through (default `gitTry`), injectable so a test can watch them overlap. */
 export async function readMergePins(
   root: string,
   roleIds?: readonly string[],
+  run: typeof gitTry = gitTry,
 ): Promise<{ entries: MergePinEntry[]; unreadable: number }> {
   const pins = await livePins(root, roleIds);
   // Each pin's `git log` read is independent, so they run concurrently instead of serializing
   // one spawn per pin. The results keep the pins' order, so entries and unreadable agree on
   // the earlier behavior; only the wait's wall-clock shrinks to the slowest read.
-  const reads = await Promise.all(pins.map(async ({ role, sha }) => ({ role, sha, read: await commitDateOrMessage(root, sha) })));
+  const reads = await Promise.all(
+    pins.map(async ({ role, sha }) => ({ role, sha, read: await commitDateOrMessage(root, sha, run) })),
+  );
   const entries: MergePinEntry[] = [];
   let unreadable = 0;
   for (const { role, sha, read } of reads) {
@@ -87,8 +91,9 @@ export async function readMergePins(
 async function commitDateOrMessage(
   root: string,
   sha: string,
+  run: typeof gitTry,
 ): Promise<{ date: number | null; message: string | null; readable: boolean }> {
-  const out = await gitTry(root, "log", "-1", `--format=%ct${SEP}%B`, `${sha}^{commit}`).catch(() => null);
+  const out = await run(root, "log", "-1", `--format=%ct${SEP}%B`, `${sha}^{commit}`).catch(() => null);
   if (out === null) return { date: null, message: null, readable: false };
   const [dateStr = "", ...rest] = out.split(SEP);
   const message = rest.join(SEP).trim();
