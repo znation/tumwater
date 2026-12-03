@@ -128,9 +128,13 @@ function readSlotRecord(slot: unknown): SlotRecord | null {
  * unsettledRun) share this one read, so they cannot drift on how a non-string or legacy id
  * reads: a non-string rides along as null (a hand edit or older writer that dropped the
  * field must not name a role), and a legacy id resolves through canonicalRoleId like every
- * reader here. */
+ * reader here. A value that is not a plausible id (a hand edit, or a stale file from a build
+ * that wrote one raw into a path — salvagePendingDir, sessionDir, inboxDir all join it) is
+ * dropped as null instead of being joined onto a path. */
 function roleIdOrNull(value: unknown): string | null {
-  return typeof value === "string" ? canonicalRoleId(value) : null;
+  if (typeof value !== "string") return null;
+  const id = canonicalRoleId(value);
+  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(id) ? id : null;
 }
 
 function writeSlotsStateUnlocked(root: string, state: SlotsState): void {

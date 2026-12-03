@@ -886,3 +886,22 @@ test("the crash pin skips a role that is not configured, not resuming, already p
   pinCrashedRuns(root, ["docs", "security", "feature"]);
   for (const dir of [removed, idle, verify, second]) assert.equal(slotForDir(root, dir)?.pinnedFor, null, dir);
 });
+
+test("a slot record's unsafe role-id fields read as null, not as a path", () => {
+  const root = makeRepo();
+  const dir = slotWorktreePath(root, 1);
+  mkdirSync(join(root, ".tumwater", "state"), { recursive: true });
+  // A hand edit (or a stale build) leaves a raw role-ish string in the pinnedFor/lastRole/
+  // unsettledRun — joined onto salvagePendingDir/sessionDir/roleInboxDir/etc. by readers.
+  // Only id-shaped values survive; anything else reads as null.
+  writeFileSync(
+    slotsStatePath(root),
+    `{"slots":[{"dir":${JSON.stringify(dir)},"lease":null,` +
+      `"pinnedFor":"../../etc/passwd","lastRole":"feature","unsettledRun":"../escape",` +
+      `"lastReleasedAt":null}]}`,
+  );
+  const record = readSlotsState(root).slots[0];
+  assert.equal(record?.pinnedFor, null, "a path-like pinnedFor reads as null");
+  assert.equal(record?.lastRole, "feature", "a valid lastRole still surfaces");
+  assert.equal(record?.unsettledRun, null, "a path-like unsettledRun reads as null");
+});
