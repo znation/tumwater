@@ -4,6 +4,7 @@ import { eventTypeLabel } from "./event-labels.js";
 import { plural, rolesPhrase } from "../text/phrases.js";
 import { textOr } from "../text/text.js";
 import { finiteNumber } from "../files/json-object.js";
+import { compactTokens, wholePercent } from "../text/format.js";
 import { usagePhrase, outcomeText, deferredReasonText } from "./event-format-fragments.js";
 
 /** The run-family lines: `run_start`, `run_end`, `run_deferred`, `run_aborted`, `resume`,
@@ -56,7 +57,18 @@ function runEndMessage(e: HarnessEvent): string {
   // "run #N refused" would force operators to open the transcript for the reason.
   const extra = e.summary ? ` — ${textOr(e.summary)}` : e.error ? ` — ${textOr(e.error)}` : "";
   // Per-run usage: where the day's spend went.
-  return `run #${eventRun(e)} ${eventTypeLabel(outcomeText(e))}${runEndFlags(e)}${extra}${usagePhrase(e)}${runCompactionSuffix(e)}`;
+  return `run #${eventRun(e)} ${eventTypeLabel(outcomeText(e))}${runEndFlags(e)}${extra}${usagePhrase(e)}${runPromptSuffix(e)}${runCompactionSuffix(e)}`;
+}
+
+/** The prompt-token suffix appended after usage: ` · prompt N tok` with ` (M% cached)` when
+ * the cache-read share is positive — the per-run twin of the history trail header's prompt
+ * cell. Clamped to the prompt total, never above 100%; empty when the prompt total is not
+ * positive. */
+function runPromptSuffix(e: HarnessEvent): string {
+  const prompt = finiteNumber(e.promptTokens, 0);
+  if (prompt <= 0) return "";
+  const cached = Math.min(finiteNumber(e.cacheReadTokens, 0), prompt);
+  return cached > 0 ? ` · prompt ${compactTokens(prompt)} tok (${wholePercent(cached, prompt)}% cached)` : ` · prompt ${compactTokens(prompt)} tok`;
 }
 
 /** The compactions suffix appended after usage: ` · compactions N` when the run completed

@@ -1365,3 +1365,37 @@ test("formatEvent renders permit_reserve with the withheld count as plural", () 
   assert.doesNotMatch(torn, /undefined/);
   assert.ok(!many.includes("warning"), `a permit reserve is routine, not a warning: ${many}`);
 });
+
+// run_end prompt-token suffix (PLANS.md): the per-run twin of the history trail header's
+// prompt cell — appended after usage, before compactions; clamped share; omitted when absent.
+test("formatEvent renders run_end prompt suffix after usage", () => {
+  const both = formatEvent({
+    ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
+    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000, compactions: 2, checkpointCompactions: 1,
+  } as never);
+  assert.match(both, /run #7 merged — add usage · 18\.4k tok · \$0\.37 · prompt 12\.0k tok \(75% cached\) · compactions 2 \(1 checkpoint-driven\)$/, both);
+
+  const promptOnly = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 8, result: "no_change", promptTokens: 5000 } as never);
+  assert.match(promptOnly, /run #8 no change · prompt 5000 tok$/, promptOnly);
+
+  const clamped = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "no_change", promptTokens: 100, cacheReadTokens: 500 } as never);
+  assert.match(clamped, /prompt 100 tok \(100% cached\)$/, clamped);
+
+  const absent = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change" } as never);
+  assert.match(absent, /run #10 no change$/, absent);
+  const zero = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change", promptTokens: 0 } as never);
+  assert.equal(zero, absent);
+  const negative = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "no_change", promptTokens: -1 } as never);
+  assert.equal(negative, absent);
+
+  const noUsage = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 11, result: "changed", summary: "prompt", promptTokens: 8000, cacheReadTokens: 4000 } as never);
+  assert.match(noUsage, /run #11 merged — prompt · prompt 8000 tok \(50% cached\)$/, noUsage);
+});
+
+test("eventFeedItem carries the same prompt suffix", () => {
+  const item = eventFeedItem({
+    ts: 0, source: "feature", type: "run_end", run: 7, result: "changed", summary: "add usage",
+    tokens: 18400, costUsd: 0.37, promptTokens: 12000, cacheReadTokens: 9000,
+  } as never);
+  assert.match(item.message, / · prompt 12\.0k tok \(75% cached\)$/, item.message);
+});
