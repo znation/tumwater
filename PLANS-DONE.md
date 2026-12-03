@@ -1805,8 +1805,10 @@ rerunning the CLI.
 
 **Approach.**
 - src/inbox/inbox.ts: `QueuedPromptEntry` gains `chars: number`, and `queuedRolePromptEntries`
-  fills it from the full cached text (`e.text.length`, before `promptPreview` truncates), the
-  same measurement `promptLengthProblem` and `prompt --list` use. Update its doc comment.
+  fills it from the cached text with its not-before marker stripped
+  (`stripNotBeforeMarker(e.text).length`, before `promptPreview` truncates — a deferred
+  prompt's marker line is plumbing, not content), the same measurement `promptLengthProblem`
+  and `prompt --list` use. Update its doc comment.
 - src/status/status-inbox.ts: `InboxCollectResult` gains `inboxChars: number[]`, returned as
   `queued.map((e) => e.chars)` in parallel with `inboxPrompts`; the per-role entries carry the
   new field through unchanged.
