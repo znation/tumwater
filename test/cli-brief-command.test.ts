@@ -209,3 +209,10 @@ test("brief prints the usage line for a prompt with a non-ASCII char and astral 
   shown = await cli(repo, "brief");
   assert.match(shown.stdout, /brief: 2 of 4096 chars/);
 });
+
+test("brief --file prints the prose updated line naming the committed file", async () => {
+  const repo = await initializedRepo();
+  const r = await cli(repo, "brief", "--file", promptFile("Fresh prose.\n"));
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /brief updated in README\.md \(committed to main\)\n?$/);
+});
