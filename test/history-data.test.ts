@@ -930,6 +930,7 @@ test("summarizeRunRows sums a group's compactions", () => {
     row("bugfix"),
   ]);
   assert.equal(byModel.total.compactions, 6);
+  assert.equal(byModel.models[0]!.checkpointCompactions, 2);
   assert.equal(byModel.total.checkpointCompactions, 2);
 });
 
