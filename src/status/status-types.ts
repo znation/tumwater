@@ -112,7 +112,8 @@ export interface StatusSnapshot {
      * never reach a cap (both dashboards show `· budget: n/a`). */
     free: boolean;
     /** The cost-free fallback pair roles switch to once the cap is reached; null unless one
-     * is configured, priced at zero by pi, and not demoted by the running breaker. */
+     * is configured, free on its own backend (a zero-cost pi/opencode pair or a subscription
+     * account), and not demoted by the running breaker. */
     fallback: { backend?: string; provider?: string; model?: string } | null;
     /** The per-tier fallback labels (part 7b/8): tier → `provider/model[ (from <tier>)]` —
      * non-null ONLY while the cap is reached and the tiers resolve to two or more distinct
