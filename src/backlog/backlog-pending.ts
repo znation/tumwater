@@ -102,6 +102,12 @@ type PendingPlanDiffResult = PendingPlanDiff | "unchanged" | null;
 const DIFF_MEMO_MAX = 512;
 const diffMemo = new Map<string, PendingPlanDiffResult>();
 
+/** The diff reads in flight, keyed by sha: a refresh now runs its refs concurrently, so two
+ * refs of different roles on one sha reach `diffMemo` before either has written it. Sharing
+ * the in-flight promise keeps that case to one chain (the memo's purpose) and, more
+ * importantly, keeps a failed read from overwriting a successful one for the same sha. */
+const diffInFlight = new Map<string, Promise<PendingPlanDiffResult>>();
+
 /** renderPendingPlansBlock lists at most this many of its lines (change headers and effect
  * lines alike); the rest is counted, not named. 40 keeps the block inside the prompt's
  * standing evidence size while still naming the first changes in ref order and their effects. */
@@ -226,7 +232,16 @@ async function pendingChangeForRef(
   const { ref: refName, sha } = ref;
   let diff = diffMemo.get(sha);
   if (diff === undefined) {
-    diff = await diffAt(root, mainBranch, sha, run);
+    let inFlight = diffInFlight.get(sha);
+    if (inFlight === undefined) {
+      inFlight = diffAt(root, mainBranch, sha, run);
+      diffInFlight.set(sha, inFlight);
+    }
+    try {
+      diff = await inFlight;
+    } finally {
+      if (diffInFlight.get(sha) === inFlight) diffInFlight.delete(sha);
+    }
     if (diffMemo.size >= DIFF_MEMO_MAX) diffMemo.clear();
     diffMemo.set(sha, diff);
   }

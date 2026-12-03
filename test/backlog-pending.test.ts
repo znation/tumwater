@@ -119,6 +119,44 @@ test("a pin and a branch of one role on one sha count once", async () => {
   assert.equal(pendingPlanChanges(dir)[0]!.sha, sha);
 });
 
+test("two roles on one sha share one diff read even though the refresh runs refs concurrently", async () => {
+  const { dir } = plansRepo(PLANS([entry("A")]), "marker-shared-sha");
+  const sha = pinAt(dir, "plan", (d) => fs.writeFileSync(path.join(d, "PLANS.md"), PLANS([entry("A"), entry("B")])));
+  // A second role's pin on the same commit: the sha-keyed memo must still make them one read,
+  // even though the refresh now starts both refs before either diff has been memoized.
+  sh(dir, "git", "update-ref", "refs/tumwater/merge/feature", sha);
+  const calls: string[][] = [];
+  const counting: PendingGitRunner = async (cwd, ...args) => {
+    calls.push(args);
+    return gitTry(cwd, ...args);
+  };
+  await refreshPendingPlans(dir, "main", counting);
+  assert.equal(calls.filter((args) => args[0] === "merge-base").length, 1, "one chain per sha, not one per role");
+  assert.deepEqual(pendingPlanChanges(dir).map((c) => c.role).sort(), ["feature", "plan"]);
+  assert.ok(pendingPlanChanges(dir).every((c) => c.sha === sha));
+});
+
+test("two different waiting refs run their diffs concurrently", async () => {
+  const { dir } = plansRepo(PLANS([entry("A")]), "marker-concurrent-refs");
+  pinAt(dir, "plan", (d) => fs.writeFileSync(path.join(d, "PLANS.md"), PLANS([entry("A"), entry("B")])));
+  pinAt(dir, "feature", (d) => fs.writeFileSync(path.join(d, "PLANS.md"), PLANS([entry("A"), entry("C")])));
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const overlapping: PendingGitRunner = async (cwd, ...args) => {
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      return await gitTry(cwd, ...args);
+    } finally {
+      inFlight -= 1;
+    }
+  };
+  await refreshPendingPlans(dir, "main", overlapping);
+  assert.ok(maxInFlight > 1, `both refs' diffs were in flight at once (max ${maxInFlight})`);
+  assert.equal(pendingPlanChanges(dir).length, 2);
+});
+
 test("an unreadable PLANS.md contributes nothing and leaves the earlier snapshot", async () => {
   const { dir } = plansRepo(PLANS([entry("A")]), "marker-four");
   // A good pin first, so the role has an earlier entry to keep.
