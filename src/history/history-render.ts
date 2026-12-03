@@ -8,7 +8,7 @@
 import { formatTimestamp, humanSeconds } from "../text/datetime.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { displayWidth, padToWidth } from "../text/text-width.js";
-import { compactTokens, usd } from "../text/format.js";
+import { compactTokens, usd, wholePercent } from "../text/format.js";
 import { runRowCells, runRowLine, type HistoryModelSummaryRow, type HistorySummaryRow, type RunRow, type RunRowCells } from "./history-data.js";
 
 /** Each RunRowCells column's measured width in terminal display columns. A mapped type on
@@ -89,14 +89,22 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
-  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "peak", "compactions", "checkpoint", "cost", "time"];
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
+  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "prompt", "cached", "peak", "compactions", "checkpoint", "cost", "time"];
   const cols: Col[] = showNotional ? baseCols.flatMap((c) => (c === "time" ? ["notional", "time"] : [c])) : baseCols;
-  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
+  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", prompt: "prompt tok", cached: "cached", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
   const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: Col): string =>
     c === "tokens"
       ? compactTokens(r.tokens)
-      : c === "peak"
+      : c === "prompt"
+        ? r.promptTokens === undefined
+          ? "—"
+          : compactTokens(r.promptTokens)
+        : c === "cached"
+          ? r.cacheReadTokens === undefined || r.promptTokens === undefined
+            ? "—"
+            : `${wholePercent(r.cacheReadTokens, r.promptTokens)}%`
+        : c === "peak"
         ? r.peakContextTokens === undefined
           ? "—"
           : compactTokens(r.peakContextTokens)

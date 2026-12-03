@@ -1060,3 +1060,63 @@ test("renderSummary shows an est. cost column between cost and time only when a 
   const free = renderSummary({ roles: [row("feature")], total: row("total") });
   assert.equal(free.split("\n")[0]!.includes("est. cost"), false);
 });
+
+test("runRows carries a positive promptTokens and cacheReadTokens clamped to it", () => {
+  const rows = runRows(
+    [
+      endEvent({ ts: 1000, run: 1, promptTokens: 12000, cacheReadTokens: 9000 }),
+      endEvent({ ts: 2000, run: 2, promptTokens: 100, cacheReadTokens: 500 }),
+      endEvent({ ts: 3000, run: 3, promptTokens: 0, cacheReadTokens: 0 }),
+      endEvent({ ts: 4000, run: 4 }),
+    ],
+    20,
+    null,
+  );
+  // Newest first: run4, run3 (zero), run2, run1.
+  assert.equal(rows[0]!.promptTokens, undefined);
+  assert.equal("cacheReadTokens" in rows[0]!, false);
+  assert.equal("promptTokens" in rows[1]!, false);
+  assert.equal(rows[2]!.promptTokens, 100);
+  assert.equal(rows[2]!.cacheReadTokens, 100);
+  assert.equal(rows[3]!.promptTokens, 12000);
+  assert.equal(rows[3]!.cacheReadTokens, 9000);
+});
+
+test("summarizeRunRows sums promptTokens and cacheReadTokens per group and total, zero-absent", () => {
+  const row = (role: string, promptTokens?: number, cacheReadTokens?: number): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([
+    row("feature", 12000, 9000),
+    row("bugfix", 5000),
+    row("clean"),
+  ]);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.promptTokens, 12000);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.cacheReadTokens, 9000);
+  assert.equal(summary.roles.find((r) => r.role === "bugfix")!.promptTokens, 5000);
+  assert.equal("cacheReadTokens" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal("promptTokens" in summary.roles.find((r) => r.role === "clean")!, false);
+  assert.equal(summary.total.promptTokens, 17000);
+  assert.equal(summary.total.cacheReadTokens, 9000);
+  const byModel = summarizeRunRowsByModel([
+    { ...row("feature", 12000, 9000), model: "a/m1" },
+    { ...row("feature", 5000, 0), model: "b/m2" },
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.cacheReadTokens, 9000);
+  assert.equal(byModel.total.cacheReadTokens, 9000);
+});
+
+test("renderSummary prints prompt tok and cached between tokens and peak ctx", () => {
+  const row = (role: string, promptTokens?: number, cacheReadTokens?: number): HistorySummaryRow => ({
+    role, runs: 1, changes: 1, none: 0, refused: 0, problems: 0, tokens: 14000, costUsd: 0, ...(promptTokens !== undefined ? { promptTokens } : {}), ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({
+    roles: [row("feature", 12000, 9000), row("clean")],
+    total: row("total", 12000, 9000),
+  });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /tokens\s+prompt tok\s+cached\s+peak ctx/);
+  assert.match(lines[1]!, /12\.0k\s+75%/); // prompt tok, cached
+  assert.match(lines[2]!, /—\s+—/); // clean: prompt tok and cached dashes
+  assert.match(lines[3]!, /12\.0k\s+75%/); // total
+});
