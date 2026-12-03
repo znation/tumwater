@@ -1855,6 +1855,13 @@ test("the Questions tab Role picker keeps unfiltered indexes and Answer buttons"
   const html = panels["backlog"] ?? "";
   assert.match(html, /data-file='questions' data-index='0'>Answer<\/button>/);
   assert.doesNotMatch(html, /data-index='1'/);
+  // A kept row whose original position is nonzero must still address that position once an
+  // earlier row is filtered out, so the Answer button cannot shift to another question.
+  const feature = backlogScope("questions", { backlogRole: "feature" });
+  feature.scope.renderBacklog(status);
+  const featureHtml = feature.panels["backlog"] ?? "";
+  assert.match(featureHtml, /data-file='questions' data-index='1'>Answer<\/button>/);
+  assert.doesNotMatch(featureHtml, /data-index='0'/);
 });
 
 test("the Questions tab Role picker composes with the search box", () => {
