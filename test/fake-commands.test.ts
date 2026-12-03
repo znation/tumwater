@@ -144,7 +144,10 @@ test("the fake npm adds no empty PATH component when no ancestor node_modules/.b
   try { registerTestNpmManifest(manifest); } finally { restore(); }
   const r = runFakeNpm(["run", "test"], {
     cwd: root,
-    env: { TUMWATER_TEST_NPM_REGISTRY: registry },
+    // Unset PATH: sh then starts from its own default PATH, which the pre-guard prepend turned
+    // into a leading empty component (`:<default>`). With PATH set, the old code left it
+    // untouched, so only the unset case exercises the guard.
+    env: { TUMWATER_TEST_NPM_REGISTRY: registry, PATH: undefined },
   });
   assert.equal(r.status, 0, `fake npm failed: ${r.stderr}`);
   assert.match(r.stdout, /good-path/, "no empty PATH component (cwd) is added");
