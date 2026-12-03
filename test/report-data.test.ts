@@ -1874,6 +1874,8 @@ test("compactions attribute to their run_start model, team day only", () => {
   assert.ok(!("compactionsByModel" in (data.series[0] ?? {})), "a compaction-free day omits the key");
   const since = collectReportSince(root, 3 * 24 * HOUR);
   assert.deepEqual(since.compactionsByModel, { "acme/m1": 2, "acme/m2": 1 });
+  const scopedDay = collectReport(root, 3, "feature");
+  assert.ok(!("compactionsByModel" in (scopedDay.series[2] ?? {})), "a scoped day omits the key");
   const scoped = collectReportSince(root, 3 * 24 * HOUR, "feature");
   assert.deepEqual(scoped.compactionsByModel, {}, "a scoped report's map is empty");
 });
