@@ -1554,6 +1554,49 @@ test("the Usage render chain gates the Compactions by model chart right after Se
 });
 
 
+test("the Checkpoint compactions by model chart stacks per model and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByModel(d: ReportData): string;
+    chartCheckpointCompactionsByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByModel, chartCheckpointCompactionsByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByModel", "chartCheckpointCompactionsByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, checkpointCompactionsByModel: { "acme/m1": 1 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, checkpointCompactionsByModel: { "acme/m1": 2 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(titles(chartCheckpointCompactionsByModel(data)), ["2026-09-01 · acme/m1: 1 checkpoint compaction", "2026-09-02 · acme/m1: 2 checkpoint compactions"]);
+  assert.equal(legendOf(chartCheckpointCompactionsByModel(data)), legendOf(chartRunsByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "checkpointCompactionsByModel"), false);
+  assert.equal(seriesHasAny(data, "checkpointCompactionsByModel"), true);
+  const onlyZero = mk([mkDay("2026-09-01", { checkpointCompactionsByModel: { "acme/m1": 0 } }), mkDay("2026-09-02")]);
+  assert.equal(titles(chartCheckpointCompactionsByModel(onlyZero)).length, 0);
+  assert.equal(seriesHasAny(onlyZero, "checkpointCompactionsByModel"), false);
+});
+
+test("the Usage render chain gates the Checkpoint compactions by model chart right after Compactions by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const compactions = chain.indexOf('block("Compactions by model"');
+  const checkpoints = chain.indexOf('block("Checkpoint compactions by model"');
+  const deferred = chain.indexOf('block("Deferred runs by reason"');
+  assert.ok(compactions >= 0, "the Compactions by model term exists");
+  assert.ok(checkpoints > compactions, "Checkpoint compactions by model sits after Compactions by model");
+  assert.ok(checkpoints < deferred, "Checkpoint compactions by model sits before Deferred runs by reason");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "checkpointCompactionsByModel"\) \? block\("Checkpoint compactions by model", chartCheckpointCompactionsByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Checkpoint compactions by model", chartCheckpointCompactionsByModel\(d\)\)/g) || []).length, 1);
+});
+
 test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
   // Three team-only gated terms, in order, each after the Runs by model term.
   const chain = GUI_CLIENT_REPORT_JS;

@@ -386,6 +386,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   function chartCompactionsByModel(data) {
     return stackChart(data, reportModelOrder(data), "compactionsByModel", (n) => plural(n, "compaction"), countAxis, true);
   }
+  // Checkpoint compactions by model, the browser twin of the report's "Checkpoint compactions
+  // by model" line and the per-model twin of chartCheckpointCompactionsByRole, placed directly
+  // after the compactions-by-model chart as the report prints the two lines.
+  function chartCheckpointCompactionsByModel(data) {
+    return stackChart(data, reportModelOrder(data), "checkpointCompactionsByModel", (n) => plural(n, "checkpoint compaction"), countAxis, true);
+  }
 
   // The team's deferred maintenance runs, per day, stacked by reason: each segment one
   // (day, reason code), the dashboard twin of the day report's "Deferred runs by reason"
