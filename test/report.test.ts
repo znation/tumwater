@@ -1919,3 +1919,18 @@ test("report --json carries totals.promptTokens/cacheReadTokens only when positi
   const quietSinceJson = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.ok(!("promptTokens" in quietSinceJson.totals) && !("cacheReadTokens" in quietSinceJson.totals));
 });
+
+test("report --since keeps priorTotals free of the prompt cells the reported totals gained", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    // Older than the prior span, so the prior read is provably complete; not folded into it.
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10, promptTokens: 800, cacheReadTokens: 400 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 20, promptTokens: 1200, cacheReadTokens: 900 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.totals.promptTokens, 1200);
+  assert.equal(json.totals.cacheReadTokens, 900);
+  assert.equal(json.priorTotals.tokensOut, 10);
+  assert.ok(!("promptTokens" in json.priorTotals) && !("cacheReadTokens" in json.priorTotals));
+});
