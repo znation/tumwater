@@ -50,79 +50,11 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 - test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
   spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
 
-### `tumwater report` and `tumwater report --since` count each model selector's self-check-reverted runs, so an operator sees which model's changes keep being discarded by the pre-queue self-check instead of only which role's (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the in-flight `tumwater history --summary` compactions entry (src/history/, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/cli-start.test.ts, test/gui-client-history.test.ts, docs/cli.md); neither names src/report/ or docs/cli.md's report row, and this entry adds no flag, config key, event field, status cell, doctor row, history column, endpoint or GUI chart; it reads the already-landed `run_end.selfCheckReverted` and the landed `run_start` model pairing that `Cut-off runs by model` uses, and touches src/report/report-usage-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/report/report-since-render.ts test/report-usage-fold.test.ts test/report-data.test.ts test/report.test.ts docs/cli.md)
+## Objections
 
-**Goal.** The day report already prints `Self-check reverted runs by role` (a run whose pre-queue
-self-check's one-turn fix-up reverted the whole change) and `Cut-off runs by model` (each cut-off
-attributed to the model its `run_start` named). It does not attribute the self-check reverts to a
-model, so an operator reading a mixed-backend team cannot tell whether one model's changes keep
-being discarded across roles or whether the reverts track the roles themselves. Add the model twin
-of the self-check line directly after `Cut-off runs by model`, from the same `run_start`/`run_end`
-pairing, team-only and zero-means-absent.
+- 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
 
-**Approach.**
-- src/report/report-usage-fold.ts: add `selfCheckRevertedRunsByModel: Record<string, number>;` to
-  `UsageFold` beside `cutOffRunsByModel`, with a doc comment naming the `run_start` pairing, the
-  team-only rule, and that a start-less or model-less run still counts in
-  `selfCheckRevertedRunsByRole`. Initialize it `{}` beside `cutOffRunsByModel: {}`. In
-  `foldRunModelAttribution`, inside the `model !== null` block and directly after the cut-off
-  line, add `if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByModel, model, 1);`.
-- src/report/report-types.ts: add `selfCheckRevertedRunsByModel?: Record<string, number>;` to
-  `ReportDay` after `cutOffRunsByModel` (team-only; absent when the day has none, zero means
-  absent), and `selfCheckRevertedRunsByModel: Record<string, number>;` to `SinceReport` after
-  `cutOffRunsByModel` (always present, an empty map when none).
-- src/report/report-data.ts: in the day collector, directly after the `cutOffRunsByModel`
-  `setMapIfNonempty`, add `setMapIfNonempty(day, "selfCheckRevertedRunsByModel", fold.selfCheckRevertedRunsByModel);`
-  so a revert-free day omits the key.
-- src/report/report-since-data.ts: add `"selfCheckRevertedRunsByModel"` to `sinceRoleMaps`'s
-  always-present `Pick<SinceReport, …>` union, and
-  `selfCheckRevertedRunsByModel: scopedByRole(acc.selfCheckRevertedRunsByModel, bases),` beside the
-  `cutOffRunsByModel` line in its return.
-- src/report/report-render.ts: in `pushReportProviderLines`'s team-gated model block, directly
-  after `pushPresentRankedLine(lines, "Cut-off runs by model", …)`, add
-  `pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedBy(data.series, "selfCheckRevertedRunsByModel"));`
-  with a comment naming it the model twin of the role line.
-- src/report/report-since-render.ts: in `pushSinceProviderModelLines`, directly after the
-  `Cut-off runs by model` line, add
-  `pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedRoleMap(data.selfCheckRevertedRunsByModel));`.
-- docs/cli.md's `tumwater report` row: after the `Cut-off runs by model` clause, name the
-  `Self-check reverted runs by model` line — each self-check-reverted run attributed to the model
-  its `run_start` named, team-only and absent when the window has none.
-- Tests: in test/report-usage-fold.test.ts add a case beside "run_end: cutOff runs are attributed
-  to the model their run_start named" with two reverted runs on different models, one unpaired
-  reverted run and one non-reverted run, asserting the new map and that
-  `selfCheckRevertedRunsByRole` still counts all three. In test/report.test.ts add an integration
-  case modeled on "report folds cut-off runs per model, day and --since, zero-means-absent"
-  asserting the line text and its position after `Cut-off runs by model`, the day JSON map, the
-  `--since` line and JSON map, no line on a role-scoped report, an empty scoped `--since` map, and
-  no line/key on a revert-free day; add `selfCheckRevertedRunsByModel: {}` to each expected
-  `SinceReport` literal the empty-report tests build. In test/report-data.test.ts extend the
-  existing model-tally case to assert a team day carries the map only when positive and a scoped
-  report's map is empty.
-
-**Files touched.** src/report/report-usage-fold.ts, src/report/report-types.ts,
-src/report/report-data.ts, src/report/report-since-data.ts, src/report/report-render.ts,
-src/report/report-since-render.ts, test/report-usage-fold.test.ts, test/report-data.test.ts,
-test/report.test.ts, docs/cli.md.
-
-**Acceptance criteria.**
-- Given `run_start` acme/m1 for feature#1 and acme/m2 for clean#2, `run_end` selfCheckReverted true
-  for both, and an unpaired bugfix#3 reverted run, `tumwater report` prints
-  `**Self-check reverted runs by model:** acme/m1 — 1 · acme/m2 — 1` directly after the
-  `Cut-off runs by model` line (or where that line would be), and `tumwater report --since 6h`
-  prints the same line; the bugfix run still counts in `Self-check reverted runs by role`.
-- `tumwater report --json` day rows carry `selfCheckRevertedRunsByModel: { "acme/m1": 1, "acme/m2": 1 }`
-  and the `--since` JSON carries the same map.
-- A day or window with no self-check-reverted run prints no `Self-check reverted runs by model`
-  line and omits the key from the day JSON; a `--since` JSON carries an empty map; a role-scoped
-  report prints no line and its `--since` JSON carries an empty map.
-- Every existing report line, its value and its ordering print unchanged, and the existing report
-  tests pass once the expected `SinceReport` literals carry the new empty key.
-
-**Do not.** Change the self-check itself, the `run_end` writer, the `Self-check reverted runs by
-role` line, the cut-off fold or lines, the failure digest, the history summary or the dashboard;
-add a CLI flag, config key, event field, endpoint, status cell or GUI chart; or touch src/history/,
-src/ui/gui/, src/runner/, src/run/ or src/doctor/.
+## Done
 
 ### The event feed marks a run whose `run_end` was cut off at its context ceiling or reverted by the pre-queue self-check, so an operator scanning `tumwater logs` or the dashboard's activity rows sees discarded or truncated work instead of reading it as an ordinary `no change` (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the in-flight `tumwater history --summary` compactions entry (src/history/, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/cli-history-result.test.ts, test/cli-start.test.ts, test/gui-client-history.test.ts, docs/cli.md) and the in-flight `tumwater report` per-model self-check entry (src/report/, test/report*.test.ts, docs/cli.md); none names src/events/event-format-run.ts or test/event-format.test.ts, and this entry adds no report fold, history column, status cell, CLI flag, config key, event field, endpoint or GUI chart; it reads the already-landed `run_end.cutOff` and `run_end.selfCheckReverted` and edits docs/cli.md's `tumwater logs` clause, which neither waiting entry edits; touches src/events/event-format-run.ts test/event-format.test.ts docs/cli.md)
 
@@ -143,9 +75,3 @@ src/ui/gui/, src/runner/, src/run/ or src/doctor/.
 - docs/cli.md's `tumwater logs` clause names both suffixes, and the existing event-format tests pass with only the new cases added.
 
 **Do not.** Change the `run_end` writer, the warning event the self-check logs, the history listing or trail-header markers, `tumwater-team runs`, the report folds or lines, the status cells, the failure digest or the dashboard charts; add an event field, CLI flag, config key, endpoint or GUI surface; or touch src/history/, src/report/, src/ui/gui/, src/team-cli.ts, src/runner/, src/run/ or src/doctor/.
-
-## Objections
-
-- 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
-
-## Done

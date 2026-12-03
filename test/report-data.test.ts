@@ -1809,3 +1809,20 @@ test("collectReport narrows a day's selfCheckRevertedRunsByRole to the scoped ba
   const scoped = collectReport(root, 2, "feature");
   assert.deepEqual(scoped.series.at(-1)?.selfCheckRevertedRunsByRole, { feature: 2 });
 });
+
+test("self-check-reverted runs attribute to their run_start model, team day only", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "feature", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "feature", type: "run_end", run: 2, result: "no_change", selfCheckReverted: true }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectReport(root, 3);
+  assert.deepEqual(data.series[2]?.selfCheckRevertedRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  assert.ok(!("selfCheckRevertedRunsByModel" in (data.series[0] ?? {})), "a revert-free day omits the key");
+  const since = collectReportSince(root, 3 * 24 * HOUR);
+  assert.deepEqual(since.selfCheckRevertedRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  const scoped = collectReportSince(root, 3 * 24 * HOUR, "feature");
+  assert.deepEqual(scoped.selfCheckRevertedRunsByModel, {}, "a scoped report's map is empty");
+});

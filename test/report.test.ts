@@ -749,6 +749,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -790,6 +791,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -833,6 +835,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -871,6 +874,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -902,6 +906,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -935,6 +940,7 @@ test("renderSinceReportMarkdown shows (N failed) on the merge line when a merge 
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -971,6 +977,7 @@ test("renderSinceReportMarkdown prints Commits by role and Estimated by role mat
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1007,6 +1014,7 @@ test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit 
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1046,6 +1054,7 @@ test("renderSinceReportMarkdown renders an empty window's Commits by role and om
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1083,6 +1092,7 @@ test("renderSinceReportMarkdown prints Main red wall-clock for a positive window
     tokensByModel: {},
     costByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
     mainRedMs: 0,
@@ -1549,6 +1559,42 @@ test("report folds cut-off runs per model, day and --since, zero-means-absent", 
   assert.ok(!("cutOffRunsByModel" in quietJson.series[0]), "a cut-off-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.deepEqual(quietSince.cutOffRunsByModel, {}, "a cut-off-free --since JSON carries an empty map");
+});
+
+test("report folds self-check-reverted runs per model, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", selfCheckReverted: true }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(240_000), loop: "bugfix", type: "run_end", run: 3, result: "no_change", selfCheckReverted: true }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Self-check reverted runs by model:\*\* acme\/m1 — 1 · acme\/m2 — 1/, "each reverted run attributes to its start's model");
+  assert.ok(md.out.indexOf("**Cut-off runs by model:**") < md.out.indexOf("**Self-check reverted runs by model:**") || !md.out.includes("**Cut-off runs by model:**"), "the self-check line follows the cut-off line");
+  assert.match(md.out, /\*\*Self-check reverted runs by role:\*\* (feature|clean|bugfix)/, "the unpaired bugfix run still counts by role");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].selfCheckRevertedRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Self-check reverted runs by model:\*\* acme\/m1 — 1 · acme\/m2 — 1/, "the window prints the same line");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.selfCheckRevertedRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  // Role scope: no model line, empty scoped --since map.
+  const scoped = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.doesNotMatch(scoped.out, /Self-check reverted runs by model/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--since", "6h")).out);
+  assert.deepEqual(scopedJson.selfCheckRevertedRunsByModel, {});
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Self-check reverted runs by model/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("selfCheckRevertedRunsByModel" in quietJson.series[0]), "a revert-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.deepEqual(quietSince.selfCheckRevertedRunsByModel, {}, "a revert-free --since JSON carries an empty map");
 });
 
 test("report folds cut-off runs per role, day and --since, zero-means-absent", async () => {

@@ -188,6 +188,12 @@ export interface UsageFold {
    * is one count. Team-only: a model is not a role, so a role-scoped report carries an empty
    * map. Never subtracted from cutOffRunsByRole. */
   cutOffRunsByModel: Record<string, number>;
+  /** run_end events per model selector whose `selfCheckReverted` is true — each reverted
+   * run attributed to the model its `run_start` named (the same fold pairing as
+   * cutOffRunsByModel). A start-less or model-less run still counts in
+   * selfCheckRevertedRunsByRole. Team-only: a model is not a role, so a role-scoped
+   * report carries an empty map. Never subtracted from selfCheckRevertedRunsByRole. */
+  selfCheckRevertedRunsByModel: Record<string, number>;
   /** run_end notional (subscription, API-equivalent) cost per model selector — the same
    * `run_start` attribution as costByModel on the notional line: a run whose start named no
    * model contributes no entry, and a run that reported no notional spend leaves none.
@@ -299,6 +305,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     costByModel: {},
     notionalByModel: {},
     cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
     deferredByReason: {},
     githubIssuesByOutcome: {},
   };
@@ -415,6 +422,7 @@ function foldRunModelAttribution(
       if (costUsd !== 0) addTo(target.costByModel, model, costUsd);
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
       if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);
+      if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByModel, model, 1);
     }
   }
 }

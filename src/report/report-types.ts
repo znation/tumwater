@@ -145,6 +145,9 @@ export interface ReportDay {
    * to the model its `run_start` named (team-only like costByModel); absent when the day has
    * none (zero means absent). */
   cutOffRunsByModel?: Record<string, number>;
+  /** run_end events per model selector whose `selfCheckReverted` is true — team-only like
+   * cutOffRunsByModel; absent when the day has none (zero means absent). */
+  selfCheckRevertedRunsByModel?: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); team-only like costByModel. Absent when the day's modelled runs
    * reported no notional spend (zero means absent). */
@@ -356,6 +359,9 @@ export interface SinceReport {
    * to the model its `run_start` named); always present (empty map when none), team-only
    * like costByModel. */
   cutOffRunsByModel: Record<string, number>;
+  /** run_end events per model selector whose `selfCheckReverted` is true; always present
+   * (empty map when none), team-only like cutOffRunsByModel. */
+  selfCheckRevertedRunsByModel: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); always present (empty map when none), team-only like costByModel. */
   notionalByModel: Record<string, number>;

@@ -133,6 +133,8 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     );
     // The cut-off twin of the model lines above, after Estimated by model, same zero-means-absent.
     pushPresentRankedLine(lines, "Cut-off runs by model", rankedRoleMap(data.cutOffRunsByModel));
+    // The model twin of the role line below, after Cut-off runs by model, same zero-means-absent.
+    pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedRoleMap(data.selfCheckRevertedRunsByModel));
   }
 }
 

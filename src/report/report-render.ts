@@ -438,6 +438,9 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
     // The cut-off twin of the model lines above: each cut-off run attributed to the model its
     // run_start named, after Estimated by model. Zero-means-absent like its siblings.
     pushPresentRankedLine(lines, "Cut-off runs by model", rankedBy(data.series, "cutOffRunsByModel"));
+    // The model twin of the role line below: each self-check-reverted run attributed to
+    // the model its run_start named, after Cut-off runs by model, same zero-means-absent.
+    pushPresentRankedLine(lines, "Self-check reverted runs by model", rankedBy(data.series, "selfCheckRevertedRunsByModel"));
   }
 }
 

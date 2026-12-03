@@ -235,6 +235,7 @@ function sinceRoleMaps(
   | "costByModel"
   | "notionalByModel"
   | "cutOffRunsByModel"
+  | "selfCheckRevertedRunsByModel"
 > &
   Partial<
     Pick<
@@ -307,6 +308,7 @@ function sinceRoleMaps(
     notionalByModel: scopedByRole(acc.notionalByModel, bases),
     // The cut-off twin of the model lines above, same team-only / always-present rule.
     cutOffRunsByModel: scopedByRole(acc.cutOffRunsByModel, bases),
+    selfCheckRevertedRunsByModel: scopedByRole(acc.selfCheckRevertedRunsByModel, bases),
     ...nonemptyObj<SinceReport>("deferredByReason", deferred),
     ...nonemptyObj<SinceReport>("githubIssuesByOutcome", issues),
     ...nonemptyObj<SinceReport>("droppedReviewsByRole", scopedByRole(acc.droppedReviewsByRole, bases)),
