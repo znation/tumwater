@@ -678,8 +678,12 @@ function foldPromptRuns(runs: HarnessEvent[], keyOf: (ev: HarnessEvent) => strin
   const byKey = new Map<string, PromptAcc>();
   for (const ev of runs) {
     const prompt = nonNegativeNumber(ev.promptTokens, 0);
-    const preEdit = nonNegativeNumber(ev.preEditPromptTokens, 0);
-    if (prompt === 0 && preEdit === 0) continue;
+    // Per-run clamp like every other prompt/cache surface (the report fold, history and the
+    // run_end event formatter): a torn or hand-edited line must not push a run's cache read or
+    // pre-edit prefix past its own prompt total, so a role's share never renders above 100%.
+    const preEdit = Math.min(nonNegativeNumber(ev.preEditPromptTokens, 0), prompt);
+    const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
+    if (prompt === 0 && preEdit === 0 && cacheRead === 0) continue;
     const key = keyOf(ev);
     if (key === null || key === "") continue;
     const acc = getOrCreate(byKey, key, () => ({ prompts: [], promptSum: 0, preEditSum: 0, cacheReadSum: 0 }));
@@ -688,7 +692,6 @@ function foldPromptRuns(runs: HarnessEvent[], keyOf: (ev: HarnessEvent) => strin
       acc.promptSum += prompt;
     }
     acc.preEditSum += preEdit;
-    const cacheRead = nonNegativeNumber(ev.cacheReadTokens, 0);
     acc.cacheReadSum += cacheRead;
   }
   for (const [key, acc] of byKey) {

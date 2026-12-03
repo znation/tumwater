@@ -1336,3 +1336,15 @@ test("a non-finite prompt reading leaves the model section off too", () => {
   assert.ok(!("promptStatsByModel" in data), "a non-finite prompt reading contributes nothing");
   assert.doesNotMatch(renderFailureMarkdown(data), /Prompt tokens by model|NaN|Infinity/);
 });
+
+test("promptStatsFor clamps a run's cache read and pre-edit prefix to its own prompt total", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", result: "changed", promptTokens: 100, cacheReadTokens: 500, preEditPromptTokens: 900 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectFailureReport(root, 1);
+  const feature = data.promptStats.find((r) => r.role === "feature");
+  assert.deepEqual(feature, { role: "feature", runs: 1, medianPromptTokens: 100, preEditShare: 1, cacheReadShare: 1 });
+  const md = renderFailureMarkdown(data);
+  assert.match(md, /feature: median 100 prompt tokens\/run · 100% before first edit · 100% cache reads/);
+});
