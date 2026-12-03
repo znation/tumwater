@@ -748,6 +748,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -788,6 +789,7 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -830,6 +832,7 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -867,6 +870,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -897,6 +901,7 @@ test("renderSinceReportMarkdown shows the merge line under Totals only when merg
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -929,6 +934,7 @@ test("renderSinceReportMarkdown shows (N failed) on the merge line when a merge 
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -964,6 +970,7 @@ test("renderSinceReportMarkdown prints Commits by role and Estimated by role mat
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -999,6 +1006,7 @@ test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit 
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1037,6 +1045,7 @@ test("renderSinceReportMarkdown renders an empty window's Commits by role and om
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
   });
@@ -1073,6 +1082,7 @@ test("renderSinceReportMarkdown prints Main red wall-clock for a positive window
     runsByModel: {},
     tokensByModel: {},
     costByModel: {},
+    cutOffRunsByModel: {},
     notionalByModel: {},
     coversFullWindow: true,
     mainRedMs: 0,
@@ -1504,6 +1514,41 @@ test("report prints no Dropped post-merge reviews line on a drop-free report", a
   assert.ok(!("droppedReviewsByRole" in json.series[0]), "a drop-free day omits the key");
   const since = await runCli(root, "report", "--json", "--since", "1d");
   assert.ok(!("droppedReviewsByRole" in JSON.parse(since.out)), "a drop-free --since JSON omits the key");
+});
+
+test("report folds cut-off runs per model, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(60_000), loop: "feature", type: "run_end", run: 1, result: "no_change", cutOff: true }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(120_000), loop: "clean", type: "run_start", run: 2, model: "acme/m2" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(180_000), loop: "clean", type: "run_end", run: 2, result: "no_change", cutOff: true }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(240_000), loop: "bugfix", type: "run_end", run: 3, result: "no_change", cutOff: true }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*Cut-off runs by model:\*\* acme\/m1 — 1 · acme\/m2 — 1/, "each cut-off run attributes to its start's model");
+  assert.ok(md.out.indexOf("**Estimated by model:**") < md.out.indexOf("**Cut-off runs by model:**") || !md.out.includes("**Estimated by model:**"), "the model cut-off line follows the spend lines");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].cutOffRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*Cut-off runs by model:\*\* acme\/m1 — 1 · acme\/m2 — 1/, "the window prints the same line");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.cutOffRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  // Role scope: no model line, empty scoped --since map.
+  const scoped = await runCli(root, "report", "--role", "feature", "--days", "1");
+  assert.doesNotMatch(scoped.out, /Cut-off runs by model/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--role", "feature", "--json", "--since", "6h")).out);
+  assert.deepEqual(scopedJson.cutOffRunsByModel, {});
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /Cut-off runs by model/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("cutOffRunsByModel" in quietJson.series[0]), "a cut-off-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.deepEqual(quietSince.cutOffRunsByModel, {}, "a cut-off-free --since JSON carries an empty map");
 });
 
 test("report folds cut-off runs per role, day and --since, zero-means-absent", async () => {

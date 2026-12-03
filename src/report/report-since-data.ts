@@ -232,6 +232,7 @@ function sinceRoleMaps(
   | "tokensByModel"
   | "costByModel"
   | "notionalByModel"
+  | "cutOffRunsByModel"
 > &
   Partial<
     Pick<
@@ -300,6 +301,8 @@ function sinceRoleMaps(
     // attributed to the model it started on, the same team-only / always-present rule.
     costByModel: scopedByRole(acc.costByModel, bases),
     notionalByModel: scopedByRole(acc.notionalByModel, bases),
+    // The cut-off twin of the model lines above, same team-only / always-present rule.
+    cutOffRunsByModel: scopedByRole(acc.cutOffRunsByModel, bases),
     ...nonemptyObj<SinceReport>("deferredByReason", deferred),
     ...nonemptyObj<SinceReport>("githubIssuesByOutcome", issues),
     ...nonemptyObj<SinceReport>("droppedReviewsByRole", scopedByRole(acc.droppedReviewsByRole, bases)),

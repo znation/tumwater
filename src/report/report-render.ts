@@ -435,6 +435,9 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
       () => rankedBy(data.series, "notionalByModel"),
       { cost: "Cost by model", notional: "Estimated by model" },
     );
+    // The cut-off twin of the model lines above: each cut-off run attributed to the model its
+    // run_start named, after Estimated by model. Zero-means-absent like its siblings.
+    pushPresentRankedLine(lines, "Cut-off runs by model", rankedBy(data.series, "cutOffRunsByModel"));
   }
 }
 

@@ -168,6 +168,9 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // absent), so a spend-free day keeps its exact pre-feature shape.
   setMapIfNonempty(day, "costByModel", fold.costByModel);
   setMapIfNonempty(day, "notionalByModel", fold.notionalByModel);
+  // The cut-off twin of the model lines above: each cut-off run attributed to the model its
+  // run_start named; only set when the day had one (zero means absent), like its siblings.
+  setMapIfNonempty(day, "cutOffRunsByModel", fold.cutOffRunsByModel);
   // Deferred runs are a team attribution (a reason is not a role), so only the team
   // series carries the map; only set when a day actually deferred (zero means absent),
   // so a deferral-free day keeps its exact pre-feature shape.

@@ -176,6 +176,14 @@ export interface UsageFold {
    * so a role-scoped report carries an empty map. Never subtracted from costUsd or
    * costByRole — the model is an attribution, not a partition. */
   costByModel: Record<string, number>;
+  /** run_end events per model selector whose `cutOff` is true — each cut-off run attributed
+   * to the model its `run_start` named (the fold's runModels pairing), a parallel attribution
+   * to cutOffRunsByRole keyed by model instead of role. A run whose start is absent or named
+   * no model contributes no entry (it still counts in cutOffRunsByRole), and unlike the
+   * token/cost maps a cut-off run reports no usage and still adds an entry — one cut-off run
+   * is one count. Team-only: a model is not a role, so a role-scoped report carries an empty
+   * map. Never subtracted from cutOffRunsByRole. */
+  cutOffRunsByModel: Record<string, number>;
   /** run_end notional (subscription, API-equivalent) cost per model selector — the same
    * `run_start` attribution as costByModel on the notional line: a run whose start named no
    * model contributes no entry, and a run that reported no notional spend leaves none.
@@ -285,6 +293,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     tokensByModel: {},
     costByModel: {},
     notionalByModel: {},
+    cutOffRunsByModel: {},
     deferredByReason: {},
     githubIssuesByOutcome: {},
   };
@@ -399,6 +408,7 @@ function foldRunModelAttribution(
       if (tokens > 0) addTo(target.tokensByModel, model, tokens);
       if (costUsd !== 0) addTo(target.costByModel, model, costUsd);
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
+      if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);
     }
   }
 }

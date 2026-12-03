@@ -130,6 +130,8 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
       () => rankedRoleMap(data.notionalByModel),
       { cost: "Cost by model", notional: "Estimated by model" },
     );
+    // The cut-off twin of the model lines above, after Estimated by model, same zero-means-absent.
+    pushPresentRankedLine(lines, "Cut-off runs by model", rankedRoleMap(data.cutOffRunsByModel));
   }
 }
 

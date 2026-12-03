@@ -261,6 +261,22 @@ test("review_dropped folds into droppedReviewsByRole by source role; other revie
   assert.deepEqual(fresh().droppedReviewsByRole, {});
 });
 
+test("run_end: cutOff runs are attributed to the model their run_start named", () => {
+  const f = fresh();
+  const models = new Map<string, string>();
+  foldUsageEvent(f, ev("run_start", { source: "feature", run: 1, model: "acme/m1" }));
+  models.set("feature#1", "acme/m1");
+  models.set("feature#2", "acme/m2");
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }), models);
+  // Unpaired run (no start) and a non-cut-off run: no model entry.
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", run: 3, result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "clean", run: 4, result: "no_change", cutOff: false, tokens: 0, costUsd: 0 }), models);
+  assert.deepEqual(f.cutOffRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  // The fold still counts every cut-off run in cutOffRunsByRole (team-only, unaffected).
+  assert.deepEqual(f.cutOffRunsByRole, { feature: 2, bugfix: 1 });
+});
+
 test("run_end: cutOff: true counts only runs truncated at the ceiling, per role", () => {
   const f = fresh();
   foldUsageEvent(f, ev("run_end", { source: "feature", result: "no_change", cutOff: true, tokens: 0, costUsd: 0 }));

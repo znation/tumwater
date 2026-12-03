@@ -138,6 +138,10 @@ export interface ReportDay {
    * its `run_start` named); team-only like tokensByModel (a model is not a role). Absent
    * when the day's modelled runs reported no cost (zero means absent). */
   costByModel?: Record<string, number>;
+  /** run_end events per model selector whose `cutOff` is true — each cut-off run attributed
+   * to the model its `run_start` named (team-only like costByModel); absent when the day has
+   * none (zero means absent). */
+  cutOffRunsByModel?: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); team-only like costByModel. Absent when the day's modelled runs
    * reported no notional spend (zero means absent). */
@@ -342,6 +346,10 @@ export interface SinceReport {
    * the --since render can gate its `Cost by model` line on the window's own events. A
    * model is not a role, so a scoped report carries an empty map. */
   costByModel: Record<string, number>;
+  /** run_end events per model selector whose `cutOff` is true (each cut-off run attributed
+   * to the model its `run_start` named); always present (empty map when none), team-only
+   * like costByModel. */
+  cutOffRunsByModel: Record<string, number>;
   /** run_end notional cost per model selector (the same `run_start` attribution on the
    * notional line); always present (empty map when none), team-only like costByModel. */
   notionalByModel: Record<string, number>;
