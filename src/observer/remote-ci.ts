@@ -125,10 +125,10 @@ export function recordRemoteCi(
  * `branch.<branch>.remote`, defaulting to `origin`. Needs no workflow file, so the GitHub
  * issues mirror (plans/github-issues.md) can use it on any project. A failed git read returns
  * null and never throws — detection runs at the start of a run and must not fail it. */
-export async function githubTarget(
+async function resolveGitHubTarget(
   root: string,
   config: TumwaterConfig,
-): Promise<{ repo: string; branch: string } | null> {
+): Promise<{ repo: string; branch: string; remote: string } | null> {
   const branch = targetBranch(config.baseBranch, currentBranchFromHeadFile(root));
   const raw = await gitTry(root, "config", "-z", "--get-regexp", "^(branch\\..*\\.remote|remote\\..*\\.url)$");
   const values = new Map<string, string>();
@@ -144,7 +144,15 @@ export async function githubTarget(
   const url = values.get(`remote.${remote}.url`);
   if (!url) return null;
   const repo = githubRepoOf(url);
-  return repo ? { repo, branch } : null;
+  return repo ? { repo, branch, remote } : null;
+}
+
+export async function githubTarget(
+  root: string,
+  config: TumwaterConfig,
+): Promise<{ repo: string; branch: string } | null> {
+  const target = await resolveGitHubTarget(root, config);
+  return target ? { repo: target.repo, branch: target.branch } : null;
 }
 
 /** The hosted-CI target the ci role checks, or null when there is nothing to check: null
@@ -153,12 +161,12 @@ export async function githubTarget(
 export async function remoteCiTarget(
   root: string,
   config: TumwaterConfig,
-): Promise<{ repo: string; branch: string } | null> {
+): Promise<{ repo: string; branch: string; remote: string } | null> {
   if (config.roles?.ci?.remote === false) return null;
   const dir = path.join(root, ".github", "workflows");
   const names = dirEntryNames(dir); // missing or unreadable workflows dir: nothing to check
   if (!names.some((n) => n.endsWith(".yml") || n.endsWith(".yaml"))) return null;
-  return githubTarget(root, config);
+  return resolveGitHubTarget(root, config);
 }
 
 /** True when no remote-CI check has been recorded within the stall window — the ledger is

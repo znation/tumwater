@@ -5532,6 +5532,23 @@ half).
 "checkRemoteCi omits the row without a hosted-CI target" and "checkRemoteCi reads every remote-CI ledger
 state and warns stalled over the window".
 
+### INV-BW6: one ci wake per moved remote-tracking base ref
+
+**Guarantee.** `pollRemoteCiRef` (src/observer/remote-ci-watch.ts) reads `refs/remotes/<remote>/<base>`
+at most once per `REMOTE_CI_REF_POLL_MS`, stamps `polledAt` before any await, and — when the ref has
+moved past the watch's seen sha and ci is enabled, a hosted-CI target exists, and the ref reads —
+calls the injected wake (default `requestWake`) with `["ci"]` and `REMOTE_CI_WAKE_DELAY_MS`. The
+ledger's recorded sha for the same repo suppresses a wake for a sha ci already checked; a ledger
+record for a different repo is ignored. No wake is written when ci is off, the target is null, or
+the ref cannot be read; no network call, fetch or GitHub client is made; the ref read is local.
+
+**Binds.** `src/observer/remote-ci-watch.ts` (`pollRemoteCiRef`, `remoteRefWake`),
+`src/orchestrator/orchestrator-poll.ts` (`pollRequestsAndWatch`'s call).
+
+**Pinned by.** `test/remote-ci-watch.test.ts` — the fresh-watch seeding case, the advance-wakes-once
+case, the ledger-suppression and different-repo cases, the disabled/no-workflow/no-ref cases,
+and the throttle boundary case.
+
 ## OpenCode catalog cache: a foreign entry reads as an unknown model
 
 ### INV-BV1: readOpencodeCache returns only well-formed catalog entries

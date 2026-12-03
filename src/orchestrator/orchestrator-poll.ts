@@ -56,6 +56,7 @@ import type { ModelCheckGate } from "../model-check/model-check-gate.js";
 import { requestPrinciplesConsolidation } from "../prompt/principles-consolidation.js";
 import { requestCheckDeclaration } from "../prompt/check-declaration-request.js";
 import { newIssueScanClock, pollGithubIssues, type IssueScanClock } from "../github/issue-scan.js";
+import { pollRemoteCiRef, type RemoteCiRefWatch } from "../observer/remote-ci-watch.js";
 import { releaseStaleRefusals, REFUSAL_HEAL_INTERVAL_MS } from "../backlog/backlog-self-heal.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { heartbeatPath } from "../paths.js";
@@ -128,6 +129,9 @@ export interface PollState {
   /** The GitHub issues scan's clock (src/github/issue-scan.ts): when the next hourly read of the
    * project's open issues is due, and whether one is still running. */
   githubScan: IssueScanClock;
+  /** The remote-tracking base ref watch (src/observer/remote-ci-watch.ts): when the last ref
+   * read happened, and the sha already seen. */
+  remoteCiRef: RemoteCiRefWatch;
 }
 
 /** A fresh PollState — every poll-derived counter at its starting value, so the first poll reaps
@@ -142,6 +146,7 @@ export function newPollState(): PollState {
     lastOrphanReapAt: 0,
     lastRefusalHealAt: 0,
     githubScan: newIssueScanClock(),
+    remoteCiRef: { polledAt: 0 },
   };
 }
 
@@ -250,6 +255,10 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // through the operator's gh. The clock keeps it to one scan per interval, and a failed scan only
   // warns.
   await pollGithubIssues(root, liveConfig, state.githubScan, ctx.warn);
+  // The remote-CI ref watch (src/observer/remote-ci-watch.ts): queues one ci wake a few minutes
+  // after the remote-tracking base ref moves, once per new sha. Same poll, so a due wake is
+  // consumed here.
+  await pollRemoteCiRef(root, liveConfig, state.remoteCiRef);
   // A missing or stale opencode catalog is refetched at most once an hour while opencode is routed.
   ctx.opencodeCatalogRefresh.poll(liveConfig);
 

@@ -56,10 +56,10 @@ function githubFixture(): string {
   return repo;
 }
 
-test("remoteCiTarget returns the repo and base branch in a GitHub fixture", async () => {
+test("remoteCiTarget returns the repo, branch and resolved remote in a GitHub fixture", async () => {
   const repo = githubFixture();
   const target = await remoteCiTarget(repo, defaultConfig() as TumwaterConfig);
-  assert.deepEqual(target, { repo: "znation/tumwater", branch: "main" });
+  assert.deepEqual(target, { repo: "znation/tumwater", branch: "main", remote: "origin" });
 });
 
 test("remoteCiTarget returns null when roles.ci.remote is false", async () => {
@@ -321,3 +321,23 @@ test("githubTarget spawns git config at most once per call", async () => {
   assert.ok(lines[0]!.includes("--get-regexp"), "the spawn is the single regexp read");
 });
 
+
+// --- remoteCiTarget: the full target, including the resolved remote name.
+
+test("remoteCiTarget returns the repo, branch and resolved remote", async () => {
+  const repo = githubFixture();
+  const target = await remoteCiTarget(repo, defaultConfig() as TumwaterConfig);
+  assert.deepEqual(target, { repo: "znation/tumwater", branch: "main", remote: "origin" });
+});
+
+test("remoteCiTarget returns the configured non-origin remote", async () => {
+  const repo = makeRepo();
+  const workflows = path.join(repo, ".github", "workflows");
+  fs.mkdirSync(workflows, { recursive: true });
+  fs.writeFileSync(path.join(workflows, "ci.yml"), "name: ci\n");
+  sh(repo, "git", "remote", "add", "origin", "https://gitlab.com/origin/r.git");
+  sh(repo, "git", "remote", "add", "upstream", "https://github.com/znation/tumwater.git");
+  sh(repo, "git", "config", "branch.main.remote", "upstream");
+  const target = await remoteCiTarget(repo, defaultConfig() as TumwaterConfig);
+  assert.deepEqual(target, { repo: "znation/tumwater", branch: "main", remote: "upstream" });
+});
