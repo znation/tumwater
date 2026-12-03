@@ -135,8 +135,9 @@ function mainCheckText(check: MainCheckStatus | undefined, now: number): string 
  * the merge marker holds the change, the live merge stage. The
  * header names a paused team (`pauseBadge` when it renders a fragment, else a bare ` · paused`
  * for an indefinite pause with no reason), a scheduled stop (`runWindowBadge`) and a configured
- * quiet-hours window (`quietBadge`) between the team state and the main check, and a non-running
- * role whose runner is paused reads `paused` instead of `idle`. */
+ * quiet-hours window (`quietBadge`) and, while a stamped harness runs, the running build
+ * (`buildText`) between the team state and the main check, and a non-running role whose runner
+ * is paused reads `paused` instead of `idle`. */
 function statusLines(root: string, now: number): string[] {
   const snap = snapshotForStatus(root, undefined, now);
   // The reason is operator text (or a hand-edited marker), so it crosses this view's terminal

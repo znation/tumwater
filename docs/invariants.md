@@ -163,8 +163,11 @@ renders the sha, unchanged"; `test/badges.test.ts` — "buildBadge leads a relea
 version and keeps the commit, suffixes unchanged"; `test/status-render.test.ts` — "the status
 header names a release build by its npm version and a checkout build by its sha";
 `test/cli-start.test.ts` — "the start banner names a release build by its version, a checkout
-build by its sha, and none at all without a stamp"; `test/team-cli.test.ts` — the checkout,
-release, stale and no-stamp build cases in the status view.
+build by its sha, and none at all without a stamp"; `test/team-cli.test.ts` — "a running team
+with a checkout build names it in the header", "a running team with a release build names the
+version with the commit in a parenthetical", "a running team with a stale build carries the
+update-available suffix" and "a running team with no build stamp prints the header it prints
+today".
 
 ### INV-A9: the quiet watch reads every silence in awake time, and a host sleep is never silence
 
