@@ -1,4 +1,4 @@
-// Unit coverage for src/roles/role-view.ts (the collector behind `tumwater role <id>`, which
+// Unit coverage for src/roles/role-view.ts (the thin collector behind `tumwater role <id>`, which
 // fills role-view-types.ts's RoleViewPayload) and src/roles/role-render.ts (its Markdown
 // renderer). The collector reads only persisted state —
 // tumwater.json, the role's state file, the queue directories, the pause marker — so every
