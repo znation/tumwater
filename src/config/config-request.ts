@@ -1,5 +1,6 @@
-/** The role's staged config-write request — one verb split out of config-write.ts (the
- * operator-editor mutators stay there, addressed by key through config-keys.ts). The director
+/** The role's staged config-write request — one verb split out of config-write.ts (the keyed
+ * operator-editor mutators stay there, addressed through config-keys.ts; the whole-config
+ * verbs are in config-write-whole.ts). The director
  * (and, for a declared project check, the feature role) stages a JSON request file in its
  * worktree; this module consumes it: parse the request, keep only its `customRoles` array and
  * a declared `check.command`, apply it as a whole-config write, and delete the file on every
@@ -7,7 +8,8 @@
  * `unset` verbs (a staged file that must never reach a diff, not direct CLI text), so the
  * runtime (run-verdict.ts) imports this module rather than the whole editor. It
  * still shares the write machinery with the editor — withConfigLock and rawConfigObject from
- * config-write-core.ts (the editor verbs live in config-write.ts), validateConfig from
+ * config-write-core.ts (the keyed editor verbs live in config-write.ts and the whole-config
+ * verbs in config-write-whole.ts), validateConfig from
  * config-validation.ts, writeJsonAtomic from json-files.js — because a request is a
  * whole-config write too. */
 import fs from "node:fs";

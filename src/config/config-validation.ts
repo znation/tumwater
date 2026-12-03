@@ -61,7 +61,7 @@ const SCAN_INTERVAL_MINUTES: NumberRule = {
 };
 
 /** Schema validation for tumwater.json: validateConfig, the gate every load and save passes
- * through (config.ts's load/save, config-write.ts's budget editing and
+ * through (config.ts's load/save, config-write-whole.ts's budget editing and
  * config-request.ts's director config requests), judged against the key allow-lists and
  * value shapes that live beside the types
  * they mirror in config-schema.ts. Split out of config.ts — which keeps defaultConfig and the

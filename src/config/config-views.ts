@@ -4,8 +4,9 @@
  * free pair the team runs on at the daily cap, and the per-role fallback config (fallbackPair,
  * resolveTierFallbacks, applyFallbackModel, …) — lives in config-fallbacks.ts, which builds on
  * this module one-way. No I/O and no caching — the persistence side (defaults, loading,
- * saving, the role-selection helpers) lives in config.ts, the write side in config-write.ts
- * (editor verbs) and config-request.ts (the director's staged request). */
+ * saving, the role-selection helpers) lives in config.ts, the keyed write side in config-write.ts,
+ * the whole-config verbs in config-write-whole.ts, and the director's staged request in
+ * config-request.ts. */
 import { MODEL_TIERS, type BackendConfig, type FallbackModelConfig, type ModelTier, type TumwaterConfig } from "./config-schema.js";
 import { formatModelSelector, parseModelSelector, routeModel, type ModelSelector } from "./config-model-selector.js";
 import { modelPairName } from "../budget/budget.js";

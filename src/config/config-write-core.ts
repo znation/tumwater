@@ -1,8 +1,8 @@
 /** The shared write MACHINERY for tumwater.json — the one home for the load →
  * validate → atomic-write idiom, the cross-process lock, and the raw/preserve-role
  * helpers that every writer shares. The operator-editor verbs (config-write.ts's
- * setConfigKey/unsetConfigKey/setRoleModelFields/setDailyBudgetUsd) are whole-config writes
- * with the
+ * setConfigKey/unsetConfigKey and config-write-whole.ts's setRoleModelFields/
+ * setDailyBudgetUsd) are whole-config writes with the
  * same traps — a fresh loadConfig that bypasses config.ts's stat cache, validateConfig over
  * the merged candidate, an atomic write because readers poll tumwater.json every ~2 s, a lock
  * that serializes separate-process writers, and a roles section that must never be re-expanded
@@ -11,8 +11,8 @@
  * validate → write; it imports only withConfigLock and rawConfigObject from this module.)
  * The read side — defaults, loading, saving,
  * and the role-selection helpers — lives in config.ts, the per-run model derivations in
- * config-views.ts, the config KEY language in config-keys.ts, and the operator-editor verbs
- * in config-write.ts. */
+ * config-views.ts, the config KEY language in config-keys.ts, the keyed operator-editor
+ * verbs in config-write.ts, and the whole-config verbs in config-write-whole.ts. */
 import { configPath, configLockPath, CONFIG_BASENAME } from "../paths.js";
 import { errorMessage } from "../text/text.js";
 import { writeJsonAtomic } from "../files/json-files.js";
