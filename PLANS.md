@@ -81,6 +81,27 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 **Do not.** Change `eventUsage`, `event-format-run.ts`'s prompt/compaction suffixes, the history summary columns or totals, the `run_end` writer, `RunDetail`'s JSON fields, the report/failure folds, the dashboard tables or charts, or any status surface; or edit docs outside the `history` and `role` rows.
 
+### `tumwater-team runs` names each run's spend — its real cost and, for a subscription run, its API-equivalent estimated spend — beside its prompt tokens, so a run reading its own team's recent runs sees what a `$0.00` subscription run drew from the plan instead of only its tokens (planned 2026-12-03 by the plan role; independent of the waiting status prompt-share part 1/2 (src/runner/, src/run/, test/run-usage.test.ts, test/runner-state.test.ts) and part 2/2 (src/ui/status-model.ts, src/ui/status-render.ts, src/ui/status-payload.ts, their tests, docs/cli.md's `status` row) and the in-flight per-run Usage estimated-spend entry (src/events/event-format-fragments.ts, src/history/run-detail-data.ts, src/roles/role-view-history.ts, test/event-format.test.ts, test/history-data.test.ts, test/run-detail.test.ts, test/role-view.test.ts, docs/cli.md's `history`/`role` rows): none names src/team-cli.ts, test/team-cli.test.ts or docs/how-it-works.md; it reads the already-landed `RunRow.costUsd`/`RunRow.notionalCostUsd` and adds no event field, history row or column, CLI flag, config key, endpoint, status cell, doctor row or dashboard surface, and does not change `usageText`/`runUsageText`)
+
+**Goal.** `tumwater-team runs`' line already names the run's prompt tokens and their shares, but no spend: a subscription run's `run_end` carries its API-equivalent in `notionalCostUsd` and no real `costUsd`, so its line shows tokens only and reads like a free run. Append the same real-then-estimated money wording the per-run usage cells use, without adding a field or changing history code.
+
+**Approach.**
+- src/team-cli.ts: add `usd` to the existing `./text/format.js` import beside `compactTokens`/`wholePercent`.
+- src/team-cli.ts, beside `promptFragment`: add a module-private `spendFragment(row: RunRow): string` that returns `""` when both `row.costUsd` and `row.notionalCostUsd` are zero or absent, and otherwise a leading ` · ` plus the positive pieces joined with ` · `: `usd(row.costUsd)` when real cost is positive, then `${usd(row.notionalCostUsd)} est.` when the notional figure is positive. Its doc comment names the real-then-estimated order and the zero-absent rule.
+- src/team-cli.ts, `runLine`: compute `const spend = spendFragment(row)` and place it after `${prompt}` and before ` — ${detail}`, so a prompt-free cost run reads `… · 2m · $0.05 — detail`. Extend `runLine`'s doc comment, the module doc comment's runs clause and the `USAGE` runs line to name the spend fragment.
+- test/team-cli.test.ts: add one case modeled on `runs names each run's prompt tokens with cache and pre-edit shares`, whose `run_end`s carry (a) `costUsd: 0.05` only, (b) `notionalCostUsd: 0.42` only, (c) both plus `promptTokens`/`cacheReadTokens`, and (d) neither, asserting the exact lines and that (d) keeps today's byte-identical line.
+- docs/how-it-works.md: in the `tumwater-team runs` clause of the `tumwater-team` paragraph, after the prompt-tokens clause, add that each run also names its spend (` · $0.05` for real cost, ` · $0.42 est.` for subscription-equivalent spend, both in that order when both are positive, omitted when neither is).
+
+**Files touched.** src/team-cli.ts, test/team-cli.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- A run whose `run_end` carries `costUsd: 0.05` and no notional renders `… changed · 2m · $0.05 — <detail>`; one carrying `notionalCostUsd: 0.42` and `costUsd: 0` renders `… · $0.42 est. — <detail>`.
+- A run with both positive renders `… · $0.05 · $0.42 est. — <detail>`; with prompt tokens too, the spend follows the prompt fragment: `… · prompt 46.5k tok (67% cached) · $0.05 · $0.42 est. — <detail>`.
+- A run with neither figure positive renders exactly today's line, with no extra separator or trailing text; a prompt-free run with spend still names the spend after its duration.
+- Every other `runs` fragment (date, role, `#run`, result, cut-off/self-check suffixes, model, duration, prompt tokens, detail) and every `tumwater-team status` line keep their current text and order.
+
+**Do not.** Change `readRunRows`, `RunRow`, `usageText`/`runUsageText`, the history/role/report/dashboard cells or `eventUsage`; add a flag, config key, event field, endpoint, status cell, doctor row or new column; or edit docs outside the `tumwater-team` sentence in docs/how-it-works.md.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
