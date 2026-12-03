@@ -562,6 +562,24 @@ test("the Runs today tile reads the prompt side without a parenthetical when cac
   assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens[^<]*</, "no parenthetical without a cache reading");
 });
 
+test("the Runs today tile names the estimated subscription spend beside the real cost", () => {
+  const { scope, panels } = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, costUsd: 0, notionalCostUsd: 0.42 },
+  });
+  scope.renderStats({ running: true, roles: [] });
+  assert.match(panels["stats"] ?? "", /1500 output tokens · \$0\.42 estimated/, "notional-only day");
+  const both = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, cacheReadTokens: 9000, costUsd: 0.75, notionalCostUsd: 0.42 },
+  });
+  both.scope.renderStats({ running: true, roles: [] });
+  assert.match(both.panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens \(75% cached\) · \$0\.75 · \$0\.42 estimated/, "real then estimated");
+  const zero = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, costUsd: 0.75, notionalCostUsd: 0 },
+  });
+  zero.scope.renderStats({ running: true, roles: [] });
+  assert.match(zero.panels["stats"] ?? "", /1500 output tokens · \$0\.75[^<]*</, "zero notional omitted");
+});
+
 test("the Backlog tile names ready and held counts", () => {
   const { scope, panels } = statsScope();
   scope.renderStats({
