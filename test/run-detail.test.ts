@@ -1118,6 +1118,9 @@ test("renderRunDetail names the run's billing mode after the usage cell", () => 
   assert.match(sub, /\$0\.00 · billing subscription$/);
   const api = renderRunDetail({ ...base, billing: "api" }).split("\n")[0]!;
   assert.match(api, /\$0\.00 · billing API$/);
+  // Placed between the usage and prompt cells, ahead of the model cell.
+  const placed = renderRunDetail({ ...base, billing: "subscription", model: "claude", promptTokens: 1200 }).split("\n")[0]!;
+  assert.match(placed, /\$0\.00 · billing subscription · prompt 1200 tok · claude$/);
   const plain = renderRunDetail(base).split("\n")[0]!;
   assert.doesNotMatch(plain, /billing/);
 });
