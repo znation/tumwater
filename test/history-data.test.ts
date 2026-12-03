@@ -247,6 +247,22 @@ test("runRows carries a positive peakContextTokens and omits an absent or zero o
   assert.equal("peakContextTokens" in rows[1]!, false);
 });
 
+test("runRows carries a positive compactions and omits an absent or zero one", () => {
+  const rows = runRows(
+    [
+      endEvent({ ts: 1000, run: 1, compactions: 2 }),
+      endEvent({ ts: 2000, run: 2 }),
+      endEvent({ ts: 3000, run: 3, compactions: 0 }),
+    ],
+    20,
+    null,
+  );
+  // Newest first; oldest (run 1) carries the count.
+  assert.equal(rows[2]!.compactions, 2);
+  assert.equal("compactions" in rows[0]!, false);
+  assert.equal("compactions" in rows[1]!, false);
+});
+
 test("runRows carries a run's context cut-off and marks its result cell", () => {
   const rows = runRows(
     [
@@ -805,6 +821,29 @@ test("summarizeRunRows leaves durationMs absent when every row's span is null", 
   assert.equal("durationMs" in summarizeRunRows([]).total, false);
 });
 
+test("summarizeRunRows sums a group's compactions", () => {
+  const row = (role: string, compactions?: number): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(compactions !== undefined ? { compactions } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([
+    row("feature", 2),
+    row("feature", 1),
+    row("clean", 3),
+    row("bugfix"),
+  ]);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.compactions, 3);
+  assert.equal(summary.roles.find((r) => r.role === "clean")!.compactions, 3);
+  assert.equal("compactions" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal(summary.total.compactions, 6);
+  const byModel = summarizeRunRowsByModel([
+    row("feature", 2),
+    row("feature", 1),
+    row("clean", 3),
+    row("bugfix"),
+  ]);
+  assert.equal(byModel.total.compactions, 6);
+});
+
 test("summarizeRunRows carries each group's largest single-request context", () => {
   const row = (role: string, peakContextTokens?: number): RunRow => ({
     ts: 0, time: "", role, run: 1, result: "changed", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(peakContextTokens !== undefined ? { peakContextTokens } : {}), usage: "", detail: "",
@@ -838,7 +877,7 @@ test("renderSummary shows tokens, peak ctx, cost and time columns in order, with
     total: row("total", 3_600_000, 110_000),
   });
   const lines = out.split("\n");
-  assert.match(lines[0]!, /tokens\s+peak ctx\s+cost\s+time/);
+  assert.match(lines[0]!, /peak ctx\s+compactions\s+cost/);
   assert.match(lines[1]!, /\b1h\b/); // the timed role's run time via humanSeconds
   assert.match(lines[1]!, /110\.0k/); // the peak-carrying role's compactTokens of its peak
   assert.match(lines[2]!, /—/); // the untimed, peak-less role shows a dash

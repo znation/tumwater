@@ -187,11 +187,11 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   assert.deepEqual(text.stdout.split("\n").map((l) => l.trimEnd()), [
-    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  peak ctx   cost  time  last change",
-    "bugfix      1        0     0        —                    —        0         1       0         —  $0.00     —  —",
-    "clean       1        0     1        —                    —        0         0       0         —  $0.00     —  —",
-    `feature     1        1     0        —                    —        0         0    2400         —  $0.02    4s  ${when}`,
-    `total       3        1     1        —                    —        0         1    2400         —  $0.02    4s  ${when}`,
+    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  peak ctx  compactions   cost  time  last change",
+    "bugfix      1        0     0        —                    —        0         1       0         —            —  $0.00     —  —",
+    "clean       1        0     1        —                    —        0         0       0         —            —  $0.00     —  —",
+    `feature     1        1     0        —                    —        0         0    2400         —            —  $0.02    4s  ${when}`,
+    `total       3        1     1        —                    —        0         1    2400         —            —  $0.02    4s  ${when}`,
     "",
   ]);
 
@@ -208,7 +208,7 @@ test("history --summary tallies each role's outcomes over the rows the table wou
 
   const problems = await cli(repo, "history", "--summary", "--result", "problems");
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
-  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +\$0\.00 +— +—$/m);
+  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +\$0\.00 +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
 });
 
@@ -251,11 +251,11 @@ test("history --summary and --summary --by model name an est. cost column when a
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
-  assert.match(lines[0]!, /cost\s+est\. cost\s+time/);
-  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+100\s+—\s+\$0\.00\s+—\s+—/);
-  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+500\s+—\s+\$0\.00\s+\$0\.08/);
-  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+1000\s+—\s+\$0\.00\s+\$0\.42/);
-  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+0\s+0\s+1600\s+—\s+\$0\.00\s+\$0\.50/);
+  assert.match(lines[0]!, /compactions\s+cost\s+est\. cost\s+time/);
+  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+100\s+—\s+—\s+\$0\.00\s+—\s+—/);
+  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+500\s+—\s+—\s+\$0\.00\s+\$0\.08/);
+  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+1000\s+—\s+—\s+\$0\.00\s+\$0\.42/);
+  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+0\s+0\s+1600\s+—\s+—\s+\$0\.00\s+\$0\.50/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; notionalCostUsd?: number }[]; total: { notionalCostUsd?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.notionalCostUsd, 0.42);
@@ -267,7 +267,7 @@ test("history --summary and --summary --by model name an est. cost column when a
   // No runs carried a model, so every run lands in the (unknown) bucket; the est. cost column
   // appears once with the window total, not twice.
   const modelLines = byModel.stdout.trimEnd().split("\n");
-  assert.match(modelLines[0]!, /cost\s+est\. cost\s+time/);
+  assert.match(modelLines[0]!, /compactions\s+cost\s+est\. cost\s+time/);
   assert.match(modelLines[1]!, /^\(unknown\)\s+3\s+3\s+0.*\$0\.50/);
   assert.match(modelLines[2]!, /^total\s+3\s+3\s+0.*\$0\.50/);
 });
