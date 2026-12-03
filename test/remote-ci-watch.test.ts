@@ -43,8 +43,8 @@ const NOW = 1_700_000_000_000;
 
 // --- the pure decision.
 
-test("remoteRefWake seeds a fresh watch to the ledger's sha and wakes only when the ref differs", () => {
-  assert.deepEqual(remoteRefWake(undefined, "shaB", "shaA"), { seen: "shaA", wake: true });
+test("remoteRefWake advances a fresh watch to the ref sha and wakes only when it differs from the ledger", () => {
+  assert.deepEqual(remoteRefWake(undefined, "shaB", "shaA"), { seen: "shaB", wake: true });
   assert.deepEqual(remoteRefWake(undefined, "shaB", undefined), { seen: "shaB", wake: false });
   assert.deepEqual(remoteRefWake(undefined, "shaB", "shaB"), { seen: "shaB", wake: false });
 });
@@ -68,6 +68,29 @@ test("a fresh watch with an empty ledger writes no scheduled wake and seeds seen
   });
   assert.equal(state.seenSha, shaA);
   assert.equal(wakeFiles(repo).length, 0);
+});
+
+test("a fresh watch behind the ledger wakes once, then records the ref sha so a later poll is quiet", async () => {
+  const repo = githubFixture();
+  const shaA = "a".repeat(40);
+  const shaB = "b".repeat(40);
+  recordRemoteCi(repo, "znation/tumwater", "passed", NOW, shaA);
+  const state: RemoteCiRefWatch = { polledAt: 0 };
+  const wakes: string[] = [];
+  const wake = (_r: string, _roles: string[], inMs?: number) => { wakes.push(String(inMs)); return ""; };
+  await pollRemoteCiRef(repo, defaultConfig() as TumwaterConfig, state, {
+    now: NOW,
+    readRef: async () => shaB,
+    wake,
+  });
+  assert.equal(wakes.length, 1, "the ref move wakes once");
+  assert.equal(state.seenSha, shaB, "the watch records the ref sha, not the older ledger sha");
+  await pollRemoteCiRef(repo, defaultConfig() as TumwaterConfig, state, {
+    now: NOW + REMOTE_CI_REF_POLL_MS,
+    readRef: async () => shaB,
+    wake,
+  });
+  assert.equal(wakes.length, 1, "no second wake for the same sha");
 });
 
 test("a ref that advances writes exactly one wake; a later due call at the same sha writes none", async () => {

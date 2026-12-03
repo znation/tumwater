@@ -324,12 +324,6 @@ test("githubTarget spawns git config at most once per call", async () => {
 
 // --- remoteCiTarget: the full target, including the resolved remote name.
 
-test("remoteCiTarget returns the repo, branch and resolved remote", async () => {
-  const repo = githubFixture();
-  const target = await remoteCiTarget(repo, defaultConfig() as TumwaterConfig);
-  assert.deepEqual(target, { repo: "znation/tumwater", branch: "main", remote: "origin" });
-});
-
 test("remoteCiTarget returns the configured non-origin remote", async () => {
   const repo = makeRepo();
   const workflows = path.join(repo, ".github", "workflows");

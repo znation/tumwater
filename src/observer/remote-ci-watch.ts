@@ -25,9 +25,10 @@ export interface RemoteCiRefWatch {
   seenSha?: string;
 }
 
-/** The pure decision. With no `prevSeen`, seed to `checkedSha ?? refSha` and wake only when that
- * seed differs from `refSha` (a push that landed while the team was down, recorded in the ledger
- * as the older sha); with `refSha === prevSeen`, no wake; otherwise advance to `refSha` and wake
+/** The pure decision. With no `prevSeen`, compare `checkedSha ?? refSha` against `refSha` and
+ * wake only when they differ (a push that landed while the team was down, recorded in the ledger
+ * as the older sha); `seen` always advances to `refSha`, so the next poll does not wake again for
+ * the same move. With `refSha === prevSeen`, no wake; otherwise advance to `refSha` and wake
  * unless `refSha === checkedSha` (ci already recorded this sha). */
 export function remoteRefWake(
   prevSeen: string | undefined,
@@ -36,7 +37,7 @@ export function remoteRefWake(
 ): { seen: string; wake: boolean } {
   if (prevSeen === undefined) {
     const seed = checkedSha ?? refSha;
-    return { seen: seed, wake: seed !== refSha };
+    return { seen: refSha, wake: seed !== refSha };
   }
   if (refSha === prevSeen) return { seen: prevSeen, wake: false };
   return { seen: refSha, wake: refSha !== checkedSha };
