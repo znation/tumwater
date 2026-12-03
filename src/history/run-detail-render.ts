@@ -59,6 +59,14 @@ function runCutOffCell(d: RunDetail): string | null {
   return "cut off at the context ceiling";
 }
 
+/** The run's self-check-reverted cell, the marker for a run whose pre-queue self-check's
+ * one-turn fix-up reverted the whole change. It only rides a completed end (the flag is set
+ * from the run_end), so it can never follow in flight/unpaired. */
+function runSelfCheckRevertedCell(d: RunDetail): string | null {
+  if (d.selfCheckReverted !== true) return null;
+  return "change reverted by the pre-queue self-check";
+}
+
 /** The run's duration cell. */
 function runDurationCell(d: RunDetail): string | null {
   if (d.durationMs === null) return null;
@@ -138,11 +146,12 @@ function runModelCell(d: RunDetail): string | null {
   return d.model;
 }
 
-/** The summary cells in today's push order — result, cut-off, duration, usage, billing,
+/** The summary cells in today's push order — result, cut-off, self-check-reverted,
+ * duration, usage, billing,
  * prompt, pre-edit, peak-context, compactions, model — each present only
  * when its guard omits nothing. */
 function runSummaryCells(d: RunDetail): string[] {
-  return [runResultCell(d), runCutOffCell(d), runDurationCell(d), runUsageCell(d), runBillingCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runCompactionCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
+  return [runResultCell(d), runCutOffCell(d), runSelfCheckRevertedCell(d), runDurationCell(d), runUsageCell(d), runBillingCell(d), runPromptCell(d), runPreEditCell(d), runPeakContextCell(d), runCompactionCell(d), runModelCell(d)].filter((cell): cell is string => cell !== null);
 }
 
 /** The post-merge review cell: the live queue entry's state for the run's landed commit, so
@@ -191,7 +200,8 @@ function runTrailLines(d: RunDetail): string[] {
 }
 
 /** The human view of a RunDetail: one summary line assembled from the per-cell and
- * per-trail-step helpers — the result (or in-flight/unpaired marker), cut-off, duration,
+ * per-trail-step helpers — the result (or in-flight/unpaired marker), cut-off,
+ * self-check-reverted, duration,
  * usage, billing, prompt, pre-edit, peak-context and model cells, then the
  * committed sha, `merged as`,
  * merge-latency and reverted suffix cells — and each event through formatEvent. A queued run

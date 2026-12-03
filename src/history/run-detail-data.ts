@@ -84,6 +84,10 @@ export interface RunDetail {
    * context ceiling and the harness resumes its pinned session. Absent when the run did not
    * cut off (and for an in-flight run with no end), so a non-cut-off payload is unchanged. */
   cutOff?: boolean;
+  /** The `run_end`'s pre-queue-self-check flag: true when the one-turn fix-up reverted the
+   * whole change over, ending the run `no_change`. Absent when the run did not revert (and
+   * for an in-flight run with no end), so a non-reverted payload is unchanged. */
+  selfCheckReverted?: boolean;
   /** The `run_end`'s completed-compaction count (how many completed compactions the run's
    * session wrote); 0 when the run reported none or is in flight. Absent on a run that
    * reported none, so a compaction-free run keeps today's exact payload. */
@@ -321,6 +325,11 @@ function runCutOffField(end: HarnessEvent | null): Pick<RunDetail, "cutOff"> {
   return end !== null && end.cutOff === true ? { cutOff: true } : {};
 }
 
+/** The run_end's pre-queue-self-check flag, absent when the run did not revert. */
+function runSelfCheckRevertedField(end: HarnessEvent | null): Pick<RunDetail, "selfCheckReverted"> {
+  return end !== null && end.selfCheckReverted === true ? { selfCheckReverted: true } : {};
+}
+
 /** The run's peak context, a corrupt-field-guarded read of the run_end; 0 when in flight. */
 function runPeakContextOf(end: HarnessEvent | null): number {
   return end === null ? 0 : nonNegativeNumber(end.peakContextTokens, 0);
@@ -340,7 +349,8 @@ function runMergeLatencyField(
 
 /** Fill the payload around a collected block: each concern resolves in its own named helper
  * (runResultOf, runUsageOf, runTimesOf, runModelOf, runUsageTextOf, runPromptFields,
- * runCutOffField, runCompactionFields, runPeakContextOf, runMergeLatencyField,
+ * runCutOffField, runSelfCheckRevertedField, runCompactionFields, runPeakContextOf,
+ * runMergeLatencyField,
  * runBillingField), and this
  * assembles their results.
  * Events stay oldest-first; usage/duration pair through the shared event-read helpers so this
@@ -371,6 +381,7 @@ function detailFrom(
     peakContextTokens: runPeakContextOf(end),
     ...runPromptFields(end),
     ...runCutOffField(end),
+    ...runSelfCheckRevertedField(end),
     ...runBillingField(end),
     ...runCompactionFields(end),
     contextWindow: seamContextWindowForRole(loadConfigSafe(root).config ?? defaultConfig(), role, root),

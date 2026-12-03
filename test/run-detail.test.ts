@@ -280,6 +280,31 @@ test("renderRunDetail names a context cut-off in its header", () => {
   assert.doesNotMatch(plain, /cut off at the context ceiling/);
 });
 
+test("renderRunDetail names a self-check-reverted run in its header", () => {
+  const base: RunDetail = {
+    role: "feature",
+    run: 12,
+    startTs: 1000,
+    endTs: 2000,
+    durationMs: 1000,
+    result: "no_change",
+    model: null,
+    tokens: 0,
+    costUsd: 0,
+    usage: "",
+    events: [],
+    merge: null,
+    mergedSha: null,
+    reverted: null,
+  };
+  const reverted = renderRunDetail({ ...base, selfCheckReverted: true }).split("\n")[0]!;
+  assert.equal(reverted, "feature run #12 — no change · change reverted by the pre-queue self-check · 1s");
+  const both = renderRunDetail({ ...base, cutOff: true, selfCheckReverted: true }).split("\n")[0]!;
+  assert.match(both, /cut off at the context ceiling · change reverted by the pre-queue self-check · 1s$/);
+  const plain = renderRunDetail(base).split("\n")[0]!;
+  assert.doesNotMatch(plain, /change reverted by the pre-queue self-check/);
+});
+
 test("renderRunDetail renders a corrupt outcome as ?, never undefined", () => {
   const root = makeRepo();
   writeEvents(root, [start({ ts: 1000 }), end({ ts: 2000, result: 7 } as never)]);
