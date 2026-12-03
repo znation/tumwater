@@ -70,6 +70,26 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 
 **Do not.** Change the report's `Compactions by role`/`Checkpoint compactions by role` lines, the `run_end` writer, the pi parser, or the checkpoint tool; add a flag, config key, event field, report line, endpoint or GUI code; or touch src/history/history-data.ts, src/history/history-render.ts, src/ui/gui/gui-client-history.ts, src/report/, src/team-cli.ts or the test harness.
 
+### `tumwater history`'s listing marks a run whose pre-queue self-check reverted its whole change, so an operator scanning runs sees discarded work instead of reading it as an ordinary `no change` (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the `tumwater history <role> <n>` compactions-cell entry (src/history/run-detail-data.ts, src/history/run-detail-render.ts, test/run-detail-data.test.ts, test/run-detail.test.ts); it shares docs/cli.md's history row with the compactions entry but edits the listing clause while that entry edits the run-detail header clause, and it adds no flag, config key, event field, report line, summary column or endpoint; touches src/history/history-data.ts src/ui/gui/gui-client-history.ts test/history-data.test.ts test/gui-client-history.test.ts docs/cli.md)
+
+**Goal.** A run whose pre-queue self-check's one-turn fix-up reverted the whole change ends `no_change` with `selfCheckReverted: true` on its `run_end` (src/run/run-finalize.ts). The day report's failure digest prices that as its own loss cause, but `tumwater history`'s listing and the dashboard History table render the run as an ordinary `no change` — the same row a genuinely idle run shows. So an operator scanning runs cannot see that the role authored work and threw it away.
+
+**Approach.**
+- src/history/history-data.ts: add `selfCheckReverted?: boolean` to `RunRow` beside `cutOff`, documented true-only/omit-when-absent so a run whose end carried no flag keeps today's exact row and `--json` shape. In `runRowFromEnd`, spread `...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {})` beside the `cutOff` spread. In `runRowCells`, build the result cell from the two flags: `eventTypeLabel(row.result)` plus ` (cut off)` when `row.cutOff === true` and ` (self-check reverted)` when `row.selfCheckReverted === true`, in that order when both are set; a row with neither keeps today's bare label.
+- src/ui/gui/gui-client-history.ts: in `historyTableHtml`'s Result cell, beside the existing `r.cutOff === true` muted span, add a muted `self-check reverted` span with title `self-check reverted the whole change` when `r.selfCheckReverted === true`, after the cut-off span.
+- docs/cli.md's history row: in the listing clause that names the `no change (cut off)` marker, say the listing also marks a run whose `run_end` carried `selfCheckReverted` as `no change (self-check reverted)`, and that `--grep` matches it.
+
+**Files touched.** src/history/history-data.ts, src/ui/gui/gui-client-history.ts, test/history-data.test.ts, test/gui-client-history.test.ts, docs/cli.md.
+
+**Acceptance criteria.**
+- Given a `run_end` with `result: "no_change", selfCheckReverted: true`, `runRowCells(row).result` is `no change (self-check reverted)` and `runRowsMatchingGrep([row], "self-check reverted")` keeps it.
+- A plain `no_change` run's result cell stays `no change`; a cut-off run stays `no change (cut off)`; a run with both flags reads `no change (cut off) (self-check reverted)`.
+- `runRows` carries `selfCheckReverted: true` only when the end set it, and the `--json` row omits the key for a run whose end did not.
+- The dashboard History table shows a muted `self-check reverted` marker on that row's Result cell and no marker on the other rows.
+- test/history-data.test.ts adds a case beside the cut-off one; test/gui-client-history.test.ts adds a fixture row and asserts the marker appears once.
+
+**Do not.** Change the run-detail header (the in-flight compactions entry owns it), the `--summary` columns, the failure digest, the `run_end` writer, or the self-check itself; add a flag, config key, event field, report line, endpoint or summary column.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
