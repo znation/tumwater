@@ -1257,7 +1257,7 @@ reads, measured the same way the refusal measures it (`prompt.length`).
 rules, the `no-brief`/`brief-truncated` alerts, the textarea's rows/escaping, or the
 `--file`/`--edit` JSON shapes.
 
-### `tumwater-notes show` prints the note's UTF-8 byte size against the 4 KB cap before the note, so a run reading back its own note sees how full it stands instead of discovering the cap from a refused write (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the `tumwater doctor --grep` entry, which takes src/cli/cli-doctor-command.ts, src/cli/cli-help-text.ts, src/ui/gui/gui-client-settings.ts, src/ui/gui/gui-client-boot.ts, test/doctor.test.ts, test/gui-client-settings.test.ts and docs/cli.md; neither names src/notes-cli.ts or test/notes-cli.test.ts, and this entry edits docs/how-it-works.md's role-notes paragraph, which neither names; touches src/notes-cli.ts test/notes-cli.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
+### `tumwater-notes show` prints the note's UTF-8 byte size against the 4 KB cap before the note, so a run reading back its own note sees how full it stands instead of discovering the cap from a refused write (planned 2026-12-02 by the plan role; independent of the waiting Test CPU part 2/4 entry, which takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md, and the `tumwater doctor --grep` entry, which takes src/cli/cli-doctor-command.ts, src/cli/cli-help-text.ts, src/ui/gui/gui-client-settings.ts, src/ui/gui/gui-client-boot.ts, test/doctor.test.ts, test/gui-client-settings.test.ts and docs/cli.md; neither names src/notes-cli.ts or test/notes-cli.test.ts, and this entry edits docs/how-it-works.md's role-notes paragraph, which neither names; touches src/notes-cli.ts test/notes-cli.test.ts test/notes-shim.test.ts docs/how-it-works.md) — done 2026-12-02 by the feature role
 
 **Goal.** The run prompt, `tumwater role <id>` and the dashboard's role drawer all name a note's
 byte size against the 4 KB cap, and `tumwater-notes show` already prints the lessons-store usage
@@ -1280,10 +1280,13 @@ existing `ROLE_LESSONS_MAX_*` imports.
 - Update the module header, the `readNote` comment and the `USAGE` line to say `show` prints the
   lessons, the lessons usage line, the note's usage line, then the note (nothing when there is
   none).
+- test/notes-shim.test.ts: the shim execs the same notes CLI, so its two `show` expectations
+  move to the new usage line with the rest.
 - docs/how-it-works.md: in the role-notes paragraph's sentence about `tumwater-notes show`,
   add that it also prints `note: N of 4096 bytes` before the note when one exists.
 
-**Files touched.** src/notes-cli.ts, test/notes-cli.test.ts, docs/how-it-works.md.
+**Files touched.** src/notes-cli.ts, test/notes-cli.test.ts, test/notes-shim.test.ts,
+docs/how-it-works.md.
 
 **Acceptance criteria.**
 - Given a note file holding exactly `Note body.\n` (11 UTF-8 bytes) and no lessons store,
