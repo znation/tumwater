@@ -82,14 +82,22 @@ function boundedView(lines: readonly string[]): string {
  * `lastRunEndedAt` is not a positive number — a corrupt stamp heals to 0, which every other
  * renderer reads as "never"), or null when the row carries no lastResult. The label goes
  * through the same displayText as a claim title, so a hand-edited state file cannot inject
- * terminal controls. */
-function lastOutcomeText(row: { lastResult?: string; lastRunEndedAt?: number; cutOffStreak?: number }, now: number): string | null {
+ * terminal controls. A cut-off streak at 2+ wins over the no-change streak, matching the
+ * status table's resting cell. */
+function lastOutcomeText(
+  row: { lastResult?: string; lastRunEndedAt?: number; cutOffStreak?: number; noChangeStreak?: number },
+  now: number,
+): string | null {
   if (!row.lastResult) return null;
   const label = displayText(eventTypeLabel(row.lastResult));
   const ended = row.lastRunEndedAt;
   const age = typeof ended === "number" && ended > 0 ? ` ${humanAgo(ended, now)}` : "";
+  // Same precedence and bar as status-model.ts's restingStreakSuffix: a cut-off run is also a
+  // no_change, so the cut-off streak wins at 2+, otherwise the plain no-change streak.
   const cutOff = row.cutOffStreak ?? 0;
-  const suffix = cutOff >= 2 ? ` · cut off ×${cutOff}` : "";
+  let suffix = "";
+  if (cutOff >= 2) suffix = ` · cut off ×${cutOff}`;
+  else if ((row.noChangeStreak ?? 0) >= 2) suffix = ` · no change ×${row.noChangeStreak}`;
   return `last: ${label}${age}${suffix}`;
 }
 

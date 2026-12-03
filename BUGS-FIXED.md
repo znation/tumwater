@@ -5,6 +5,16 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater-team status`'s claim-less `last:` fragment shows the cut-off streak but never the plain no-change streak` — fixed 2026-12-03 by the bugfix role
+
+Symptom: a claim-less idle role whose runner state carries `noChangeStreak` at 2+ but no cut-off streak renders `last: <label> <ago>` with no streak suffix in the compact team view, while the status table's resting cell says ` · no change ×N` for the same row.
+
+How to reproduce: `saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "no_change", lastRunEndedAt: base - 5*60_000, noChangeStreak: 4 })`, then run `tumwater-team status` — the plan line reads `plan — idle — last: no change 5m ago` with no ` · no change ×4`.
+
+Suspected cause: `lastOutcomeText` in src/team-cli.ts mirrored the status table's cut-off rule but not its no-change rule (`restingStreakSuffix` in src/ui/status-model.ts). Fixed: the suffix is now ` · cut off ×N` when cutOff >= 2, else ` · no change ×N` when noChangeStreak >= 2. Regression test added in test/team-cli.test.ts ("a claim-less idle role names its cut-off streak at two or more").
+
+**Validation gap:** none — the existing team-cli suite reproduced the inconsistency in its cut-off streak regression test and confirmed the fix; the full file re-ran (49/49) after the change.
+
 ### Three Fixed entries archived in BUGS-FIXED.md carry no `**Validation gap:**` trace (found by the bugfix role 2026-12-02, fixed 2026-12-02 by the bugfix role)
 
 **Fix:** Traces added 2026-12-02 by the ci role (45020af8) — all three quarantined signal-kill entries in BUGS-FIXED.md now carry a `**Validation gap:**` line; the live `validation-gap` guard passes (npm test: 9192 pass, 0 fail). Entries the guard skips outright (pre-cutoff or no fixed-date heading) may still lack a trace; that is the guard by design. The three entries named in the bug all carry one, and the guard passes on both live and archived Fixed sections.

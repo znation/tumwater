@@ -659,8 +659,8 @@ test("a claim-less idle role names its cut-off streak at two or more", async () 
   saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2 });
   saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 1, nextRunAt: base + 10 * 60_000 });
   saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 3 });
-  saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000 });
   saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, noChangeStreak: 4 });
   saveRunnerState(root, freshRunnerState("readme"));
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
@@ -668,8 +668,8 @@ test("a claim-less idle role names its cut-off streak at two or more", async () 
   assert.equal(lines.find((l) => l.startsWith("feature — ")), "feature — idle — last: no change 5m ago · cut off ×2");
   assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle — last: no change 5m ago · next run: 10m", "a streak of 1 appends nothing");
   assert.equal(lines.find((l) => l.startsWith("improve — ")), "improve — idle — last: no change 5m ago · cut off ×3");
-  assert.equal(lines.find((l) => l.startsWith("plan — ")), "plan — idle — last: no change 5m ago", "absent streak appends nothing");
   assert.equal(lines.find((l) => l.startsWith("clean — ")), "clean — idle — last: no change 5m ago · cut off ×2 · next run: 10m", "the cut-off fragment sits between the last outcome and the next-run fragment");
+  assert.equal(lines.find((l) => l.startsWith("plan — ")), "plan — idle — last: no change 5m ago · no change ×4", "a plain no-change streak at 2+ wins over nothing when cut-off is absent");
   assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle");
 });
 
