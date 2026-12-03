@@ -245,3 +245,23 @@ test("a failure of the opencode guard's own leaves a decision alone instead of s
   hook(failing);
   assert.deepEqual(failing, { action: "edit", resources: throwing, effect: "allow" });
 });
+
+test("claudeWriteRefusal ignores malformed payloads that cannot carry a path", () => {
+  const { root, wt } = team();
+  const stray = path.join(root, "src", "a.ts");
+  // tool_input not an object, or missing — the hook must not try to read a target.
+  for (const input of [undefined, null, "oops", 42]) {
+    assert.equal(claudeWriteRefusal({ tool_name: "Write", tool_input: input, cwd: wt }, wt), null,
+      `tool_input ${JSON.stringify(input)}`);
+  }
+  // file_path not a string or empty — no stray to refuse.
+  for (const target of [undefined, null, "", 42]) {
+    assert.equal(claudeWriteRefusal({ tool_name: "Edit", tool_input: { file_path: target }, cwd: wt }, wt), null,
+      `file_path ${JSON.stringify(target)}`);
+  }
+  // An empty cwd is not a cwd — the hook falls back to runDir (runDir still holds wt).
+  assert.equal(claudeWriteRefusal({ tool_name: "Write", tool_input: { file_path: stray }, cwd: "" }, wt), strayWriteRefusal(stray, wt));
+  // A null payload and a payload without a tool_name string.
+  assert.equal(claudeWriteRefusal(null, wt), null);
+  assert.equal(claudeWriteRefusal({ tool_input: { file_path: stray } }, wt), null);
+});
