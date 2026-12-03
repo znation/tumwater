@@ -82,12 +82,14 @@ function boundedView(lines: readonly string[]): string {
  * renderer reads as "never"), or null when the row carries no lastResult. The label goes
  * through the same displayText as a claim title, so a hand-edited state file cannot inject
  * terminal controls. */
-function lastOutcomeText(row: { lastResult?: string; lastRunEndedAt?: number }, now: number): string | null {
+function lastOutcomeText(row: { lastResult?: string; lastRunEndedAt?: number; cutOffStreak?: number }, now: number): string | null {
   if (!row.lastResult) return null;
   const label = displayText(eventTypeLabel(row.lastResult));
   const ended = row.lastRunEndedAt;
   const age = typeof ended === "number" && ended > 0 ? ` ${humanAgo(ended, now)}` : "";
-  return `last: ${label}${age}`;
+  const cutOff = row.cutOffStreak ?? 0;
+  const suffix = cutOff >= 2 ? ` · cut off ×${cutOff}` : "";
+  return `last: ${label}${age}${suffix}`;
 }
 
 /** One line of display text: control characters stripped, then squashed to TEXT_MAX. */

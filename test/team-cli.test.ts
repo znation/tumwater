@@ -603,6 +603,28 @@ test("a claim-less role names its last outcome and age; no timestamp drops the a
   assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle", "no lastResult leaves today's line");
 });
 
+test("a claim-less idle role names its cut-off streak at two or more", async () => {
+  const root = tmpdir();
+  await initProject(root, "team cut-off streak fixture");
+  writeOrchestratorMarker(root, []);
+  const base = Date.now();
+  saveRunnerState(root, { ...freshRunnerState("feature"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2 });
+  saveRunnerState(root, { ...freshRunnerState("bugfix"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 1, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("improve"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 3 });
+  saveRunnerState(root, { ...freshRunnerState("plan"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000 });
+  saveRunnerState(root, { ...freshRunnerState("clean"), lastResult: "no_change", lastRunEndedAt: base - 5 * 60_000, cutOffStreak: 2, nextRunAt: base + 10 * 60_000 });
+  saveRunnerState(root, freshRunnerState("readme"));
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const lines = res.stdout.trimEnd().split("\n");
+  assert.equal(lines.find((l) => l.startsWith("feature — ")), "feature — idle — last: no change 5m ago · cut off ×2");
+  assert.equal(lines.find((l) => l.startsWith("bugfix — ")), "bugfix — idle — last: no change 5m ago · next run: 10m", "a streak of 1 appends nothing");
+  assert.equal(lines.find((l) => l.startsWith("improve — ")), "improve — idle — last: no change 5m ago · cut off ×3");
+  assert.equal(lines.find((l) => l.startsWith("plan — ")), "plan — idle — last: no change 5m ago", "absent streak appends nothing");
+  assert.equal(lines.find((l) => l.startsWith("clean — ")), "clean — idle — last: no change 5m ago · cut off ×2 · next run: 10m", "the cut-off fragment sits between the last outcome and the next-run fragment");
+  assert.equal(lines.find((l) => l.startsWith("readme — ")), "readme — idle");
+});
+
 test("a last result with terminal control characters renders them stripped", async () => {
   const root = tmpdir();
   await initProject(root, "team last-outcome controls fixture");
