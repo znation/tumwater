@@ -89,10 +89,10 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "peak" | "compactions" | "cost" | "notional" | "time";
-  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "peak", "compactions", "cost", "time"];
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
+  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "peak", "compactions", "checkpoint", "cost", "time"];
   const cols: Col[] = showNotional ? baseCols.flatMap((c) => (c === "time" ? ["notional", "time"] : [c])) : baseCols;
-  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", compactions: "compactions", cost: "cost", notional: "est. cost", time: "time" };
+  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
   const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: Col): string =>
     c === "tokens"
       ? compactTokens(r.tokens)
@@ -104,6 +104,10 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
           ? r.compactions === undefined
             ? "—"
             : String(r.compactions)
+        : c === "checkpoint"
+          ? r.checkpointCompactions === undefined
+            ? "—"
+            : String(r.checkpointCompactions)
         : c === "cost"
           ? usd(r.costUsd)
           : c === "notional"

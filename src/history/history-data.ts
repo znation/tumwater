@@ -99,6 +99,9 @@ export interface HistorySummaryRow {
    * contributing row carried a positive count, so a group with none keeps today's exact JSON
    * shape. */
   compactions?: number;
+  /** The sum of the summarized rows' `checkpointCompactions`, each already clamped to that
+   * row's `compactions`, positive-only and zero-absent like the sibling summable fields. */
+  checkpointCompactions?: number;
   /** The sum of the summarized rows' `notionalCostUsd` (the subscription-equivalent API spend),
    * positive-only like the sibling optional fields: the key appears only when at least one
    * contributing row carried a notional, so a group whose rows reported none keeps today's
@@ -130,6 +133,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (row.selfCheckReverted === true) t.selfCheckRevertedRuns = (t.selfCheckRevertedRuns ?? 0) + 1;
       if (row.notionalCostUsd !== undefined) t.notionalCostUsd = (t.notionalCostUsd ?? 0) + row.notionalCostUsd;
       if (row.compactions !== undefined) t.compactions = (t.compactions ?? 0) + row.compactions;
+      if (row.checkpointCompactions !== undefined) t.checkpointCompactions = (t.checkpointCompactions ?? 0) + row.checkpointCompactions;
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
   }
@@ -234,6 +238,10 @@ export interface RunRow {
   /** The `run_end`'s completed-session-compaction count, positive-only and zero-absent like
    * the peak field: the key is absent when the end carried none (or zero). */
   compactions?: number;
+  /** The `run_end`'s checkpoint-driven share of that count, clamped to `compactions` and
+   * positive-only and zero-absent like `compactions`: the key is absent when the end carried
+   * none (or zero). */
+  checkpointCompactions?: number;
   /** The `run_end`'s ceiling-truncation flag (`cutOff: true` when the run was cut off at
    * its model's context ceiling), true-only like the sibling peak field: the key is absent
    * when the end carried no such flag, so an older run_end or a deliberate no-op keeps
@@ -454,6 +462,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
   const usage = eventUsage(e);
   const peak = nonNegativeNumber(e.peakContextTokens, 0);
   const compactions = nonNegativeNumber(e.compactions, 0);
+  const checkpointCompactions = Math.min(nonNegativeNumber(e.checkpointCompactions, 0), compactions);
   return {
     ts: e.ts,
     time: formatTimestamp(e.ts),
@@ -461,6 +470,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     costUsd: usage.costUsd,
     ...(peak > 0 ? { peakContextTokens: peak } : {}),
     ...(compactions > 0 ? { compactions } : {}),
+    ...(checkpointCompactions > 0 ? { checkpointCompactions } : {}),
     ...(e.cutOff === true ? { cutOff: true } : {}),
     ...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {}),
     ...(usage.notionalCostUsd > 0 ? { notionalCostUsd: usage.notionalCostUsd } : {}),
