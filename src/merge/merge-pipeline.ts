@@ -39,7 +39,7 @@ export interface InFlightMerge {
  * The scheduler keeps WHEN to drain (after the gates; the startHeld gate applies to the
  * no-role post-merge review drain only — the reviewer hold parks no named entry, so no role
  * start, verify or landing waits on the reviewer); merge-drain.ts owns HOW — one gate-then-merge
- * task per queue head. */
+ * task per kept pin. */
 export interface MergePipelineContext {
   root: string;
   mainBranch: string;
@@ -65,7 +65,7 @@ export interface MergePipelineContext {
   /** The director's config (the live config unless a used-up window moved it to its fallback). */
   directorConfig: TumwaterConfig;
   /** The scheduler's start gate for new work (a pending restart, a disk hold, or the reviewer
-   * hold), read by the merge drain before it starts a queue head's gate-then-merge task and by
+   * hold), read by the merge drain before it starts a kept pin's gate-then-merge task and by
    * the post-merge review drain: a task queued before the hold must not start a gate mid-drain
    * or into the storm; its entry stays queued for the next drain. The reviewer hold parks only
    * the no-role form — the post-merge review drain, which calls startHeld() with no role —
@@ -76,7 +76,7 @@ export interface MergePipelineContext {
 }
 
 /** The scheduler's merge state across polls (land-queue speed 2c):
- * - `merge`: the one task that writes main — the first eligible queue head, in queue order,
+ * - `merge`: the one task that writes main — the oldest eligible kept pin, in pin-age order,
  *   gated and merged one at a time through mergeApprovedChange (a rebase and a fast-forward,
  *   no shared check).
  * - `postReview`: the one post-merge review in flight (src/merge/merge-post-review-drain.ts). It

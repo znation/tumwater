@@ -886,11 +886,11 @@ merged as `changed`; `reviewAttempt` now fails closed on a consumed abort at the
 pre-check: the gate fails closed, not approved" — and `test/review.test.ts` — "an
 already-approved head under a fired abort fails closed as aborted, never approved".
 
-### INV-G6: overlapping merge drains start at most one gate-then-merge task per queue head or kept pin
+### INV-G6: overlapping merge drains start at most one gate-then-merge task per kept pin
 
-**Guarantee.** A merge queue head or kept pin is held by at most one gate-then-merge task at a time, no
+**Guarantee.** A kept pin is held by at most one gate-then-merge task at a time, no
 matter how the drains overlap. `drainMerge` checks the slot before its first await and re-checks
-it synchronously right before each `startMerge` (queue path and pin path), and a settling task
+it synchronously right before each `startMerge` (pin path), and a settling task
 frees the slot only if it still owns it (`p.merge === merge`). The re-check and the assignment
 are one synchronous block, so two drains that both pass the first check while the slot is still
 null — the overlap a background `pump` plus a `pumpUntil` produces — still start exactly one

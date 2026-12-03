@@ -139,7 +139,7 @@ reads only the live merge pins.)
   merge is a rebase and a fast-forward: no in-lock build re-check runs, because the pre-merge
   gate judged the tree before it reached the merge slot and the main watch verifies every
   new tip after it lands (a broken commit sits on main between its landing and the watch's fix,
-  which is the `ci` healer's job). Every queued change merges one at a time, in queue order,
+  which is the `ci` healer's job). Every queued change merges one at a time, in pin-age order,
   through `mergeApprovedChange` — a rebase onto main's tip then the fast-forward, with no shared
   batch check and no per-change in-lock check. The conflict resolver and the re-review of a resolution that
   left the reviewed change's lines still run. The merge-side steps (the one-change merges, the

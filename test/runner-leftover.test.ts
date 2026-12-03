@@ -72,11 +72,11 @@ test("pinnedMergeEntry labels a current-run pin by its subject and an earlier-ru
     `recovered leftover work from ${ROLE}: ${subject}`,
     "a pin the commit's Run trailer attributes to an earlier run is recovered leftover work",
   );
-  const torn = await pinnedMergeEntry(root, ROLE, sha);
+  const noRun = await pinnedMergeEntry(root, ROLE, sha);
   assert.equal(
-    torn.summary,
+    noRun.summary,
     `recovered leftover work from ${ROLE}: ${subject}`,
-    "a torn-head re-queue passes no current run and keeps the recovered label",
+    "a recover-from-nothing re-pin passes no current run and keeps the recovered label",
   );
 
   const { root: handmadeRoot, sha: handmadeSha } = await pinnedFixture(subject);

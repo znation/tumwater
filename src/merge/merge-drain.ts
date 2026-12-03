@@ -32,7 +32,7 @@ import type { RoleRunner } from "../runner/runner.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RunResult } from "../run/run-outcome.js";
 
-/** The one change a gate-then-merge task holds, built in memory by startMerge: the queue
+/** The one change a gate-then-merge task holds, built in memory by startMerge: the pin's
  * entry, when the task started (the outcome event's durationMs runs from here), and the
  * authoring runner's wiring — the gate and merge run with its state, usage fold and pi. The
  * task's own InFlightMerge carries the controller and the abort flags. */
@@ -57,7 +57,7 @@ async function postReviewDue(config: TumwaterConfig, root: string, commit: strin
  * only the post-merge review drain, whose no-role startHeld reads it, never a merge entry, so
  * no verify or landing waits on the reviewer): the no-role post-merge review drain, then the
  * merge drain's one serial gate-then-merge task per kept pin — a pinned change is gated and
- * merged by the one task (drainMerge, below), and the verify stage no longer runs at all. A
+ * merged by the one task (drainMerge, below). A
  * pinned merge is COMMITTED work awaiting completion, not a new run, so the budget and
  * user-pause gates deliberately do not hold it (pausing it would leave main behind while the
  * interlock blocks that role's next run forever). Starts tasks and returns; never awaits them
@@ -70,10 +70,11 @@ export async function drainMergeQueue(ctx: MergePipelineContext, p: MergePipelin
 /** The merge drain — the queue's one whole stage: start ONE gate-then-merge task for the oldest
  * eligible kept pin (its commit's date; runner order breaks ties). A queue file in
  * `.tumwater/merge-queue/` an older build left starts nothing: the drain reads only the live
- * merge pins. The checks the verify stage used to own — the stale/dangling-pin drops and
- * `startHeld` — run here in the serial drain, so
- * a pinned change is gated and merged by the one task (startMerge) and no verification starts
- * at all. A pin whose gate/merge the pipeline does not reach is left for the next poll; the
+ * merge pins. The stale/dangling-pin drops and
+ * `startHeld` — checks the verify stage used to own — run here in the serial drain, so
+ * a pinned change is gated and merged by the one task (startMerge) and no separate
+ * verification starts at all. A pin whose gate/merge the pipeline does not reach is left
+ * for the next poll; the
  * merge slot frees when its task settles, so the next poll starts the next pin. The drain is
  * single-flight (INV-G6): it checks the slot before its first await and re-checks it right
  * before each startMerge, so overlapping drains (a test that runs a background pump and a
@@ -113,7 +114,8 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
     const entry = await pinnedMergeEntry(ctx.root, runner.role, sha, { currentRun: runner.state.runs });
     if (await pinClaimWithdrawn(ctx, runner, entry.run)) continue;
     if (ctx.startHeld(runner.role)) continue;
-    // Same single-flight re-check as the queue path: the pin's pinnedRetrySha / pinnedMergeEntry /
+    // Same single-flight re-check as the serial drain's one-task rule: the pin's
+    // pinnedRetrySha / pinnedMergeEntry /
     // pinClaimWithdrawn each awaited git, so a concurrent drain may have assigned the slot since
     // the reservation at the top of the drain.
     if (p.merge !== null) return;
@@ -174,9 +176,9 @@ let mergeTaskSeq = 0;
  * Bumped once per startMerge call, before its task runs. */
 let mergeTaskStartsTotal = 0;
 
-/** How many gate-then-merge tasks this process has started. A single queue head may own at
+/** How many gate-then-merge tasks this process has started. A single kept pin may own at
  * most one at a time (the single-flight invariant, INV-G6), so a drain that starts one for a
- * head already held by a live task is the duplicate the drain race can produce; the merge-drain
+ * pin already held by a live task is the duplicate the drain race can produce; the merge-drain
  * regression drives two overlapping drains and reads this to pin the shape. */
 export function mergeTaskStarts(): number {
   return mergeTaskStartsTotal;
@@ -296,7 +298,7 @@ async function settleReachedOutcome(
   }
 }
 
-/** The merge task — main's one writer in the pipeline: the first eligible queue head's gate and
+/** The merge task — main's one writer in the pipeline: the first eligible kept pin's gate and
  * merge in one task (a rebase onto main's tip then the fast-forward under the merge lock). The
  * task's `mergeApprovedChange` call owns the change's ONE gate: it runs
  * `reviewQueuedChange` in the merge worktree under the gate's VERIFY_TIER team lease
@@ -325,8 +327,8 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
   // Stamped on this task's own `merged` event, so a concurrent merge for the same role cannot
   // look like this change's landing.
   const mergedTag = `merge-${++mergeTaskSeq}`;
-  // Bumped once per call so a test can pin that a queue head started at most one task (INV-G6):
-  // the drain race starts a duplicate for the same head, and this is what that duplicate does
+  // Bumped once per call so a test can pin that a kept pin started at most one task (INV-G6):
+  // the drain race starts a duplicate for the same pin, and this is what that duplicate does
   // (a second startMerge) even when both tasks' downstream effects look like a normal merge.
   mergeTaskStartsTotal += 1;
   const detachShutdown = abortOnShutdown(signal, merge.controller);

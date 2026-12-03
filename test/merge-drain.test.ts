@@ -31,10 +31,11 @@ import { execFileSync } from "node:child_process";
 // the merge pipeline: this slice drives every merge from a role's merge pin (part 1d/5) — the
 // kept-pin path the pin-only writers of parts 3e/7 and 3i/7 leave behind, with no queue file —
 // covering the one serial gate-then-merge task per kept pin (a change is gated and merged by
-// the one task, so no verify stage starts) and the one task per poll across overlapping drains,
-// with the review and post-merge review the task settles. The queue-file cases it replaces
-// (a torn head, an entry main already holds, the dedupe-cache eviction) are the queue's own
-// story; the drain still reads both. The review gate's pi runs are real subprocesses behind
+// the one task) and the one task per poll across overlapping drains,
+// with the review and post-merge review the task settles. The queue-file cases the pin-only
+// writers replaced (a torn head, an entry main already holds, the dedupe-cache eviction) are
+// the queue's own story; the drain still reads the pins. The review gate's pi runs are
+// real subprocesses behind
 // the fake shim, exactly as merger.test.ts drives mergeApprovedChange directly.
 
 test("an empty queue and no pins drain nothing", async () => {
@@ -50,7 +51,7 @@ test("overlapping merge drains start at most one task for the same kept pin (sin
   // and a pumpUntil overlaps two drainMerge calls. Both pass the drain's first slot check while
   // the slot is still null — the slot is assigned by the drain only after the awaits ahead of
   // startMerge, and startMerge launches the task in the background — so on the unfixed code both
-  // start a gate-then-merge task for the SAME queue head. The gate's check blocks on a release
+  // start a gate-then-merge task for the SAME kept pin. The gate's check blocks on a release
   // file this test never writes until cleanup, so neither task settles: the duplicate-start count
   // is observable the whole time. The fix re-checks the slot synchronously right before each
   // startMerge, so the second drain backs off and exactly one task starts.
