@@ -277,9 +277,9 @@ const FORMAT_JS = String.raw`  // format:start
   // suffix+clamp each spelled inline, so the two cannot drift on the collapse rule.
   const squash = (s) => String(s).replace(/\s+/g, " ").trim();
   // One Non/NaN → 0 coercion for a loosely-typed scalar field (a foreign row's number, or its
-  // string): the drawer's Spend and Daily cap rows and the report chart's data fields each read
-  // the same fields repeatedly, so the single home keeps the "Number(x) || 0" guard from
-  // drifting between the two browser-side consumers.
+  // string): the drawer's Spend and Daily cap rows, its cap-editor seed, and the report chart's
+  // data fields all share this home, so the "Number(x) || 0" guard cannot drift between the
+  // browser-side consumers.
   const num = (x) => Number(x) || 0;
   // The open row's whole-detail rendering shared by the three read-only View cards (the pending
   // overlaps detail rows aside): an error body's server sentence in an empty panel, otherwise the

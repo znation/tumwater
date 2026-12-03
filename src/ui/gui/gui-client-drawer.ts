@@ -494,7 +494,7 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   }
   function startNoteEdit(role, text) { noteEditing = { role, text }; disarmNoteClear(); repaintDrawerRole(); }
   function stopNoteEdit() { noteEditing = null; repaintDrawerRole(); }
-  function startCapEdit(role, capUsd) { capEditing = { role, value: capUsd ? Number(capUsd) || 0 : 0 }; repaintDrawerRole(); }
+  function startCapEdit(role, capUsd) { capEditing = { role, value: num(capUsd) }; repaintDrawerRole(); }
   function stopCapEdit() { capEditing = null; repaintDrawerRole(); }
   function startInstructionsEdit(role, text) { instructionsEditing = { role, text: String(text ?? "") }; repaintDrawerRole(); }
   function stopInstructionsEdit() { instructionsEditing = null; repaintDrawerRole(); }
