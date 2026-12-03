@@ -18,6 +18,7 @@ import { loadConfig } from "../src/config/config.js";
 import { baseRoleOf, runnerIds } from "../src/roles/runner-ids.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { enqueueMerge } from "../src/merge/merge-queue.js";
+import { spentRunnerState } from "./fixtures/runner-fixtures.js";
 
 // From dist/test/ this is dist/src/team-cli.js — the compiled file package.json's third bin.
 const cli = fileURLToPath(new URL("../src/team-cli.js", import.meta.url));
@@ -90,7 +91,7 @@ test("status prints the header, one line per role in runner order with a cut tit
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
 
-  assert.match(lines[0]!, /^team: stopped · bootstrap: 0\/5 plans done · main check not run yet/, "the header names the team state, the bootstrap progress and the main check");
+  assert.match(lines[0]!, /^team: stopped · .*?bootstrap: 0\/5 plans done · main check not run yet/, "the header names the team state, the bootstrap progress and the main check");
   assert.match(lines[0]!, /merge queue: 1$/, "the header names the queue depth");
 
   const roleLines = lines.slice(1).filter((line) => !line.startsWith("queued "));
@@ -113,6 +114,23 @@ test("status prints the header, one line per role in runner order with a cut tit
 });
 
 
+
+test("the header names today's spend against the daily cap", async () => {
+  const root = tmpdir();
+  await initProject(root, "team budget header fixture");
+  const cfg = structuredClone(loadConfig(root)) as unknown as Record<string, unknown>;
+  cfg.maxDailyCostUsd = 50;
+  writeConfig(root, cfg as never);
+  saveRunnerState(root, spentRunnerState("feature", 12.34));
+  saveRunnerState(root, freshRunnerState("bugfix"));
+  saveRunnerState(root, freshRunnerState("reviewer"));
+  enqueueMerge(root, { role: "bugfix", sha: "b".repeat(40), run: 2, summary: "queued summary", enqueuedAt: Date.now() - 60_000 });
+  const res = run(["status"], root);
+  assert.equal(res.status, 0, res.stderr);
+  const header = res.stdout.trimEnd().split("\n")[0]!;
+  assert.match(header, /^team: stopped · budget: \$12\.34\/\$50 today( · ~cap at \d\d:\d\d)? · bootstrap: 0\/5 plans done · main check not run yet · merge queue: 1$/, "the header names the spend against the cap, then bootstrap, the main check and the queue");
+});
+
 test("the header names the bootstrap progress as done plans land", async () => {
   const { root } = await fixtureTeam();
   const plans = path.join(root, "PLANS.md");
@@ -130,7 +148,7 @@ test("a project with no bootstrap config prints today's header, with no bootstra
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const lines = res.stdout.trimEnd().split("\n");
-  assert.match(lines[0]!, /^team: stopped · main check not run yet/, "the header is byte-identical to today's");
+  assert.match(lines[0]!, /^team: stopped · .*?main check not run yet/, "the header is byte-identical to today's");
   assert.ok(!lines[0]!.includes("bootstrap:"), "no bootstrap fragment");
 });
 
@@ -449,7 +467,7 @@ test("status header names an indefinite team pause, and roles read paused", asyn
   pauseTeam(root);
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
-  assert.match(res.stdout, /team: \w+ · paused · bootstrap: 0\/5 plans done · (main check|full check) /, "an indefinite pause with no reason renders a bare paused marker");
+  assert.match(res.stdout, /team: \w+ · paused · .*?bootstrap: 0\/5 plans done · (main check|full check) /, "an indefinite pause with no reason renders a bare paused marker");
   const lines = res.stdout.trimEnd().split("\n");
   assert.match(lines.find((l) => l.startsWith("feature — "))!, /^feature — paused/);
 });
@@ -669,7 +687,7 @@ test("a running team with a checkout build names it in the header", async () => 
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.split("\n")[0]!;
-  assert.match(header, /^team: running · build aaaaaaaa · bootstrap: 0\/5 plans done · main check/, "the checkout build leads with its short sha");
+  assert.match(header, /^team: running · build aaaaaaaa · budget: .*? · bootstrap: 0\/5 plans done · main check/, "the checkout build leads with its short sha");
 });
 
 test("a running team with a release build names the version with the commit in a parenthetical", async () => {
@@ -699,7 +717,7 @@ test("a running team with no build stamp prints the header it prints today", asy
   const res = run(["status"], root);
   assert.equal(res.status, 0, res.stderr);
   const header = res.stdout.split("\n")[0]!;
-  assert.match(header, /^team: running · bootstrap: 0\/5 plans done · main check/, "no build stamp leaves no empty separator");
+  assert.match(header, /^team: running · budget: .*? · bootstrap: 0\/5 plans done · main check/, "no build stamp leaves no empty separator");
   assert.doesNotMatch(header, / ·  · /, "no doubled separator");
 });
 

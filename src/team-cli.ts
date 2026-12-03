@@ -35,7 +35,7 @@ import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { shortSpanPhrase } from "./text/phrases.js";
-import { bootstrapBadge, buildBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
+import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
@@ -102,6 +102,13 @@ function buildText(build: StatusSnapshot["build"], now: number): string {
   return buildBadge(build, now).replace(/^, /, "");
 }
 
+/** The budget fragment: the team view's twin of the status header's budget badge, with its
+ * leading ` · ` stripped the same way `buildText` strips `buildBadge`'s `, `. Empty when the
+ * badge renders no fragment — it always renders one, so the fragment is unconditional. */
+function budgetText(snap: StatusSnapshot, now: number): string {
+  return budgetBadge(snap.budget, snap.chain, snap.subscriptionWindows, snap.subscriptionOnly, now).replace(/^ · /, "");
+}
+
 /** The main check's state and how long ago it was taken, or a note that none has run yet. A
  * red that carries `red.failingTests` names its first three failing tests (`a; b; c (+N more)`);
  * every other case renders byte-identically to before this suffix. The verdict, covered sha,
@@ -138,10 +145,11 @@ function statusLines(root: string, now: number): string[] {
   const stop = runWindowBadge(snap.runStopsAt, now);
   const quiet = quietBadge(snap.quietHours, snap.inQuietHours);
   const build = buildText(snap.build, now);
+  const budget = budgetText(snap, now);
   // The bootstrap fragment carries its own leading ` · ` and returns "" when inactive, so it
   // drops cleanly beside the build fragment exactly like the build one.
   const bootstrap = bootstrapBadge(snap.bootstrap);
-  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
+  const header = `team: ${snap.running ? "running" : "stopped"}${pause}${stop}${quiet}${build ? ` · ${build}` : ""}${budget ? ` · ${budget}` : ""}${bootstrap} · ${mainCheckText(snap.mainCheck, now)} · merge queue: ${snap.mergeQueue.depth}`;
   const roles = snap.roles.map((row) => {
     const state = row.running
       ? "running"
