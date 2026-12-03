@@ -100,6 +100,12 @@ test("readRoleLessonsOverCap's stat caches re-read an edited file and list an ad
   fs.writeFileSync(feature, "<!-- next: L2 -->\n- L1 (2026-12-03): small\n");
   assert.deepEqual(readRoleLessonsOverCap(root), [], "a healthy store is not over cap");
 
+  // The under-cap fact is cached too: an unchanged healthy store costs stats, not re-reads.
+  const healthyReads = withCountedReads(() => {
+    readRoleLessonsOverCap(root);
+  }, (file) => file === feature);
+  assert.equal(healthyReads, 0, "an unchanged healthy store costs stats, not re-reads");
+
   // Rewrite the same path in place: the per-file cache must see the new mtime/size rather than
   // serve the healthy fact forever. backdate forces a distinct mtime on coarse clocks.
   const overText = "<!-- next: L14 -->\n" + Array.from({ length: 13 }, (_, i) => `- L${i + 1} (2026-12-03): x`).join("\n") + "\n";
