@@ -5,7 +5,7 @@ import { dailyCost } from "../budget/budget.js";
 import type { LiveProgress } from "./progress-data.js";
 import { clipToWidth, displayWidth } from "../text/text-width.js";
 import { compactTokens, contextShareLabel, usd } from "../text/format.js";
-import { DAY_MS, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
+import { DAY_MS, clockHm, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
 import { projectName } from "../project-name.js";
 import { bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
 import { idleClaimText, isActivePhase, roleRowCells, onErrorStreak, sortRolesByState } from "./status-model.js";
@@ -600,6 +600,15 @@ function renderStatusSpans(
   lines.push(fmt(totalsRow, "bold"));
   // One footnote under the table when any custom role exists — explains the asterisk without
   // taking a column. Absent (byte-identical table) on a team with no user-defined roles.
+  if (snap.roleCaps) {
+    for (const cap of snap.roleCaps) {
+      const holding = cap.over ? "holding now — no new runs until local midnight" : "not holding";
+      let text = `daily cap (${roleLabel(cap.base)}): ${usd(cap.spentUsd)} of ${usd(cap.capUsd)} spent today (${holding})`;
+      if (cap.roleIds.length > 1) text += ` · shared by ${cap.roleIds.join(", ")}`;
+      if (cap.capHitAt !== null) text += ` · ~cap at ${clockHm(cap.capHitAt)}`;
+      lines.push([{ text, tone: "dim" }]);
+    }
+  }
   if (sharedModel) lines.push([{ text: `model (every role): ${sharedModel}`, tone: "dim" }]);
   if (snap.roles.some((l) => l.custom)) lines.push([{ text: "* custom role", tone: "dim" }]);
   // The header line (and any residual overflow past the columns' minimums) is clipped too,

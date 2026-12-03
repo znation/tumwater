@@ -51,9 +51,18 @@ function earliestStop(a: number | undefined, b: number | undefined): number | un
 }
 
 /** The snapshot keeping only the listed roles' rows: a base id also keeps its instances
- * (`feature` keeps `feature-2`). Every other field stays team-wide. */
+ * (`feature` keeps `feature-2`). Every other field stays team-wide, except `roleCaps`,
+ * which keeps only the caps whose group holds a shown role row. */
 export function scopeSnapshotToRoles(snap: StatusSnapshot, roles: readonly string[]): StatusSnapshot {
-  return { ...snap, roles: snap.roles.filter((s) => roleInScope(s.role, roles)) };
+  const roles2 = snap.roles.filter((s) => roleInScope(s.role, roles));
+  const roleCaps = snap.roleCaps?.filter((c) => c.roleIds.some((id) => roleInScope(id, roles)));
+  const out: StatusSnapshot = { ...snap, roles: roles2 };
+  if (roleCaps && roleCaps.length > 0) {
+    out.roleCaps = roleCaps;
+  } else {
+    delete out.roleCaps;
+  }
+  return out;
 }
 
 /** The run-state header fields (running/pid/build) of the snapshot. */
@@ -106,8 +115,10 @@ function snapshotBudgetFields(
   subscriptionOnly: ReturnType<typeof collectBudget>["subscriptionOnly"],
   running: boolean,
   info: ReturnType<typeof readOrchestratorInfo>,
+  roleCaps: ReturnType<typeof collectBudget>["roleCaps"],
 ): Partial<StatusSnapshot> {
   return {
+    ...(roleCaps && roleCaps.length > 0 ? { roleCaps } : {}),
     // Unconditional (never null): a disabled team still shows its spend and the badge is
     // the affordance for SETTING a cap. models.json itself is stat-cached inside pi-models.ts,
     // so an unchanged catalog costs one stat per poll, not a re-read plus parse.
@@ -422,7 +433,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   // The spend/billing block (status-budget.ts): the budget object, the per-backend
   // subscription windows and the team-global free-ness answer, and the two per-role pause
   // verdicts, all from one readPiProviders and one readAccount per backend in use per poll.
-  const { budget, subscriptionWindows, subscriptionOnly, budgetPausedRoles, capPaused } = collectBudget(
+  const { budget, subscriptionWindows, subscriptionOnly, budgetPausedRoles, capPaused, roleCaps } = collectBudget(
     root,
     cfg,
     roleRows,
@@ -448,7 +459,7 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
       { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts },
     ),
     roles: roleRows,
-    ...snapshotBudgetFields(budget, subscriptionWindows, subscriptionOnly, running, info),
+    ...snapshotBudgetFields(budget, subscriptionWindows, subscriptionOnly, running, info, roleCaps),
     ...snapshotPauseFields(
       teamPause,
       markerRoles,

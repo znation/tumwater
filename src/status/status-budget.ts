@@ -22,6 +22,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import type { OrchestratorInfo } from "../team/team-orchestrator-info-types.js";
 import type { StatusRoleRow } from "./status-roles.js";
+import type { RoleCapStanding } from "./status-types.js";
 
 type PiProviders = ReturnType<typeof readPiProviders>;
 
@@ -43,6 +44,7 @@ interface BudgetSlice {
   subscriptionOnly: boolean;
   budgetPausedRoles: string[];
   capPaused: string[];
+  roleCaps?: RoleCapStanding[];
 }
 
 /** The subscription-window blocks and the team-global free-ness answer for a poll (see
@@ -151,18 +153,30 @@ function budgetPausedRoleIds(
     : [];
 }
 
-/** The per-role daily-cap pause set (part 5c/8): the over-cap role ids in their current order,
- * the director exempt exactly as the gates exempt it. */
-function capPausedRoleIds(rows: StatusRoleRow[], cfg: TumwaterConfig, now: number): string[] {
-  return [
-    ...roleCapVerdicts(
-      rows.map((l) => ({ role: l.role, state: l })),
-      cfg.maxDailyCostUsdPerRole,
-      now,
-    ).values(),
-  ]
-    .filter((v) => v.over)
-    .flatMap((v) => v.roleIds);
+/** The per-role daily-cap verdicts (part 5c/8): one entry per base whose
+ * `maxDailyCostUsdPerRole` is finite and above zero, carrying `capPaused` and `roleCaps`
+ * from the same `roleCapVerdicts` pass so the two cannot diverge. The director never appears
+ * (`roleCapVerdicts` drops it); a group with no finite positive cap emits nothing. */
+function capVerdicts(rows: StatusRoleRow[], cfg: TumwaterConfig, now: number): RoleCapStanding[] {
+  const verdicts = roleCapVerdicts(
+    rows.map((l) => ({ role: l.role, state: l })),
+    cfg.maxDailyCostUsdPerRole,
+    now,
+  );
+  const out: RoleCapStanding[] = [];
+  for (const [base, verdict] of verdicts) {
+    const capUsd = cfg.maxDailyCostUsdPerRole?.[base];
+    if (typeof capUsd !== "number" || !Number.isFinite(capUsd) || capUsd <= 0) continue;
+    out.push({
+      base,
+      capUsd,
+      spentUsd: verdict.spentUsd,
+      over: verdict.over,
+      roleIds: verdict.roleIds,
+      capHitAt: verdict.over ? null : projectCapHit({ spentUsd: verdict.spentUsd, capUsd }, now),
+    });
+  }
+  return out;
 }
 
 /** The budget object of a poll's spend/billing block: the one materialized `spentUsd`, the cap,
@@ -247,7 +261,8 @@ export function collectBudget(
     catalog,
   );
   const budgetPausedRoles = budgetPausedRoleIds(cfg, roles, servingResolved, budgetReachedNow);
-  const capPaused = capPausedRoleIds(rows, cfg, now);
+  const roleCaps = capVerdicts(rows, cfg, now);
+  const capPaused = roleCaps.filter((c) => c.over).flatMap((c) => c.roleIds);
   return {
     budget: budgetBlock(
       cfg,
@@ -265,5 +280,6 @@ export function collectBudget(
     subscriptionOnly,
     budgetPausedRoles,
     capPaused,
+    ...(roleCaps.length > 0 ? { roleCaps } : {}),
   };
 }

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { snapshot } from "../src/status/status-data.js";
+import { snapshot, scopeSnapshotToRoles } from "../src/status/status-data.js";
 import { initProject } from "../src/init/init.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { spentRunnerState } from "./fixtures/runner-fixtures.js";
@@ -316,4 +316,49 @@ test("snapshot carries the fallback model only when pi prices it at zero", async
     fallbackDemoted: demoted,
   });
   assert.deepEqual((await snapshot(repo, modelsFile)).budget.fallback, { provider: "local", model: "local-free" });
+});
+
+// The per-group standing (roleCaps): one entry per base whose cap is finite and above zero,
+// carrying spentUsd/over/roleIds/capHitAt from the same verdict capPaused derives from.
+test("snapshot carries roleCaps with the figures the footnote needs", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "roleCaps snapshot test");
+  const cfg = loadConfig(repo);
+  cfg.maxDailyCostUsdPerRole = { clean: 10, dedupe: 1 };
+  saveConfig(repo, cfg);
+  saveRunnerState(repo, spentRunnerState("clean", 4));
+  saveRunnerState(repo, spentRunnerState("dedupe", 3));
+  const snap = await snapshot(repo);
+  assert.deepEqual(snap.roleCaps?.map((c) => c.base), ["clean", "dedupe"]);
+  const clean = snap.roleCaps?.find((c) => c.base === "clean");
+  assert.equal(clean?.spentUsd, 4);
+  assert.equal(clean?.capHitAt, projectCapHit({ spentUsd: 4, capUsd: 10 }, Date.now()), "capHitAt comes from projectCapHit on the same spend and cap");
+  assert.equal(clean?.over, false);
+  assert.deepEqual(clean?.roleIds, ["clean"]);
+  const dedupe = snap.roleCaps?.find((c) => c.base === "dedupe");
+  assert.equal(dedupe?.over, true, "over-cap group holds");
+  assert.equal(dedupe?.capHitAt, null, "over-cap groups carry no forecast");
+
+  // No caps configured: the field stays absent
+  cfg.maxDailyCostUsdPerRole = {};
+  saveConfig(repo, cfg);
+  const bare = await snapshot(repo);
+  assert.equal("roleCaps" in bare, false);
+});
+
+// A scoped snapshot keeps only caps whose group holds a shown row.
+test("scopeSnapshotToRoles filters roleCaps to the shown roles", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "roleCaps scope test");
+  const cfg = loadConfig(repo);
+  cfg.roles.feature = { ...(cfg.roles.feature ?? { enabled: true }), instances: 2 };
+  cfg.maxDailyCostUsdPerRole = { clean: 10, feature: 2 };
+  saveConfig(repo, cfg);
+  saveRunnerState(repo, spentRunnerState("clean", 4));
+  saveRunnerState(repo, spentRunnerState("feature", 1));
+  saveRunnerState(repo, spentRunnerState("feature-2", 1));
+  const snap = await snapshot(repo);
+  const scoped = scopeSnapshotToRoles(snap, ["feature"]);
+  assert.deepEqual(scoped.roleCaps?.map((c) => c.base), ["feature"]);
+  assert.deepEqual(scoped.roleCaps, snap.roleCaps?.filter((c) => c.base === "feature"));
 });

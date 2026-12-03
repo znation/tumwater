@@ -829,3 +829,40 @@ test("the status header's main check badge names the verdict, its age and the ne
   assert.match(cleared, /· cleared at c{8} · full check running/);
 });
 
+
+// Daily-cap footnote lines (the planned `tumwater status` per-group spend line): one `dim`
+// line per capped group below the totals row, names spend/cap, hold verdict, instances and
+// forecast exactly as the entry promises.
+test("status table prints a per-group daily-cap footnote line under the table", () => {
+  const now = new Date(2026, 9, 1, 12, 0, 0).getTime();
+  const snap = snapshotWith([{ role: "clean" }, { role: "feature" }, { role: "feature-2" }]);
+  snap.roleCaps = [
+    { base: "clean", capUsd: 10, spentUsd: 4, over: false, roleIds: ["clean"], capHitAt: now + 60 * 60_000 },
+    { base: "feature", capUsd: 2, spentUsd: 3, over: true, roleIds: ["feature", "feature-2"], capHitAt: null },
+  ];
+  const text = renderStatus(tmpdir(), snap);
+  assert.match(text, /daily cap \(clean\): \$4\.00 of \$10\.00 spent today \(not holding\) · ~cap at 13:00/);
+  assert.match(text, /daily cap \(feature\): \$3\.00 of \$2\.00 spent today \(holding now — no new runs until local midnight\) · shared by feature, feature-2/);
+  assert.doesNotMatch(text, /daily cap \(dedupe\)/);
+});
+
+test("status table prints no cap footnote when no role caps are present", () => {
+  const text = renderStatus(tmpdir(), snapshotWith([{ role: "clean" }]));
+  assert.doesNotMatch(text, /daily cap \(/);
+});
+
+test("a scoped status table filters roleCaps to the scoped group", () => {
+  const snap = snapshotWith([
+    { role: "clean" },
+    { role: "feature" },
+    { role: "feature-2" },
+  ]);
+  snap.roleCaps = [
+    { base: "clean", capUsd: 10, spentUsd: 4, over: false, roleIds: ["clean"], capHitAt: null },
+    { base: "feature", capUsd: 2, spentUsd: 3, over: true, roleIds: ["feature", "feature-2"], capHitAt: null },
+  ];
+  const scoped = scopeSnapshotToRoles(snap, ["feature"]);
+  assert.deepEqual(scoped.roleCaps?.map((c) => c.base), ["feature"]);
+  assert.match(renderStatus(tmpdir(), scoped, undefined, true), /daily cap \(feature\)/);
+  assert.doesNotMatch(renderStatus(tmpdir(), scoped, undefined, true), /daily cap \(clean\)/);
+});

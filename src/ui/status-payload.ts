@@ -475,6 +475,7 @@ function budgetAndPauseFields(snap: StatusSnapshot) {
     // role in this set reads `cap paused` — the rolePhase ladder names it, and `status
     // --json` carries the raw set beside pausedRoles so scripts read the same verdict.
     capPaused: snap.capPaused,
+    ...(snap.roleCaps ? { roleCaps: snap.roleCaps } : {}),
     // The maintenance allowance's held roles and figures (plans/work-ratio.md, part 1b/4):
     // machine-readable for `status --json` beside capPaused; the role cell's own
     // `held: maintenance quota <used>/<allowance>` label is built from `held` plus the figures

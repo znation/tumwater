@@ -24,6 +24,18 @@ import type { SalvagePatch } from "./status-salvage.js";
 import type { MaintenanceMarker } from "../orchestrator/retention.js";
 import type { GithubIssuesSummary } from "../github/github-issues-state.js";
 
+/** One base role group's per-role cap standing: the cap, today's summed spend, whether it
+ * holds now, the instance ids in the group, and the cap-hit forecast (null when no forecast
+ * may be stated, exactly as `budget.capHitAt`). */
+export interface RoleCapStanding {
+  base: string;
+  capUsd: number;
+  spentUsd: number;
+  over: boolean;
+  roleIds: string[];
+  capHitAt: number | null;
+}
+
 /** Everything `tumwater status`, `status --json`, the dashboard payload and the team-alert
  * readers consume: the running harness's state plus the derived attention data. See the
  * module doc for the layout of the sub-blocks this shape carries. */
@@ -149,6 +161,12 @@ export interface StatusSnapshot {
    * shape. Fresh per poll, like `pausedRoles`: a live `config set` edit shows on the next
    * poll, and local midnight lifts the hold by itself. */
   capPaused: string[];
+  /** One entry per base role group whose own `maxDailyCostUsdPerRole` cap is finite and above
+   * zero: today's spend against the cap, whether it holds, the instance ids sharing the group,
+   * and the `~cap at HH:MM` forecast when one stands. Present only when at least one group has
+   * a cap, so a team with no per-role caps keeps the snapshot and JSON shape it already has.
+   * Fresh per poll, like `capPaused`. */
+  roleCaps?: RoleCapStanding[];
   /** The maintenance allowance (plans/work-ratio.md, part 1b/4): the rolling-24 h window's
    * `allowance` and `used` (maintenance merges plus maintenance roles in flight), and the
    * enabled maintenance role ids the scheduler holds while `used >= allowance`. Computed by the

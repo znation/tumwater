@@ -24,6 +24,7 @@ import { snapshot } from "../src/status/status-data.js";
 import { configPath, orchestratorStatePath, pausedPath, piLogPath, postReviewPath, qaCoveragePath, remoteCiPath, roleLessonsPath, roleNotesPath, salvageDir, salvagePendingDir } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
+import { spentRunnerState } from "./fixtures/runner-fixtures.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { writeSlotsState } from "../src/git/slots-state.js";
 import { slotWorktreePath } from "../src/paths.js";
@@ -1338,4 +1339,31 @@ test("status payload carries questionRoles and answeredQuestionRoles parallel to
   assert.deepEqual(payload.answeredQuestionRoles, ["plan"]);
   assert.equal(payload.questionRoles.length, payload.questions.length);
   assert.equal(payload.answeredQuestionRoles.length, payload.answeredQuestions.length);
+});
+
+test("the status payload carries roleCaps beside capPaused", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "status payload roleCaps test");
+  const cfg = loadConfig(repo);
+  cfg.maxDailyCostUsdPerRole = { clean: 1 };
+  saveConfig(repo, cfg);
+  saveRunnerState(repo, spentRunnerState("clean", 0.5));
+  const payload = (await statusPayload(repo)) as {
+    roleCaps?: Array<{ base: string; capUsd: number; spentUsd: number; over: boolean; roleIds: string[]; capHitAt: number | null }>;
+    capPaused: string[];
+  };
+  assert.equal(payload.roleCaps?.length, 1);
+  assert.equal(payload.roleCaps?.[0]?.base, "clean");
+  assert.equal(payload.roleCaps?.[0]?.capUsd, 1);
+  assert.equal(payload.roleCaps?.[0]?.spentUsd, 0.5);
+  assert.equal(payload.roleCaps?.[0]?.over, false);
+  assert.deepEqual(payload.roleCaps?.[0]?.roleIds, ["clean"]);
+  assert.equal(payload.capPaused.length, 0);
+});
+
+test("the status payload omits roleCaps when no group has a cap", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "status payload roleCaps test");
+  const payload = await statusPayload(repo);
+  assert.equal("roleCaps" in payload, false);
 });
