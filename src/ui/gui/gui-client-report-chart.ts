@@ -137,9 +137,9 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // One number's Non/NaN → 0 coercions: the report rows' scalar fields arrive as both numbers
   // and (on the server or hand-built rows) strings, and the chart builders read each field
   // repeatedly (once for the bar's value, again for its hover title), so the single home keeps
-  // the "Number(x) || 0" guard from drifting between the value and the title — a day that
-  // omits a field must render a 0-height bar, never a NaN one.
-  const num = (x) => Number(x) || 0;
+  // the "Number(x) || 0" guard is shared via the format region's num — the same scalar-guard
+  // rule the drawer-config region applies — so the two cannot drift between the value and the
+  // title; a day that omits a field must render a 0-height bar, never a NaN one.
 
   // The day's work vs maintenance commits, from workCommits/maintenanceCommits (the same split
   // foldUsageEvent's totals carry): work (feature/bugfix/director) at the bottom, maintenance

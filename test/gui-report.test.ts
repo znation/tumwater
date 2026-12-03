@@ -515,6 +515,7 @@ test("the Usage sparse-window note is the shared SPARSE_WINDOW_NOTE, verbatim", 
     workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
     fmtTokens: (n: number) => String(n),
     fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -559,6 +560,7 @@ test("the scoped Usage render drops the team-only tiles and prints the scope lin
       workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
       fmtTokens: (n: number) => String(n),
       fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -608,6 +610,7 @@ test("the report Role picker offers base roles only, so an instance id never lab
     workSplit: (t: { workCommits?: number }) => String(t.workCommits ?? 0),
     fmtTokens: (n: number) => String(n),
     fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const make = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -660,6 +663,7 @@ test("the Usage trailing-window control fetches ?sinceMs, renders markdown, and 
     workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
     fmtTokens: (n: number) => String(n),
     fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -745,6 +749,7 @@ test("the report step buttons walk a since window back and a since or day click 
     workSplit: () => "",
     fmtTokens: (n: number) => String(n),
     fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
   };
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -807,6 +812,7 @@ test("the report window pickers normalize a persisted value outside their menu",
       workSplit: (t: { workCommits?: number }) => String(t.workCommits ?? 0),
       fmtTokens: (n: number) => String(n),
       fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const make = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
@@ -872,6 +878,7 @@ test("the Usage notional chart and Spent-tile figure render only when notional s
       workSplit: () => "0 work / 0 maintenance",
       fmtTokens: (n: number) => String(n),
       fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
     };
     const keys = Object.keys(inject);
     const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (

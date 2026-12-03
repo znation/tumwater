@@ -276,6 +276,11 @@ const FORMAT_JS = String.raw`  // format:start
   // squash the drawer-config verbatim value's single-line clamp and the pending view's status
   // suffix+clamp each spelled inline, so the two cannot drift on the collapse rule.
   const squash = (s) => String(s).replace(/\s+/g, " ").trim();
+  // One Non/NaN → 0 coercion for a loosely-typed scalar field (a foreign row's number, or its
+  // string): the drawer's Spend and Daily cap rows and the report chart's data fields each read
+  // the same fields repeatedly, so the single home keeps the "Number(x) || 0" guard from
+  // drifting between the two browser-side consumers.
+  const num = (x) => Number(x) || 0;
   // The open row's whole-detail rendering shared by the three read-only View cards (the pending
   // overlaps detail rows aside): an error body's server sentence in an empty panel, otherwise the
   // CLI's whole text in the shared <pre class='mono'> the log drawer uses, escaped so markup in a

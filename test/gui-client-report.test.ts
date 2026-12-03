@@ -1851,6 +1851,7 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
     workSplit: () => "",
     fmtTokens: (n: number) => String(n),
     fmtUsd: (n: number) => "$" + n.toFixed(2),
+    num: (x: unknown) => Number(x) || 0,
     postAction: (_path: string, body: unknown, pick: (d: unknown) => unknown) => { postedTests.push((body as { test: string }).test); return pick({ message: "ok" }); },
   };
   const keys = Object.keys(inject);

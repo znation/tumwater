@@ -23,10 +23,9 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
   // String.raw template).
   function drawerConfigHtml(view, role) {
     const pair = (p, m) => [p, m].filter(Boolean).join("/");
-    // One coercion home for the loosely-typed spend/cap fields: a foreign shape reads as 0,
-    // never NaN — the same scalar-guard rule the report-chart region's num helper applies, so
-    // the drawer's Spend and Daily cap rows cannot drift from the payload's intent.
-    const num = (x) => Number(x) || 0;
+    // The scalar-guard num is shared via the format region (see gui-client.ts) — one home
+    // for the loosely-typed spend/cap fields, so the drawer's Spend and Daily cap rows cannot
+    // drift from the payload's intent.
     // A fallback pair's label, mirroring role-render.ts's fallbackPairLabel so the drawer's
     // Budget fallback row names a non-pi backend's namespace the same way the CLI's fallback
     // lines do: a non-pi backend with a model reads <backend>/<model>, else <provider>/<model>,
