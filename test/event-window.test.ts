@@ -5,6 +5,7 @@ import path from "node:path";
 import { eventsSince, readEventsSince, readWindowEvents } from "../src/events/event-window.js";
 import { eventsLogPath } from "../src/paths.js";
 import { collectReport } from "../src/report/report-data.js";
+import { sumValues } from "../src/collections.js";
 import { renderReportMarkdown } from "../src/report/report-render.js";
 import { atLocalTs as tsDaysAgo, dayKey } from "./helpers/oracles.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -214,7 +215,7 @@ test("the report's per-day series sums to the seeded totals across the boundary"
     eventLine(tsDaysAgo(0), { run: 3, source: "feature", tokens: 30 }),
   ]);
   const report = collectReport(root, 5);
-  const totalRuns = report.series.reduce((n, d) => n + Object.values(d.runsByRole).reduce((a, b) => a + b, 0), 0);
+  const totalRuns = report.series.reduce((n, d) => n + sumValues(d.runsByRole), 0);
   const totalTokens = report.series.reduce((n, d) => n + d.tokensOut, 0);
   assert.equal(totalRuns, 3, "both files' in-window runs fold into the series");
   assert.equal(totalTokens, 60);

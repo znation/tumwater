@@ -16,6 +16,7 @@ import { REPORT_SINCE_MAX_MS } from "../src/events/event-window.js";
 import { eventsLogPath } from "../src/paths.js";
 import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
+import { sumValues } from "../src/collections.js";
 import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { patchFsMethod } from "./helpers/fs-faults.js";
 
@@ -86,7 +87,7 @@ test("collectReport buckets run_end/merged events by local day and totals them",
   // costByRole folds from the same run_end events as costUsd (never a second pass), so the
   // per-day split sums exactly to the day's cost — and the window's to the Totals cost.
   for (const d of data.series) {
-    assert.ok(Math.abs(Object.values(d.costByRole).reduce((a, b) => a + b, 0) - d.costUsd) < 1e-9, `${d.date} costByRole sums to costUsd`);
+    assert.ok(Math.abs(sumValues(d.costByRole) - d.costUsd) < 1e-9, `${d.date} costByRole sums to costUsd`);
   }
   assert.equal(data.totals.featuresDone, 0);
   assert.equal(data.totals.bugsFixed, 0);
@@ -114,7 +115,7 @@ test("collectReport folds review_rejected events into per-day per-role rejection
   }
   // The window totals fold the same events: rejections sum across the series.
   const total = data.series.reduce(
-    (m, d) => m + Object.values(d.rejectionsByRole ?? {}).reduce((a, b) => a + b, 0),
+    (m, d) => m + sumValues(d.rejectionsByRole ?? {}),
     0,
   );
   assert.equal(total, 3);
@@ -370,7 +371,7 @@ test("collectReport folds merge_done/merge_failed usage into the day and totals,
   assert.equal(data.totals.commits, 1, "merged still counts only as a commit");
   // costByRole stays a runs-only breakdown — the merge line is how the reviewer's share
   // is named, not a role entry.
-  assert.ok(Math.abs(Object.values(today?.costByRole ?? {}).reduce((a, b) => a + b, 0) - 0.1) < 1e-9);
+  assert.ok(Math.abs(sumValues(today?.costByRole ?? {}) - 0.1) < 1e-9);
   // Merge fields are sparse: a day that folded no merge event carries none.
   assert.ok(data.series.slice(0, 2).every((d) => !("mergeCostUsd" in d)), "no merge keys on merge-free days");
 });
@@ -1728,7 +1729,7 @@ test("collectReport and collectReportSince tally merge_failed by reason, zero me
   assert.ok(!("mergeFailedByReason" in (data.series[0] ?? {})), "a failure-free day omits the field");
   // Each day's reason buckets sum to its mergeFailed.
   const today = data.series[2]!;
-  assert.equal(Object.values(today.mergeFailedByReason ?? {}).reduce((a, b) => a + b, 0), today.mergeFailed, "the reason buckets sum to mergeFailed");
+  assert.equal(sumValues(today.mergeFailedByReason ?? {}), today.mergeFailed, "the reason buckets sum to mergeFailed");
 
   const since = collectReportSince(root, 3 * 24 * HOUR);
   assert.deepEqual(since.mergeFailedByReason, { rejected: 2, merge_conflict: 1, unknown: 1, merge_blocked: 1 }, "--since carries the same window map");
