@@ -86,64 +86,45 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
   ]);
 }
 
+/** The `--summary` table's single home of column order, labels and the absent-value text.
+ * `SUMMARY_COLUMNS` lists every column in display order; `est. cost` is conditionally inserted
+ * between `cost` and `time` when a row carries positive notional. `widths` and `line` read the
+ * same table, so a column added here cannot drift from its label or its `—` fallback. */
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
   type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
-  const baseCols: Col[] = ["runs", "changes", "none", "cutoff", "reverted", "refused", "problems", "tokens", "prompt", "preedit", "cached", "peak", "compactions", "checkpoint", "cost", "time"];
-  const cols: Col[] = showNotional ? baseCols.flatMap((c) => (c === "time" ? ["notional", "time"] : [c])) : baseCols;
-  const colLabel: Record<Col, string> = { runs: "runs", changes: "changes", none: "none", cutoff: "cut off", reverted: "self-check reverted", refused: "refused", problems: "problems", tokens: "tokens", prompt: "prompt tok", preedit: "pre-edit", cached: "cached", peak: "peak ctx", compactions: "compactions", checkpoint: "checkpoint compactions", cost: "cost", notional: "est. cost", time: "time" };
-  const cell = (r: HistorySummaryRow | HistoryModelSummaryRow, c: Col): string =>
-    c === "tokens"
-      ? compactTokens(r.tokens)
-      : c === "prompt"
-        ? r.promptTokens === undefined
-          ? "—"
-          : compactTokens(r.promptTokens)
-        : c === "preedit"
-          ? r.preEditPromptTokens === undefined || r.promptTokens === undefined
-            ? "—"
-            : `${wholePercent(r.preEditPromptTokens, r.promptTokens)}%`
-        : c === "cached"
-          ? r.cacheReadTokens === undefined || r.promptTokens === undefined
-            ? "—"
-            : `${wholePercent(r.cacheReadTokens, r.promptTokens)}%`
-        : c === "peak"
-        ? r.peakContextTokens === undefined
-          ? "—"
-          : compactTokens(r.peakContextTokens)
-        : c === "compactions"
-          ? r.compactions === undefined
-            ? "—"
-            : String(r.compactions)
-        : c === "checkpoint"
-          ? r.checkpointCompactions === undefined
-            ? "—"
-            : String(r.checkpointCompactions)
-        : c === "cost"
-          ? usd(r.costUsd)
-          : c === "notional"
-            ? r.notionalCostUsd === undefined
-              ? "—"
-              : usd(r.notionalCostUsd)
-            : c === "time"
-              ? r.durationMs === undefined
-                ? "—"
-                : humanSeconds(r.durationMs / 1000)
-              : c === "cutoff"
-                ? r.cutOffRuns === undefined
-                  ? "—"
-                  : String(r.cutOffRuns)
-                : c === "reverted"
-                  ? r.selfCheckRevertedRuns === undefined
-                    ? "—"
-                    : String(r.selfCheckRevertedRuns)
-                : String(c === "runs" ? r.runs : r[c]);
-  const widths = cols.map((c) => Math.max(colLabel[c].length, ...all.map((r) => cell(r.row, c).length)));
+  type Row = HistorySummaryRow | HistoryModelSummaryRow;
+  const dashWhenAbsent = (value: string | undefined): string => value === undefined ? "—" : value;
+  const countCell = (value: number | undefined): string => dashWhenAbsent(value === undefined ? undefined : String(value));
+  const SUMMARY_COLUMNS: { key: Col; label: string; cell: (r: Row) => string }[] = [
+    { key: "runs", label: "runs", cell: (r) => String(r.runs) },
+    { key: "changes", label: "changes", cell: (r) => String(r.changes) },
+    { key: "none", label: "none", cell: (r) => String(r.none) },
+    { key: "cutoff", label: "cut off", cell: (r) => countCell(r.cutOffRuns) },
+    { key: "reverted", label: "self-check reverted", cell: (r) => countCell(r.selfCheckRevertedRuns) },
+    { key: "refused", label: "refused", cell: (r) => String(r.refused) },
+    { key: "problems", label: "problems", cell: (r) => String(r.problems) },
+    { key: "tokens", label: "tokens", cell: (r) => compactTokens(r.tokens) },
+    { key: "prompt", label: "prompt tok", cell: (r) => dashWhenAbsent(r.promptTokens === undefined ? undefined : compactTokens(r.promptTokens)) },
+    { key: "preedit", label: "pre-edit", cell: (r) => dashWhenAbsent(r.preEditPromptTokens === undefined || r.promptTokens === undefined ? undefined : `${wholePercent(r.preEditPromptTokens, r.promptTokens)}%`) },
+    { key: "cached", label: "cached", cell: (r) => dashWhenAbsent(r.cacheReadTokens === undefined || r.promptTokens === undefined ? undefined : `${wholePercent(r.cacheReadTokens, r.promptTokens)}%`) },
+    { key: "peak", label: "peak ctx", cell: (r) => dashWhenAbsent(r.peakContextTokens === undefined ? undefined : compactTokens(r.peakContextTokens)) },
+    { key: "compactions", label: "compactions", cell: (r) => countCell(r.compactions) },
+    { key: "checkpoint", label: "checkpoint compactions", cell: (r) => countCell(r.checkpointCompactions) },
+    { key: "cost", label: "cost", cell: (r) => usd(r.costUsd) },
+    { key: "notional", label: "est. cost", cell: (r) => dashWhenAbsent(r.notionalCostUsd === undefined ? undefined : usd(r.notionalCostUsd)) },
+    { key: "time", label: "time", cell: (r) => dashWhenAbsent(r.durationMs === undefined ? undefined : humanSeconds(r.durationMs / 1000)) },
+  ];
+  // The est. cost column is conditional: shown only when a row carries positive notional,
+  // inserted between `cost` and `time` exactly where baseCols.flatMap placed it.
+  const baseCols = SUMMARY_COLUMNS.filter((c) => c.key !== "notional");
+  const cols = showNotional ? baseCols.flatMap((c) => (c.key === "time" ? [SUMMARY_COLUMNS.find((x) => x.key === "notional")!, c] : [c])) : baseCols;
+  const widths = cols.map((c) => Math.max(c.label.length, ...all.map(({ row }) => c.cell(row).length)));
   const line = (role: string, cells: string[], lastChange: string): string =>
     [padToWidth(role, roleWidth), ...cells.map((c, i) => c.padStart(widths[i] ?? 0)), lastChange].join("  ").trimEnd();
   return [
-    line(header, cols.map((c) => colLabel[c]), "last change"),
-    ...all.map(({ label, row }) => line(label, cols.map((c) => cell(row, c)), row.lastChangeTs === null ? "—" : formatTimestamp(row.lastChangeTs))),
+    line(header, cols.map((c) => c.label), "last change"),
+    ...all.map(({ label, row }) => line(label, cols.map((c) => c.cell(row)), row.lastChangeTs === null ? "—" : formatTimestamp(row.lastChangeTs))),
   ].join("\n");
 }

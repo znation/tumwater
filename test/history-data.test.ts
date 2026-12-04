@@ -1250,3 +1250,30 @@ test("runRows appends a notional estimated spend after any real cost", () => {
   )[0]!;
   assert.equal(api.usage, "10.0k tok · 80.0k prompt tok (50% cached · 25% pre-edit) · $0.05");
 });
+
+test("renderSummary pins all 17 columns and the est. cost insertion point in one row", () => {
+  const ts = new Date(2026, 0, 15, 10, 30, 0).getTime();
+  const row: HistorySummaryRow = {
+    role: "feature", runs: 5, changes: 2, none: 3, refused: 1, problems: 1, tokens: 150_000, costUsd: 0.5,
+    promptTokens: 120_000, preEditPromptTokens: 30_000, cacheReadTokens: 90_000, peakContextTokens: 110_000,
+    compactions: 3, checkpointCompactions: 2, notionalCostUsd: 1.5, durationMs: 3_600_000,
+    cutOffRuns: 2, selfCheckRevertedRuns: 1, lastChangeTs: ts,
+  };
+  const total: HistorySummaryRow = { ...row, role: "total" };
+  const out = renderSummary({ roles: [row], total });
+  const lines = out.split("\n");
+  assert.equal(lines[0], "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  est. cost  time  last change");
+  assert.equal(lines[1], `feature     5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h  2026-01-15 10:30:00`);
+  assert.equal(lines[2], `total       5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h  2026-01-15 10:30:00`);
+});
+
+test("renderSummary prints a dash in exactly the columns that print it when a row carries no optional readings", () => {
+  const row: HistorySummaryRow = {
+    role: "clean", runs: 5, changes: 2, none: 3, refused: 1, problems: 1, tokens: 150_000, costUsd: 0.5, lastChangeTs: null,
+  };
+  const out = renderSummary({ roles: [row], total: { ...row, role: "total" } });
+  const lines = out.split("\n");
+  assert.equal(lines[0], "role   runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  last change");
+  assert.equal(lines[1], "clean     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —  —");
+  assert.equal(lines[2], "total     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —  —");
+});
