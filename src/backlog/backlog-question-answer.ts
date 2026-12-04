@@ -15,7 +15,7 @@
  */
 import path from "node:path";
 import { fencedHeadingTitle, fenceTracker, firstDate, nextSectionHeading } from "./backlog-md.js";
-import { answeredQuestionEntries, entryMatches, openQuestionEntries, ageInDays, ageSuffix } from "./backlog.js";
+import { answeredQuestionEntries, answeredQuestionTail, entryMatches, openQuestionEntries, ageInDays, ageSuffix } from "./backlog.js";
 import type { BacklogEntry } from "./backlog.js";
 import { normalizeEntryBody } from "./backlog-write.js";
 import { collapseWhitespace, firstTrimmedLineStartingWith, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
@@ -242,7 +242,9 @@ export function answeredQuestionPayload(
 /** The dashboard's compact form of the `--answered` list: the same titles and truncated
  * `**Answered …` lines, newest first, without bodies so each poll stays small. */
 export function answeredQuestionSummaries(root: string, count: number): { title: string; decision: string }[] {
-  return answeredQuestionsNewestFirst(root, count).entries.map((e) => ({ title: e.title, decision: answerPreview(e.body) }));
+  // Newest `count` first, from the tail clone — the per-poll path needs only the newest rows,
+  // not the archive's whole section. No filter applies (summaries list the newest overall).
+  return answeredQuestionTail(root, count).map((e) => ({ title: e.title, decision: answerPreview(e.body) }));
 }
 
 /** One open entry's extent in the raw file: its heading line and the line index where its

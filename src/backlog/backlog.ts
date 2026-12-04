@@ -56,6 +56,29 @@ function sectionEntries(
   );
 }
 
+/** The newest `tail` entries of a section, newest first, cloned to a `tail`-sized copy: the
+ * file appends, so the tail of the parsed list is the newest rows. The full parse stays
+ * cached under the section key; only the clone is capped, so a per-poll reader of a grown
+ * section costs one stat plus a `tail`-sized copy. */
+function sectionEntriesTail(
+  root: string,
+  fileName: string,
+  sectionTitle: string,
+  tail: number,
+): BacklogEntry[] {
+  const file = path.join(root, fileName);
+  const n = Math.max(0, tail);
+  return (
+    cachedTextByStat(
+      sectionCache,
+      `${file}\u0000${sectionTitle}`,
+      file,
+      (md) => parseEntryDetails(md, sectionTitle),
+      (entries) => entries.slice(-n).reverse().map((e) => ({ ...e })),
+    ) ?? []
+  );
+}
+
 /** Stat-keyed cache of the completion-date reads, keyed by file + section + date regex (each
  * completion section's verbs differ) and bounded inside cachedTextByStat like sectionCache. */
 const dateCache = new Map<string, StatKeyedValue<string[]>>();
@@ -314,6 +337,14 @@ export function openQuestionEntries(root: string): BacklogEntry[] {
  * tryAnswerQuestion appends. Missing or unreadable → []. */
 export function answeredQuestionEntries(root: string): BacklogEntry[] {
   return sectionEntries(root, "QUESTIONS.md", "Answered");
+}
+
+/** The newest `count` answered questions, newest first, without cloning the archive's whole
+ * section: the file appends, so the tail of the parsed list is the newest rows — one stat +
+ * one parse per change, a `count`-sized copy per call. `tail` serves the dashboard's per-poll
+ * summaries; the full file order above stays the cold-reader contract. */
+export function answeredQuestionTail(root: string, count: number): BacklogEntry[] {
+  return sectionEntriesTail(root, "QUESTIONS.md", "Answered", count);
 }
 
 /** Whether an entry's heading or body contains `pattern`, ignoring case: the one matcher behind
