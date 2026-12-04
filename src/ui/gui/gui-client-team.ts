@@ -328,6 +328,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
       : d.running ? "every role is between runs" : "the team is stopped";
     const t = today && today.totals;
     const failed = t ? Number(t.failedRuns) || 0 : null;
+    const mergeFailed = t ? Number(t.mergeFailed) || 0 : 0;
     const plans = (d.plans || []).length;
     const bugs = (d.bugs || []).length;
     const qs = (d.questions || []).length;
@@ -341,7 +342,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
       { label: "In flight", icon: "bolt", value: live.length + " <small>of " + roles.length + " roles</small>", sub: esc(liveSub) },
       { label: "Merged today", icon: "merge", act: "view", arg: "history", hint: "See every run in History",
         value: t ? String(t.commits) + " <small>" + agree(t.commits, "commit", "commits") + "</small>" : "—",
-        sub: t ? esc(plural(t.featuresDone, "feature") + " done · " + plural(t.bugsFixed, "bug") + " fixed · " + workSplit(t)) : "counting…" },
+        sub: t ? esc(plural(t.featuresDone, "feature") + " done · " + plural(t.bugsFixed, "bug") + " fixed · " + workSplit(t) + (mergeFailed > 0 ? " · " + plural(mergeFailed, "merge failure") : "")) : "counting…" },
       { label: "Runs today", icon: "refresh", act: "view", arg: "usage", hint: "See usage per day and per role",
         value: t ? String(t.runs) + " <small>" + agree(t.runs, "run", "runs") + "</small>" : "—",
         sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.promptTokens > 0 ? " · " + fmtTokens(t.promptTokens) + " prompt tokens" + promptShareParenthetical(t) : "") + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "") + (t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : "")) : "counting…" },

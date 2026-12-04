@@ -498,6 +498,34 @@ test("the Merged today tile shows the work/maintenance commit split", () => {
   assert.match(html, /4 features done · 2 bugs fixed · 2 work \/ 3 maintenance/, "the sub-line names the work vs upkeep split");
 });
 
+test("the Merged today tile names the day's merge failures beside the split", () => {
+  const { scope, panels } = statsScope({
+    totals: { commits: 5, featuresDone: 4, bugsFixed: 2, workCommits: 2, maintenanceCommits: 3, runs: 0, tokensOut: 0, costUsd: 0, mergeFailed: 2 },
+  });
+  scope.renderStats({ running: true, roles: [] });
+  const html = panels["stats"] ?? "";
+  assert.match(html, /5 <small>commits<\/small>/, "value");
+  assert.match(html, /4 features done · 2 bugs fixed · 2 work \/ 3 maintenance · 2 merge failures/, "sub-line names the merge failures");
+});
+
+test("the Merged today tile keeps the sub-line unchanged with no merge failures", () => {
+  const absent = statsScope({ totals: { commits: 5, featuresDone: 4, bugsFixed: 2, workCommits: 2, maintenanceCommits: 3, runs: 0, tokensOut: 0, costUsd: 0 } });
+  absent.scope.renderStats({ running: true, roles: [] });
+  assert.match(absent.panels["stats"] ?? "", /4 features done · 2 bugs fixed · 2 work \/ 3 maintenance/, "absent mergeFailed");
+  assert.doesNotMatch(absent.panels["stats"] ?? "", /merge failures?/, "no merge failure text when absent");
+  const zero = statsScope({ totals: { commits: 5, featuresDone: 4, bugsFixed: 2, workCommits: 2, maintenanceCommits: 3, runs: 0, tokensOut: 0, costUsd: 0, mergeFailed: 0 } });
+  zero.scope.renderStats({ running: true, roles: [] });
+  assert.match(zero.panels["stats"] ?? "", /4 features done · 2 bugs fixed · 2 work \/ 3 maintenance/, "zero mergeFailed");
+  assert.doesNotMatch(zero.panels["stats"] ?? "", /merge failures?/, "no merge failure text when zero");
+});
+
+test("merge failures are not counted as failed runs", () => {
+  const { scope, panels } = statsScope({ totals: { commits: 5, featuresDone: 4, bugsFixed: 2, workCommits: 2, maintenanceCommits: 3, runs: 2, failedRuns: 0, tokensOut: 0, costUsd: 0, mergeFailed: 2 } });
+  scope.renderStats({ running: true, roles: [] });
+  const html = panels["stats"] ?? "";
+  assert.match(html, /Failed today<\/span><span class='stat-value'>0 <small>failed runs<\/small>/, "failed runs stays 0");
+});
+
 test("the Runs today tile names the prompt-token side and its cache share", () => {
   const { scope, panels } = statsScope({
     totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, cacheReadTokens: 9000, costUsd: 0.75 },
