@@ -283,6 +283,7 @@ export const GUI_STYLES = String.raw`
   .stats.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .stats.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .stats.seven { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .stats.eight { grid-template-columns: repeat(8, minmax(0, 1fr)); }
   .stat { position: relative; display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px;
           background: var(--surface); box-shadow: var(--shadow-sm); text-align: left; min-width: 0; }
   button.stat { cursor: pointer; font: inherit; color: inherit; width: 100%; }
@@ -490,6 +491,7 @@ export const GUI_STYLES = String.raw`
     .stats.five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .stats.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .stats.seven { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .stats.eight { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .scrim:not([hidden]) { display: block; }
   }
   @media (max-width: 900px) {
@@ -521,6 +523,7 @@ export const GUI_STYLES = String.raw`
     .stats.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stats.six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stats.seven { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats.eight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stat-value { font-size: 21px; }
     .composer-foot #prompthint { display: none; }
     table.roles thead { display: none; }

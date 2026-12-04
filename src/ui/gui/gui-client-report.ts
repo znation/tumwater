@@ -1,14 +1,16 @@
 import { SPARSE_WINDOW_NOTE } from "../../events/event-window.js";
 
-/** The dashboard's Usage and Failures views, browser-side. Usage renders /api/report as six
- * totals (each with its per-day average) over five daily bar charts — merged commits, runs by
- * role, output tokens, spend by role, rejections by role — with gridlines, a scale, and one
- * shared color per role; a window picker switches between 7, 14, 30, and 90 days and a
- * Role picker scopes the report to one role group (`?role=`, the browser twin of
+/** The dashboard's Usage and Failures views, browser-side. Usage renders /api/report as eight
+ * totals (six with a role scope), each with its per-day average, over five daily bar charts
+ * (merged commits, runs by role, output tokens, spend by role, rejections by role) —
+ * with gridlines, a scale, and one shared color per role; a window picker switches between
+ * 7, 14, 30, and 90 days and a Role picker scopes the report to one role group
+ * (`?role=`, the browser twin of
  * `tumwater report --role`). Both pickers also
- * carry trailing-window buttons (1h/6h/1d, `?sinceMs=`, the browser twin of `tumwater report
- * --since`), so the day and sub-day shapes read through the same collectors and renders as the
- * CLI; the since shape draws the returned Markdown instead of the charts. Failures renders
+ * carry trailing-window buttons (1h/6h/1d, `?sinceMs=`, the browser twin of
+ * `tumwater report --since`), so the day and sub-day shapes read through the same
+ * collectors and renders as the CLI; the since shape draws the returned Markdown instead
+ * of the charts. Failures renders
  * the failure digest (/api/failures, the Markdown `tumwater report --failures` prints) through
  * the page's Markdown renderer, over the same kind of window and Role pickers. The Failures view
  * also paints the current flake quarantine below the digest, the interactive release twin of
@@ -67,11 +69,12 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     // The window's prompt-token readings, summed across the day series from the already-landed
     // promptTokensByRole/cacheReadTokensByRole/preEditPromptTokensByRole maps; a missing map or
     // value is zero and the cache and pre-edit totals each clamp to the prompt total.
-    let prompt = 0, cache = 0, preEdit = 0;
+    let prompt = 0, cache = 0, preEdit = 0, failed = 0;
     for (const day of data.series || []) {
       for (const v of Object.values(day.promptTokensByRole || {})) prompt += Number(v) || 0;
       for (const v of Object.values(day.cacheReadTokensByRole || {})) cache += Number(v) || 0;
       for (const v of Object.values(day.preEditPromptTokensByRole || {})) preEdit += Number(v) || 0;
+      for (const v of Object.values(day.failedRunsByRole || {})) failed += Number(v) || 0;
     }
     cache = Math.min(cache, prompt);
     preEdit = Math.min(preEdit, prompt);
@@ -93,6 +96,8 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         tile("Bugs fixed", "bug", String(t.bugsFixed), perDay(t.bugsFixed, (v) => v.toFixed(1))),
       ]),
       tile("Runs", "refresh", String(t.runs), perDay(t.runs, Math.round)),
+      tile("Failed runs", "fail", String(failed), perDay(failed, (v) => v.toFixed(1)),
+        t.runs > 0 ? " · " + Math.min(100, Math.round((100 * failed) / t.runs)) + "% of runs" : undefined),
       tile("Output tokens", "bars", fmtTokens(t.tokensOut), perDay(t.tokensOut, (v) => fmtTokens(Math.round(v)))),
       tile("Prompt tokens", "bars", fmtTokens(prompt), perDay(prompt, (v) => fmtTokens(Math.round(v))),
         (() => {
@@ -430,9 +435,9 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         const md = String(d.markdown).replace(/^# .*\n+/, "");
         return "<article class='card md'>" + renderMarkdown(md, true) + "</article>";
       }
-      // A scoped report drops to the five scoped tiles and says what it left out, mirroring the
-      // CLI's --role report. The team-wide render keeps its two backlog tiles for seven.
-      return "<div class='stats" + (d.role ? " five" : " seven") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
+      // A scoped report drops to the six scoped tiles and says what it left out, mirroring the
+      // CLI's --role report. The team-wide render keeps its two backlog tiles for eight.
+      return "<div class='stats" + (d.role ? " six" : " eight") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
         block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)) +
         block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)) +
         (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +

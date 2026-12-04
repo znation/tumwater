@@ -615,7 +615,7 @@ test("the Usage Prompt tokens tile sums the series' prompt/cache maps and clamps
     series: [{ ...baseDay, promptTokensByRole: { feature: 12000, qa: 3000 }, cacheReadTokensByRole: { feature: 9000 }, preEditPromptTokensByRole: { feature: 3000 } }],
     totals, coversFullWindow: true,
   });
-  assert.match(team, /class='stats seven'/);
+  assert.match(team, /class='stats eight'/);
   assert.match(team, /Prompt tokens<\/span><span class='stat-value'>15000<\/span><span class='stat-sub'>≈ 2143 a day · 60% cached · 20% pre-edit<\/span>/);
 
   const scoped = await runWith({
@@ -623,7 +623,7 @@ test("the Usage Prompt tokens tile sums the series' prompt/cache maps and clamps
     series: [{ ...baseDay, promptTokensByRole: { feature: 12000 }, cacheReadTokensByRole: { feature: 9000 }, preEditPromptTokensByRole: { feature: 3000 } }],
     totals, coversFullWindow: true,
   });
-  assert.match(scoped, /class='stats five'/);
+  assert.match(scoped, /class='stats six'/);
   assert.match(scoped, /Prompt tokens<\/span><span class='stat-value'>12000<\/span><span class='stat-sub'>≈ 1714 a day · 75% cached · 25% pre-edit<\/span>/);
 
   const preEditOnly = await runWith({
@@ -655,6 +655,75 @@ test("the Usage Prompt tokens tile sums the series' prompt/cache maps and clamps
     totals, coversFullWindow: true,
   });
   assert.match(clamped, /100% cached/);
+});
+
+test("the Usage Failed runs tile sums per-day failedRunsByRole maps and shares the Runs count", async () => {
+  const els: Record<string, { dataset: Record<string, string>; innerHTML: string; addEventListener(): void }> = {};
+  for (const id of ["report", "usagebody", "usagewindow", "failures", "failbody", "failwindow", "usagerole", "failrole"]) {
+    els[id] = { dataset: {}, innerHTML: "", addEventListener() {} };
+  }
+  const baseDay = {
+    date: "2026-10-07", tokensOut: 100, runsByRole: { feature: 1 }, costByRole: { feature: 0.01 },
+    commits: 1, costUsd: 0.01, featuresDone: 0, bugsFixed: 0,
+  };
+  const totals = { tokensOut: 100, runs: 12, commits: 1, costUsd: 0.01, featuresDone: 0, bugsFixed: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 };
+  const runWith = async (payload: unknown): Promise<string> => {
+    const inject = {
+      document: { getElementById: byId(els) },
+      $: byId(els),
+      markActive: noopMarkActive,
+      recall: noopRecall,
+      store: noopStore,
+      lastStatus: { roles: [{ role: "feature" }, { role: "qa" }] },
+      getJson: async () => payload,
+      errorPanel: errorPanelDiv,
+      clickClosest: noopClickClosest,
+      renderMarkdown: identityMarkdown,
+      icon: iconStub,
+      ...reportFormatStubs,
+      workSplit: (t: { workCommits?: number; maintenanceCommits?: number }) => `${t.workCommits ?? 0} work / ${t.maintenanceCommits ?? 0} maintenance`,
+    };
+    const keys = Object.keys(inject);
+    const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport };`) as (
+      ...args: unknown[]
+    ) => { fetchReport(throttled?: boolean): Promise<void> };
+    await run(...keys.map((k) => inject[k as keyof typeof inject])).fetchReport();
+    return els.usagebody!.innerHTML;
+  };
+
+  const team = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07",
+    series: [
+      { ...baseDay, failedRunsByRole: { feature: 2, qa: 1 } },
+      { ...baseDay, date: "2026-10-06" },
+    ],
+    totals, coversFullWindow: true,
+  });
+  assert.match(team, /Failed runs<\/span><span class='stat-value'>3<\/span><span class='stat-sub'>≈ 0.4 a day · 25% of runs<\/span>/);
+  const runsIdx = team.indexOf("Runs</span>");
+  const failedIdx = team.indexOf("Failed runs</span>");
+  assert.ok(runsIdx >= 0 && failedIdx > runsIdx, "the Failed runs tile sits directly after Runs");
+
+  const scoped = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07", role: "feature",
+    series: [{ ...baseDay, failedRunsByRole: { feature: 3 } }],
+    totals: { ...totals, runs: 3 }, coversFullWindow: true,
+  });
+  assert.match(scoped, /Failed runs<\/span><span class='stat-value'>3<\/span><span class='stat-sub'>≈ 0.4 a day · 100% of runs<\/span>/);
+
+  const none = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07",
+    series: [{ ...baseDay }], totals, coversFullWindow: true,
+  });
+  assert.match(none, /Failed runs<\/span><span class='stat-value'>0<\/span><span class='stat-sub'>≈ 0.0 a day · 0% of runs<\/span>/);
+
+  const noRuns = await runWith({
+    days: 7, from: "2026-10-01", to: "2026-10-07",
+    series: [{ ...baseDay, failedRunsByRole: { feature: 1 } }],
+    totals: { ...totals, runs: 0 }, coversFullWindow: true,
+  });
+  assert.match(noRuns, /Failed runs<\/span><span class='stat-value'>1<\/span><span class='stat-sub'>≈ 0.1 a day<\/span>/);
+  assert.doesNotMatch(noRuns, /of runs\./);
 });
 
 test("the report Role picker offers base roles only, so an instance id never labels another scope's body", async () => {
