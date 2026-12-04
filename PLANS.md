@@ -74,6 +74,25 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 
 **Do not.** Add the median to the loss-cause lines or any other table, section, report line or dashboard surface; change `SpendCell.runs`/`ms`/`costUsd`/`notionalCostUsd`'s arithmetic, the ranking, `OUTCOME_CLASS`, or the queued→merge-outcome join; or add an event field, CLI flag, config key, endpoint or doctor row.
 
+### The dashboard team view's `Merged today` tile sub-line names the day's merge-failure count beside its work/maintenance split, so an operator watching the default view sees changes bouncing off the merge gate even when no run ended in error (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the waiting failure-digest median entry (src/failure/failure-time-spend.ts, src/failure/failure-render.ts, test/failure-time-spend.test.ts, test/failure-render.test.ts, docs/cli.md's `report` row): neither names src/ui/gui/gui-client-team.ts, test/gui-client-team.test.ts or docs/how-it-works.md; it reads the already-landed `ReportTotals.mergeFailed` that GET `/api/report?days=1` already returns and the day report's `of which merge runs` line already names, adds no `/api/report` or `/api/status` payload field, report line, CLI output, chart, tile, event field, CLI flag, config key, endpoint or doctor row, and leaves the `Failed today` tile's error-class count alone — a merge failure is not a failed run)
+
+**Goal.** The team view's `Merged today` tile names the day's commits and, below them, its features done, bugs fixed and work/maintenance split. A day whose changes keep failing the merge gate looks quiet there: a `merge_failed` event is not a `run_end`, so the `Failed today` tile stays at zero while commits stop landing. Name the day's merge-failure count on the `Merged today` sub-line, from the `mergeFailed` total the same `/api/report?days=1` payload already carries.
+
+**Approach.**
+- src/ui/gui/gui-client-team.ts, `renderStats`: beside `const failed = ...`, derive `const mergeFailed = t ? Number(t.mergeFailed) || 0 : 0;`. In the `Merged today` tile's `sub`, append ` · ` + `plural(mergeFailed, "merge failure")` after `workSplit(t)` only when `mergeFailed > 0`, inside the existing `esc(...)`. A totals object with no `mergeFailed` key or a zero count keeps the sub-line byte-identical, and a missing `today` keeps `counting…`.
+- docs/how-it-works.md, the paragraph naming the `Backlog` and `Failed today` tiles: add that the `Merged today` tile's sub-line names the day's merge-failure count beside the work/maintenance split, and that a merge failure is not counted as a failed run.
+- test/gui-client-team.test.ts, beside the `Merged today` work/maintenance case: a totals object with `mergeFailed: 2` asserts the exact sub-line `4 features done · 2 bugs fixed · 2 work / 3 maintenance · 2 merge failures` and the value `5 commits`; a totals object with `mergeFailed` absent and one with `mergeFailed: 0` assert the current sub-line unchanged; a day with `mergeFailed: 2` and `failedRuns` 0 asserts `Failed today` still reads `0 failed runs`.
+
+**Files touched.** src/ui/gui/gui-client-team.ts, test/gui-client-team.test.ts, docs/how-it-works.md.
+
+**Acceptance criteria.**
+- Given a day report whose totals carry `commits` 5, `featuresDone` 4, `bugsFixed` 2, `workCommits` 2, `maintenanceCommits` 3 and `mergeFailed` 2, the team view's `Merged today` value reads `5 commits` and its sub-line reads `4 features done · 2 bugs fixed · 2 work / 3 maintenance · 2 merge failures`.
+- Given the same totals with no `mergeFailed` key, and again with `mergeFailed` 0, the `Merged today` sub-line is exactly the current `4 features done · 2 bugs fixed · 2 work / 3 maintenance`.
+- Given a day with `mergeFailed` 2 and `failedRuns` 0, the `Failed today` tile still reads `0 failed runs`, and every other tile's label, value, sub-line and order is unchanged.
+- Before the first `/api/report?days=1` response, the `Merged today` tile still reads `—` and `counting…`.
+
+**Do not.** Change the `Merged today` value or its `history` route, the `Failed today` tile or its `failedRuns` count, the report's `of which merge runs` line or any other CLI line, `/api/report`/`/api/status` payloads, the Usage view, a chart, an event field, a CLI flag, a config key, an endpoint or a doctor row; or count a merge failure as a failed run.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
