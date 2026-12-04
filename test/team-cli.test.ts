@@ -397,6 +397,23 @@ test("runs names each run's prompt tokens with cache and pre-edit shares", async
   );
 });
 
+test("runs puts the prompt fragment after a model-selector followed by duration", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs prompt with model");
+  const base = Date.UTC(2026, 10, 20, 12, 0, 0);
+  writeEvents(root, [
+    { ts: base, source: "feature", type: "run_start", run: 1, model: "claude/claude-opus-5-5" },
+    { ts: base + 90_000, source: "feature", type: "run_end", run: 1, result: "changed", summary: "first", promptTokens: 46500, cacheReadTokens: 31000, preEditPromptTokens: 15810 },
+  ]);
+
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(
+    res.stdout,
+    [`${localStamp(base + 90_000)} feature #1 changed · claude/claude-opus-5-5 · 90s · prompt 46.5k tok (67% cached · 34% pre-edit) — first`, ""].join("\n"),
+  );
+});
+
 test("runs names each run's spend (real then estimated) beside its prompt tokens", async () => {
   const root = tmpdir();
   await initProject(root, "team runs spend");
