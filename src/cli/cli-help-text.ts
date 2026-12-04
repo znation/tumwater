@@ -98,7 +98,7 @@ Usage:
                                    ends that window the given duration ago (requires --since);
                                    not combinable with --days; prints a comparison line under
                                    the Totals line naming the equal-length window before the
-                                   reported one (prior → current output-token, prompt-token and cache-share, runs, commits and cost pairs), and
+                                   reported one (prior → current output-token, prompt-token and cache-share, runs, commits and cost pairs, and both windows' estimated subscription spend after them), and
                                    carries the same figures as the priorTotals key in --json;
                                    also names the window's held wall-clock by gate — budget cap,
                                    quiet hours, disk floor and the maintenance allowance
