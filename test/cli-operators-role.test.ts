@@ -518,3 +518,35 @@ test("role --clear-lessons empties the store, keeps its next-id counter, and ref
   assert.equal(fs.readFileSync(emptyStore, "utf8"), "<!-- next: L1 -->\n");
   assert.deepEqual(readRoleLessons(emptyStore), { nextId: 1, lessons: [] });
 });
+
+test("role --clear-lessons and --retire-lesson refuses a malformed store instead of succeeding", async () => {
+  // A store whose marker line is missing is malformed: readRoleLessons throws, and both
+  // lessons writes must exit 1 naming the parse error — not print a success line, and not
+  // silently clear the store from a mistaken read.
+  const repo = makeRepo();
+  await initProject(repo, "cli role lessons malformed");
+  const store = roleLessonsPath(repo, "feature");
+  fs.mkdirSync(path.dirname(store), { recursive: true });
+  fs.writeFileSync(store, "no marker line\n- L1 (2026-11-20): orphaned lesson\n");
+
+  let r = await cli(repo, "role", "feature", "--clear-lessons");
+  assert.equal(r.code, 1, "clear refuses a malformed store");
+  assert.match(r.stderr, /next-id marker/);
+  assert.equal(fs.readFileSync(store, "utf8"), "no marker line\n- L1 (2026-11-20): orphaned lesson\n", "the clear leaves the store untouched");
+
+  r = await cli(repo, "role", "feature", "--clear-lessons", "--json");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /next-id marker/);
+  assert.equal(r.stdout, "", "--json on the refusal prints nothing");
+
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L1");
+  assert.equal(r.code, 1, "retire refuses a malformed store");
+  assert.match(r.stderr, /next-id marker/);
+  assert.equal(fs.readFileSync(store, "utf8"), "no marker line\n- L1 (2026-11-20): orphaned lesson\n", "the retire leaves the store untouched");
+
+  // A lessons file whose next-id is not past its highest id is also malformed.
+  fs.writeFileSync(store, "<!-- next: L1 -->\n- L2 (2026-11-21): orphaned lesson\n");
+  r = await cli(repo, "role", "feature", "--retire-lesson", "L2");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /not past its highest id/);
+});
