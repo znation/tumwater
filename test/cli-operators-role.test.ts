@@ -513,5 +513,8 @@ test("role --clear-lessons empties the store, keeps its next-id counter, and ref
   r = await cli(emptyRepo, "role", "feature", "--clear-lessons");
   assert.equal(r.code, 0);
   assert.match(r.stdout, /feature: lessons cleared/);
+  // readRoleLessons also answers { nextId: 1, lessons: [] } for a missing file, so it cannot
+  // tell a written store from an absent one: read the bytes to hold the contract.
+  assert.equal(fs.readFileSync(emptyStore, "utf8"), "<!-- next: L1 -->\n");
   assert.deepEqual(readRoleLessons(emptyStore), { nextId: 1, lessons: [] });
 });
