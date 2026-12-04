@@ -9,7 +9,7 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 // fileName is joined onto the temp dir, so a path-shaped name would write the buffer
 // outside it. Refusing it up front keeps the temp dir the only file this helper writes.
 
-test("editInEditor refuses a path-shaped fileName before touching the temp dir", () => {
+test("editInEditor refuses a path-shaped fileName with a clear error", () => {
   const savedVisual = process.env.VISUAL;
   const savedEditor = process.env.EDITOR;
   process.env.VISUAL = "some-editor";

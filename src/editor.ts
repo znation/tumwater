@@ -44,12 +44,15 @@ function exitReason(r: { error?: Error; signal: NodeJS.Signals | null; status: n
 const EDITOR_TIMEOUT_MS = 15 * 60_000;
 
 /** Write `initial` to a temp file named `fileName`, run `$VISUAL` (else `$EDITOR`) on it, and
- * return the saved text. The editor value runs through `sh -c` (git's convention) so one with
- * arguments, like `code -w`, works. There is no `vi` fallback: a script without a TTY must fail
- * rather than hang. The spawn is bounded by EDITOR_TIMEOUT_MS (an injectable seam): a wedged
- * editor otherwise hangs the command with no bound at all. A missing editor, a spawn error, a
- * non-zero exit, a signal, or a timeout fails the command (`fallback` ends the no-editor
- * message); the temp dir is removed before the failure exits. */
+ * return the saved text. `fileName` must be a plain base name: it is joined onto the temp dir,
+ * so a path-shaped, empty, `.` or `..` name is refused before the temp dir is created. The
+ * editor value runs through `sh -c` (git's convention) so one with arguments, like `code -w`,
+ * works. There is no `vi` fallback: a script without a TTY must fail rather than hang. The spawn
+ * is bounded by EDITOR_TIMEOUT_MS (an injectable seam): a wedged editor otherwise hangs the
+ * command with no bound at all. A missing editor, an invalid `fileName`, a spawn error, a
+ * non-zero exit, a signal, a timeout, or a failed read-back of the file after a clean editor
+ * exit fails the command (`fallback` ends the no-editor message); the temp dir is removed
+ * before the failure exits. */
 
 export function editInEditor(
   initial: string,
