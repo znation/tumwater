@@ -162,7 +162,7 @@ Usage:
                                    unset with status removed or not_set (carrying oldValue
                                    when the file held the key, and resolved when the key
                                    still resolves after removal)
-  tumwater logs [-f/--follow] [-n N] [--since <duration>] [--until <duration>] [--role <id>[,<id>...]] [--grep <text>] [--type <event type>[,<event type>...]] [--count] [--notable] [--json]
+  tumwater logs [-f/--follow] [-n N] [--since <duration>] [--until <duration>] [--role <id>[,<id>...]] [--grep <text>] [--type <event type>[,<event type>...]] [--result <class>[,<class>...]] [--count] [--notable] [--json]
                                    Show (and follow) tumwater events; --since shows the
                                    events of the past window (capped at 7d); --until ends that
                                    window the given duration ago (requires --since); --grep shows
@@ -176,7 +176,10 @@ Usage:
                                    of the rows; --notable
                                    keeps only non-routine events, the dashboard feed's Notable
                                    choice (it composes with --since, --grep, --type, --role,
-                                   -n, -f and --json); --json
+                                   -n, -f and --json); --result shows only run_end events whose outcome falls in the listed
+                                   history classes (merged = changed/queued, none = no_change/skipped/user_aborted,
+                                   refused = refused, problems = any other result) and drops every non-run_end event
+                                   (it composes with --since, --grep, --type, --role, -n, -f, --count and --json); --json
                                    prints each event as one
                                    JSON object per line (NDJSON) — the raw event objects
                                    as stored in the log, instead of the rendered text

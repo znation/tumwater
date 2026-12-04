@@ -199,7 +199,7 @@ async function cmdDoctorCase(root: string, args: string[]): Promise<void> {
 }
 
 async function cmdLogsCase(root: string, args: string[]): Promise<void> {
-  const { cmdLogs, GREP_VALUE_ERROR, TYPE_VALUE_ERROR } = await import("./cli/cli-log-commands.js");
+  const { cmdLogs, GREP_VALUE_ERROR, TYPE_VALUE_ERROR, RESULT_VALUE_ERROR } = await import("./cli/cli-log-commands.js");
   rejectUnknownArgs("logs", args, [
     FOLLOW_FLAG,
     N_FLAG,
@@ -207,6 +207,7 @@ async function cmdLogsCase(root: string, args: string[]): Promise<void> {
     untilFlagSpec("logs --until"),
     grepFlagSpec(GREP_VALUE_ERROR),
     typeFlagSpec(TYPE_VALUE_ERROR),
+    resultFlagSpec(RESULT_VALUE_ERROR),
     JSON_FLAG,
     COUNT_FLAG,
     NOTABLE_FLAG,

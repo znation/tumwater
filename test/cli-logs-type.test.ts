@@ -378,3 +378,121 @@ test("logs --role with no match names the roles", async () => {
   const json = await cli(repo, "logs", "--json", "--role", "qa");
   assert.equal(json.stdout.trim(), "");
 });
+
+// --- logs --result (the history outcome-class filter for run_end events) ---
+
+function seedResultLog(repo: string): void {
+  const now = Date.now();
+  writeLogLines(eventsLogPath(repo), [
+    { ts: now - 6000, loop: "feature", type: "run_end", run: 1, result: "changed" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 5000, loop: "feature", type: "run_end", run: 2, result: "no_change" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 4000, loop: "feature", type: "run_end", run: 3, result: "refused" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 3000, loop: "feature", type: "run_end", run: 4, result: "error" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 2000, loop: "feature", type: "run_start", run: 5 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 1000, loop: "feature", type: "merge_done", commit: COMMIT_A, result: "changed" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+}
+
+test("logs --result keeps only run_end events in the listed classes", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result filter");
+  seedResultLog(repo);
+
+  const problems = await cli(repo, "logs", "--result", "problems", "-n", "50");
+  assert.equal(problems.code, 0);
+  assert.ok(problems.stdout.includes("#4"), problems.stdout);
+  assert.ok(!problems.stdout.includes("#1"), problems.stdout);
+  assert.ok(!problems.stdout.includes("#2"), problems.stdout);
+  assert.ok(!problems.stdout.includes("#3"), problems.stdout);
+  assert.ok(!problems.stdout.includes("run #5"), problems.stdout);
+  assert.ok(!problems.stdout.includes("merge"), problems.stdout);
+
+  const merged = await cli(repo, "logs", "--result", "merged", "-n", "50");
+  assert.ok(merged.stdout.includes("#1"), merged.stdout);
+  assert.ok(!merged.stdout.includes("#2"), merged.stdout);
+  assert.ok(!merged.stdout.includes("#3"), merged.stdout);
+  assert.ok(!merged.stdout.includes("#4"), merged.stdout);
+
+  const none = await cli(repo, "logs", "--result", "none", "-n", "50");
+  assert.ok(none.stdout.includes("#2"), none.stdout);
+  assert.ok(!none.stdout.includes("#1"), none.stdout);
+
+  const refused = await cli(repo, "logs", "--result", "refused", "-n", "50");
+  assert.ok(refused.stdout.includes("#3"), refused.stdout);
+  assert.ok(!refused.stdout.includes("#4"), refused.stdout);
+});
+
+test("logs --result --json emits only the errored run_end objects", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result json");
+  seedResultLog(repo);
+
+  const r = await cli(repo, "logs", "--result", "problems", "--json");
+  assert.equal(r.code, 0);
+  const lines = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].type, "run_end");
+  assert.equal(lines[0].run, 4);
+  assert.equal(lines[0].result, "error");
+});
+
+test("logs --since --result problems --count tallies only the filtered window", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result count");
+  seedResultLog(repo);
+
+  const r = await cli(repo, "logs", "--since", "1h", "--result", "problems", "--count");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /1 × run finished \(run_end\)/);
+  assert.ok(!r.stdout.includes("run_start"), r.stdout);
+});
+
+test("logs --result with no match names the class in both the tail and the window", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result empty");
+  const now = Date.now();
+  writeLogLines(eventsLogPath(repo), [
+    { ts: now - 4000, loop: "feature", type: "run_start", run: 1 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 2000, loop: "feature", type: "merge_done", commit: COMMIT_A, result: "changed" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  const tail = await cli(repo, "logs", "--result", "refused");
+  assert.match(tail.stdout, /no events in the "refused" result class/);
+  assert.ok(!tail.stdout.includes("run #1"), tail.stdout);
+
+  const windowProse = await cli(repo, "logs", "--since", "1h", "--result", "refused");
+  assert.match(windowProse.stdout, /no events in the "refused" result class in 1h/);
+
+  const windowJson = await cli(repo, "logs", "--since", "1h", "--result", "refused", "--json");
+  assert.equal(windowJson.stdout.trim(), "");
+});
+
+test("logs --result validates its value and its rivals", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result validation");
+  seedResultLog(repo);
+
+  let r = await cli(repo, "logs", "--result");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /logs --result needs a value/);
+
+  r = await cli(repo, "logs", "--result", "");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /logs --result needs a value/);
+
+  r = await cli(repo, "logs", "--result", "bogus");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /merged, none, refused, problems/);
+
+  r = await cli(repo, "logs", "--transcript", "feature", "--result", "problems");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /--result.*--transcript/);
+});
+
+test("tumwater help logs documents --result", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli logs result help");
+  const r = await cli(repo, "help", "logs");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /--result <class>/);
+});

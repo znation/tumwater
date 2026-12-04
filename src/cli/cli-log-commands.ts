@@ -1,7 +1,9 @@
 import { fail, say, sayJson, sayJsonLine } from "../terminal.js";
 import { hasFollowFlag, LOGS_TRANSCRIPT_VALUE_ERROR } from "./cli-flag-specs.js";
 import { betweenWindow, durationLabel } from "../text/duration.js";
-import { failFollowJsonRival, failFollowSinceRival, failRivalShapes, flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, parseRoleScope, parseSinceUntilFlags, parseTypeFlag } from "./cli-args.js";
+import { failFollowJsonRival, failFollowSinceRival, failRivalShapes, flagValue, parseCountFlag, parseGrepFlag, parseRoleListScope, parseRoleScope, parseResultFlag, parseSinceUntilFlags, parseTypeFlag } from "./cli-args.js";
+import { historyClass, HISTORY_RESULT_FLAG_NAMES, type HistoryResultClass } from "../history/history-data.js";
+import { parseHistoryResultList } from "../history/history.js";
 import {
   LOGS_SINCE_MAX_MS,
   readEventsSince,
@@ -83,6 +85,11 @@ export const GREP_VALUE_ERROR = "logs --grep needs a pattern";
  * (the gate runs before the ready-repo gate and this parser, so the wordings must not drift). */
 export const TYPE_VALUE_ERROR = "logs --type needs an event type";
 
+/** The missing-result error cmdLogs prints for a valueless `--result`, exported so cli.ts's
+ * rejectUnknownArgs spec for --result can fail a trailing `logs --result` with the same wording
+ * (the gate runs before the ready-repo gate and this parser, so the wordings must not drift). */
+export const RESULT_VALUE_ERROR = "logs --result needs a value";
+
 /** The exact-type empty-match prose: the same no-match shape `--grep` uses, naming the type
  * whose value matched nothing, so the two filters' empty replies cannot drift in form. Past the
  * names, a value that is not itself a real event type picks up a did-you-mean hint (the shell
@@ -151,6 +158,7 @@ interface LogsFeed {
   count: boolean;
   follow: boolean;
   filtersGrepOrType: boolean;
+  resultClasses: HistoryResultClass[] | null;
   filter: (e: HarnessEvent) => boolean;
 }
 
@@ -182,19 +190,22 @@ interface LogsFeed {
  * It composes with --since. The value scan reads `rest`, which holds no --grep/--type value
  * tokens.
  */
-function parseLogsFilters(root: string, args: string[]): Pick<LogsFeed, "rest" | "grepPattern" | "grepLower" | "type" | "typePieces" | "roles" | "roleEmpty" | "filtersGrepOrType"> {
+function parseLogsFilters(root: string, args: string[]): Pick<LogsFeed, "rest" | "grepPattern" | "grepLower" | "type" | "typePieces" | "roles" | "roleEmpty" | "filtersGrepOrType" | "resultClasses"> {
   const { rest: grepped, pattern: grepPattern } = parseGrepFlag(args, GREP_VALUE_ERROR);
-  const { rest, type } = parseTypeFlag(grepped, TYPE_VALUE_ERROR);
+  const { rest: typed, type } = parseTypeFlag(grepped, TYPE_VALUE_ERROR);
+  const { rest: resulted, raw: resultRaw } = parseResultFlag(typed, RESULT_VALUE_ERROR);
+  const resultClasses = resultRaw === null ? null : parseHistoryResultList(resultRaw);
+  if (resultClasses !== null) rejectTranscriptViewRival(resulted, "--result", true);
   const grepLower = grepPattern === null ? null : grepPattern.toLowerCase();
   // An older event name matches its current one; the empty-match prose still names what was typed.
   const typePieces = type === null ? [] : splitCommaList(type);
   if (type !== null && typePieces.length === 0) fail(TYPE_VALUE_ERROR);
-  const roles = parseRoleListScope(root, rest);
-  if (roles !== null) rejectTranscriptViewRival(rest, "--role", true);
+  const roles = parseRoleListScope(root, resulted);
+  if (roles !== null) rejectTranscriptViewRival(resulted, "--role", true);
   // Empty-match prose: grep/type keep their wording when given; a role-only filter names the roles.
   const roleEmpty = roles === null ? "" : `no events from ${roles.join(", ")}`;
   const filtersGrepOrType = grepPattern !== null || type !== null;
-  return { rest, grepPattern, grepLower, type, typePieces, roles, roleEmpty, filtersGrepOrType };
+  return { rest: resulted, grepPattern, grepLower, type, typePieces, roles, roleEmpty, filtersGrepOrType, resultClasses };
 }
 
 /** The `--notable`/`--json`/`--count`/`-f` output-mode parse, with each mode's rival-shape
@@ -241,17 +252,24 @@ function parseLogsOutputModes(rest: string[], type: string | null): Pick<LogsFee
  * `roles` is the parsed `--role` list (null when absent); `typePieces` is the `--type`
  * comma list (empty when absent) with each piece canonicalised onto its current name, so an
  * older event name matches its current one. */
-function composeLogsFilter(grepLower: string | null, typePieces: string[], roles: string[] | null, notable: boolean): (e: HarnessEvent) => boolean {
+function composeLogsFilter(grepLower: string | null, typePieces: string[], roles: string[] | null, notable: boolean, resultClasses: HistoryResultClass[] | null): (e: HarnessEvent) => boolean {
   const wantedTypes = new Set(typePieces.map(canonicalEventType));
   const typeFilter = typePieces.length === 0 ? null : (e: HarnessEvent) => wantedTypes.has(e.type);
   const roleFilter = roles === null
     ? null
     : (e: HarnessEvent) => roleInScope(eventRole(e), roles);
-  return (e: HarnessEvent) =>
-    (grepLower === null || eventMatchesGrep(e, grepLower)) &&
-    (typeFilter === null || typeFilter(e)) &&
-    (roleFilter === null || roleFilter(e)) &&
-    (!notable || isNotableEvent(e.type, eventResult(e)));
+  return (e: HarnessEvent) => {
+    if (grepLower !== null && !eventMatchesGrep(e, grepLower)) return false;
+    if (typeFilter !== null && !typeFilter(e)) return false;
+    if (roleFilter !== null && !roleFilter(e)) return false;
+    if (notable && !isNotableEvent(e.type, eventResult(e))) return false;
+    if (resultClasses !== null) {
+      if (e.type !== "run_end") return false;
+      const r = eventResult(e);
+      if (typeof r !== "string" || !resultClasses.includes(historyClass(r))) return false;
+    }
+    return true;
+  };
 }
 
 /** Scan the one-shot flag vocabulary (`--grep`, `--type`, `--role`, `--notable`, `--json`,
@@ -261,7 +279,7 @@ function composeLogsFilter(grepLower: string | null, typePieces: string[], roles
 function parseLogsFeed(root: string, args: string[]): LogsFeed {
   const filters = parseLogsFilters(root, args);
   const modes = parseLogsOutputModes(filters.rest, filters.type);
-  const filter = composeLogsFilter(filters.grepLower, filters.typePieces, filters.roles, modes.notable);
+  const filter = composeLogsFilter(filters.grepLower, filters.typePieces, filters.roles, modes.notable, filters.resultClasses);
   return { ...filters, ...modes, filter };
 }
 
@@ -311,6 +329,13 @@ function sayLogsWindow(root: string, feed: LogsFeed, ms: number, untilMs: number
  * `no events matching … or …`, typeEmpty, grep and role branches), kept byte-identical and
  * still skipped in JSON mode. */
 function sayLogsWindowNoMatch(feed: LogsFeed, windowPhrase: string): void {
+  if (feed.resultClasses !== null) {
+    const names = feed.resultClasses.map((c) => HISTORY_RESULT_FLAG_NAMES[c]);
+    say(names.length === 1
+      ? `no events in the "${names[0]}" result class ${windowPhrase}`
+      : `no events in the "${names.join(", ")}" result classes ${windowPhrase}`);
+    return;
+  }
   if (feed.notable && feed.grepPattern === null && feed.type === null && feed.roles === null)
     say(`no notable events ${windowPhrase}`);
   else if (feed.grepPattern !== null && feed.type !== null)
@@ -349,7 +374,7 @@ async function sayLogsTail(root: string, feed: LogsFeed, limit: number, seams: F
  * `shown` rows in read order. */
 function readTailShown(root: string, feed: LogsFeed, limit: number): { shown: HarnessEvent[]; coveredEnd: number } {
   const tail = readEventsTailWithEnd(root, limit);
-  const shown = feed.grepLower !== null || feed.type !== null || feed.roles !== null || feed.notable ? tail.events.filter(feed.filter) : tail.events;
+  const shown = feed.grepLower !== null || feed.type !== null || feed.roles !== null || feed.notable || feed.resultClasses !== null ? tail.events.filter(feed.filter) : tail.events;
   return { shown, coveredEnd: tail.coveredEnd };
 }
 
@@ -358,7 +383,7 @@ function readTailShown(root: string, feed: LogsFeed, limit: number): { shown: Ha
  * either filter, naming the flag's value(s) whose match came up empty so the operator knows
  * what to loosen. */
 function sayTailEmptyNote(shown: HarnessEvent[], feed: LogsFeed): void {
-  if (shown.length === 0 && !feed.json && (feed.filtersGrepOrType || feed.roles !== null || feed.notable)) sayLogsTailNoMatch(feed);
+  if (shown.length === 0 && !feed.json && (feed.filtersGrepOrType || feed.roles !== null || feed.notable || feed.resultClasses !== null)) sayLogsTailNoMatch(feed);
 }
 
 /** The `-f` follow: resolve the event-log path and stream every newly landed event through
@@ -387,6 +412,13 @@ async function followLogsTail(root: string, feed: LogsFeed, coveredEnd: number, 
 /** The `-n` view's empty-match prose, shared by the `--count` tally branch and the plain
  * branch (the two byte-identical blocks become two calls) so they cannot drift. */
 function sayLogsTailNoMatch(feed: LogsFeed): void {
+  if (feed.resultClasses !== null) {
+    const names = feed.resultClasses.map((c) => HISTORY_RESULT_FLAG_NAMES[c]);
+    say(names.length === 1
+      ? `no events in the "${names[0]}" result class`
+      : `no events in the "${names.join(", ")}" result classes`);
+    return;
+  }
   if (feed.notable && feed.grepPattern === null && feed.type === null && feed.roles === null)
     say("no notable events");
   else if (feed.grepPattern !== null && feed.type !== null)
