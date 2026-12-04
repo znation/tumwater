@@ -555,13 +555,6 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   function historyNoteHtml(note) {
     return note ? "<p class='muted window-note'>" + esc(note) + "</p>" : "";
   }
-  // Which outcome class a run result falls in — the History filter's buckets.
-  function historyClass(result) {
-    if (result === "changed" || result === "queued") return "changes";
-    if (result === "no_change" || result === "skipped" || result === "user_aborted") return "none";
-    if (result === "refused") return "refused";
-    return "problems";
-  }
   // The History table for rows (/api/history's, newest first) under a grep (already applied
   // server-side) and an outcome filter; known is
   // the set of the team's role ids, whose rows open that role's drawer. Pure — the view's

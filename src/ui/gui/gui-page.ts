@@ -113,6 +113,7 @@ export const GUI_PAGE = `<!doctype html>
             <button type="button" data-filter="notable" class="active">Notable</button><button type="button" data-filter="all">All events</button>
           </div>
           <label><span class="sr-only">Role</span><select class="field" id="feedrole"><option value="">All roles</option></select></label>
+          <label><span class="sr-only">Outcome</span><select class="field" id="feedoutcome"></select></label>
           <label><span class="sr-only">Window</span><select class="field" id="feedwindow"></select></label>
           <span id="feedstep" style="display:none"><button type="button" class="btn btn-sm" id="feedearlier">◀ Earlier</button><button type="button" class="btn btn-sm" id="feedlater">Later ▶</button></span>
           <label><span class="sr-only">Search</span><input class="field" id="feedgrep" type="search" placeholder="Search activity…" autocomplete="off"></label>

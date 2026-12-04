@@ -1505,6 +1505,69 @@ test("the feed paints at most FEED_MAX_ROWS rows and says so", async () => {
   assert.match(html, /Showing the newest 500 of 501 events/);
 });
 
+test("the Activity Outcome picker keeps only run_end events in the chosen history class", () => {
+  const payload = {
+    roles: [],
+    eventItems: [
+      { ts: 1, source: "qa", type: "run_end", result: "changed", message: "changed row" },
+      { ts: 2, source: "qa", type: "run_end", result: "no_change", message: "no_change row" },
+      { ts: 3, source: "qa", type: "run_end", result: "refused", message: "refused row" },
+      { ts: 4, source: "qa", type: "run_end", result: "error", message: "error row" },
+      { ts: 5, source: "qa", type: "merged", message: "merged row" },
+      { ts: 6, source: "qa", type: "run_start", message: "run_start row" },
+    ],
+  };
+  for (const [outcome, keep] of [["problems", "error row"], ["changes", "changed row"], ["none", "no_change row"], ["refused", "refused row"]] as const) {
+    const { scope, panels } = feedScope({ feed: "all", "feed-outcome": outcome });
+    scope.renderFeed(payload);
+    const html = panels["feed"] ?? "";
+    assert.match(html, new RegExp(keep), `${outcome} keeps ${keep}`);
+    for (const other of ["changed row", "no_change row", "refused row", "error row", "merged row", "run_start row"]) {
+      if (other !== keep) assert.doesNotMatch(html, new RegExp(other), `${outcome} drops ${other}`);
+    }
+    // The tally chips list only run_end while an outcome is set.
+    assert.match(html, /1 × run finished/, `${outcome} lists only the surviving run_end chip`);
+  }
+});
+
+test("the Activity Outcome picker change stores feed-outcome and repaints", () => {
+  const payload = {
+    roles: [],
+    eventItems: [
+      { ts: 1, source: "qa", type: "run_end", result: "error", message: "error row" },
+      { ts: 2, source: "qa", type: "merged", message: "merged row" },
+    ],
+  };
+  const { scope, panels, stores, fire, els } = feedScope({ feed: "all" }, { lastStatus: payload });
+  scope.renderFeed(payload);
+  assert.match(panels["feed"] ?? "", /merged row/);
+  assert.match(panels["feed"] ?? "", /error row/);
+  const box = els["feedoutcome"];
+  assert.ok(box);
+  box.value = "problems";
+  fire("feedoutcome", "change", { target: { value: "problems" } });
+  assert.equal(stores["feed-outcome"], "problems");
+  assert.match(panels["feed"] ?? "", /error row/);
+  assert.doesNotMatch(panels["feed"] ?? "", /merged row/);
+});
+
+test("Clear filter resets the Outcome picker to All outcomes", () => {
+  const payload = { roles: [], eventItems: [] };
+  const { scope, stores, els } = feedScope({ "feed-outcome": "problems" }, { lastStatus: payload });
+  const box = els["feedoutcome"];
+  assert.ok(box);
+  box.value = "problems";
+  scope.clearFeedFilter();
+  assert.equal(stores["feed-outcome"], "");
+  assert.equal(box.value, "");
+});
+
+test("the Activity card head ships #feedoutcome", () => {
+  const card = GUI_PAGE.slice(GUI_PAGE.indexOf('aria-labelledby="activity-title"'));
+  const head = card.slice(0, card.indexOf("</header>"));
+  assert.match(head, /id="feedoutcome"/);
+});
+
 test("Clear filter resets the window", () => {
   const payload = { roles: [], eventItems: [] };
   const { scope, stores, els } = feedScope({ "feed-window": "3600000", "feed-grep": "x" }, { lastStatus: payload });

@@ -171,5 +171,13 @@ export const GUI_CLIENT_MODEL_JS = String.raw`  // view-model:start
     }
     return out;
   }
+  // Which outcome class a run result falls in — the browser copy of src/history/history-data.ts's
+  // canonical historyClass rule (the History filter and the Activity Outcome picker both call it).
+  function historyClass(result) {
+    if (result === "changed" || result === "queued") return "changes";
+    if (result === "no_change" || result === "skipped" || result === "user_aborted") return "none";
+    if (result === "refused") return "refused";
+    return "problems";
+  }
   // view-model:end
 `;

@@ -18,6 +18,9 @@ export const GUI_CLIENT_FEED_JS = String.raw`
   // own length through /api/logs?sinceMs=&untilMs=, the twin of 'tumwater logs --since --until'.
   // All persist like the Notable/All choice, so a reload keeps the operator's scope.
   const FEED_WINDOWS = [["", "Recent", ""], ["3600000", "Last hour", "the last hour"], ["21600000", "Last 6 hours", "the last 6 hours"], ["86400000", "Last day", "the last day"]];
+  const FEED_OUTCOMES = [["", "All outcomes"], ["changes", "Changes"], ["none", "No change"], ["refused", "Refused"], ["problems", "Problems"]];
+  const feedOutcomeOf = (v) => FEED_OUTCOMES.some((o) => o[0] === v) ? v : "";
+  let feedOutcome = feedOutcomeOf(recall("feed-outcome") || "");
   const FEED_MAX_ROWS = 500;
   const feedWindowOf = (v) => FEED_WINDOWS.some((w) => w[0] === v) ? v : "";
   let feedWindow = feedWindowOf(recall("feed-window") || "");
@@ -160,13 +163,14 @@ export const GUI_CLIENT_FEED_JS = String.raw`
     // the pre-type rows so every present type stays one click away even when the filter empties
     // the feed.
     const preType = feedError ? [] : serverRows !== null ? serverRows : local;
-    const shown = feedType ? preType.filter((it) => it.type === feedType) : preType;
+    const preOutcome = feedOutcome ? preType.filter((it) => it.type === "run_end" && historyClass(it.result) === feedOutcome) : preType;
+    const shown = feedType ? preOutcome.filter((it) => it.type === feedType) : preOutcome;
     const capped = shown.slice(0, FEED_MAX_ROWS);
     const windowPhrase = feedWindowPhrase();
     const inWord = feedStep ? "" : "in ";
     markActive($("feedfilter"), "filter", feedFilter);
     const roles = new Set((d.roles || []).map((l) => l.role));
-    paintPanel("feed", (feedStep && feedResults !== null ? "<li class='empty muted feed-note'>Showing events " + windowPhrase + ".</li>" : "") + (feedNote && feedResults !== null ? "<li class='empty muted feed-note'>" + esc(feedNote) + "</li>" : "") + (preType.length ? tallyChips(preType, feedType) : "") + (shown.length
+    paintPanel("feed", (feedStep && feedResults !== null ? "<li class='empty muted feed-note'>Showing events " + windowPhrase + ".</li>" : "") + (feedNote && feedResults !== null ? "<li class='empty muted feed-note'>" + esc(feedNote) + "</li>" : "") + (preOutcome.length ? tallyChips(preOutcome, feedType) : "") + (shown.length
       ? capped.map((it) => {
         const kind = eventKind(it);
         const tone = it.type === "run_end" && kind === "problem" ? resultInfo(it.result).tone : KINDS[kind][1];
@@ -179,15 +183,15 @@ export const GUI_CLIENT_FEED_JS = String.raw`
           "<time class='feed-time' title='" + esc(fmtClock(it.ts)) + "'>" + esc(fmtAgo(it.ts)) + "</time></li>";
       }).join("") + (shown.length > FEED_MAX_ROWS ? "<li class='empty muted'>Showing the newest " + FEED_MAX_ROWS + " of " + shown.length + " events — narrow the window or add a filter.</li>" : "")
       : feedResults !== null && feedWindow
-        ? (feedRole || feedText || feedType
-          ? emptyFeedRow("No events match this filter " + inWord + windowPhrase, "Widen the Search or Role picker, clear the type chip, or pick a longer window. ")
+        ? (feedRole || feedText || feedType || feedOutcome
+          ? emptyFeedRow("No events match this filter " + inWord + windowPhrase, "Widen the Search or Role picker, clear the Outcome or type chip, or pick a longer window. ")
           : emptyFeedRow("No events " + inWord + windowPhrase, "Pick a longer window to look further back. "))
       : feedResults !== null
-        ? emptyFeedRow("No events match this filter in the log's recent slice", "Widen the Search or Role picker, or clear the type chip, to look further back. ")
+        ? emptyFeedRow("No events match this filter in the log's recent slice", "Widen the Search or Role picker, or clear the Outcome or type chip, to look further back. ")
         : feedError
           ? emptyFeedRow("Search unavailable", esc(feedError) + " — the running server may predate the /api/logs endpoint. ")
-          : notable.length || preType.length
-            ? emptyFeedRow("No recent events match this filter", "Clear the Role, Search, or type chip to see the recent feed again. ")
+          : notable.length || preOutcome.length || feedOutcome
+            ? emptyFeedRow("No recent events match this filter", "Clear the Role, Search, Outcome, or type chip to see the recent feed again. ")
             : "<li class='empty'><strong>" + (items.length ? "Nothing notable lately" : "No events yet") + "</strong>" +
               (items.length ? "Merges, failures, and questions show up here. All events has every run start and check." : "Events appear here as the roles work.") + "</li>"));
     $("feedstep").style.display = feedWindow ? "" : "none";
@@ -207,13 +211,16 @@ export const GUI_CLIENT_FEED_JS = String.raw`
     feedType = "";
     feedWindow = "";
     feedStep = 0;
+    feedOutcome = "";
     store("feed-window", "");
     store("feed-role", "");
     store("feed-grep", "");
     store("feed-type", "");
+    store("feed-outcome", "");
     if ($("feedrole")) $("feedrole").value = "";
     if ($("feedgrep")) $("feedgrep").value = "";
     if ($("feedwindow")) $("feedwindow").value = "";
+    if ($("feedoutcome")) $("feedoutcome").value = "";
     if (lastStatus) renderFeed(lastStatus);
   }
   $("feedfilter").addEventListener("click", (ev) => {
@@ -226,6 +233,13 @@ export const GUI_CLIENT_FEED_JS = String.raw`
   $("feedrole").addEventListener("change", (ev) => {
     feedRole = ev.target.value;
     store("feed-role", feedRole);
+    if (lastStatus) renderFeed(lastStatus);
+  });
+  $("feedoutcome").innerHTML = FEED_OUTCOMES.map(([v, label]) => "<option value='" + v + "'>" + label + "</option>").join("");
+  $("feedoutcome").value = feedOutcome;
+  $("feedoutcome").addEventListener("change", (ev) => {
+    feedOutcome = feedOutcomeOf(ev.target.value);
+    store("feed-outcome", feedOutcome);
     if (lastStatus) renderFeed(lastStatus);
   });
   $("feedwindow").innerHTML = FEED_WINDOWS.map(([v, label]) => "<option value='" + v + "'>" + label + "</option>").join("");
