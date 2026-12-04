@@ -5,7 +5,7 @@
  * out of role-view.ts so the collector stays a thin spread of named helpers. */
 
 import type { RoleViewPayload } from "./role-view-types.js";
-import { eventRole, eventUsage, readEvents } from "../events/event-read.js";
+import { eventRole, eventUsage, readEvents, runStartModel, runStartModelMap } from "../events/event-read.js";
 import { runUsageText } from "../events/event-format-fragments.js";
 import { finiteNumber } from "../files/json-object.js";
 
@@ -30,6 +30,7 @@ export function historyOf(
   // the two cannot drift on what they cover: filtered to this role's run_end events once, then
   // the outcome projection keeps the newest valid 8 while the usage fold sums the whole window.
   const events = readEvents(root);
+  const runModels = runStartModelMap(events);
   const runEnds = events.filter((ev) => ev.type === "run_end" && eventRole(ev) === role);
   // The event log is read without a shape filter, so a torn or hand-edited run_end line can
   // carry a non-numeric ts/durationMs or an empty result — the same foreign shape every other
@@ -45,12 +46,14 @@ export function historyOf(
       // runUsageText includes a positive notionalCostUsd rendered as "<amount> est." (the
       // summary column's est. cost label), appended after any real cost.
       const usage = runUsageText(ev);
+      const model = runStartModel(ev, runModels);
       return {
         ts: ev.ts,
         result: ev.result as string,
         ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
         ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
         ...(usage !== "" ? { usage } : {}),
+        ...(model !== null ? { model } : {}),
       };
     })
     .reverse();

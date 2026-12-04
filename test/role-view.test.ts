@@ -1396,3 +1396,35 @@ test("recentOutcomes carry the notional estimated spend", () => {
   const p = rolePayload(dir, "feature", NO_MODELS);
   assert.equal(p.recentOutcomes![0]!.usage, "1000 tok · 12.0k prompt tok · $0.42 est.");
 });
+
+test("recentOutcomes carry the run_start model and render it between result and duration", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 90_000, loop: "feature", type: "run_start", run: 1, model: "acme/m1" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", durationMs: 30_000, summary: "added a thing" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.recentOutcomes![0]!.model, "acme/m1");
+  const md = renderRoleMarkdown(p);
+  assert.match(md, /- .* · changed · acme\/m1 · 30s — added a thing/);
+
+  // A start outside the window, or one carrying no model, omits the segment.
+  const dir2 = root();
+  writeEvents(dir2, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "no_change", summary: "nothing" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p2 = rolePayload(dir2, "feature", NO_MODELS);
+  assert.equal("model" in p2.recentOutcomes![0]!, false);
+  assert.doesNotMatch(renderRoleMarkdown(p2), / · acme/);
+
+  // A start carrying an empty model also omits the segment.
+  const dir3 = root();
+  writeEvents(dir3, [
+    { ts: now - 90_000, loop: "feature", type: "run_start", run: 1, model: "" }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", durationMs: 30_000 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p3 = rolePayload(dir3, "feature", NO_MODELS);
+  assert.equal("model" in p3.recentOutcomes![0]!, false);
+  assert.match(renderRoleMarkdown(p3), /- .* · changed · 30s$/m);
+});

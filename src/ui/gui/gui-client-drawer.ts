@@ -242,7 +242,8 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         ? "<ul class='run-list'>" + drawerRuns.map((t) => {
           const res = resultInfo(t.result);
           const usage = typeof t.usage === "string" ? t.usage.trim() : "";
-          return "<li><span class='when' title='" + esc(t.time) + "'>#" + esc(t.run) + " · " + esc(fmtAgo(t.ts)) + "</span>" +
+          const model = typeof t.model === "string" && t.model !== "" ? " · " + esc(t.model) : "";
+          return "<li><span class='when' title='" + esc(t.time) + "'>#" + esc(t.run) + " · " + esc(fmtAgo(t.ts)) + model + "</span>" +
             "<span class='clamp1' title='" + esc(t.detail) + "'><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span> " + esc(t.detail) + (usage ? " · " + esc(usage) : "") + "</span>" +
             "<span class='when'>" + (t.durationMs === null ? "" : esc(fmtSpan(Number(t.durationMs)))) + "</span></li>";
         }).join("") + "</ul>"

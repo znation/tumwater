@@ -1917,3 +1917,21 @@ test("the drawer's Prompt row reads the payload's preformatted label and falls b
   const bareMeta = bare.paintedFor("drawermeta");
   assert.match(bareMeta, /<dt>Prompt, last run<\/dt><dd title='-'>-<\/dd>/);
 });
+
+test("the role drawer's Recent runs row appends the model segment", async () => {
+  const now = Date.now();
+  const t = openDrawer(["toggleRole", "loadRoleRuns"], {
+    status: workingStatus(),
+    responses: {
+      "/api/history?n=8&role=clean": { rows: [
+        { run: 3, ts: now - 120_000, result: "changed", detail: "tidied the drawer", durationMs: 65_000, time: "12:00:00", model: "acme/m1" },
+        { run: 2, ts: now - 240_000, result: "changed", detail: "raced the cutoff", durationMs: 119_999, time: "11:58:00", model: null },
+      ] },
+    },
+  });
+  t.scope.toggleRole("clean");
+  await flush();
+  const meta = t.paintedFor("drawermeta");
+  assert.match(meta, /#3 · [^<]*· acme\/m1/);
+  assert.match(meta, /#2 · [^·<]*ago<\/span>/);
+});

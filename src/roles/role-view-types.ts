@@ -172,11 +172,14 @@ export interface RoleViewPayload {
    * JSON shape stays unchanged until the role has acted. */
   lastRunEndedAt?: number;
   /** The role's recent run outcomes — the newest up to 8 `run_end` results read from the
-   * event log, ordered newest-first, each with its time, result, duration, and summary.
+   * event log, ordered newest-first, each with its time, result, duration, and summary. Each
+   * entry may also carry `model`, the `run_start`-named selector (the same string the history
+   * Model column and `tumwater-team runs` print), absent when the start is outside the read
+   * window or named no model.
    * Absent when the role has no `run_end` events, so the JSON shape is unchanged for a
    * never-run role. Read straight from the event log so the command runs with the team
    * stopped and never touches the live state. */
-  recentOutcomes?: Array<{ ts: number; result: string; durationMs?: number; summary?: string; usage?: string }>;
+  recentOutcomes?: Array<{ ts: number; result: string; durationMs?: number; summary?: string; usage?: string; model?: string }>;
   /** The `qa` observer's flow-coverage ledger (plans/observer-roles.md 2/2), surfaced to its
    * one reader: each flow's last exercise and result in the prompt block's order
    * (never-exercised first, then stalest-first) via observer/qa-coverage.ts's `coverageRows`.
