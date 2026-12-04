@@ -116,7 +116,8 @@ function spendCell(cell: SpendCell): string {
 
 /** The estimated-spend suffix (` · $0.42 est.`) — the per-run usage cell's `est.` voice,
  * empty when the figure is absent or non-positive, so an API-only cell keeps today's exact
- * text and a positive notional never prints as `$0.00 est.`. */
+ * text and only a present positive reading adds the suffix (a sub-cent sum rounds through
+ * `usd` like every other amount). */
 function estimatedSuffix(notional: number | undefined): string {
   return notional !== undefined && notional > 0 ? ` · ${usd(notional)} est.` : "";
 }
