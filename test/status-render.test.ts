@@ -874,18 +874,19 @@ test("prompt cell: - when no completed run reported a prompt; 46.5k (67% cached)
     { role: "tidy", promptTokens: 4650, preEditPromptTokens: 1000, generatedTokens: 10 },
   ]);
   const out = renderStatus(tmpdir(), snap);
-  const cleanRow = rowOf(out, "clean");
-  assert.match(cleanRow, /46\.5k \(67% cached · 26% pre-edit\)/);
-  const dedupeRow = rowOf(out, "dedupe");
-  assert.match(dedupeRow, /200 \(100% cached · 100% pre-edit\)/, "cache and pre-edit above the prompt total clamp to 100%");
-  const tidyRow = rowOf(out, "tidy");
-  assert.match(tidyRow, /4650 \(22% pre-edit\)/, "pre-edit with no cache prints only the pre-edit share");
+  const { headers, cellAt } = tableCells(out);
+  const promptCol = headers.indexOf("prompt");
+  assert.equal(promptCol, headers.indexOf("output") + 1, "prompt sits immediately after output");
+  assert.equal(promptCol, headers.indexOf("peak ctx") - 1, "prompt sits immediately before peak ctx");
+  assert.equal(cellAt(rowOf(out, "clean"), promptCol), "46.5k (67% cached · 26% pre-edit)");
+  assert.equal(cellAt(rowOf(out, "dedupe"), promptCol), "200 (100% cached · 100% pre-edit)", "cache and pre-edit above the prompt total clamp to 100%");
+  assert.equal(cellAt(rowOf(out, "tidy"), promptCol), "4650 (22% pre-edit)", "pre-edit with no cache prints only the pre-edit share");
   const totals = out.split("\n").at(-1) ?? "";
-  assert.match(totals, /51\.4k \(61% cached · 26% pre-edit\)/, "totals row pools prompt, cache and pre-edit");
+  assert.equal(cellAt(totals, promptCol), "51.4k (61% cached · 26% pre-edit)", "totals row pools prompt, cache and pre-edit");
 
   const noPrompt = snapshotWith([{ role: "clean", promptTokens: 0, generatedTokens: 1000 }]);
   const out2 = renderStatus(tmpdir(), noPrompt);
-  assert.match(rowOf(out2, "clean"), /(^|\s)-(\s|$)/);
+  assert.equal(tableCells(out2).cellAt(rowOf(out2, "clean"), promptCol), "-");
 });
 
 test("prompt cell is - while a run is in flight", () => {
@@ -893,6 +894,6 @@ test("prompt cell is - while a run is in flight", () => {
   const snap = snapshotWith([{ role: "clean", promptTokens: 46_500, cacheReadTokens: 31_000, running: true, generatedTokens: 1000 }]);
   snap.running = true;
   const out = renderStatus(root, snap);
-  const row = rowOf(out, "clean");
-  assert.doesNotMatch(row, /46\.5k/);
+  const { headers, cellAt } = tableCells(out);
+  assert.equal(cellAt(rowOf(out, "clean"), headers.indexOf("prompt")), "-");
 });
