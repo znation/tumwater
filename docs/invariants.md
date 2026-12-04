@@ -1840,9 +1840,9 @@ raised by `buildStandingAlerts` (team-alert-standings.ts) only when their snapsh
 configured pool itself, `smallPoolProblems`). Seven are amber. no-check is the one blue info alert
 (titled "Declaring a build check"): its row reads ok while tumwater declares the check itself, so
 its detail is checkBuildCheck's ok sentence, whole. The amber detail is the warn sentence of the
-doctor row it twins (checkBrief, checkRoleNotes — read separately for the `role-notes-truncated`
-and the `role-lessons-over-cap` arms, so both carry the same joined sentence when both halves warn,
-checkSalvagePatches,
+doctor row it twins (checkBrief, checkRoleNotes — read once per poll and shared by the
+`role-notes-truncated` and `role-lessons-over-cap` arms, so both carry the same joined sentence
+when both halves warn, checkSalvagePatches,
 smallPoolProblems; config-problem phrases the `init` row's config-validity
 failure from the `configProblem` string, with the remedy) — so the rendered alert and the
 `tumwater doctor` row cannot disagree on the trigger, the caps, or the remedy, and both
