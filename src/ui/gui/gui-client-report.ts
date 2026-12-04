@@ -449,6 +449,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         (seriesHasAny(d, "selfCheckRevertedRunsByRole") ? block("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole(d)) : "") +
         (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : "") +
         (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : "") +
+        (!d.role && seriesHasAny(d, "failedRunsByModel") ? block("Failed runs by model", chartFailedRunsByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "tokensByModel") ? block("Tokens by model", chartTokensByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "promptTokensByModel") ? block("Prompt tokens by model", chartPromptTokensByModel(d)) : "") +
         (!d.role && seriesHasAny(d, "cacheReadTokensByModel") ? block("Cached prompt tokens by model", chartCacheReadTokensByModel(d)) : "") +

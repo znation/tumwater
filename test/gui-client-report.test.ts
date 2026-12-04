@@ -1538,6 +1538,49 @@ test("the Usage render chain gates the Cut-off runs by model chart right after E
 });
 
 
+test("the Failed runs by model chart stacks per model and seriesHasAny gates it", () => {
+  interface Builders {
+    chartRunsByModel(d: ReportData): string;
+    chartFailedRunsByModel(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { chartRunsByModel, chartFailedRunsByModel, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["chartRunsByModel", "chartFailedRunsByModel", "seriesHasAny"],
+  );
+  const mkDay = (date: string, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole: {}, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { runsByModel: { "acme/m1": 2, "acme/m2": 1 }, failedRunsByModel: { "acme/m1": 2, "acme/m2": 1 } }),
+    mkDay("2026-09-02", { runsByModel: { "acme/m1": 1 }, failedRunsByModel: { "acme/m1": 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.deepEqual(titles(chartFailedRunsByModel(data)), ["2026-09-01 · acme/m1: 2 failed runs", "2026-09-01 · acme/m2: 1 failed run", "2026-09-02 · acme/m1: 1 failed run"]);
+  assert.equal(legendOf(chartFailedRunsByModel(data)), legendOf(chartRunsByModel(data)));
+  const empty = mk([mkDay("2026-09-01"), mkDay("2026-09-02")]);
+  assert.equal(seriesHasAny(empty, "failedRunsByModel"), false);
+  assert.equal(seriesHasAny(data, "failedRunsByModel"), true);
+  const onlyZero = mk([mkDay("2026-09-01", { failedRunsByModel: { "acme/m1": 0 } }), mkDay("2026-09-02")]);
+  assert.equal(titles(chartFailedRunsByModel(onlyZero)).length, 0);
+  assert.equal(seriesHasAny(onlyZero, "failedRunsByModel"), false);
+});
+
+test("the Usage render chain gates the Failed runs by model chart right after Runs by model", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const runs = chain.indexOf('block("Runs by model"');
+  const failed = chain.indexOf('block("Failed runs by model"');
+  const tokens = chain.indexOf('block("Tokens by model"');
+  assert.ok(runs >= 0, "the Runs by model term exists");
+  assert.ok(failed > runs, "Failed runs by model sits after Runs by model");
+  assert.ok(failed < tokens, "Failed runs by model sits before Tokens by model");
+  assert.match(chain, /!d\.role && seriesHasAny\(d, "failedRunsByModel"\) \? block\("Failed runs by model", chartFailedRunsByModel\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("Failed runs by model", chartFailedRunsByModel\(d\)\)/g) || []).length, 1);
+});
+
 test("the Self-check reverted runs by model chart stacks per model and seriesHasAny gates it", () => {
   interface Builders {
     chartRunsByModel(d: ReportData): string;
