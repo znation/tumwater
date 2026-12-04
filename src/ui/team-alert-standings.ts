@@ -13,8 +13,8 @@
  * roleLessonsOverCap, salvagePatches, configProblem) and this module raises each as its
  * alert when its flag stands, phrasing the detail from the same check or selector the
  * doctor row runs (doctor-project-checks.ts checkBuildCheck, doctor-checks.ts checkBrief,
- * doctor-role-notes.ts checkRoleNotes (twice — once for the notes arm and once for the lessons
- * arm), doctor-salvage.ts checkSalvagePatches,
+ * doctor-role-notes.ts checkRoleNotes (once per poll, shared by the notes and lessons arms),
+ * doctor-salvage.ts checkSalvagePatches,
  * doctor-contention-checks.ts smallPoolProblems, or
  * the doctor `init` row's config-validity check for config-problem), so the alert and the
  * row cannot drift on the trigger, the caps, or the remedy. The raw fields stay the
@@ -90,15 +90,16 @@ function pushBriefTruncatedAlert(out: TeamAlert[], root: string): void {
 
 // The row's warn sentence names every over-bound role (capped, with "and N more") and the
 // remedy, so the alert reuses it whole; the title's count is the snapshot array's length,
-// which the row's named cap would undercount past three roles.
+// which the row's named cap would undercount past three roles. The row is derived once per
+// poll (both arms may raise it) — a cached doctor-twin row serves them both.
 function pushRoleNotesAlert(
   out: TeamAlert[],
   over: NonNullable<StatusSnapshot["roleNotesOverCap"]>,
-  root: string,
+  row: CheckOutcome,
 ): void {
   pushDoctorTwinAlert(
     out,
-    checkRoleNotes(root),
+    row,
     "role-notes-truncated",
     `${plural(over.length, "role note", "role notes")} over the ${ROLE_NOTES_MAX_BYTES}-character read bound`,
   );
@@ -111,11 +112,11 @@ function pushRoleNotesAlert(
 function pushRoleLessonsAlert(
   out: TeamAlert[],
   over: NonNullable<StatusSnapshot["roleLessonsOverCap"]>,
-  root: string,
+  row: CheckOutcome,
 ): void {
   pushDoctorTwinAlert(
     out,
-    checkRoleNotes(root),
+    row,
     "role-lessons-over-cap",
     `${plural(over.length, "role", "roles")} over the ${ROLE_LESSONS_MAX_COUNT}-lesson / ${ROLE_LESSONS_MAX_BYTES}-byte lessons caps`,
   );
@@ -177,10 +178,16 @@ export function buildStandingAlerts(input: StandingAlertsInput): TeamAlert[] {
   if (snap.noDeclaredCheck) pushNoCheckAlert(out, config, root);
   if (snap.noBrief) pushNoBriefAlert(out, root);
   if (snap.briefTruncated) pushBriefTruncatedAlert(out, root);
-  if (snap.roleNotesOverCap && snap.roleNotesOverCap.length > 0)
-    pushRoleNotesAlert(out, snap.roleNotesOverCap, root);
-  if (snap.roleLessonsOverCap && snap.roleLessonsOverCap.length > 0)
-    pushRoleLessonsAlert(out, snap.roleLessonsOverCap, root);
+  const roleNotesArmed = (snap.roleNotesOverCap?.length ?? 0) > 0 || (snap.roleLessonsOverCap?.length ?? 0) > 0;
+  if (roleNotesArmed) {
+    // One row derivation serves both arms: the alert and the doctor row stay twins by
+    // construction, and the two arms share the same row (notes and lessons are read together).
+    const roleNotesRow = checkRoleNotes(root);
+    if (snap.roleNotesOverCap && snap.roleNotesOverCap.length > 0)
+      pushRoleNotesAlert(out, snap.roleNotesOverCap, roleNotesRow);
+    if (snap.roleLessonsOverCap && snap.roleLessonsOverCap.length > 0)
+      pushRoleLessonsAlert(out, snap.roleLessonsOverCap, roleNotesRow);
+  }
   if (snap.salvagePatches && snap.salvagePatches.length > 0)
     pushSalvagePatchesAlert(out, root, config.sessionRetentionDays);
   pushInstancePoolAlert(out, config);
