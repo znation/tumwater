@@ -21,8 +21,8 @@
  *                                     each run names how long it took (from its run_start)
  *                                     and the model selector its run_start named, and its
  *                                     prompt tokens with their cache-read and pre-edit shares, and
-                                    the run's spend (real cost then subscription-equivalent
-                                    estimated spend, each named only when positive);
+ *                                     the run's spend (real cost then subscription-equivalent
+ *                                     estimated spend, each named only when positive);
  *                                     a run whose run_end was truncated at the model's
  *                                     context ceiling names ` (cut off)` and a run whose pre-queue
  *                                     self-check reverted its whole change names
