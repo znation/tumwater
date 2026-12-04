@@ -202,9 +202,9 @@ export interface RoleViewPayload {
    * (subscription) cost summed from the same `run_end` events `recentOutcomes` reads, each
    * folded through the shared `eventUsage` finiteness guard so a torn field contributes 0.
    * The sum's window is the single `readEvents` call `recentOutcomes` already makes, so the
-   * two per-role facts cannot drift on what they cover. Absent when all three are 0 (the
+   * two per-role facts cannot drift on what they cover. Absent when all six are 0 (the
    * report's zero-means-absent convention), so a never-costly role's JSON is unchanged. */
-  usage?: { tokens: number; costUsd: number; notionalCostUsd: number };
+  usage?: { tokens: number; costUsd: number; notionalCostUsd: number; promptTokens: number; cacheReadTokens: number; preEditPromptTokens: number };
   /** The role's `maxDailyCostUsdPerRole` cap and today's spend against it, from the same
    * `roleCapVerdicts` the scheduler's gate and the status `capPaused` observer fold: `over` is
    * whether the role is held until local midnight, `spentUsd` the base role's instances' summed

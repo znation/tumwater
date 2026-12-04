@@ -972,15 +972,15 @@ test("role payload sums the role's usage and renders a Spend line", () => {
   const dir = root();
   const now = Date.now();
   writeEvents(dir, [
-    { ts: now - 180_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 6000, costUsd: 0.02 }, // retired-name-ok: legacy event field in a fixture
-    { ts: now - 120_000, loop: "feature", type: "run_end", run: 2, result: "no_change", tokens: 6500, costUsd: 0.03, notionalCostUsd: 0.05 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 180_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 6000, costUsd: 0.02, promptTokens: 30000, cacheReadTokens: 15000, preEditPromptTokens: 10000 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 120_000, loop: "feature", type: "run_end", run: 2, result: "no_change", tokens: 6500, costUsd: 0.03, notionalCostUsd: 0.05, promptTokens: 50000, cacheReadTokens: 25000, preEditPromptTokens: 10000 }, // retired-name-ok: legacy event field in a fixture
     // Another role's spend is not folded into this role's sum.
     { ts: now - 60_000, loop: "other", type: "run_end", run: 1, result: "changed", tokens: 99999, costUsd: 9.99 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const p = rolePayload(dir, "feature", NO_MODELS);
-  assert.deepEqual(p.usage, { tokens: 12500, costUsd: 0.05, notionalCostUsd: 0.05 });
+  assert.deepEqual(p.usage, { tokens: 12500, costUsd: 0.05, notionalCostUsd: 0.05, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000 });
   const md = renderRoleMarkdown(p);
-  assert.match(md, /- Spend: \$0\.05 · 12\.5k tokens · \$0\.05 notional/);
+  assert.match(md, /- Spend: \$0\.05 · 12\.5k tokens · 80\.0k prompt tokens \(50% cached · 25% pre-edit\) · \$0\.05 notional/);
   // The line sits after Inbox and before the schedule lines.
   assert.ok(md.indexOf("- Inbox: 0") < md.indexOf("- Spend:"));
   assert.ok(md.indexOf("- Spend:") < md.indexOf("- Next run:"));
@@ -990,6 +990,29 @@ test("role payload sums the role's usage and renders a Spend line", () => {
     { ts: now - 60_000, loop: "feature", type: "run_end", run: 3, result: "changed", tokens: 1200, costUsd: 0.01 }, // retired-name-ok: legacy event field in a fixture
   ]);
   assert.match(renderRoleMarkdown(rolePayload(dir, "feature", NO_MODELS)), /- Spend: \$0\.01 · 1200 tokens$/m);
+});
+
+test("a prompt-only window carries usage and a prompt-token Spend line", () => {
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", promptTokens: 80000, cacheReadTokens: 0, preEditPromptTokens: 0 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.deepEqual(p.usage, { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 80000, cacheReadTokens: 0, preEditPromptTokens: 0 });
+  assert.match(renderRoleMarkdown(p), /- Spend: \$0\.00 · 0 tokens · 80\.0k prompt tokens/);
+  // pre-edit-only: (25% pre-edit) with no cached share
+  const dir2 = root();
+  writeEvents(dir2, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1200, promptTokens: 80000, preEditPromptTokens: 20000 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.match(renderRoleMarkdown(rolePayload(dir2, "feature", NO_MODELS)), /- Spend: \$0\.00 · 1200 tokens · 80\.0k prompt tokens \(25% pre-edit\)/);
+  // a share larger than the prompt clamps to 100%
+  const dir3 = root();
+  writeEvents(dir3, [
+    { ts: now - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 100, promptTokens: 10000, cacheReadTokens: 50000 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.match(renderRoleMarkdown(rolePayload(dir3, "feature", NO_MODELS)), /- Spend: \$0\.00 · 100 tokens · 10\.0k prompt tokens \(100% cached\)/);
 });
 
 test("a never-costly or never-run role carries no usage field or Spend line", () => {
@@ -1018,7 +1041,7 @@ test("a torn run_end line contributes nothing to the usage sum", () => {
     { ts: "not-a-number", loop: "feature", type: "run_end", run: 3, result: "changed", tokens: 999, costUsd: 0.5 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const p = rolePayload(dir, "feature", NO_MODELS);
-  assert.deepEqual(p.usage, { tokens: 700, costUsd: 0.01, notionalCostUsd: 0 });
+  assert.deepEqual(p.usage, { tokens: 700, costUsd: 0.01, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 });
 });
 
 test("role markdown renders the Recent runs section before the instructions", () => {

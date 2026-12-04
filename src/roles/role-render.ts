@@ -1,6 +1,6 @@
 import { joinParts } from "../text/text.js";
 import { agree, shortSpanPhrase } from "../text/phrases.js";
-import { compactTokens, usd } from "../text/format.js";
+import { compactTokens, wholePercent, usd } from "../text/format.js";
 import { clockHm, formatAge, formatTimestamp, humanAgo, humanSeconds, nextRunPhrase, secondsUntil } from "../text/datetime.js";
 import { windowLabel } from "../agent/subscription-account.js";
 import { backendDefaultLabel, backendDisplayName } from "../agent/backend-traits.js";
@@ -421,15 +421,23 @@ function inboxLine(p: RoleViewPayload): string[] {
 
 /** The role's own spend over its retained event window (role-view-payload.ts's usage,
  * summed from the same run_end events recentOutcomes reads): how much the role burned on
- * tokens and cost,
- * with a notional suffix only when a claude-subscription seam burned non-zero notional spend
- * (plans/agent-backends.md part 6a). Absent for a never-costly role, so old `tumwater role`
- * goldens are byte-identical. Guarded on `p.usage`. One home for "how much has this role
- * burned?". */
+ * tokens and cost, with a prompt-token clause and its cache-then-pre-edit shares when the
+ * window carries prompt tokens, and a notional suffix only when a claude-subscription seam
+ * burned non-zero notional spend (plans/agent-backends.md part 6a). Absent for a
+ * never-costly role, so old `tumwater role` goldens are byte-identical. Guarded on `p.usage`.
+ * One home for "how much has this role burned?". */
 function spendLine(p: RoleViewPayload): string[] {
   if (!p.usage) return [];
-  let spend = `- Spend: ${usd(p.usage.costUsd)} · ${compactTokens(p.usage.tokens)} tokens`;
-  if (p.usage.notionalCostUsd !== 0) spend += ` · ${usd(p.usage.notionalCostUsd)} notional`;
+  const u = p.usage;
+  let spend = `- Spend: ${usd(u.costUsd)} · ${compactTokens(u.tokens)} tokens`;
+  if (u.promptTokens > 0) {
+    spend += ` · ${compactTokens(u.promptTokens)} prompt tokens`;
+    const parts: string[] = [];
+    if (u.cacheReadTokens > 0) parts.push(`${wholePercent(Math.min(u.cacheReadTokens, u.promptTokens), u.promptTokens)}% cached`);
+    if (u.preEditPromptTokens > 0) parts.push(`${wholePercent(Math.min(u.preEditPromptTokens, u.promptTokens), u.promptTokens)}% pre-edit`);
+    if (parts.length > 0) spend += ` (${parts.join(" · ")})`;
+  }
+  if (u.notionalCostUsd !== 0) spend += ` · ${usd(u.notionalCostUsd)} notional`;
   return [spend];
 }
 

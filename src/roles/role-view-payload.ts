@@ -185,7 +185,7 @@ function usageFields(p: AssemblePayloadParams): Partial<RoleViewPayload> {
   const { recentOutcomes, usage, dailyCap, dailyCapHitAt } = p;
   return {
     ...(recentOutcomes.length > 0 ? { recentOutcomes } : {}),
-    ...(usage.tokens !== 0 || usage.costUsd !== 0 || usage.notionalCostUsd !== 0 ? { usage } : {}),
+    ...(usage.tokens !== 0 || usage.costUsd !== 0 || usage.notionalCostUsd !== 0 || usage.promptTokens !== 0 || usage.cacheReadTokens !== 0 || usage.preEditPromptTokens !== 0 ? { usage } : {}),
     ...(dailyCap ? { dailyCap } : {}),
     ...(dailyCapHitAt !== undefined ? { dailyCapHitAt } : {}),
   };

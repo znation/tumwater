@@ -57,19 +57,22 @@ export function historyOf(
   // The role's own spend over the same retained window, summed per-run_end through the shared
   // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric
   // field reads as 0, and a line without a usable ts is as unusable as an absent one, matching
-  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when all three
+  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when all six
   // sums are 0, keeping a never-costly role's JSON unchanged (the report's zero-means-absent
   // convention).
-  const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number }>(
+  const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number; promptTokens: number; cacheReadTokens: number; preEditPromptTokens: number }>(
     (acc, ev) => {
       if (finiteNumber(ev.ts, null) === null) return acc;
       const u = eventUsage(ev);
       acc.tokens += u.tokens;
       acc.costUsd += u.costUsd;
       acc.notionalCostUsd += u.notionalCostUsd;
+      acc.promptTokens += u.promptTokens;
+      acc.cacheReadTokens += u.cacheReadTokens;
+      acc.preEditPromptTokens += u.preEditPromptTokens;
       return acc;
     },
-    { tokens: 0, costUsd: 0, notionalCostUsd: 0 },
+    { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 },
   );
   return { recentOutcomes, usage };
 }

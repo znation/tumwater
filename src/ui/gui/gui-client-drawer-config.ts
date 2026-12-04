@@ -219,7 +219,17 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       const real = num(u.costUsd);
       const tokens = num(u.tokens);
       const notional = num(u.notionalCostUsd);
+      const prompt = num(u.promptTokens);
+      const cache = num(u.cacheReadTokens);
+      const preEdit = num(u.preEditPromptTokens);
       let spend = fmtUsd(real) + " · " + fmtTokens(tokens) + " tokens";
+      if (prompt > 0) {
+        spend += " · " + fmtTokens(prompt) + " prompt tokens";
+        const parts = [];
+        if (cache > 0) parts.push(Math.round((100 * Math.min(cache, prompt)) / prompt) + "% cached");
+        if (preEdit > 0) parts.push(Math.round((100 * Math.min(preEdit, prompt)) / prompt) + "% pre-edit");
+        if (parts.length > 0) spend += " (" + parts.join(" · ") + ")";
+      }
       if (notional !== 0) spend += " · " + fmtUsd(notional) + " notional";
       rows.push(kvRow("Spend", spend));
     }

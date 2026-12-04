@@ -1,5 +1,5 @@
 import { dayKey } from "../text/datetime.js";
-import { finiteNumber, parseJsonObject } from "../files/json-object.js";
+import { finiteNumber, nonNegativeNumber, parseJsonObject } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { readTailTextWithEnd } from "../files/tail.js";
@@ -79,12 +79,17 @@ export function eventRun(ev: HarnessEvent): number {
  * `tumwater history`'s rows and --json, the usage report's fold), so the field rule —
  * including what a corrupt value contributes — lives beside the consumers, not re-spelled
  * per consumer. `notionalCostUsd` (subscription spend, plans/agent-backends.md part 6a) is
- * coerced the same way. */
-export function eventUsage(ev: HarnessEvent): { tokens: number; costUsd: number; notionalCostUsd: number } {
+ * coerced the same way. The three prompt readings — `promptTokens`, `cacheReadTokens` and
+ * `preEditPromptTokens` — are read with the non-negative guard, so a torn, non-numeric or
+ * negative reading contributes 0 rather than poisoning a share. */
+export function eventUsage(ev: HarnessEvent): { tokens: number; costUsd: number; notionalCostUsd: number; promptTokens: number; cacheReadTokens: number; preEditPromptTokens: number } {
   const tokens = finiteNumber(ev.tokens, 0);
   const costUsd = finiteNumber(ev.costUsd, 0);
   const notionalCostUsd = finiteNumber(ev.notionalCostUsd, 0);
-  return { tokens, costUsd, notionalCostUsd };
+  const promptTokens = nonNegativeNumber(ev.promptTokens, 0);
+  const cacheReadTokens = nonNegativeNumber(ev.cacheReadTokens, 0);
+  const preEditPromptTokens = nonNegativeNumber(ev.preEditPromptTokens, 0);
+  return { tokens, costUsd, notionalCostUsd, promptTokens, cacheReadTokens, preEditPromptTokens };
 }
 
 /** Pair the run_start events of `events` by run, keyed `${role}#${run}` → the start event

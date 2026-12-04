@@ -1231,14 +1231,14 @@ test("the role drawer renders a Spend row from the role payload's usage", async 
       notes: null,
       nextPrompt: null,
       inboxCount: 0,
-      usage: { tokens: 12500, costUsd: 0.05, notionalCostUsd: 0.05 },
+      usage: { tokens: 12500, costUsd: 0.05, notionalCostUsd: 0.05, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000 },
     },
   };
   const t = openDrawer(["toggleRole"], { status: workingStatus(), responses });
   t.scope.toggleRole("clean");
   await flush();
   const role = t.paintedFor("drawerrole");
-  assert.match(role, /<dt>Spend<\/dt><dd[^>]*>\$0\.05 · 12\.5k tokens · \$0\.05 notional<\/dd>/);
+  assert.match(role, /<dt>Spend<\/dt><dd[^>]*>\$0\.05 · 12\.5k tokens · 80\.0k prompt tokens \(50% cached · 25% pre-edit\) · \$0\.05 notional<\/dd>/);
 
   // A zero notional omits the notional suffix.
   const noNotional = openDrawer(["toggleRole"], {
@@ -1248,6 +1248,15 @@ test("the role drawer renders a Spend row from the role payload's usage", async 
   noNotional.scope.toggleRole("clean");
   await flush();
   assert.match(noNotional.paintedFor("drawerrole"), /<dt>Spend<\/dt><dd[^>]*>\$0\.01 · 1200 tokens<\/dd>/);
+
+  // A prompt-only usage still renders the row.
+  const promptOnly = openDrawer(["toggleRole"], {
+    status: workingStatus(),
+    responses: { "/api/role?role=clean": { notes: null, nextPrompt: null, inboxCount: 0, usage: { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 0 } } },
+  });
+  promptOnly.scope.toggleRole("clean");
+  await flush();
+  assert.match(promptOnly.paintedFor("drawerrole"), /<dt>Spend<\/dt><dd[^>]*>\$0\.00 · 0 tokens · 80\.0k prompt tokens \(50% cached\)<\/dd>/);
 
   // No usage on the payload: no Spend row.
   const none = openDrawer(["toggleRole"], {

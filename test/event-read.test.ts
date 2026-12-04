@@ -30,26 +30,41 @@ test("eventRole answers '?' for absent, empty, and non-string role fields", () =
 });
 
 test("eventUsage coerces non-numeric or non-finite usage to 0 and passes real numbers through", () => {
-  assert.deepEqual(eventUsage(ev({ tokens: 120, costUsd: 0.5 })), { tokens: 120, costUsd: 0.5, notionalCostUsd: 0 });
+  assert.deepEqual(eventUsage(ev({ tokens: 120, costUsd: 0.5 })), { tokens: 120, costUsd: 0.5, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 });
   // `unknown` through the index signature: absent, wrong-typed, NaN, and Infinity all read as 0,
   // so a corrupt line contributes nothing instead of poisoning a report's totals with NaN.
-  assert.deepEqual(eventUsage(ev({})), { tokens: 0, costUsd: 0, notionalCostUsd: 0 });
+  assert.deepEqual(eventUsage(ev({})), { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 });
   assert.deepEqual(eventUsage(ev({ tokens: "many" as unknown as number })), {
     tokens: 0,
     costUsd: 0,
     notionalCostUsd: 0,
+    promptTokens: 0,
+    cacheReadTokens: 0,
+    preEditPromptTokens: 0,
   });
   assert.deepEqual(
     eventUsage(ev({ tokens: Number.NaN, costUsd: Number.POSITIVE_INFINITY })),
-    { tokens: 0, costUsd: 0, notionalCostUsd: 0 },
+    { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 },
   );
   // Subscription spend is coerced the same way and passes a real number through.
-  assert.deepEqual(eventUsage(ev({ notionalCostUsd: 3 })), { tokens: 0, costUsd: 0, notionalCostUsd: 3 });
+  assert.deepEqual(eventUsage(ev({ notionalCostUsd: 3 })), { tokens: 0, costUsd: 0, notionalCostUsd: 3, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 });
   assert.deepEqual(eventUsage(ev({ notionalCostUsd: "lots" as unknown as number })), {
     tokens: 0,
     costUsd: 0,
     notionalCostUsd: 0,
+    promptTokens: 0,
+    cacheReadTokens: 0,
+    preEditPromptTokens: 0,
   });
+  // Prompt readings pass through; negative and non-finite readings read as 0.
+  assert.deepEqual(
+    eventUsage(ev({ promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000 })),
+    { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 80000, cacheReadTokens: 40000, preEditPromptTokens: 20000 },
+  );
+  assert.deepEqual(
+    eventUsage(ev({ promptTokens: -5, cacheReadTokens: Number.NaN, preEditPromptTokens: "x" as unknown as number })),
+    { tokens: 0, costUsd: 0, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 },
+  );
 });
 
 test("eventDayKey buckets by ts and answers null when ts is not a number", () => {
