@@ -62,9 +62,9 @@ Read the state before you write anything:
 
 - \`tumwater status\` — what the team is doing now, and what it is waiting on.
 - \`tumwater history --result problems\` — the runs that failed and what they hit.
-- \`tumwater plan --list\` and \`tumwater bug --list\` — the open entries, numbered the way every
-  later command numbers them, each marked \`[working on it: …]\`, \`[blocked: …]\`, or held.
-- \`tumwater questions\` — what the roles asked that nobody has answered.
+- \`tumwater backlog\` — the plans, bugs and open questions in one document, numbered the way
+  their own lists number them, each marked \`[working on it: …]\` or \`[blocked: …]\`; \`--ready\`
+  keeps only what a role could claim and \`--held\` the parked ones.
 - \`tumwater doctor\` — whether the repo is ready and its safety gates are running.
 - \`tumwater issues\` — what the GitHub-issues mirror last saw: the open issues its scan found and
   what tumwater did about each, read straight from its ledger file, so an empty read means the

@@ -34,7 +34,7 @@ In the order they are worth doing, most first:
 2. In a second terminal, open your own agent in the same repo and tell it to run `tumwater guide`
    before it does anything else.
 3. Have it orient first: `tumwater status`, `tumwater history --result problems`,
-   `tumwater plan --list`, `tumwater bug --list`, `tumwater questions`, `tumwater doctor`, and
+   `tumwater backlog` (one list of the plans, bugs and open questions), `tumwater doctor`, and
    `tumwater issues` on a repo whose GitHub issues the mirror reads.
 4. Ask it to investigate what you care about, then to file, sharpen, reorder, or retire entries —
    one entry at a time with `tumwater plan` and `tumwater bug`, or by editing the backlog files and

@@ -44,6 +44,19 @@ test("the guide body fits 100 columns, as the planned entry wraps it", () => {
   assert.deepEqual(wide, []);
 });
 
+test("the Orient first section names the combined backlog command and no per-list calls", () => {
+  // Expected strings come from the backlog contract (cli-help-text.ts), never from the guide.
+  const body = guideText();
+  const section = body.split("## Orient first")[1]?.split("## ")[0] ?? "";
+  assert.ok(section.length > 0, "the Orient first section exists");
+  assert.match(section, /^- `tumwater backlog` — /m);
+  assert.match(section, /--ready/);
+  assert.match(section, /--held/);
+  assert.ok(!section.includes("`tumwater plan --list`"), "no plan --list bullet");
+  assert.ok(!section.includes("`tumwater bug --list`"), "no bug --list bullet");
+  assert.ok(!section.includes("`tumwater questions`"), "no questions bullet");
+});
+
 test("the guide names only commands `tumwater help` lists", () => {
   // The drift check the planned entry asks for: extract every `tumwater <word>` from the printed
   // guide and require each word to be a command the help lists. Prose words that follow
