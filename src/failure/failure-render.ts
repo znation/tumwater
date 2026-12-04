@@ -265,12 +265,13 @@ function pushFailedRunsByModel(lines: string[], data: FailureReportData): void {
 
 /** The same runs priced by what they cost, so a 30-minute timeout outranks ten 200-ms
  * errors that the Outcome table above weighs equally. Two parts: the role × class table of
- * hours and dollars, then the top loss causes by time (an error cluster, a role's
+ * hours and dollars, then the two loss rankings — by time, then by real plus estimated spend —
+ * (an error cluster, a role's
  * no_change total — the quiet loss no cluster names, a review-rejected authoring span, a
  * merge-conflict/merge-blocked authoring span, a context cut-off (a run truncated at
  * its model's ceiling, a cost of length the harness resumes rather than quiet idleness),
  * or discarded authoring the pre-queue self-check's fix-up reverted whole).
- * Grows only with the role catalog (fixed by config) and the LOSS_TOP cut, so the byte
+ * Grows only with the role catalog (fixed by config) and the two LOSS_TOP cuts, so the byte
  * bound argued above holds. */
 function pushTimeAndSpend(lines: string[], data: FailureReportData): void {
   lines.push("");
@@ -281,6 +282,7 @@ function pushTimeAndSpend(lines: string[], data: FailureReportData): void {
   }
   pushTimeSpendRows(lines, data);
   pushLossCauses(lines, data);
+  pushLossCausesBySpend(lines, data);
 }
 
 /** The role × class table of hours and dollars. */
@@ -315,6 +317,24 @@ function pushLossCauses(lines: string[], data: FailureReportData): void {
   if (data.lossCausesHidden > 0) {
     const noun = agree(data.lossCausesHidden, "cause", "causes");
     lines.push(`_+${data.lossCausesHidden} more loss ${noun} by time not listed_`);
+  }
+}
+
+/** The top loss causes by real plus estimated spend, capped at the same LOSS_TOP cut. Returns
+ * without printing when no cause reports positive real or estimated spend, so a free team's
+ * digest stays byte-identical to the by-time one. */
+function pushLossCausesBySpend(lines: string[], data: FailureReportData): void {
+  if (data.lossCausesBySpend.length === 0) return;
+  const anySpent = data.lossCausesBySpend.some((c) => c.costUsd + (c.notionalCostUsd ?? 0) > 0);
+  if (!anySpent) return;
+  lines.push("");
+  lines.push("**Top loss causes by spend:**");
+  for (const c of data.lossCausesBySpend) {
+    lines.push(`- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)}${estimatedSuffix(c.notionalCostUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`);
+  }
+  if (data.lossCausesBySpendHidden > 0) {
+    const noun = agree(data.lossCausesBySpendHidden, "cause", "causes");
+    lines.push(`_+${data.lossCausesBySpendHidden} more loss ${noun} by spend not listed_`);
   }
 }
 

@@ -1392,3 +1392,58 @@ test("a no-notional digest renders the time-and-spend cell and loss line byte-id
   assert.match(md, /\| 1\.0 h · \$0\.05 \|/);
   assert.match(md, /- 1\.0 h · \$0\.05 — 1 run: boom/);
 });
+
+test("digest prints a by-spend loss ranking when a cause reported spend, and stays byte-identical otherwise", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "alpha", type: "run_end", result: "error", error: "A", durationMs: 3_600_000, costUsd: 0 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0), loop: "beta", type: "run_end", result: "error", error: "B", durationMs: 360_000, costUsd: 0, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  const byTimeIdx = md.indexOf("**Top loss causes by time:**");
+  const bySpendIdx = md.indexOf("**Top loss causes by spend:**");
+  assert.ok(bySpendIdx > byTimeIdx, "the spend ranking prints after the by-time ranking");
+  assert.match(md, /- 0\.1 h · \$0\.00 · \$0\.42 est\. — 1 run: B \(beta\)/);
+  assert.match(md, /- 1\.0 h · \$0\.00 — 1 run: A \(alpha\)/);
+});
+
+test("over-cut spend ranking prints its own remainder line", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    ...["a", "b", "c", "d", "e", "f", "g"].map((m, i) => ({
+      ts: at(0),
+      loop: `role${i}`, // retired-name-ok: legacy event field in a fixture
+      type: "run_end",
+      result: "error",
+      error: `failure ${m}`,
+      durationMs: 1000,
+      costUsd: i === 5 ? 9 : 0,
+    })),
+  ]);
+  const data = collectFailureReport(root, 1);
+  assert.equal(data.lossCausesBySpend[0]!.example, "failure f");
+  const md = renderFailureMarkdown(data);
+  assert.match(md, /_\+2 more loss causes by time not listed_/);
+  assert.match(md, /_\+2 more loss causes by spend not listed_/);
+});
+
+test("a no-spend digest prints no spend heading and is byte-identical to the by-time-only digest", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.equal(md.includes("by spend"), false);
+});
+
+test("report --failures --json carries lossCausesBySpend and lossCausesBySpendHidden", async () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "beta", type: "run_end", run: 1, result: "error", error: "B", durationMs: 360_000, costUsd: 0, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const ok = await runCli(root, "report", "--failures", "--json");
+  assert.equal(ok.code, 0);
+  const parsed = JSON.parse(ok.out) as { lossCausesBySpend: Array<{ example: string }>; lossCausesBySpendHidden: number };
+  assert.equal(parsed.lossCausesBySpend[0]!.example, "B");
+  assert.equal(parsed.lossCausesBySpendHidden, 0);
+});

@@ -408,6 +408,11 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
   /** How many distinct causes the LOSS_TOP slice dropped — the render's remainder marker
    * reads it, so a capped ranking never passes as a complete itemization (BUGS.md 2026-10-01). */
   lossCausesHidden: number;
+  /** The same causes ranked by real plus estimated spend (costUsd + notionalCostUsd),
+   * descending — the spend lens beside the by-time ranking. */
+  lossCausesBySpend: LossCause[];
+  /** How many distinct causes the LOSS_TOP spend slice dropped. */
+  lossCausesBySpendHidden: number;
 } {
   const starts = runStartMap(allEvents);
   const emptyCell = (): SpendCell => ({ runs: 0, ms: 0, costUsd: 0 });
@@ -483,5 +488,13 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
     }))
     .sort((a, b) => b.ms - a.ms || b.runs - a.runs || a.example.localeCompare(b.example));
   const { visible: lossCauses, hidden: lossCausesHidden } = topAndHidden(rankedLosses, LOSS_TOP);
-  return { timeSpend, lossCauses, lossCausesHidden };
+  const bySpend = [...rankedLosses].sort(
+    (a, b) =>
+      b.costUsd + (b.notionalCostUsd ?? 0) - (a.costUsd + (a.notionalCostUsd ?? 0)) ||
+      b.ms - a.ms ||
+      b.runs - a.runs ||
+      a.example.localeCompare(b.example),
+  );
+  const { visible: lossCausesBySpend, hidden: lossCausesBySpendHidden } = topAndHidden(bySpend, LOSS_TOP);
+  return { timeSpend, lossCauses, lossCausesHidden, lossCausesBySpend, lossCausesBySpendHidden };
 }

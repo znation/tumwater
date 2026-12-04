@@ -763,3 +763,40 @@ test("a torn, negative or non-numeric notional contributes nothing", () => {
   const row = timeSpend.find((r) => r.role === "coverage")!;
   assert.deepEqual(row.classes.merged, { runs: 2, ms: 2000, costUsd: 0.10 });
 });
+
+test("lossCausesBySpend ranks by real plus estimated spend and respects the LOSS_TOP cut", () => {
+  // A at durationMs 3600000, cost 0, no notional; B at 360000, cost 0, notional 0.42.
+  const events = [
+    ev({ source: "alpha", ts: 100, result: "error", error: "A", durationMs: 3_600_000, costUsd: 0 }),
+    ev({ source: "beta", ts: 200, result: "error", error: "B", durationMs: 360_000, costUsd: 0, notionalCostUsd: 0.42 }),
+  ];
+  const { lossCauses, lossCausesBySpend, lossCausesHidden, lossCausesBySpendHidden } = timeAndSpend(events, events);
+  assert.equal(lossCauses[0]!.example, "A", "by-time ranking keeps time order");
+  assert.equal(lossCausesBySpend[0]!.example, "B", "by-spend ranking puts B first");
+  assert.equal(lossCausesBySpend[1]!.example, "A");
+  assert.equal(lossCausesHidden, 0);
+  assert.equal(lossCausesBySpendHidden, 0);
+});
+
+test("by-spend ranking sums real and estimated spend, not either alone", () => {
+  const events = [
+    ev({ source: "alpha", ts: 100, result: "error", error: "summed", durationMs: 1000, costUsd: 1, notionalCostUsd: 1 }),
+    ev({ source: "beta", ts: 200, result: "error", error: "real only", durationMs: 1000, costUsd: 1.5 }),
+  ];
+  const { lossCausesBySpend } = timeAndSpend(events, events);
+  assert.equal(lossCausesBySpend[0]!.example, "summed");
+  assert.equal(lossCausesBySpend[1]!.example, "real only");
+});
+
+test("by-spend ranking carries its own cut line and hidden count", () => {
+  const events = ["r1", "r2", "r3", "r4", "r5", "r6", "r7"].map((role, i) =>
+    // sixth by time (descending ms) carries the largest spend
+    ev({ source: role, ts: 100 + i, result: "error", error: `failure ${"abcdefg"[i]}`, durationMs: 10_000 - i * 1000, costUsd: i === 5 ? 9 : 0 }),
+  );
+  const { lossCauses, lossCausesBySpend, lossCausesHidden, lossCausesBySpendHidden } = timeAndSpend(events, events);
+  assert.equal(lossCauses.length, 5);
+  assert.equal(lossCauses[0]!.example, "failure a");
+  assert.equal(lossCausesBySpend[0]!.example, "failure f");
+  assert.equal(lossCausesHidden, 2);
+  assert.equal(lossCausesBySpendHidden, 2);
+});

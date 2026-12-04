@@ -108,6 +108,8 @@ export interface FailureReportData {
   timeSpend: TimeSpendRow[]; // per role × outcome class: runs, summed wall-clock ms, cost
   lossCauses: LossCause[]; // top LOSS_TOP causes by time: error clusters, no_change, context cut-off, self-check-reverted, review-rejected and merge-conflict/merge-blocked authoring
   lossCausesHidden: number; // distinct causes the LOSS_TOP cut dropped — the render marks the cut
+  lossCausesBySpend: LossCause[]; // the same causes ranked by real plus estimated spend
+  lossCausesBySpendHidden: number; // distinct causes the LOSS_TOP spend slice dropped
   promptStats: PromptStatRow[]; // per-role prompt-token medians, empty when no run_end carries them
   promptStatsByModel?: PromptModelStatRow[]; // per-start-model prompt-token medians; team digest only, absent when empty
   errors: ClusterSection;

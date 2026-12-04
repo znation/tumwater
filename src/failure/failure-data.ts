@@ -365,7 +365,7 @@ function assembleFailureReport(
 
   // Time and spend: the same runs priced by wall-clock span and cost, per role × outcome
   // class, plus the loss ranking that weighs causes by agent-hours rather than run counts.
-  const { timeSpend, lossCauses, lossCausesHidden } = timeAndSpend(runEvents, allEvents);
+  const { timeSpend, lossCauses, lossCausesHidden, lossCausesBySpend, lossCausesBySpendHidden } = timeAndSpend(runEvents, allEvents);
 
   // Prompt-token telemetry: per role, the median prompt tokens a run sent and how much of
   // the prompt budget went out before the first edit. Only runs carrying the field count, so
@@ -420,6 +420,8 @@ function assembleFailureReport(
     timeSpend,
     lossCauses,
     lossCausesHidden,
+    lossCausesBySpend,
+    lossCausesBySpendHidden,
     promptStats,
     ...(promptStatsByModel !== undefined && promptStatsByModel.length > 0 ? { promptStatsByModel } : {}),
     errors,
