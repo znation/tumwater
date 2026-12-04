@@ -1920,7 +1920,7 @@ test("report --json carries totals.promptTokens/cacheReadTokens only when positi
   assert.ok(!("promptTokens" in quietSinceJson.totals) && !("cacheReadTokens" in quietSinceJson.totals));
 });
 
-test("report --since keeps priorTotals free of the prompt cells the reported totals gained", async () => {
+test("report --since carries the prompt cells the reported window gained into priorTotals", async () => {
   const root = makeRepo();
   writeEvents(root, [
     // Older than the prior span, so the prior read is provably complete; not folded into it.
@@ -1932,5 +1932,6 @@ test("report --since keeps priorTotals free of the prompt cells the reported tot
   assert.equal(json.totals.promptTokens, 1200);
   assert.equal(json.totals.cacheReadTokens, 900);
   assert.equal(json.priorTotals.tokensOut, 10);
-  assert.ok(!("promptTokens" in json.priorTotals) && !("cacheReadTokens" in json.priorTotals));
+  assert.equal(json.priorTotals.promptTokens, 800);
+  assert.equal(json.priorTotals.cacheReadTokens, 400);
 });

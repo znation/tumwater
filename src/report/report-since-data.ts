@@ -50,10 +50,8 @@ export function collectReportSince(
   const priorLength = sinceMs - (untilMs ?? 0);
   const priorCutoff = cutoff - priorLength;
   const prior = foldSinceWindow(root, priorCutoff, now, cutoff, now - cutoff);
-  // The prior comparison line names only tokens/runs/commits/cost, so its totals keep the
-  // pre-feature shape even though the reported window's totals gained prompt keys.
   const priorTotals = eventWindowCovers(prior.raw, priorCutoff)
-    ? sinceScopedTotals(prior.acc, bases, false)
+    ? sinceScopedTotals(prior.acc, bases)
     : undefined;
   // The empty-window branch of the shared proof matters here: with no retained events nothing
   // can have rotated away, and printing a rotation note over a fresh install would claim a
@@ -140,21 +138,17 @@ function foldSinceWindow(
  * as one function instead of a ternary buried in the return: the team figure sums the merge-slot
  * fields in (the merge slot's dash tokens/cost are the same team spend the budget charges), while
  * the role branch sums just the base roles through `roleSum` and zeroes the merge counts — a
- * role's merge usage is the merge slot's, not the role's. `withPrompt` is false for the prior
- * window's totals, whose comparison line names only tokens/runs/commits/cost. */
+ * role's merge usage is the merge slot's, not the role's. */
 function sinceScopedTotals(
   acc: UsageFold,
   bases: string[] | undefined,
-  withPrompt = true,
 ): ReportTotals {
-  const prompt = !withPrompt
-    ? 0
-    : bases === undefined
+  const prompt =
+    bases === undefined
       ? Object.values(acc.promptTokensByRole).reduce((sum, n) => sum + n, 0)
       : roleSum(acc.promptTokensByRole, bases);
-  const cache = !withPrompt
-    ? 0
-    : bases === undefined
+  const cache =
+    bases === undefined
       ? Object.values(acc.cacheReadTokensByRole).reduce((sum, n) => sum + n, 0)
       : roleSum(acc.cacheReadTokensByRole, bases);
   const preEdit =
