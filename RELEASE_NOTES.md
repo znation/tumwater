@@ -1,72 +1,97 @@
-# tumwater 0.14.0
+# tumwater 0.15.0
 
 ## Highlights
 
-- Text that goes into every run's prompt now shows how full it is against its cap. This covers
-  `tumwater brief` and the Brief card, the standing instructions in `tumwater role <id>` and the
-  drawer editor, and a custom role's task. Queued prompts show it in `tumwater prompt --list`
-  and the Inbox tab. The role note shows it in `tumwater-notes show`, and the drawer's notes
-  editor counts it live as you type. Each lesson's byte size appears in `tumwater-notes lesson
-  list`/`show`, `tumwater role <id>` and the role drawer.
-- New `tumwater principles [--json]` prints PRINCIPLES.md with its usage against the
-  4000-character cap. The dashboard Settings view has a read-only Principles card that shows
-  the same thing.
-- `tumwater-team status` says why work is or is not happening. Its header names the running
-  build and how far main has moved past it, today's spend against the daily cap, the
-  quiet-hours window, and a new project's bootstrap progress. An idle role's line names the
-  gate holding it (its own daily cap, quiet hours, the budget pause, the disk floor or the
-  maintenance allowance) and when it next runs, and `cut off ×N` when its recent runs keep
-  hitting the context limit. `tumwater-team runs` shows each run's model and how long it took.
-- `tumwater report` and `tumwater report --since` show how long each team-wide gate held new
-  runs (`Held by gates`). They also count cut-off runs by role: runs that hit the model's
-  context limit before finishing. `--since` and the dashboard's window report compare totals
-  with the equal-length window before. The dashboard's day Usage view gets the Held-by-gates
-  line, plus charts of compactions (with the checkpoint share), cut-off runs and GitHub-issue
-  mirror outcomes.
-- The team clears more of its own blocks. A refused plan or bug whose note names a `part N/M`
-  prerequisite releases itself on the next poll once that part lands. After the
-  remote-tracking base ref moves, one ci run is queued about 3 minutes later. A push's
-  hosted-CI result is then read without waiting out ci's two-hour interval. A backlog merge
-  that splices text into a `## ` section heading is rejected.
-- Dashboard: the prompt box keeps each target's unsent draft across page reloads. Each Inbox
-  Queued row has a read-only View, like `tumwater prompt --show <n>`. The Questions tab has a
-  Role picker, and the Health check card has a Search box. The Backlog tile shows how many
-  open entries are ready and how many are held, and the Pending view shows how long each
-  unmerged commit has waited.
+- Prompt tokens, the input side of a run, now show up wherever output tokens already did.
+  Each place also gives the share served from cache and the share sent before the run's first
+  edit. `tumwater status` has a `prompt` column, and `status --json` carries `prompt`,
+  `cacheRead` and `promptLabel`. `tumwater report` and `--since` put them on the `**Totals:**`
+  line and add `Prompt tokens by model`. `tumwater history` puts them in each run's Usage cell,
+  and `history --summary` adds `prompt tok`, `cached` and `pre-edit` columns. They also appear
+  on `tumwater logs` `run_end` lines, `tumwater-team runs` lines, a role's Spend line, and the
+  failure digest's new `Prompt tokens by model` section. The dashboard shows them in the role
+  drawer, the `Runs today` tile, a Usage `Prompt tokens` tile, charts of prompt and cached
+  prompt tokens by model, and charts of pre-edit prompt tokens by role and by model.
+- Failing runs are easier to spot. `tumwater report`'s `**Totals:**` line counts error-class
+  failed runs, and a new `Failed runs by model` line sits beside `Failed runs by role`. The
+  `--since` comparison line names both windows' failed runs and merge failures. On the
+  dashboard, the team view gains a `Failed today` tile, and the `Merged today` tile names the
+  day's merge failures. The Usage view adds a `Failed runs` tile and a `Failed runs by model`
+  chart.
+- Runs that lost their work are marked instead of reading as a plain `no change`. A run whose
+  change the pre-queue self-check reverted is marked in `tumwater history` (listing and trail
+  header), `tumwater-team runs`, `tumwater logs` and the dashboard History table. A run cut off
+  at its model's context limit now gets the ` (cut off)` marker in `tumwater-team runs` and
+  `tumwater logs` too, as it already did in `tumwater history`. `tumwater status`, the
+  dashboard's role rows and `tumwater-team status` show a ` · self-check reverted ×N` streak.
+  `tumwater report` and `--since` count self-check-reverted runs by role and by model, and
+  cut-off runs by model. `history --summary` gets `cut off` and `self-check reverted` columns,
+  and the dashboard Usage view charts the new counts. `tumwater doctor` gets `cut-off streaks`
+  and `self-check reverts` checks that warn about a role whose runs keep ending this way.
+- Subscription runs show what they drew from the plan instead of reading as free `$0.00` runs.
+  Their estimated API-equivalent spend now appears in `history --summary` (`est. cost`), the
+  per-run Usage cells of `tumwater history`, `tumwater role <id>` and the event feed, and
+  `tumwater-team runs`. It also appears in the `--since` comparison line, the failure digest,
+  and the dashboard's `Runs today` tile. A run's trail header names its billing as
+  `subscription` or `API`.
+- Session compactions are broken down further. `history --summary` gains `compactions` and
+  `checkpoint compactions` columns. `tumwater report` adds `Compactions by model` and
+  `Checkpoint compactions by model`. A run's trail header and its `run_end` feed line name its
+  compactions, and the dashboard Usage view charts both new by-model counts.
+- `tumwater logs --result merged|none|refused|problems[,...]` keeps only `run_end` events in
+  those outcome classes, matching `tumwater history --result`. The dashboard Activity feed has
+  a matching Outcome picker.
 
 ## CLI
 
-- `tumwater doctor --grep <text>` keeps only the checks whose name contains the text. Its
-  `github issues` row warns about an open plan or bug that still mirrors an issue closed on
-  GitHub.
-- `tumwater status` shows each role group's spend against its own daily cap below the table,
-  and `--json` carries `roleCaps`.
-- `tumwater diff` shows each unmerged commit's committer age.
-- `tumwater bug --list` shows how many days a held bug has left in its wait for a
-  recurrence.
-- `tumwater backlog --json` rows carry the `since`/`ageDays` pair that the per-list `--json`
-  outputs already carry.
+- `tumwater report --failures` adds a `**Top loss causes by spend:**` ranking next to the
+  by-time one, so a costly cause that falls outside the time top 5 still shows. Its `Time and
+  spend by outcome` cells name each cell's median run duration.
+- `tumwater history --summary` (and `--by model`, and the dashboard's Summary/By model tables)
+  adds a `median time` column.
+- `tumwater report` and `--since` show how long each role's own daily cap held its runs
+  (`Held by role caps`). The dashboard's day Usage view shows the same.
+- `tumwater role <id>`'s Recent runs, and the role drawer, name each run's model selector and
+  its usage.
+- `tumwater status`'s header has a backlog badge (ready, plan, bug and held counts).
+  `tumwater-team status`'s header names the ready and held counts. Each `tumwater backlog
+  --json` plan and bug row names its own hold and the role working on it.
+- `tumwater-team status` names a pending scheduled wake. `tumwater guide` points agents at
+  the combined `tumwater backlog` read.
 
 ## Fixes
 
-- `tumwater config set` refuses an exponent spelling such as `4e1` for plain-number keys and
-  `check.fullIntervalMinutes`. Before, it silently wrote `40`.
-- The Inbox tab and the status snapshot measure a deferred prompt without its not-before
-  marker, so the length matches `tumwater prompt --list`.
-- The dashboard server drops a client that stalls while sending headers after 30 s, not after
-  Node's 5-minute default.
-- Prompt image attachments and a run's git config file are written atomically, so a kill
-  mid-write cannot leave a truncated file.
-- A whole-file config write that is not a JSON object is refused with its type named (`got an
-  array`), matching the config validator.
-- Each poll does less work. The lessons size check is cached, waiting refs' diffs run
-  concurrently, and the main check reads the branch head once instead of twice.
+- Measured spans in `tumwater report` (`Held by gates`, `Held by role caps`, `Main red`) and
+  the failure digest's medians are rounded to the whole second. Before, a real hold could
+  print as raw milliseconds, such as `budget 7200001ms` or `30525071ms`. The dashboard's held
+  lines round the same way.
+- `tumwater report --since … --until …` compared against a prior window of the wrong length.
+  It now uses the bounded window's own length.
+- `Held by gates` no longer counts a team running on the budget fallback model as held until
+  the next resume or midnight.
+- A remote ref move after a restart queued two ci wakes a few minutes apart. It now queues one.
+- An operator command naming an unknown role printed a second `tumwater: cli exit 1` line.
+- The dashboard's review search could attach a body match to the wrong entry after the
+  post-review queue shifted.
+- Flaky-test quarantine matches test names that nest parentheses correctly when it checks
+  whether BUGS.md already has an entry for the test.
+- `tumwater-team status`'s `last:` fragment shows the plain no-change streak, not only the
+  cut-off streak.
+- A wedged `$EDITOR` (for `brief`, `config`, `prompt`, plan/bug and answer edits) is killed
+  after 15 minutes with its own timeout error. `tumwater-notes` refuses a failed stdin read or
+  a flag-shaped `--file` path cleanly.
+- Hand-edited `slots.json` role ids that are not valid ids (such as `../x`) are ignored rather
+  than joined into paths. The refusal self-heal's rollback write is atomic.
+- Each poll does less serial git work: merge pins and scope reads run concurrently, answered
+  questions are read from the file's tail, and concurrent reads of the same pending diff share
+  one git call.
 
 ## Build and tests
 
-- Flaky tests fixed: the signal-kill check tests (the fake `npm` now runs its body directly),
-  `tumwater diff` stdout comparisons that differed only in relative ages, and the `roleCaps`
-  snapshot test, which read the clock twice.
-- `role-view.ts` is split into smaller modules.
+- Flaky tests fixed: the `roleCaps` snapshot test and the held-by-gates report test each read
+  one clock, and the review-precheck-watch failure now names its cause.
+- `gui-gates`/`gui-routes`, `report-usage-types` and `failure-prompt-stats` are split out.
+  The `history --summary` columns come from one ordered table, and the report tests share
+  fixtures.
 
-205 files changed, +8303 / −2022 over 211 commits since v0.13.0
+203 files changed, +10098 / −1664 over 328 commits since v0.14.0
