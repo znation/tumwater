@@ -77,7 +77,18 @@ function comparisonLine(data: SinceReport): string | undefined {
   const cur = data.totals;
   const priorLength = data.sinceMs - (data.untilMs ?? 0);
   const prompt = promptComparisonCell(prior, cur);
-  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
+  const failed = failedComparisonCell(prior, cur);
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs${failed} · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
+}
+
+/** The failed-run clause of the comparison line: ` · 1 → 2 failed runs` after the runs pair
+ * and before the commits pair. Empty when both windows had none, keeping a failure-free window
+ * byte-identical to the line that goes runs → commits directly. */
+function failedComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
+  const priorFailed = prior.failedRuns ?? 0;
+  const curFailed = cur.failedRuns ?? 0;
+  if (priorFailed <= 0 && curFailed <= 0) return "";
+  return ` · ${priorFailed} → ${curFailed} failed runs`;
 }
 
 /** The estimated (subscription API-equivalent) spend clause of the comparison line: ` ·

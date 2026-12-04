@@ -541,3 +541,40 @@ test("role-scoped report totals sum only the listed roles' prompt and cache read
   assert.equal(sinceJson.totals.promptTokens, 7000);
   assert.equal(sinceJson.totals.cacheReadTokens, 5600);
 });
+
+test("report --since comparison line names both windows' failed-run counts", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(7 * HOUR), loop: "clean", type: "run_end", run: 1, result: "error", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "error", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * HOUR), loop: "clean", type: "run_end", run: 3, result: "error", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(HOUR), loop: "feature", type: "run_end", run: 4, result: "changed", tokens: 10, costUsd: 0.5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.match(md.out, /1 → 3 runs · 1 → 2 failed runs · 0 → 0 commits/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.priorTotals.failedRuns, 1);
+  assert.equal(json.totals.failedRuns, 2);
+
+  const scoped = await runCli(root, "report", "--since", "6h", "--role", "feature");
+  assert.match(scoped.out, /0 → 2 runs · 0 → 1 failed runs/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--since", "6h", "--role", "feature", "--json")).out);
+  assert.equal(scopedJson.priorTotals.failedRuns, undefined);
+  assert.equal(scopedJson.totals.failedRuns, 1);
+});
+
+test("report --since omits the failed-run clause when neither window failed", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(7 * HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 9 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "run_end", run: 2, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.doesNotMatch(md.out, /failed runs/);
+  assert.match(md.out, /1 → 1 runs · 0 → 0 commits/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.ok(!("failedRuns" in json.priorTotals), "no priorTotals.failedRuns key");
+  assert.ok(!("failedRuns" in json.totals), "no totals.failedRuns key");
+});

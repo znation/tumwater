@@ -155,6 +155,10 @@ function sinceScopedTotals(
     bases === undefined
       ? sumValues(acc.preEditPromptTokensByRole)
       : roleSum(acc.preEditPromptTokensByRole, bases);
+  const failed =
+    bases === undefined
+      ? sumValues(acc.failedRunsByRole)
+      : roleSum(acc.failedRunsByRole, bases);
   const promptCell =
     prompt > 0
       ? {
@@ -176,6 +180,7 @@ function sinceScopedTotals(
         mergeCostUsd: acc.mergeCostUsd ?? 0,
         ...((acc.mergeFailed ?? 0) > 0 ? { mergeFailed: acc.mergeFailed } : {}),
         ...promptCell,
+        ...(failed > 0 ? { failedRuns: failed } : {}),
       }
     : (() => {
         // The role's own notional spend, from its run_end events; the merge slot's
@@ -189,6 +194,7 @@ function sinceScopedTotals(
           ...(notional > 0 ? { notionalCostUsd: notional } : {}),
           ...zeroMergeCounts(),
           ...promptCell,
+          ...(failed > 0 ? { failedRuns: failed } : {}),
         };
       })();
 }

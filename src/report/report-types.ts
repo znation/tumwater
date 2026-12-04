@@ -244,6 +244,10 @@ export interface ReportTotals {
   /** The pre-edit share of `promptTokens` (`run_end.preEditPromptTokens`), clamped to
    * `promptTokens`; absent when zero/absent — the pre-edit twin of `cacheReadTokens`. */
   preEditPromptTokens?: number;
+  /** The window's error-class `run_end` runs (one per `failedRunsByRole` entry, the rule
+   * `Failed runs by role` ranks; a merge failure is not one). Zero means absent, so a
+   * failure-free window keeps the exact pre-feature shape. Only the `--since` totals set it. */
+  failedRuns?: number;
 }
 
 /** The day report's `totals` group: the window totals plus the backlog-file tallies only the
