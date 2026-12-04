@@ -161,12 +161,18 @@ placeholder or lowers one, and running it twice changes nothing.
 ### Release notes
 
 Every release's notes are hand-written in `RELEASE_NOTES.md` at the repo root, headed
-`# tumwater <version>`: succinct bullets, one line each, grouped under `## …` headings
-(Highlights, Fixes, CLI, Build and tests), each saying what changed since the last release
-and why it matters. The Release workflow prepends them to the generated changelog. Write
-them before cutting, and re-head the file for the next version after cutting — the
-workflow refuses a tag whose notes are missing, empty, or still headed with another
-version.
+`# tumwater <version>`: bullets grouped under `## …` headings (Highlights, Fixes, CLI, Build
+and tests), one for each change since the last release.
+
+Write them in a very succinct style. The goal is to mention each change, not to give every
+detail about it. A bullet is one short line naming the change, plus why it matters only when
+that is not obvious. Leave out the flags, field names, columns, and every command or view a
+change reaches; the docs carry those. For example, write `- Prompt-token counts in status,
+report, history and the dashboard.`, not a paragraph listing each column, tile and JSON key.
+
+The Release workflow prepends them to the generated changelog. Write them before cutting,
+and re-head the file for the next version after cutting — the workflow refuses a tag whose
+notes are missing, empty, or still headed with another version.
 
 ## Checking rendered output by hand
 
