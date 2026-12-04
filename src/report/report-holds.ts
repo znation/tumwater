@@ -7,6 +7,7 @@
  * began before the window is not counted (the same rule report-main-red.ts documents for an
  * open red spell) — the report measures the hold inside the window it was asked for. */
 import type { HarnessEvent } from "../events/events.js";
+import { dayAt, dayKey } from "../text/datetime.js";
 
 /** The four team-wide gates, in stable render order (budget, quiet hours, disk, maintenance). */
 export type GateId = "budget" | "quiet-hours" | "disk" | "maintenance";
@@ -66,13 +67,25 @@ export function gateHeldMs(
   return result;
 }
 
-/** Per-base-role held wall-clock under that role's own daily cap over `[fromMs, toMs)`, from
- * the same spell rules as `gateHeldMs` but keyed by the `role` the role-cap gate wrote (its
- * base id), so instances fold into their group naturally. A role's opener `role_cap_paused`
+/** A role's daily cap lifts at local midnight (the gate logs `role_cap_resumed` then). The
+ * gate keeps its crossing memory in memory only, so a restart across midnight leaves the
+ * previous day's pause open with no resume to close it; a cap cannot hold into the next local
+ * day, so clamp every spell to the first midnight after it opens rather than reading a stale
+ * opener as a hold through every later day. */
+function spellEndWithinDay(startMs: number, endMs: number): number {
+  return Math.min(endMs, dayAt(-1, new Date(startMs)).getTime());
+}
+
+/** Per-base-role held wall-clock under that role's own daily cap over `[fromMs, toMs)`, with
+ * `gateHeldMs`'s spell rules but keyed by the `role` the role-cap gate wrote (its base id), so
+ * instances fold into their group naturally. A role's opener `role_cap_paused`
  * while its spell is already open keeps the earlier start; a closer `role_cap_resumed` with an
  * open start adds `ts - start`; a closer with no opener is ignored; a spell still open at
- * `toMs` adds `toMs - start`. Events whose `ts` is not a number, lies outside `[fromMs, toMs)`,
- * or carry no `role` are ignored; only roles whose summed ms is above 0 are returned. */
+ * `toMs` adds `toMs - start`. A spell never crosses local midnight, when the cap resets, so
+ * each spell is clamped there; a pause on a later local day closes the stale spell at its
+ * midnight and opens a fresh one. Events whose `ts` is not a number, lies outside
+ * `[fromMs, toMs)`, or carry no `role` are ignored; only roles whose summed ms is above 0 are
+ * returned. */
 export function roleCapHeldMs(
   events: readonly HarnessEvent[],
   fromMs: number,
@@ -86,17 +99,23 @@ export function roleCapHeldMs(
     if (typeof role !== "string" || role.length === 0) continue;
     const ts = e.ts;
     if (e.type === "role_cap_paused") {
-      if (!openStart.has(role)) openStart.set(role, ts);
+      const open = openStart.get(role);
+      if (open === undefined) {
+        openStart.set(role, ts);
+      } else if (dayKey(open) !== dayKey(ts)) {
+        held[role] = (held[role] ?? 0) + (spellEndWithinDay(open, ts) - open);
+        openStart.set(role, ts);
+      }
       continue;
     }
     if (e.type !== "role_cap_resumed") continue;
     const start = openStart.get(role);
     if (start === undefined) continue;
     openStart.delete(role);
-    held[role] = (held[role] ?? 0) + (ts - start);
+    held[role] = (held[role] ?? 0) + (spellEndWithinDay(start, ts) - start);
   }
   for (const [role, start] of openStart) {
-    held[role] = (held[role] ?? 0) + (toMs - start);
+    held[role] = (held[role] ?? 0) + (spellEndWithinDay(start, toMs) - start);
   }
   const result: Record<string, number> = {};
   for (const [role, ms] of Object.entries(held)) {

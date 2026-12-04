@@ -1367,12 +1367,15 @@ test("collectReport and collectReportSince carry heldByRoleCapMs, scope-aware", 
   const root = tmpdir();
   const ev = (ts: number, type: string, extra: Record<string, unknown>) =>
     JSON.stringify({ ts, loop: "feature", type, source: "t", ...extra }); // retired-name-ok: legacy event field in a fixture
-  const holdTs = todayTs();
+  // Yesterday 10:00–11:00 is one local day (a cap spell cannot cross midnight) and always
+  // inside both the 2-day report and a 3-day --since window.
+  const holdTs = at(1, 10);
+  const liftedTs = at(1, 11);
   writeEvents(root, [
-    ev(holdTs - 90 * 60_000, "role_cap_paused", { role: "feature" }),
-    ev(holdTs - 30 * 60_000, "role_cap_resumed", { role: "feature" }),
-    ev(holdTs - 90 * 60_000, "role_cap_paused", { role: "bugfix" }),
-    ev(holdTs - 30 * 60_000, "role_cap_resumed", { role: "bugfix" }),
+    ev(holdTs, "role_cap_paused", { role: "feature" }),
+    ev(liftedTs, "role_cap_resumed", { role: "feature" }),
+    ev(holdTs, "role_cap_paused", { role: "bugfix" }),
+    ev(liftedTs, "role_cap_resumed", { role: "bugfix" }),
   ]);
   const data = collectReport(root, 2);
   assert.equal(data.totals.heldByRoleCapMs?.feature, 60 * 60_000, "the closed spell prices its 60 min");
@@ -1381,9 +1384,9 @@ test("collectReport and collectReportSince carry heldByRoleCapMs, scope-aware", 
   assert.ok(!("heldByRoleCapMs" in scoped.totals) || Object.keys(scoped.totals.heldByRoleCapMs ?? {}).every((r) => r === "bugfix"));
   assert.equal(scoped.totals.heldByRoleCapMs?.bugfix, 60 * 60_000);
   assert.ok(!("feature" in (scoped.totals.heldByRoleCapMs ?? {})), "a scoped day report narrows to the scoped role");
-  const since = collectReportSince(root, 2 * 24 * HOUR);
+  const since = collectReportSince(root, 3 * 24 * HOUR);
   assert.equal(since.totals.heldByRoleCapMs?.feature, 60 * 60_000, "--since prices the closed spell");
-  const scopedSince = collectReportSince(root, 2 * 24 * HOUR, "bugfix");
+  const scopedSince = collectReportSince(root, 3 * 24 * HOUR, "bugfix");
   assert.equal(scopedSince.totals.heldByRoleCapMs?.bugfix, 60 * 60_000);
   assert.ok(!("feature" in (scopedSince.totals.heldByRoleCapMs ?? {})));
 });

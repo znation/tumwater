@@ -71,9 +71,10 @@ interface ReportFoldEntry {
    * reads. Only the three shapes it needs are kept, so the list stays tiny across the
    * append-only fold. */
   redEvents: HarnessEvent[];
-  /** The gate-hold events (openers and closers of the four team-wide gates) folded so far,
-   * in fold order — the retained input the report's gate-hold walk reads. Same retention
-   * rule as `redEvents`: only the events the walk needs are kept. */
+  /** The hold events folded so far, in fold order — openers/closers of the four team-wide
+   * gates, plus `role_cap_paused`/`role_cap_resumed` for the per-role cap walk; the retained
+   * input both report hold walks read. Same retention rule as `redEvents`: only the events
+   * the walks need are kept. */
   holdEvents: HarnessEvent[];
 }
 

@@ -197,3 +197,29 @@ test("a role-cap spell still open at toMs counts to toMs", () => {
   );
   assert.deepEqual(held, { feature: 2 * HOUR });
 });
+
+test("a role-cap spell never crosses local midnight", () => {
+  const nextDayNoon = new Date(2026, 9, 23, 12).getTime();
+  const held = roleCapHeldMs(
+    [{ type: "role_cap_paused", ts: at(23), role: "feature", source: "t" } as never],
+    at(0),
+    nextDayNoon,
+  );
+  // The daily cap resets at midnight, so a stale opener (a restart missed the resume) prices
+  // only 23:00–00:00, not the whole next morning.
+  assert.deepEqual(held, { feature: HOUR });
+});
+
+test("a pause on a later local day closes the stale spell and opens fresh", () => {
+  const nextDayNoon = new Date(2026, 9, 23, 12).getTime();
+  const held = roleCapHeldMs(
+    [
+      { type: "role_cap_paused", ts: at(23), role: "feature", source: "t" } as never,
+      { type: "role_cap_paused", ts: nextDayNoon - 2 * HOUR, role: "feature", source: "t" } as never,
+    ],
+    at(0),
+    nextDayNoon,
+  );
+  // 23:00–00:00 from the stale spell, then 10:00–12:00 from the new day's own crossing.
+  assert.deepEqual(held, { feature: 3 * HOUR });
+});

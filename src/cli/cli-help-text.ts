@@ -71,9 +71,10 @@ Usage:
                                    wall-clock by gate — budget cap, quiet hours, disk floor and
                                    the maintenance allowance (team-only, so scoped reports omit
                                    it) — and a role's own daily-cap holds by role the same way,
-                                   narrowed to the scoped roles; --json prints
-                                   machine-readable usage data — the collector's own
-                                   payload, not the Markdown render;
+                                   narrowed to the scoped roles (--json's totals carries
+                                   heldByRoleCapMs only when non-empty), absent when none was
+                                   held; --json prints machine-readable usage data — the
+                                   collector's own payload, not the Markdown render;
                                    -f/--follow repaints the report, or with --failures the
                                    failure digest, every couple of seconds until Ctrl+C or the
                                    process that started it exits, so a backgrounded follow does
@@ -103,6 +104,8 @@ Usage:
                                    quiet hours, disk floor and the maintenance allowance
                                    (team-only, so scoped reports omit it) — and a role's own
                                    daily-cap holds by role the same way, narrowed to the scoped roles
+                                   (--json's totals carries heldByRoleCapMs only when non-empty),
+                                   absent when none was held
   tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak
