@@ -11,13 +11,13 @@ test("editInEditor kills a wedged editor and fails loudly with a timeout instead
   const savedEditor = process.env.EDITOR;
   const dir = tmpdir("editor-timeout-");
   // Ignore SIGTERM and run for 3s: only the SIGKILL bound stops it promptly. With the default
-  // killSignal the call would return after ~3s and the elapsed assertion below would fail.
-  const wedge = path.join(dir, "wedge.cjs");
-  fs.writeFileSync(
-    wedge,
-    'process.on("SIGTERM", () => {});\nconst end = Date.now() + 3000;\nwhile (Date.now() < end) {}\n',
-  );
-  process.env.VISUAL = `"${process.execPath}" "${wedge}"`;
+  // killSignal the call would return after ~3s and the elapsed assertion below would fail. Trap
+  // it in the shell, not a node process: node can still be starting when the 200 ms bound fires,
+  // so it would die from the default SIGTERM before it installed its own handler.
+  const wedge = path.join(dir, "wedge.sh");
+  fs.writeFileSync(wedge, "#!/bin/sh\ntrap '' TERM\nsleep 3\n");
+  fs.chmodSync(wedge, 0o755);
+  process.env.VISUAL = `"${wedge}"`;
   try {
     const started = Date.now();
     const out = attempt(() => editInEditor("initial text", "f.md", "pass --file <path>", 200));
