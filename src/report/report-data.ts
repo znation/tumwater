@@ -24,7 +24,7 @@ import {
 } from "../backlog/backlog.js";
 import { validationGapTag } from "../backlog/backlog-md.js";
 import { dayAt, dayWindow, formatDate } from "../text/datetime.js";
-import { addTo, lowerMedian } from "../collections.js";
+import { addTo, lowerMedian, sumValues } from "../collections.js";
 import { commitTier } from "../roles/roles.js";
 import {
   foldWindowEvents,
@@ -411,12 +411,12 @@ interface SeriesTotals {
 /** Fold one day's run, token, commit, cost and per-role commit counts into `acc.totals`. */
 function foldRunAndCommitCounts(acc: SeriesTotals, d: ReportDay): void {
   acc.totals.tokensOut += d.tokensOut;
-  for (const n of Object.values(d.runsByRole)) acc.totals.runs += n;
+  acc.totals.runs += sumValues(d.runsByRole);
   acc.totals.commits += d.commits;
   for (const [role, n] of Object.entries(d.commitsByRole ?? {})) addTo(acc.totals.commitsByRole, role, n);
-  for (const n of Object.values(d.promptTokensByRole ?? {})) acc.totals.promptTokens = (acc.totals.promptTokens ?? 0) + n;
-  for (const n of Object.values(d.cacheReadTokensByRole ?? {})) acc.totals.cacheReadTokens = (acc.totals.cacheReadTokens ?? 0) + n;
-  for (const n of Object.values(d.preEditPromptTokensByRole ?? {})) acc.totals.preEditPromptTokens = (acc.totals.preEditPromptTokens ?? 0) + n;
+  acc.totals.promptTokens = (acc.totals.promptTokens ?? 0) + sumValues(d.promptTokensByRole ?? {});
+  acc.totals.cacheReadTokens = (acc.totals.cacheReadTokens ?? 0) + sumValues(d.cacheReadTokensByRole ?? {});
+  acc.totals.preEditPromptTokens = (acc.totals.preEditPromptTokens ?? 0) + sumValues(d.preEditPromptTokensByRole ?? {});
   acc.totals.workCommits += d.workCommits ?? 0;
   acc.totals.maintenanceCommits += d.maintenanceCommits ?? 0;
   acc.totals.costUsd += d.costUsd;

@@ -20,7 +20,7 @@ import type { HarnessEvent } from "../events/events.js";
 import { dayAt, dayKey, dayWindow, DAY_MS, formatDate } from "../text/datetime.js";
 import { describeStateChange, STATE_CHANGE_TOP, STATE_CHANGE_TYPES } from "./failure-state-change.js";
 import { clusterMessages, errorTextOrPlaceholder, truncateExample, type Cluster } from "./failure-cluster.js";
-import { addTo, distinctOrdered, getOrCreate, memoSetLru, rankByCount } from "../collections.js";
+import { addTo, distinctOrdered, getOrCreate, memoSetLru, rankByCount, sumValues } from "../collections.js";
 import { firstReason } from "../text/phrases.js";
 import { sameStatIdentity, statIdentityOrZero, statOrNull } from "../files/files.js";
 import { stringList } from "../files/json-object.js";
@@ -624,7 +624,5 @@ function stateChangeRows(current: HarnessEvent[]): { stateChanges: StateChange[]
 }
 
 function total(counts: Partial<Record<RunResult, number>>): number {
-  let n = 0;
-  for (const v of Object.values(counts)) n += v ?? 0;
-  return n;
+  return sumValues(counts);
 }

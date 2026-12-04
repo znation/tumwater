@@ -12,7 +12,7 @@
 import { assertReportSinceMs, eventWindowCovers, readWindowEvents, sinceWindowTiming } from "../events/event-window.js";
 import { applyRunStartModel } from "../events/event-read.js";
 import { dayKey } from "../text/datetime.js";
-import { addTo } from "../collections.js";
+import { addTo, sumValues } from "../collections.js";
 import {
   nonemptyObj,
   roleSum,
@@ -145,15 +145,15 @@ function sinceScopedTotals(
 ): ReportTotals {
   const prompt =
     bases === undefined
-      ? Object.values(acc.promptTokensByRole).reduce((sum, n) => sum + n, 0)
+      ? sumValues(acc.promptTokensByRole)
       : roleSum(acc.promptTokensByRole, bases);
   const cache =
     bases === undefined
-      ? Object.values(acc.cacheReadTokensByRole).reduce((sum, n) => sum + n, 0)
+      ? sumValues(acc.cacheReadTokensByRole)
       : roleSum(acc.cacheReadTokensByRole, bases);
   const preEdit =
     bases === undefined
-      ? Object.values(acc.preEditPromptTokensByRole).reduce((sum, n) => sum + n, 0)
+      ? sumValues(acc.preEditPromptTokensByRole)
       : roleSum(acc.preEditPromptTokensByRole, bases);
   const promptCell =
     prompt > 0

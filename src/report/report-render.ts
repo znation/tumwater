@@ -10,7 +10,7 @@
  * day report and the --since window call the same ranked-line, summary and cost-per-commit
  * voice and cannot drift. */
 import type { ReportData, ReportDay, ReportTotals } from "./report-types.js";
-import { addTo, rankCountEntries, sortByValueDesc } from "../collections.js";
+import { addTo, rankCountEntries, sortByValueDesc, sumValues } from "../collections.js";
 import type { DayMapKey } from "./report-data.js";
 import { foldBaseRoles } from "./report-fold.js";
 import { compactTokens, usd, wholePercent } from "../text/format.js";
@@ -394,7 +394,7 @@ function pushReportSeriesTable(lines: string[], data: ReportData): void {
     ...markdownTable(
       ["day", "tokens out", "runs", "commits", "cost"],
       data.series.map((d) => {
-        const runs = Object.values(d.runsByRole).reduce((a, b) => a + b, 0);
+        const runs = sumValues(d.runsByRole);
         const w = maxTokens > 0 ? barWidth(d.tokensOut, maxTokens) : 0;
         const bar = w > 0 ? ` ${"█".repeat(w)}` : ""; // Zero days carry no bar (and no stray space).
         return [monthDay(d.date), `${compactTokens(d.tokensOut)}${bar}`, String(runs), String(d.commits), usd(d.costUsd)];

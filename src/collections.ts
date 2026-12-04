@@ -261,3 +261,14 @@ export function rankCountEntries<K extends string>(
 ): [K, number][] {
   return rankByCount(entries, (e) => e[1], (e) => e[0]);
 }
+
+/** Sum a plain-object counter's values — the single home of the
+ * `Object.values(map).reduce((sum, n) => sum + n, 0)` step. Shared by the per-day total fold,
+ * the `--since` window's prompt/cache/pre-edit cell, the day table's runs column, and the
+ * failure digest's count tally. Reads with `Object.values` and adds whatever the own values are;
+ * a missing map is the caller's job to pass as `{}`. */
+export function sumValues(record: Partial<Record<string, number>>): number {
+  let sum = 0;
+  for (const n of Object.values(record)) sum += n ?? 0;
+  return sum;
+}
