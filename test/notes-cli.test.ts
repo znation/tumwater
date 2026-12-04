@@ -570,3 +570,36 @@ test("write and clear leave the lessons file byte-identical", () => {
   assert.equal(run(["clear"], notesPath).status, 0);
   assert.equal(lessonsText(lessonsPath), before, "clear does not touch lessons");
 });
+
+test("a stdin read failure exits 1 naming the stdin role, not an empty-prompt message", () => {
+  // fd 0 opened on a directory, the same shape the prompt --file stdin test uses: the read
+  // throws (EISDIR) and must fail with the underlying error, never as a blank prompt.
+  const dir = tmpdir();
+  const fd = fs.openSync(dir, "r");
+  try {
+    const notesPath = path.join(tmpdir(), "feature.md");
+    const env = { ...process.env, TUMWATER_NOTES_PATH: notesPath };
+    const res = spawnSync(process.execPath, [cli, "write"], {
+      env,
+      stdio: [fd, "pipe", "pipe"],
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /cannot read the note from stdin: /);
+    assert.ok(!res.stderr.includes("nothing to write"), res.stderr);
+    assert.equal(noteText(notesPath), undefined, "no note is written");
+
+    const lesson = spawnSync(process.execPath, [cli, "lesson", "add"], {
+      env,
+      stdio: [fd, "pipe", "pipe"],
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    assert.equal(lesson.status, 1);
+    assert.match(lesson.stderr, /cannot read the lesson from stdin: /);
+    assert.ok(!lesson.stderr.includes("nothing to add"), lesson.stderr);
+  } finally {
+    fs.closeSync(fd);
+  }
+});

@@ -64,9 +64,17 @@ const USAGE = [
   "  the note and its lessons are the files TUMWATER_NOTES_PATH names (the lessons file sits in a lessons/ subdirectory)",
 ].join("\n");
 
-/** Read the child's stdin to EOF as UTF-8. */
-function readStdin(): string {
-  return fs.readFileSync(0, "utf8");
+/** Read the child's stdin to EOF as UTF-8. Throws a clean Error naming the read's role
+ * when the fd cannot be read (a pipe error, an fd opened on a directory, a TTY with no
+ * input), so the callers can refuse with one message instead of letting a raw ENOENT/
+ * EISDIR/EAGAIN escape as a stack trace — the same rule the --file stdin branch applies
+ * to its own read (cli/cli-prompt-file.ts). */
+function readStdin(what: string): string {
+  try {
+    return fs.readFileSync(0, "utf8");
+  } catch (err) {
+    throw new Error(`cannot read ${what} from stdin: ${errorMessage(err)}`);
+  }
 }
 
 /** Read the note's current text; a missing note reads as empty (show prints no note usage line
@@ -134,7 +142,15 @@ function writeNote(notesPath: string, text: string): number {
 
 function cmdWrite(args: string[], notesPath: string): number {
   const [, flag, flagArg] = args;
-  if (flag === undefined) return writeNote(notesPath, readStdin());
+  if (flag === undefined) {
+    let text: string;
+    try {
+      text = readStdin("the note");
+    } catch (err) {
+      return refuse(errorMessage(err));
+    }
+    return writeNote(notesPath, text);
+  }
   if (flag === "--file") {
     if (flagArg === undefined || args.length > 3) return refuse(USAGE);
     let text: string;
@@ -198,7 +214,12 @@ function cmdClear(flag: string | undefined, notesPath: string): number {
 function lessonAdd(args: string[], lp: string, date: string): number {
   const id = args[2];
   if (id !== undefined) return refuse(USAGE);
-  const text = readStdin().trim();
+  let text: string;
+  try {
+    text = readStdin("the lesson").trim();
+  } catch (err) {
+    return refuse(errorMessage(err));
+  }
   if (text === "") return refuse("nothing to add — pipe one lesson, or `tumwater-notes lesson list` to see the stored ones");
   let newId: string;
   try {
@@ -216,7 +237,12 @@ function lessonAdd(args: string[], lp: string, date: string): number {
 function lessonReplace(args: string[], lp: string, date: string): number {
   const id = args[2];
   if (id === undefined || args.length > 3) return refuse(USAGE);
-  const text = readStdin().trim();
+  let text: string;
+  try {
+    text = readStdin("the lesson").trim();
+  } catch (err) {
+    return refuse(errorMessage(err));
+  }
   if (text === "") return refuse("nothing to replace — pipe the lesson's full replacement text");
   try {
     replaceRoleLesson(lp, id, text, date);
