@@ -69,14 +69,26 @@ function pushSinceSummary(lines: string[], data: SinceReport): void {
  * collector carried the equal-length prior window's totals (absent when the retained log cannot
  * cover the whole prior span). Uses the totals line's own `compactTokens`/`usd` formatting and
  * `durationLabel` for the span; names the output-token, prompt-token and cache-share and
- * pre-edit share, runs, commits and cost pairs. */
+ * pre-edit share, runs, commits and cost pairs, and both windows' notional (subscription
+ * API-equivalent) spend pair. */
 function comparisonLine(data: SinceReport): string | undefined {
   if (data.priorTotals === undefined) return undefined;
   const prior = data.priorTotals;
   const cur = data.totals;
   const priorLength = data.sinceMs - (data.untilMs ?? 0);
   const prompt = promptComparisonCell(prior, cur);
-  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}`;
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
+}
+
+/** The estimated (subscription API-equivalent) spend clause of the comparison line: ` ·
+ * $0.42 → $0.63 estimated` after the real-cost pair. Empty when both windows reported no
+ * positive notional figure, keeping a notional-free window byte-identical to the line that ends
+ * at the real-cost pair. */
+function estimatedComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
+  const priorNotional = prior.notionalCostUsd ?? 0;
+  const curNotional = cur.notionalCostUsd ?? 0;
+  if (priorNotional <= 0 && curNotional <= 0) return "";
+  return ` · ${usd(priorNotional)} → ${usd(curNotional)} estimated`;
 }
 
 /** The prompt-token clause of the comparison line: ` · 40.0k → 60.0k prompt tokens` plus, when
