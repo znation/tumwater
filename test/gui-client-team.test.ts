@@ -542,6 +542,11 @@ test("the Runs today tile omits prompt clause when promptTokens is absent or zer
   });
   scope.renderStats({ running: true, roles: [] });
   assert.match(panels["stats"] ?? "", /1500 output tokens · \$0\.75/, "prompt-free day renders today byte-identical");
+  const zero = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 0, cacheReadTokens: 0, costUsd: 0.75 },
+  });
+  zero.scope.renderStats({ running: true, roles: [] });
+  assert.match(zero.panels["stats"] ?? "", /1500 output tokens · \$0\.75/, "zero prompt total renders today byte-identical");
 });
 
 test("the Runs today tile clamps the cache share and clips a missing costUsd", () => {
@@ -551,7 +556,7 @@ test("the Runs today tile clamps the cache share and clips a missing costUsd", (
   scope.renderStats({ running: true, roles: [] });
   const html = panels["stats"] ?? "";
   assert.match(html, /100 output tokens · 100 prompt tokens \(100% cached\)/, "cache reading above prompt total clamps to 100%");
-  assert.match(html, /\(100% cached\)[^<]*<small>|\(100% cached\)</, "no spend clause when costUsd is zero");
+  assert.match(html, /100 output tokens · 100 prompt tokens \(100% cached\)<\/span>/, "no spend clause when costUsd is zero");
 });
 
 test("the Runs today tile reads the prompt side without a parenthetical when cache is absent", () => {
@@ -559,7 +564,7 @@ test("the Runs today tile reads the prompt side without a parenthetical when cac
     totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, promptTokens: 12000, costUsd: 0 },
   });
   scope.renderStats({ running: true, roles: [] });
-  assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens[^<]*</, "no parenthetical without a cache reading");
+  assert.match(panels["stats"] ?? "", /1500 output tokens · 12\.0k prompt tokens<\/span>/, "no parenthetical without a cache reading");
 });
 
 test("the Runs today tile names the estimated subscription spend beside the real cost", () => {
