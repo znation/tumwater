@@ -716,3 +716,50 @@ test("a self-check-reverted run prices its own loss cause, not no_change", () =>
   assert.match(md, /no change on feature/);
   assert.equal(data.lossCauses.reduce((n, c) => n + c.runs, 0), 2, "both runs are owned by a loss cause");
 });
+
+test("a run carrying notionalCostUsd sums it into its cell and its loss cause; absent means absent", () => {
+  const { timeSpend, lossCauses } = timeAndSpend(
+    [
+      ev({ ts: 100, result: "changed", durationMs: 1000, costUsd: 0.05, notionalCostUsd: 0.42 }),
+      ev({ ts: 200, result: "no_change", durationMs: 500, costUsd: 0, notionalCostUsd: 0.10 }),
+      ev({ ts: 300, result: "error", error: "boom", durationMs: 2000, costUsd: 0.01, notionalCostUsd: 0.07 }),
+    ],
+    [],
+  );
+  const row = timeSpend.find((r) => r.role === "coverage")!;
+  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05, notionalCostUsd: 0.42 });
+  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0, notionalCostUsd: 0.10 });
+  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01, notionalCostUsd: 0.07 });
+  const change = lossCauses.find((c) => c.kind === "no_change");
+  assert.equal(change?.notionalCostUsd, 0.10, "the no_change cause sums its run's notional");
+  const error = lossCauses.find((c) => c.kind === "error-cluster");
+  assert.equal(error?.notionalCostUsd, 0.07);
+});
+
+test("no notional anywhere: cells and causes carry no notionalCostUsd key", () => {
+  const { timeSpend, lossCauses } = timeAndSpend(
+    [
+      ev({ ts: 100, result: "changed", durationMs: 1000, costUsd: 0.05 }),
+      ev({ ts: 200, result: "no_change", durationMs: 500, costUsd: 0 }),
+      ev({ ts: 300, result: "error", error: "boom", durationMs: 2000, costUsd: 0.01 }),
+    ],
+    [],
+  );
+  const row = timeSpend.find((r) => r.role === "coverage")!;
+  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05 });
+  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0 });
+  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01 });
+  for (const c of lossCauses) assert.equal("notionalCostUsd" in c, false, "no key when no run reported it");
+});
+
+test("a torn, negative or non-numeric notional contributes nothing", () => {
+  const { timeSpend } = timeAndSpend(
+    [
+      ev({ ts: 100, result: "changed", durationMs: 1000, costUsd: 0.05, notionalCostUsd: "0.42" as unknown as number }),
+      ev({ ts: 200, result: "changed", durationMs: 1000, costUsd: 0.05, notionalCostUsd: -1 }),
+    ],
+    [],
+  );
+  const row = timeSpend.find((r) => r.role === "coverage")!;
+  assert.deepEqual(row.classes.merged, { runs: 2, ms: 2000, costUsd: 0.10 });
+});

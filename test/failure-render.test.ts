@@ -1351,3 +1351,44 @@ test("promptStatsFor clamps a run's cache read and pre-edit prefix to its own pr
   const md = renderFailureMarkdown(data);
   assert.match(md, /feature: median 100 prompt tokens\/run · 100% before first edit · 100% cache reads/);
 });
+
+test("a notional-carrying run renders its estimated spend in the time-and-spend cell and loss-cause line", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, /\| feature \| — \| — \| 1\.0 h · \$0\.00 · \$0\.42 est\. \|/);
+  assert.match(md, /- 1\.0 h · \$0\.00 · \$0\.42 est\. — 1 run: boom/);
+});
+
+test("a real-plus-notional cell renders both; an API-only cell stays byte-identical", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0.05, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, /1\.0 h · \$0\.05 · \$0\.42 est\./);
+});
+
+test("report --failures --json carries the notional reading only on the entries whose runs reported it", async () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const ok = await runCli(root, "report", "--failures", "--json");
+  assert.equal(ok.code, 0);
+  const parsed = JSON.parse(ok.out) as { timeSpend: Array<{ classes: { error: { notionalCostUsd?: number } } }>; lossCauses: Array<{ notionalCostUsd?: number }> };
+  assert.equal(parsed.timeSpend[0]!.classes.error.notionalCostUsd, 0.42);
+  assert.equal(parsed.lossCauses[0]!.notionalCostUsd, 0.42);
+});
+
+test("a no-notional digest renders the time-and-spend cell and loss line byte-identically to today", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0.05 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, /\| 1\.0 h · \$0\.05 \|/);
+  assert.match(md, /- 1\.0 h · \$0\.05 — 1 run: boom/);
+});

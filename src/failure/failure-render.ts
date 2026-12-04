@@ -111,7 +111,14 @@ function rate(errors: number, runs: number): string {
  * erase the difference between ten 200-ms errors and one 30-minute timeout. */
 function spendCell(cell: SpendCell): string {
   if (cell.runs === 0) return "—";
-  return `${hoursPhrase(cell.ms)} · ${usd(cell.costUsd)}`;
+  return `${hoursPhrase(cell.ms)} · ${usd(cell.costUsd)}${estimatedSuffix(cell.notionalCostUsd)}`;
+}
+
+/** The estimated-spend suffix (` · $0.42 est.`) — the per-run usage cell's `est.` voice,
+ * empty when the figure is absent or non-positive, so an API-only cell keeps today's exact
+ * text and a positive notional never prints as `$0.00 est.`. */
+function estimatedSuffix(notional: number | undefined): string {
+  return notional !== undefined && notional > 0 ? ` · ${usd(notional)} est.` : "";
 }
 
 /** A wall-clock span as agent-hours with one decimal — the digest's own time unit, distinct
@@ -301,7 +308,7 @@ function pushLossCauses(lines: string[], data: FailureReportData): void {
     return;
   }
   for (const c of data.lossCauses) {
-    lines.push(`- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`);
+    lines.push(`- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)}${estimatedSuffix(c.notionalCostUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`);
   }
   // Mark the top-5 cut the way the cluster sections mark theirs: a capped ranking that
   // stays silent reads as a complete itemization of the window's loss (BUGS.md 2026-10-01).

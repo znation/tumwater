@@ -44,6 +44,10 @@ export interface SpendCell {
   runs: number;
   ms: number;
   costUsd: number;
+  /** Sum of the runs' `run_end.notionalCostUsd` (API-equivalent subscription spend), present
+   * only when at least one run reported a positive figure — an API-only or notional-free
+   * cell keeps today's exact shape with no key. */
+  notionalCostUsd?: number;
 }
 
 /** One role's row of the time-and-spend table: a SpendCell per outcome class, present even
@@ -70,6 +74,8 @@ export interface LossCause {
   runs: number;
   ms: number;
   costUsd: number;
+  /** Sum of the runs' notionalCostUsd, present only when positive. */
+  notionalCostUsd?: number;
 }
 
 /** A row's summed wall-clock span across its outcome classes — the sort key that puts the
@@ -99,6 +105,7 @@ interface LossDraft {
   runs: number;
   ms: number;
   costUsd: number;
+  notionalCostUsd?: number;
 }
 
 /** A queued run's resolved merge outcome — the pin/outcome pair `resolveQueuedResult`
@@ -372,10 +379,13 @@ function runDurationMs(ev: HarnessEvent, starts: Map<string, number>): number {
  * (LossDraft), so the two tallies cannot drift apart in what they count or price. The
  * caller passes one event's already-computed durationMs and usage, so folding an event
  * into both a cell and a draft parses the usage and pairs the span exactly once. */
-function tally(target: { runs: number; ms: number; costUsd: number }, durationMs: number, usage: { costUsd: number }): void {
+function tally(target: { runs: number; ms: number; costUsd: number; notionalCostUsd?: number }, durationMs: number, usage: { costUsd: number; notionalCostUsd: number }): void {
   target.runs++;
   target.ms += durationMs;
   target.costUsd += usage.costUsd;
+  if (usage.notionalCostUsd > 0) {
+    target.notionalCostUsd = (target.notionalCostUsd ?? 0) + usage.notionalCostUsd;
+  }
 }
 
 /** Fold the window's run_ends into the time-and-spend table and the loss ranking. Pairing
@@ -469,6 +479,7 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
       runs: d.runs,
       ms: d.ms,
       costUsd: d.costUsd,
+      ...(d.notionalCostUsd !== undefined ? { notionalCostUsd: d.notionalCostUsd } : {}),
     }))
     .sort((a, b) => b.ms - a.ms || b.runs - a.runs || a.example.localeCompare(b.example));
   const { visible: lossCauses, hidden: lossCausesHidden } = topAndHidden(rankedLosses, LOSS_TOP);
