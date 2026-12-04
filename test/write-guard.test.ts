@@ -259,8 +259,10 @@ test("claudeWriteRefusal ignores malformed payloads that cannot carry a path", (
     assert.equal(claudeWriteRefusal({ tool_name: "Edit", tool_input: { file_path: target }, cwd: wt }, wt), null,
       `file_path ${JSON.stringify(target)}`);
   }
-  // An empty cwd is not a cwd — the hook falls back to runDir (runDir still holds wt).
-  assert.equal(claudeWriteRefusal({ tool_name: "Write", tool_input: { file_path: stray }, cwd: "" }, wt), strayWriteRefusal(stray, wt));
+  // An empty cwd is not a cwd — the hook falls back to runDir. The path is relative, so the
+  // fallback is what makes it a stray: resolved from "" it lands outside the team root and passes.
+  const viaFallback = claudeWriteRefusal({ tool_name: "Write", tool_input: { file_path: "../../../src/a.ts" }, cwd: "" }, wt);
+  assert.ok(viaFallback?.includes(`Write ${path.join(wt, "src", "a.ts")} instead`), viaFallback ?? "");
   // A null payload and a payload without a tool_name string.
   assert.equal(claudeWriteRefusal(null, wt), null);
   assert.equal(claudeWriteRefusal({ tool_input: { file_path: stray } }, wt), null);
