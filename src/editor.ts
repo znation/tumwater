@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { fail } from "./terminal.js";
 import { removeTree } from "./files/files.js";
 import { errCode } from "./errno.js";
+import { errorMessage } from "./text/text.js";
 
 /** Signal number → name, for the shell's 128+n convention: a shell that does not re-raise a
  * signal-killed child (dash on Linux) exits with 128+signo, so node sees an exit status where
@@ -58,6 +59,19 @@ export function editInEditor(
 ): string {
   const editor = (process.env.VISUAL || process.env.EDITOR || "").trim();
   if (editor === "") fail(`no editor: set $VISUAL or $EDITOR, or ${fallback}`);
+  // fileName is joined onto the temp dir un-sanitized, so a caller that passes a path (or
+  // "..", or an empty name) would write the buffer outside the temp dir. Every call site
+  // passes a plain base name, so refuse anything else before the temp dir is created.
+  if (
+    fileName === "" ||
+    fileName === "." ||
+    fileName === ".." ||
+    fileName.includes("/") ||
+    fileName.includes("\\") ||
+    path.basename(fileName) !== fileName
+  ) {
+    fail(`invalid editor file name ${JSON.stringify(fileName)}: pass a plain file name, not a path`);
+  }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tumwater-edit-"));
   let saved: string | undefined;
   let failure: string | undefined;
@@ -75,7 +89,11 @@ export function editInEditor(
     } else if (r.error || r.status !== 0) {
       failure = `editor exited with ${exitReason(r)}; nothing changed`;
     } else {
-      saved = fs.readFileSync(file, "utf8");
+      try {
+        saved = fs.readFileSync(file, "utf8");
+      } catch (err) {
+        failure = `editor succeeded but the temp file could not be read back: ${errorMessage(err)}`;
+      }
     }
   } finally {
     removeTree(dir);
