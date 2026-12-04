@@ -379,18 +379,18 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   const now = Date.now();
   const summary = {
     roles: [
-      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
+      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
       { role: "feature", runs: 1, changes: 0, none: 1, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null },
       { role: "qa", runs: 1, changes: 0, none: 0, refused: 0, problems: 1, tokens: 12_500, costUsd: 0, lastChangeTs: null },
     ],
-    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
+    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
   };
   const html = histSummaryHtml(summary);
   // The column set mirrors history --summary: role, runs, changes, none, cut off,
   // self-check reverted, refused, problems, tokens, prompt tok, pre-edit, cached, peak ctx,
   // compactions, checkpoint compactions, cost, time, last change, so the dashboard and the CLI
   // cannot drift column for column.
-  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Self-check reverted", "Refused", "Problems", "Tokens", "Prompt tok", "Pre-edit", "Cached", "Peak ctx", "Compactions", "Checkpoint compactions", "Cost", "Time", "Last change"]) {
+  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Self-check reverted", "Refused", "Problems", "Tokens", "Prompt tok", "Pre-edit", "Cached", "Peak ctx", "Compactions", "Checkpoint compactions", "Cost", "Time", "Median time", "Last change"]) {
     assert.match(html, new RegExp("<th[^>]*>" + h + "</th>"), "the " + h + " header");
   }
   // The time cell folds the role's run spans via fmtSpan (an hour reads "60m", its minute bucket);
@@ -403,6 +403,8 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   assert.match(html, /<tr><td class='mono'>clean<\/td><td class='num'>2<\/td><td class='num'>2<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>1<\/td>/);
   assert.match(html, /<td class='num'>4<\/td>/, "the clean role's compactions cell");
   assert.match(html, /<td class='num'>3<\/td>/, "the clean role's checkpoint compactions cell, beside compactions");
+  assert.match(html, /<td class='num'>60m<\/td><td class='num'>30m<\/td>/, "the timed role's time cell followed by its median");
+  assert.match(html, /<td class='num'>—<\/td><td>—<\/td>/, "an untimed role's time and median cells are dashes");
   assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>—<\/td><td class='num'>—<\/td>/);
   // One row per role plus the total, the total row marked.
   assert.equal((html.match(/<tr/g) ?? []).length, 5, "the header row, the three roles, and the total");

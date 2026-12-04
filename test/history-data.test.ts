@@ -918,10 +918,10 @@ test("summarizeRunRows sums each role's run time into the total, skipping null s
     row("bugfix", null), // a lost start adds nothing
   ]);
   assert.deepEqual(summary.roles, [
-    { role: "bugfix", runs: 2, changes: 2, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 30000, lastChangeTs: 0 },
-    { role: "feature", runs: 2, changes: 2, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 180000, lastChangeTs: 0 },
+    { role: "bugfix", runs: 2, changes: 2, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 30000, medianDurationMs: 30000, lastChangeTs: 0 },
+    { role: "feature", runs: 2, changes: 2, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 180000, medianDurationMs: 60000, lastChangeTs: 0 },
   ]);
-  assert.deepEqual(summary.total, { role: "total", runs: 4, changes: 4, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 210000, lastChangeTs: 0 });
+  assert.deepEqual(summary.total, { role: "total", runs: 4, changes: 4, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, durationMs: 210000, medianDurationMs: 60000, lastChangeTs: 0 });
 });
 
 test("summarizeRunRows leaves durationMs absent when every row's span is null", () => {
@@ -1251,20 +1251,20 @@ test("runRows appends a notional estimated spend after any real cost", () => {
   assert.equal(api.usage, "10.0k tok · 80.0k prompt tok (50% cached · 25% pre-edit) · $0.05");
 });
 
-test("renderSummary pins all 17 columns and the est. cost insertion point in one row", () => {
+test("renderSummary pins all 18 columns and the est. cost insertion point in one row", () => {
   const ts = new Date(2026, 0, 15, 10, 30, 0).getTime();
   const row: HistorySummaryRow = {
     role: "feature", runs: 5, changes: 2, none: 3, refused: 1, problems: 1, tokens: 150_000, costUsd: 0.5,
     promptTokens: 120_000, preEditPromptTokens: 30_000, cacheReadTokens: 90_000, peakContextTokens: 110_000,
-    compactions: 3, checkpointCompactions: 2, notionalCostUsd: 1.5, durationMs: 3_600_000,
+    compactions: 3, checkpointCompactions: 2, notionalCostUsd: 1.5, durationMs: 3_600_000, medianDurationMs: 1_800_000,
     cutOffRuns: 2, selfCheckRevertedRuns: 1, lastChangeTs: ts,
   };
   const total: HistorySummaryRow = { ...row, role: "total" };
   const out = renderSummary({ roles: [row], total });
   const lines = out.split("\n");
-  assert.equal(lines[0], "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  est. cost  time  last change");
-  assert.equal(lines[1], `feature     5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h  2026-01-15 10:30:00`);
-  assert.equal(lines[2], `total       5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h  2026-01-15 10:30:00`);
+  assert.equal(lines[0], "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  est. cost  time  median time  last change");
+  assert.equal(lines[1], `feature     5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
+  assert.equal(lines[2], `total       5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
 });
 
 test("renderSummary prints a dash in exactly the columns that print it when a row carries no optional readings", () => {
@@ -1273,7 +1273,42 @@ test("renderSummary prints a dash in exactly the columns that print it when a ro
   };
   const out = renderSummary({ roles: [row], total: { ...row, role: "total" } });
   const lines = out.split("\n");
-  assert.equal(lines[0], "role   runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  last change");
-  assert.equal(lines[1], "clean     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —  —");
-  assert.equal(lines[2], "total     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —  —");
+  assert.equal(lines[0], "role   runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change");
+  assert.equal(lines[1], "clean     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
+  assert.equal(lines[2], "total     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
+});
+
+test("summarizeRunRows carries a lower median span per group and total, absent for untimed groups", () => {
+  const row = (role: string, durationMs: number | null, model: string | null = null): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: "changed", model, durationMs, tokens: 0, costUsd: 0, usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([
+    row("feature", 10_000), row("feature", 20_000), row("feature", 30_000), row("feature", 40_000),
+    row("bugfix", 100_000),
+    row("clean", null),
+  ]);
+  assert.equal(summary.roles.find((r) => r.role === "feature")!.medianDurationMs, 20_000);
+  assert.equal(summary.roles.find((r) => r.role === "bugfix")!.medianDurationMs, 100_000);
+  assert.equal("medianDurationMs" in summary.roles.find((r) => r.role === "clean")!, false);
+  assert.equal(summary.total.medianDurationMs, 30_000);
+  assert.equal("medianDurationMs" in summarizeRunRows([]).total, false);
+  const byModel = summarizeRunRowsByModel([
+    row("feature", 10_000, "m1"), row("feature", 20_000, "m1"), row("feature", 30_000, "m1"), row("feature", 40_000, "m1"),
+    row("bugfix", 100_000, "m2"),
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "m1")!.medianDurationMs, 20_000);
+  assert.equal(byModel.models.find((m) => m.model === "m2")!.medianDurationMs, 100_000);
+  assert.equal(byModel.total.medianDurationMs, 30_000);
+});
+
+test("renderSummary prints the median time column after time, with a dash when absent", () => {
+  const row = (role: string, durationMs?: number, medianDurationMs?: number): HistorySummaryRow => ({
+    role, runs: 1, changes: 1, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0,
+    durationMs, ...(medianDurationMs !== undefined ? { medianDurationMs } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({ roles: [row("feature", 60_000, 20_000), row("clean")], total: row("total", 60_000, 20_000) });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /time\s+median time\s+last change/);
+  assert.match(lines[1]!, /1m\s+20s/);
+  assert.match(lines[2]!, /—\s+—/);
 });

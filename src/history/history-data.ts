@@ -17,7 +17,7 @@ import { roleInScope } from "../roles/runner-ids.js";
 import { asList, squash, textOr } from "../text/text.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { outcomeText, runUsageText } from "../events/event-format.js";
-import { compareCodeUnits } from "../collections.js";
+import { compareCodeUnits, lowerMedian } from "../collections.js";
 import { bucketMergeEvents, resolveQueuedResult } from "./history-queued.js";
 import { nonNegativeNumber } from "../files/json-object.js";
 
@@ -82,6 +82,11 @@ export interface HistorySummaryRow {
    * JSON shape. Absent for a role whose rows all carried a null span (their starts sat outside
    * the scanned window). */
   durationMs?: number;
+  /** The lower median of the group's non-null `RunRow.durationMs` spans (the same `lowerMedian`
+   * the day report's medians use). Optional and zero-absent like `durationMs`: the key appears only
+   * when at least one contributing row carried a span, so a group whose rows are all untimed keeps
+   * the absent-key shape. A zero is a real span (an instant run prints `0s`). */
+  medianDurationMs?: number;
   /** Count of the group's rows with `cutOff: true` (truncated at the model's context
    * ceiling). Optional and zero-absent like the sibling optional fields: the key appears only
    * when at least one contributing row carried the flag, so a group with none keeps today's
@@ -126,6 +131,8 @@ export interface HistorySummaryRow {
 function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: HistorySummaryRow[]; total: HistorySummaryRow } {
   const blank = (role: string): HistorySummaryRow => ({ role, runs: 0, changes: 0, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null });
   const byKey = new Map<string, HistorySummaryRow>();
+  const spansByKey = new Map<string, number[]>();
+  const totalSpans: number[] = [];
   const total = blank("total");
   for (const row of rows) {
     const key = keyOf(row);
@@ -138,6 +145,10 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       t.tokens += row.tokens;
       t.costUsd += row.costUsd;
       if (row.durationMs !== null) t.durationMs = (t.durationMs ?? 0) + row.durationMs;
+      if (row.durationMs !== null) {
+        (spansByKey.get(key) ?? spansByKey.set(key, []).get(key)!).push(row.durationMs);
+        totalSpans.push(row.durationMs);
+      }
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
       if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
       if (row.selfCheckReverted === true) t.selfCheckRevertedRuns = (t.selfCheckRevertedRuns ?? 0) + 1;
@@ -150,6 +161,11 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
   }
+  for (const [key, spans] of spansByKey) {
+    const entry = byKey.get(key)!;
+    if (spans.length > 0) entry.medianDurationMs = lowerMedian(spans);
+  }
+  if (totalSpans.length > 0) total.medianDurationMs = lowerMedian(totalSpans);
   const groups = [...byKey.values()].sort((a, b) => compareCodeUnits(a.role, b.role));
   return { groups, total };
 }

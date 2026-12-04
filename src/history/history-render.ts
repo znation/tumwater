@@ -93,7 +93,7 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time";
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time" | "median";
   type Row = HistorySummaryRow | HistoryModelSummaryRow;
   const dashWhenAbsent = (value: string | undefined): string => value === undefined ? "—" : value;
   const countCell = (value: number | undefined): string => dashWhenAbsent(value === undefined ? undefined : String(value));
@@ -115,6 +115,7 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
     { key: "cost", label: "cost", cell: (r) => usd(r.costUsd) },
     { key: "notional", label: "est. cost", cell: (r) => dashWhenAbsent(r.notionalCostUsd === undefined ? undefined : usd(r.notionalCostUsd)) },
     { key: "time", label: "time", cell: (r) => dashWhenAbsent(r.durationMs === undefined ? undefined : humanSeconds(r.durationMs / 1000)) },
+    { key: "median", label: "median time", cell: (r) => dashWhenAbsent(r.medianDurationMs === undefined ? undefined : humanSeconds(r.medianDurationMs / 1000)) },
   ];
   // The est. cost column is conditional: shown only when a row carries positive notional,
   // inserted between `cost` and `time` exactly where baseCols.flatMap placed it.

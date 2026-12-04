@@ -187,11 +187,11 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   assert.deepEqual(text.stdout.split("\n").map((l) => l.trimEnd()), [
-    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  last change",
-    "bugfix      1        0     0        —                    —        0         1       0           —         —       —         —            —                       —  $0.00     —  —",
-    "clean       1        0     1        —                    —        0         0       0           —         —       —         —            —                       —  $0.00     —  —",
-    `feature     1        1     0        —                    —        0         0    2400           —         —       —         —            —                       —  $0.02    4s  ${when}`,
-    `total       3        1     1        —                    —        0         1    2400           —         —       —         —            —                       —  $0.02    4s  ${when}`,
+    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change",
+    "bugfix      1        0     0        —                    —        0         1       0           —         —       —         —            —                       —  $0.00     —            —  —",
+    "clean       1        0     1        —                    —        0         0       0           —         —       —         —            —                       —  $0.00     —            —  —",
+    `feature     1        1     0        —                    —        0         0    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
+    `total       3        1     1        —                    —        0         1    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
     "",
   ]);
 
@@ -200,7 +200,20 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   assert.equal(payload.roles.length, 3);
   // The timed feature run #7 (run_start 1787222691956 → run_end 1787222695956) folds a 4s span
   // into the summary; the clean and bugfix runs had no start, so only total and feature carry it.
-  assert.deepEqual(payload.total, { role: "total", runs: 3, changes: 1, none: 1, refused: 0, problems: 1, tokens: 2400, costUsd: 0.02, durationMs: 4000, lastChangeTs: 1787222695956 });
+  assert.deepEqual(payload.total, { role: "total", runs: 3, changes: 1, none: 1, refused: 0, problems: 1, tokens: 2400, costUsd: 0.02, durationMs: 4000, medianDurationMs: 4000, lastChangeTs: 1787222695956 });
+  const feature = (payload.roles as Array<Record<string, unknown>>).find((r) => r.role === "feature")!;
+  assert.equal(feature.medianDurationMs, 4000);
+  for (const r of payload.roles as Array<Record<string, unknown>>) {
+    if (r.role !== "feature") assert.equal("medianDurationMs" in r, false);
+  }
+
+  const byModel = await cli(repo, "history", "--summary", "--by", "model", "--json");
+  const modelPayload = JSON.parse(byModel.stdout) as { models: Array<Record<string, unknown>>; total: Record<string, unknown> };
+  // The fixture logs no model on its run_start, so every row lands in the null bucket; the
+  // null bucket carries the same 4s median the role table shows.
+  const nullBucket = modelPayload.models.find((m) => m.model === null)!;
+  assert.equal(nullBucket.medianDurationMs, 4000);
+  assert.equal(modelPayload.total.medianDurationMs, 4000);
 
   const scoped = await cli(repo, "history", "--summary", "--role", "feature");
   assert.equal(scoped.stdout.trim().split("\n").length, 3);
@@ -208,7 +221,7 @@ test("history --summary tallies each role's outcomes over the rows the table wou
 
   const problems = await cli(repo, "history", "--summary", "--result", "problems");
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
-  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +—$/m);
+  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
 });
 
