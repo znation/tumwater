@@ -194,7 +194,7 @@ function parseLogsFilters(root: string, args: string[]): Pick<LogsFeed, "rest" |
   const { rest: grepped, pattern: grepPattern } = parseGrepFlag(args, GREP_VALUE_ERROR);
   const { rest: typed, type } = parseTypeFlag(grepped, TYPE_VALUE_ERROR);
   const { rest: resulted, raw: resultRaw } = parseResultFlag(typed, RESULT_VALUE_ERROR);
-  const resultClasses = resultRaw === null ? null : parseHistoryResultList(resultRaw);
+  const resultClasses = resultRaw === null ? null : parseHistoryResultList(resultRaw, "logs");
   if (resultClasses !== null) rejectTranscriptViewRival(resulted, "--result", true);
   const grepLower = grepPattern === null ? null : grepPattern.toLowerCase();
   // An older event name matches its current one; the empty-match prose still names what was typed.

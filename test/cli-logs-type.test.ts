@@ -420,6 +420,12 @@ test("logs --result keeps only run_end events in the listed classes", async () =
   const refused = await cli(repo, "logs", "--result", "refused", "-n", "50");
   assert.ok(refused.stdout.includes("#3"), refused.stdout);
   assert.ok(!refused.stdout.includes("#4"), refused.stdout);
+
+  const both = await cli(repo, "logs", "--result", "none,refused", "-n", "50");
+  assert.ok(both.stdout.includes("#2"), both.stdout);
+  assert.ok(both.stdout.includes("#3"), both.stdout);
+  assert.ok(!both.stdout.includes("#1"), both.stdout);
+  assert.ok(!both.stdout.includes("#4"), both.stdout);
 });
 
 test("logs --result --json emits only the errored run_end objects", async () => {
@@ -460,6 +466,9 @@ test("logs --result with no match names the class in both the tail and the windo
   assert.match(tail.stdout, /no events in the "refused" result class/);
   assert.ok(!tail.stdout.includes("run #1"), tail.stdout);
 
+  const classes = await cli(repo, "logs", "--result", "none,refused");
+  assert.match(classes.stdout, /no events in the "none, refused" result classes/);
+
   const windowProse = await cli(repo, "logs", "--since", "1h", "--result", "refused");
   assert.match(windowProse.stdout, /no events in the "refused" result class in 1h/);
 
@@ -480,9 +489,14 @@ test("logs --result validates its value and its rivals", async () => {
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /logs --result needs a value/);
 
+  r = await cli(repo, "logs", "--result", ",");
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /logs --result needs a value/);
+
   r = await cli(repo, "logs", "--result", "bogus");
   assert.notEqual(r.code, 0);
-  assert.match(r.stderr, /merged, none, refused, problems/);
+  assert.match(r.stderr, /logs --result must be one of merged, none, refused, problems/);
+  assert.ok(!r.stderr.includes("history --result"), r.stderr);
 
   r = await cli(repo, "logs", "--transcript", "feature", "--result", "problems");
   assert.notEqual(r.code, 0);

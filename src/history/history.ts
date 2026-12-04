@@ -58,18 +58,24 @@ const HISTORY_FOLLOW_BUFFER_EVENTS = 2000;
 
 /** Parse a `--result` value: a comma list of outcome classes (the spellings
  * HISTORY_RESULT_FLAG_NAMES prints, plus the hidden `changes` alias), deduplicated in first-seen
- * order. A missing, empty or all-commas value fails with HISTORY_RESULT_VALUE_ERROR; the first
+ * order. A missing, empty or all-commas value fails with the command's own wording; the first
  * unknown piece fails naming the accepted classes (gotSuffix plus a did-you-mean hint). Shared by
- * the listing and the one-run trail's `--last --result`. */
-export function parseHistoryResultList(raw: string | undefined): HistoryResultClass[] {
-  if (raw === undefined || raw === "") fail(HISTORY_RESULT_VALUE_ERROR);
+ * the listing, the one-run trail's `--last --result` and `logs --result`; `command` names the
+ * view in each error so a logs typo never blames history. */
+export function parseHistoryResultList(
+  raw: string | undefined,
+  command = "history",
+): HistoryResultClass[] {
+  const missingValue =
+    command === "history" ? HISTORY_RESULT_VALUE_ERROR : `${command} --result needs a value`;
+  if (raw === undefined || raw === "") fail(missingValue);
   const pieces = splitCommaList(raw);
-  if (pieces.length === 0) fail(HISTORY_RESULT_VALUE_ERROR);
+  if (pieces.length === 0) fail(missingValue);
   const parsed: HistoryResultClass[] = [];
   for (const piece of pieces) {
     const cls = parseHistoryResultClass(piece);
     if (cls === null)
-      fail(`history --result ${oneOfMessage(Object.values(HISTORY_RESULT_FLAG_NAMES))(piece)}`);
+      fail(`${command} --result ${oneOfMessage(Object.values(HISTORY_RESULT_FLAG_NAMES))(piece)}`);
     if (!parsed.includes(cls)) parsed.push(cls);
   }
   return parsed;
