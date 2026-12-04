@@ -751,7 +751,7 @@ stale settings.
   Then the prompt
   box — each target's unsent draft is remembered across reloads, like the card filters — today's progress, the roles grouped by what they are doing — the Roles card's Search box narrows the rows to the roles whose id or label contains the text, case-insensitively, and the group headers and their counts follow the kept rows, remembered across reloads like the other card searches —
   the backlog, and the notable activity — a `Role picker` and a case-insensitive Search box narrow
-  the events the card carries — an Outcome picker (Changes, No change, Refused, Problems) keeps only `run_end` events in that history class, dropping every other event type, like `tumwater logs --result` — and an active picker or Search filter also searches the log's
+  the events the card carries — an Outcome picker (Changes, No change, Refused, Problems) keeps only `run_end` events in that history class, dropping every other event type, like `tumwater logs --result` — and an active Role picker or Search filter also searches the log's
   recent slice through `/api/logs` (well past the events a status poll carries), persisted like
   the Notable/All choice (which culls routine bookkeeping via `eventKind(it) !== "routine"` —
   the same rule `tumwater logs --notable` uses); the Outcome picker persists like the other
