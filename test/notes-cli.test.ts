@@ -144,6 +144,15 @@ test("write --file with a stray trailing argument exits 1 with usage", () => {
   assert.equal(noteText(notesPath), undefined, "the stray arg must not write the note");
 });
 
+test("write --file with a flag-shaped value exits 1 naming the flag, not the path", () => {
+  const notesPath = path.join(tmpdir(), "feature.md");
+  const res = run(["write", "--file", "--json"], notesPath);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /--file needs a path \(the next token "--json" is a flag, not a value\)/);
+  assert.ok(!res.stderr.includes("cannot read"));
+  assert.equal(noteText(notesPath), undefined, "no note is written");
+});
+
 test("write --file with an unreadable path exits 1 naming the path", () => {
   const notesPath = path.join(tmpdir(), "feature.md");
   const missing = path.join(tmpdir(), "no such draft.txt");

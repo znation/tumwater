@@ -153,6 +153,10 @@ function cmdWrite(args: string[], notesPath: string): number {
   }
   if (flag === "--file") {
     if (flagArg === undefined || args.length > 3) return refuse(USAGE);
+    // A flag-shaped path (`write --file --json`) is a flag that went where the path belongs,
+    // not a file — refuse with the shared "is a flag" shape instead of a read failure about a
+    // path nobody intended.
+    if (flagArg.startsWith("--")) return refuse(`--file needs a path (the next token ${JSON.stringify(flagArg)} is a flag, not a value)`);
     let text: string;
     try {
       text = fs.readFileSync(flagArg, "utf8");
