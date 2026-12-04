@@ -29,7 +29,18 @@ interface BacklogHolds {
 /** A backlog entry with its 1-based section position (positionBacklog) — the number the
  * entry's own list command prints and `--show/--cancel <n>`/`questions answer <n>` take, so a
  * filtered --json row stays addressable without recounting the unfiltered arrays. */
-export type PositionedEntry = BacklogEntry & { position: number; since?: string; ageDays?: number };
+export type PositionedEntry = BacklogEntry & {
+  position: number;
+  since?: string;
+  ageDays?: number;
+  /** This row's own eligibility hold — the value `plan --list --json` / `bug --list --json`
+   * puts on its row (`EntryHold`, or null when no hold keeps the entry from being picked).
+   * Absent on a question row, which carries neither hold nor inProgress. */
+  hold?: EntryHold | null;
+  /** The runner working this row, or null — the value the per-list JSON puts on the same row.
+   * Absent on a question row. */
+  inProgress?: string | null;
+};
 
 /** The renderer's view: the three entry arrays (the same data backlogPayload collects —
  * the entry readers' file order, placeholder skipping, and Done/Fixed exclusion), plus
@@ -217,15 +228,23 @@ export function grepBacklog<E extends { title: string; body: string }>(view: Bac
  * field, so only the --json document's rows change. backlogPayload itself stays {title,
  * body}: the GUI's /api/backlog payload and the shared shape are untouched. */
 export function positionBacklog(view: BacklogView, now: number = Date.now()): BacklogView<PositionedEntry> {
-  const withAge = (e: BacklogEntry, position: number, stamp: string | null): PositionedEntry => {
-    const base = { position, title: e.title, body: e.body };
+  const planRow = (e: BacklogEntry, position: number, stamp: string | null,
+    hold: EntryHold | null, inProgress: string | null): PositionedEntry => {
+    const base: PositionedEntry = { position, title: e.title, body: e.body, hold, inProgress };
+    if (stamp === null) return base;
+    return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
+  };
+  const questionRow = (e: BacklogEntry, position: number, stamp: string | null): PositionedEntry => {
+    const base: PositionedEntry = { position, title: e.title, body: e.body };
     if (stamp === null) return base;
     return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
   };
   return {
     ...view,
-    plans: view.plans.map((e, i) => withAge(e, i + 1, filingDate(e.title))),
-    bugs: view.bugs.map((e, i) => withAge(e, i + 1, filingDate(e.title))),
-    questions: view.questions.map((e, i) => withAge(e, i + 1, questionFilingDate(e.title))),
+    plans: view.plans.map((e, i) => planRow(e, i + 1, filingDate(e.title),
+      view.holds?.plans[i] ?? null, view.inProgress?.plans[i] ?? null)),
+    bugs: view.bugs.map((e, i) => planRow(e, i + 1, filingDate(e.title),
+      view.holds?.bugs[i] ?? null, view.inProgress?.bugs[i] ?? null)),
+    questions: view.questions.map((e, i) => questionRow(e, i + 1, questionFilingDate(e.title))),
   };
 }

@@ -249,7 +249,7 @@ test("tumwater backlog marks holds in Markdown and shapes holds arrays in --json
   assert.equal(payload.holds.bugs.length, payload.bugs.length);
   assert.equal(payload.plans.length, 4);
   assert.equal(payload.bugs.length, 2);
-  assert.deepEqual(Object.keys(payload.plans[0]!), ["position", "title", "body", "since", "ageDays"]);
+  assert.deepEqual(Object.keys(payload.plans[0]!), ["position", "title", "body", "hold", "inProgress", "since", "ageDays"]);
 });
 
 test("tumwater help lists the backlog command", async () => {
@@ -560,4 +560,54 @@ test("positionBacklog adds since/ageDays from each heading's filing stamp", () =
   const grepped = grepBacklog(out, "Logs");
   assert.deepEqual(grepped.bugs.map((b) => b.since), ["2026-09-25"]);
   assert.equal(grepped.plans.length, 0);
+});
+
+test("positionBacklog puts each plan/bug row's own hold and inProgress on the row", () => {
+  const e = (title: string) => ({ title, body: "b" });
+  const view: BacklogView = {
+    plans: [e("Ready plan"), e("Refused plan")],
+    bugs: [e("Claimed bug")],
+    questions: [e("Q one")],
+    holds: { plans: [null, "refused" as const], bugs: [null] },
+    inProgress: { plans: [null, null], bugs: ["bugfix-2"] },
+  };
+  const out = positionBacklog(view);
+  assert.equal(out.plans[0]!.hold, null);
+  assert.equal(out.plans[0]!.inProgress, null);
+  assert.equal(out.plans[1]!.hold, "refused");
+  assert.equal(out.plans[1]!.inProgress, null);
+  assert.equal(out.bugs[0]!.hold, null);
+  assert.equal(out.bugs[0]!.inProgress, "bugfix-2");
+  // Question rows carry neither key.
+  assert.deepEqual(Object.keys(out.questions[0]!), ["position", "title", "body"]);
+  // A bare view yields nulls on each plan/bug row.
+  const bare = positionBacklog({ plans: [e("A")], bugs: [e("B")], questions: [] });
+  assert.equal(bare.plans[0]!.hold, null);
+  assert.equal(bare.plans[0]!.inProgress, null);
+  assert.equal(bare.bugs[0]!.hold, null);
+  assert.equal(bare.bugs[0]!.inProgress, null);
+});
+
+test("filtered rows keep their own hold/inProgress and unfiltered position", () => {
+  const e = (title: string) => ({ title, body: "b" });
+  const view: BacklogView = {
+    plans: [e("Refused plan"), e("Ready plan")],
+    bugs: [e("Claimed bug"), e("Plain bug")],
+    questions: [e("Q")],
+    holds: { plans: ["refused" as const, null], bugs: [null, null] },
+    inProgress: { plans: [null, null], bugs: ["bugfix-2", null] },
+  };
+  const numbered = positionBacklog(view);
+  const grepped = grepBacklog(numbered, "Claimed");
+  assert.equal(grepped.bugs.length, 1);
+  assert.equal(grepped.bugs[0]!.position, 1);
+  assert.equal(grepped.bugs[0]!.inProgress, "bugfix-2");
+  assert.equal(grepped.bugs[0]!.hold, null);
+  const ready = readyBacklog(numbered);
+  // The refused plan is dropped; the kept ready plan carries hold: null on its own row.
+  assert.deepEqual(ready.plans.map((p) => p.title), ["Ready plan"]);
+  assert.equal(ready.plans[0]!.position, 2);
+  assert.equal(ready.plans[0]!.hold, null);
+  assert.equal(ready.plans[0]!.inProgress, null);
+  assert.deepEqual(ready.bugs.map((b) => b.inProgress), ["bugfix-2", null]);
 });
