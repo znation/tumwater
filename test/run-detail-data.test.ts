@@ -322,6 +322,21 @@ test("an operator_revert names the operator's deliberate revert of the run's lan
   assert.equal(readRunDetail(wrongCommit, "feature", 1)!.reverted, null);
 });
 
+test("an operator_revert's failingTests keeps only its strings", () => {
+  // A loose log can carry a non-string entry beside the test names (the event's failingTests is
+  // untyped on HarnessEvent): only the strings are test names, so the rest drop rather than ride
+  // the detail's `failingTests: string[]` as the old `as string[]` cast let them.
+  const root = tmpdir();
+  const ev = (o: Partial<HarnessEvent>): HarnessEvent => ({ loop: "feature", ...o }) as HarnessEvent; // retired-name-ok: legacy event field in a fixture
+  writeEvents(root, [
+    startEvent({ ts: 1000, run: 1 }),
+    ev({ ts: 1050, source: "feature", loop: "feature", type: "merged", commit: "landed1" }), // retired-name-ok: legacy event field in a fixture
+    endEvent({ ts: 1100, run: 1, result: "changed" }),
+    ev({ ts: 1300, source: "tumwater", loop: "tumwater", type: "operator_revert", commit: "landed1", revert: "rev1", runner: "feature", failingTests: ["a.test.ts", 7, null] }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.deepEqual(readRunDetail(root, "feature", 1)!.reverted?.failingTests, ["a.test.ts"]);
+});
+
 test("an instance run matches its operator_revert by base role (it commits under the base role)", () => {
   const root = tmpdir();
   const ev = (o: Partial<HarnessEvent>): HarnessEvent => ({ loop: "feature-2", ...o }) as HarnessEvent; // retired-name-ok: legacy event field in a fixture
