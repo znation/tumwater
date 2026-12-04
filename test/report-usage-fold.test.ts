@@ -393,3 +393,19 @@ test("run_end: prompt tokens and cache reads attribute to their run_start model"
   assert.deepEqual(f.promptTokensByRole, { feature: 17100, bugfix: 100 });
   assert.deepEqual(f.cacheReadTokensByRole, { feature: 9100, bugfix: 50 });
 });
+
+test("run_end: error-class runs are attributed to the model their run_start named", () => {
+  const f = fresh();
+  const models = new Map<string, string>();
+  foldUsageEvent(f, ev("run_start", { source: "feature", run: 1, model: "acme/m1" }));
+  models.set("feature#1", "acme/m1");
+  models.set("feature#2", "acme/m2");
+  models.set("feature#3", "acme/m1");
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 1, result: "error", tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 2, result: "merge_conflict", tokens: 0, costUsd: 0 }), models);
+  foldUsageEvent(f, ev("run_end", { source: "feature", run: 3, result: "changed", tokens: 0, costUsd: 0 }), models);
+  // Start-less error-class run: no model entry, still lands in failedRunsByRole.
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", run: 4, result: "error", tokens: 0, costUsd: 0 }), models);
+  assert.deepEqual(f.failedRunsByModel, { "acme/m1": 1, "acme/m2": 1 });
+  assert.deepEqual(f.failedRunsByRole, { feature: 2, bugfix: 1 });
+});

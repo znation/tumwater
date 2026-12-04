@@ -177,6 +177,7 @@ function applyTeamDay(day: ReportDay, fold: DayFold): void {
   // The cut-off twin of the model lines above: each cut-off run attributed to the model its
   // run_start named; only set when the day had one (zero means absent), like its siblings.
   setMapIfNonempty(day, "cutOffRunsByModel", fold.cutOffRunsByModel);
+  setMapIfNonempty(day, "failedRunsByModel", fold.failedRunsByModel);
   // The self-check-reverted twin of the cut-off model line: each reverted run attributed
   // to the model its run_start named; only set when the day had one (zero means absent).
   setMapIfNonempty(day, "selfCheckRevertedRunsByModel", fold.selfCheckRevertedRunsByModel);

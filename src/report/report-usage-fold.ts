@@ -70,6 +70,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     checkWaitsMs: [],
     reviewDurationsMs: [],
     failedRunsByRole: {},
+    failedRunsByModel: {},
     imageReroutesByRole: {},
     compactionsByRole: {},
     checkpointCompactionsByRole: {},
@@ -228,6 +229,7 @@ function foldRunModelAttribution(
       if (preEdit > 0) addTo(target.preEditPromptTokensByModel, model, preEdit);
       if (costUsd !== 0) addTo(target.costByModel, model, costUsd);
       if (notionalCostUsd !== 0) addTo(target.notionalByModel, model, notionalCostUsd);
+      if (OUTCOME_CLASS[ev.result as RunResult] === "error") addTo(target.failedRunsByModel, model, 1);
       if (ev.cutOff === true) addTo(target.cutOffRunsByModel, model, 1);
       if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByModel, model, 1);
       const compactions = nonNegativeNumber(ev.compactions, 0);

@@ -1561,8 +1561,8 @@ test("collectReport gives each day the lower median of its reviewer-run duration
 test("collectReport and collectReportSince tally run_start per model, zero meaning absent, team scope only", () => {
   const start = (ts: number, run: number, model?: string) =>
     JSON.stringify({ ts, loop: "feature", type: "run_start", run, ...(model === undefined ? {} : { model }) }); // retired-name-ok: legacy event field in a fixture
-  const end = (ts: number, run: number, tokens: number, costUsd = 0, notionalCostUsd = 0) =>
-    JSON.stringify({ ts, loop: "feature", type: "run_end", run, result: "changed", tokens, costUsd, notionalCostUsd }); // retired-name-ok: legacy event field in a fixture
+  const end = (ts: number, run: number, tokens: number, costUsd = 0, notionalCostUsd = 0, result = "changed") =>
+    JSON.stringify({ ts, loop: "feature", type: "run_end", run, result, tokens, costUsd, notionalCostUsd }); // retired-name-ok: legacy event field in a fixture
   const root = tmpdir();
   writeEvents(root, [
     start(todayTs(), 1, "acme/m1"),
@@ -1570,8 +1570,8 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
     start(todayTs(), 3, "acme/m1"),
     start(todayTs(), 4), // no configured model: contributes no key
     end(todayTs(), 1, 100, 0.75),
-    end(todayTs(), 2, 40, 0.5, 2),
-    end(todayTs(), 4, 0), // model-less start: its spend counts in the role and totals, in no model map
+    end(todayTs(), 2, 40, 0.5, 2, "error"),
+    end(todayTs(), 4, 0, 0, 0, "error"), // model-less start: its error counts in the role, in no model map
   ]);
   const data = collectReport(root, 3);
   assert.deepEqual(data.series[2]?.runsByModel, { "acme/m1": 2, "acme/m2": 1 }, "counts modelled starts, skips the model-less one");
@@ -1591,6 +1591,8 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.deepEqual(since.tokensByModel, { "acme/m1": 100, "acme/m2": 40 }, "--since carries the token map");
   assert.deepEqual(since.costByModel, { "acme/m1": 0.75, "acme/m2": 0.5 }, "--since carries the cost map");
   assert.deepEqual(since.notionalByModel, { "acme/m2": 2 }, "--since carries the notional map");
+  assert.deepEqual(since.failedRunsByModel, { "acme/m2": 1 }, "--since carries the failed-runs map");
+  assert.match(renderSinceReportMarkdown(since), /\*\*Failed runs by model:\*\* acme\/m2 — 1/);
   assert.equal(since.totals.tokensOut, 140, "totals unchanged");
   assert.equal(since.totals.costUsd, 1.25, "the window's totals still sum all the spend");
   // Renders name the tallies, count desc then name asc, team report only.
@@ -1598,6 +1600,11 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.match(renderReportMarkdown(data), /\*\*Tokens by model:\*\* acme\/m1 — 100 · acme\/m2 — 40/);
   assert.match(renderReportMarkdown(data), /\*\*Cost by model:\*\* acme\/m1 — \$0\.75 · acme\/m2 — \$0\.50/);
   assert.match(renderReportMarkdown(data), /\*\*Estimated by model:\*\* acme\/m2 — \$2\.00/);
+  assert.deepEqual(data.series[2]?.failedRunsByModel, { "acme/m2": 1 }, "the modelled error run attributes to its start's model");
+  assert.match(renderReportMarkdown(data), /\*\*Failed runs by model:\*\* acme\/m2 — 1/);
+  const runsModelIdx = renderReportMarkdown(data).indexOf("**Runs by model:**");
+  const failedModelIdx = renderReportMarkdown(data).indexOf("**Failed runs by model:**");
+  assert.ok(runsModelIdx !== -1 && failedModelIdx > runsModelIdx, "Failed runs by model renders after Runs by model");
   assert.match(renderSinceReportMarkdown(since), /\*\*Runs by model:\*\* acme\/m1 — 2 · acme\/m2 — 1/);
   assert.match(renderSinceReportMarkdown(since), /\*\*Tokens by model:\*\* acme\/m1 — 100 · acme\/m2 — 40/);
   assert.match(renderSinceReportMarkdown(since), /\*\*Cost by model:\*\* acme\/m1 — \$0\.75 · acme\/m2 — \$0\.50/);
@@ -1606,6 +1613,7 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.doesNotMatch(renderReportMarkdown(collectReport(root, 3, "feature")), /\*\*Tokens by model:/, "a scoped day report omits Tokens by model");
   assert.doesNotMatch(renderReportMarkdown(collectReport(root, 3, "feature")), /\*\*Cost by model:/, "a scoped day report omits Cost by model");
   assert.doesNotMatch(renderReportMarkdown(collectReport(root, 3, "feature")), /\*\*Estimated by model:/, "a scoped day report omits Estimated by model");
+  assert.doesNotMatch(renderReportMarkdown(collectReport(root, 3, "feature")), /\*\*Failed runs by model:/, "a scoped day report omits Failed runs by model");
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(root, 3 * 24 * HOUR, "feature")), /\*\*Runs by model:/, "a scoped --since report omits Runs by model");
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(root, 3 * 24 * HOUR, "feature")), /\*\*Tokens by model:/, "scoped --since omits it");
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(root, 3 * 24 * HOUR, "feature")), /\*\*Cost by model:/, "scoped --since omits Cost by model");
@@ -1616,6 +1624,8 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.deepEqual(collectReportSince(root, 3 * 24 * HOUR, "feature").tokensByModel, {}, "scoped window carries an empty tokens map");
   assert.deepEqual(collectReportSince(root, 3 * 24 * HOUR, "feature").costByModel, {}, "scoped window carries an empty cost map");
   assert.deepEqual(collectReportSince(root, 3 * 24 * HOUR, "feature").notionalByModel, {}, "scoped window carries an empty notional map");
+  assert.deepEqual(collectReportSince(root, 3 * 24 * HOUR, "feature").failedRunsByModel, {}, "scoped window carries an empty failed-runs map");
+  assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(root, 3 * 24 * HOUR, "feature")), /\*\*Failed runs by model:/, "scoped --since omits Failed runs by model");
   const scoped = collectReport(root, 3, "feature");
   assert.ok(!("runsByModel" in (scoped.series[2] ?? {})), "scoped day omits the runs field");
   assert.ok(!("tokensByModel" in (scoped.series[2] ?? {})), "scoped day omits the tokens field");
@@ -1634,12 +1644,16 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.deepEqual(collectReportSince(plain, 2 * 24 * HOUR).tokensByModel, {});
   assert.deepEqual(collectReportSince(plain, 2 * 24 * HOUR).costByModel, {});
   assert.deepEqual(collectReportSince(plain, 2 * 24 * HOUR).notionalByModel, {});
+  assert.deepEqual(collectReportSince(plain, 2 * 24 * HOUR).failedRunsByModel, {});
+  assert.ok(!("failedRunsByModel" in collectReport(plain, 2).series[1]!), "a model-less team day omits the failed-runs field");
   assert.equal(collectReportSince(plain, 2 * 24 * HOUR).totals.costUsd, 3, "the spend still counts in the totals");
   // Zero-means-absent at the render: no modelled start prints none of the model lines.
   assert.doesNotMatch(renderReportMarkdown(collectReport(plain, 2)), /\*\*Runs by model:/);
   assert.doesNotMatch(renderReportMarkdown(collectReport(plain, 2)), /\*\*Tokens by model:/);
   assert.doesNotMatch(renderReportMarkdown(collectReport(plain, 2)), /\*\*Cost by model:/);
   assert.doesNotMatch(renderReportMarkdown(collectReport(plain, 2)), /\*\*Estimated by model:/);
+  assert.doesNotMatch(renderReportMarkdown(collectReport(plain, 2)), /\*\*Failed runs by model:/);
+  assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(plain, 2 * 24 * HOUR)), /\*\*Failed runs by model:/);
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(plain, 2 * 24 * HOUR)), /\*\*Runs by model:/);
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(plain, 2 * 24 * HOUR)), /\*\*Tokens by model:/);
   assert.doesNotMatch(renderSinceReportMarkdown(collectReportSince(plain, 2 * 24 * HOUR)), /\*\*Cost by model:/);

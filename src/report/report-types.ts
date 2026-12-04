@@ -160,6 +160,9 @@ export interface ReportDay {
    * to the model its `run_start` named (team-only like costByModel); absent when the day has
    * none (zero means absent). */
   cutOffRunsByModel?: Record<string, number>;
+  /** error-class run_end events per model selector (the model twin of failedRunsByRole);
+   * team-only like cutOffRunsByModel; absent when the day has none (zero means absent). */
+  failedRunsByModel?: Record<string, number>;
   /** run_end events per model selector whose `selfCheckReverted` is true — team-only like
    * cutOffRunsByModel; absent when the day has none (zero means absent). */
   selfCheckRevertedRunsByModel?: Record<string, number>;
@@ -410,6 +413,9 @@ export interface SinceReport {
    * to the model its `run_start` named); always present (empty map when none), team-only
    * like costByModel. */
   cutOffRunsByModel: Record<string, number>;
+  /** error-class run_end events per model selector (the model twin of failedRunsByRole);
+   * always present (empty map when none), team-only like cutOffRunsByModel. */
+  failedRunsByModel: Record<string, number>;
   /** run_end events per model selector whose `selfCheckReverted` is true; always present
    * (empty map when none), team-only like cutOffRunsByModel. */
   selfCheckRevertedRunsByModel: Record<string, number>;

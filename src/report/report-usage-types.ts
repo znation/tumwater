@@ -77,6 +77,11 @@ export interface UsageFold {
    * runs that burned agent time and merged nothing without going through review. Split by role,
    * a parallel tally to runsByRole (never subtracted from it). */
   failedRunsByRole: Record<string, number>;
+  /** error-class run_end events per model selector — the model twin of failedRunsByRole
+   * (each error-class run attributed to the model its `run_start` named). A start-less or
+   * model-less run still counts in failedRunsByRole; team-only; never subtracted from
+   * anything. */
+  failedRunsByModel: Record<string, number>;
   /** image_reroute events per role id, so a role whose model keeps being handed images it
    * can't read is visible beside its runs and cost. */
   imageReroutesByRole: Record<string, number>;

@@ -265,6 +265,7 @@ function sinceRoleMaps(
   | "costByModel"
   | "notionalByModel"
   | "cutOffRunsByModel"
+  | "failedRunsByModel"
   | "selfCheckRevertedRunsByModel"
   | "compactionsByModel"
   | "checkpointCompactionsByModel"
@@ -348,6 +349,7 @@ function sinceRoleMaps(
     notionalByModel: scopedByRole(acc.notionalByModel, bases),
     // The cut-off twin of the model lines above, same team-only / always-present rule.
     cutOffRunsByModel: scopedByRole(acc.cutOffRunsByModel, bases),
+    failedRunsByModel: scopedByRole(acc.failedRunsByModel, bases),
     selfCheckRevertedRunsByModel: scopedByRole(acc.selfCheckRevertedRunsByModel, bases),
     // The model twin of the compactions line, same team-only / always-present rule.
     compactionsByModel: scopedByRole(acc.compactionsByModel, bases),

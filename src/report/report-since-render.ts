@@ -158,6 +158,8 @@ function pushSinceProviderModelLines(lines: string[], data: SinceReport): void {
     // start prints no line (keeping a model-less day's output unchanged), exactly as the
     // provider lines stay absent when no provider spent.
     pushPresentRankedLine(lines, "Runs by model", rankedRoleMap(data.runsByModel));
+    // The error-class subset of the runs line above (the model twin of the role line).
+    pushPresentRankedLine(lines, "Failed runs by model", rankedRoleMap(data.failedRunsByModel));
     // The token twin of the line above: each model's share of the window's output tokens
     // (each run's tokens attributed to the model its run_start named), beside the runs line
     // so a mixed team sees which exact selector burned the window's tokens. Gated to the

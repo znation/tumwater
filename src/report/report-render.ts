@@ -450,6 +450,14 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
     // prints no line (keeping a model-less day's output unchanged), exactly as the provider
     // lines stay absent when no provider spent. Ranked and formatted like Cost by role.
     pushPresentRankedLine(lines, "Runs by model", rankedBy(data.series, "runsByModel"));
+    // The error-class subset of the runs line above (the model twin of the role line):
+    // each run_start-named selector's error-class run_end runs; team report only,
+    // zero means absent.
+    pushPresentRankedLine(
+      lines,
+      "Failed runs by model",
+      rankedBy(data.series, "failedRunsByModel"),
+    );
     // The token twin of the line above: each model's share of the window's output tokens
     // (each run's tokens attributed to the model its run_start named), beside the runs line
     // so a mixed team sees which exact selector burned the window's tokens. Gated to the
