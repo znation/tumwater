@@ -200,6 +200,7 @@ function beginRun(
   s.peakContextTokens = 0;
   s.promptTokens = 0;
   s.cacheReadTokens = 0;
+  s.preEditPromptTokens = 0;
   ctx.usage.reset();
   ctx.setRecoveryFailure(undefined);
   // A fresh per-run abort controller and a cleared user-abort flag: an abort request that
