@@ -435,14 +435,19 @@ test("report --since omits the comparison line when the log cannot cover the pri
 
 test("report names the window's held wall-clock by gate, team-only", async () => {
   const root = makeRepo();
+  // One clock for the closed budget spell, so it is exactly 2h (two ago() reads can land a
+  // millisecond apart). The open disk hold runs to the CLI's own now, a ms-precision span.
+  const now = Date.now();
   writeEvents(root, [
-    JSON.stringify({ ts: ago(4 * HOUR), loop: "feature", type: "budget_paused", source: "t" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: ago(2 * HOUR), loop: "feature", type: "budget_resumed", source: "t" }), // retired-name-ok: legacy event field in a fixture
-    JSON.stringify({ ts: ago(9 * 60_000), loop: "feature", type: "disk_low", source: "t", freeGB: 1, holdGB: 2 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 4 * HOUR, loop: "feature", type: "budget_paused", source: "t" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 2 * HOUR, loop: "feature", type: "budget_resumed", source: "t" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 9 * 60_000, loop: "feature", type: "disk_low", source: "t", freeGB: 1, holdGB: 2 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const team = await runCli(root, "report", "--since", "6h");
   assert.equal(team.code, 0);
-  assert.match(team.out, /\*\*Held by gates:\*\* budget 2h · disk floor/);
+  // The open hold is 9 minutes plus however long the CLI took to start; it reads in whole
+  // seconds (`9m`, `9m1s`), never as raw milliseconds like `540174ms`.
+  assert.match(team.out, /\*\*Held by gates:\*\* budget 2h · disk floor 9m(\d+s)?\n/);
   // Team-only: a scoped report omits it (gates stop the whole team, not one role).
   const scoped = await runCli(root, "report", "--since", "6h", "--role", "feature");
   assert.ok(!scoped.out.includes("Held by gates:"), "a scoped --since report omits the held-by-gates line");

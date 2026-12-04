@@ -112,11 +112,12 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   }
 
   // report-held:start
-  // The browser twin of src/text/duration.ts's durationLabel: the largest whole d/h/m unit
-  // when one divides the span, else the composite 1h30m/1m30s form, else the raw-millisecond
-  // form — so the held-by-gates line echoes the CLI's exact spans.
-  function heldSpanLabel(ms) {
+  // The browser twin of src/text/duration.ts's spanLabel: rounded to the whole second, then
+  // the largest whole d/h/m unit when one divides the span, else the composite 1h30m/1m30s
+  // form — so the held lines echo the CLI's spans (a measured 7200001 ms hold reads 2h).
+  function heldSpanLabel(rawMs) {
     const units = [["d", 86400000], ["h", 3600000], ["m", 60000], ["s", 1000]];
+    const ms = Math.round(rawMs / 1000) * 1000;
     if (ms === 0) return "0s";
     for (const [unit, size] of units) {
       if (size >= 60000 && ms % size === 0) return ms / size + unit;
@@ -129,7 +130,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         rest %= size;
       }
     }
-    return rest === 0 ? parts.join("") : ms + "ms";
+    return parts.join("");
   }
   // The held-by-gates line in the CLI's wording, without the Markdown bold markers (the
   // paragraph is plain text), in the fixed gate order budget, quiet hours, disk floor,

@@ -14,7 +14,7 @@ import { addTo, rankCountEntries, sortByValueDesc, sumValues } from "../collecti
 import type { DayMapKey } from "./report-data.js";
 import { foldBaseRoles } from "./report-fold.js";
 import { compactTokens, usd, wholePercent } from "../text/format.js";
-import { durationLabel } from "../text/duration.js";
+import { spanLabel } from "../text/duration.js";
 import { GATE_HOLD_PAIRS, type GateId } from "./report-holds.js";
 import { monthDay, reportWindow } from "../text/datetime.js";
 import { eventsRotationLabel } from "../events/events.js";
@@ -125,7 +125,7 @@ export function pushPresentRankedLine(
  * absent). The one home of that cameo rendering, shared by the per-day medians, the red-check
  * count and the main-red wall-clock lines so their date+cell shape and title line cannot drift.
  * Each caller supplies its own cell formatter (shortSpanPhrase for the medians, `×n` for the
- * red-check count, durationLabel for the main-red span). */
+ * red-check count, spanLabel for the main-red span). */
 function dayCameoLine(
   series: ReportDay[],
   title: string,
@@ -270,7 +270,7 @@ function heldByGatesLine(t: ReportTotals): string | undefined {
   };
   for (const p of GATE_HOLD_PAIRS) {
     const ms = held[p.id];
-    if (ms !== undefined && ms > 0) parts.push(`${labels[p.id]} ${durationLabel(ms)}`);
+    if (ms !== undefined && ms > 0) parts.push(`${labels[p.id]} ${spanLabel(ms)}`);
   }
   return parts.length > 0 ? `**Held by gates:** ${parts.join(" · ")}` : undefined;
 }
@@ -286,7 +286,7 @@ function heldByRoleCapsLine(t: ReportTotals): string | undefined {
   const ranked = Object.entries(held)
     .filter(([, ms]) => ms > 0)
     .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0));
-  for (const [role, ms] of ranked) parts.push(`${role} ${durationLabel(ms)}`);
+  for (const [role, ms] of ranked) parts.push(`${role} ${spanLabel(ms)}`);
   return parts.length > 0 ? `**Held by role caps:** ${parts.join(" · ")}` : undefined;
 }
 
@@ -594,7 +594,7 @@ function pushReportMergeLines(lines: string[], data: ReportData): void {
     // Per-day main red wall-clock, beside the red-check counts above: how long each day main
     // had its own check red (the span main had no passing full check). Team-only (main's own
     // red time, not any role's) and zero-absent: no line when no day was red.
-    pushDayCameoLine(lines, data.series, "Main red", (d) => d.mainRedMs, durationLabel);
+    pushDayCameoLine(lines, data.series, "Main red", (d) => d.mainRedMs, spanLabel);
     // The day twin of the --since window's totals line: the same tests ranked across the
     // series' per-day main-red maps (Main red by test). Zero-absent: no line when no day
     // named a failing test.

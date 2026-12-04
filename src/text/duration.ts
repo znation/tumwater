@@ -133,6 +133,15 @@ export function durationLabel(ms: number): string {
   return rest === 0 ? parts.join("") : `${ms}ms`;
 }
 
+/** durationLabel over a measured span (a gate or role-cap hold, main's red time, a run
+ * median), rounded to the whole second first. Such spans are differences of ms-precision
+ * event timestamps, so durationLabel's raw-millisecond fallback would print a two-hour hold
+ * as `7200001ms`; rounded, it reads `2h`, and `585244` reads `9m45s`. A duration an
+ * operator typed keeps durationLabel itself, which never rounds. */
+export function spanLabel(ms: number): string {
+  return durationLabel(Math.round(ms / 1000) * 1000);
+}
+
 /** The human phrase for a two-ended time window — `between 2h and 1h ago` — the shape
  * `--since/--until` windows share with `history`'s and `logs`' bounded empties.
  * Unbounded windows keep their own "last …"/"in …" phrasing; only the two-ended form is

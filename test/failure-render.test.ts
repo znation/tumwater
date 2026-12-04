@@ -1362,6 +1362,16 @@ test("a notional-carrying run renders its estimated spend in the time-and-spend 
   assert.match(md, /- 1\.0 h · \$0\.00 · \$0\.42 est\. — 1 run: boom/);
 });
 
+test("a time-and-spend cell's median reads in whole seconds, not raw milliseconds", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 9 * 60_000 + 45_244, costUsd: 0.1 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, / · 9m45s median \|/);
+  assert.doesNotMatch(md, /\d+ms median/);
+});
+
 test("a real-plus-notional cell renders both; an API-only cell stays byte-identical", () => {
   const root = tmpdir();
   writeEvents(root, [

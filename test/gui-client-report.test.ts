@@ -2027,7 +2027,7 @@ test("the Usage render chain draws the cost-per-commit lines under the merge-sha
   assert.match(chain, /d\.totals\.notionalCostUsd > 0 \? "<p class='muted cost-per-commit'>" \+ esc\(estimatedPerCommitText\(d\.series\)\) \+ "<\/p>" : ""/);
 });
 
-test("heldSpanLabel pins the CLI's durationLabel forms", () => {
+test("heldSpanLabel pins the CLI's spanLabel forms", () => {
   const { heldSpanLabel } = clientScope<{ heldSpanLabel(ms: number): string }>(
     ["report-held"],
     ["heldSpanLabel"],
@@ -2035,7 +2035,10 @@ test("heldSpanLabel pins the CLI's durationLabel forms", () => {
   assert.equal(heldSpanLabel(7200000), "2h");
   assert.equal(heldSpanLabel(5400000), "90m");
   assert.equal(heldSpanLabel(90000), "1m30s");
-  assert.equal(heldSpanLabel(1500), "1500ms");
+  // A measured span rounds to the whole second: 2h plus 1 ms is 2h, 1.5 s is 2s.
+  assert.equal(heldSpanLabel(7200001), "2h");
+  assert.equal(heldSpanLabel(1500), "2s");
+  assert.equal(heldSpanLabel(400), "0s");
   assert.equal(heldSpanLabel(86400000), "1d");
   assert.equal(heldSpanLabel(45000), "45s");
   assert.equal(heldSpanLabel(0), "0s");

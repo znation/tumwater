@@ -10,7 +10,7 @@
  * printed window matches the aggregated one). */
 import type { ReportTotals, SinceReport } from "./report-types.js";
 import { compactTokens, wholePercent, usd } from "../text/format.js";
-import { durationLabel, trailingWindowLine } from "../text/duration.js";
+import { durationLabel, spanLabel, trailingWindowLine } from "../text/duration.js";
 import { SPARSE_WINDOW_NOTE } from "../events/event-window.js";
 import { foldBaseRoles } from "./report-fold.js";
 import {
@@ -227,7 +227,7 @@ function pushSinceMainRedLines(lines: string[], data: SinceReport): void {
   // Main's red wall-clock over the window (main's own, not any role's — a role-scoped
   // collector carries 0, so this never prints for a scoped window). Zero-absent: no line for
   // a window main was never red.
-  if (data.mainRedMs > 0) lines.push(`**Main red:** ${durationLabel(data.mainRedMs)}`);
+  if (data.mainRedMs > 0) lines.push(`**Main red:** ${spanLabel(data.mainRedMs)}`);
   // The same "what kept main red" detail named by failing test — which tests main's own red
   // checks named over the window. Team-only like main's red time, so a role-scoped window
   // omits it; zero-absent: no line when the window's red checks named no test.

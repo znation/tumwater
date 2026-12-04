@@ -9,7 +9,7 @@ import type { LossCause, SpendCell } from "./failure-time-spend.js";
 import { agree, plural } from "../text/phrases.js";
 import { shortSha, usd } from "../text/format.js";
 import { HOUR_MS, clockHm, dayKey, dayLabel, monthDay, reportWindow } from "../text/datetime.js";
-import { durationLabel, trailingWindowLine } from "../text/duration.js";
+import { durationLabel, spanLabel, trailingWindowLine } from "../text/duration.js";
 import { eventsRotationLabel } from "../events/events.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { markdownTable, type ColumnAlign } from "../text/markdown.js";
@@ -117,7 +117,7 @@ function spendCell(cell: SpendCell): string {
 /** ` · <duration> median` after the spend when the cell attested at least one span — never
  * added to the summed hours. */
 function medianSuffix(medianMs: number | undefined): string {
-  return medianMs !== undefined ? ` · ${durationLabel(medianMs)} median` : "";
+  return medianMs !== undefined ? ` · ${spanLabel(medianMs)} median` : "";
 }
 
 /** The estimated-spend suffix (` · $0.42 est.`) — the per-run usage cell's `est.` voice,

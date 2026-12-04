@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { flagValue, parseBranchFlag, parseCountFlag, parseDurationFlag, parseGrepFlag, parsePortFlag, parsePositionFlag, parseRoleFlag, parseRoleListFlag, rejectFlagLookingValue, scanPositionArgs, tokenValueProblem, TOKEN_VALUE_ERROR } from "../src/cli/cli-args.js";
-import { durationLabel, parseDurationMs } from "../src/text/duration.js";
+import { durationLabel, parseDurationMs, spanLabel } from "../src/text/duration.js";
 import {
   rejectUnknownArgs,
   durationFlagSpec,
@@ -530,6 +530,16 @@ test("durationLabel phrases a parsed duration back in the parser's vocabulary", 
   // A sub-second remainder keeps the raw-millisecond form (computed deltas can produce it;
   // parseDurationFlag's units bottom out at seconds).
   assert.equal(durationLabel(90 * 60_000 + 3_500), "5403500ms");
+});
+
+test("spanLabel rounds a measured span to the whole second before labeling it", () => {
+  // Spans read off ms-precision event timestamps: 2h + 1 ms, 9m45.244s, 8h28m45.071s.
+  assert.equal(spanLabel(2 * 3_600_000 + 1), "2h");
+  assert.equal(spanLabel(9 * 60_000 + 45_244), "9m45s");
+  assert.equal(spanLabel(8 * 3_600_000 + 28 * 60_000 + 45_071), "8h28m45s");
+  // Half a second rounds up; under half rounds to zero.
+  assert.equal(spanLabel(90 * 60_000 + 3_500), "1h30m4s");
+  assert.equal(spanLabel(400), "0s");
 });
 
 // --- parseDurationMs (the `<n><unit>` duration grammar the CLI flags, send-later and GUI
