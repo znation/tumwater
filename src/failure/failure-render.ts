@@ -111,7 +111,13 @@ function rate(errors: number, runs: number): string {
  * erase the difference between ten 200-ms errors and one 30-minute timeout. */
 function spendCell(cell: SpendCell): string {
   if (cell.runs === 0) return "—";
-  return `${hoursPhrase(cell.ms)} · ${usd(cell.costUsd)}${estimatedSuffix(cell.notionalCostUsd)}`;
+  return `${hoursPhrase(cell.ms)} · ${usd(cell.costUsd)}${estimatedSuffix(cell.notionalCostUsd)}${medianSuffix(cell.medianMs)}`;
+}
+
+/** ` · <duration> median` after the spend when the cell attested at least one span — never
+ * added to the summed hours. */
+function medianSuffix(medianMs: number | undefined): string {
+  return medianMs !== undefined ? ` · ${durationLabel(medianMs)} median` : "";
 }
 
 /** The estimated-spend suffix (` · $0.42 est.`) — the per-run usage cell's `est.` voice,

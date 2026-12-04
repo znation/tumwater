@@ -1358,7 +1358,7 @@ test("a notional-carrying run renders its estimated spend in the time-and-spend 
     { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const md = renderFailureMarkdown(collectFailureReport(root, 1));
-  assert.match(md, /\| feature \| — \| — \| 1\.0 h · \$0\.00 · \$0\.42 est\. \|/);
+  assert.match(md, /\| feature \| — \| — \| 1\.0 h · \$0\.00 · \$0\.42 est\. · 1h median \|/);
   assert.match(md, /- 1\.0 h · \$0\.00 · \$0\.42 est\. — 1 run: boom/);
 });
 
@@ -1368,7 +1368,7 @@ test("a real-plus-notional cell renders both; an API-only cell stays byte-identi
     { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0.05, notionalCostUsd: 0.42 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const md = renderFailureMarkdown(collectFailureReport(root, 1));
-  assert.match(md, /1\.0 h · \$0\.05 · \$0\.42 est\./);
+  assert.match(md, /1\.0 h · \$0\.05 · \$0\.42 est\. · 1h median/);
 });
 
 test("report --failures --json carries the notional reading only on the entries whose runs reported it", async () => {
@@ -1383,13 +1383,49 @@ test("report --failures --json carries the notional reading only on the entries 
   assert.equal(parsed.lossCauses[0]!.notionalCostUsd, 0.42);
 });
 
+test("report --failures --json carries medianMs on an attested cell and omits it on an unattested one", async () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0, 1), loop: "feature", type: "run_start", run: 1 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 3), loop: "bugfix", type: "run_end", run: 2, result: "error", error: "boom" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const ok = await runCli(root, "report", "--failures", "--json");
+  assert.equal(ok.code, 0);
+  const parsed = JSON.parse(ok.out) as { timeSpend: Array<{ role: string; classes: { error: { medianMs?: number } } }> };
+  const feature = parsed.timeSpend.find((r) => r.role === "feature")!;
+  const bugfix = parsed.timeSpend.find((r) => r.role === "bugfix")!;
+  assert.equal(feature.classes.error.medianMs, 3_600_000);
+  assert.equal("medianMs" in bugfix.classes.error, false);
+});
+
+test("a cell with attested spans renders its lower-median duration beside its spend", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0, 1), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0.1 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 2), loop: "feature", type: "run_end", run: 2, result: "error", error: "boom", durationMs: 7_200_000, costUsd: 0.1 }, // retired-name-ok: legacy event field in a fixture
+    { ts: at(0, 3), loop: "feature", type: "run_end", run: 3, result: "error", error: "boom", durationMs: 10_800_000, costUsd: 0.1 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, /\| feature \| — \| — \| 6\.0 h · \$0\.30 · 2h median \|/);
+});
+
+test("no-attested-span cell renders its current text with no median suffix", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom" }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = renderFailureMarkdown(collectFailureReport(root, 1));
+  assert.match(md, /\| feature \| — \| — \| 0\.0 h · \$0\.00 \|/);
+});
+
 test("a no-notional digest renders the time-and-spend cell and loss line byte-identically to today", () => {
   const root = tmpdir();
   writeEvents(root, [
     { ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", durationMs: 3_600_000, costUsd: 0.05 }, // retired-name-ok: legacy event field in a fixture
   ]);
   const md = renderFailureMarkdown(collectFailureReport(root, 1));
-  assert.match(md, /\| 1\.0 h · \$0\.05 \|/);
+  assert.match(md, /\| 1\.0 h · \$0\.05 · 1h median \|/);
   assert.match(md, /- 1\.0 h · \$0\.05 — 1 run: boom/);
 });
 

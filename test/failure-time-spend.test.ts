@@ -41,9 +41,9 @@ test("outcome classes fold per role: merged, no_change, error; unknown results c
     {
       role: "coverage",
       classes: {
-        merged: { runs: 1, ms: 1000, costUsd: 0.1 },
-        no_change: { runs: 1, ms: 500, costUsd: 0.2 },
-        error: { runs: 1, ms: 2000, costUsd: 0.3 },
+        merged: { runs: 1, ms: 1000, costUsd: 0.1, medianMs: 1000 },
+        no_change: { runs: 1, ms: 500, costUsd: 0.2, medianMs: 500 },
+        error: { runs: 1, ms: 2000, costUsd: 0.3, medianMs: 2000 },
       },
     },
   ]);
@@ -66,7 +66,7 @@ test("a queued run that resolves to a result the class map does not know keeps i
   // The unlisted resolution is not a class, so the run stays on its raw merged reading, priced and
   // itemized under no loss cause — not dropped by the first guard, not guessed into a class by the
   // second.
-  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 5000, costUsd: 0.25 });
+  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 5000, costUsd: 0.25, medianMs: 5000 });
   assert.equal(timeSpend[0]!.classes.no_change.runs, 0);
   assert.equal(timeSpend[0]!.classes.error.runs, 0);
   assert.deepEqual(lossCauses, []);
@@ -82,8 +82,8 @@ test("duration source chain: own durationMs, else the run_start pairing, else 0"
     [ev({ ts: 1000, type: "run_start", run: 1 })],
   );
   assert.deepEqual(timeSpend[0]!.classes, {
-    merged: { runs: 1, ms: 1000, costUsd: 0 },
-    no_change: { runs: 1, ms: 500, costUsd: 0 },
+    merged: { runs: 1, ms: 1000, costUsd: 0, medianMs: 1000 },
+    no_change: { runs: 1, ms: 500, costUsd: 0, medianMs: 500 },
     error: { runs: 1, ms: 0, costUsd: 0 },
   });
 });
@@ -136,7 +136,7 @@ test("a queued run whose merge was rejected prices into the error cell and a rev
   );
   // The authoring run's transient queued result resolves to the merge gate's rejection,
   // so its agent-hours leave the merged cell the queued label suggested.
-  assert.deepEqual(timeSpend[0]!.classes.error, { runs: 1, ms: 5000, costUsd: 0.25 });
+  assert.deepEqual(timeSpend[0]!.classes.error, { runs: 1, ms: 5000, costUsd: 0.25, medianMs: 5000 });
   assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 0, ms: 0, costUsd: 0 });
   assert.deepEqual(lossCauses, [
     {
@@ -158,7 +158,7 @@ test("a queued run with no visible merge outcome keeps the conservative queued�
     [queued],
     [queued, ev({ ts: 95, type: "merge_queued", commit: "abc1234" })],
   );
-  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 1000, costUsd: 0 });
+  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 1000, costUsd: 0, medianMs: 1000 });
   assert.deepEqual(lossCauses, []);
 });
 
@@ -181,8 +181,8 @@ test("a queued run whose merge failed to merge owns a cause named by its result"
     ],
   );
   assert.deepEqual(timeSpend.map((r) => [r.role, r.classes.error]), [
-    ["feature", { runs: 1, ms: 6000, costUsd: 0.1 }],
-    ["coverage", { runs: 1, ms: 5000, costUsd: 0.25 }],
+    ["feature", { runs: 1, ms: 6000, costUsd: 0.1, medianMs: 6000 }],
+    ["coverage", { runs: 1, ms: 5000, costUsd: 0.25, medianMs: 5000 }],
   ]);
   assert.deepEqual(lossCauses, [
     { kind: "merge-blocked", roles: ["feature"], example: "(no error text recorded)", runs: 1, ms: 6000, costUsd: 0.1 },
@@ -250,7 +250,7 @@ test("a queued run that failed retriably, was rebased, and recovered into a merg
       ev({ ts: 180, source: "feature", type: "merge_done", commit: "sha2", result: "changed" }),
     ],
   );
-  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 5000, costUsd: 0.25 });
+  assert.deepEqual(timeSpend[0]!.classes.merged, { runs: 1, ms: 5000, costUsd: 0.25, medianMs: 5000 });
   assert.deepEqual(timeSpend[0]!.classes.error, { runs: 0, ms: 0, costUsd: 0 });
   assert.deepEqual(lossCauses, []);
 });
@@ -275,7 +275,7 @@ test("a recovery run prices under the review failure it re-queued, not once more
       ev({ ts: 180, source: "feature", type: "merge_failed", commit: "sha1", result: "rejected" }),
     ],
   );
-  assert.deepEqual(timeSpend[0]!.classes.error, { runs: 2, ms: 5300, costUsd: 0.25 });
+  assert.deepEqual(timeSpend[0]!.classes.error, { runs: 2, ms: 5300, costUsd: 0.25, medianMs: 300 });
   const rejected = lossCauses.find((c) => c.kind === "review-rejected");
   assert.deepEqual([rejected?.runs, rejected?.ms, rejected?.example], [1, 5000, "breaks the archive"]);
   const timeout = lossCauses.find((c) => c.kind === "error-cluster");
@@ -394,9 +394,9 @@ test("time and spend folds role × outcome class, pairing old events with run_st
   ]);
   const data = collectFailureReport(root, 1);
   const feature = data.timeSpend.find((r) => r.role === "feature");
-  assert.deepEqual(feature?.classes.merged, { runs: 1, ms: 3_600_000, costUsd: 0.2 });
+  assert.deepEqual(feature?.classes.merged, { runs: 1, ms: 3_600_000, costUsd: 0.2, medianMs: 3_600_000 });
   const bugfix = data.timeSpend.find((r) => r.role === "bugfix");
-  assert.deepEqual(bugfix?.classes.no_change, { runs: 1, ms: 3_600_000, costUsd: 0.3 });
+  assert.deepEqual(bugfix?.classes.no_change, { runs: 1, ms: 3_600_000, costUsd: 0.3, medianMs: 3_600_000 });
   assert.deepEqual(bugfix?.classes.error, { runs: 1, ms: 0, costUsd: 0 }, "unpaired: counted, not priced");
   // A no_change role is a loss cause even with no error cluster.
   assert.deepEqual(
@@ -405,8 +405,8 @@ test("time and spend folds role × outcome class, pairing old events with run_st
     "no_change on bugfix outranks the unpriced error",
   );
   const md = renderFailureMarkdown(data);
-  assert.match(md, /\| feature \| 1\.0 h · \$0\.20 \| — \| — \|/);
-  assert.match(md, /\| bugfix \| — \| 1\.0 h · \$0\.30 \| 0\.0 h · \$0\.00 \|/);
+  assert.match(md, /\| feature \| 1\.0 h · \$0\.20 · 1h median \| — \| — \|/);
+  assert.match(md, /\| bugfix \| — \| 1\.0 h · \$0\.30 · 1h median \| 0\.0 h · \$0\.00 \|/);
   assert.match(md, /no change on bugfix/);
 });
 
@@ -441,14 +441,14 @@ test("a review-rejected change's authoring hours price into error-class, not mer
   ]);
   const data = collectFailureReport(root, 1);
   const coverage = data.timeSpend.find((r) => r.role === "coverage");
-  assert.deepEqual(coverage?.classes.error, { runs: 1, ms: 3_600_000, costUsd: 1.0 }, "the authoring span prices as error-class, not the merge's own 60s");
+  assert.deepEqual(coverage?.classes.error, { runs: 1, ms: 3_600_000, costUsd: 1.0, medianMs: 3_600_000 }, "the authoring span prices as error-class, not the merge's own 60s");
   assert.equal(coverage?.classes.merged.runs, 0);
   const feature = data.timeSpend.find((r) => r.role === "feature");
-  assert.deepEqual(feature?.classes.merged, { runs: 1, ms: 1_800_000, costUsd: 0.2 }, "a merged change stays merged");
+  assert.deepEqual(feature?.classes.merged, { runs: 1, ms: 1_800_000, costUsd: 0.2, medianMs: 1_800_000 }, "a merged change stays merged");
   const bugfix = data.timeSpend.find((r) => r.role === "bugfix");
-  assert.deepEqual(bugfix?.classes.merged, { runs: 1, ms: 600_000, costUsd: 0.1 }, "an unresolved merge keeps the conservative fallback");
+  assert.deepEqual(bugfix?.classes.merged, { runs: 1, ms: 600_000, costUsd: 0.1, medianMs: 600_000 }, "an unresolved merge keeps the conservative fallback");
   const organize = data.timeSpend.find((r) => r.role === "organize");
-  assert.deepEqual(organize?.classes.error, { runs: 1, ms: 1_200_000, costUsd: 0.3 }, "a merge conflict's authoring span prices as error-class too");
+  assert.deepEqual(organize?.classes.error, { runs: 1, ms: 1_200_000, costUsd: 0.3, medianMs: 1_200_000 }, "a merge conflict's authoring span prices as error-class too");
 
   const rejected = data.lossCauses.find((c) => c.kind === "review-rejected");
   assert.deepEqual(
@@ -476,7 +476,7 @@ test("a review-rejected change's authoring hours price into error-class, not mer
   const md = renderFailureMarkdown(data);
   assert.match(md, /review-rejected authoring on coverage — too big/);
   assert.match(md, /merge-conflict authoring on organize/);
-  assert.match(md, /\| coverage \| — \| — \| 1\.0 h · \$1\.00 \|/);
+  assert.match(md, /\| coverage \| — \| — \| 1\.0 h · \$1\.00 · 1h median \|/);
 });
 
 test("a mixed team of plain and progressing run timeouts pools into one digest cluster", () => {
@@ -542,7 +542,7 @@ test("a review_error merge prices its authoring hours under the matching review_
   const data = collectFailureReport(root, 1);
   assert.deepEqual(
     data.timeSpend.find((r) => r.role === "bugfix")?.classes.error,
-    { runs: 1, ms: 3_600_000, costUsd: 0.5 },
+    { runs: 1, ms: 3_600_000, costUsd: 0.5, medianMs: 3_600_000 },
     "the authoring span prices as error-class, not the merge's own 60s",
   );
   const loss = data.lossCauses.find((c) => c.roles.includes("bugfix"));
@@ -637,7 +637,7 @@ test("a refused run prices its own loss cause, not no_change", () => {
   assert.equal(idle?.example, "", "no_change keeps its empty example");
   // The outcome table still folds the refusal under no_change, its class contract unchanged.
   const feature = data.timeSpend.find((r) => r.role === "feature");
-  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8 });
+  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8, medianMs: 1_800_000 });
   assert.deepEqual(feature?.classes.merged, { runs: 0, ms: 0, costUsd: 0 });
   assert.deepEqual(data.lossCauses.reduce((n, c) => n + c.runs, 0), 2, "both runs are owned by a loss cause");
 });
@@ -671,7 +671,7 @@ test("a context cut-off run prices its own loss cause, not no_change", () => {
   assert.equal(idle?.ms, 1_800_000);
   // The outcome table still folds the cut-off run under no_change, its class contract unchanged.
   const feature = data.timeSpend.find((r) => r.role === "feature");
-  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8 });
+  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8, medianMs: 1_800_000 });
   assert.deepEqual(feature?.classes.merged, { runs: 0, ms: 0, costUsd: 0 });
   const md = renderFailureMarkdown(data);
   assert.match(md, /context cut-off on feature/);
@@ -709,7 +709,7 @@ test("a self-check-reverted run prices its own loss cause, not no_change", () =>
   // The outcome table still folds the self-check-reverted run under no_change, its
   // class contract unchanged.
   const feature = data.timeSpend.find((r) => r.role === "feature");
-  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8 });
+  assert.deepEqual(feature?.classes.no_change, { runs: 2, ms: 5_400_000, costUsd: 0.8, medianMs: 1_800_000 });
   assert.deepEqual(feature?.classes.merged, { runs: 0, ms: 0, costUsd: 0 });
   const md = renderFailureMarkdown(data);
   assert.match(md, /self-check-reverted authoring on feature/);
@@ -727,9 +727,9 @@ test("a run carrying notionalCostUsd sums it into its cell and its loss cause; a
     [],
   );
   const row = timeSpend.find((r) => r.role === "coverage")!;
-  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05, notionalCostUsd: 0.42 });
-  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0, notionalCostUsd: 0.10 });
-  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01, notionalCostUsd: 0.07 });
+  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05, notionalCostUsd: 0.42, medianMs: 1000 });
+  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0, notionalCostUsd: 0.10, medianMs: 500 });
+  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01, notionalCostUsd: 0.07, medianMs: 2000 });
   const change = lossCauses.find((c) => c.kind === "no_change");
   assert.equal(change?.notionalCostUsd, 0.10, "the no_change cause sums its run's notional");
   const error = lossCauses.find((c) => c.kind === "error-cluster");
@@ -746,9 +746,9 @@ test("no notional anywhere: cells and causes carry no notionalCostUsd key", () =
     [],
   );
   const row = timeSpend.find((r) => r.role === "coverage")!;
-  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05 });
-  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0 });
-  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01 });
+  assert.deepEqual(row.classes.merged, { runs: 1, ms: 1000, costUsd: 0.05, medianMs: 1000 });
+  assert.deepEqual(row.classes.no_change, { runs: 1, ms: 500, costUsd: 0, medianMs: 500 });
+  assert.deepEqual(row.classes.error, { runs: 1, ms: 2000, costUsd: 0.01, medianMs: 2000 });
   for (const c of lossCauses) assert.equal("notionalCostUsd" in c, false, "no key when no run reported it");
 });
 
@@ -761,7 +761,7 @@ test("a torn, negative or non-numeric notional contributes nothing", () => {
     [],
   );
   const row = timeSpend.find((r) => r.role === "coverage")!;
-  assert.deepEqual(row.classes.merged, { runs: 2, ms: 2000, costUsd: 0.10 });
+  assert.deepEqual(row.classes.merged, { runs: 2, ms: 2000, costUsd: 0.10, medianMs: 1000 });
 });
 
 test("lossCausesBySpend ranks by real plus estimated spend and respects the LOSS_TOP cut", () => {
@@ -799,4 +799,25 @@ test("by-spend ranking carries its own cut line and hidden count", () => {
   assert.equal(lossCausesBySpend[0]!.example, "failure f");
   assert.equal(lossCausesHidden, 2);
   assert.equal(lossCausesBySpendHidden, 2);
+});
+
+test("a cell with attested spans carries the lower median of its run spans, not the sum", () => {
+  const events = [
+    ev({ source: "feature", ts: 100, result: "changed", durationMs: 1000 }), // merged: spans [1000, 3000, 5000]
+    ev({ source: "feature", ts: 200, result: "changed", durationMs: 3000 }),
+    ev({ source: "feature", ts: 300, result: "changed", durationMs: 5000 }),
+    ev({ source: "feature", ts: 400, result: "error", error: "boom", durationMs: 2000 }),
+  ];
+  const { timeSpend } = timeAndSpend(events, events);
+  const feature = timeSpend.find((r) => r.role === "feature")!;
+  assert.deepEqual(feature.classes.merged, { runs: 3, ms: 9000, costUsd: 0, medianMs: 3000 });
+});
+
+test("a cell with no attested spans carries no medianMs key", () => {
+  const { timeSpend } = timeAndSpend(
+    [ev({ ts: 2000, run: 99, result: "error", error: "boom" })],
+    [],
+  );
+  const row = timeSpend.find((r) => r.role === "coverage")!;
+  assert.deepEqual(row.classes.error, { runs: 1, ms: 0, costUsd: 0 });
 });

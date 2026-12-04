@@ -11,7 +11,7 @@ import { eventRole, eventUsage, runSpanMs, runStartMap } from "../events/event-r
 import { errorTextOrPlaceholder, normalizeClusterKey, poolTimeoutKey, sortedRoles, truncateExample } from "./failure-cluster.js";
 import { resolveQueuedResult, bucketMergeEvents } from "../history/history-queued.js";
 import { nonNegativeNumber, stringList } from "../files/json-object.js";
-import { getOrCreate, groupBy, rankByCount, topAndHidden } from "../collections.js";
+import { getOrCreate, groupBy, lowerMedian, rankByCount, topAndHidden } from "../collections.js";
 
 /** How the Outcome table's results collapse for costing:
  * "merged" made progress, "no_change" spent a run and merged nothing, and every remaining
@@ -48,6 +48,10 @@ export interface SpendCell {
    * only when at least one run reported a positive figure — an API-only or notional-free
    * cell keeps today's exact shape with no key. */
   notionalCostUsd?: number;
+  /** The lower median of the cell's attested run spans (`run_end.durationMs`, else the
+   * `run_start` pairing), present only when at least one run is attested — a cell whose
+   * starts all rotated out keeps today's exact shape with no key. Never added to `ms`. */
+  medianMs?: number;
 }
 
 /** One role's row of the time-and-spend table: a SpendCell per outcome class, present even
@@ -82,6 +86,13 @@ export interface LossCause {
  * burning role first, the way the usage report ranks its cost lines. */
 function sumMs(classes: TimeSpendRow["classes"]): number {
   return classes.merged.ms + classes.no_change.ms + classes.error.ms;
+}
+
+/** Project a draft cell (a SpendCell plus its attested-span samples) into the plain public
+ * SpendCell: spans dropped, `medianMs` present only when at least one span is attested. */
+function emitCell(draft: SpendCell & { spans: number[] }): SpendCell {
+  const { spans, ...cell } = draft;
+  return spans.length > 0 ? { ...cell, medianMs: lowerMedian(spans) } : cell;
 }
 
 /** The loss-cause cut, like ERROR_TOP above: the five most expensive causes by time. */
@@ -366,12 +377,12 @@ function pooledClusterCause(source: unknown): { key: string; example: string } {
 /** The time a `run_end` attests: its own `durationMs` when it carries one (every event
  * written since 2026-09-29 does), else the start→end pairing over `starts` — the same
  * fallback history-data.ts renders, so old events read their span the one way it can still be
- * known. 0 when neither source has the start (rotation cut it); the fold prices no time it
+ * known. null when neither source has the start (rotation cut it); the fold prices no time it
  * cannot attest but still counts the run. */
-function runDurationMs(ev: HarnessEvent, starts: Map<string, number>): number {
+function runDurationMs(ev: HarnessEvent, starts: Map<string, number>): number | null {
   const own = nonNegativeNumber(ev.durationMs, null);
   if (own !== null) return own;
-  return runSpanMs(ev, starts) ?? 0;
+  return runSpanMs(ev, starts);
 }
 
 /** Add one run to a {runs, ms, costUsd} accumulator — the single home of the fold shared
@@ -415,8 +426,9 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
   lossCausesBySpendHidden: number;
 } {
   const starts = runStartMap(allEvents);
-  const emptyCell = (): SpendCell => ({ runs: 0, ms: 0, costUsd: 0 });
-  const byRole = new Map<string, Record<"merged" | "no_change" | "error", SpendCell>>();
+  type DraftCell = SpendCell & { spans: number[] };
+  const emptyDraft = (): DraftCell => ({ runs: 0, ms: 0, costUsd: 0, spans: [] });
+  const byRole = new Map<string, Record<"merged" | "no_change" | "error", DraftCell>>();
   const losses = new Map<string, LossDraft>();
   const indexes = buildLossIndexes(allEvents);
   const resolved = resolveQueuedRuns(runEvents, allEvents);
@@ -435,11 +447,12 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
     const usage = eventUsage(ev);
     const durationMs = runDurationMs(ev, starts);
     const row = getOrCreate(byRole, role, () => ({
-      merged: emptyCell(),
-      no_change: emptyCell(),
-      error: emptyCell(),
+      merged: emptyDraft(),
+      no_change: emptyDraft(),
+      error: emptyDraft(),
     }));
-    tally(row[cls], durationMs, usage);
+    if (durationMs !== null) row[cls].spans.push(durationMs);
+    tally(row[cls], durationMs ?? 0, usage);
 
     // Loss causes: a clustered failure's cluster owns its time, a no_change's role does, and
     // a merge-gate rejection prices its authoring span under a per-role cause of its own —
@@ -469,10 +482,17 @@ export function timeAndSpend(runEvents: HarnessEvent[], allEvents: HarnessEvent[
       draft.example = cause.example;
     }
     draft.roles.add(role);
-    tally(draft, durationMs, usage);
+    tally(draft, durationMs ?? 0, usage);
   }
   const timeSpend: TimeSpendRow[] = rankByCount(
-    [...byRole.entries()].map(([role, classes]) => ({ role, classes })),
+    [...byRole.entries()].map(([role, classes]) => ({
+      role,
+      classes: {
+        merged: emitCell(classes.merged),
+        no_change: emitCell(classes.no_change),
+        error: emitCell(classes.error),
+      },
+    })),
     (row) => sumMs(row.classes),
     (row) => row.role,
   );
