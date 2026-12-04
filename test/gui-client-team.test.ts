@@ -582,7 +582,12 @@ test("the Runs today tile names the estimated subscription spend beside the real
     totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, costUsd: 0.75, notionalCostUsd: 0 },
   });
   zero.scope.renderStats({ running: true, roles: [] });
-  assert.match(zero.panels["stats"] ?? "", /1500 output tokens · \$0\.75[^<]*</, "zero notional omitted");
+  assert.match(zero.panels["stats"] ?? "", /1500 output tokens · \$0\.75<\/span>/, "zero notional omitted");
+  const absent = statsScope({
+    totals: { commits: 0, featuresDone: 0, bugsFixed: 0, runs: 3, tokensOut: 1500, costUsd: 0.75 },
+  });
+  absent.scope.renderStats({ running: true, roles: [] });
+  assert.match(absent.panels["stats"] ?? "", /1500 output tokens · \$0\.75<\/span>/, "absent notional omitted");
 });
 
 test("the Backlog tile names ready and held counts", () => {
