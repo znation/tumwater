@@ -1028,6 +1028,15 @@ test("a never-costly or never-run role carries no usage field or Spend line", ()
   const zero = rolePayload(dir, "feature", NO_MODELS);
   assert.equal(zero.usage, undefined);
   assert.doesNotMatch(renderRoleMarkdown(zero), /- Spend:/);
+  // A torn line carrying only a share, with no prompt total, adds no usage either: the shares
+  // are subsets of the prompt total, so one without a total is not a spend the line can render.
+  const shareOnly = root();
+  writeEvents(shareOnly, [
+    { ts: Date.now() - 60_000, loop: "feature", type: "run_end", run: 1, result: "changed", cacheReadTokens: 500, preEditPromptTokens: 200 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const shareOnlyPayload = rolePayload(shareOnly, "feature", NO_MODELS);
+  assert.equal(shareOnlyPayload.usage, undefined);
+  assert.doesNotMatch(renderRoleMarkdown(shareOnlyPayload), /- Spend:/);
 });
 
 test("a torn run_end line contributes nothing to the usage sum", () => {
