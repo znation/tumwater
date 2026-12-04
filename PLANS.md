@@ -73,6 +73,25 @@ them. The commands are mostly read and backlog commands: `role` 249, `plan` 169,
 
 **Do not.** Change how a hold or claim is computed or worded, the top-level `holds`/`inProgress` arrays, the per-list JSON, the dashboard `/api/backlog` payload or the status payload, the prose renderers or the filters, or add a CLI flag, config key, endpoint or doctor row.
 
+### `tumwater guide`'s `## Orient first` list and docs/steering.md's Day to day step send an agent to `tumwater plan --list`, `tumwater bug --list` and `tumwater questions` as three calls where the combined `tumwater backlog` already prints the plans, bugs and open questions with the same per-list numbering and the same working-on and held marks, so orienting names the one command that shows the whole queue (planned 2026-12-03 by the plan role; independent of every waiting entry — the Test CPU part 2/4 entry takes test/helpers/cli-harness.ts, test/cli-harness*.test.ts and DEVELOPMENT.md; the `tumwater backlog --json` hold/claim entry takes src/backlog/backlog-render.ts, test/backlog-render.test.ts and docs/cli.md's `backlog` row; none names src/operator/operator-guide.ts, test/operator-guide.test.ts or docs/steering.md; touches src/operator/operator-guide.ts test/operator-guide.test.ts docs/steering.md)
+
+**Goal.** An interactive agent told to run `tumwater guide` learns the combined `tumwater backlog` as its backlog read: one command that prints every open plan, bug and question, each under the number its own list uses (so `plan --show <n>`, `bug --show <n>` and `questions answer <n>` take it) and each marked `[working on it: …]` or `[blocked: …]`, with `--ready` keeping only what a role could claim and `--held` its inverse. The same one-command orientation appears in docs/steering.md's Day to day steps. The agent no longer has to run three commands to see the same queue, and no longer has to guess which per-list call owns an entry.
+
+**Approach.**
+- src/operator/operator-guide.ts, `GUIDE_BODY`'s `## Orient first` section: replace the `tumwater plan --list` / `tumwater bug --list` bullet and the separate `tumwater questions` bullet with one bullet for `tumwater backlog`, saying it lists plans, bugs and open questions in one document under the numbers their own lists use, marked working-on or held, and that `--ready` keeps the claimable entries and `--held` the parked ones. Leave the `status`, `history --result problems`, `doctor` and `issues` bullets as they are, and keep the section's 100-column wrap (the guide body's existing width test covers every section).
+- docs/steering.md, Day to day step 3: replace `tumwater plan --list`, `tumwater bug --list` and `tumwater questions` with `tumwater backlog` (one list of the plans, bugs and open questions), leaving `tumwater status`, `tumwater history --result problems`, `tumwater doctor` and `tumwater issues` in the step.
+- test/operator-guide.test.ts: add a case that takes the `## Orient first` section from `guideText()` and asserts it carries a line starting `` - `tumwater backlog` — `` that names `--ready` and `--held`, and that the section names none of `` `tumwater plan --list` ``, `` `tumwater bug --list` `` or `` `tumwater questions` ``. Work the expected strings from the command's documented contract in `src/cli/cli-help-text.ts`'s `backlog` stanza, not from the guide's output.
+
+**Files touched.** src/operator/operator-guide.ts, test/operator-guide.test.ts, docs/steering.md.
+
+**Acceptance criteria.**
+- Given the repo's guide text, its `## Orient first` section contains a `- `tumwater backlog`` bullet naming `--ready` and `--held`, and contains no `tumwater plan --list`, `tumwater bug --list` or `tumwater questions` bullet.
+- The other seven guide sections and the repo-specific `## This project` section print as they do today, and the guide body still has no line wider than 100 columns.
+- docs/steering.md's Day to day step 3 names `tumwater backlog` where the three per-list commands were, and keeps its other orienting commands.
+- `tumwater guide` still exits 0 and quotes only command words `tumwater help` lists.
+
+**Do not.** Change the `## Orient first` command's flags, the guide's other sections, the `tumwater backlog` command's output, or the wording of docs/cli.md's `backlog` row.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
