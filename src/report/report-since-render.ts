@@ -69,8 +69,8 @@ function pushSinceSummary(lines: string[], data: SinceReport): void {
  * collector carried the equal-length prior window's totals (absent when the retained log cannot
  * cover the whole prior span). Uses the totals line's own `compactTokens`/`usd` formatting and
  * `durationLabel` for the span; names the output-token, prompt-token and cache-share and
- * pre-edit share, runs, commits and cost pairs, and both windows' notional (subscription
- * API-equivalent) spend pair. */
+ * pre-edit share, runs, commits and cost pairs, the merge-failure pair and both windows'
+ * notional (subscription API-equivalent) spend pair. */
 function comparisonLine(data: SinceReport): string | undefined {
   if (data.priorTotals === undefined) return undefined;
   const prior = data.priorTotals;
@@ -78,7 +78,8 @@ function comparisonLine(data: SinceReport): string | undefined {
   const priorLength = data.sinceMs - (data.untilMs ?? 0);
   const prompt = promptComparisonCell(prior, cur);
   const failed = failedComparisonCell(prior, cur);
-  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs${failed} · ${prior.commits} → ${cur.commits} commits · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
+  const merge = mergeFailureComparisonCell(prior, cur);
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs${failed} · ${prior.commits} → ${cur.commits} commits${merge} · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
 }
 
 /** The failed-run clause of the comparison line: ` · 1 → 2 failed runs` after the runs pair
@@ -89,6 +90,16 @@ function failedComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
   const curFailed = cur.failedRuns ?? 0;
   if (priorFailed <= 0 && curFailed <= 0) return "";
   return ` · ${priorFailed} → ${curFailed} failed runs`;
+}
+
+/** The merge-failure clause of the comparison line: ` · 1 → 2 merge failures` after the
+ * commits pair and before the real-cost pair. Empty when both windows had none, keeping a
+ * merge-failure-free window byte-identical to the line that goes commits → cost directly. */
+function mergeFailureComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
+  const priorMerge = prior.mergeFailed ?? 0;
+  const curMerge = cur.mergeFailed ?? 0;
+  if (priorMerge <= 0 && curMerge <= 0) return "";
+  return ` · ${priorMerge} → ${curMerge} merge failures`;
 }
 
 /** The estimated (subscription API-equivalent) spend clause of the comparison line: ` ·

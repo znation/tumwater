@@ -5,6 +5,44 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater report --since`'s `**Compared with the <duration> before:**` line names both windows' merge-failure counts as `1 → 2 merge failures` between the commits and cost pairs, so an operator comparing two windows sees whether merges started failing as well as whether runs did (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the waiting failure-digest median entry (src/failure/failure-time-spend.ts, src/failure/failure-render.ts, test/failure-time-spend.test.ts, test/failure-render.test.ts, docs/cli.md's `report` row `--failures` clause) and the in-flight dashboard team-view `Failed today` tile (src/ui/gui/gui-client-team.ts, src/ui/gui/gui-page.ts, test/gui-client-team.test.ts, docs/how-it-works.md): none names src/report/report-since-render.ts, test/report-scope.test.ts or docs/cli.md's `report` row `--since` comparison clause; it reads the already-landed `ReportTotals.mergeFailed` that both the reported window's `sinceScopedTotals` and the prior window's already set, adds no report line, event field, fold, `/api/report` payload key, chart, tile, CLI flag, config key, endpoint or doctor row, and leaves the day report's `of which merge runs` line, the failure digest and the role-scoped totals' merge-usage omission unchanged) — done 2026-12-03 by the feature role
+
+
+
+**Goal.** The `--since` comparison line answers "did the window get worse?" for output tokens, prompt tokens, runs, error-class failed runs, commits and cost. It never names merge failures, though the day report's `of which merge runs` line already names a window's `mergeFailed` count as `(N failed)` and both windows in the comparison carry the field. An operator comparing two windows can therefore see failures rise without seeing whether the merge slot itself started bouncing changes off the gate.
+
+
+
+**Approach.**
+
+- src/report/report-since-render.ts, beside `failedComparisonCell`: add a module-private `mergeFailureComparisonCell(prior: ReportTotals, cur: ReportTotals): string`, returning `""` when `(prior.mergeFailed ?? 0) <= 0 && (cur.mergeFailed ?? 0) <= 0`, else ` · ${prior.mergeFailed ?? 0} → ${cur.mergeFailed ?? 0} merge failures`. Both halves are always printed, including a zero side, exactly like the failed-run pair.
+
+- `comparisonLine` inserts `mergeFailureComparisonCell(prior, cur)` directly after the `${prior.commits} → ${cur.commits} commits` pair and before the real-cost pair, so a window with both failures reads `… 0 → 0 runs · 0 → 0 commits · 1 → 2 merge failures · $0.00 → $0.00`; a window with no merge failure in either half stays byte-identical to today's line. Update the function's doc comment to name the merge-failure pair.
+
+- docs/cli.md, the `report` row's `Compared with the <duration> before:` clause: name the merge-failure pair after the commits pair and before the cost pair, saying it counts each window's `merge_failed` events (the same count the day report's `of which merge runs` line names), prints only when either window had one, reads `1 → 2 merge failures`, and is team-only because a role-scoped report omits merge usage; add `mergeFailed` to the fields the clause already lists as carried on `priorTotals`.
+
+- test/report-scope.test.ts, beside the failed-run comparison cases: seed a prior-window `merge_failed` and two reported-window `merge_failed` events (role-attributed like the existing merge fixtures) and assert the exact `0 → 0 commits · 1 → 2 merge failures · $0.00 → $0.00` fragment plus `priorTotals.mergeFailed`/`totals.mergeFailed` in `--json`; a window whose only merge outcomes are `merge_done` asserts no `merge failures` text and no `mergeFailed` key; a `--role feature` run over the same team events asserts the clause and the scoped key stay absent.
+
+
+
+**Files touched.** src/report/report-since-render.ts, test/report-scope.test.ts, docs/cli.md.
+
+
+
+**Acceptance criteria.**
+
+- Given a prior window with one `merge_failed` event and a reported window with two, `tumwater report --since 6h` prints the merge-failure pair as `1 → 2 merge failures` directly after the commits pair and before the cost pair, and `--json` carries `priorTotals.mergeFailed` 1 and `totals.mergeFailed` 2.
+
+- Given neither window had a `merge_failed` event, the comparison line carries no `merge failures` text and is byte-identical to today's line, and neither `totals` nor `priorTotals` carries a `mergeFailed` key.
+
+- Given the same team events, a role-scoped `tumwater report --since 6h --role feature` prints no merge-failure pair and carries no `mergeFailed` key, because a role-scoped report omits merge usage as today.
+
+- The day report's `**Totals:**` line and `of which merge runs` line, the `--failures` digest, the run/prompt/failed-run/commit/cost/estimated pairs and their order, and every other report section keep their current text and shape.
+
+
+
+**Do not.** Change `ReportTotals`/`ReportDay`, `sinceScopedTotals`, the usage fold, the day report or its merge-share line, the failure digest, the day report's other lines, any `/api/report` payload, chart, tile, status cell, event field, CLI flag, config key, endpoint or doctor row; or edit src/failure/, src/ui/gui/, test/failure-*.test.ts or docs/cli.md's `--failures` clause.
+
 ### The dashboard team view's today-progress tiles gain a `Failed today` tile directly after `Runs today`, naming the day's error-class failed-run count and its share of the day's runs, so the default view an operator watches shows a day going wrong without opening the Failures view (planned 2026-12-03 by the plan role; independent of the in-flight dashboard Usage `Failed runs` tile (src/ui/gui/gui-client-report.ts, src/ui/gui/gui-styles.ts, test/gui-report.test.ts) — that tile is the Usage view's selectable window, this one the team view's day — and of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the failure digest median entry (src/failure/, test/failure-*.test.ts, docs/cli.md's `report` row): none of them names src/ui/gui/gui-client-team.ts, src/ui/gui/gui-page.ts, test/gui-client-team.test.ts or docs/how-it-works.md; it reads the already-landed `ReportTotals.failedRuns` that GET `/api/report?days=1` already returns, adds no server payload field, CLI output, report line, chart, event field, CLI flag, config key, endpoint or doctor row, and changes no Usage-view tile or chart) — done 2026-12-03 by the feature role
 
 **Goal.** The team view's today-progress tiles are the first thing the default dashboard shows: `In flight`, `Merged today`, `Runs today` and `Backlog`. `Runs today` names the day's output/prompt tokens and spend, but a day whose runs keep ending in error looks as healthy there as a clean one; the failed-run count only appears after switching to the Failures view. Add a `Failed today` tile that names the day's error-class failed-run count (the same `ReportTotals.failedRuns` the report's `**Totals:**` line now prints) and its share of the day's runs, and opens the Failures view.

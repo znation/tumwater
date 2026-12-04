@@ -578,3 +578,40 @@ test("report --since omits the failed-run clause when neither window failed", as
   assert.ok(!("failedRuns" in json.priorTotals), "no priorTotals.failedRuns key");
   assert.ok(!("failedRuns" in json.totals), "no totals.failedRuns key");
 });
+
+test("report --since comparison line names both windows' merge-failure counts", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(11 * HOUR), loop: "feature", type: "merge_failed", commit: "a1", summary: "x" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(7 * HOUR), loop: "feature", type: "run_end", run: 0, result: "changed", tokens: 7 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "merge_failed", commit: "b1", summary: "y" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(2 * HOUR), loop: "feature", type: "merge_failed", commit: "b2", summary: "z" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(HOUR), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10, costUsd: 0.5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.match(md.out, /0 → 0 commits · 1 → 2 merge failures · \$0\.00 → \$0\.50/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.equal(json.priorTotals.mergeFailed, 1);
+  assert.equal(json.totals.mergeFailed, 2);
+
+  const scoped = await runCli(root, "report", "--since", "6h", "--role", "feature");
+  assert.doesNotMatch(scoped.out, /merge failures/);
+  const scopedJson = JSON.parse((await runCli(root, "report", "--since", "6h", "--role", "feature", "--json")).out);
+  assert.ok(!("mergeFailed" in scopedJson.priorTotals), "no scoped priorTotals.mergeFailed key");
+  assert.ok(!("mergeFailed" in scopedJson.totals), "no scoped totals.mergeFailed key");
+});
+
+test("report --since omits the merge-failure clause when no window failed", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "merge_done", commit: "a1", summary: "x" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(7 * HOUR), loop: "feature", type: "merge_done", commit: "b1", summary: "y" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(3 * HOUR), loop: "feature", type: "merge_done", commit: "c1", summary: "z" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report", "--since", "6h");
+  assert.doesNotMatch(md.out, /merge failures/);
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.ok(!("mergeFailed" in json.priorTotals), "no priorTotals.mergeFailed key");
+  assert.ok(!("mergeFailed" in json.totals), "no totals.mergeFailed key");
+});
