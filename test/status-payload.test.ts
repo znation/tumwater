@@ -231,10 +231,12 @@ test("status payload carries prompt and cacheRead for the last completed run", a
   };
   assert.equal(payload3.roles.find((l) => l.role === "feature")?.promptLabel, "46.5k");
 
-  // A zero prompt carries prompt: 0, cacheRead: 0 and no promptLabel.
+  // A zero prompt carries prompt: 0, cacheRead: 0 and no promptLabel, even when a stale
+  // cache reading sits beside it.
   const repo4 = makeRepo();
   await initProject(repo4, "prompt zero");
   const s4 = freshRunnerState("feature");
+  s4.cacheReadTokens = 31_000;
   saveRunnerState(repo4, s4);
   const payload4 = (await statusPayload(repo4)) as {
     roles: Array<{ role: string; prompt: number; cacheRead: number; preEdit: number; promptLabel?: string }>;

@@ -134,7 +134,9 @@ function roleTallyFields(s: RoleState, generated: number, peakCtx: number, promp
     generated,
     peakCtx,
     prompt,
-    cacheRead,
+    // A cache reading only means something beside a prompt total: a role with no completed
+    // prompt carries 0 here too, matching the table's `-` cell and the plan's contract.
+    cacheRead: prompt > 0 ? cacheRead : 0,
     preEdit,
     // The preformatted peak-ctx share of the role's declared window (part 3c): shipped
     // beside `peakCtx` so `status --json` and the GUI carry the label the status table prints
