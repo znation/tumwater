@@ -116,8 +116,8 @@ export interface ProcessIdentity {
 
 /** The identity of the live process on `pid`, or null when no process of ours answers for it —
  * a non-positive or non-integer pid, a reaped pid, or a pid the probe cannot read (a foreign
- * process `ps` will not disclose, or a host whose ps lacks `lstart`). Null reads as "not
- * alive" to `identityAlive`, so the reap checks' bounded poll reports only a genuine hang. */
+ * process `ps` will not disclose, or a host whose ps lacks `lstart`). Null reads as "not alive"
+ * to `identityAlive`, so the reap checks' bounded poll reports only a genuine hang. */
 export async function pidIdentity(pid: number): Promise<ProcessIdentity | null> {
   if (!Number.isInteger(pid) || pid <= 0) return null;
   try {
