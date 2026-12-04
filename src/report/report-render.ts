@@ -19,7 +19,7 @@ import { GATE_HOLD_PAIRS, type GateId } from "./report-holds.js";
 import { monthDay, reportWindow } from "../text/datetime.js";
 import { eventsRotationLabel } from "../events/events.js";
 import { SPARSE_WINDOW_NOTE } from "../events/event-window.js";
-import { shortSpanPhrase } from "../text/phrases.js";
+import { shortSpanPhrase, plural } from "../text/phrases.js";
 import { markdownTable } from "../text/markdown.js";
 import { backendDisplayName } from "../agent/backend-traits.js";
 import { EVENTS_LOG_BASENAME } from "../paths.js";
@@ -195,7 +195,8 @@ function totalsLine(t: ReportTotals, tail = ""): string {
           })()
         }`
       : "";
-  return `**Totals:** ${compactTokens(t.tokensOut)} output tokens${promptCell} · ${t.runs} runs · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;
+  const failedCell = (t.failedRuns ?? 0) > 0 ? ` · ${plural(t.failedRuns!, "failed run")}` : "";
+  return `**Totals:** ${compactTokens(t.tokensOut)} output tokens${promptCell} · ${t.runs} runs${failedCell} · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;
 }
 
 /** The "of which merge runs …" line under a totals line — one home for the merge share's

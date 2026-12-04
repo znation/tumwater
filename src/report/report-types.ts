@@ -246,7 +246,9 @@ export interface ReportTotals {
   preEditPromptTokens?: number;
   /** The window's error-class `run_end` runs (one per `failedRunsByRole` entry, the rule
    * `Failed runs by role` ranks; a merge failure is not one). Zero means absent, so a
-   * failure-free window keeps the exact pre-feature shape. Only the `--since` totals set it. */
+   * failure-free window keeps the exact pre-feature shape. Both the day fold and the
+   * `--since` totals set it, from the same per-day `failedRunsByRole` maps `Failed runs by role`
+   * ranks, zero-means-absent. */
   failedRuns?: number;
 }
 

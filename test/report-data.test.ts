@@ -1596,6 +1596,8 @@ test("collectReport and collectReportSince tally run_start per model, zero meani
   assert.match(renderSinceReportMarkdown(since), /\*\*Failed runs by model:\*\* acme\/m2 — 1/);
   assert.equal(since.totals.tokensOut, 140, "totals unchanged");
   assert.equal(since.totals.costUsd, 1.25, "the window's totals still sum all the spend");
+  assert.equal(since.totals.failedRuns, 2, "the --since totals carry the window's failed-run count");
+  assert.equal(data.totals.failedRuns, 2, "the day totals carry the same count");
   // Renders name the tallies, count desc then name asc, team report only.
   assert.match(renderReportMarkdown(data), /\*\*Runs by model:\*\* acme\/m1 — 2 · acme\/m2 — 1/);
   assert.match(renderReportMarkdown(data), /\*\*Tokens by model:\*\* acme\/m1 — 100 · acme\/m2 — 40/);

@@ -170,12 +170,14 @@ test("report folds error-class run_ends into Failed runs by role, beside Revisio
   assert.match(md.out, /\*\*Failed runs by role:\*\* clean — 1 · feature — 1/, "error-class run_ends fold as their own line, ranked desc then name asc");
   assert.match(md.out, /\*\*Revisions by role:\*\* feature — 1/, "revisions stay on their own line");
   assert.match(md.out, /\*\*Runs by role:\*\* feature — 2 · clean — 1/, "the failed runs still count in Runs by role (never subtracted)");
+  assert.match(md.out, /\*\*Totals:\*\* [^\n]*3 runs · 2 failed runs · 0 commits/, "the day totals line names the window's failed-run count beside runs");
 
   const json = JSON.parse((await runCli(root, "report", "--json", "--days", "2")).out);
   const today = json.series[1];
   const yesterday = json.series[0];
   assert.deepEqual(today.failedRunsByRole, { feature: 1, clean: 1 }, "--json carries failedRunsByRole on the day that has them");
   assert.ok(!("failedRunsByRole" in yesterday), "a day with no failure carries no failedRunsByRole key (zero means absent)");
+  assert.equal(json.totals.failedRuns, 2, "--json carries the window's failed-run count in totals");
 });
 
 test("report --since folds failed runs by role and narrows to the scoped base role", async () => {
@@ -198,6 +200,12 @@ test("report --since folds failed runs by role and narrows to the scoped base ro
   const cleanNone = await runCli(root, "report", "--role", "clean", "--since", "6h");
   assert.equal(cleanNone.code, 0);
   assert.match(cleanNone.out, /\*\*Failed runs by role:\*\* -/, "a scoped role with no failures renders '-'");
+  assert.doesNotMatch(cleanNone.out, /failed runs?/, "a scoped role with no failures carries no failed-run cell on the totals line");
+  assert.match(team.out, /\*\*Totals:\*\* [^\n]*2 runs · 1 failed run · 0 commits/, "the --since totals line names the window's failed-run count beside runs");
+  assert.match(scoped.out, /\*\*Totals:\*\* [^\n]*1 runs · 1 failed run · 0 commits/, "the scoped --since totals line names only the scoped role's failed run");
+  const teamJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.equal(teamJson.totals.failedRuns, 1, "the team --since totals JSON carries the failed-run count");
+  assert.equal(scopedJson.totals.failedRuns, 1, "the scoped --since totals JSON carries the scoped role's count");
 });
 
 test("report folds refused run_ends into Refusals by role, beside Revisions by role", async () => {
