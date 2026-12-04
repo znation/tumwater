@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { renderStatus } from "../src/ui/status-render.js";
 import { buildBadge } from "../src/ui/badges.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { DEFAULT_BUDGET, headerOf, snapshotWith } from "./fixtures/status-fixtures.js";
 
 // The questions badge (plans/questions-outbox.md) rides the header line like the inbox one:
@@ -308,4 +308,42 @@ test("the status header carries the disk reading and the hold, not the last recl
     headerOf(renderStatus(tmpdir(), held)),
     /· disk 8\.2 GB free — holding new work$/,
   );
+});
+
+// The backlog badge rides the header after the questions badge and before the budget badge,
+// carrying the same fragment the dashboard's Backlog tile sub-line and `tumwater-team status`
+// print. An empty root stays byte-identical to before the badge.
+
+test("the status header names backlog ready/plan/bug/held counts", () => {
+  const root = tmpdir();
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: "### Alpha (planned 2026-12-03)\n\n**Goal.** A.\n\n### Bravo (planned 2026-12-03)\n\n**Goal.** B.\n\n**Refused 2026-12-03 by feature: not worth it.\n\n### Charlie (planned 2026-12-03)\n\n**Goal.** C." },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(root, "BUGS.md", [
+    { heading: "## Open", body: "### One (reported 2026-12-03)\n\n**Symptom.** X.\n\n### Two (reported 2026-12-03)\n\n**Symptom.** Y.\n\n**Needs review 2026-12-03 by feature: too large for one run." },
+    { heading: "## Fixed" },
+  ]);
+  const snap = snapshotWith([{ role: "clean" }]);
+  snap.questions = 2;
+  const header = headerOf(renderStatus(root, snap));
+  assert.match(header, /· questions: 2 · backlog: 3 ready · 3 plans · 2 bugs · 2 held · budget: \$0\.00\/\$50 today/);
+
+  const root2 = tmpdir();
+  writeBacklogFile(root2, "PLANS.md", [
+    { heading: "## Planned", body: "### Alpha (planned 2026-12-03)\n\n**Goal.** A.\n\n### Bravo (planned 2026-12-03)\n\n**Goal.** B.\n\n### Charlie (planned 2026-12-03)\n\n**Goal.** C." },
+    { heading: "## Done" },
+  ]);
+  writeBacklogFile(root2, "BUGS.md", [
+    { heading: "## Open", body: "### One (reported 2026-12-03)\n\n**Symptom.** X.\n\n### Two (reported 2026-12-03)\n\n**Symptom.** Y." },
+    { heading: "## Fixed" },
+  ]);
+  const snap2 = snapshotWith([{ role: "clean" }]);
+  snap2.questions = 2;
+  const header2 = headerOf(renderStatus(root2, snap2));
+  assert.match(header2, /· questions: 2 · backlog: 5 ready · 3 plans · 2 bugs · budget: \$0\.00\/\$50 today/);
+  assert.doesNotMatch(header2, /held/);
+
+  const empty = headerOf(renderStatus(tmpdir(), snapshotWith([{ role: "clean" }])));
+  assert.doesNotMatch(empty, /backlog:/);
 });

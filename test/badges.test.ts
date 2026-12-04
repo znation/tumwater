@@ -5,7 +5,7 @@
  * travels with the per-role display model. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { budgetBadge, buildBadge, chainBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCountsFragment, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, pauseCountdown, permitsBadge, checksBadge, runWindowBadge, workspacesBadge, wakeBadge, roleWakeMarker } from "../src/ui/badges.js";
+import { budgetBadge, backlogBadge, buildBadge, chainBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCountsFragment, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, pauseCountdown, permitsBadge, checksBadge, runWindowBadge, workspacesBadge, wakeBadge, roleWakeMarker } from "../src/ui/badges.js";
 import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.js";
 
 test("budgetBadge renders the standing daily-cost rule in every cap state", () => {
@@ -174,6 +174,15 @@ test("mergeBadge shows the merge queue depth and stays empty when idle", () => {
   assert.equal(mergeBadge({ depth: 0 }), "", "idle queue adds nothing to the header");
   assert.equal(mergeBadge({ depth: 1 }), " · merge queue: 1");
   assert.equal(mergeBadge({ depth: 3 }), " · merge queue: 3");
+});
+
+// The backlog badge mirrors the dashboard's Backlog tile sub-line and `tumwater-team status`'s
+// backlogText: empty when neither array holds an entry, `N ready` (eligible) with per-array
+// plan/bug counts, and `· N held` appended only when at least one entry is held.
+test("backlogBadge renders ready/plan/bug counts with an optional held segment", () => {
+  assert.equal(backlogBadge({ plans: 0, bugs: 0, held: 0 }), "", "empty backlog adds nothing");
+  assert.equal(backlogBadge({ plans: 3, bugs: 2, held: 0 }), " · backlog: 5 ready · 3 plans · 2 bugs");
+  assert.equal(backlogBadge({ plans: 3, bugs: 2, held: 2 }), " · backlog: 3 ready · 3 plans · 2 bugs · 2 held");
 });
 
 // The timed-pause countdown: the badge stands only while a

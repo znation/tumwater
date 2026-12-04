@@ -7,7 +7,8 @@ import { clipToWidth, displayWidth } from "../text/text-width.js";
 import { compactTokens, contextShareLabel, usd } from "../text/format.js";
 import { DAY_MS, clockHm, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
 import { projectName } from "../project-name.js";
-import { bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
+import { backlogBadge, bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
+import { backlogHolds } from "../backlog/backlog-eligibility.js";
 import { idleClaimText, isActivePhase, promptCell, roleRowCells, onErrorStreak, sortRolesByState } from "./status-model.js";
 import { runProgress } from "./run-progress-model.js";
 import { eventTypeLabel } from "../events/event-labels.js";
@@ -275,12 +276,15 @@ function headerRunningSpans(snap: StatusSnapshot, now: number): StatusSpan[] {
 // wording) rides last so a team under a timed pause reads how long until it comes back —
 // empty unless the team marker's deadline stands in the future, so a role-only or
 // indefinite pause keeps today's header byte-identical.
-function headerWorkAndSpendSpans(snap: StatusSnapshot, now: number): StatusSpan[] {
+function headerWorkAndSpendSpans(root: string, snap: StatusSnapshot, now: number): StatusSpan[] {
+  const holds = backlogHolds(root);
+  const held = holds.plans.filter((h) => h !== null).length + holds.bugs.filter((h) => h !== null).length;
   return [
     ...(snap.running ? badgeSpans(runWindowBadge(snap.runStopsAt, now), "blue") : []),
     ...badgeSpans(mergeBadge(snap.mergeQueue), "blue"),
     ...(snap.inbox ? [{ text: ` · inbox: ${snap.inbox}` }] : []),
     ...(snap.questions ? badgeSpans(` · questions: ${snap.questions}`, "magenta") : []),
+    ...badgeSpans(backlogBadge({ plans: holds.plans.length, bugs: holds.bugs.length, held }), "blue"),
     ...badgeSpans(budgetBadge(snap.budget, snap.chain, snap.subscriptionWindows, snap.subscriptionOnly, now), budgetTone(snap.budget, snap.subscriptionWindows)),
     // The disk floor (plans/disk-floor.md, part 4/4): `disk 8.2 GB free — holding new work`
     // while the hold is on, or the bare reading below the reclaim threshold. Empty in every
@@ -355,7 +359,7 @@ function statusHeaderLine(root: string, snap: StatusSnapshot, now: number): Stat
     { text: "tumwater", tone: "brand" },
     { text: ` · ${projectName(root)} · ` },
     ...headerRunningSpans(snap, now),
-    ...headerWorkAndSpendSpans(snap, now),
+    ...headerWorkAndSpendSpans(root, snap, now),
     ...headerCapacitySpans(snap),
     ...headerHealthSpans(snap, now),
     ...headerScheduleSpans(snap, now),

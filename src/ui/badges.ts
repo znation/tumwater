@@ -324,6 +324,16 @@ export function mergeBadge(mergeQueue: { depth: number }): string {
   return mergeQueue.depth > 0 ? ` · merge queue: ${mergeQueue.depth}` : "";
 }
 
+/** The header's backlog fragment: `· backlog: <ready> ready · <plans> plans · <bugs> bugs`,
+ * with ` · <held> held` appended only when at least one entry is held — the exact wording and
+ * order the dashboard's Backlog tile sub-line and `tumwater-team status`'s `backlogText` use.
+ * `ready` is the count of eligible entries across both arrays. Empty when the backlog holds no
+ * planned/open entries at all, so a quiet root keeps every existing header byte intact. */
+export function backlogBadge(counts: { plans: number; bugs: number; held: number }): string {
+  if (counts.plans + counts.bugs === 0) return "";
+  return ` · backlog: ${counts.plans + counts.bugs - counts.held} ready · ${plural(counts.plans, "plan")} · ${plural(counts.bugs, "bug")}` + (counts.held > 0 ? ` · ${counts.held} held` : "");
+}
+
 /** The ci parity badge — the status header's always-visible twin of the `ci parity` doctor
  * row: the answer to "has the full suite covered main's tip?" at a glance, without running
  * doctor. `current` reads `CI: covered <sha> <age> ago` beside the main check so a green main
