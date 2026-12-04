@@ -12,6 +12,7 @@ import { finiteNumber, isJsonObject, nonNegativeNumber } from "../files/json-obj
 import { withStateLock } from "../concurrency/lock.js";
 import { slotsLockPath, slotsStatePath, worktreePath } from "../paths.js";
 import { isUsableWorktree } from "./worktree.js";
+import { CUSTOM_NAME_RE } from "../config/config-schema.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
 
 /** A live claim on one slot: the role and purpose using it, when the lease began, and the
@@ -130,11 +131,13 @@ function readSlotRecord(slot: unknown): SlotRecord | null {
  * field must not name a role), and a legacy id resolves through canonicalRoleId like every
  * reader here. A value that is not a plausible id (a hand edit, or a stale file from a build
  * that wrote one raw into a path — salvagePendingDir, sessionDir, inboxDir all join it) is
- * dropped as null instead of being joined onto a path. */
+ * dropped as null instead of being joined onto a path. Id shape is CUSTOM_NAME_RE, the same
+ * rule config validation applies to a role name, so the state reader and the config cannot
+ * disagree on which ids are safe to join onto a path. */
 function roleIdOrNull(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const id = canonicalRoleId(value);
-  return /^[a-z0-9][a-z0-9_-]{0,31}$/.test(id) ? id : null;
+  return CUSTOM_NAME_RE.test(id) ? id : null;
 }
 
 function writeSlotsStateUnlocked(root: string, state: SlotsState): void {
