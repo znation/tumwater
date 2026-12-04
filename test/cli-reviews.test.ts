@@ -710,3 +710,31 @@ test("reviews --show on an empty queue reports position 1 with a depth of 0", as
   assert.match(r.stderr, /no post-merge review at position 1 \(post-merge review queue holds 0\)/);
   assert.doesNotMatch(r.stderr, /valid: 1-/, "an empty queue names no range");
 });
+
+test("reviews --accept refuses a fixed (already-merged-repair) entry without writing", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "reviews accept fixed test");
+  writeFileDeep(
+    postReviewPath(repo),
+    JSON.stringify({
+      pending: [
+        { commit: "a".repeat(40), role: "improve", summary: "tidy the parser" },
+        { commit: "b".repeat(40), role: "clean", summary: "rework the docs", fixed: "c".repeat(40) },
+      ],
+    }),
+  );
+  const before = fs.readFileSync(postReviewPath(repo), "utf8");
+
+  // Prose: exit 1, the settled wording, queue bytes unchanged.
+  const r = await cli(repo, "reviews", "--accept", "2");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /post-merge review 2 already merged its fix on main — nothing to accept/);
+  assert.equal(fs.readFileSync(postReviewPath(repo), "utf8"), before, "settled leaves the queue byte-identical");
+
+  // --json: exit 1, empty stdout, the same refusal on stderr, bytes unchanged.
+  const j = await cli(repo, "reviews", "--accept", "2", "--json");
+  assert.equal(j.code, 1);
+  assert.equal(j.stdout, "");
+  assert.match(j.stderr, /already merged its fix on main — nothing to accept/);
+  assert.equal(fs.readFileSync(postReviewPath(repo), "utf8"), before);
+});
