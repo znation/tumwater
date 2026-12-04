@@ -625,6 +625,49 @@ test("the Backlog tile tolerates a missing or short blocked arrays", () => {
   assert.match(panels["stats"] ?? "", /0 ready · 0 plans · 0 bugs/, "empty sub starts at 0 ready");
 });
 
+test("the Failed today tile names the count, its share and routes to Failures", () => {
+  const { scope, panels } = statsScope({ totals: { runs: 12, failedRuns: 3, tokensOut: 0, costUsd: 0 } });
+  scope.renderStats({ running: true, roles: [] });
+  const html = panels["stats"] ?? "";
+  assert.match(html, /Failed today<\/span><span class='stat-value'>3 <small>failed runs<\/small>/, "value");
+  assert.match(html, /25% of runs/, "share");
+  assert.ok(html.indexOf("Runs today") < html.indexOf("Failed today") && html.indexOf("Failed today") < html.indexOf("Backlog"), "order");
+  assert.match(html, /data-act='view' data-arg='failures'/, "routes to failures");
+  assert.ok(html.indexOf("In flight") < html.indexOf("Failed today"), "after Runs today");
+});
+
+test("the Failed today tile handles zero failures, zero runs and no totals", () => {
+  const zero = statsScope({ totals: { runs: 12, failedRuns: 0, tokensOut: 0, costUsd: 0 } });
+  zero.scope.renderStats({ running: true, roles: [] });
+  assert.match(zero.panels["stats"] ?? "", /0 <small>failed runs<\/small>/, "zero failures paint the tile");
+  assert.match(zero.panels["stats"] ?? "", /0% of runs/, "zero failures share");
+  const absent = statsScope({ totals: { runs: 12, tokensOut: 0, costUsd: 0 } });
+  absent.scope.renderStats({ running: true, roles: [] });
+  assert.match(absent.panels["stats"] ?? "", /0 <small>failed runs<\/small>/, "absent failedRuns reads 0");
+  const noRuns = statsScope({ totals: { runs: 0, failedRuns: 0, tokensOut: 0, costUsd: 0 } });
+  noRuns.scope.renderStats({ running: true, roles: [] });
+  assert.match(noRuns.panels["stats"] ?? "", /no runs yet/, "zero runs");
+  const none = statsScope();
+  none.scope.renderStats({ running: true, roles: [] });
+  assert.match(none.panels["stats"] ?? "", /Failed today<\/span><span class='stat-value'>—<\/span>/, "no today: em dash");
+  assert.match(none.panels["stats"] ?? "", /counting…/, "no today: counting");
+});
+
+test("the Failed today tile keeps the other tiles' text unchanged", () => {
+  const { scope, panels } = statsScope({ totals: { commits: 2, featuresDone: 1, bugsFixed: 1, runs: 12, tokensOut: 1500, promptTokens: 100, costUsd: 0.5 } });
+  scope.renderStats({ running: true, roles: [], plans: ["A"], bugs: [], questions: [] });
+  const html = panels["stats"] ?? "";
+  assert.match(html, /In flight<\/span>/, "In flight");
+  assert.match(html, /Merged today<\/span>/, "Merged today");
+  assert.match(html, /Runs today<\/span>/, "Runs today");
+  assert.match(html, /Backlog<\/span>/, "Backlog");
+  assert.ok(html.indexOf("In flight") < html.indexOf("Merged today") && html.indexOf("Merged today") < html.indexOf("Runs today") && html.indexOf("Runs today") < html.indexOf("Failed today"));
+});
+
+test("GUI_PAGE carries stats five for five tiles", () => {
+  assert.match(GUI_PAGE, /<div id="stats" class="stats five"><\/div>/);
+});
+
 // The Activity card's narrowing (src/ui/gui/gui-client-feed.ts's marked activity region): the
 // Role picker and Search box narrow the event window the card already carries, exactly as the
 // History view's do. The scope runs the shared format/view-model/panel/role regions renderFeed

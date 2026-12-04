@@ -75,7 +75,7 @@ export const GUI_PAGE = `<!doctype html>
         <span class="composer-meta"><span id="promptcount"></span><a href="#" id="queuelink" hidden></a></span>
       </div>
     </form>
-    <div id="stats" class="stats"></div>
+    <div id="stats" class="stats five"></div>
     <section class="card" aria-labelledby="roles-title">
       <header class="card-head">
         <h2 id="roles-title">Roles</h2>

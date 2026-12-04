@@ -327,6 +327,7 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
       ? Object.keys(KIND_WORDS).filter((k) => kinds[k]).map((k) => kinds[k] + " " + KIND_WORDS[k]).join(" · ")
       : d.running ? "every role is between runs" : "the team is stopped";
     const t = today && today.totals;
+    const failed = t ? Number(t.failedRuns) || 0 : null;
     const plans = (d.plans || []).length;
     const bugs = (d.bugs || []).length;
     const qs = (d.questions || []).length;
@@ -344,6 +345,9 @@ export const GUI_CLIENT_TEAM_JS = String.raw`  // ---- sidebar: project, team st
       { label: "Runs today", icon: "refresh", act: "view", arg: "usage", hint: "See usage per day and per role",
         value: t ? String(t.runs) + " <small>" + agree(t.runs, "run", "runs") + "</small>" : "—",
         sub: t ? esc(fmtTokens(t.tokensOut) + " output tokens" + (t.promptTokens > 0 ? " · " + fmtTokens(t.promptTokens) + " prompt tokens" + promptShareParenthetical(t) : "") + (t.costUsd > 0 ? " · " + fmtUsd(t.costUsd) : "") + (t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : "")) : "counting…" },
+      { label: "Failed today", icon: "fail", act: "view", arg: "failures", hint: "See the failure digest",
+        value: failed === null ? "—" : String(failed) + " <small>" + agree(failed, "failed run", "failed runs") + "</small>",
+        sub: failed === null ? "counting…" : (t.runs <= 0 ? "no runs yet" : Math.min(100, Math.round((100 * failed) / t.runs)) + "% of runs") },
       { label: "Backlog", icon: "inbox", act: "backlog", hint: "Jump to the backlog", value: String(plans + bugs) + " <small>open</small>",
         sub: esc(ready + " ready" + " · " + plural(plans, "plan") + " · " + plural(bugs, "bug") + (held > 0 ? " · " + held + " held" : "") + (qs ? " · " + plural(qs, "question") : "")) },
     ].map(statTile).join(""));
