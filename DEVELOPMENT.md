@@ -258,6 +258,14 @@ and starts files longest-first by the durations it records in `.git/tumwater-tes
 - Put timing on logical time rather than real sleeps. `watchdogClock` drives runPi's stall
   watchdog, stall warning and (with `timeouts`) run timeout; `waitForLogLines` waits until the
   run's raw log shows the output the test is about to act on.
+- The CLI harness runs in two modes (Test CPU part 2/4). An eligible call — empty env override,
+  the PATH this worker started with, an allowlisted command, no `--edit` or follow form — runs
+  in-process through `src/cli.ts`'s `runCli`; everything else spawns `dist/src/cli.js` exactly
+  as before. The allowlist in `test/helpers/cli-harness.ts` is explicit: add a command to it
+  only with a parity case in `test/cli-harness-parity.test.ts` (which runs every allowlisted
+  form both ways and compares code, stdout and stderr byte for byte, and checks the in-process
+  calls leak no live handles). `TUMWATER_TEST_CLI=child` sends every call to a spawn, whatever
+  the allowlist says — set it to bisect a failure that might come from in-process mode.
 - Synchronize on events or files, never on a sleep. Don't assume that two concurrent runs overlap:
   make one wait for the other (bounded), because a fast fake can finish before its sibling starts.
 - Split a test file that grows past ~10 s run alone (`npm test <name>`); files run in parallel,

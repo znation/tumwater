@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { tmpdir } from "node:os";
-import { spawnCli } from "./helpers/cli-harness.js";
+import { spawnCli, cli, cliWithEnv, inProcessCallCount, inProcessEligible } from "./helpers/cli-harness.js";
 import { sleep } from "./helpers/wait.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
@@ -57,5 +59,61 @@ test("spawnCli.waitFor rejects as soon as the child exits, naming its exit statu
     assert.ok(Date.now() - started < 20_000, "rejected on exit, not at the deadline");
   } finally {
     s.kill();
+  }
+});
+
+// Test CPU part 2/4: the in-process path's guards. A call that must spawn (an env override,
+// a fake dir first on PATH, an excluded command) must not advance the in-process counter —
+// the counter is the harness's own record of which path a call took — and a call that does
+// take the in-process path must advance it by exactly one.
+
+test("a call with an env override spawns", async () => {
+  const repo = makeRepo();
+  const before = inProcessCallCount();
+  // An env override merges into the child's env, so the child must run it: a real spawn whose
+  // result comes back, with the in-process counter untouched.
+  const r = await cliWithEnv(repo, { TUMWATER_HARNESS_PROBE: "1" }, ["version"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(inProcessCallCount(), before, "the env override must not have run in-process");
+});
+
+test("a call with a fake dir prepended to PATH spawns", async () => {
+  const repo = makeRepo();
+  const before = inProcessCallCount();
+  const realPath = process.env.PATH;
+  // A fake git/npm/agent shim would sit first on the child's PATH; the in-process path reads
+  // the test process's own PATH, so the guard refuses and the call spawns. `version` reads no
+  // PATH-dependent binary, so the spawn succeeds either way — the counter is the assertion.
+  process.env.PATH = `${path.dirname(fs.realpathSync(process.execPath))}:${realPath}`;
+  try {
+    assert.ok(!inProcessEligible({}, ["version"]), "a changed PATH must refuse the in-process path");
+    const r = await cli(repo, "version");
+    assert.equal(r.code, 0, r.stderr);
+  } finally {
+    process.env.PATH = realPath;
+  }
+  assert.equal(inProcessCallCount(), before, "the fake-PATH call must not have run in-process");
+});
+
+test("gui spawns", async () => {
+  // gui serves and scrubs argv: never in-process. Asserted through the guard, not by serving.
+  assert.ok(!inProcessEligible({}, ["gui"]));
+});
+
+test("an eligible call runs in-process and advances the counter", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "harness in-process");
+  const before = inProcessCallCount();
+  // The switch off for the call: this case pins the default (in-process) path even when the
+  // suite runs with TUMWATER_TEST_CLI=child.
+  const switchBackup = process.env.TUMWATER_TEST_CLI;
+  delete process.env.TUMWATER_TEST_CLI;
+  try {
+    const r = await cli(repo, "report", "--json");
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(inProcessCallCount(), before + 1, "an eligible call must take the in-process path");
+    assert.doesNotThrow(() => JSON.parse(r.stdout));
+  } finally {
+    if (switchBackup !== undefined) process.env.TUMWATER_TEST_CLI = switchBackup;
   }
 });

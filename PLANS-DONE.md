@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md) — done 2026-12-03 by the feature role
+
+**Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
+test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
+them. The commands are mostly read and backlog commands: `role` 249, `plan` 169, `prompt` 167,
+`history` 152, `report` 152, `logs` 141, `bug` 103, `questions` 83, `issues` 78, `reviews` 73,
+`diff` 69, `salvage` 62. Expected saving: about 230 CPU-s per unit-tier run after CPU hot paths
+1–2, about 400 CPU-s before (plans/test-cpu.md).
+
+**Approach.**
+- `cliWithEnv(cwd, env, args)` (and so `cli`/`runCli`) runs in-process through
+  `runCli(args, { cwd, out, err })` when *all* of these hold:
+  - `env` adds or overrides nothing (`cli`/`runCli` pass `{}`).
+  - `process.env.PATH` equals the PATH this worker started with (captured at import), so no fake
+    git, npm or agent sits first on PATH.
+  - `args[0]` is on an explicit allowlist in cli-harness.ts. It starts with the read and backlog
+    commands above and excludes `start`, `run`, `tick`, `gui`, `restart`, `stop`, any `--follow`
+    form, every `--edit` form (it launches an editor), and every command part 1/4's docblock
+    lists as changing process-wide state.
+  - `TUMWATER_TEST_CLI` is not `child`. Setting `TUMWATER_TEST_CLI=child` sends every call to a
+    child, for bisecting a failure that might come from in-process mode.
+- Otherwise the call spawns exactly as today. `spawnCli` (streaming) always spawns.
+- In-process results keep the `CliResult` shape: `code`, plus `stdout`/`stderr` assembled from
+  the sink. A `CliExit` sentinel caught by anything other than `runCli` must fail loudly. If a
+  command resolves while `io.err` holds a `fail` line but the code is 0, throw in the harness
+  with the command named: that is a swallowed sentinel.
+- New test/cli-harness-parity.test.ts. On one initialized repo with a few plans, bugs, questions
+  and history rows, run every allowlisted command form the suite uses, at least one each with and
+  without `--json`, both ways (child, then in-process). Assert identical code, stdout and stderr,
+  and that `process.getActiveResourcesInfo()` has no more entries after the in-process call than
+  before. This file always runs both modes, whatever `TUMWATER_TEST_CLI` says.
+- DEVELOPMENT.md: one paragraph on the two modes, the allowlist rule (add a command only with a
+  parity case), and `TUMWATER_TEST_CLI=child`.
+
+**Acceptance criteria.**
+- The full unit tier passes in both modes: default, and `TUMWATER_TEST_CLI=child npm run
+  test:rerun`.
+- test/cli-harness-parity.test.ts covers every allowlisted command and passes.
+- A spawn census of the default run (cpu-hot-paths.md appendix) counts at most 500 `node …
+  dist/src/cli.js` children (2,159 before). An uninstrumented run's user+sys CPU drops by at
+  least 150 CPU-s from the same build in child mode, interleaved over two runs per mode.
+- test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
+  spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
+
 ### Every CLI JSON question row names the role that asked it (`askedBy`), the asker `/api/status` already carries as `questionRoles` and `tumwater questions --role` already filters by, so a script scoping questions to one role need not re-parse the heading (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md), the retired `tumwater logs --result` entry (src/cli/cli-log-commands.ts, src/cli/cli-help-text.ts, test/cli-logs-type.test.ts, test/help.test.ts) and the pending guide-orientation branch (src/operator/operator-guide.ts, test/operator-guide.test.ts, docs/steering.md): none names src/backlog/backlog-question-answer.ts, src/backlog/backlog-render.ts, test/cli-questions-list.test.ts or test/backlog-render.test.ts, and this entry edits docs/cli.md's `questions` and `backlog` rows; it reuses the landed `questionAsker` parser, adds no flag, config key, endpoint, doctor row or GUI change, and leaves every plan and bug row's shape alone) — done 2026-12-03 by the feature role
 
 **Goal.** `tumwater questions --json`, `tumwater questions --answered --json`, `tumwater questions --show <n> --json` (open and answered), and the `questions` array of `tumwater backlog --json` each print rows with `position`, `title`, `body` and, when the heading is stamped, `since`/`ageDays` — but never the asking role. `/api/status` already exposes `questionRoles` as a parallel array, and `tumwater questions --role <id>` already scopes by it through `questionAsker`, so the dashboard and the CLI filter agree; a script reading the CLI JSON must still re-parse `(asked by …)` out of the title and mis-associates the parallel array after filtering. Put the asker on the row itself.

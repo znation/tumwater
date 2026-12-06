@@ -398,50 +398,6 @@ outside `npm test` that catches a Paseo or protocol regression.
 - `npm run smoke:paseo` passes on the operator's machine (hand step H3 in plans/paseo-acp.md is the
   phone walk-through).
 
-### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md)
-
-**Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
-test/helpers/cli-harness.ts's `cli()` (1,694 call sites) and `runCli()` (168) make up most of
-them. The commands are mostly read and backlog commands: `role` 249, `plan` 169, `prompt` 167,
-`history` 152, `report` 152, `logs` 141, `bug` 103, `questions` 83, `issues` 78, `reviews` 73,
-`diff` 69, `salvage` 62. Expected saving: about 230 CPU-s per unit-tier run after CPU hot paths
-1–2, about 400 CPU-s before (plans/test-cpu.md).
-
-**Approach.**
-- `cliWithEnv(cwd, env, args)` (and so `cli`/`runCli`) runs in-process through
-  `runCli(args, { cwd, out, err })` when *all* of these hold:
-  - `env` adds or overrides nothing (`cli`/`runCli` pass `{}`).
-  - `process.env.PATH` equals the PATH this worker started with (captured at import), so no fake
-    git, npm or agent sits first on PATH.
-  - `args[0]` is on an explicit allowlist in cli-harness.ts. It starts with the read and backlog
-    commands above and excludes `start`, `run`, `tick`, `gui`, `restart`, `stop`, any `--follow`
-    form, every `--edit` form (it launches an editor), and every command part 1/4's docblock
-    lists as changing process-wide state.
-  - `TUMWATER_TEST_CLI` is not `child`. Setting `TUMWATER_TEST_CLI=child` sends every call to a
-    child, for bisecting a failure that might come from in-process mode.
-- Otherwise the call spawns exactly as today. `spawnCli` (streaming) always spawns.
-- In-process results keep the `CliResult` shape: `code`, plus `stdout`/`stderr` assembled from
-  the sink. A `CliExit` sentinel caught by anything other than `runCli` must fail loudly. If a
-  command resolves while `io.err` holds a `fail` line but the code is 0, throw in the harness
-  with the command named: that is a swallowed sentinel.
-- New test/cli-harness-parity.test.ts. On one initialized repo with a few plans, bugs, questions
-  and history rows, run every allowlisted command form the suite uses, at least one each with and
-  without `--json`, both ways (child, then in-process). Assert identical code, stdout and stderr,
-  and that `process.getActiveResourcesInfo()` has no more entries after the in-process call than
-  before. This file always runs both modes, whatever `TUMWATER_TEST_CLI` says.
-- DEVELOPMENT.md: one paragraph on the two modes, the allowlist rule (add a command only with a
-  parity case), and `TUMWATER_TEST_CLI=child`.
-
-**Acceptance criteria.**
-- The full unit tier passes in both modes: default, and `TUMWATER_TEST_CLI=child npm run
-  test:rerun`.
-- test/cli-harness-parity.test.ts covers every allowlisted command and passes.
-- A spawn census of the default run (cpu-hot-paths.md appendix) counts at most 500 `node …
-  dist/src/cli.js` children (2,159 before). An uninstrumented run's user+sys CPU drops by at
-  least 150 CPU-s from the same build in child mode, interleaved over two runs per mode.
-- test/cli-harness.test.ts's existing cases pass, plus new ones: a call with an env override
-  spawns; a call with a fake dir prepended to PATH spawns; `gui` spawns.
-
 ### `tumwater report` and `tumwater report --since` name each start model's error-class runs as `Failed runs by model`, the model twin of `Failed runs by role`, so a mixed-provider team sees which exact selector's runs are failing instead of only which role's (planned 2026-12-03 by the plan role; independent of the waiting Test CPU part 2/4 entry (test/helpers/cli-harness.ts, test/cli-harness*.test.ts, DEVELOPMENT.md) and the landed `tumwater logs --result` entry (src/cli.ts, src/cli/cli-log-commands.ts, src/cli/cli-help-text.ts, test/cli-logs-type.test.ts, test/help.test.ts); it reads the same `run_end.result` and `run_start.model` pairing the landed model lines already fold, adds no event field, failure-digest change, dashboard chart, CLI flag, config key or endpoint, and edits docs/cli.md's `report` row in its model-lines clause, a different clause from that row's `--failures` digest clause; touches src/report/report-usage-types.ts src/report/report-usage-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/report/report-since-render.ts test/report-usage-fold.test.ts test/report-data.test.ts test/report.test.ts docs/cli.md)
 
 **Goal.** Both `tumwater report` and `tumwater report --since` already break runs, tokens, prompt tokens, cost, estimated spend, cut-off runs, self-check-reverted runs, compactions and checkpoint compactions down by the model each run started on, and they print `Failed runs by role`; the failure digest already prints `Failed runs by model`. The day and `--since` reports have no model twin of their own failure line, so on a team mixing providers, per-role overrides and fallbacks an operator sees which role failed but not which exact selector's runs failed. Add `Failed runs by model` beside `Runs by model` in both reports, counting the same error-class `run_end` results `Failed runs by role` counts (`OUTCOME_CLASS[result] === "error"`), each attributed to the model its `run_start` named.
