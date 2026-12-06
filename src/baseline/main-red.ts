@@ -480,20 +480,21 @@ async function verdictAtMainTipIn(
   }
 }
 
-/** The verdict cache's red for the exact tip the attribution just failed to re-check (INV-CZ1's
- * last arm, BUGS.md 2026-11-22): a fresh full check of main's tip that reaches no verdict — a
- * skipped run (no toolchain in the mirror, a locked worktree) or a slept-through one — leaves the
- * change convicted of a failure main's own recorded red at that very commit already names. Only
- * a red keyed to this exact sha counts: an ancestor's red may have healed, and a red whose
- * failing-test list is at FAILING_TESTS_MAX may have been cut short, so `namedFailures` must
- * return a non-empty set to subtract anything. A cached GREEN still answers nothing — the same
- * distrust of a stale green that makes the caller ask with forceFresh. */
-function recordedRedAtTip(tip: string): MainTipVerdict | undefined {
+/** The verdict cache's red for the exact tip, names and all (INV-CZ1's last arm): a red keyed to
+ * this exact sha only — an ancestor's red may have healed. A cached GREEN answers nothing — the
+ * same distrust of a stale green that makes the caller ask with forceFresh. */
+function recordedRedEntry(tip: string): { status: "red"; sha: string; failingTests: string[] } | undefined {
   const entry = baselineCache.get(tip);
   if (entry?.status !== "red") return undefined;
-  const named = namedFailures(entry);
-  if (named.length === 0) return undefined;
-  return { status: "red", sha: entry.sha, failingTests: [...named] };
+  return { status: "red", sha: entry.sha, failingTests: [...namedFailures(entry)] };
+}
+
+/** recordedRedEntry, narrowed for the named-failure subtraction (BUGS.md 2026-11-22): a red whose
+ * failing-test list is at FAILING_TESTS_MAX may have been cut short, so a named caller must get a
+ * non-empty set to subtract anything; a red naming no test answers nothing here. */
+function recordedRedAtTip(tip: string): MainTipVerdict | undefined {
+  const recorded = recordedRedEntry(tip);
+  return recorded !== undefined && recorded.failingTests.length > 0 ? recorded : undefined;
 }
 
 /** A gate check's named failures and the file each lives in (BuildCheckOutcome's failingTests and
@@ -547,25 +548,43 @@ export async function rerunAtMainTip(
  * `_gate-main` mirror, and its outcome is main's (Hourly full check, part 1a/4). Built on
  * runScopedBuildCheck at scope "gate" (the gate's declared check) and queued behind the shared
  * `_gate-main` work like rerunAtMainTip, so it never overlaps a watch or gate run in that mirror.
- * `passed` → green; `failed` → red with the named tests; a skipped run or no declared command →
- * unavailable. Never throws. */
+ * `passed` → green; `failed` → red with the named tests; a run that reaches no verdict — a
+ * skipped run, no declared command, or a mirror whose checkout threw — falls back to the verdict
+ * cache's red at that exact tip, which still attributes a nameless failure to main (BUGS.md
+ * 2026-12-03: an environmental skip must not re-convict a red main), and only then unavailable.
+ * Never throws. */
 export async function mainTipGateVerdict(
   root: string,
   role: string,
   mainBranch: string,
   config: TumwaterConfig,
 ): Promise<MainTipVerdict> {
-  return withMainTipWorktree(root, mainBranch, async (mirror): Promise<MainTipVerdict> => {
-    const result = await runScopedBuildCheck(root, role, "gate", mirror, config);
-    const sha = await headOf(mirror, "HEAD");
-    if (result?.outcome.status === "passed") return { status: "green", sha };
-    if (result?.outcome.status === "failed")
-      return { status: "red", sha, failingTests: result.outcome.failingTests ?? [] };
-    if (!result) return { status: "unavailable", why: "it declares no check" };
-    const why = result.outcome.skipReason
-      ? `its check was skipped (${result.outcome.skipReason})`
-      : "its check was skipped";
-    return { status: "unavailable", why };
-  }).catch((err: unknown) => ({ status: "unavailable" as const, why: errorMessage(err) }));
+  try {
+    return await withMainTipWorktree(root, mainBranch, async (mirror): Promise<MainTipVerdict> => {
+      const result = await runScopedBuildCheck(root, role, "gate", mirror, config);
+      const sha = await headOf(mirror, "HEAD");
+      if (result?.outcome.status === "passed") return { status: "green", sha };
+      if (result?.outcome.status === "failed")
+        return { status: "red", sha, failingTests: result.outcome.failingTests ?? [] };
+      // The fresh run answered nothing — weather, not a verdict about the tree: the red this very
+      // tip already carries in the verdict cache still attributes the nameless failure to main.
+      const recorded = recordedRedEntry(sha);
+      if (recorded !== undefined) return recorded;
+      if (!result) return { status: "unavailable", why: "it declares no check" };
+      const why = result.outcome.skipReason
+        ? `its check was skipped (${result.outcome.skipReason})`
+        : "its check was skipped";
+      return { status: "unavailable", why };
+    });
+  } catch (err) {
+    // A mirror that never came up: the recorded red at main's tip still answers before convicting.
+    try {
+      const recorded = recordedRedEntry(await mainTipOf(root, mainBranch));
+      if (recorded !== undefined) return recorded;
+    } catch {
+      // No tip, no recorded red: the original error names why.
+    }
+    return { status: "unavailable", why: errorMessage(err) };
+  }
 }
 

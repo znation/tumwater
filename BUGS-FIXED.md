@@ -5,6 +5,12 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a twice-failed gate on a red main that names no test goes on to review` failed, then passed on the same tree (flake under load) (found by the ci role 2026-12-03) — fixed 2026-12-06 by the bugfix role
+
+Root cause (as the director traced it): `mainTipGateVerdict` never consulted the verdict cache, so when its fresh gate-command run at main's tip reached no verdict — a load-sensitive environmental skip (`timeout`, `killed`, `toolchain`, `no-npm`, `install`) or a throwing `_gate-main` checkout — it returned `unavailable`, and `namelessFailureResult` convicted the change on the safe default (`rejected`) even though the baseline cache held a red at that exact tip. The fix gives the nameless arm the same fallback the named arm has: `recordedRedEntry` (split out of `recordedRedAtTip`, whose complete-set requirement stays for the named subtraction) answers from the cache in the skip path and the throwing-checkout path, so a red main is no longer re-convicted by an environmental skip. A nameless recorded red counts here because a nameless failure has no tests to subtract; docs/invariants.md's INV-CY1 and INV-CZ1 record the arm.
+
+**Validation gap:** none — a deterministic reproduction pinned it: the new `test/review-precheck-main-tip.test.ts` regression (a flag-conditional build that skips on the toolchain pattern once the watch has recorded a nameless red at the tip) failed with `unavailable` before the fix and passes after, alongside the full review-precheck, main-red, and main-red-tip-failures suites.
+
 ### `tumwater-team status`'s claim-less `last:` fragment shows the cut-off streak but never the plain no-change streak — fixed 2026-12-03 by the bugfix role
 
 Symptom: a claim-less idle role whose runner state carries `noChangeStreak` at 2+ but no cut-off streak renders `last: <label> <ago>` with no streak suffix in the compact team view, while the status table's resting cell says ` · no change ×N` for the same row.
