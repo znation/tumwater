@@ -17,6 +17,7 @@ Symptom: `node --test` full-suite run at tip 96c7fc6 recorded one failure in `te
 **Director handoff 2026-12-03** — the test now names the cause on its next failure (diagnostics snapshot in the assertion message: decision, gateRuns, baselineRuns, lastReview, warnings); the next red run will show the actual attribution state. Request file queued for the director.
 
 ### `a repeat nameless failure asks the gate command at main's tip fresh, not its cached green` failed, then passed on the same tree (quarantined by tumwater 2026-12-03)
+**Director handoff 2026-12-03** — the test's decision assertion now carries the attribution state (reasons, gate events), so the next red run names which path in `mainTipGateVerdict` answered nothing; the request file is queued for the director.
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
 

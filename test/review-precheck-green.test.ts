@@ -82,7 +82,15 @@ test("a repeat nameless failure asks the gate command at main's tip fresh, not i
   await withPi("true", async () => {
     const state = freshRunnerState(ROLE);
     const result = await reviewAheadOfMain(gateCtx(root, wt), state);
-    assert.equal(result.decision, "approved");
+    // The decision assertion carries the attribution state (reasons, gate events) so a red run
+    // names why the fresh tip run answered nothing (a skip reason, a throw) — the flake's cause
+    // was invisible before (BUGS.md 2026-12-03 quarantined entry).
+    assert.equal(
+      result.decision,
+      "approved",
+      `decision reasons: ${JSON.stringify(state.lastReview?.reasons ?? [])}` +
+        `; gate events: ${JSON.stringify(buildCheckEvents(root))}`,
+    );
     assert.deepEqual(
       buildCheckEvents(root),
       ["gate:failed", "gate:failed", "gate:failed"],
