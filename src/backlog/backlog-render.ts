@@ -1,6 +1,6 @@
 import type { BacklogEntry } from "./backlog-md.js";
 import { ageInDays, entryMatches, filingDate } from "./backlog.js";
-import { questionFilingDate } from "./backlog-question-answer.js";
+import { questionAsker, questionFilingDate } from "./backlog-question-answer.js";
 import { groupBlockedSeries, partsLabel } from "./backlog-index-data.js";
 import { holdMark, inProgressMark, type EntryHold } from "./backlog-eligibility.js";
 
@@ -33,6 +33,10 @@ export type PositionedEntry = BacklogEntry & {
   position: number;
   since?: string;
   ageDays?: number;
+  /** The role id named in a question row's `(asked by <role> …)` clause (`questionAsker`), or
+   * null when the heading has no clause. Present only on a question row; plan/bug rows carry
+   * no such key. */
+  askedBy?: string | null;
   /** This row's own eligibility hold — the value `plan --list --json` / `bug --list --json`
    * puts on its row (`EntryHold`, or null when no hold keeps the entry from being picked).
    * Absent on a question row, which carries neither hold nor inProgress. */
@@ -235,7 +239,7 @@ export function positionBacklog(view: BacklogView, now: number = Date.now()): Ba
     return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
   };
   const questionRow = (e: BacklogEntry, position: number, stamp: string | null): PositionedEntry => {
-    const base: PositionedEntry = { position, title: e.title, body: e.body };
+    const base: PositionedEntry = { position, title: e.title, body: e.body, askedBy: questionAsker(e.title) };
     if (stamp === null) return base;
     return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
   };

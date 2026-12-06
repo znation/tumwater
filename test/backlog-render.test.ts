@@ -339,6 +339,21 @@ test("heldBacklog keeps only held entries and their parallel arrays, emptying an
   assert.deepEqual(emptied.questions, view.questions);
 });
 
+test("grepBacklog keeps a matched question's askedBy on the row", () => {
+  const e = (title: string) => ({ title, body: "b" });
+  const view: BacklogView = {
+    plans: [],
+    bugs: [],
+    questions: [e("Q one (asked by director 2026-10-01)"), e("Widget Q (asked by plan 2026-10-02)")],
+    holds: { plans: [], bugs: [] },
+    inProgress: { plans: [], bugs: [] },
+  };
+  const out = grepBacklog(positionBacklog(view), "Widget");
+  assert.equal(out.questions.length, 1);
+  assert.equal(out.questions[0]!.position, 2);
+  assert.equal(out.questions[0]!.askedBy, "plan");
+});
+
 test("grepBacklog keeps only entries matching the pattern, with parallel arrays", () => {
   const e = (title: string, body = "b") => ({ title, body });
   const view = {
@@ -556,6 +571,10 @@ test("positionBacklog adds since/ageDays from each heading's filing stamp", () =
   assert.equal(out.questions[0]!.since, "2026-10-01");
   assert.equal(out.questions[0]!.ageDays, 62);
   assert.equal("since" in out.questions[1]!, false);
+  assert.equal(out.questions[0]!.askedBy, "director");
+  assert.equal(out.questions[1]!.askedBy, null);
+  assert.equal("askedBy" in out.plans[0]!, false);
+  assert.equal("askedBy" in out.bugs[0]!, false);
   // Filters keep the pair on each kept row and drop it with the rows they drop.
   const grepped = grepBacklog(out, "Logs");
   assert.deepEqual(grepped.bugs.map((b) => b.since), ["2026-09-25"]);
@@ -578,8 +597,9 @@ test("positionBacklog puts each plan/bug row's own hold and inProgress on the ro
   assert.equal(out.plans[1]!.inProgress, null);
   assert.equal(out.bugs[0]!.hold, null);
   assert.equal(out.bugs[0]!.inProgress, "bugfix-2");
-  // Question rows carry neither key.
-  assert.deepEqual(Object.keys(out.questions[0]!), ["position", "title", "body"]);
+  // Question rows carry neither key, but always carry askedBy (null when no clause).
+  assert.deepEqual(Object.keys(out.questions[0]!), ["position", "title", "body", "askedBy"]);
+  assert.equal(out.questions[0]!.askedBy, null);
   // A bare view yields nulls on each plan/bug row.
   const bare = positionBacklog({ plans: [e("A")], bugs: [e("B")], questions: [] });
   assert.equal(bare.plans[0]!.hold, null);

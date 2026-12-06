@@ -88,16 +88,17 @@ test("tumwater questions names the age for a dated question and omits it for an 
   const j = await cli(repo, "questions", "--json");
   assert.equal(j.code, 0);
   const payload = JSON.parse(j.stdout) as {
-    questions: { position: number; title: string; body: string; since?: string; ageDays?: number }[];
+    questions: { position: number; title: string; body: string; askedBy: string | null; since?: string; ageDays?: number }[];
   };
   assert.deepEqual(payload.questions, [
     {
       position: 1,
       title: `Why is this slow? (asked by director ${fourDaysAgo})`,
       body: "first body line",
+      askedBy: "director",
       since: fourDaysAgo,
       ageDays,
     },
-    { position: 2, title: "Undated question", body: "undated body" },
+    { position: 2, title: "Undated question", body: "undated body", askedBy: null },
   ]);
 });

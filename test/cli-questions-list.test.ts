@@ -35,8 +35,8 @@ test("questions lists the open questions, in prose and as JSON", async () => {
   // position, its verbatim heading, and its body.
   const j = await cli(repo, "questions", "--json");
   assert.equal(j.code, 0);
-  const payload = JSON.parse(j.stdout) as { questions: { position: number; title: string; body: string }[] };
-  assert.deepEqual(payload.questions, [{ position: 1, title: "Cap the spend?", body: "body" }]);
+  const payload = JSON.parse(j.stdout) as { questions: { position: number; title: string; body: string; askedBy: string | null }[] };
+  assert.deepEqual(payload.questions, [{ position: 1, title: "Cap the spend?", body: "body", askedBy: null }]);
 
   // A repeated --json is refused, not silently consumed twice (the flag's own arity rule).
   const dup = await cli(repo, "questions", "--json", "--json");
@@ -178,6 +178,21 @@ test("questions --show prints one open question in full, in prose and as JSON", 
     assert.equal(typeof q.ageDays, "number");
     assert.deepEqual(q, list.questions[1]);
   }
+});
+
+test("questions --json carries askedBy from the heading clause", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli questions askedBy");
+  fs.writeFileSync(
+    path.join(repo, "QUESTIONS.md"),
+    "# q\n\n## Open\n\n### Question one (asked by feature-2, 2026-10-01)\n\nbody\n\n## Answered\n\n### Older (asked by director, 2026-10-02)\n\n**Answered 2026-10-02 by operator:** a\n\n### Newer (asked by feature, 2026-10-03)\n\n**Answered 2026-10-03 by operator:** b\n",
+  );
+  const j = JSON.parse((await cli(repo, "questions", "--json")).stdout) as { questions: { position: number; askedBy: string | null }[] };
+  assert.deepEqual(j.questions.map((q) => q.askedBy), ["feature-2"]);
+  const show = JSON.parse((await cli(repo, "questions", "--show", "1", "--answered", "--json")).stdout) as { askedBy: string | null };
+  assert.equal(show.askedBy, "feature");
+  const ans = JSON.parse((await cli(repo, "questions", "--answered", "--json")).stdout) as { questions: { askedBy: string | null }[] };
+  assert.deepEqual(ans.questions.map((q) => q.askedBy), ["feature", "director"]);
 });
 
 test("questions --show <n> --answered prints one answered question in full", async () => {
