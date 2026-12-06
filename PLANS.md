@@ -9,12 +9,12 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 1/10: `tumwater acp` speaks ACP v1 on stdin/stdout — the JSON-RPC transport, a stdout guard, `initialize`, `session/new` with the worktree and uninitialized-repo refusals, `/help` and cancel (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md; touches src/acp/acp-rpc.ts src/acp/acp-server.ts src/acp/acp-command.ts src/cli.ts src/cli/cli-help-text.ts src/cli/cli-flag-specs.ts docs/cli.md DEVELOPMENT.md test/acp-rpc.test.ts test/acp-server.test.ts test/helpers/acp-client.ts)
+### Paseo ACP, part 1/10: `tumwater acp` speaks ACP v1 on stdin/stdout — the JSON-RPC transport, a stdout guard, `initialize`, `session/new` in any checkout with an init hint for an uninitialized one, `/help` and cancel (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md; touches src/acp/acp-rpc.ts src/acp/acp-server.ts src/acp/acp-command.ts src/cli.ts src/cli/cli-help-text.ts src/cli/cli-flag-specs.ts docs/cli.md DEVELOPMENT.md test/acp-rpc.test.ts test/acp-server.test.ts test/helpers/acp-client.ts)
 
 **Goal.** The skeleton every later part builds on: a `tumwater acp` command that Paseo can spawn as
 an ACP agent (plans/paseo-acp.md, "How Paseo drives an ACP agent"). After this part, a Paseo agent
-configured with `"command": ["tumwater", "acp"]` opens, answers `/help`, and refuses a repo it
-must not run in. It does not touch the team yet.
+configured with `"command": ["tumwater", "acp"]` opens in any checkout, answers `/help`, and says
+when the checkout is not initialized yet. It does not touch the team yet.
 
 **Approach.**
 - New `src/acp/` directory, added to DEVELOPMENT.md's layout list in one line ("the `tumwater acp`
@@ -28,13 +28,15 @@ must not run in. It does not touch the team yet.
   repo resolver, so tests drive it in-process. `initialize` answers protocol version 1 with
   `agentCapabilities` `{ loadSession: false, promptCapabilities: { image: false, audio: false,
   embeddedContext: false } }`, `agentInfo` `{ name: "tumwater", version }` and no auth methods.
-  `session/new {cwd}` resolves `cwd` to its git toplevel and refuses, as a JSON-RPC error whose
-  message is the user-facing sentence: a linked worktree (git dir ≠ common dir; name the primary
-  checkout and ask for a local Paseo workspace there — plans/paseo-acp.md D9), and a toplevel with
-  no `tumwater.json` (the `tumwater init` hint — D10). Otherwise it answers a fresh
-  `tw-<random hex>` session id and sends one `agent_message_chunk` notification *after* the
-  response: "Tumwater ACP is connected to <project>. The team controls arrive in later releases;
-  /help lists what works now." (this message is also hand step H1's between-turn render check).
+  `session/new {cwd}` resolves `cwd` to its git toplevel — a linked worktree (a Paseo worktree
+  workspace) exactly like the main checkout (plans/paseo-acp.md D9) — answers a fresh
+  `tw-<random hex>` session id, and sends one `agent_message_chunk` notification *after* the
+  response: "Tumwater ACP is connected to <project> (<branch>). The team controls arrive in later
+  releases; /help lists what works now." (this message is also hand step H1's between-turn render
+  check). A directory that is not a git repository, or a toplevel with no `tumwater.json`, still
+  opens; its message says the checkout is not initialized and to run `tumwater init` there for now
+  (`/init` in the session arrives in part 6 — D10). Keep the initialized state on the session for
+  later parts.
   `session/prompt` answers `/help` (the command list, here only `/help`) and any other text with a
   one-line "not yet supported" reply, each as an `agent_message_chunk`, then `{stopReason:
   "end_turn"}`. `session/cancel` (a notification) makes the in-flight prompt, if any, answer
@@ -51,9 +53,9 @@ must not run in. It does not touch the team yet.
 
 **Acceptance criteria.**
 - In-process tests: `initialize` → version 1 and the capabilities above; `session/new` on an
-  initialized repo answers a session id and then exactly one agent message; on a linked worktree
-  and on an uninitialized directory it answers a JSON-RPC error with the sentences above and no
-  session; `/help` and other text end `end_turn`; a cancel during a prompt ends it `cancelled`; a
+  initialized repo, and on a linked worktree of it, answers a session id and then exactly one agent
+  message naming the checkout's branch; on an uninitialized checkout and on a non-git directory it
+  opens with the not-initialized message; `/help` and other text end `end_turn`; a cancel during a prompt ends it `cancelled`; a
   malformed line gets `-32700` and the next valid request still answers; an unknown method gets
   `-32601`.
 - One spawned test: a scripted session against `node dist/src/cli.js acp` where every stdout line
@@ -62,25 +64,34 @@ must not run in. It does not touch the team yet.
 - `tumwater help acp` prints the stanza; test/cli-doc.test.ts passes with the new row.
 - **Do not** start, attach to or read the team, add `session/load`, modes or config options here.
 
-### Paseo ACP, part 2/10: `tumwater start --detach` launches the team in the background with its output in a log file, a supervisor record closes the self-redeploy gap, and `teamLiveness` reads running, restarting or down (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts test/team-liveness.test.ts)
+### Paseo ACP, part 2/10: `tumwater start --detach` launches the team in the background with its output in a log file, a repository-wide team lease closes the self-redeploy and second-checkout gaps, and `teamLiveness` reads running, restarting, elsewhere or down (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts test/team-liveness.test.ts)
 
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and must
-not mistake a team in the middle of a self-redeploy for no team. Today there is no detached start;
-a team whose stdout is a pipe exits on EPIPE when the reader goes; and `orchestrator.json` is
-removed during a self-redeploy, so a second `tumwater start` in that gap kills the respawning
-generation (it fails `assertNoRunningOrchestrator` and the supervisor exits). Both fixes help a
-plain terminal user too.
+not mistake a team in the middle of a self-redeploy, or a team running in another checkout of the
+same repository, for no team (D9: any checkout may run the team, one team per repository). Today
+there is no detached start; a team whose stdout is a pipe exits on EPIPE when the reader goes;
+`orchestrator.json` is removed during a self-redeploy, so a second `tumwater start` in that gap
+kills the respawning generation (it fails `assertNoRunningOrchestrator` and the supervisor exits);
+and `assertNoRunningOrchestrator` reads only its own checkout, so a second team can start in
+another worktree of the repository and collide with the first on the shared `tumwater/<role>`
+branches and `refs/tumwater/` pins. All three fixes help a plain terminal user too.
 
 **Approach.**
-- `state/supervisor.json` `{pid, startedAt}`: written by `superviseStartCommand` when the
-  supervisor starts and removed on every exit path of the supervisor (normal end, crash-loop give
-  up, signal). A record whose pid is dead is stale and ignored. Path helper in paths.ts.
-- New `src/team/team-liveness.ts` `teamLiveness(root)`: `"running"` when `orchestrator.json`'s pid
-  is alive; else `"restarting"` when the supervisor record's pid is alive; else `"down"`.
-  Non-throwing, stat-cached like `readOrchestratorInfo`.
-- `assertNoRunningOrchestrator` also refuses while `teamLiveness` is `"restarting"` ("a team is
+- The team lease: `tumwater-team.json` `{root, branch, supervisorPid, startedAt}` in the
+  repository's shared git dir (`commonGitDir(root)`), so every checkout of the repository reads the
+  same one. `superviseStartCommand` takes it when the supervisor starts (refusing when a live lease
+  names another checkout) and removes it on every exit path of the supervisor (normal end,
+  crash-loop give up, signal). A lease whose pid is dead is stale and taken over. Path helper in
+  paths.ts.
+- New `src/team/team-liveness.ts` `teamLiveness(root)` → `{state, root?, branch?, pid?}`:
+  `"elsewhere"` when a live lease names another checkout; else `"running"` when this checkout's
+  `orchestrator.json` pid is alive (which also covers a team started by a build that predates the
+  lease); else `"restarting"` when a live lease names this checkout; else `"down"`. Non-throwing,
+  stat-cached like `readOrchestratorInfo`.
+- `assertNoRunningOrchestrator` also refuses on `"elsewhere"` ("this repository's team is already
+  running in <root> on <branch> (pid N) — stop it there first") and on `"restarting"` ("a team is
   restarting onto a new build (supervisor pid N) …"), except inside a supervised generation whose
-  `expectedSupervisorPid()` equals the record's pid (the respawn must not refuse itself).
+  `expectedSupervisorPid()` equals the lease's pid (the respawn must not refuse itself).
 - `tumwater start --detach`: refuses when `teamLiveness` is not `"down"`; refuses `--once`;
   combines with `--gui`, `--port`, `--all-interfaces`, `--token`, `--for`, `--role`. It spawns
   `process.execPath <cli> start <the same flags minus --detach>` with `detached: true`, stdin
@@ -96,15 +107,19 @@ plain terminal user too.
 - HELP stanza and docs/cli.md: the `--detach` flag and that `tumwater stop` stops a detached team.
 
 **Acceptance criteria.**
-- test/team-liveness.test.ts: running / restarting / down from fixture records with live and dead
-  pids, including a stale supervisor record.
+- test/team-liveness.test.ts: running / restarting / elsewhere / down from fixture records with
+  live and dead pids, including a stale lease and a lease naming another linked worktree of the same
+  repository.
 - test/start-detach.test.ts, on the fake backend the existing start tests use: `start --detach`
   exits 0 while the team keeps running after the launcher is gone; the team's pid is not in the
   launcher's process group; events keep arriving in `events.jsonl` and `log/start.log` grows;
-  `tumwater stop` stops it and removes both records; a second `start --detach` while it runs
+  `tumwater stop` stops it and removes the lease and `orchestrator.json`; a second `start --detach` while it runs
   refuses; `start --detach --once` refuses; `--json` prints the object.
+- In a linked worktree of the test repository: `start --detach` there runs a team whose state is
+  under that worktree's `.tumwater/` and whose lease names that worktree and its branch, and
+  `start` in the main checkout meanwhile refuses with the elsewhere sentence.
 - A unit test pins the respawn exemption: a supervised generation with the matching supervisor pid
-  passes `assertNoRunningOrchestrator` while the record is live; an unsupervised start refuses.
+  passes `assertNoRunningOrchestrator` while the lease is live; an unsupervised start refuses.
 - **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
 
 ### Paseo ACP, part 3/10: every queued prompt keeps one stable id from enqueue through take, re-queue, top/bottom and cancel, and every prompt event carries it, so an observer can follow "my prompt" to the run that read it (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; touches src/inbox/inbox.ts src/inbox/inbox-submit.ts src/inbox/pending-prompt.ts src/inbox/inbox-top.ts src/inbox/inbox-cancel.ts src/inbox/prompt-not-before.ts src/runner/runner.ts src/runner/runner-recovery.ts src/operator/operator-intent.ts src/events/event-format-inbox.ts src/events/event-labels.ts test/inbox-prompt-id.test.ts)
@@ -143,22 +158,27 @@ file. Give each prompt an identity that survives all of these.
 - Every existing inbox, prompt and runner test passes unchanged.
 - **Do not** change prompt ordering, deferral, or what a run's prompt says.
 
-### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the repo's team or starts one, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
+### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
 
-**Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs (D4),
-attaches when one does (D6), and from then on the team's merges, failures and state changes show
+**Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the
+repository (D4), attaches when this checkout's runs (D6), refuses when another checkout's runs
+(D9), and from then on the team's merges, failures and state changes show
 up in the Paseo timeline as they happen, whether or not a prompt is in flight.
 
 **Approach.**
-- `acp-session-open.ts`: after part 1's refusals, `teamLiveness` → `"down"` calls part 2's
-  `startTeamDetached` and waits for `"running"` (60 s); `"running"`/`"restarting"` attach. A failed
+- `acp-session-open.ts`: for an initialized checkout (an uninitialized one opens as part 1 left it,
+  with no team and no modes), `teamLiveness` → `"down"` calls part 2's `startTeamDetached` and
+  waits for `"running"` (60 s); `"running"`/`"restarting"` attach; `"elsewhere"` answers a JSON-RPC
+  error with plans/paseo-acp.md's sentence naming that checkout and its branch (D9). A failed
   launch still opens the session; its first message carries the start log's last lines and the
   `/start` hint (part 6 adds `/start`; until then "run `tumwater start --detach`"). The response
-  adds `modes` `{currentModeId, availableModes: running, paused}` read from the team pause marker
-  (D12; `session/set_mode` arrives in part 6 and answers "not yet supported" until then) and
+  adds `modes` `{currentModeId, availableModes: running, paused, stopped}` read from liveness and
+  the team pause marker (D12; `session/set_mode` arrives in part 6 and answers "not yet supported"
+  until then) and
   `configOptions` with one `select` option `feed` (`quiet`, `merges` default, `all`). After the
-  response: `session_info_update` with title `Tumwater · <project name>`, then one agent message —
-  started or attached (with the supervisor pid), today's spend against the cap, roles running, open
+  response: `session_info_update` with title `Tumwater · <project name>` (plus ` · <branch>` off the
+  repository's default branch), then one agent message — started or attached (with the supervisor
+  pid and the branch the team merges into), today's spend against the cap, roles running, open
   questions, "send a message to prompt the director (coming soon); /help lists commands".
 - `acp-feed.ts`: tails `events.jsonl` from its end at open (`readEventsTailWithEnd` +
   `followFile`, which handles rotation) and maps events to updates by level per plans/paseo-acp.md
@@ -167,8 +187,8 @@ up in the Paseo timeline as they happen, whether or not a prompt is in flight.
   `supervisor_exit`), budget cap hit, new open questions; at `merges`, `merged` and problem
   `run_end`s and director runs as compact cards; at `all`, every run as one card keyed
   `run:<source>#<run>@<run_start ts>` that goes `in_progress` → `completed`/`failed`. A burst cap
-  (20 cards per 10 s, then one "N more events — /status" message). A pause-marker change, whoever
-  made it, sends `current_mode_update`. `session/set_config_option` for `feed` switches level and
+  (20 cards per 10 s, then one "N more events — /status" message). A liveness or pause-marker change,
+  whoever made it, sends `current_mode_update`. `session/set_config_option` for `feed` switches level and
   answers the updated options.
 - `acp-updates.ts`: the small builders for `session/update` payloads (agent message, tool call,
   tool call update, mode, config, session info) so later parts share one vocabulary.
@@ -178,8 +198,9 @@ up in the Paseo timeline as they happen, whether or not a prompt is in flight.
 **Acceptance criteria.**
 - test/acp-session-open.test.ts (in-process server, fixture records, the launcher injected): down →
   the launcher is called once and the session opens with "started"; running and restarting → no
-  launch, "attached"; a failing launcher → the session still opens with the log tail; the modes'
-  current id follows the pause marker; the title update and the one message are sent after the
+  launch, "attached"; elsewhere → a JSON-RPC error naming the other checkout and its branch, and no
+  launch; a failing launcher → the session still opens with the log tail; an uninitialized
+  checkout → no launch and no modes; the modes' current id follows liveness and the pause marker; the title update and the one message are sent after the
   response.
 - test/acp-feed.test.ts (events appended to a fixture `events.jsonl`): each level shows exactly the
   events listed; a run's card updates in place; rotation mid-tail loses nothing; the burst cap
@@ -202,7 +223,7 @@ finished" notification fires when the director has acted on it.
   (result, summary, cost; for `queued`, the commit sha and "the merge shows in the feed"),
   `end_turn`; `prompt_requeued` → card back to `pending` with the reason, keep waiting;
   `prompt_discarded` or a `prompt_cancelled` from elsewhere → message naming it, `end_turn`. With
-  the team `down`, queue it, say "the team is stopped; /start to start it", `end_turn`.
+  the team `down`, queue it, say "the team is stopped; pick running or /start to start it", `end_turn`.
 - `session/cancel`: before `prompt_taken`, withdraw it with part 3's cancel by id, card `failed`
   "withdrawn", answer `cancelled`; after, stop streaming, message "the run continues; /abort director
   stops it", answer `cancelled`. Both answer immediately (Paseo kills an agent that answers a cancel
@@ -227,9 +248,10 @@ finished" notification fires when the director has acted on it.
   updates above; a gate segment folds to one card; output after the run's `run_end` is not shown.
 - Hand step H2 in plans/paseo-acp.md is the operator's live check.
 
-### Paseo ACP, part 6/10: team controls from Paseo — the mode picker pauses and resumes the team, and `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4/10 landed; touches src/acp/acp-commands.ts src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts)
+### Paseo ACP, part 6/10: team controls from Paseo — the mode picker runs, pauses and stops the team, and `/init`, `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4/10 landed; touches src/acp/acp-commands.ts src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts)
 
-**Goal.** Everything the dashboard's controls do, from the phone (D7 "team controls", D12).
+**Goal.** Everything the dashboard's controls do, from the phone (D7 "team controls", D12), plus
+initializing a checkout from an uninitialized session (D10).
 
 **Approach.**
 - `acp-commands.ts`: a command table (name, input hint, handler) that also produces
@@ -245,14 +267,26 @@ finished" notification fires when the director has acted on it.
   today, inside `cmdStop`, which `fail()`s: lift that into a non-exiting `stopTeamNow(root)` in
   operator-intent.ts returning `signalled`/`gone`/`not running`, and have `cmdStop` call it. The
   `/stop` reply says in-flight runs are aborted and resumed at the next start.
-- `session/set_mode` `running`/`paused` → `resumeTeam`/`pauseTeam`, answered at once; part 4's
-  marker watch sends the `current_mode_update`.
+- `session/set_mode` (D12), answered at once: `stopped` → `stopTeamNow`; `running` →
+  `startTeamDetached` when down, `resumeTeam` when paused; `paused` → `pauseTeam`, refused with
+  "the team is stopped; pick running to start it" while down. Part 4's watch sends the
+  `current_mode_update`.
+- `/init <brief>`, `/init --adopt` and `/init --copy`, offered only in an uninitialized session
+  (D10): `initProject` (it throws, never exits; its message is the reply on failure) with the brief
+  or `adopt`; `--copy` copies the main checkout's `tumwater.json` (the first `git worktree list
+  --porcelain` entry) into this linked worktree, offered only when that file exists. On success the
+  session becomes initialized, starts the team as part 4 does (the elsewhere refusal becomes the
+  reply), and sends the modes and the full command list.
 - `/help` lists the table.
 
 **Acceptance criteria.**
 - test/acp-commands.test.ts: each command calls its core with the parsed arguments (cores injected)
   and replies once; bad arguments reply with the CLI's wording and change nothing; `/start` is
-  offered only while the team is down; `session/set_mode` writes or clears the pause marker;
+  offered only while the team is down; `session/set_mode` maps `stopped` to `stopTeamNow`, `running`
+  to a launch when down and a resume when paused, and `paused` to the pause marker, refused while
+  down; `/init` with a brief, with `--adopt` and with `--copy` initializes a fixture checkout and
+  then starts the team, an `initProject` error is the reply, `/init` is not offered once
+  initialized, and `--copy` is not offered without a main-checkout config;
   `/stop` with no team replies "not running".
 - `tumwater stop`'s existing tests pass on `stopTeamNow`.
 
@@ -318,7 +352,7 @@ the agent should feel continuous.
   wire method it uses to reconnect when `loadSession` is false (`sessionCapabilities.resume` →
   `unstable_resumeSession`); write the method name into plans/paseo-acp.md fact 10. Advertise that
   capability and implement the method: reload the state file (unknown id → JSON-RPC error asking
-  for a new agent), re-run part 1's refusals and part 4's liveness read without ever starting a team
+  for a new agent), re-run part 4's liveness read (the elsewhere refusal included) without ever starting a team
   (plans/paseo-acp.md: only `session/new` starts one), answer, then send one catch-up message
   (`acp-catch-up.ts`): counts of runs, merges, problem runs and new questions since the cursor
   (including rotated logs), team state changes, and for each pending prompt what happened to it (read
@@ -340,11 +374,13 @@ the agent should feel continuous.
 outside `npm test` that catches a Paseo or protocol regression.
 
 **Approach.**
-- docs/paseo.md: the `~/.paseo/config.json` provider entry and `paseo reload`; a local (not
-  worktree) Paseo workspace on the primary checkout; what opening an agent does (start or attach);
+- docs/paseo.md: the `~/.paseo/config.json` provider entry and `paseo reload`; a Paseo workspace on the
+  repo, local or worktree (a worktree's team merges into its branch; `.worktreeinclude` or
+  `/init --copy` when `tumwater.json` is gitignored); what opening an agent does (start, attach, or
+  the one-team-per-repository refusal);
   plain messages are director prompts and the turn ends when the director's run does; every slash
   command; the mode picker; feed levels; the one-hour idle cleanup, what the team does meanwhile, the
-  catch-up message, and `agents.idleRuntimeCleanup: false` with its cost; the refusals; the Paseo
+  catch-up message, and `agents.idleRuntimeCleanup: false` with its cost; the per-checkout state note (plans/paseo-acp.md "Risks"); the Paseo
   version tested; how to read `log/start.log`.
 - README "How you work with tumwater": one sentence that Paseo can run and steer the team
   (docs/paseo.md). docs/steering.md: one line pointing at it beside the dashboard. docs/cli.md's

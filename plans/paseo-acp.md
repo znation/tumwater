@@ -40,28 +40,39 @@ than Zed.
 | # | Question | Decision |
 | --- | --- | --- |
 | D1 | Protocol | ACP v1, the version Paseo 0.18.2 speaks (`@agentclientprotocol/sdk` 0.17.1). |
-| D2 | What one Paseo agent stands for | The whole team for the repo at the session's `cwd`. Not one role, not roles as child sessions. |
+| D2 | What one Paseo agent stands for | The whole team for the checkout at the session's `cwd`. Not one role, not roles as child sessions. |
 | D3 | When a prompt's turn ends | When the run that reads the prompt ends. The turn stays open while the prompt is queued and while that run works, streams the run, and ends with its result. Paseo's finish notification then means "the director has acted". |
-| D4 | Who runs the team | Paseo does: opening a Tumwater agent starts the team when none is running. |
+| D4 | Who runs the team | Paseo does: opening a Tumwater agent starts the team when none is running in the repository. |
 | D5 | Paseo's idle cleanup | The team outlives the `tumwater acp` process. Paseo ends an idle ACP process after an hour (below); the team keeps running, and the next prompt reattaches. `/stop` stops the team; archiving the Paseo agent does not, since tumwater cannot tell an archive from an idle collection. |
 | D6 | A team already running in the repo | Attach to it, exactly as if Paseo had started it. |
 | D7 | v1 scope | All four groups: live activity feed; team controls (pause/resume/stop/wake, status and spend); backlog and questions (`/plan`, `/bug`, `/questions`, `/answer`); role prompts and image attachments. |
 | D8 | Who builds it | The team, from the "Paseo ACP i/n" series in PLANS.md. |
 
-Decisions made in this plan without asking (overturn any of them by editing this section and the
-affected parts):
+D9–D12 were first drafted without asking; the user reviewed them the same day and changed three:
 
-- **D9.** A session whose `cwd` is a linked git worktree (a Paseo "worktree" workspace) is refused
-  with a message that names the primary checkout and asks for a local workspace there. Starting a
-  second team inside a worktree is never right, and silently steering the primary from a worktree
-  workspace would surprise.
-- **D10.** A repo with no `tumwater.json` is refused with the `tumwater init` hint. `tumwater acp`
-  never initializes a project.
-- **D11.** Cancelling a turn withdraws the prompt if it is still queued. If a run has already taken
-  it, cancel stops the turn without aborting the run (the director's run does more than this one
-  prompt), and says so; `/abort <role>` is the explicit way to stop a run.
-- **D12.** Team running/paused is the ACP session mode, so Paseo's mode picker pauses and resumes the
-  team. Stop is a command, not a mode.
+- **D9. Any checkout works, one team per repository.** A session in a linked worktree (a Paseo
+  "worktree" workspace) or on any branch runs the team in that checkout, merging into that
+  checkout's branch, exactly as in the main checkout. tumwater has no need of the main checkout:
+  `baseBranch` defaults to whatever the team's checkout has checked out, and
+  `currentBranchFromHeadFile` already reads a linked worktree's branch. What is repository-wide is
+  the role branches (`tumwater/<role>`) and the pins under `refs/tumwater/`, so two teams in two
+  checkouts of one repository would fight over them. Hence the only error: a session opened at a
+  checkout other than the one where the repository's team is running is refused, naming that
+  checkout and its branch. (Today nothing stops a second team in another checkout:
+  `assertNoRunningOrchestrator` reads only its own checkout. Part 2's repository-wide lease fixes
+  that for `tumwater start` too.)
+- **D10. No `tumwater.json`: the session offers `/init`.** It opens without a team and offers
+  `/init <brief>` and `/init --adopt` (an existing codebase), and in a linked worktree whose main
+  checkout has a `tumwater.json`, `/init --copy` to copy that config (tumwater's own repo
+  gitignores `tumwater.json`, so a fresh Paseo worktree of it has none; Paseo's `.worktreeinclude`
+  is the standing alternative). The team starts once init succeeds.
+- **D11. Cancel never aborts a run** (kept). Cancelling a turn withdraws the prompt if it is still
+  queued. If a run has already taken it, cancel stops the turn without aborting the run (the
+  director's run does more than this one prompt), and says so; `/abort <role>` is the explicit way.
+- **D12. The mode picker is the team's power switch: `running`, `paused`, `stopped`.** Picking
+  `stopped` stops the team now (in-flight runs are aborted and resume at the next start), `running`
+  starts it or resumes it, `paused` pauses it. Picking `paused` while stopped is refused ("pick
+  running to start it"). `/start`, `/stop`, `/pause` and `/resume` do the same as commands.
 
 ## How Paseo drives an ACP agent (the facts the design rests on)
 
@@ -113,6 +124,15 @@ From a survey of main `f56ef5e0b`. Paths are under the repo's `.tumwater/`.
   exiting and the new one reaching `publishRunStart` a live supervisor looks like no team at all.
   A second `tumwater start` in that gap makes the respawning generation fail
   `assertNoRunningOrchestrator` and the supervisor exit: attach-or-start must see the gap.
+- **Running from any checkout already works, but nothing enforces one team per repository.** The
+  team merges into `baseBranch`, which defaults to whatever the team's own checkout has checked out
+  (`targetBranch`), and `currentBranchFromHeadFile` reads a linked worktree's `gitdir:` pointer
+  (role worktrees rely on it). State lives under the checkout's own `.tumwater/` (gitignored), so a
+  team in another checkout has its own history, inbox and spend ledger. The role branches
+  (`branchName(role)` = `tumwater/<role>`) and the pins under `refs/tumwater/` live in the shared
+  git dir (`commonGitDir`), and `assertNoRunningOrchestrator` checks only its own checkout's
+  `orchestrator.json`, so a second team started in another checkout of the same repository is not
+  refused today and would collide with the first on those refs.
 - **No detached start exists.** `tumwater start` needs no TTY and prints one line per event to
   stdout. `main()` exits on EPIPE, so a team whose stdout is a pipe to `tumwater acp` dies on the
   first event after acp exits. Only the supervised generation arms a parent-death watch
@@ -178,22 +198,29 @@ Paseo daemon ──stdio (ACP v1)── tumwater acp ──files── .tumwater
 
 `session/new {cwd}`:
 
-1. Resolve `cwd` to its git toplevel. A linked worktree is refused (D9): the error names the primary
-   checkout. No `tumwater.json` is refused with the `tumwater init` hint (D10). A refusal is a
-   JSON-RPC error whose message is the sentence the user sees.
-2. Read team liveness (part 2): `running`, `restarting` (a live supervisor between generations) or
-   `down`. `down` → launch `tumwater start --detach` and wait up to 60 s for `running`; `running`
-   or `restarting` → attach (D6). A launch that fails or times out still opens the session, with
-   the start log's last lines in the first message and `/start` to retry.
-3. Answer with a fresh `sessionId` (`tw-<random>`), `modes` (D12: `running`, `paused`, current from
-   the pause marker), a `feed` config option (below), then send `session_info_update` (title
-   `Tumwater · <project>`), `available_commands_update`, and one agent message: what it attached to
-   or started, today's spend against the cap, roles running, open questions, and "send a message to
-   prompt the director; /help lists commands".
+1. Resolve `cwd` to its git toplevel, a linked worktree as readily as the main checkout (D9). A
+   directory that is not a git repository, or a toplevel with no `tumwater.json`, opens an
+   *uninitialized* session (D10): no team, and a first message offering `/init <brief>`,
+   `/init --adopt`, and `/init --copy` when this is a linked worktree whose main checkout has a
+   `tumwater.json`.
+2. Read team liveness for this checkout (part 2): `running`, `restarting` (a live supervisor
+   between generations), `elsewhere` (the repository's team runs in another checkout) or `down`.
+   `down` → launch `tumwater start --detach` here and wait up to 60 s for `running`; `running` or
+   `restarting` → attach (D6); `elsewhere` → refuse with a JSON-RPC error whose message is the
+   sentence the user sees: "This repository's team is running in <checkout> on <branch>. Open the
+   Tumwater agent there, or stop that team first (`tumwater stop` in that checkout)." (D9). A launch
+   that fails or times out still opens the session, with the start log's last lines in the first
+   message and "pick running or /start to retry".
+3. Answer with a fresh `sessionId` (`tw-<random>`), `modes` (D12: `running`, `paused`, `stopped`,
+   current from liveness and the pause marker), a `feed` config option (below), then send
+   `session_info_update` (title `Tumwater · <project>`, plus ` · <branch>` when the checkout is not
+   on the repository's default branch), `available_commands_update`, and one agent message: what it
+   attached to or started, the branch the team merges into, today's spend against the cap, roles
+   running, open questions, and "send a message to prompt the director; /help lists commands".
 4. Start the feed from the events log's current end.
 
-Only `session/new` starts a team. A prompt or a reattach (part 9) never does: a team the user
-stopped with `/stop` stays stopped until `/start`.
+A team starts only from `session/new`, `/init`, `/start`, or picking the `running` mode. A prompt or
+a reattach (part 9) never starts one: a team the user stopped stays stopped until they start it.
 
 ### The prompt turn (D3)
 
@@ -202,7 +229,7 @@ role's queue (part 8). One turn follows one prompt:
 
 | Team or prompt event | What the session shows | Turn |
 | --- | --- | --- |
-| Submitted (`submitRolePromptAndWake`, which wakes the role) | Tool card "Queued for the director · position N", `pending`. If the team is `down`: the same card plus "the team is stopped; /start to start it". | stays open (ends at once when `down`) |
+| Submitted (`submitRolePromptAndWake`, which wakes the role) | Tool card "Queued for the director · position N", `pending`. If the team is `down`: the same card plus "the team is stopped; pick running or /start to start it". | stays open (ends at once when `down`) |
 | Over the length cap, images refused, unknown role | Agent message with the core's own wording; nothing queued | `end_turn` |
 | `prompt_taken {promptId}` by `(source, run)` | Card → `in_progress` "Director run R is reading it"; from here the run streams | open |
 | The run's author segment in `<source>.pi.jsonl` | Assistant text → `agent_message_chunk`; thinking → `agent_thought_chunk`; each tool call → its own `tool_call` card (`bash` → `execute`, read → `read`, edit/write → `edit`, grep/find/ls → `search`, else `other`) updated through `tool_call_update` | open |
@@ -241,8 +268,9 @@ busy hour from flooding the phone.
 | --- | --- | --- |
 | `/help` | Lists the commands and the plain-text-is-a-director-prompt rule | — |
 | `/status` | Team liveness, roles running/sleeping/paused, today's spend vs cap, inbox, open questions, last merges | `snapshot` |
-| `/start` | Starts the team when it is down | part 2 |
-| `/stop [in <duration>]` | Stops now (SIGTERM: in-flight runs are aborted and resumed at the next start — said in the reply) or at a time | `cmdStop`'s signal path, `requestScheduledStop` |
+| `/init <brief>`, `/init --adopt`, `/init --copy` | In an uninitialized session only (D10): initializes the checkout (a new brief, adopting an existing codebase, or copying the main checkout's `tumwater.json` into this linked worktree), then starts the team | `initProject` (throws, never exits), part 2 |
+| `/start` | Starts the team when it is down (same as picking `running`) | part 2 |
+| `/stop [in <duration>]` | Stops now (same as picking `stopped`; SIGTERM: in-flight runs are aborted and resumed at the next start — said in the reply) or at a time | `cmdStop`'s signal path, `requestScheduledStop` |
 | `/pause [<role>] [for <duration>]`, `/resume [<role>]` | Team or one role | `pauseTeam`, `pauseRole`, `resumeTeam`, `resumeRole` |
 | `/wake <role…>\|all` | Wakes roles now | `requestWake` |
 | `/abort <role>` | Aborts that role's current run | `requestAbort` |
@@ -252,8 +280,11 @@ busy hour from flooding the phone.
 
 A command finishes in its own turn with `end_turn` and a short reply, except `/prompt`, which is a
 prompt turn. Arguments are parsed with the same shapes the CLI accepts (durations, role ids with
-typo suggestions). Mode changes (`session/set_mode`) pause or resume the team; the session sends
-`current_mode_update` whenever the pause marker changes, whoever changed it.
+typo suggestions). Mode changes (`session/set_mode`, D12): `stopped` stops the team now, `running`
+starts it when down and resumes it when paused, `paused` pauses it and is refused while the team is
+stopped. The session sends `current_mode_update` whenever liveness or the pause marker changes,
+whoever changed it. An uninitialized session offers only `/help`, `/init` and `/status`, and no
+modes until init succeeds.
 
 ### Reattach after idle cleanup (part 9)
 
@@ -273,15 +304,16 @@ are pruned at session open.
 ```
 
 in `~/.paseo/config.json` on the host that runs the team, then `paseo reload`. Create a Paseo
-workspace on the repo's primary checkout with local isolation (not a worktree, D9) and start a
-Tumwater agent there. docs/paseo.md (part 10) carries this, the commands, the idle-cleanup note and
-the refusals.
+workspace on the repo, local or worktree (D9), and start a Tumwater agent there. In a worktree
+workspace the team merges into that worktree's branch; when the repository gitignores
+`tumwater.json`, list it in Paseo's `.worktreeinclude` or use `/init --copy`. docs/paseo.md (part 10)
+carries this, the commands, the idle-cleanup note and the one-team-per-repository refusal.
 
 ### Trust
 
 A prompt or command from Paseo carries the same authority as the dashboard's director prompt box.
 Paseo authenticates its own clients (local socket, SSH, or its end-to-end encrypted relay); tumwater
-adds nothing on top. `tumwater acp` only acts on the repo at the session's `cwd`.
+adds nothing on top. `tumwater acp` only acts on the checkout at the session's `cwd`.
 
 ## Not in v1
 
@@ -304,8 +336,12 @@ adds nothing on top. `tumwater acp` only acts on the repo at the session's `cwd`
   the opt-in smoke (part 10) is the regression check.
 - **Long turns.** A director prompt can wait minutes for its run, longer when the director is busy.
   The turn stays open by design (D3); Paseo's queueing keeps later prompts in order.
-- **Two teams.** Part 2's supervisor record closes the redeploy gap for `tumwater start` as well as
-  for acp.
+- **Two teams.** Part 2's repository-wide lease closes both the redeploy gap and the
+  second-checkout gap, for `tumwater start` as well as for acp.
+- **State is per checkout.** A team started in another checkout of the repository begins with that
+  checkout's own (possibly empty) history and inbox, and its daily spend counts from that checkout's
+  own events, so moving the team between checkouts on one day can exceed `maxDailyCostUsd` in total.
+  Acceptable for v1; a repository-wide spend ledger would be its own plan.
 
 ## Hand steps (the operator; the team cannot drive Paseo)
 
@@ -314,9 +350,11 @@ adds nothing on top. `tumwater acp` only acts on the repo at the session's `cwd`
   renders in the desktop and phone apps. Record the Paseo version in docs/paseo.md.
 - **H2 (after part 5).** On tumwater's own repo: open an agent with the team down (it starts), send a
   director prompt, watch it queue, stream and end; cancel one while queued and one mid-run.
-- **H3 (after part 10).** The whole walk-through from the phone: feed levels, `/pause` via the mode
-  picker, `/plan`, `/answer`, an image prompt, an hour idle (runtime collected) and the catch-up
-  message.
+- **H3 (after part 10).** The whole walk-through from the phone: feed levels, pausing, stopping and
+  starting through the mode picker, `/plan`, `/answer`, an image prompt, an hour idle (runtime
+  collected) and the catch-up message. Then a Paseo worktree workspace on a scratch repo: `/init
+  --copy`, the team merging into the worktree's branch, and a second agent on the main checkout
+  refused while that team runs.
 
 ## Series
 
@@ -325,12 +363,12 @@ can run side by side after 4; 7, 8 and 9 after their own prerequisites.
 
 | Part | What | Requires |
 | --- | --- | --- |
-| 1 | `tumwater acp`: JSON-RPC transport, stdout guard, `initialize`, `session/new` with the D9/D10 refusals, `/help`, cancel | — |
-| 2 | `tumwater start --detach`, the supervisor record, `teamLiveness` (running / restarting / down) | — |
+| 1 | `tumwater acp`: JSON-RPC transport, stdout guard, `initialize`, `session/new` in any checkout (uninitialized sessions included), `/help`, cancel | — |
+| 2 | `tumwater start --detach`, the repository-wide team lease, `teamLiveness` (running / restarting / elsewhere / down) | — |
 | 3 | Stable prompt ids through enqueue, take, requeue, top/bottom, cancel and discard, carried on every prompt event | — |
-| 4 | Session open: attach or start, title, modes reflected, the activity feed and its `feed` option | 1, 2 |
+| 4 | Session open: attach, start, or the one-team refusal; title, modes reflected, the activity feed and its `feed` option | 1, 2 |
 | 5 | Director prompt turns and run streaming (D3, D11) | 3, 4 |
-| 6 | Team controls: `session/set_mode`, `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake`, `/abort` | 4 |
+| 6 | Team controls: `session/set_mode` (running / paused / stopped), `/init`, `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake`, `/abort` | 4 |
 | 7 | `/plan`, `/bug`, `/questions`, `/answer`, over a backlog-file core shared with the dashboard | 6 |
 | 8 | `/prompt <role>` turns and image attachments | 5, 6 |
 | 9 | Reattach: reconnect capability, per-session state, catch-up message | 5 |
