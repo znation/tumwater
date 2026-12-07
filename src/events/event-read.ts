@@ -53,7 +53,7 @@ export function eventRole(ev: HarnessEvent): string {
 
 /** Whether a `review_rejected` event records a REVIEWER fix that its own pre-check withheld, not
  * a verdict on the author's commit. Such an event carries `withheldFix: <fix sha>` beside
- * `afterMerge: true` (merge-post-review-drain.ts's precheckReviewerFix): the fix never landed, so
+ * `afterMerge: true` (merge-post-review-fix.ts's precheckReviewerFix): the fix never landed, so
  * the review is still open and will be re-run (INV-BT8). One home for the discriminator so every
  * observer — the failure digest, the doctor's post-merge churn row, and the usage report's
  * post-merge subset — settle the same way on what counts as a post-merge rejection of the

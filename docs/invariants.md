@@ -5354,7 +5354,7 @@ and reported a failing-but-open review as a settled one (BUGS.md 2026-11-22). Th
 the withholding under its own `reviewer fix withheld:` line naming the finding, and the event feed
 renders it as a withheld fix whose review stays open, never as `review rejected`.
 
-**Binds.** `src/merge/merge-post-review-drain.ts` (`precheckReviewerFix`'s reject callback and
+**Binds.** `src/merge/merge-post-review-fix.ts` (`precheckReviewerFix`'s reject callback and
 `settleWithheldReviewerFix`), `src/review/post-merge-review.ts` (`PostReview.finding`,
 `parsePostReview`, `postMergeRejectionCounts`), `src/review/post-merge-review-render.ts`,
 `src/ui/gui/gui-client-pending.ts` (`postReviewFindingNote`'s browser twin),
@@ -5427,7 +5427,7 @@ face" note) and is outside this invariant's scope. The reviewer-fix path lacked 
 the main watch blamed the wrong role).
 
 **Binds.** `src/merge/merge-to-main.ts` (`MergeContext.verifyMergedTree` and `tryMerge`'s gate
-between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-drain.ts`
+between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-fix.ts`
 (`mergeReviewerFixCommit`'s `verifyMergedTree` wrapper around `checkMergedTreeAfterRebase`, its
 `mergedTreeWithheld` result carried out in a `MergedTreeHeld` holder, and
 `mergeReviewerFix` skipping `settleFailedReviewerFix` for it).
@@ -6719,7 +6719,7 @@ match the sha it is told. The sync holds the post-review worktree for its own du
 at the tree it checked. A withheld fix still never moves main, and a landing fix's recorded sha is
 still whatever `mergeToMain` reports.
 
-**Binds.** `src/merge/merge-post-review-drain.ts` (`syncReviewerFixPin`, `mergeReviewerFix`),
+**Binds.** `src/merge/merge-post-review-fix.ts` (`syncReviewerFixPin`, `mergeReviewerFix`),
 `src/merge/merge-to-main.ts` (`tryMerge`'s `syncPinToMain` / `recheckResolved` arms).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a reviewer's fix is pre-checked on the tree its

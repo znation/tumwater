@@ -686,7 +686,7 @@ export function checkMainDiffRules(root: string): CheckOutcome {
   );
 }
 
-/** The exact prefix src/merge/merge-post-review-drain.ts logs when it drops a post-merge
+/** The exact prefix src/merge/merge-post-review-fix.ts logs when it drops a post-merge
  * review at POST_REVIEW_FAILURE_LIMIT. The drain drops in two ways and logs each with its own
  * tail — "it stays on main unreviewed" after failed runs (the commit never got a review) and
  * "the fix stays unreviewed" after failed fix merges (the fix ref is deleted, main unmoved) —
@@ -699,7 +699,7 @@ const DROPPED_REVIEW_MARKER = "dropping the post-merge review of";
  * convention every event-reading doctor row uses. Owned here (the check that reads it). */
 const DROPPED_REVIEW_WINDOW_MS = DAY_MS;
 /** The doctor's `dropped post-merge reviews` row: a `warning` the post-merge-review drain
- * (src/merge/merge-post-review-drain.ts) wrote when it dropped a review at
+ * (src/merge/merge-post-review-fix.ts) wrote when it dropped a review at
  * POST_REVIEW_FAILURE_LIMIT — after failed runs its commit stays on main unreviewed, and
  * after failed fix merges the fix ref is deleted (main unmoved) so the commit stays
  * unreviewed; either way the review is gone and no longer in the queue the `post-merge

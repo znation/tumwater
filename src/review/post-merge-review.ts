@@ -365,7 +365,7 @@ async function applyReviewFix(
   }
   const fix = await commitReviewerFix(diffWorktree, entry.commit, verdict.reasons, nextRound);
   // Advance the review-fix ref from C to the new fix commit, so the repair is reachable and
-  // the merge-post-review-drain landing (which checks the fix out by this sha) finds it.
+  // the merge-post-review-fix landing (which checks the fix out by this sha) finds it.
   await setRef(root, fixRef, fix);
   return { kind: "fixed", fix, reasons: verdict.reasons };
 }
@@ -484,7 +484,7 @@ export async function reviewMergedCommit(
       const durationMs = Date.now() - startedAt;
       logReviewVerdict(root, role, commit, verdict, durationMs);
       // A review whose reply carries a FIX: line and whose worktree holds an edit survives as one
-      // fix commit on the review ref, kept for merge-post-review-drain.ts to land on main through
+      // fix commit on the review ref, kept for merge-post-review-fix.ts to land on main through
       // the ordinary change path. A clean worktree or a reply with no FIX line keeps the plain
       // approve/reject outcome and deletes the ref.
       const fixed = await applyReviewFix(root, entry, verdict, reply.paths, wt, fixRef);

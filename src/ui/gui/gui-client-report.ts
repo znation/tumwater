@@ -250,7 +250,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // "Rejections by role": the reviewer's pre-merge gate drops a change that fails the project's
   // check, edits a protected file or the brief, or leaks a secret — and it also counts every
   // post-merge rejection (review.ts reviewAttempt, review-precheck.ts,
-  // merge-post-review-drain.ts precheckReviewerFix).
+  // merge-post-review-fix.ts precheckReviewerFix).
   const REJECTIONS_TIP = "Changes sent back to the role that made them. Before a merge this happens when the change fails the project's check, edits a protected file or the brief, or leaks a secret: the change is dropped and the role sees the reasons on its next run. This chart also counts every post-merge rejection.";
   // "Post-merge rejections by role": a commit already on main that the reviewer then objected to;
   // the commit stays on main and the reviewer's reasons are recorded (a reviewer fix held back
