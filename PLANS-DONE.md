@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 12/13: the Tumwater agent's composer offers a "send to" picker, so a plain message goes to the director or to the role picked, in any ACP client (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The role picker"; requires Paseo plugin part 6/13 landed; touches src/acp/acp-session-open.ts src/acp/acp-server.ts src/acp/acp-turn.ts src/acp/acp-config-options.ts test/acp-send-to.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Picking a role from a list on the phone instead of typing `/prompt <role> …`.
+
+**Approach.**
+- New `src/acp/acp-config-options.ts` holding both session config options: the existing `feed`
+  select (moved, unchanged) and `send to`, a select of `director` and the enabled roles from
+  `tumwater.json`, default `director`, kept per session (and in part 9/10's session state).
+- A plain-text prompt goes to the selected role's queue through the same path `/prompt <role>`
+  uses (part 8/10); `/prompt <role>` still overrides for one message. A role disabled or removed
+  while selected falls back to `director` with one agent message, and `config_option_update`
+  re-sends the choices whenever the enabled roles change.
+
+**Acceptance criteria.**
+- test/acp-send-to.test.ts: `session/new` advertises both options; `session/set_config_option`
+  to a role then a plain message queues it for that role and the turn follows that role's run;
+  disabling the role sends a `config_option_update` and the next message goes to the director;
+  `feed` behaves exactly as before.
+
+As landed: `acp-turn.ts` needed no change (the server passes the picked role to the existing
+`startPromptTurn`), and the pick is kept per running session only — the part 9 state file still
+persists the feed level, not the pick, so a resumed session starts at the director (the entry's
+"part 9/10's session state" parenthetical is deferred to a later state-schema change). The
+enabled-role choices re-read tumwater.json on every option answer and every plain prompt, so a
+config change lands on the next answer or message rather than a push.
+
 ### Paseo plugin, part 6/13: `tumwater acp` sends its cards as structured `_tumwater/card` notifications to a client that asks for them, and keeps its standard tool cards for every other client (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches src/acp/acp-cards.ts src/acp/acp-feed.ts src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts test/acp-cards.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** Let the plugin draw merges, runs, the queued prompt, the review gate, team state and

@@ -121,7 +121,7 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
   const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
   assert.equal(result.sessionId, sessionId, "the resumed session keeps its id");
   assert.equal(result.modes?.currentModeId, "running");
-  assert.deepEqual(result.configOptions?.map((o) => o.id), ["feed"]);
+  assert.deepEqual(result.configOptions?.map((o) => o.id), ["feed", "send_to"]);
 
   // Exactly one catch-up message follows the response — no title, no replayed cards.
   const notes = await sessionUpdates(second.client, 1);

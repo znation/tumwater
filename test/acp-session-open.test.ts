@@ -1,7 +1,9 @@
 /** Part 4a's session open (src/acp/acp-session-open.ts) over the in-process server: the five
  * checkout outcomes — started, attached, restarting, the elsewhere refusal, and a failed
  * launch — the mode picker's current id, the title update and the one greeting after the
- * response, the `feed` config option, and the update-payload builders the later parts share.
+ * response, the `feed` config option the open answers (the `send to` picker beside it lives in
+ * src/acp/acp-config-options.ts and is covered by test/acp-send-to.test.ts), and the
+ * update-payload builders the later parts share.
  * The team reads are injected per test: no launcher, no lease, no clock. */
 
 import test from "node:test";
@@ -16,18 +18,17 @@ import {
   TEAM_ELSEWHERE_CODE,
   currentModeId,
   defaultTeamFacts,
-  feedConfigOptions,
   elsewhereError,
   openTeamSession,
   repoDefaultBranch,
   sessionTitle,
   teamMessage,
   type AgentMode,
-  type ConfigOption,
   type OpenedSession,
   type SessionOpenDeps,
   type TeamFacts,
 } from "../src/acp/acp-session-open.js";
+import { feedConfigOptions, type ConfigOption } from "../src/acp/acp-config-options.js";
 import {
   agentMessageChunk,
   configOptionUpdate,
@@ -265,21 +266,22 @@ test("the response carries the feed select option with merges as the default", a
   const dir = repo();
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }] });
   const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
-  assert.deepEqual(result.configOptions, [
-    {
-      id: "feed",
-      name: "Activity feed",
-      description: "how much of the team's activity the session shows between prompts",
-      type: "select",
-      currentValue: "merges",
-      options: [
-        { value: "quiet", name: "Quiet", description: "team state changes only" },
-        { value: "merges", name: "Merges", description: "state changes, merges and director runs" },
-        { value: "all", name: "All", description: "every run as its own card" },
-      ],
-    },
-  ]);
-  assert.deepEqual(feedConfigOptions(), result.configOptions);
+  // Part 12/13: the `feed` select leads and stays exactly as part 4b pinned; the `send to`
+  // role picker rides beside it (test/acp-send-to.test.ts covers that option's behavior).
+  assert.deepEqual(result.configOptions?.[0], {
+    id: "feed",
+    name: "Activity feed",
+    description: "how much of the team's activity the session shows between prompts",
+    type: "select",
+    currentValue: "merges",
+    options: [
+      { value: "quiet", name: "Quiet", description: "team state changes only" },
+      { value: "merges", name: "Merges", description: "state changes, merges and director runs" },
+      { value: "all", name: "All", description: "every run as its own card" },
+    ],
+  });
+  assert.deepEqual(result.configOptions?.[0], feedConfigOptions()[0]);
+  assert.equal(result.configOptions?.[1]?.id, "send_to");
 });
 
 test("elsewhereError carries the implementation-defined code and the refusal sentence", () => {

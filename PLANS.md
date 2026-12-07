@@ -314,25 +314,6 @@ as well as the desk.
   cap at 10; a 100 KiB transcript is cut at 64 KiB with the note; every `url` parses as a URL.
 - `npm run paseo-plugin:check` passes.
 
-### Paseo plugin, part 12/13: the Tumwater agent's composer offers a "send to" picker, so a plain message goes to the director or to the role picked, in any ACP client (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The role picker"; requires Paseo plugin part 6/13 landed; touches src/acp/acp-session-open.ts src/acp/acp-server.ts src/acp/acp-turn.ts src/acp/acp-config-options.ts test/acp-send-to.test.ts)
-
-**Goal.** Picking a role from a list on the phone instead of typing `/prompt <role> …`.
-
-**Approach.**
-- New `src/acp/acp-config-options.ts` holding both session config options: the existing `feed`
-  select (moved, unchanged) and `send to`, a select of `director` and the enabled roles from
-  `tumwater.json`, default `director`, kept per session (and in part 9/10's session state).
-- A plain-text prompt goes to the selected role's queue through the same path `/prompt <role>`
-  uses (part 8/10); `/prompt <role>` still overrides for one message. A role disabled or removed
-  while selected falls back to `director` with one agent message, and `config_option_update`
-  re-sends the choices whenever the enabled roles change.
-
-**Acceptance criteria.**
-- test/acp-send-to.test.ts: `session/new` advertises both options; `session/set_config_option`
-  to a role then a plain message queues it for that role and the turn follows that role's run;
-  disabling the role sends a `config_option_update` and the next message goes to the director;
-  `feed` behaves exactly as before.
-
 ### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the

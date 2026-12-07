@@ -5,9 +5,11 @@
  * version, so tests drive it in-process without a git repo, a filesystem or a clock. An
  * uninitialized checkout opens with the `/init` offer and no modes (D10); an initialized one
  * attaches to the checkout's team, starts one, or refuses when the repository's team runs
- * elsewhere (src/acp/acp-session-open.ts), answers the mode picker, the `feed` config option
- * and the command table. Plain text in an initialized session opens the prompt turn (part 5a,
- * src/acp/acp-turn.ts): the director queue takes it, the turn follows the event log, and a
+ * elsewhere (src/acp/acp-session-open.ts), answers the mode picker, the two session config
+ * options — `feed` and `send to`, both built in src/acp/acp-config-options.ts — and the command
+ * table. Plain text in an initialized session opens the prompt turn (part 5a,
+ * src/acp/acp-turn.ts): the `send to` role's queue takes it (the director's until the session
+ * picks another), the turn follows the event log, and a
  * `session/cancel` withdraws the prompt before the take or reports the live run after. An
  * advertising `session.resume` capability: after Paseo recycles an idle process, `session/resume`
  * reloads the saved state (src/acp/acp-session-state.ts) and opens with one catch-up message for
@@ -32,11 +34,18 @@ import {
   AGENT_MODES,
   defaultSessionOpenDeps,
   elsewhereError,
-  feedConfigOptions,
   currentModeId,
   openTeamSession,
   type SessionOpenDeps,
 } from "./acp-session-open.js";
+import {
+  SEND_TO_OPTION_ID,
+  feedConfigOptions,
+  sendToConfigOptions,
+  sendToRoleIds,
+  sendToFallbackMessage,
+  type ConfigOption,
+} from "./acp-config-options.js";
 import { startActivityFeed, isFeedLevel, type ActivityFeed } from "./acp-feed.js";
 import { startPromptTurn, type PromptTurn } from "./acp-turn.js";
 import {
@@ -117,6 +126,9 @@ interface AcpSession {
    * plugin part 6/13): the feed and the turns send their card-eligible items as
    * `_tumwater/card` notifications instead of tool-call frames. */
   cards: boolean;
+  /** The role a plain message follows (part 12/13's `send to` picker): `director` until the
+   * session picks another, and back to `director` when the picked role stops being enabled. */
+  sendTo: string;
 }
 
 interface AcpServerOptions {
@@ -232,6 +244,14 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       ? cardSink(session.sessionId, (method, params) => server.sendNotification(method, params))
       : undefined;
 
+  /** The session's whole config-option list at its current values (part 12/13): the feed
+   * level the live feed reports and `send to` at the session's picked role, with the choices
+   * re-read from tumwater.json so a config change lands on the next answer. */
+  const sessionConfigOptions = (session: AcpSession): ConfigOption[] => [
+    ...feedConfigOptions(session.feed?.getLevel() ?? "merges"),
+    ...sendToConfigOptions(session.sendTo, sendToRoleIds(session.toplevel ?? session.cwd)),
+  ];
+
   /** Part 4b's activity feed: tails the event log from its end and sends mode updates. Called
    * at open on an initialized checkout and again after `/init` initializes one. */
   const attachFeed = (session: AcpSession, root: string): void => {
@@ -326,6 +346,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           project,
           branch,
           cards: cardsRequested(args._meta),
+          sendTo: DIRECTOR_ROLE,
         };
         if (!initialized) {
           sessions.set(session.sessionId, session);
@@ -363,7 +384,9 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         return {
           sessionId: session.sessionId,
           modes: opened.modes,
-          configOptions: opened.configOptions,
+          // Both session options (part 12/13): the `feed` select and the `send to` role
+          // picker beside it, default director.
+          configOptions: sessionConfigOptions(session),
         };
       }
       case "session/resume": {
@@ -396,7 +419,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         const paused = sessionOpen.readPaused(root);
         const project = path.basename(toplevel ?? cwd) || cwd;
         const branch = toplevel === null ? null : await readBranch(toplevel);
-        const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch, cards: cardsRequested(args._meta) };
+        const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch, cards: cardsRequested(args._meta), sendTo: DIRECTOR_ROLE };
         sessions.set(sessionId, session);
         pruneSessionStates(root, Date.now());
         // The catch-up reports the saved pending prompts once: this process follows no turn for
@@ -424,7 +447,9 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         return {
           sessionId,
           modes: { currentModeId: currentModeId(liveness, paused), availableModes: AGENT_MODES },
-          configOptions: feedConfigOptions(level),
+          // Both options again; the resumed session's `send to` starts at the director (the
+          // state file persists the feed level, not the pick).
+          configOptions: sessionConfigOptions(session),
         };
       }
       case "session/set_config_option": {
@@ -434,6 +459,17 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
         if (session.feed === undefined)
           throw new RpcError(INVALID_PARAMS_CODE, "this session has no config options");
+        if (args.optionId === SEND_TO_OPTION_ID) {
+          // Part 12/13: the role picker. The value must be one of the roles `send to` offers
+          // now; the session keeps the pick until the role stops being enabled or the process
+          // is recycled.
+          const root = session.toplevel ?? session.cwd;
+          if (typeof args.value !== "string" || !sendToRoleIds(root).includes(args.value))
+            throw new RpcError(INVALID_PARAMS_CODE, `unknown send-to role: ${String(args.value)}`);
+          session.sendTo = args.value;
+          // The answer carries the whole option list at the new values (part 4b's shape).
+          return configOptionUpdate(sessionConfigOptions(session));
+        }
         if (args.optionId !== "feed")
           throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.optionId)}`);
         if (!isFeedLevel(args.value))
@@ -442,7 +478,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         // Part 9: the level persists, so a resumed session reopens at it.
         session.state?.setFeed(args.value);
         // The answer carries the updated options at the new level (plans/paseo-acp.md part 4b).
-        return configOptionUpdate(feedConfigOptions(args.value));
+        return configOptionUpdate(sessionConfigOptions(session));
       }
       case "session/set_mode": {
         // D12's power switch (part 6): stopped stops now, running launches when down and
@@ -539,10 +575,29 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           });
           return { stopReason: "end_turn" };
         }
-        // Plain text in an initialized session is a director prompt (part 5a) whose images,
-        // if any, ride to the director's queue (part 8); the turn submits it, follows the
-        // event log, and answers when the run does.
-        return startSessionTurn(session, DIRECTOR_ROLE, text, attachments.length > 0 ? attachments : undefined);
+        // Plain text in an initialized session is a prompt to the `send to` role (part 12/13;
+        // `director` until the session picks another) whose images, if any, ride to that
+        // role's queue (part 8); the turn submits it, follows the event log, and answers when
+        // the run does. A picked role that tumwater.json has disabled or removed since the
+        // pick falls back to the director with one agent message, and the config_option_update
+        // re-sends the choices at the fallback. `/prompt <role>` overrides the pick for one
+        // message and never changes it.
+        const allowed = sendToRoleIds(session.toplevel ?? session.cwd);
+        let role = session.sendTo;
+        if (!allowed.includes(role)) {
+          const lost = role;
+          session.sendTo = DIRECTOR_ROLE;
+          role = DIRECTOR_ROLE;
+          server.sendNotification("session/update", {
+            sessionId: session.sessionId,
+            update: agentMessageChunk(sendToFallbackMessage(lost)),
+          });
+          server.sendNotification("session/update", {
+            sessionId: session.sessionId,
+            update: configOptionUpdate(sessionConfigOptions(session)),
+          });
+        }
+        return startSessionTurn(session, role, text, attachments.length > 0 ? attachments : undefined);
       }
       case "session/cancel": {
         // The plan calls cancel a notification; a client may still send it as a request, so

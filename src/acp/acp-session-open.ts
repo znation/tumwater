@@ -22,6 +22,7 @@ import { openQuestions } from "../backlog/backlog.js";
 import { usd } from "../text/format.js";
 import { RpcError } from "./acp-rpc.js";
 import { agentMessageChunk, sessionInfoUpdate } from "./acp-updates.js";
+import { feedConfigOptions, type ConfigOption } from "./acp-config-options.js";
 
 /** The JSON-RPC code the elsewhere refusal answers with: JSON-RPC has no code for "the world
  * is in another state", so the implementation-defined server-error range carries it and the
@@ -42,36 +43,6 @@ export const AGENT_MODES: AgentMode[] = [
   { id: "paused", name: "Paused", description: "the team holds between runs" },
   { id: "stopped", name: "Stopped", description: "the team is stopped" },
 ];
-
-/** One `configOptions` entry of the session/new response; part 4b's `feed` switch is the
- * first user. */
-export interface ConfigOption {
-  id: string;
-  name: string;
-  description: string;
-  type: "select" | "boolean";
-  currentValue: string;
-  options: { value: string; name: string; description: string }[];
-}
-
-/** The `feed` select option: the activity level part 4b's feed reads. `merges` is the default;
- * part 4b's level switch answers `session/set_config_option` with the list at the new value. */
-export function feedConfigOptions(currentValue = "merges"): ConfigOption[] {
-  return [
-    {
-      id: "feed",
-      name: "Activity feed",
-      description: "how much of the team's activity the session shows between prompts",
-      type: "select",
-      currentValue,
-      options: [
-        { value: "quiet", name: "Quiet", description: "team state changes only" },
-        { value: "merges", name: "Merges", description: "state changes, merges and director runs" },
-        { value: "all", name: "All", description: "every run as its own card" },
-      ],
-    },
-  ];
-}
 
 /** What the greeting message reports about the team: the branch it merges into, today's spend
  * against the daily cap, the roles running, and the open questions. Nulls mean "no honest
