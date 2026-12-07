@@ -8,14 +8,13 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli } from "./helpers/cli-harness.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `prompt --list -f` runs in-process with the follow's parent-death and TTY seams, driving
 // the follow deterministically the way cli-backlog-follow.test.ts drives `backlog -f`: mock
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** A repo with one queued prompt per role section, flushed past the previous test's runner
  * output (the init keeps the seeding shape aligned with the other follow tests). */

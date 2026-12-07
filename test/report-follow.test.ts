@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cmdReport } from "../src/report/report.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `report -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow deterministically the way status-follow.test.ts drives `status -f`: mock only
@@ -12,7 +12,6 @@ import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 // collectors degrade to zeros on a missing file), so the repo is just a makeRepo() tmpdir —
 // the first frame renders synchronously as soon as the follow starts.
 
-const CLEAR = "\x1b[H\x1b[2J";
 const USAGE_HEADING = "# tumwater usage report";
 const FAILURE_HEADING = "# tumwater failure digest";
 

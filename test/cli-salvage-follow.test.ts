@@ -7,13 +7,13 @@ import { salvageDir, salvagePendingDir } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
+import { CLEAR } from "./fixtures/follow-fixtures.js";
 
 // `salvage -f` runs in-process with the follow's repaint-interval and parent-death seams,
 // the way cli-quarantine-follow.test.ts drives `quarantine -f` — a real interval (so the
 // repaint loop's sync-frame paint is exercised) and a fake parent whose death resolves the
 // follow.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** Seed a repo's salvage dir with the given kept patches plus a `pending/<role>/x.patch` and
  * a `notes.txt` that must both stay out of the list — the way cli-salvage.test.ts's

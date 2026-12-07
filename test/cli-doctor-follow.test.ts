@@ -9,7 +9,7 @@ import { pathPrepend } from "./fakes/fake-commands.js";
 import { attemptAsync, captureStdout } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
-import { followSeams } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams } from "./fixtures/follow-fixtures.js";
 
 // `doctor -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow deterministically the way status-follow.test.ts drives `status -f`: mock only
@@ -19,7 +19,6 @@ import { followSeams } from "./fixtures/follow-fixtures.js";
 // accepted scope-limit exception: every other frame spawn is bounded, and a lost runner
 // line would surface as a test count that no assertion explains.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** The frame's header is one stable line per repaint (doctor has no readiness gate, so the
  * first frame renders as soon as runDoctor's first check resolves — a handful of spawns). */

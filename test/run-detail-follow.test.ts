@@ -11,14 +11,13 @@ import { initProject } from "../src/init/init.js";
 import { cli } from "./helpers/cli-harness.js";
 import { captureStdout } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `history <role> <n> -f` runs in-process with the follow's parent-death and TTY seams, the
 // way cli-role-follow.test.ts drives `role -f`: mock only setInterval so each repaint and
 // each parent-death poll is a tick, never a wall-clock budget the suite's concurrent load can
 // starve. The seeded run is bugfix #3, in flight after one review event.
 
-const CLEAR = "\x1b[H\x1b[2J";
 const SEED: HarnessEvent[] = [
   { ts: 1000, source: "bugfix", type: "run_start", run: 3 } as HarnessEvent,
   { ts: 2000, source: "bugfix", type: "review_verdict", head: "abc", durationMs: 900 } as HarnessEvent,

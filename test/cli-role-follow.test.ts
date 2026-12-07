@@ -8,14 +8,13 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { roleNotesPath } from "../src/paths.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `role -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow determinically the way cli-questions-follow.test.ts drives `questions -f`: mock
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 async function seedRoleRepo(name: string): Promise<string> {
   const repo = makeRepo();

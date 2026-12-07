@@ -6,6 +6,7 @@ import { cli, spawnCli } from "./helpers/cli-harness.js";
 import { initProject } from "../src/init/init.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo } from "./fixtures/repo-fixtures.js";
+import { CLEAR } from "./fixtures/follow-fixtures.js";
 
 // `diff -f` repaints the pending-change view (the team roster, a role's change, or the
 // --overlaps list) every couple of seconds until the process that started it exits. Its frame
@@ -16,7 +17,6 @@ import { commitIn, makeRepo } from "./fixtures/repo-fixtures.js";
 // behavior already pinned by status-follow and cli-queue-follow, so here only the diff shapes
 // themselves matter.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** Spawn a `diff -f` child at `repo` and wait for its marker to repaint, killing it in the
  * caller's finally. The child repaints on the real 2s interval, so two frames need ~4s even

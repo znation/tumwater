@@ -7,12 +7,12 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
+import { CLEAR } from "./fixtures/follow-fixtures.js";
 
 // `quarantine -f` runs in-process with the follow's repaint-interval and parent-death seams,
 // the way cli-queue-follow.test.ts drives `queue -f` — a real interval (so the repaint loop's
 // sync-frame paint is exercised) and a fake parent whose death resolves the follow.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** Write the quarantine file the way the CLI's own tests do: `{ tests: [...] }`. */
 function writeQuarantine(repo: string, tests: unknown[]): void {

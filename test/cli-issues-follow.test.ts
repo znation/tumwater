@@ -12,6 +12,7 @@ import { sleep } from "./helpers/wait.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { writeScript } from "./fakes/fake-commands.js";
 import { CLI, cliWithEnv } from "./helpers/cli-harness.js";
+import { CLEAR } from "./fixtures/follow-fixtures.js";
 
 // `issues -f` runs in-process with the follow's repaint-interval and parent-death seams, the way
 // test/cli-quarantine-follow.test.ts drives `quarantine -f` — a real interval (so the repaint
@@ -19,7 +20,6 @@ import { CLI, cliWithEnv } from "./helpers/cli-harness.js";
 // is written with writeFileDeep at the path src/github/github-issues-state.ts reads, so no test
 // here shells out to `gh` or calls the scan (plans/github-issues.md invariant 2).
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** One ledger row, the shape `readGithubIssues` declares. `updatedAt` is set relative to now so
  * the row's own age sits in the seconds bucket, where it visibly advances between frames. */

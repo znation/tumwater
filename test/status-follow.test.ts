@@ -6,7 +6,7 @@ import { initProject } from "../src/init/init.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `status -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow deterministically the way cli-log-commands.test.ts drives `logs -f`: mock only
@@ -15,7 +15,6 @@ import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 // (2026-10-21) because a real 5 ms repaint interval fired too slowly on a loaded machine
 // to meet a 5 s polling budget; logical time has no jitter to eat.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 /** A ready repo with a fresh team, flushed past the previous test's runner output. */
 async function readyRepo(name: string): Promise<string> {

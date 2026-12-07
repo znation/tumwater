@@ -25,6 +25,11 @@ import type { FollowViewSeams } from "../../src/follow.js";
 import { captureStdout } from "../helpers/exit-capture.js";
 import { sleep } from "../helpers/wait.js";
 
+// The clear-screen sequence every TTY follow emits as its first bytes; the follow tests assert
+// `out.startsWith(CLEAR)` on a TTY run and `!out.includes(CLEAR)` on a piped one, so the literal
+// lives here once instead of hand-declared in each follow test file.
+export const CLEAR = "\x1b[H\x1b[2J";
+
 export function followSeams(ppid: () => number): FollowViewSeams {
   return { ppid, intervalMs: 5, tty: false };
 }

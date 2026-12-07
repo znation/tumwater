@@ -11,14 +11,13 @@ import { entryKey } from "../src/backlog/backlog-parts.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli } from "./helpers/cli-harness.js";
-import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `plan|bug --list -f` runs in-process with the follow's parent-death and TTY seams, driving
 // the follow deterministically the way cli-backlog-follow.test.ts drives `backlog -f`: mock
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-const CLEAR = "\x1b[H\x1b[2J";
 
 const PLANS_THREE_PARTS =
   "### Export series, part 1/3: add export (planned 2026-10-01)\n\nbody one\n\n### Export series, part 2/3: add import (planned 2026-10-02) (requires Export series 1/3 landed)\n\nbody two\n\n### Export series, part 3/3: add polish (planned 2026-10-03) (requires Export series 2/3 landed)\n\nbody three\n";
