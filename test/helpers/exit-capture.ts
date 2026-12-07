@@ -6,17 +6,19 @@
  * real globals in finally, and each saves the write function it replaces, so nests
  * (captureStdout around an attempt, or vice versa) unwind in LIFO order.
  *
- * SCOPE LIMIT — subprocess-spawning commands must not be captured here. The stub replaces
- * process.stdout.write, the same stream `node --test`'s child mode reports results to the
- * parent over; a capture held across an await that spawns a child process (git, node) lets
- * the runner's report traffic flush inside the stub window and discards it, so
- * `node --test file.js` counts fewer tests than ran (observed 2026-09-29: 15 ran, 1 counted)
- * while failures still surface — silently corrupting the suite's accounting, which the
- * harness's build gate trusts. A finally-guarded restore does not help: the loss happens
- * mid-window, not at teardown. Verified safe: pure in-process awaits (the log-view commands,
- * which only read files). Verified broken: cmdInit (spawns git). Test the spawning commands
- * through the CLI child process instead — runCli/spawnCli from test/helpers/cli-harness.ts, as
- * test/cli.test.ts does — where capture is the child's own pipe and costs nothing. */
+ * FORWARDED, NOT DISCARDED — every stubbed write is appended to the capture AND forwarded to
+ * the saved real write, so the captured text is exactly what a discard would have captured.
+ * `node --test`'s child mode reports results over process.stdout, and its frames flush
+ * asynchronously: a capture held across an await swallowed the frames flushed inside the
+ * window, so the runner counted fewer tests than ran (observed 2026-09-29: 15 ran, 1 counted;
+ * 2026-12-07 on node v26: an 8-test file reported 1). Forwarding lets those frames through;
+ * the side effect is that the command's own captured output now also shows on the real stream
+ * during the window — noise in the runner's log, never a missing test.
+ * test/capture-accounting.test.ts pins the guarantee with a three-test probe whose middle test
+ * holds an attemptAsync window.
+ * The SCOPE LIMIT below still stands for the discarded-output shape: test subprocess-spawning
+ * commands through the CLI child process (runCli/spawnCli from test/helpers/cli-harness.ts),
+ * where capture is the child's own pipe and costs nothing. */
 import assert from "node:assert/strict";
 
 /** Sentinel thrown by the process.exit stub so the exit is catchable in-process. */
@@ -48,8 +50,8 @@ function stubIo(): {
   process.exit = ((code?: number) => {
     throw new ExitError(code ?? 0);
   }) as typeof process.exit;
-  stdout.write = (s: string) => ((out += s), true);
-  stderr.write = (s: string) => ((err += s), true);
+  stdout.write = (s: string) => ((out += s, realOutWrite.call(stdout, s)), true);
+  stderr.write = (s: string) => ((err += s, realErrWrite.call(stderr, s)), true);
   return {
     read: () => ({ stdout: out, stderr: err }),
     restore: () => {
@@ -126,7 +128,7 @@ export async function expectOkAsync<T>(fn: () => Promise<T>): Promise<{ value: T
 function captureWrite(stream: { write: (s: string) => boolean }): { text: () => string; restore: () => void } {
   const real = stream.write;
   let captured = "";
-  stream.write = (s: string) => ((captured += s), true);
+  stream.write = (s: string) => ((captured += s, real.call(stream, s)), true);
   return { text: () => captured, restore: () => (stream.write = real) };
 }
 

@@ -26,31 +26,6 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
-### `the suite's test accounting silently collapses when a test file stubs process.stdout.write across an await under node --test` (found by the bugfix role 2026-12-07)
-
-Symptom: with node v26.14.0, `node dist/test/test-runner.js 'cli-logs-start-log'` reports
-`tests 1 / pass 1` for the 8-test test/cli-logs-start-log.test.ts — only the last registered test
-counts — and test/cli-log-commands.test.ts the same way (1 of 4), both at the pre-change HEAD and
-after the start-log hang fix; `env -i` does not change it. A 3-test probe file counts 3 when all
-three tests are plain, but 2 when the middle test wraps an await in `attemptAsync`
-(test/helpers/exit-capture.ts, which stubs `process.stdout.write` and `process.exit`): probe-a
-vanishes from the count with no failure reported. Mechanism (hypothesis, not yet traced): node
---test serializes per-test frames over the test file's process stdout; a buffered frame flushed
-while a test's capture stub is installed is swallowed into the capture, so the runner loses the
-event and the count — the same frame traffic the 2026-12-07 start-log bug's capture caught inside
-the test (its recorded `actual` was the binary `test:enqueue`/`test:dequeue` records). Stakes: a
-failing test in such a file can go uncounted and unreported by full-suite runs, silently.
-Suspects beyond these two files: every test that holds `captureStdout()` or an attempt helper
-across an await (grep `captureStdout|attemptAsync|expectOkAsync|expectFailAsync` under test/).
-Not fixed in this run: the fix belongs in the shared helper (e.g. a capture that forwards each
-write to the real stream, with assertions narrowed to the view's own lines), which touches the
-dozens of follow-test files that use it — too large for one bugfix run. test/helpers/exit-capture
-.ts's SCOPE LIMIT note ("Verified safe: pure in-process awaits") predates this node's behavior
-and should be re-checked either way.
-
-**Validation gap:** none — the project's own test-runner reproduced the collapse deterministically
-on untouched files (1 of 8, 1 of 4) and the 3-test probe pinned it to the capture helper.
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
