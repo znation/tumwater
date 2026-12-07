@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo ACP, part 5/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, streams that run, and ends with its result (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-run-stream.test.ts)
 
+**Needs review 2026-12-07 by feature: too large for one run** — two new modules (acp-turn.ts's event-following state machine over ~9 prompt/team events plus cancel semantics; acp-run-stream.ts's pi-log→ACP translation of message deltas, tool-call lifecycle, thinking and gate segments), server wiring for the currently-stubbed plain-text prompt path, a new feed skip hook, and two pi-fixture test files. Consider splitting: (a) acp-turn.ts + server wiring + feed skip, (b) acp-run-stream.ts streaming.
+
 **Goal.** D3 and D11: chatting with the Tumwater agent prompts the director, and Paseo's "agent
 finished" notification fires when the director has acted on it.
 
