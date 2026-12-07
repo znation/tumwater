@@ -37,7 +37,7 @@ import {
   zeroMergeCounts,
 } from "./report-fold.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
-import { gateHeldMs, roleCapHeldMs } from "./report-holds.js";
+import { gateHeldMs, providerHoldMs, roleCapHeldMs } from "./report-holds.js";
 import type { DayFold } from "./report-usage-types.js";
 import type { DayTotals, ReportData, ReportDay } from "./report-types.js";
 
@@ -546,6 +546,9 @@ export function collectReport(root: string, days: number, role?: string | readon
   const heldByGateMs =
     bases === undefined ? gateHeldMs(foldEntry.holdEvents, fromMs, now.getTime()) : {};
   const heldByRoleCapMs = scopedByRole(roleCapHeldMs(foldEntry.holdEvents, fromMs, now.getTime()), bases);
+  // Team-only: a provider hold stops the roles on a provider, not a base role.
+  const heldByProviderMs =
+    bases === undefined ? providerHoldMs(foldEntry.holdEvents, fromMs, now.getTime()) : {};
 
   const coversFullWindow = windowCoverage(foldEntry, days, now);
   return {
@@ -564,6 +567,7 @@ export function collectReport(root: string, days: number, role?: string | readon
       ...nonemptyObj<DayTotals>("validationGapsByTag", validationGaps),
       ...(Object.keys(heldByGateMs).length > 0 ? { heldByGateMs } : {}),
       ...(Object.keys(heldByRoleCapMs).length > 0 ? { heldByRoleCapMs } : {}),
+      ...(Object.keys(heldByProviderMs).length > 0 ? { heldByProviderMs } : {}),
     },
     coversFullWindow,
   };

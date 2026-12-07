@@ -235,6 +235,12 @@ export interface ReportTotals {
   /** Each base role's held wall-clock under its own daily cap, in ms; absent when no role
    * was held. Unlike the team-wide gates, a scoped report narrows this to the scoped base roles. */
   heldByRoleCapMs?: Record<string, number>;
+  /** Each provider's held wall-clock under the team-wide provider-failure hold (the
+   * `rate_limit_hold`/`rate_limit_resumed` pair), in ms, keyed by the provider the event
+   * names or `"default"` for pi's default; team-only, absent when no provider held — a
+   * provider hold stops the roles on a provider, not a base role, so it is not attributable
+   * to a scoped role. */
+  heldByProviderMs?: Record<string, number>;
   /** The sum of the window's positive `run_end.promptTokens` readings (the same events as
    * `promptTokensByRole`/`promptTokensByModel`); zero means absent, so a prompt-free window
    * keeps the exact pre-feature shape. */

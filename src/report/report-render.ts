@@ -295,9 +295,26 @@ function heldByRoleCapsLine(t: ReportTotals): string | undefined {
   return parts.length > 0 ? `**Held by role caps:** ${parts.join(" · ")}` : undefined;
 }
 
+/** The held-by-provider-holds line both report shapes print, ranked by held ms descending then
+ * provider name ascending: `**Held by provider holds:** deepinfra 30m · default 2h`. One home
+ * so the day report and the --since window cannot drift on the order, the labels or the
+ * omission predicate; a window with no provider-failure hold prints nothing. Team-only: the
+ * totals builder omits the key on a scoped report. */
+function heldByProviderHoldsLine(t: ReportTotals): string | undefined {
+  const held = t.heldByProviderMs;
+  if (held === undefined) return undefined;
+  const parts: string[] = [];
+  const ranked = Object.entries(held)
+    .filter(([, ms]) => ms > 0)
+    .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0));
+  for (const [provider, ms] of ranked) parts.push(`${provider} ${spanLabel(ms)}`);
+  return parts.length > 0 ? `**Held by provider holds:** ${parts.join(" · ")}` : undefined;
+}
+
 /** The summary block both report shapes print, in the same order: the totals line (carrying
  * the caller's extra `tail` cells), the prior-window comparison line, the held-by-gates line
- * when any gate held, the held-by-role-caps line when any role was held, the merge-share line
+ * when any gate held, the held-by-role-caps line when any role was held, the
+ * held-by-provider-holds line when any provider held, the merge-share line
  * and the notional line when each is nonzero
  * (zero means absent, so an API-only or merge-free window renders as before), and the
  * role-scope note when the report is scoped. One home so the day report and the --since window
@@ -315,6 +332,8 @@ export function pushReportSummary(
   if (gatesLine !== undefined) lines.push(gatesLine);
   const roleCapsLine = heldByRoleCapsLine(t);
   if (roleCapsLine !== undefined) lines.push(roleCapsLine);
+  const providerHoldsLine = heldByProviderHoldsLine(t);
+  if (providerHoldsLine !== undefined) lines.push(providerHoldsLine);
   if (t.mergeRuns > 0) lines.push(mergeShareLine(t));
   if ((t.notionalCostUsd ?? 0) > 0) lines.push(...notionalLines(t));
   if (scoped) lines.push(ROLE_SCOPE_NOTE);

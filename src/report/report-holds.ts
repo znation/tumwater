@@ -67,6 +67,48 @@ export function gateHeldMs(
   return result;
 }
 
+/** Per-provider held wall-clock under the team-wide provider-failure hold over
+ * `[fromMs, toMs)`, with `gateHeldMs`'s spell rules but keyed by the provider the event
+ * names (`provider` when a non-blank string), else by the fixed label `"default"` for the
+ * provider-less hold `pollTeamHold` writes for pi's default — the same absent-provider case
+ * `providerAt`/`providerScope` (src/events/event-format-fragments.ts) special-cases. The
+ * opener is `rate_limit_hold` and the closer `rate_limit_resumed`. An opener while a spell
+ * is open keeps the earlier start; a closer with an open start adds `ts - start`; a closer
+ * with no opener is ignored; a spell still open at `toMs` adds `toMs - start`. No midnight
+ * clamp: unlike a role cap, a provider hold does not reset at local midnight. Events whose
+ * `ts` is not a number or lies outside `[fromMs, toMs)` are ignored; only providers whose
+ * summed ms is above 0 are returned. */
+export function providerHoldMs(
+  events: readonly HarnessEvent[],
+  fromMs: number,
+  toMs: number,
+): Record<string, number> {
+  const held: Record<string, number> = {};
+  const openStart = new Map<string, number>();
+  for (const e of events) {
+    if (typeof e.ts !== "number" || e.ts < fromMs || e.ts >= toMs) continue;
+    const provider = typeof e.provider === "string" && e.provider.length > 0 ? e.provider : "default";
+    const ts = e.ts;
+    if (e.type === "rate_limit_hold") {
+      if (!openStart.has(provider)) openStart.set(provider, ts);
+      continue;
+    }
+    if (e.type !== "rate_limit_resumed") continue;
+    const start = openStart.get(provider);
+    if (start === undefined) continue; // closer with no opener: ignored
+    openStart.delete(provider);
+    held[provider] = (held[provider] ?? 0) + (ts - start);
+  }
+  for (const [provider, start] of openStart) {
+    held[provider] = (held[provider] ?? 0) + (toMs - start);
+  }
+  const result: Record<string, number> = {};
+  for (const [provider, ms] of Object.entries(held)) {
+    if (ms > 0) result[provider] = ms;
+  }
+  return result;
+}
+
 /** A role's daily cap lifts at local midnight (the gate logs `role_cap_resumed` then). The
  * gate keeps its crossing memory in memory only, so a restart across midnight leaves the
  * previous day's pause open with no resume to close it; a cap cannot hold into the next local

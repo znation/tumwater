@@ -5,6 +5,84 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater report` prices the provider-failure holds in a `**Held by provider holds:**` line beside the gate and role-cap lines, and `--json`'s totals carry `heldByProviderMs`, so a storm day's held wall-clock is attributed per provider instead of vanishing (planned 2026-12-07 by the plan role; independent of the waiting Paseo ACP parts 5/10–10/10 — it names none of their src/acp/, src/cli/cli-start.ts, src/cli/cli-start-supervisor.ts, src/operator/, src/backlog/, src/gui/gui-backlog-commands.ts files, and the only file the series shares with it is docs/cli.md, at the `report` row while part 10/10 edits the `acp` row, so whichever lands second rebases on a different row; it changes no guarantee docs/invariants.md pins — `grep -n 'heldByGate\|Held by gates\|heldByRoleCap\|report-holds' docs/invariants.md` prints only INV-A5's markdown-table cite of src/report/report-render.ts, no INV binds the held lines or report-holds.ts — so no invariants.md edit; touches src/report/report-holds.ts src/report/report-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/ui/gui/gui-client-report.ts src/cli/cli-help-text.ts docs/cli.md test/report-holds.test.ts test/report-data.test.ts test/report-scope.test.ts test/gui-client-report.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** `tumwater report` already names the window's held wall-clock by the four team-wide gates
+(`**Held by gates:** budget 2h · quiet hours 8h · …`) and by each role's own daily cap
+(`**Held by role caps:** feature 2h · …`), but the provider-failure hold — the cross-role storm hold
+src/team/team-hold.ts raises and src/team/team-polls.ts logs as `rate_limit_hold`/`rate_limit_resumed`,
+which stops every role on the held provider from starting new runs — is priced nowhere. A day on which
+a provider storm held the team (the 2026-09-21 hold ran 16:00 to past 23:30) reports zero held
+time for it, so an operator reading the report after a storm sees the gates but not the storm that
+dominated the day. The doctor's `provider waits` row and the status `providerHolds` badge name a
+*standing* hold; neither is the historical, windowed figure the report is for.
+
+**Approach.** Mirror the landed `roleCapHeldMs`/`heldByRoleCapsLine`/`heldByRoleCapsText` pattern
+exactly — a keyed spell fold, a ranked render line, a totals field, and the dashboard twin — with the
+provider hold's opener/closer pair instead of the role cap's.
+
+- `src/report/report-holds.ts`: add `providerHoldMs(events, fromMs, toMs): Record<string, number>`
+  beside `roleCapHeldMs`, with the same spell rules (an opener while a spell is open keeps the earlier
+  start; a closer with an open start adds `ts - start`; a closer with no opener is ignored; a spell
+  still open at `toMs` adds `toMs - start`; events whose `ts` is not a number or lies outside
+  `[fromMs, toMs)` are ignored; only keys whose summed ms is above 0 are returned). Opener
+  `rate_limit_hold`, closer `rate_limit_resumed`. Key each spell by the provider the event names
+  (`e.provider` when a non-blank string), else by the fixed label `"default"` for the provider-less
+  hold `pollTeamHold` writes for pi's default — the same absent-provider case `providerAt`/`providerScope`
+  (src/events/event-format-fragments.ts) already special-cases. No midnight clamp: unlike a role cap,
+  a provider hold does not reset at local midnight, so a spell runs to its closer or to `toMs`.
+- `src/report/report-fold.ts`: add `rate_limit_hold`/`rate_limit_resumed` to the retained hold-event
+  types beside `ROLE_CAP_TYPES` (the `entry.holdEvents.push` predicate at the `GATE_OPENER_TYPES` /
+  `GATE_CLOSER_TYPES` / `ROLE_CAP_TYPES` check), so the day collector's `holdEvents` trace carries
+  them; the `--since` collector reads `raw.events` whole and needs no retention change.
+- `src/report/report-types.ts`: add `heldByProviderMs?: Record<string, number>` to `ReportTotals`
+  beside `heldByRoleCapMs`, documented as each provider's held wall-clock under the team-wide failure
+  hold in ms, team-only (a scoped report omits it, like `heldByGateMs`) because a provider hold stops
+  the roles on a provider, not a base role, so it is not attributable to a scoped role.
+- `src/report/report-data.ts`: fold `providerHoldMs(foldEntry.holdEvents, fromMs, now)` into the day
+  totals inside the `bases === undefined` branch beside `heldByGateMs`, carrying the key only when
+  non-empty (the same `Object.keys(...).length > 0` idiom).
+- `src/report/report-since-data.ts`: fold `providerHoldMs(raw.events, cutoff, end)` into
+  `sinceTotals` inside the same `bases === undefined` branch beside `heldByGateMs`, non-empty-only.
+- `src/report/report-render.ts`: add `heldByProviderHoldsLine(t)` beside `heldByRoleCapsLine` — the
+  same ranking (held ms descending, then provider ascending), the same omission predicate
+  (absent/empty/all-zero renders nothing), and the same `spanLabel` spans — rendering
+  `**Held by provider holds:** default 2h · deepinfra 30m`; push it in `pushReportSummary` directly
+  after `roleCapsLine`.
+- `src/ui/gui/gui-client-report.ts`: add `heldByProviderHoldsText(t)` beside `heldByRoleCapsText` —
+  the same ranking, omission predicate and `heldSpanLabel` spans, in the CLI's wording without the
+  Markdown bold (`Held by provider holds: …`) — and render it in the Usage view's held paragraph
+  directly after the `held-by-role-caps` paragraph, reusing the `muted` shape.
+- `src/cli/cli-help-text.ts` and `docs/cli.md`: the `report` day and `--since` stanzas/rows name the
+  new line beside the gate and role-cap holds and state that `--json`'s totals carry
+  `heldByProviderMs` only when non-empty; team-only, so a scoped report omits it.
+
+**Acceptance criteria.**
+- test/report-holds.test.ts: `providerHoldMs` prices a closed provider-hold spell's elapsed span; two
+  spells at one provider in the window sum; a second opener while the spell is open keeps the earlier
+  start; a closer with no opener is ignored; a pair wholly outside the window adds nothing; an opener
+  before the window with a closer inside contributes nothing; a spell still open at `toMs` counts to
+  `toMs`; two providers' holds are attributed to their own keys and a provider-less hold to `default`;
+  a torn event with no numeric `ts` is ignored.
+- test/report-data.test.ts: `collectReport` and `collectReportSince` carry `heldByProviderMs` keyed by
+  provider for a fixture log holding one `rate_limit_hold`/`rate_limit_resumed` pair (the same
+  fixture shape the `heldByGateMs` case uses); a role-scoped day/`--since` report omits the key; a
+  hold-free window omits it.
+- test/report-scope.test.ts: the day and `--since` Markdown carry `**Held by provider holds:** …`
+  directly after `**Held by role caps:**` when a provider held inside the window, the line is absent
+  when none did, and a scoped report omits it (the held-by-gates omission assertion's sibling).
+- test/gui-client-report.test.ts: the Usage view renders `Held by provider holds: …` after the
+  role-caps paragraph for totals carrying `heldByProviderMs`, and renders nothing for totals that do
+  not — the existing `heldByRoleCapsText` cases pass unchanged.
+- `tumwater report --json`'s `totals` carries `heldByProviderMs` only when a provider held; the day
+  and `--since` shapes match.
+
+**Do not.** Change `gateHeldMs`, `roleCapHeldMs`, `GATE_HOLD_PAIRS`, the existing held lines' wording,
+order or omission predicate, the doctor's `provider waits` row, the status `providerHolds` badge, the
+`rate_limit_hold`/`rate_limit_resumed` event shapes, or src/team/team-hold.ts; add a config key, CLI
+flag, endpoint, event field or doctor row; make `heldByProviderMs` scope-aware; or edit
+`docs/invariants.md` (no INV binds the held lines).
+
 ### Paseo ACP, part 4b/10: an open session shows the team's activity between prompts at a `feed` level the user picks, from team state changes to per-run cards (planned 2026-12-06 by the operator at the user's direction; split from part 4/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "The activity feed"; requires Paseo ACP part 4a/10 landed; touches src/acp/acp-server.ts src/acp/acp-feed.ts src/acp/acp-session-open.ts src/files/tail.ts test/acp-feed.test.ts test/acp-server.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** From the moment the session opens, the team's merges, failures and state changes show up

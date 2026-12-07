@@ -2090,6 +2090,27 @@ test("heldByRoleCapsText phrases the held-by-role-caps line in the CLI's ranked 
   assert.equal(heldByRoleCapsText(none), "");
 });
 
+test("heldByProviderHoldsText phrases the held-by-provider-holds line in the CLI's ranked wording", () => {
+  const { heldByProviderHoldsText } = clientScope<{ heldByProviderHoldsText(t: ReportTotals): string }>(
+    ["report-held"],
+    ["heldByProviderHoldsText"],
+  );
+  const totals: ReportTotals = {
+    tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0,
+    heldByProviderMs: { openai: 1800000, deepinfra: 1800000, default: 7200000 },
+  };
+  assert.equal(
+    heldByProviderHoldsText(totals),
+    "Held by provider holds: default 2h \u00b7 deepinfra 30m \u00b7 openai 30m",
+  );
+  const zeroHeld: ReportTotals = { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, heldByProviderMs: { default: 0 } };
+  assert.equal(heldByProviderHoldsText(zeroHeld), "");
+  const empty: ReportTotals = { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, heldByProviderMs: {} };
+  assert.equal(heldByProviderHoldsText(empty), "");
+  const none: ReportTotals = { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 };
+  assert.equal(heldByProviderHoldsText(none), "");
+});
+
 test("the Usage render chain draws the held-by-gates paragraph after the stats grid and before the merge-share paragraph", () => {
   const chain = GUI_CLIENT_REPORT_JS;
   const summary = chain.indexOf("reportSummary(d)");
@@ -2115,6 +2136,20 @@ test("the Usage render chain draws the held-by-role-caps paragraph after the hel
   assert.ok(roleCaps < merge, "the held-by-role-caps paragraph sits before the merge-share paragraph");
   assert.match(chain, /heldByRoleCapsText\(d\.totals\) \? "<p class='muted held-by-role-caps'>" \+ esc\(heldByRoleCapsText\(d\.totals\)\) \+ "<\/p>" : ""/);
   assert.equal((chain.match(/<p class='muted held-by-role-caps'>/g) || []).length, 1);
+});
+
+test("the Usage render chain draws the held-by-provider-holds paragraph after the role-caps paragraph and before the merge-share paragraph", () => {
+  const chain = GUI_CLIENT_REPORT_JS;
+  const gates = chain.indexOf("heldByGatesText(d.totals) ?");
+  const roleCaps = chain.indexOf("heldByRoleCapsText(d.totals) ?");
+  const providerHolds = chain.indexOf("heldByProviderHoldsText(d.totals) ?");
+  const merge = chain.indexOf("merge-share");
+  assert.ok(gates >= 0, "the held-by-gates term exists");
+  assert.ok(roleCaps > gates, "the held-by-role-caps paragraph sits after the held-by-gates paragraph");
+  assert.ok(providerHolds > roleCaps, "the held-by-provider-holds paragraph sits after the role-caps paragraph");
+  assert.ok(providerHolds < merge, "the held-by-provider-holds paragraph sits before the merge-share paragraph");
+  assert.match(chain, /heldByProviderHoldsText\(d\.totals\) \? "<p class='muted held-by-provider-holds'>" \+ esc\(heldByProviderHoldsText\(d\.totals\)\) \+ "<\/p>" : ""/);
+  assert.equal((chain.match(/<p class='muted held-by-provider-holds'>/g) || []).length, 1);
 });
 
 test("quarantineCardHtml renders a Release button per entry and returns empty for none", () => {

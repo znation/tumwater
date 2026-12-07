@@ -23,7 +23,7 @@ import {
 import { foldUsageEvent, zeroUsageFold } from "./report-usage-fold.js";
 import type { UsageFold } from "./report-usage-types.js";
 import { mainRedCulpritsByDay, mainRedFailingTestsByDay, mainRedMinutesByDay } from "./report-main-red.js";
-import { gateHeldMs, roleCapHeldMs } from "./report-holds.js";
+import { gateHeldMs, providerHoldMs, roleCapHeldMs } from "./report-holds.js";
 import type { ReportTotals, SinceReport } from "./report-types.js";
 
 /** Aggregate team usage over the trailing `sinceMs` window ending now (or `untilMs` ago, which
@@ -69,6 +69,9 @@ export function collectReportSince(
     ...sinceScopedTotals(acc, bases),
     ...(bases === undefined
       ? nonemptyObj<ReportTotals>("heldByGateMs", gateHeldMs(raw.events, cutoff, end))
+      : {}),
+    ...(bases === undefined
+      ? nonemptyObj<ReportTotals>("heldByProviderMs", providerHoldMs(raw.events, cutoff, end))
       : {}),
     ...nonemptyObj<ReportTotals>("heldByRoleCapMs", scopedByRole(roleCapHeldMs(raw.events, cutoff, end), bases)),
   };

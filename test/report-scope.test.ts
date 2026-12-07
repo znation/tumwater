@@ -503,6 +503,60 @@ test("report names the day report's held wall-clock by gate, team-only", async (
   assert.ok(!scoped.out.includes("Held by gates:"), "a scoped day report omits the held-by-gates line");
 });
 
+test("report --since names the window's held wall-clock by provider hold, right after the role-caps line", async () => {
+  const root = makeRepo();
+  const pausedAt = atLocalTs(1, 10);
+  const resumedAt = atLocalTs(1, 12);
+  // One clock for the closed provider spell, so it is exactly 2h in the --json assertion.
+  const now = Date.now();
+  writeEvents(root, [
+    JSON.stringify({ ts: pausedAt, loop: "feature", type: "role_cap_paused", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: resumedAt, loop: "feature", type: "role_cap_resumed", source: "t", role: "feature" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 4 * HOUR, loop: "feature", type: "rate_limit_hold", source: "t", provider: "deepinfra", kind: "rate_limit", roles: ["feature"], holdMs: 2 * HOUR, escalation: 1 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 2 * HOUR, loop: "feature", type: "rate_limit_resumed", source: "t", provider: "deepinfra", kind: "rate_limit" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const team = await runCli(root, "report", "--since", "3d");
+  assert.equal(team.code, 0);
+  assert.match(
+    team.out,
+    /\*\*Held by role caps:\*\* feature 2h\n\*\*Held by provider holds:\*\* deepinfra 2h\n/,
+    "the provider-holds line sits directly after the role-caps line",
+  );
+  const scoped = await runCli(root, "report", "--since", "3d", "--role", "feature");
+  assert.ok(!scoped.out.includes("Held by provider holds:"), "a scoped --since report omits the provider-holds line");
+  const json = JSON.parse((await runCli(root, "report", "--since", "3d", "--json")).out);
+  assert.equal(json.totals.heldByProviderMs.deepinfra, 2 * HOUR);
+});
+
+test("report names the day report's held wall-clock by provider hold, team-only", async () => {
+  const root = makeRepo();
+  // One clock for the closed provider spell, so it is exactly 1h in the --json assertion.
+  const now = Date.now();
+  writeEvents(root, [
+    JSON.stringify({ ts: now - 90 * 60_000, loop: "feature", type: "rate_limit_hold", source: "t", kind: "rate_limit", roles: ["feature"], holdMs: 90 * 60_000, escalation: 1 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: now - 30 * 60_000, loop: "feature", type: "rate_limit_resumed", source: "t", kind: "rate_limit" }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(root, "report");
+  assert.equal(md.code, 0);
+  assert.match(md.out, /\*\*Held by provider holds:\*\* default 1h/);
+  const json = JSON.parse((await runCli(root, "report", "--json")).out);
+  assert.equal(json.totals.heldByProviderMs.default, 60 * 60_000);
+  const scoped = await runCli(root, "report", "--role", "feature");
+  assert.ok(!scoped.out.includes("Held by provider holds:"), "a scoped day report omits the provider-holds line");
+});
+
+test("report omits the provider-holds line when no provider held", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const team = await runCli(root, "report", "--since", "6h");
+  assert.equal(team.code, 0);
+  assert.ok(!team.out.includes("Held by provider holds:"), "a hold-free window prints no provider-holds line");
+  const json = JSON.parse((await runCli(root, "report", "--since", "6h", "--json")).out);
+  assert.ok(!("heldByProviderMs" in json.totals), "a hold-free window carries no heldByProviderMs key");
+});
+
 test("report --since does not count a hold that opened before the window", async () => {
   const root = makeRepo();
   writeEvents(root, [

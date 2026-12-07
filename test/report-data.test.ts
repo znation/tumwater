@@ -1410,6 +1410,44 @@ test("collectReport and collectReportSince omit heldByGateMs when no gate held",
   assert.ok(!("heldByGateMs" in collectReportSince(root, 2 * 24 * HOUR).totals), "a hold-free --since window carries none");
 });
 
+test("collectReport and collectReportSince carry heldByProviderMs, team scope only", () => {
+  const root = tmpdir();
+  const ev = (ts: number, type: string, extra: Record<string, unknown>) =>
+    JSON.stringify({ ts, loop: "feature", type, source: "t", ...extra }); // retired-name-ok: legacy event field in a fixture
+  const holdTs = todayTs();
+  writeEvents(root, [
+    ev(holdTs - 90 * 60_000, "rate_limit_hold", { provider: "deepinfra" }),
+    ev(holdTs - 30 * 60_000, "rate_limit_resumed", { provider: "deepinfra" }),
+  ]);
+  const data = collectReport(root, 2);
+  assert.equal(data.totals.heldByProviderMs?.deepinfra, 60 * 60_000, "the closed spell prices its 60 min");
+  assert.ok(
+    !("heldByProviderMs" in collectReport(root, 2, "feature").totals),
+    "a scoped day report omits the held-by-provider key",
+  );
+  const since = collectReportSince(root, 2 * 24 * HOUR);
+  assert.equal(since.totals.heldByProviderMs?.deepinfra, 60 * 60_000, "--since sums the closed spell over the window");
+  assert.ok(
+    !("heldByProviderMs" in collectReportSince(root, 2 * 24 * HOUR, "feature").totals),
+    "a scoped --since omits it",
+  );
+});
+
+test("collectReport and collectReportSince omit heldByProviderMs when no provider held", () => {
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  assert.ok(
+    !("heldByProviderMs" in collectReport(root, 2).totals),
+    "a hold-free day report carries no heldByProviderMs key",
+  );
+  assert.ok(
+    !("heldByProviderMs" in collectReportSince(root, 2 * 24 * HOUR).totals),
+    "a hold-free --since window carries none",
+  );
+});
+
 test("collectReport gives each day main's red wall-clock from a main_red_hold closed by a passing main_check, team scope only", () => {
   const root = tmpdir();
   const ev = (ts: number, type: string, extra: Record<string, unknown>) =>

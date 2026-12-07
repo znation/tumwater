@@ -32,6 +32,9 @@ const GATE_CLOSER_TYPES = new Set<string>(GATE_HOLD_PAIRS.flatMap((p) => p.close
 // types outside its pair map, so one trace array serves both lines and the day collector needs
 // no second log read.
 const ROLE_CAP_TYPES = new Set<string>(["role_cap_paused", "role_cap_resumed"]);
+// rate_limit_hold/resumed are kept for providerHoldMs (report-holds.ts) the same way: one
+// trace array serves the held lines and the day collector needs no second log read.
+const RATE_LIMIT_TYPES = new Set<string>(["rate_limit_hold", "rate_limit_resumed"]);
 
 // Re-exported for the day/window total builders, which start from the same empty commit and
 // merge counter groups: their one home is now beside the fold that writes them.
@@ -198,7 +201,12 @@ function foldEventInto(entry: ReportFoldEntry, ev: HarnessEvent): void {
     entry.firstEventTs = typeof ev.ts === "number" ? ev.ts : undefined;
   }
   if (isRedMain(ev) || isPassingMainCheck(ev) || ev.type === "main_culprit") entry.redEvents.push(ev);
-  if (GATE_OPENER_TYPES.has(ev.type) || GATE_CLOSER_TYPES.has(ev.type) || ROLE_CAP_TYPES.has(ev.type)) {
+  if (
+    GATE_OPENER_TYPES.has(ev.type) ||
+    GATE_CLOSER_TYPES.has(ev.type) ||
+    ROLE_CAP_TYPES.has(ev.type) ||
+    RATE_LIMIT_TYPES.has(ev.type)
+  ) {
     entry.holdEvents.push(ev);
   }
   // Grow the start→model pairing before folding the event, so a run_end folded here can

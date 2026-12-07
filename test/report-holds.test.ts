@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gateHeldMs, roleCapHeldMs } from "../src/report/report-holds.js";
+import { gateHeldMs, providerHoldMs, roleCapHeldMs } from "../src/report/report-holds.js";
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
@@ -222,4 +222,148 @@ test("a pause on a later local day closes the stale spell and opens fresh", () =
   );
   // 23:00–00:00 from the stale spell, then 10:00–12:00 from the new day's own crossing.
   assert.deepEqual(held, { feature: 3 * HOUR });
+});
+
+// --- src/report/report-holds.ts: providerHoldMs ---
+// The provider-failure hold's spell rules, the same as gateHeldMs's but keyed by the
+// provider the event names ("default" for the provider-less pi default) and clamped at no
+// midnight — a provider hold does not reset at local midnight.
+
+test("a closed provider-hold spell prices the elapsed span", () => {
+  const t = at(10);
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: t, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + 2 * HOUR, provider: "deepinfra", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { deepinfra: 2 * HOUR });
+});
+
+test("two spells at one provider in the window sum", () => {
+  const t = at(6);
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: t, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + HOUR, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_hold", ts: t + 3 * HOUR, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + 5 * HOUR, provider: "deepinfra", source: "t" } as never,
+    ],
+    at(0),
+    at(12),
+  );
+  assert.deepEqual(held, { deepinfra: 3 * HOUR });
+});
+
+test("a second opener while the spell is open keeps the earlier start", () => {
+  const t = at(10);
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: t, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_hold", ts: t + HOUR, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + 3 * HOUR, provider: "deepinfra", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { deepinfra: 3 * HOUR });
+});
+
+test("a provider-hold closer with no opener is ignored", () => {
+  const held = providerHoldMs(
+    [{ type: "rate_limit_resumed", ts: at(10), provider: "deepinfra", source: "t" } as never],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, {});
+});
+
+test("a provider-hold pair wholly outside the window adds nothing", () => {
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: at(30), provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: at(31), provider: "deepinfra", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, {});
+});
+
+test("a provider-hold opener before the window with a closer inside contributes nothing", () => {
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: at(-2), provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: at(1), provider: "deepinfra", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, {});
+});
+
+test("a provider-hold spell still open at toMs counts to toMs", () => {
+  const held = providerHoldMs(
+    [{ type: "rate_limit_hold", ts: at(10), provider: "deepinfra", source: "t" } as never],
+    at(0),
+    at(12),
+  );
+  assert.deepEqual(held, { deepinfra: 2 * HOUR });
+});
+
+test("a provider-hold spell runs past local midnight to its closer", () => {
+  // No midnight clamp: unlike a role cap, the spell prices the whole overnight span.
+  const lateEvening = new Date(2026, 9, 22, 23).getTime();
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: lateEvening, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: new Date(2026, 9, 23, 2).getTime(), provider: "deepinfra", source: "t" } as never,
+    ],
+    lateEvening - HOUR,
+    new Date(2026, 9, 23, 4).getTime(),
+  );
+  assert.deepEqual(held, { deepinfra: 3 * HOUR });
+});
+
+test("two providers' holds are attributed to their own keys", () => {
+  const t = at(10);
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: t, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_hold", ts: t, provider: "openai", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + 2 * HOUR, provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + 30 * MIN, provider: "openai", source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { deepinfra: 2 * HOUR, openai: 30 * MIN });
+});
+
+test("a provider-less hold is keyed default", () => {
+  const t = at(10);
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: t, source: "t" } as never,
+      { type: "rate_limit_resumed", ts: t + HOUR, source: "t" } as never,
+    ],
+    at(0),
+    at(24),
+  );
+  assert.deepEqual(held, { default: HOUR });
+});
+
+test("a provider-hold torn event with no numeric ts is ignored", () => {
+  const held = providerHoldMs(
+    [
+      { type: "rate_limit_hold", ts: at(10), provider: "deepinfra", source: "t" } as never,
+      { type: "rate_limit_resumed", source: "t" } as never,
+    ],
+    at(0),
+    at(12),
+  );
+  // The torn closer is ignored, so the spell is still open at toMs.
+  assert.deepEqual(held, { deepinfra: 2 * HOUR });
 });

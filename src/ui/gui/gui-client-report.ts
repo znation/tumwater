@@ -164,6 +164,19 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       .map(([role, ms]) => role + " " + heldSpanLabel(ms));
     return parts.length > 0 ? "Held by role caps: " + parts.join(" · ") : "";
   }
+  // The held-by-provider-holds line in the CLI's wording (Held by provider holds:
+  // deepinfra 30m · default 2h), the browser twin of report-render.ts's heldByProviderHoldsLine:
+  // the same ranking (held ms descending, then provider id ascending), the same omission
+  // predicate (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans.
+  function heldByProviderHoldsText(t) {
+    const held = t && t.heldByProviderMs;
+    if (!held) return "";
+    const parts = Object.entries(held)
+      .filter(([, ms]) => ms > 0)
+      .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0))
+      .map(([provider, ms]) => provider + " " + heldSpanLabel(ms));
+    return parts.length > 0 ? "Held by provider holds: " + parts.join(" · ") : "";
+  }
   // report-held:end
 
   // report-role:start
@@ -490,12 +503,13 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     ].join("");
   }
 
-  // The totals paragraphs under the stats tile: the two hold notes, the merge share, and
+  // The totals paragraphs under the stats tile: the three hold notes, the merge share, and
   // the two per-commit costs, each only when it has something to say.
   function reportTotalsParagraphs(d) {
     return [
       heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "",
       heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "",
+      heldByProviderHoldsText(d.totals) ? "<p class='muted held-by-provider-holds'>" + esc(heldByProviderHoldsText(d.totals)) + "</p>" : "",
       d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "",
       "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>",
       d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "",
