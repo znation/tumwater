@@ -26,6 +26,10 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
+### post-merge review of 43738a15 never reached a verdict (found by the review role 2026-12-07)
+
+The post-merge review of commit `43738a151b4aefdeeb4860342f5bfdb42f775d28` (ACP part 4a: session/new attaches, starts or refuses; modes, title, greeting) never reached a verdict: fix pre-check withheld the repair: check failed (`npm run test:gate`): ✖ a policy scan names its offender as a failing test, not only its aggregate — Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/helpers/ts-files.js' imported from /Users/zach/tumwater/.tumwater/worktrees/_post-review/dist/test/plans-citations.test.js. The reviewer's finding on the reviewed change: The one defect found — a stale test asserting removed behavior that also launched a real detached team via default session-open deps — is repaired in place and verified against that single test file (fail before, 20/20 after).; All other checked claims hold: scope matches the plan entry, the new suite's expectations come from outside the code under test, the archive/bookkeeping is correct, and the remaining disclosed risks (config-shape reads under `defaultTeamFacts`) are acknowledged and within the entry's stated verific…. It stays on main as ordinary unreviewed backlog work. To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would lift the note.
+
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
