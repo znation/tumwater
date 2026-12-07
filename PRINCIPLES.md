@@ -32,7 +32,10 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   largest is src/cli/cli-help-text.ts at 1017. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
-  typescript-eslint, @types/node).
+  typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
+  (`tumwater-paseo`, plans/paseo-plugin.md): its dev dependencies — the Paseo plugin SDK and the
+  libraries Paseo supplies at runtime — install only there and are outside these counts, and it
+  ships with no runtime dependency (user decision, 2026-12-07).
 - **Per-function complexity**: 289 split-large-function plans have landed (`## Done` `### `
   headings containing "is split into"). Plan a split only when a named function is genuinely
   large and a name answers a reader's question better — never for a complexity-N number alone,
