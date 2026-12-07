@@ -12,6 +12,7 @@ import {
   RpcError,
   methodNotFound,
   startRpcServer,
+  MAX_LINE_BYTES,
 } from "../src/acp/acp-rpc.js";
 import { acpClientOver } from "./helpers/acp-client.js";
 
@@ -250,6 +251,32 @@ test("a write that throws synchronously is swallowed — the server survives a d
   toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping", params: {} })}\n`);
   await drain();
   assert.deepEqual(requests, ["ping"]); // Requests still dispatch; only the answers die.
+});
+
+test("a line over the byte cap with no newline answers -32700 and resyncs on the next newline", async (t: TestContext) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => "ok", notify: () => {} });
+  // A peer streaming bytes that never carry a newline: uncapped, the buffer would grow until
+  // the process dies. Over the cap with no newline, the line is a framing violation — answer
+  // -32700, warn, and discard through the next newline instead of buffering forever.
+  toAgent.write("x".repeat(MAX_LINE_BYTES + 1));
+  await drain();
+  const frames = () => lines.join("").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  const first = frames();
+  assert.equal(first.length, 1);
+  assert.equal(first[0]!.id, null);
+  assert.equal(first[0]!.error.code, PARSE_ERROR_CODE);
+  assert.match(String(first[0]!.error.message), /without a newline/);
+  assert.equal(errors.mock.callCount(), 1); // The overrun is reported, never silent.
+  // The discarded tail runs through the first newline; lines after it are served again.
+  toAgent.write(`\n${JSON.stringify({ jsonrpc: "2.0", id: 9, method: "say", params: { a: 1 } })}\n`);
+  await drain();
+  const after = frames().slice(first.length);
+  assert.deepEqual(after, [{ jsonrpc: "2.0", id: 9, result: "ok" }]);
 });
 
 test("the agent's own requests carry their own id space and settle on the reply", async () => {

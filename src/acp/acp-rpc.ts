@@ -9,6 +9,15 @@
 
 import { StringDecoder } from "node:string_decoder";
 
+/** The decoded text one input line may accumulate before the transport calls it a framing
+ * violation and discards it: the same cap gui-http-body.ts's MAX_BODY_BYTES sets for a request
+ * body (a legitimate ACP line carries a prompt, base64 image attachments included, but none
+ * that large). A peer streaming bytes with no newline would otherwise grow the line buffer
+ * until the process dies; over the cap the stream answers -32700, warns on stderr, and discards
+ * through the next newline, so lines after the violation are still served (the agent-stream.ts
+ * MAX_NATIVE_LINE_CHARS policy, applied to the transport rather than a backend's output). */
+export const MAX_LINE_BYTES = 32 * 1024 * 1024;
+
 export const PARSE_ERROR_CODE = -32700;
 export const METHOD_NOT_FOUND_CODE = -32601;
 export const INVALID_PARAMS_CODE = -32602;
@@ -144,13 +153,35 @@ export function startRpcServer(
   // gui-http-body.ts's readBody decodes once at the end for).
   const decoder = new StringDecoder("utf8");
 
+  // True once a line passed MAX_LINE_BYTES without a newline: the bytes that arrive next are
+  // the over-long line's remainder and are discarded through its first newline, resyncing on
+  // the line after it. Only a never-terminated stream reaches this — one that ends the giant
+  // line splits it in the loop below, where JSON.parse answers -32700 on its own.
+  let overflow = false;
+
   const onChunk = (chunk: Buffer | string): void => {
     buffer += typeof chunk === "string" ? chunk : decoder.write(chunk);
+    if (overflow) {
+      const nl = buffer.indexOf("\n");
+      if (nl < 0) {
+        buffer = ""; // Still the same over-long line: keep discarding.
+        return;
+      }
+      overflow = false;
+      buffer = buffer.slice(nl + 1);
+    }
     let newline = buffer.indexOf("\n");
     while (newline !== -1) {
       handleLine(buffer.slice(0, newline));
       buffer = buffer.slice(newline + 1);
       newline = buffer.indexOf("\n");
+    }
+    if (buffer.length > MAX_LINE_BYTES) {
+      respondError(null, PARSE_ERROR_CODE,
+        `parse error: line exceeded ${MAX_LINE_BYTES / (1024 * 1024)} MiB without a newline and was discarded through the next newline`);
+      console.error(`acp: input line exceeded ${MAX_LINE_BYTES / (1024 * 1024)} MiB without a newline; discarded through the next newline`);
+      overflow = true;
+      buffer = "";
     }
   };
 
