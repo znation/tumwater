@@ -64,14 +64,15 @@ interface EligibilityOptions {
   ownPinDraining?: boolean;
 }
 
-/** The decision one gate returns: run now, or hold with an optional reason/skip, or — for
- * a gate that merely declines to claim the slot — undefined so a later gate may admit the
- * runner. Module-private: isEligible's exported shape is the same fields. */
-interface Eligibility {
-  run: boolean;
-  reason?: string;
-  skip?: SkipReason;
-}
+/** The decision one gate returns: run now — always carrying the due reason the admit tail
+ * starts the run from — or hold with an optional reason/skip, or, for a gate that merely
+ * declines to claim the slot, undefined so a later gate may admit the runner. Module-private:
+ * isEligible's exported shape is this type. The union makes "a due verdict always has a
+ * reason" a compile-time fact instead of a convention every gate must remember; the run:false
+ * arm keeps the optional fields so callers can read them without narrowing first. */
+type Eligibility =
+  | { run: true; reason: string; skip?: SkipReason }
+  | { run: false; reason?: string; skip?: SkipReason };
 
 /** Can the runner start at all right now? A role disabled in tumwater.json stops running
  * immediately (live-reload; re-enabling resumes within one poll cycle because the runner and
@@ -169,7 +170,7 @@ export function isEligible(
   mainHead: string,
   inboxCount: number,
   opts: EligibilityOptions = {},
-): { run: boolean; reason?: string; skip?: SkipReason } {
+): Eligibility {
   const s = runner.state;
   if (blockedFromRunning(runner, s)) return { run: false };
   if (runner.role === DIRECTOR_ROLE) return directorGate(s, now, inboxCount, opts);

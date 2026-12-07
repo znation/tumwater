@@ -49,7 +49,7 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
   // The role's OWN queue decides inbox due-ness: the director counts its historical
   // inbox, every other role its per-role queue (tumwater prompt --role <id>) — so a
   // queued prompt makes its role due by itself, no wake marker needed (isEligible).
-  const { run, reason, skip } = isEligible(runner, now, mainHead, inboxCount, {
+  const eligibility = isEligible(runner, now, mainHead, inboxCount, {
     once: once.active,
     planBacklogOpen: !planBacklogFull,
     // A pin at the conflict cap whose lineage is not yet handed back is owed an authoring run
@@ -84,11 +84,13 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
       directorDrainingPin !== null &&
       runner.state.queuedSummary?.sha === directorDrainingPin,
   });
-  if (!run) return notDue(scope, runner, skip);
+  if (!eligibility.run) return notDue(scope, runner, eligibility.skip);
   if (admissionHolds(scope, runner)) return { skip: true };
-  if (await deferMaintenance(scope, runner, reason)) return { skip: true };
+  if (await deferMaintenance(scope, runner, eligibility.reason)) return { skip: true };
   if (admitMaintenance(scope, runner, demand)) return { skip: true };
-  return { skip: false, reason: reason as string };
+  // Narrowed past the `!eligibility.run` return above, so the reason is the string the
+  // isEligible union guarantees a due verdict carries.
+  return { skip: false, reason: eligibility.reason };
 }
 
 /** The opening once-mode pause settlement: a paused role gets no run this round and must be
