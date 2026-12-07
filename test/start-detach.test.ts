@@ -1,0 +1,179 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+import { initProject } from "../src/init/init.js";
+import { defaultConfig } from "../src/config/config.js";
+import { readTeamLease, teamLiveness } from "../src/team/team-liveness.js";
+import { orchestratorStatePath, startLogPath } from "../src/paths.js";
+import { startTeamDetached, type DetachedStartOutcome } from "../src/cli/cli-start.js";
+import { HELP } from "../src/cli/cli-help-text.js";
+import { eventsOfType } from "./fixtures/log-fixtures.js";
+import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
+import { onlyCleanRole } from "./helpers/start-live-harness.js";
+import { withIdlePi, withPi } from "./fakes/fake-pi.js";
+import { cli } from "./helpers/cli-harness.js";
+import { waitFor } from "./helpers/wait.js";
+
+// `tumwater start --detach` (Paseo ACP part 2b): the launcher spawns the team in the background
+// (output appended to .tumwater/log/start.log), exits once teamLiveness reads running, and the
+// team outlives it until `tumwater stop`. The flag's guards (unknown-arg gate, rival refusals)
+// live with the rest of start's; this file pins the launch, the wait, the log, and the cleanup.
+
+const execFileAsync = promisify(execFile);
+
+/** A config with every role disabled: the child team refuses at its own gate, the fast failure
+ * path startTeamDetached's exit watch reports. */
+function allRolesDisabled(repo: string): void {
+  const cfg = defaultConfig();
+  for (const role of Object.values(cfg.roles)) role.enabled = false;
+  writeConfig(repo, cfg);
+}
+
+/** The process group of `pid` (ps -o pgid=), trimmed. */
+async function pgidOf(pid: number): Promise<string> {
+  const { stdout } = await execFileAsync("ps", ["-o", "pgid=", "-p", String(pid)]);
+  return stdout.trim();
+}
+
+/** Wait until the detached team is fully down: the lease gone and orchestrator.json removed. */
+async function awaitTeamDown(repo: string): Promise<void> {
+  await waitFor(
+    () => readTeamLease(repo) === null && !fs.existsSync(orchestratorStatePath(repo)),
+    "the lease and orchestrator.json to be removed",
+    30_000,
+  );
+}
+
+test("start --detach exits 0, the team outlives the launcher, and stop cleans up", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach happy path");
+  onlyCleanRole(repo);
+  await withIdlePi(async () => {
+    const launchedAt = Date.now();
+    const r = await cli(repo, "start", "--detach");
+    assert.equal(r.code, 0, `exit 0 (stderr: ${r.stderr})`);
+    assert.match(
+      r.stdout,
+      /team started in the background \(pid \d+\); output in \.tumwater\/log\/start\.log/,
+      `the started line: ${r.stdout}`,
+    );
+
+    // The team is the supervisor the launcher spawned: it leads its own process group (detached
+    // spawn), so the launcher's group death cannot reach it, and it holds the lease.
+    const lease = readTeamLease(repo);
+    assert.ok(lease !== null, "the detached team took the team lease");
+    assert.equal(fs.realpathSync(lease.root), fs.realpathSync(repo));
+    assert.equal(lease.branch, "main");
+    assert.equal(await pgidOf(lease.supervisorPid), String(lease.supervisorPid),
+      "the team leads its own process group, not the launcher's");
+
+    // The team is live: an event was logged after the launch, and the log carries the launch's
+    // dated header.
+    await waitFor(
+      () => eventsOfType(repo, "orchestrator_start").some((e) => e.ts >= launchedAt),
+      "an orchestrator_start event after the launch",
+    );
+    const log = startLogPath(repo);
+    assert.match(fs.readFileSync(log, "utf8"), /--- .+ tumwater start --detach \(launcher pid \d+\) ---/);
+
+    // The start log grows with the team's feed: a pause logs an event the background team's
+    // stdout prints into the log.
+    const sizeBefore = fs.statSync(log).size;
+    const paused = await cli(repo, "pause");
+    assert.equal(paused.code, 0, `pause reached the live team (stderr: ${paused.stderr})`);
+    await waitFor(() => fs.statSync(log).size > sizeBefore, "the start log to grow after a new event", 30_000);
+
+    // A second launch while the team runs refuses with the liveness wording, before any spawn.
+    const again = await cli(repo, "start", "--detach");
+    assert.equal(again.code, 1);
+    assert.match(again.stderr, /an orchestrator is already running for this repo/);
+
+    // tumwater stop stops it: the lease and orchestrator.json go with it.
+    const stopped = await cli(repo, "stop");
+    assert.equal(stopped.code, 0, `stop (stderr: ${stopped.stderr})`);
+    await awaitTeamDown(repo);
+    assert.equal(teamLiveness(repo).state, "down");
+  });
+});
+
+test("start --detach refuses --once and --role before any launch", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach rivals");
+  onlyCleanRole(repo);
+  const once = await cli(repo, "start", "--detach", "--once");
+  assert.equal(once.code, 1);
+  assert.match(once.stderr, /--detach refuses --once/);
+  const role = await cli(repo, "start", "--detach", "--role", "clean");
+  assert.equal(role.code, 1);
+  assert.match(role.stderr, /--detach refuses --role/);
+  assert.ok(!fs.existsSync(startLogPath(repo)), "a refused launch writes no start log");
+});
+
+test("start --detach --json prints the one acknowledgement object", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach json");
+  onlyCleanRole(repo);
+  await withIdlePi(async () => {
+    const r = await cli(repo, "start", "--detach", "--json");
+    assert.equal(r.code, 0, `exit 0 (stderr: ${r.stderr})`);
+    const parsed = JSON.parse(r.stdout); // stdout holds exactly the one document
+    assert.equal(parsed.command, "start");
+    assert.equal(parsed.status, "started");
+    assert.equal(typeof parsed.pid, "number");
+    assert.equal(parsed.log, fs.realpathSync(startLogPath(repo)), "the log path (realpathed: the CLI resolves its root through realpath)");
+    const stopped = await cli(repo, "stop");
+    assert.equal(stopped.code, 0, `stop (stderr: ${stopped.stderr})`);
+    await awaitTeamDown(repo);
+  });
+});
+
+test("startTeamDetached reports a failed launch with the log's tail (the part-4 in-process seam)", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach failure");
+  allRolesDisabled(repo);
+  await withPi("exit 0", async () => {
+    const outcome: DetachedStartOutcome = await startTeamDetached(repo, []);
+    assert.equal(outcome.status, "failed");
+    assert.match(outcome.reason ?? "", /the child exited \(code \d+\)/);
+    assert.match(outcome.tail ?? "", /no roles enabled/);
+    assert.equal(outcome.pid, undefined);
+  });
+});
+
+test("start --detach in a linked worktree runs that worktree's team; the main checkout refuses elsewhere", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach worktree main");
+  onlyCleanRole(repo);
+  const wt = path.join(tmpdir("detach-wt-"), "wt");
+  execFileSync("git", ["worktree", "add", "-b", "detach-wt", wt, "main"], { cwd: repo });
+  onlyCleanRole(wt);
+  await withIdlePi(async () => {
+    const r = await cli(wt, "start", "--detach", "--branch", "detach-wt");
+    assert.equal(r.code, 0, `exit 0 in the worktree (stderr: ${r.stderr})`);
+    const lease = readTeamLease(repo);
+    assert.ok(lease !== null, "the worktree's team took the shared lease");
+    assert.equal(fs.realpathSync(lease.root), fs.realpathSync(wt), "the lease names the worktree");
+    assert.equal(lease.branch, "detach-wt");
+    assert.ok(fs.existsSync(orchestratorStatePath(wt)), "the team's state lives under the worktree's .tumwater/");
+
+    // The main checkout's team is this repository's team, running elsewhere: it refuses with the
+    // elsewhere sentence, naming the worktree.
+    const main = await cli(repo, "start");
+    assert.equal(main.code, 1);
+    assert.match(main.stderr, new RegExp(`already running in .*${wt.split("/").pop()}`));
+
+    const stopped = await cli(wt, "stop");
+    assert.equal(stopped.code, 0, `stop in the worktree (stderr: ${stopped.stderr})`);
+    await awaitTeamDown(repo);
+  });
+});
+
+test("the start stanza lists --detach and docs/cli.md carries its row", () => {
+  assert.match(HELP, /tumwater start \[[^\n]*\[--detach\]/, "the start usage line lists [--detach]");
+  const doc = fs.readFileSync(fileURLToPath(new URL("../../docs/cli.md", import.meta.url)), "utf8");
+  assert.match(doc, /tumwater start --detach/, "docs/cli.md documents --detach");
+});

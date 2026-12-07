@@ -41,6 +41,7 @@ tumwater start --once       # one full round of runs, finishes the merges it pro
                             # add --role <id>[,<id>...] to scope the round to the listed roles (enabled roles only)
                             # add --json to print the round's totals, per-result counts, skipped roles and failures as one JSON object (only with --once or --for)
 tumwater start --branch <name>  # merge into that branch instead of baseBranch in tumwater.json or the checked-out branch; it must exist
+tumwater start --detach       # launch the team in the background — the terminal exits once the team is up, output appends to .tumwater/log/start.log, and `tumwater stop` stops it (refuses --once and --role; combines with --gui and the dashboard flags)
 ```
 
 `tumwater gui --port N` serves the dashboard on another port than 7180;

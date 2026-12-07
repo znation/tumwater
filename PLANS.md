@@ -9,43 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts)
-
-**Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
-terminal operator can too: today there is no detached start, and a team whose stdout is a pipe
-exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a team runs, where.
-
-**Approach.**
-- `tumwater start --detach`: refuses when `teamLiveness` is not `"down"`; refuses `--once`;
-  combines with `--gui`, `--port`, `--all-interfaces`, `--token`, `--for`, `--role`. It spawns
-  `process.execPath <cli> start <the same flags minus --detach>` with `detached: true`, stdin
-  ignored, stdout and stderr appended to `log/start.log` (a dated header line per launch; rotate to
-  `start.log.1` past 16 MB), `TUMWATER_SUPERVISED` and `TUMWATER_SUPERVISOR_PID` removed from the
-  child's environment, `--token`'s value passed through the dashboard token environment variable
-  rather than argv, and the child unref'd. It then waits up to 60 s for `teamLiveness` to read
-  `"running"`, printing `team started in the background (pid N); output in .tumwater/log/start.log`
-  and exiting 0, or the log's last 20 lines and exiting 1 if the child exited or the wait ran out.
-  `--json` prints one acknowledgement object `{command: "start", status: "started"|"failed",
-  pid?, log}`. Export the launch as a function (`startTeamDetached(root, flags)` returning that
-  outcome) so part 4 calls it in-process.
-- The flag spans the CLI's usual sites: FlagSpec in src/cli/cli-flag-specs.ts, `cmdStart`'s
-  unknown-arg rejection, the HELP stanza and usage line in src/cli/cli-help-text.ts, a docs/cli.md
-  row saying `--detach` runs the team in the background and `tumwater stop` stops it.
-
-**Acceptance criteria.**
-- test/start-detach.test.ts, on the fake backend the existing start tests use: `start --detach`
-  exits 0 while the team keeps running after the launcher is gone; the team's pid is not in the
-  launcher's process group; events keep arriving in `events.jsonl` and `log/start.log` grows;
-  `tumwater stop` stops it and removes the lease and `orchestrator.json`; a second `start --detach` while it runs
-  refuses; `start --detach --once` refuses; `start --detach` with the team up refuses with the
-  liveness wording; `--json` prints the object.
-- In a linked worktree of the test repository: `start --detach` there runs a team whose state is
-  under that worktree's `.tumwater/` and whose lease names that worktree and its branch, and
-  `start` in the main checkout meanwhile refuses with the elsewhere sentence.
-- `test/start-detach.test.ts` or the help test pins that the `start` stanza's usage line lists
-  `[--detach]` and docs/cli.md has its row.
-- **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
-
 ### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2b/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
 
 **Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the

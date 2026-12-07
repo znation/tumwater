@@ -597,6 +597,11 @@ export const START_FLAG_SPECS: FlagSpec[] = [
   // stays in cmdStart beside the timer it arms.
   durationFlagSpec("start --for"),
   ROLE_FLAG,
+  // `start --detach`: launch the team in the background — the launcher spawns this same command
+  // minus --detach with its output appended to .tumwater/log/start.log and exits once the team
+  // reads running (or fails with the log's tail). The rival rules (--once and --role refused)
+  // live in cmdStart beside the launch; the dashboard flags combine with it unchanged.
+  { names: ["--detach"] },
 ];
 
 /** `tumwater gui`'s flag vocabulary: `--port <n>` (the dashboard port), `--all-interfaces`,

@@ -5,6 +5,56 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/paths.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts) — done 2026-12-06 by the feature role
+
+**Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
+terminal operator can too: today there is no detached start, and a team whose stdout is a pipe
+exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a team runs, where.
+
+**Approach.**
+- `tumwater start --detach`: refuses when `teamLiveness` is not `"down"`; refuses `--once`;
+  combines with `--gui`, `--port`, `--all-interfaces`, `--token`, `--for`, `--role`. It spawns
+  `process.execPath <cli> start <the same flags minus --detach>` with `detached: true`, stdin
+  ignored, stdout and stderr appended to `log/start.log` (a dated header line per launch; rotate to
+  `start.log.1` past 16 MB), `TUMWATER_SUPERVISED` and `TUMWATER_SUPERVISOR_PID` removed from the
+  child's environment, `--token`'s value passed through the dashboard token environment variable
+  rather than argv, and the child unref'd. It then waits up to 60 s for `teamLiveness` to read
+  `"running"`, printing `team started in the background (pid N); output in .tumwater/log/start.log`
+  and exiting 0, or the log's last 20 lines and exiting 1 if the child exited or the wait ran out.
+  `--json` prints one acknowledgement object `{command: "start", status: "started"|"failed",
+  pid?, log}`. Export the launch as a function (`startTeamDetached(root, flags)` returning that
+  outcome) so part 4 calls it in-process.
+- The flag spans the CLI's usual sites: FlagSpec in src/cli/cli-flag-specs.ts, `cmdStart`'s
+  unknown-arg rejection, the HELP stanza and usage line in src/cli/cli-help-text.ts, a docs/cli.md
+  row saying `--detach` runs the team in the background and `tumwater stop` stops it.
+
+**Acceptance criteria.**
+- test/start-detach.test.ts, on the fake backend the existing start tests use: `start --detach`
+  exits 0 while the team keeps running after the launcher is gone; the team's pid is not in the
+  launcher's process group; events keep arriving in `events.jsonl` and `log/start.log` grows;
+  `tumwater stop` stops it and removes the lease and `orchestrator.json`; a second `start --detach` while it runs
+  refuses; `start --detach --once` refuses; `start --detach` with the team up refuses with the
+  liveness wording; `--json` prints the object.
+- In a linked worktree of the test repository: `start --detach` there runs a team whose state is
+  under that worktree's `.tumwater/` and whose lease names that worktree and its branch, and
+  `start` in the main checkout meanwhile refuses with the elsewhere sentence.
+- `test/start-detach.test.ts` or the help test pins that the `start` stanza's usage line lists
+  `[--detach]` and docs/cli.md has its row.
+- **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
+
+
+**Built.** Landed as planned, with three corrections the entry's approach could not know:
+- `--detach` does not combine with `--role`: role scoping exists only for `--once` rounds (the
+  daemon runs every enabled role), so `--detach --role` refuses with its own sentence rather than
+  the `--once` wording. It combines with `--gui`, `--port`, `--all-interfaces`, `--token` and
+  `--for` as planned, and refuses `--once`.
+- The detached child's flags also drop `--json`, not just `--detach`: the child re-runs `start`'s
+  own gates, and `--json` there is valid only with `--once`/`--for`, so forwarding it would refuse
+  the launch. The launcher owns `--json` (the acknowledgement object) alone.
+- The launch export is `startTeamDetached(root, flags)` returning a `DetachedStartOutcome`
+  (`{status, pid?, log, tail?, reason?}` — the tail and reason ride for part 4's first message),
+  with the log path helper `startLogPath(root)` in src/paths.ts beside eventsLogPath.
+
 ### Paseo ACP, part 2a/10: a repository-wide team lease closes the self-redeploy and second-checkout gaps, and `teamLiveness` reads running, restarting, elsewhere or down (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts test/team-liveness.test.ts — done 2026-12-06 by the feature role)
 
 **Goal.** A second `tumwater start` must not mistake a team in the middle of a self-redeploy,

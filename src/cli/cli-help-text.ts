@@ -25,9 +25,14 @@ Usage:
                                    created, leftAlone, committed, bootstrap — in place of the
                                    prose report, and --list-templates --json prints the
                                    template catalog as a templates array)
-  tumwater start [--branch <name>] [--once] [--json] [--for <duration>] [--role <id>[,<id>...]] [--gui [--port <n>] [--all-interfaces] [--token <secret>]]
+  tumwater start [--branch <name>] [--once] [--json] [--for <duration>] [--role <id>[,<id>...]] [--detach] [--gui [--port <n>] [--all-interfaces] [--token <secret>]]
                                    Start the team: every enabled role runs in turn (headless;
                                    Ctrl+C finishes current work, then stops);
+                                   --detach launches the team in the background — this terminal
+                                   exits once the team is up, its output appends to
+                                   .tumwater/log/start.log, and \`tumwater stop\` stops it;
+                                   --detach refuses --once and --role (it combines with --gui,
+                                   --port, --all-interfaces, --token and --for);
                                    --once does one round of runs, finishes the
                                    merges it produced, and exits (for cron/CI);
                                    exits 3 when a run ended in error, review failed,

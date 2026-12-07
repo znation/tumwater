@@ -446,6 +446,13 @@ export function eventsArchivePath(root: string, generation = 1): string {
   return eventsLogPath(root) + "." + generation;
 }
 
+/** The detached start's output log (`tumwater start --detach` appends the background team's
+ * stdout+stderr here, a dated header line per launch; src/cli/cli-start.ts's startTeamDetached).
+ * Lives beside eventsLogPath so the two log readers share one directory. */
+export function startLogPath(root: string): string {
+  return path.join(tumwaterDir(root), "log", "start.log");
+}
+
 /** A role's raw pi transcript log (.tumwater/log/<role>.pi.jsonl); tailed by the GUI. */
 export function piLogPath(root: string, role: string): string {
   return path.join(tumwaterDir(root), "log", `${role}.pi.jsonl`);
