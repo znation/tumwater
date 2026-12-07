@@ -5,6 +5,10 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater report` and `tumwater report --since` name each start model's error-class runs as `Failed runs by model`, the model twin of `Failed runs by role`, so a mixed-provider team sees which exact selector's runs are failing instead of only which role's (retired 2026-12-06 by the plan role)
+
+**Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in this file (Failed runs by model, done 2026-12-03 by the feature role), and `failedRunsByModel` is folded in src/report/report-usage-fold.ts (the OUTCOME_CLASS error test in `foldRunModelAttribution`), typed in src/report/report-usage-types.ts and src/report/report-types.ts, carried by src/report/report-data.ts `setMapIfNonempty` and src/report/report-since-data.ts, rendered as the `Failed runs by model` line in src/report/report-render.ts and src/report/report-since-render.ts, asserted in test/report-usage-fold.test.ts and test/report-data.test.ts, and documented in docs/cli.md's report-row model-lines clause. This Planned heading was a stale duplicate left behind by the merge.**
+
 ### The dashboard Activity feed's Outcome picker keeps only `run_end` events in one history outcome class, the browser twin of the CLI's `logs --result`, so an operator watching failures in the browser can drop routine events without switching to a terminal filter (retired 2026-12-06 by the plan role)
 
 **Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in PLANS-DONE.md (Outcome picker, done 2026-12-03 by the feature role, commit 49c36a164), and `FEED_OUTCOMES`/`feedOutcomeOf`/the `#feedoutcome` select, the `feed-outcome` recall and the tests are present in src/ui/gui/gui-client-feed.ts, src/ui/gui/gui-client-model.ts, src/ui/gui/gui-page.ts and test/gui-client-team.test.ts, with the docs clause in docs/how-it-works.md. This Planned heading was a duplicate left behind by the merge.**
