@@ -66,6 +66,7 @@ import {
 } from "./acp-session-state.js";
 import { buildCatchUp } from "./acp-catch-up.js";
 import { imageDataBlocks, imageDataToInputs } from "./acp-images.js";
+import { cardSink, cardsRequested, type TumwaterCard } from "./acp-cards.js";
 import type { PromptImageInput } from "../inbox/inbox-attachments.js";
 import { promptPreview } from "../inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -112,6 +113,10 @@ interface AcpSession {
   /** The session's reattach state writer (part 9): persisted on cursor advances, feed-level
    * switches and prompt start/end, so a resumed process reloads the session. */
   state?: SessionStateStore;
+  /** True when the open request asked for cards (`_meta["tumwater.cards"] === 1`, Paseo
+   * plugin part 6/13): the feed and the turns send their card-eligible items as
+   * `_tumwater/card` notifications instead of tool-call frames. */
+  cards: boolean;
 }
 
 interface AcpServerOptions {
@@ -220,6 +225,13 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
     if (session.initialized && session.toplevel === null) session.toplevel = session.cwd;
   };
 
+  /** The card sink one session's cards ride (part 6/13), or undefined for a session that did
+   * not ask for cards. */
+  const sessionCardSink = (session: AcpSession): ((card: TumwaterCard) => void) | undefined =>
+    session.cards
+      ? cardSink(session.sessionId, (method, params) => server.sendNotification(method, params))
+      : undefined;
+
   /** Part 4b's activity feed: tails the event log from its end and sends mode updates. Called
    * at open on an initialized checkout and again after `/init` initializes one. */
   const attachFeed = (session: AcpSession, root: string): void => {
@@ -229,6 +241,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       send: (update) => {
         server.sendNotification("session/update", { sessionId: session.sessionId, update });
       },
+      sendCard: sessionCardSink(session),
       readMode: () => currentModeId(sessionOpen.readLiveness(root), sessionOpen.readPaused(root)),
       intervalMs: options.feedIntervalMs,
       // The session's own open prompt turn (part 5a) shows its run's cards and its prompt
@@ -268,6 +281,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       send: (update) => {
         server.sendNotification("session/update", { sessionId: session.sessionId, update });
       },
+      sendCard: sessionCardSink(session),
     });
     session.turn = turn;
     // Part 9: record the pending prompt so the next process can report its fate; the record
@@ -311,6 +325,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           initialized,
           project,
           branch,
+          cards: cardsRequested(args._meta),
         };
         if (!initialized) {
           sessions.set(session.sessionId, session);
@@ -381,7 +396,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         const paused = sessionOpen.readPaused(root);
         const project = path.basename(toplevel ?? cwd) || cwd;
         const branch = toplevel === null ? null : await readBranch(toplevel);
-        const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch };
+        const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch, cards: cardsRequested(args._meta) };
         sessions.set(sessionId, session);
         pruneSessionStates(root, Date.now());
         // The catch-up reports the saved pending prompts once: this process follows no turn for
@@ -398,6 +413,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           send: (update) => {
             server.sendNotification("session/update", { sessionId, update });
           },
+          sendCard: sessionCardSink(session),
           readMode: () => currentModeId(sessionOpen.readLiveness(root), sessionOpen.readPaused(root)),
           intervalMs: options.feedIntervalMs,
           seedCursor: catchUp.cursor,

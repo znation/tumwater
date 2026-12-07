@@ -21,6 +21,8 @@ import {
   toolCallUpdate,
   type ToolCallKind,
 } from "./acp-updates.js";
+import { parseVerdict } from "../review/review-verdict.js";
+import { reviewCard, type TumwaterCard } from "./acp-cards.js";
 
 /** The pi log lines the stream acts on; every other line pi writes (the ~97% streaming
  * message_update deltas, usage, retries) is verifiably skipped by parsePiEventLine's
@@ -89,6 +91,12 @@ interface RunStreamDeps {
   source: string;
   send: (update: Record<string, unknown>) => void;
   intervalMs?: number;
+  /** The card sink (Paseo plugin part 6/13): set when the session opened with
+   * `_meta["tumwater.cards"] === 1`. With it, the review gate goes out as a
+   * `tumwater-review` `_tumwater/card` notification instead of its `tool_call`/
+   * `tool_call_update` frames; the author segment's message chunks, thought chunks and the
+   * run's own tool cards are unchanged either way. */
+  sendCard?: (card: TumwaterCard) => void;
 }
 
 /** A running stream: `stop` ends the follow; the turn calls it at the run's end, at a re-queue,
@@ -124,6 +132,10 @@ export function startRunStream(deps: RunStreamDeps): RunStream {
     segment = "gate";
     if (!gateCardOpen) {
       gateCardOpen = true;
+      if (deps.sendCard !== undefined) {
+        deps.sendCard(reviewCard({ id: GATE_CARD_ID, verdict: null }));
+        return;
+      }
       deps.send(toolCall({
         toolCallId: GATE_CARD_ID,
         status: "in_progress",
@@ -150,6 +162,14 @@ export function startRunStream(deps: RunStreamDeps): RunStream {
     if (segment !== "gate") return;
     // The gate's verdict: the last VERDICT line of the segment's prose (the prompt asks for
     // exactly one; review-verdict.ts's parseVerdict takes the final match the same way).
+    if (deps.sendCard !== undefined) {
+      // Part 6/13: the card carries the verdict and its reasons; parseVerdict reads both the
+      // same way the reviewer's own verdict reader does.
+      const verdict = parseVerdict(prose);
+      if (verdict === null) return;
+      deps.sendCard(reviewCard({ id: GATE_CARD_ID, verdict: verdict.verdict, reasons: verdict.reasons }));
+      return;
+    }
     const matches = verdictLines(prose);
     const last = matches[matches.length - 1];
     if (last === undefined) return;

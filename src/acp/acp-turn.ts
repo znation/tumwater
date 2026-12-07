@@ -34,6 +34,7 @@ import { errorMessage, textOr } from "../text/text.js";
 import { PROBLEM_RESULTS } from "./acp-feed.js";
 import { startRunStream, type RunStream } from "./acp-run-stream.js";
 import { agentMessageChunk, toolCall, toolCallUpdate } from "./acp-updates.js";
+import { promptCard, type PromptCardState, type TumwaterCard } from "./acp-cards.js";
 
 /** The turn's stop reasons: the run's answer (`end_turn`, ACP having no failed stop) or a
  * `session/cancel` (`cancelled`). */
@@ -63,6 +64,12 @@ interface PromptTurnDeps {
   intervalMs?: number;
   /** Part 5b's streaming seam; defaults to no-ops. */
   hooks?: PromptTurnHooks;
+  /** The card sink (Paseo plugin part 6/13): set when the session opened with
+   * `_meta["tumwater.cards"] === 1`. With it, the prompt's card goes out as a
+   * `tumwater-prompt` `_tumwater/card` notification at every state instead of the
+   * `tool_call`/`tool_call_update` frames, and the sink rides to the run stream's gate card.
+   * Without it, the output is byte-identical to the card-less turn. */
+  sendCard?: (card: TumwaterCard) => void;
 }
 
 /** A running prompt turn: `done` resolves with the stop reason when the turn answers,
@@ -106,6 +113,14 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
 
   const cardId = (): string => `turn:${promptId ?? "submit"}`;
 
+  /** The prompt's card at one state (part 6/13): the queue position at submit, kept across
+   * the later states, and the taken run once one reads the prompt. */
+  const cardState = (state: PromptCardState, extra?: { source?: string; run?: number }): void => {
+    if (deps.sendCard !== undefined) {
+      deps.sendCard(promptCard({ id: cardId(), state, position, role, ...extra }));
+    }
+  };
+
   /** The reply a refusal answers with: the core's own wording, then the turn ends with
    * nothing queued. */
   const refuse = (message: string): void => {
@@ -147,17 +162,22 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
         if (id !== promptId) return;
         const run = typeof ev.run === "number" ? ev.run : -1;
         takenRun = { source: ev.source, run };
-        deps.send(toolCallUpdate({
-          toolCallId: cardId(),
-          status: "in_progress",
-          title: `run #${run} ${ev.source} is reading it`,
-        }));
+        if (deps.sendCard === undefined) {
+          deps.send(toolCallUpdate({
+            toolCallId: cardId(),
+            status: "in_progress",
+            title: `run #${run} ${ev.source} is reading it`,
+          }));
+        } else {
+          cardState("taken", { source: ev.source, run });
+        }
         // Part 5b: follow the run's pi log from the take — its author segment's text,
         // thinking and tool calls stream into the open turn until finish or a re-queue.
         stream = startRunStream({
           root: deps.root,
           source: ev.source,
           send: deps.send,
+          sendCard: deps.sendCard,
           intervalMs: deps.intervalMs,
         });
         deps.hooks?.taken?.(ev.source, run, ev.ts);
@@ -168,11 +188,15 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
         if (ev.source !== takenRun.source || ev.run !== takenRun.run) return;
         const result = typeof ev.result === "string" ? ev.result : undefined;
         const problem = result !== undefined && PROBLEM_RESULTS.has(result);
-        deps.send(toolCallUpdate({
-          toolCallId: cardId(),
-          status: problem ? "failed" : "completed",
-          title: `run #${takenRun.run} ${result === undefined ? "?" : eventTypeLabel(result)}`,
-        }));
+        if (deps.sendCard === undefined) {
+          deps.send(toolCallUpdate({
+            toolCallId: cardId(),
+            status: problem ? "failed" : "completed",
+            title: `run #${takenRun.run} ${result === undefined ? "?" : eventTypeLabel(result)}`,
+          }));
+        } else {
+          cardState("done", { source: takenRun.source, run: takenRun.run });
+        }
         deps.send(agentMessageChunk(runEndMessage(ev)));
         finish("end_turn");
         return;
@@ -185,11 +209,15 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
         stream?.stop();
         stream = null;
         const reason = ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`;
-        deps.send(toolCallUpdate({
-          toolCallId: cardId(),
-          status: "pending",
-          title: `Queued for ${roleWord} — re-queued${reason}`,
-        }));
+        if (deps.sendCard === undefined) {
+          deps.send(toolCallUpdate({
+            toolCallId: cardId(),
+            status: "pending",
+            title: `Queued for ${roleWord} — re-queued${reason}`,
+          }));
+        } else {
+          cardState("requeued");
+        }
         return;
       }
       case "prompt_discarded": {
@@ -223,7 +251,11 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
     if (stopReason !== null) return;
     if (takenRun === null) {
       if (promptId !== null) cancelQueuedPrompt(deps.root, role, promptId);
-      deps.send(toolCallUpdate({ toolCallId: cardId(), status: "failed", title: "withdrawn" }));
+      if (deps.sendCard === undefined) {
+        deps.send(toolCallUpdate({ toolCallId: cardId(), status: "failed", title: "withdrawn" }));
+      } else {
+        cardState("withdrawn");
+      }
       finish("cancelled");
       return;
     }
@@ -283,11 +315,15 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
 
   // The queued card, at the position the queue now holds (the prompt appended last).
   const position = queuedFiles(deps.root, role).length;
-  deps.send(toolCall({
-    toolCallId: cardId(),
-    status: "pending",
-    title: `Queued for ${roleWord} · position ${position}`,
-  }));
+  if (deps.sendCard === undefined) {
+    deps.send(toolCall({
+      toolCallId: cardId(),
+      status: "pending",
+      title: `Queued for ${roleWord} · position ${position}`,
+    }));
+  } else {
+    cardState("queued");
+  }
   // The reroute notice, after the card: the prompt is queued, and the message says where its
   // run will read it.
   if (imageNotice !== undefined) deps.send(agentMessageChunk(imageNotice));

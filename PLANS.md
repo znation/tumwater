@@ -198,31 +198,6 @@ away on desktop.
   in `paseo status` (test/paseo-status.test.ts).
 - `npm run paseo-plugin:check` passes; test/paseo-plugin.test.ts passes.
 
-### Paseo plugin, part 6/13: `tumwater acp` sends its cards as structured `_tumwater/card` notifications to a client that asks for them, and keeps its standard tool cards for every other client (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches src/acp/acp-cards.ts src/acp/acp-feed.ts src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts src/acp/acp-session-open.ts test/acp-cards.test.ts)
-
-**Goal.** Let the plugin draw merges, runs, the queued prompt, the review gate, team state and
-questions as their own cards, from structured data rather than titles, without changing what a
-plain ACP client sees.
-
-**Approach.**
-- New `src/acp/acp-cards.ts`: the card builders for the kinds in plans/paseo-plugin.md's table
-  (`tumwater-prompt`, `tumwater-run`, `tumwater-review`, `tumwater-merge`, `tumwater-team`,
-  `tumwater-question`, all version 1), each `{ id, kind, version, data }` with `id` equal to the
-  `toolCallId` the session already uses for the same item, and the emitter that sends ACP
-  extension notification `_tumwater/card` `{ sessionId, card }`.
-- `session/new` and `session/load` record `_meta["tumwater.cards"] === 1` on the session. When set,
-  every place that sends a `tool_call`/`tool_call_update` for one of those items (the feed, the
-  prompt turn, the run stream's gate card, question announcements) sends the card instead; agent
-  message chunks, thoughts and the run stream's own tool calls are unchanged. When not set, output
-  is byte-identical to today's.
-
-**Acceptance criteria.**
-- test/acp-cards.test.ts: a session opened with the `_meta` flag gets `_tumwater/card` frames, and
-  no `tool_call` frames, for a merge, a problem run end, a queued → taken → done prompt, a gate
-  segment and a new question, each with the documented `data` and a stable `id` across updates;
-  the same script without the flag produces exactly the frames it produced before this part
-  (snapshot of the existing tests' frames).
-
 ### Paseo plugin, part 7/13: the plugin draws tumwater's cards in Paseo's timeline — merges, runs, the queued prompt, the review gate, team state — and a question card answers the question inline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo plugin part 2/13, part 5/13 and part 6/13 landed; touches paseo-plugin/server/provider.ts paseo-plugin/server/cards.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/shared/cards.ts paseo-plugin/client/cards.tsx test/paseo-plugin.test.ts)
 
 **Goal.** Cards that read like tumwater's dashboard instead of generic tool rows, and a question

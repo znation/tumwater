@@ -10,7 +10,8 @@
  * and pause marker so a change made by any process answers a `current_mode_update`. */
 
 import { eventsLogPath } from "../paths.js";
-import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
+import { eventRole, eventRun, parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
+import { questionAsker } from "../backlog/backlog-question-answer.js";
 import { followFile } from "../files/tail.js";
 import { teamLiveness } from "../team/team-liveness.js";
 import { isTeamPaused } from "../team/team-state.js";
@@ -27,6 +28,7 @@ import {
 import { eventTypeLabel } from "../events/event-labels.js";
 import { currentModeId } from "./acp-session-open.js";
 import { agentMessageChunk, currentModeUpdate, toolCall, toolCallUpdate } from "./acp-updates.js";
+import { mergeCard, questionCard, runCard, teamCard, teamStateOf, type TumwaterCard } from "./acp-cards.js";
 
 /** The `feed` option's levels, quietest first. Exported for the reattach state store
  * (src/acp/acp-session-state.ts), which persists the level verbatim. */
@@ -80,6 +82,12 @@ interface FeedDeps {
    * timestamp after each delivered batch, and once with the seed cursor at start — the
    * server persists it (throttled) so the next process resumes from here. */
   onCursor?: (cursor: { offset: number; ts: number }) => void;
+  /** The card sink (Paseo plugin part 6/13): set when the session opened with
+   * `_meta["tumwater.cards"] === 1`. With it, the merge and run tool cards go out as
+   * `_tumwater/card` notifications instead of `tool_call`/`tool_call_update` frames, and the
+   * team state changes and new questions also go out as their own cards beside the messages
+   * every client reads. Without it, the output is byte-identical to the card-less feed. */
+  sendCard?: (card: TumwaterCard) => void;
 }
 
 /** A running activity feed: switch its level, stop following. */
@@ -140,17 +148,29 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
   /** The timestamp of the last event the follow delivered — the reattach cursor's `ts`. */
   let lastTs = 0;
 
-  const emit = (update: Record<string, unknown>, counts: boolean): boolean => {
+  /** The burst cap's gate: runs `send` when the batch is under the cap (or the payload is
+   * exempt), and returns whether it went — a folded payload counts against the batch. */
+  const gated = (counts: boolean, send: () => void): boolean => {
     if (!counts) {
-      deps.send(update);
+      send();
       return true;
     }
     const t = now();
     sent = sent.filter((at) => t - at < FEED_BURST_WINDOW_MS);
     if (sent.length >= FEED_BURST_MAX) return false;
     sent.push(t);
-    deps.send(update);
+    send();
     return true;
+  };
+
+  const emit = (update: Record<string, unknown>, counts: boolean): boolean =>
+    gated(counts, () => deps.send(update));
+
+  /** One card through the same cap (part 6/13): a no-op without the session's card sink. */
+  const emitCard = (card: TumwaterCard, counts: boolean): boolean => {
+    const sendCard = deps.sendCard;
+    if (sendCard === undefined) return false;
+    return gated(counts, () => sendCard(card));
   };
 
   const message = (text: string): boolean => emit(agentMessageChunk(text), true);
@@ -167,6 +187,22 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     return `run #${ev.run === undefined ? "?" : String(ev.run)} ${label}${extra}`;
   };
 
+  /** The run card's closing payload: the result, its summary or error, and the run's cost and
+   * span when the event recorded them. */
+  const runCardExtras = (ev: HarnessEvent, result: string | undefined): {
+    result?: string;
+    summary?: string;
+    costUsd?: number;
+    durationMs?: number;
+    error?: string;
+  } => ({
+    ...(result !== undefined ? { result } : {}),
+    ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+    ...(typeof ev.costUsd === "number" ? { costUsd: ev.costUsd } : {}),
+    ...(typeof ev.durationMs === "number" ? { durationMs: ev.durationMs } : {}),
+    ...(ev.error !== undefined ? { error: textOr(ev.error) } : {}),
+  });
+
   /** Maps one event to the updates its level admits. Returns the number of updates the burst
    * cap folded away, so the batch can answer one "N more events — /status" message. */
   const handleEvent = (ev: HarnessEvent): number => {
@@ -181,10 +217,37 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     // one below it (plans/paseo-acp.md "The activity feed").
     const state = stateChangeText(ev);
     if (state !== undefined) count(message(state));
+    // Part 6/13: a card-asking session also gets the state change as its own card — the team
+    // state changes as `tumwater-team` and a new question as `tumwater-question` — beside the
+    // message every client reads. The message itself never changes.
+    if (deps.sendCard !== undefined && state !== undefined) {
+      const teamState = teamStateOf(ev);
+      if (teamState !== null) {
+        count(emitCard(teamCard({ id: `team:${type}@${ev.ts}`, state: teamState, sentence: state }), true));
+      } else if (type === "question_posted") {
+        const title = textOr(ev.question);
+        count(emitCard(questionCard({
+          id: `question:${typeof ev.position === "number" ? ev.position : 0}@${ev.ts}`,
+          number: typeof ev.position === "number" ? ev.position : 0,
+          title,
+          asker: questionAsker(title),
+          answered: false,
+        }), true));
+      }
+    }
     if (level === "quiet") return folded;
     switch (type) {
       case "merged": {
         const sha = typeof ev.commit === "string" ? ev.commit : "?";
+        if (deps.sendCard !== undefined) {
+          count(emitCard(mergeCard({
+            sha,
+            role: eventRole(ev),
+            ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+            ts: ev.ts,
+          }), true));
+          break;
+        }
         count(emit(toolCall({
           toolCallId: `merge:${sha}@${ev.ts}`,
           status: "completed",
@@ -196,6 +259,10 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
         if (level !== "all") break;
         const cardId = runCardId(ev, ev.ts);
         openRuns.set(`${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}`, { cardId });
+        if (deps.sendCard !== undefined) {
+          count(emitCard(runCard({ id: cardId, source: eventRole(ev), run: eventRun(ev), state: "in_progress" }), true));
+          break;
+        }
         count(emit(toolCall({
           toolCallId: cardId,
           status: "in_progress",
@@ -211,6 +278,16 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
           const open = openRuns.get(key);
           openRuns.delete(key);
           const cardId = open?.cardId ?? runCardId(ev, ev.ts);
+          if (deps.sendCard !== undefined) {
+            count(emitCard(runCard({
+              id: cardId,
+              source: eventRole(ev),
+              run: eventRun(ev),
+              state: problem ? "failed" : "completed",
+              ...runCardExtras(ev, result),
+            }), true));
+            break;
+          }
           count(emit(toolCallUpdate({
             toolCallId: cardId,
             status: problem ? "failed" : "completed",
@@ -222,6 +299,16 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
         // stay quiet.
         const isDirector = ev.source === "director";
         if (!problem && !isDirector) break;
+        if (deps.sendCard !== undefined) {
+          count(emitCard(runCard({
+            id: runCardId(ev, ev.ts),
+            source: eventRole(ev),
+            run: eventRun(ev),
+            state: problem ? "failed" : "completed",
+            ...runCardExtras(ev, result),
+          }), true));
+          break;
+        }
         count(emit(toolCall({
           toolCallId: runCardId(ev, ev.ts),
           status: problem ? "failed" : "completed",

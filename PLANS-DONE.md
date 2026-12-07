@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 6/13: `tumwater acp` sends its cards as structured `_tumwater/card` notifications to a client that asks for them, and keeps its standard tool cards for every other client (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches src/acp/acp-cards.ts src/acp/acp-feed.ts src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts test/acp-cards.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Let the plugin draw merges, runs, the queued prompt, the review gate, team state and
+questions as their own cards, from structured data rather than titles, without changing what a
+plain ACP client sees.
+
+**Approach.**
+- New `src/acp/acp-cards.ts`: the card builders for the kinds in plans/paseo-plugin.md's table
+  (`tumwater-prompt`, `tumwater-run`, `tumwater-review`, `tumwater-merge`, `tumwater-team`,
+  `tumwater-question`, all version 1), each `{ id, kind, version, data }` with `id` equal to the
+  `toolCallId` the session already uses for the same item, and the emitter that sends ACP
+  extension notification `_tumwater/card` `{ sessionId, card }`.
+- `session/new` and `session/resume` (this codebase's `session/load` — the flag is read from the
+  open request's `_meta`) record `_meta["tumwater.cards"] === 1` on the session. When set, every
+  place that sends a `tool_call`/`tool_call_update` for one of those items (the feed's merge and
+  run cards, the prompt turn, the run stream's gate card) sends the card instead; the team state
+  changes and new questions — which have no tool-call frame today — send their `tumwater-team`
+  and `tumwater-question` cards beside the message every client reads, so no agent message chunk,
+  thought or the run stream's own tool calls changes. When not set, output is byte-identical to
+  today's. Anchors corrected against the code as landed: the load method is `session/resume`, and
+  src/acp/acp-session-open.ts needed no change (the `_meta` read lives in acp-server.ts, which
+  hands the session's card sink to the feed and the turn).
+
+**Acceptance criteria.**
+- test/acp-cards.test.ts: a session opened with the `_meta` flag gets `_tumwater/card` frames, and
+  no `tool_call` frames, for a merge, a problem run end, a queued → taken → done prompt, a gate
+  segment and a new question, each with the documented `data` and a stable `id` across updates;
+  the same script without the flag produces exactly the frames it produced before this part
+  (snapshot of the existing tests' frames).
+
 ### Paseo ACP, part 10/10: docs/paseo.md explains setting up and using the Tumwater agent in Paseo, the README mentions it, and an opt-in `npm run smoke:paseo` drives a real session (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Setup"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches docs/paseo.md README.md docs/cli.md docs/steering.md scripts/smoke-paseo.mjs package.json test/docs-paseo.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** Someone with Paseo installed can set it up from the docs alone, and there is a live check
