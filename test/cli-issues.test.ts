@@ -918,3 +918,15 @@ test("issues --scan fails a corrupt tumwater.json with the parse error, before a
   assert.match(r.stderr, /tumwater\.json is not valid JSON/);
   assert.ok(!fs.existsSync(githubIssuesPath(repo)), "the parse guard fires before the scan runs");
 });
+
+test("issues --grep --scan is the text \"--scan\", not the flag — the read stays gh-free", async () => {
+  // The flag gate consumes --grep's value slot, and every flag of this command reads off `rest`
+  // (the pattern token removed), so `--grep --scan` greps for the text "--scan" and never scans:
+  // in a repo with no GitHub remote it prints the not-read line and exits 0, where a real --scan
+  // would fail with the no-remote refusal.
+  const repo = await issuesRepo("issues scan grep slot test");
+  const r = await cli(repo, "issues", "--grep", "--scan");
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "the GitHub issues mirror has not been read yet");
+  assert.ok(!fs.existsSync(githubIssuesPath(repo)), "a grep slot's --scan creates no ledger");
+});

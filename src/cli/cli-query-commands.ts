@@ -366,15 +366,21 @@ export async function cmdIssues(root: string, args: string[], seams: FollowViewS
   const ISSUES_GREP_VALUE_ERROR = "issues --grep needs text (usage: tumwater issues --grep <text>)";
   rejectUnknownArgs("issues", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(ISSUES_GREP_VALUE_ERROR), OPEN_FLAG, CLOSED_FLAG, LOST_FLAG, ISSUES_SCAN_FLAG]);
   refuseTeamWorkspace(root);
+  // -f/--follow and --json scan over `rest` (the pattern token removed), so a flag-shaped
+  // pattern like `--grep --json` is the text "--json", not the rival flag. --json is a rival of
+  // the follow exactly as it is for `quarantine -f`: the follow is the human's view.
+  const { rest, pattern } = parseGrepFlag(args, ISSUES_GREP_VALUE_ERROR);
   // `--scan`: the operator's read of the mirror now, through the scan core the orchestrator's poll
   // calls (scanGithubIssues) and then this command's existing print path, so the fresh rows show.
   // It runs no close pass and does not move the poll's scan clock: closing stays on the team's
-  // clock (INV-DE7). The three refusals run before the scan call, so the core's own disabled and
-  // no-target guards (its null return) are unreachable here; a ledger the scan wrote whose gh
-  // probe was not ok fails with the reason the scan stored, and no list prints.
-  if (args.includes("--scan")) {
+  // clock (INV-DE7). It reads the flag off `rest` like every other flag of this command, so
+  // `--grep --scan` is the text "--scan", not the flag — the read stays gh-free. The three
+  // refusals run before the scan call, so the core's own disabled and no-target guards (its null
+  // return) are unreachable here; a ledger the scan wrote whose gh probe was not ok fails with
+  // the reason the scan stored, and no list prints.
+  if (rest.includes("--scan")) {
     await requireReadyRepo(root); // the scan writes the ledger, so the read's read-only gate lifts
-    if (hasFollowFlag(args)) fail("--scan runs one read and prints; -f/--follow repaints — drop one of them");
+    if (hasFollowFlag(rest)) fail("--scan runs one read and prints; -f/--follow repaints — drop one of them");
     const loaded = loadConfigSafe(root);
     if (!loaded.config) fail(loaded.error ?? "tumwater.json is malformed");
     if (loaded.config.githubIssues?.enabled === false) fail("the GitHub issues mirror is off — githubIssues.enabled is false");
@@ -383,10 +389,6 @@ export async function cmdIssues(root: string, args: string[], seams: FollowViewS
     const scanned = await scanGithubIssues(root, loaded.config, ghRunner(envPath()), Date.now());
     if (scanned !== null && scanned.gh !== "ok") fail(scanned.reason ?? `the gh probe answered ${scanned.gh}`);
   }
-  // -f/--follow and --json scan over `rest` (the pattern token removed), so a flag-shaped
-  // pattern like `--grep --json` is the text "--json", not the rival flag. --json is a rival of
-  // the follow exactly as it is for `quarantine -f`: the follow is the human's view.
-  const { rest, pattern } = parseGrepFlag(args, ISSUES_GREP_VALUE_ERROR);
   // The state filter, read off `rest` for the same reason --json is: `--grep --closed` takes
   // "--closed" as the pattern, so that token is filter text, not the flag. Each of the three
   // flags keeps the rows the others hide, so spelling two is a contradiction, worded as
