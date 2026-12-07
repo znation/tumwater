@@ -348,6 +348,14 @@ export function commitIn(dir: string, msg: string): void {
   sh(dir, "git", "commit", "-m", msg);
 }
 
+/** Make an empty commit with `subject` on the current branch and return its new sha — the way
+ * tests put a commit on a branch with no file change. Callers: cli-reviews-requeue,
+ * gui-post-review-requeue. */
+export function commitEmpty(dir: string, subject: string): string {
+  sh(dir, "git", "commit", "--allow-empty", "-q", "-m", subject);
+  return headSha(dir);
+}
+
 /** Stage everything and commit on the current branch with the pinned, far-past committer date
  * (the same PIN_COMMITTER_DATE pinOffMain uses, for the same reason: git equalizes two commits
  * that share tree, parent, identity, message, timezone and wall-clock second into the SAME sha,

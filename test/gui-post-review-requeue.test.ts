@@ -4,9 +4,10 @@ import fs from "node:fs";
 import { initProject } from "../src/init/init.js";
 import { handlePostReviewRequeue } from "../src/gui/gui-endpoint-commands.js";
 import { readPostReviews } from "../src/review/post-merge-review.js";
-import { eventsLogPath, postReviewPath } from "../src/paths.js";
+import { postReviewPath } from "../src/paths.js";
 import { dayKey } from "../src/text/datetime.js";
-import { headSha, makeRepo, sh } from "./fixtures/repo-fixtures.js";
+import { commitEmpty, makeRepo } from "./fixtures/repo-fixtures.js";
+import { writeEvents } from "./fixtures/log-fixtures.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 
@@ -16,20 +17,11 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
 
 const post = (root: string, body: string) => captureJson((res) => handlePostReviewRequeue(fakeReq(body), res, root));
 
-function writeEvents(repo: string, events: Record<string, unknown>[]): void {
-  writeFileDeep(eventsLogPath(repo), events.map((e) => JSON.stringify(e)).join("\n") + "\n");
-}
-
-function commitOnMain(repo: string, subject: string): string {
-  sh(repo, "git", "commit", "--allow-empty", "-q", "-m", subject);
-  return headSha(repo);
-}
-
 test("POST /api/post-review-requeue queues a dropped commit on main once, then queues nothing new", async () => {
   const repo = makeRepo();
   await initProject(repo, "requeue endpoint test");
   const today = dayKey(Date.now());
-  const fixed = commitOnMain(repo, "fix the parser");
+  const fixed = commitEmpty(repo, "fix the parser");
   writeEvents(repo, [{ ts: Date.now(), source: "clean", type: "review_dropped", commit: fixed, summary: "fix the parser" }]);
 
   const first = await post(repo, JSON.stringify({ since: today }));
