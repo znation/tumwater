@@ -95,7 +95,7 @@ export function roleCapHeldMs(
   const openStart = new Map<string, number>();
   for (const e of events) {
     if (typeof e.ts !== "number" || e.ts < fromMs || e.ts >= toMs) continue;
-    const role = e.role as string | undefined;
+    const role = e.role;
     if (typeof role !== "string" || role.length === 0) continue;
     const ts = e.ts;
     if (e.type === "role_cap_paused") {
