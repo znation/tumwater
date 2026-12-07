@@ -46,6 +46,7 @@
     "smoke:claude": "node scripts/smoke-claude.mjs",
     "smoke:opencode": "node scripts/smoke-opencode.mjs",
     "smoke:codex": "node scripts/smoke-codex.mjs",
+    "smoke:paseo": "node scripts/smoke-paseo.mjs",
     "tumwater": "node scripts/tumwater.mjs"
   },
   "devDependencies": {

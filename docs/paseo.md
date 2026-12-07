@@ -1,0 +1,135 @@
+# Running and steering tumwater from Paseo
+
+Paseo can run the tumwater team and steer it from the desktop app, the phone app or the web, over
+the Agent Client Protocol (ACP). `tumwater acp` speaks ACP v1 on stdin/stdout — one JSON-RPC
+message per line — so any ACP client can drive it; this page covers Paseo, the client tested
+against it. Every fact here was read from **Paseo 0.18.2**, the version tested; a newer Paseo
+should work but is untested, and `npm run smoke:paseo` (below) is the standing regression check.
+
+## Setup
+
+Add one provider entry to `~/.paseo/config.json` on the host that runs the team, then reload:
+
+```json
+{
+  "agents": {
+    "providers": {
+      "tumwater": {
+        "extends": "acp",
+        "label": "Tumwater",
+        "command": ["tumwater", "acp"]
+      }
+    }
+  }
+}
+```
+
+```bash
+paseo reload
+```
+
+Then create a Paseo workspace on the repository and start a Tumwater agent there. The workspace can
+be the local checkout or a Paseo worktree workspace:
+
+- **Local checkout** — the team runs in your working checkout and merges into its branch.
+- **Worktree workspace** — the team merges into that worktree's branch, so the experiment stays off
+  main. One catch: `tumwater init` leaves `tumwater.json` gitignored, so a fresh worktree has no
+  config. Either list the file in Paseo's `.worktreeinclude` so it is copied into the worktree, or
+  send `/init --copy` in the agent to copy the main checkout's `tumwater.json` in.
+
+## What opening an agent does
+
+Opening a Tumwater agent on a workspace opens a session against that checkout's team:
+
+- **Team down** — the agent starts it, detached, and attaches: the first message reports the
+  supervisor's pid and the branch the team merges into.
+- **Team running in this checkout** — the agent attaches to it; nothing is restarted.
+- **Team running in another checkout of the same repository** — refused with the one-team-per-
+  repository sentence (`this repository's team is already running in <root> on <branch> (pid <n>) —
+  stop it there first`). A repository has one team; stop it there, or open the agent on that
+  checkout's workspace.
+- **Checkout not initialized** — the session opens with no team and no modes: send `/init <brief>`
+  (or `/init --adopt`, `/init --copy`) to initialize it.
+
+## Talking to the team
+
+Plain messages are director prompts: a message lands in the director's inbox and the director acts
+on it in its run, and the turn ends when that run does — a director prompt can wait minutes (and
+queue behind other work), by design. Later prompts queue in order. Images ride a plain message as
+attachments; the director's run reads them.
+
+The mode picker (`session/set_mode`) is the team's power switch: `running` launches the team when
+it is down and resumes it when paused, `paused` pauses it, and `stopped` stops it now.
+
+## Commands
+
+Slash commands run their core immediately and answer once — `/help` lists the offered commands in
+Paseo's composer:
+
+| Command | What it does |
+| --- | --- |
+| `/help` | list the available commands |
+| `/status` | team liveness, roles, spend, inbox, open questions |
+| `/init <brief> \| --adopt \| --copy` | initialize this checkout |
+| `/start` | start the team when it is down |
+| `/stop [in <duration>]` | stop the team now, or at a time |
+| `/pause [<role>] [for <duration>]` | pause the team or one role |
+| `/resume [<role>]` | resume the team or one role |
+| `/wake <role…> \| all` | wake roles now |
+| `/abort <role>` | abort that role's current run |
+| `/prompt <role> <text>` | queue a prompt for one role |
+| `/plan <title> + body lines` | file a plan under PLANS.md ## Planned |
+| `/bug <title> + body lines` | file a bug under BUGS.md ## Open |
+| `/questions` | list the open questions |
+| `/answer <n> <decision>` | answer the nth open question |
+
+Availability follows the team: an uninitialized session offers `/help`, `/init` and `/status`; an
+initialized one offers everything but `/init`, and `/start` only while the team is down.
+
+## The activity feed
+
+From the moment a session opens on an initialized checkout, the team's activity shows in the Paseo
+timeline between prompts — no prompt needed. The `feed` config option (switchable live in Paseo, and
+persisted per session) sets how much:
+
+- `quiet` — team state changes and budget/question alerts.
+- `merges` (the default) — plus merges, problem runs and director runs.
+- `all` — every run as its own card.
+
+The follow starts at the event log's end (no history replay), and a burst of more than 20 updates
+per 10 seconds folds into one "N more events — /status" message.
+
+## Idle cleanup and catching up
+
+Paseo releases an idle agent runtime after one hour with no foreground turn, queued message or
+client terminal. The tumwater team does not stop when that happens — the supervisor and the roles
+keep working, detached from Paseo. The next prompt reconnects the session and opens with one
+catch-up message: what ran, merged, went wrong and got asked while the agent was closed, plus the
+outcome of any prompt that was still pending. If nothing happened, the message says so.
+
+To keep the runtime warm instead — at the cost of a resident process per agent for as long as the
+workspace lives — set `agents.idleRuntimeCleanup: false` in Paseo's host settings. It turns
+cleanup off for every provider, not just tumwater.
+
+## State is per checkout
+
+A team's state — history, inbox, event log — lives in its own checkout, and its daily spend counts
+from that checkout's own events. A team started in a second checkout of the repository begins with
+that checkout's own (possibly empty) history, so moving a team between checkouts on one day can add
+up past the daily cost cap in total. For v1 that is accepted; run the team from one checkout when
+you care about the budget.
+
+## When something looks wrong
+
+The detached launch appends its output to `.tumwater/log/start.log` in the team's checkout — a
+session that opens with a launch failure quotes that log's evidence, and `tumwater status` reports
+the team's liveness. `tumwater doctor` in the checkout checks the install itself.
+
+## The opt-in live check
+
+`npm run smoke:paseo` drives a real session outside `npm test`: a throwaway repository initialized
+on the opencode free tier, then `tumwater acp` opened, `/status`, a director prompt (a ten-minute
+cap on its turn) and `/stop`, asserting the update shapes on the way — and, when the `paseo` CLI is
+on PATH with a tumwater provider configured, one `paseo run --provider tumwater "/status"`
+round-trip. Run the build first (`npm run build`). It reaches the real model and the real CLI, so
+it is not part of `npm test`.

@@ -22,7 +22,8 @@ In the order they are worth doing, most first:
    box or `tumwater prompt "<text>"` in a terminal puts a message in the director's inbox and the
    director acts on it in its next run; `--role <id>` aims one message at a named role's next run.
    Use it to nudge priorities ("finish the backlog's check entry before anything else"), not to
-   design a change.
+   design a change. The same prompt box travels: Paseo runs and steers the team over ACP —
+   [docs/paseo.md](paseo.md).
 3. **Answering the questions the team raises.** `tumwater questions` lists what the roles asked that
    nobody has answered — a fork they should not guess at. `tumwater questions answer <n> "<text>"`
    records your answer and wakes the role that asked.

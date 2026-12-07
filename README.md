@@ -54,7 +54,10 @@ against its free DeepSeek tier; it needs an OpenCode V2 install (`brew install o
 also outside `npm test`. `npm run smoke:codex` is the same live check for the codex backend,
 driving the real `codex` CLI against a logged-in ChatGPT subscription; it needs a Codex install
 and is also outside `npm test`. `npm run smoke:codex -- --tier strong` runs that check on the
-strong tier's default model instead of the default tier's.
+strong tier's default model instead of the default tier's. `npm run smoke:paseo` is the same live
+check for the Paseo side: it drives a real `tumwater acp` session in a throwaway opencode-free-tier
+repo — open, `/status`, a director prompt, `/stop` — and, when the `paseo` CLI is on PATH with a
+tumwater provider configured, one `paseo run` round-trip; it is also outside `npm test`.
 
 ## How you work with tumwater
 
@@ -72,6 +75,10 @@ order they are worth doing:
 
 The loop in one line: start the team, open your agent in the repo, tell it to run
 `tumwater guide` first.
+
+Paseo is a fourth way to steer: with one provider entry in `~/.paseo/config.json`, Paseo runs the
+team and streams its activity to the desktop, the phone app or the web over the Agent Client
+Protocol — [docs/paseo.md](docs/paseo.md) covers the setup and what an agent can do.
 
 Running hands-off works (`tumwater start --for 2h`, `tumwater start --once`) — it is how you try a
 project or run a scheduled round — but a backlog you wrote is where tumwater does its best work.

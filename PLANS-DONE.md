@@ -5,6 +5,36 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 10/10: docs/paseo.md explains setting up and using the Tumwater agent in Paseo, the README mentions it, and an opt-in `npm run smoke:paseo` drives a real session (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Setup"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches docs/paseo.md README.md docs/cli.md docs/steering.md scripts/smoke-paseo.mjs package.json test/docs-paseo.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Someone with Paseo installed can set it up from the docs alone, and there is a live check
+outside `npm test` that catches a Paseo or protocol regression.
+
+**Approach.**
+- docs/paseo.md: the `~/.paseo/config.json` provider entry and `paseo reload`; a Paseo workspace on the
+  repo, local or worktree (a worktree's team merges into its branch; `.worktreeinclude` or
+  `/init --copy` when `tumwater.json` is gitignored); what opening an agent does (start, attach, or
+  the one-team-per-repository refusal);
+  plain messages are director prompts and the turn ends when the director's run does; every slash
+  command; the mode picker; feed levels; the one-hour idle cleanup, what the team does meanwhile, the
+  catch-up message, and `agents.idleRuntimeCleanup: false` with its cost; the per-checkout state note (plans/paseo-acp.md "Risks"); the Paseo
+  version tested; how to read `log/start.log`.
+- README "How you work with tumwater": one sentence that Paseo can run and steer the team
+  (docs/paseo.md). docs/steering.md: one line pointing at it beside the dashboard. docs/cli.md's
+  `acp` row links docs/paseo.md instead of the plan.
+- `scripts/smoke-paseo.mjs` + `"smoke:paseo"`: in a throwaway repo initialized on the opencode free
+  tier (as smoke:opencode does), drive `tumwater acp` with the scripted client: open (the team starts
+  detached), `/status`, a director prompt ("Reply with the word ready and change nothing"), wait for
+  `end_turn` (10-minute cap), `/stop`, and assert the update shapes on the way. When the `paseo` CLI
+  is on PATH and a `tumwater` provider is configured, also run `paseo run --provider tumwater
+  "/status"` and check it answers. Not part of `npm test`; a short paragraph in README's smoke list.
+
+**Acceptance criteria.**
+- test/docs-links.test.ts and test/cli-doc.test.ts pass; docs/paseo.md names every command part 6a, 6b, 6c, 7
+  and 8 registered (test/docs-paseo.test.ts reads the command table and checks each name appears).
+- `npm run smoke:paseo` passes on the operator's machine (hand step H3 in plans/paseo-acp.md is the
+  phone walk-through).
+
 ### Classify oMLX's memory-guard abort as a backend failure kind, so a prefill killed by host memory pressure trips the team-wide hold like any other provider storm (planned 2026-12-07 by the plan role; touches src/pi/pi-failure.ts src/text/phrases.ts test/pi-parser.test.ts test/pi.test.ts test/phrases.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** On 2026-12-07 three team runs died the same way — "oMLX memory guard aborted this request
