@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { TestContext } from "node:test";
 import { cmdQuarantine } from "../src/cli/cli-query-commands.js";
 import { initProject } from "../src/init/init.js";
 import { quarantinePath } from "../src/paths.js";
@@ -9,9 +10,13 @@ import { sleep } from "./helpers/wait.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { CLEAR } from "./fixtures/follow-fixtures.js";
 
-// `quarantine -f` runs in-process with the follow's repaint-interval and parent-death seams,
-// the way cli-queue-follow.test.ts drives `queue -f` — a real interval (so the repaint loop's
-// sync-frame paint is exercised) and a fake parent whose death resolves the follow.
+// `quarantine -f` runs in-process on the mock clock, the shape the family's follow tests share
+// (see test/fixtures/follow-fixtures.ts): the repaint interval and the parent-death poll are
+// `t.mock.timers` ticks, never wall-clock budgets the suite's concurrent load can starve, and
+// the settle check ("nothing printed after the follow ended") has no real-time gap for a
+// late-flushed node --test stdout frame to land in — the hazard that flaked
+// cli-salvage-follow.test.ts on 2026-12-07. The file's first shape drove the follow with real
+// sleeps and a whole-capture-equality window across a real sleep.
 
 /** Write the quarantine file the way the CLI's own tests do: `{ tests: [...] }`. */
 function writeQuarantine(repo: string, tests: unknown[]): void {
@@ -24,83 +29,108 @@ function qrow(test: string, ageMs: number): unknown {
   return { test, firstSeen: now - ageMs, lastSeen: now, count: 1, bug: "" };
 }
 
-/** Drive `quarantine -f` in-process until `drive` (which gets the capture, a `done()` poll and
- * a `stop()` that flips the seam's parent to PID 1) returns. `stop()` is guaranteed to run even
- * if `drive` throws, so a failing branch never leaves the follow repainting into real stdout. */
+/** Drive `quarantine -f` in-process until `drive` returns. `drive` gets the capture, a `step`
+ * that advances the mock clock (one repaint per `intervalMs` elapsed), and the repo — a
+ * mid-follow rewrite goes between steps. The harness waits in real time for the first frame
+ * (it renders from microtasks, before the mock intervals exist), then after `drive` flips the
+ * fake parent, ticks the death-watch poll once, awaits the follow, and checks nothing prints
+ * once it has ended. Every path through here ends the follow even when `drive` throws, so a
+ * failing branch never leaves it repainting into real stdout. */
 async function withQuarantineFollow(
+  t: TestContext,
   seed: (repo: string) => void,
   args: string[],
   intervalMs: number,
   tty: boolean,
-  drive: (h: { cap: { out: () => string }; done: () => boolean; stop: () => void; repo: string }) => Promise<void> | void,
+  drive: (h: { cap: { out: () => string }; step: (ms: number) => void; repo: string }) => Promise<void> | void,
 ): Promise<void> {
   const repo = makeRepo();
   await initProject(repo, "quarantine follow");
   seed(repo);
-  // Let the runner flush the previous test's result before stdout is captured.
-  await sleep(50);
   const cap = captureStdout();
-  let parent = 4242;
+  const parent = { value: 4242 };
   let done = false;
-  const onDone = () => (done = true);
-  const promise = cmdQuarantine(repo, args, { ppid: () => parent, intervalMs, tty }).then(onDone);
+  let failure: unknown = null;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const promise = cmdQuarantine(repo, args, { ppid: () => parent.value, intervalMs, tty }).then(
+    () => (done = true),
+    (err: unknown) => {
+      failure = err;
+      done = true;
+    },
+  );
   try {
-    await drive({ cap, done: () => done, stop: () => (parent = 1), repo });
+    // Wait in real time for the first frame: a generous bound that depends only on the render,
+    // not on the cadence the flake was about.
+    let out = cap.out();
+    for (let i = 0; i < 3000 && out === "" && !done; i++) {
+      await sleep(10);
+      out = cap.out();
+    }
+    assert.notEqual(out, "", "the first frame rendered");
+    await drive({ cap, step: (ms: number) => t.mock.timers.tick(ms), repo }); // retired-name-ok: node:test mock clock
+    parent.value = 1;
+    t.mock.timers.tick(intervalMs); // retired-name-ok: node:test mock clock
+    await promise;
+    assert.ok(done, "follow resolves once the parent is gone");
+    if (failure !== null) throw failure;
+    // Nothing is repainted once the follow ended: both intervals were cleared on resolve, so
+    // advancing the mock clock far cannot change the captured output.
+    const settled = cap.out();
+    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
+    assert.equal(cap.out(), settled, "nothing printed after the follow ended");
   } finally {
-    parent = 1;
+    parent.value = 1;
+    t.mock.timers.tick(intervalMs); // retired-name-ok: node:test mock clock
     try {
       await promise;
     } catch {
       // The follow failed; whatever it printed is already captured. Nothing to rethrow here.
     }
+    t.mock.timers.reset();
     cap.restore();
   }
 }
 
-test("quarantine -f repaints the list until its parent exits, then prints nothing", async () => {
+test("quarantine -f repaints the list until its parent exits, then prints nothing", async (t) => {
   await withQuarantineFollow(
+    t,
     (repo) => writeQuarantine(repo, [qrow("test/aaa.test.ts", 3_600_000), qrow("test/bbb.test.ts", 7_200_000)]),
     ["-f"],
     5,
     false,
-    async ({ cap, done, stop }) => {
-      await sleep(60);
+    async ({ cap, step }) => {
+      step(25);
       const frames = cap.out();
       assert.ok((frames.match(/flake quarantine: 2 tests/g) ?? []).length >= 2, "at least two frames repainted");
       assert.match(frames, /1\. test\/bbb\.test\.ts/, "rows are oldest first");
       assert.match(frames, /2\. test\/aaa\.test\.ts/);
-      stop();
-      for (let i = 0; i < 500 && !done(); i++) await sleep(10);
-      assert.ok(done(), "follow resolves once the parent is gone");
-      const before = cap.out();
-      await sleep(30);
-      assert.equal(cap.out(), before, "nothing printed after the follow ended");
     },
   );
 });
 
-test("quarantine -f re-reads the file each frame — a rewrite shows in the next frame", async () => {
+test("quarantine -f re-reads the file each frame — a rewrite shows in the next frame", async (t) => {
   await withQuarantineFollow(
+    t,
     (repo) => writeQuarantine(repo, [qrow("test/aaa.test.ts", 3_600_000)]),
     ["-f"],
     5,
     false,
-    async ({ cap, repo, done, stop }) => {
+    async ({ cap, step, repo }) => {
       // The first frame(s) show the seeded entry alone.
-      await sleep(30);
+      step(10);
       assert.match(cap.out(), /test\/aaa\.test\.ts/);
       // Replace the whole list: the next repaint re-reads the file and shows the new entry.
       writeQuarantine(repo, [qrow("test/zzz.test.ts", 1_800_000)]);
-      await sleep(40);
+      step(10);
       assert.match(cap.out(), /test\/zzz\.test\.ts/, "the rewritten entry appears in a later frame");
-      stop();
-      for (let i = 0; i < 500 && !done(); i++) await sleep(10);
     },
   );
 });
 
-test("quarantine -f --grep repaints only the matching rows under their whole-list numbers", async () => {
+test("quarantine -f --grep repaints only the matching rows under their whole-list numbers", async (t) => {
   await withQuarantineFollow(
+    t,
     (repo) =>
       writeQuarantine(repo, [
         qrow("test/old.test.ts", 3 * 24 * 3_600_000),
@@ -110,18 +140,12 @@ test("quarantine -f --grep repaints only the matching rows under their whole-lis
     ["-f", "--grep", "mid"],
     5,
     false,
-    async ({ cap, done, stop }) => {
-      await sleep(60);
+    async ({ cap, step }) => {
+      step(25);
       const frames = cap.out();
       assert.ok((frames.match(/flake quarantine: 1 test/g) ?? []).length >= 2, "at least two filtered frames repainted");
       assert.match(frames, /2\. test\/mid\.test\.ts/, "the matching row keeps its whole-list number");
       assert.doesNotMatch(frames, /old\.test\.ts|new\.test\.ts/, "non-matching rows never print");
-      stop();
-      for (let i = 0; i < 500 && !done(); i++) await sleep(10);
-      assert.ok(done(), "follow resolves once the parent is gone");
-      const before = cap.out();
-      await sleep(30);
-      assert.equal(cap.out(), before, "nothing printed after the follow ended");
     },
   );
 });
@@ -159,20 +183,13 @@ test("quarantine -f --json is refused before any frame", async () => {
   }
 });
 
-test("quarantine -f clears the screen only on a TTY", async () => {
+test("quarantine -f clears the screen only on a TTY", async (t) => {
   const seed = (repo: string) => writeQuarantine(repo, [qrow("test/aaa.test.ts", 3_600_000)]);
-  await withQuarantineFollow(seed, ["-f"], 5, true, async ({ cap, done, stop }) => {
-    await sleep(20);
+  await withQuarantineFollow(t, seed, ["-f"], 5, true, async ({ cap }) => {
     const out = cap.out();
-    assert.ok(out.startsWith(CLEAR), `TTY follow starts with a clear-screen (first 20 chars: ${JSON.stringify(out.slice(0, 20))})`);
-    stop();
-    for (let i = 0; i < 500 && !done(); i++) await sleep(10);
+    assert.ok(out.startsWith(CLEAR), `TTY frame starts with a clear-screen (first 20 chars: ${JSON.stringify(out.slice(0, 20))})`);
   });
-  await withQuarantineFollow(seed, ["-f"], 5, false, async ({ cap, done, stop }) => {
-    await sleep(20);
-    const out = cap.out();
-    assert.ok(!out.includes(CLEAR), "non-TTY follow never clears the screen");
-    stop();
-    for (let i = 0; i < 500 && !done(); i++) await sleep(10);
+  await withQuarantineFollow(t, seed, ["-f"], 5, false, async ({ cap }) => {
+    assert.ok(!cap.out().includes(CLEAR), "non-TTY follow never clears the screen");
   });
 });

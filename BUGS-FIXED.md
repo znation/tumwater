@@ -5,6 +5,12 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Wall-clock follow tests in four more files hold the settle-window equality the salvage flake proved fragile (found by the bugfix role 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+`test/cli-issues-follow.test.ts`, `test/cli-quarantine-follow.test.ts`, `test/cli-reviews-follow.test.ts` and `test/history-follow.test.ts` each drove their follow with real sleeps and ended with a whole-capture equality settle window (`assert.equal(cap.out(), before, "nothing printed after the follow ended")` across a real `sleep`). A late-flushed `node --test` stdout frame landing inside that window fails the equality — the mechanism that flaked `salvage -f repaints the kept list …` (2026-12-07, quarantined then fixed by migrating that file to the mock-clock `runFollowedView` driver in `test/fixtures/follow-fixtures.ts`). Fixed the same way: each file's wall-clock helper became a mock-clock driver (`t.mock.timers` for the repaint/poll intervals, a real-time wait only for the first frame, and the settle check as `tick(60_000)` after the follow resolved — no real-time gap for a foreign frame). `cli-issues-follow` additionally mocks `Date` (`now: Date.now()`) so its age-growth test stays deterministic; `history-follow`'s appended lines are delivered by a mock tick. The migrated tests are the regression coverage: the settle equality now runs entirely on the mock clock, where a late-flushed runner frame cannot land.
+
+**Validation gap:** no-repro — the hazard was confirmed by probe (a foreign `process.stdout.write` into the window breaks the equality), never by an observed failure in these four files; the migration's own green runs plus the probe-shaped settle check are the confirmation.
+
 ### `a gate failure beyond the base's red failures is still rejected on a green main` failed, then passed on the same tree (quarantined by tumwater 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 Root cause: the shared mechanism the sibling policy-offender flake (fixed by bc339286d) named — a

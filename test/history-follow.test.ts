@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { TestContext } from "node:test";
 import fs from "node:fs";
 import { cmdHistory } from "../src/history/history.js";
 import { eventsLogPath } from "../src/paths.js";
@@ -8,8 +9,12 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 
-// `history -f` runs in-process with the follow's parent-death seams, the way
-// cli-log-commands.test.ts drives `logs -f`. The `--summary -f` follow takes the same seams
+// `history -f` runs in-process on the mock clock, the shape the family's follow tests share
+// (see test/fixtures/follow-fixtures.ts): the log poll and the parent-death poll are
+// `t.mock.timers` entries, never wall-clock budgets the suite's concurrent load can starve,
+// and the settle check ("nothing printed after the follow ended") has no real-time gap for a
+// late-flushed node --test stdout frame to land in — the hazard that flaked
+// cli-salvage-follow.test.ts on 2026-12-07. The `--summary -f` follow takes the same seams
 // through cmdHistory's FollowViewSeams parameter (the tty seam selects the frame shape).
 
 const at = (n: number) => Date.UTC(2026, 0, 1, 0, 0, n);
@@ -19,30 +24,62 @@ const start = (source: string, run: number, n: number, model = "acme/m1") =>
 const end = (source: string, run: number, n: number, result: string) =>
   line({ ts: at(n), source, type: "run_end", run, result, summary: `${source} ${run} done` });
 
-async function follow(args: string[], seed: string, appended: string[]): Promise<string> {
+/** Drive `history -f` until the fake parent is gone and the follow resolved, then return the
+ * captured output. The log poll and the death watch are mock-clock intervals: the appended
+ * lines are delivered by a `step`, and the settle check appends one more run after the follow
+ * ended and advances the clock far — nothing may print, with no real-time gap for a foreign
+ * frame to slip into. */
+async function follow(t: TestContext, args: string[], seed: string, appended: string[]): Promise<string> {
   const repo = makeRepo();
   const file = eventsLogPath(repo);
   ensureParentDir(file);
   fs.writeFileSync(file, seed);
-  // Let the runner flush the previous test's result before stdout is captured.
-  await new Promise((r) => setTimeout(r, 50));
   const cap = captureStdout();
-  let parent = 4242;
+  const parent = { value: 4242 };
   let done = false;
+  let failure: unknown = null;
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const promise = cmdHistory(repo, args, { ppid: () => parent.value, intervalMs: 10 }).then(
+    () => (done = true),
+    (err: unknown) => {
+      failure = err;
+      done = true;
+    },
+  );
   try {
-    void cmdHistory(repo, args, { ppid: () => parent, intervalMs: 10 }).then(() => (done = true));
-    await sleep(100);
+    // Wait in real time for the first frame (it renders from microtasks, before the mock
+    // intervals exist): a generous bound that depends only on the render, not the cadence.
+    let out = cap.out();
+    for (let i = 0; i < 3000 && out === "" && !done; i++) {
+      await sleep(10);
+      out = cap.out();
+    }
+    assert.notEqual(out, "", "the first frame printed");
     for (const a of appended) fs.appendFileSync(file, a);
-    await sleep(1200);
-    parent = 1;
-    for (let i = 0; i < 500 && !done; i++) await sleep(10);
+    // The log poll runs at followFile's own default cadence (the seams' intervalMs drives only
+    // the parent-death watch), so one poll period must elapse for the appended lines to land.
+    t.mock.timers.tick(500); // retired-name-ok: node:test mock clock
+    parent.value = 1;
+    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
+    await promise;
     assert.ok(done, "follow resolves once the parent is gone");
-    const before = cap.out();
+    if (failure !== null) throw failure;
+    // A run appended after the follow ended must never print: the poll was cleared on resolve,
+    // so advancing the mock clock far cannot change the capture.
+    const settled = cap.out();
     fs.appendFileSync(file, start("clean", 90, 90) + end("clean", 90, 91, "changed"));
-    await sleep(1200);
-    assert.equal(cap.out(), before, "nothing printed after the follow ended");
-    return before;
+    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
+    assert.equal(cap.out(), settled, "nothing printed after the follow ended");
+    return settled;
   } finally {
+    parent.value = 1;
+    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
+    try {
+      await promise;
+    } catch {
+      // The follow failed; whatever it printed is already captured. Nothing to rethrow here.
+    }
+    t.mock.timers.reset();
     cap.restore();
   }
 }
@@ -52,15 +89,15 @@ async function follow(args: string[], seed: string, appended: string[]): Promise
 // Each summary frame is one table, so splitting on the blank line recovers the frames.
 const framesOf = (out: string): string[] => out.split("\n\n").filter((f) => f !== "");
 
-async function followSummary(args: string[], seed: string, appended: string[]): Promise<string[]> {
-  const out = await follow(args, seed, appended);
+async function followSummary(t: TestContext, args: string[], seed: string, appended: string[]): Promise<string[]> {
+  const out = await follow(t, args, seed, appended);
   return framesOf(out);
 }
 
 const seed = start("clean", 1, 1) + end("clean", 1, 2, "no_change") + start("feature", 2, 3) + end("feature", 2, 4, "changed");
 
-test("history -f prints seed rows oldest first, then each run as it ends, once", async () => {
-  const out = await follow(["-f"], seed, [start("clean", 3, 5, "acme/m2"), end("clean", 3, 6, "changed")]);
+test("history -f prints seed rows oldest first, then each run as it ends, once", async (t) => {
+  const out = await follow(t, ["-f"], seed, [start("clean", 3, 5, "acme/m2"), end("clean", 3, 6, "changed")]);
   const lines = out.trim().split("\n");
   assert.equal(lines.length, 3);
   assert.match(lines[0]!, /clean\s+#1/);
@@ -69,16 +106,16 @@ test("history -f prints seed rows oldest first, then each run as it ends, once",
   assert.match(lines[2]!, /merged/);
 });
 
-test("history -f applies --role and --result to followed rows", async () => {
+test("history -f applies --role and --result to followed rows", async (t) => {
   const more = [
     start("feature", 5, 5), end("feature", 5, 6, "changed"),
     start("clean", 6, 7), end("clean", 6, 8, "no_change"),
     start("clean", 7, 9), end("clean", 7, 10, "changed"),
   ];
-  const byRole = await follow(["--role", "clean", "-f"], seed, more);
+  const byRole = await follow(t, ["--role", "clean", "-f"], seed, more);
   assert.doesNotMatch(byRole, /feature/);
   assert.match(byRole, /#7/);
-  const byResult = await follow(["--result", "merged", "-f"], seed, more);
+  const byResult = await follow(t, ["--result", "merged", "-f"], seed, more);
   assert.doesNotMatch(byResult, /#6/);
   assert.match(byResult, /#7/);
 });
@@ -88,7 +125,7 @@ test("history -f applies --role and --result to followed rows", async () => {
 // follow, then end one more run: that row is looked up as the newest `run_end` in the capped
 // buffer, so a drain that dropped from the back (or stopped being called) loses it. The seed
 // read stays bounded at HISTORY_DEFAULT_RUNS (20) rows, so the filler's older runs never print.
-test("history -f reports the last-ended run's row when the follow buffer overflows its cap", async () => {
+test("history -f reports the last-ended run's row when the follow buffer overflows its cap", async (t) => {
   const fillerRuns = 1001; // 2 events per run: 2002 seed events, past the 2000-event cap
   const filler = Array.from(
     { length: fillerRuns },
@@ -96,6 +133,7 @@ test("history -f reports the last-ended run's row when the follow buffer overflo
   ).join("");
   const appended = fillerRuns + 1;
   const out = await follow(
+    t,
     ["-f"],
     filler,
     [start("feature", appended, appended * 2 - 1), end("feature", appended, appended * 2, "changed")],
@@ -121,27 +159,27 @@ test("history -f fails with its rival shapes", async () => {
 // each row out by its first and last keys.
 const jsonRows = (out: string) => (out.match(/\{"ts":\d+,.*?"detail":"[^"]*"\}/g) ?? []).map((l) => JSON.parse(l));
 
-test("history -f --json streams one JSON row per line, seed oldest first", async () => {
-  const out = await follow(["-f", "--json"], seed, [start("clean", 3, 5, "acme/m2"), end("clean", 3, 6, "changed")]);
+test("history -f --json streams one JSON row per line, seed oldest first", async (t) => {
+  const out = await follow(t, ["-f", "--json"], seed, [start("clean", 3, 5, "acme/m2"), end("clean", 3, 6, "changed")]);
   const rows = jsonRows(out);
   assert.deepEqual(rows.map((r) => `${r.role}#${r.run}`), ["clean#1", "feature#2", "clean#3"]);
   assert.equal(rows[2].model, "acme/m2");
   assert.equal(typeof rows[2].ts, "number");
 });
 
-test("history -f --json applies --result to followed rows", async () => {
+test("history -f --json applies --result to followed rows", async (t) => {
   const more = [
     start("clean", 6, 7), end("clean", 6, 8, "no_change"),
     start("clean", 7, 9), end("clean", 7, 10, "changed"),
   ];
-  const out = await follow(["--result", "merged", "-f", "--json"], seed, more);
+  const out = await follow(t, ["--result", "merged", "-f", "--json"], seed, more);
   const runs = jsonRows(out).map((r) => r.run);
   assert.ok(runs.includes(7));
   assert.ok(!runs.includes(6));
 });
 
-test("history --summary -f repaints the tally as a run ends", async () => {
-  const frames = await followSummary(["--summary", "-f"], seed, [start("clean", 3, 5), end("clean", 3, 6, "no_change")]);
+test("history --summary -f repaints the tally as a run ends", async (t) => {
+  const frames = await followSummary(t, ["--summary", "-f"], seed, [start("clean", 3, 5), end("clean", 3, 6, "no_change")]);
   // The seed's first frame: clean 1 run / 1 none, feature 1 run / 1 change, total 2 runs.
   assert.ok(frames.some((f) => /(^|\n)clean\s+1\s+0\s+1/.test(f) && /(^|\n)total\s+2\s+1\s+1/.test(f)), "seed frame");
   // The appended clean run ends no_change: the next frame moves clean to 2 runs / 2 none and
@@ -152,8 +190,9 @@ test("history --summary -f repaints the tally as a run ends", async () => {
   );
 });
 
-test("history --summary --by model -f repaints the per-model table", async () => {
+test("history --summary --by model -f repaints the per-model table", async (t) => {
   const frames = await followSummary(
+    t,
     ["--summary", "--by", "model", "-f"],
     seed,
     [start("clean", 3, 5, "acme/m2"), end("clean", 3, 6, "changed")],
@@ -170,7 +209,7 @@ test("history --summary --by model -f repaints the per-model table", async () =>
   );
 });
 
-test("history --summary -f keeps --result and --role out of the tally", async () => {
+test("history --summary -f keeps --result and --role out of the tally", async (t) => {
   const more = [
     start("clean", 6, 7), end("clean", 6, 8, "no_change"),
     start("feature", 5, 9), end("feature", 5, 10, "changed"),
@@ -179,26 +218,26 @@ test("history --summary -f keeps --result and --role out of the tally", async ()
   // seed's feature change is excluded too, so the tally opens at clean's 1 no_change run,
   // grows by one when the appended clean no_change run lands, and never reaches the
   // feature run's third.
-  const byResult = await followSummary(["--result", "none", "--summary", "-f"], seed, more);
+  const byResult = await followSummary(t, ["--result", "none", "--summary", "-f"], seed, more);
   assert.ok(byResult.some((f) => /(^|\n)total\s+1\s+0\s+1/.test(f)), "seed frame");
   assert.ok(byResult.some((f) => /(^|\n)total\s+2\s+0\s+2/.test(f)), "appended no_change run joins");
   assert.ok(!byResult.some((f) => /(^|\n)total\s+3/.test(f)), "no changed run joins");
   // --role clean: the seed's feature run is out of scope, so the tally holds at clean's
   // 1 row until the appended clean run joins; the appended feature run never appears.
-  const byRole = await followSummary(["--role", "clean", "--summary", "-f"], seed, more);
+  const byRole = await followSummary(t, ["--role", "clean", "--summary", "-f"], seed, more);
   assert.ok(byRole.some((f) => /(^|\n)total\s+1/.test(f)), "seed frame");
   assert.ok(byRole.some((f) => /(^|\n)total\s+2/.test(f)), "appended clean run joins");
   assert.ok(!byRole.some((f) => /(^|\n)total\s+3/.test(f)), "no out-of-scope run joins");
 });
 
-test("history --summary -f's first frame is the empty-state prose, then the table", async () => {
-  const frames = await followSummary(["--summary", "-f"], "", [start("clean", 1, 1), end("clean", 1, 2, "changed")]);
+test("history --summary -f's first frame is the empty-state prose, then the table", async (t) => {
+  const frames = await followSummary(t, ["--summary", "-f"], "", [start("clean", 1, 1), end("clean", 1, 2, "changed")]);
   assert.ok(frames.some((f) => f === "no runs yet"), "empty first frame");
   assert.ok(frames.some((f) => /(^|\n)total\s+1\s+1/.test(f)), "table frame");
 });
 
-test("history --summary -f separates piped frames with a blank line", async () => {
-  const out = await follow(["--summary", "-f"], seed, []);
+test("history --summary -f separates piped frames with a blank line", async (t) => {
+  const out = await follow(t, ["--summary", "-f"], seed, []);
   // Two or more frames: the seed frame plus at least one repaint.
   const frames = framesOf(out);
   assert.ok(frames.length >= 2, "repainted");
