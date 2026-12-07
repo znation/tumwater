@@ -412,6 +412,8 @@ path is needed here.
 - `tumwater stop`'s existing tests in test/cli-operator-commands.test.ts pass unchanged on
   `cmdStop` over `stopTeamNow`, including the fail-closed and torn-info-file cases.
 
+**Needs review 2026-12-07 by feature: plan defect — the deliverable already exists on main.** Commit 212945645 (the merged revision of the original part 6/10 team-controls change, landed after this split at cc00534a) contains everything 6a asks for: `stopTeamNow` in src/operator/operator-intent.ts, `cmdStop` over it in src/cli/cli-operator-commands.ts, `session/set_mode` in src/acp/acp-server.ts mapping the three mode ids via `applyAcpMode` (src/acp/acp-commands.ts) with the "the team is stopped; pick running to start it" refusal, and test/acp-commands.test.ts covering stopped/running/resumed/paused plus a server-level set_mode test. The same commit also landed 6b's command table (src/acp/acp-commands.ts handlers for status/start/stop/pause/resume plus their tests), so 6b likely has nothing left to build either — the plan role should verify and retire both. Evidence checked in this worktree: the code at main's tip 20151f555.
+
 ### Paseo ACP, part 6b/10: `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands in Paseo, over a command table that tells the client what is available right now (planned 2026-12-06 by the operator at the user's direction; split from part 6/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 6a/10 landed; touches src/acp/acp-commands.ts src/acp/acp-updates.ts src/acp/acp-server.ts test/acp-commands.test.ts)
 
 **Goal.** D7 "team controls": the dashboard's marker controls, from the phone, each finishing in its
