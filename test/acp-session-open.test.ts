@@ -42,6 +42,8 @@ import {
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import { todayStamp } from "../src/budget/budget.js";
+import { teamLeasePath } from "../src/paths.js";
+import { writeJsonFile } from "../src/files/json-files.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -319,6 +321,7 @@ test("defaultTeamFacts reads the config's baseBranch, the cap and the questions"
   assert.ok(facts.spend !== null && facts.spend.capUsd >= 0);
   assert.equal(facts.rolesRunning, null);
   assert.equal(facts.openQuestionCount, 0);
+  assert.equal(facts.supervisorPid, null, "no lease file: no supervisor pid");
 });
 
 test("defaultTeamFacts reads a configured baseBranch, today's spend, the running roles and the questions", () => {
@@ -349,6 +352,28 @@ test("defaultTeamFacts reads a configured baseBranch, today's spend, the running
   assert.deepEqual(facts.spend, { spentUsd: 1.25, capUsd: 10 });
   assert.equal(facts.rolesRunning, 2, "the info file's role list length while the team runs");
   assert.equal(facts.openQuestionCount, 2);
+});
+
+test("defaultTeamFacts reads the lease's supervisorPid, and a malformed lease reads no pid", () => {
+  // The lease lives in the repository's shared git dir (teamLeasePath): a valid record gives
+  // the facts its pid, and a record the lease's shape gate rejects (a non-integer pid) drops
+  // the whole lease to "no data", so the facts answer null — never a crash, never a stale pid.
+  const dir = repo();
+  const leaseFile = teamLeasePath(dir);
+  assert.notEqual(leaseFile, undefined, "repo()'d dir has a shared git dir");
+  writeJsonFile(leaseFile!, { root: dir, branch: "main", supervisorPid: 9001, startedAt: 1 });
+  const facts = defaultTeamFacts(dir, { branch: "trunk", state: "down" });
+  assert.equal(facts.supervisorPid, 9001, "the lease record's pid, verbatim");
+
+  const torn = repo();
+  const tornFile = teamLeasePath(torn);
+  assert.notEqual(tornFile, undefined);
+  writeJsonFile(tornFile!, { root: torn, branch: "main", supervisorPid: 1.5, startedAt: 1 });
+  assert.equal(
+    defaultTeamFacts(torn, { branch: "trunk", state: "down" }).supervisorPid,
+    null,
+    "a shape-gate-rejected lease reads as no lease",
+  );
 });
 
 test("the update builders pin the wire shapes the later parts share", () => {
