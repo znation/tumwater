@@ -30,6 +30,7 @@ export type BackendFailureKind =
   | "connection"
   | "timeout"
   | "server"
+  | "memory"
   | "model-load"
   | "stream-severed";
 
@@ -61,6 +62,15 @@ const SERVER_ERROR = /internal server error|bad gateway|service unavailable|gate
  * "model-load" default, so only the gate names the pattern. */
 const MODEL_LOAD_ERROR = /failed to load model/i;
 
+/** The memory-guard spelling (oMLX killing a request mid-prefill when the host exceeds its
+ * memory ceiling: "oMLX memory guard aborted this request mid-prefill: Request aborted:
+ * process memory limit exceeded …" — the 2026-12-07 window's #1 loss cause, an unclassified
+ * error before this kind). Deliberately narrow: the unrelated HTTP-400 spelling "oMLX
+ * prefill memory guard rejected this prompt" is a config error, not a transient backend
+ * failure, and must stay one. Shared by the TRANSIENT_BACKEND gate and the backendKind
+ * classifier. */
+const MEMORY_GUARD = /memory guard aborted|process memory limit exceeded/i;
+
 /** The backend-failure error texts pi actually surfaces, matched against every error text
  * feedLine sees — the same shapes as the rate-limit regex's various renderings.
  * Deliberately does NOT match the 429 texts: feedLine checks TRANSIENT_RATE_LIMIT first and
@@ -70,7 +80,7 @@ const MODEL_LOAD_ERROR = /failed to load model/i;
  * place. Only matchBackendFailure and PiStreamParser.feedLine match it; backendKind below
  * classifies which phrase matched. */
 export const TRANSIENT_BACKEND = new RegExp(
-  `${CONNECTION_ERROR.source}|${TIMEOUT_ERROR.source}|${SERVER_ERROR.source}|${MODEL_LOAD_ERROR.source}|${STREAM_SEVERED.source}`,
+  `${CONNECTION_ERROR.source}|${TIMEOUT_ERROR.source}|${SERVER_ERROR.source}|${MEMORY_GUARD.source}|${MODEL_LOAD_ERROR.source}|${STREAM_SEVERED.source}`,
   "i",
 );
 
@@ -83,6 +93,7 @@ export function backendKind(text: string): BackendFailureKind {
   if (TIMEOUT_ERROR.test(text)) return "timeout";
   if (SERVER_ERROR.test(text)) return "server";
   if (STREAM_SEVERED.test(text)) return "stream-severed";
+  if (MEMORY_GUARD.test(text)) return "memory";
   return "model-load";
 }
 
@@ -100,6 +111,7 @@ const BACKEND_FAILURE_KINDS: readonly BackendFailureKind[] = [
   "connection",
   "timeout",
   "server",
+  "memory",
   "model-load",
   "stream-severed",
 ];

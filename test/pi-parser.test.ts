@@ -756,7 +756,7 @@ test("onToolCallStart observes each tool call once, at its start, with pi's name
 // set transientBackend with the kind the team-wide hold groups storms by, while 429 texts
 // stay rate-limit-only (rate-limit is matched first, so a 429 is never also a backend
 // failure).
-test("parser classifies backend-failure error texts into the five kinds", () => {
+test("parser classifies backend-failure error texts into the kinds", () => {
   const cases: Array<[string, string]> = [
     ["Connection error.", "connection"],
     ["fetch failed: connect ECONNREFUSED 127.0.0.1:11434", "connection"],
@@ -778,6 +778,10 @@ test("parser classifies backend-failure error texts into the five kinds", () => 
     ["terminated", "stream-severed"],
     ["terminated.", "stream-severed"],
     ["Error: terminated", "stream-severed"],
+    // oMLX's memory-guard kill mid-prefill when the host exceeds its memory ceiling — the
+    // 2026-12-07 window's #1 loss cause, unclassified before this kind.
+    ["oMLX memory guard aborted this request mid-prefill: Request aborted: process memory limit exceeded (usage 97.7 GB, abort threshold (hard watermark) 76.7 GB, dynamic ceiling 80.8 GB)", "memory"],
+    ["process memory limit exceeded", "memory"],
   ];
   for (const [text, kind] of cases) {
     const parser = new PiStreamParser();
@@ -812,6 +816,15 @@ test("parser leaves the backend flags alone on unrelated errors", () => {
   mentions.feed(errorLine("worker terminated with exit code 1") + "\n");
   assert.equal(mentions.transientBackend, false);
   assert.equal(mentions.backendFailureKind, undefined);
+  // The memory-guard pattern is deliberately narrow: oMLX's unrelated HTTP-400 config error
+  // "oMLX prefill memory guard rejected this prompt" must stay a config error, never a
+  // transient backend failure.
+  const guard = new PiStreamParser();
+  guard.feed(
+    errorLine("HTTP 400: oMLX prefill memory guard rejected this prompt (prefill_memory_exceeded)") + "\n",
+  );
+  assert.equal(guard.transientBackend, false);
+  assert.equal(guard.backendFailureKind, undefined);
 });
 
 test("parser flags a permanent 4xx config error and never a transient or unrelated one", () => {

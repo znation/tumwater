@@ -319,6 +319,8 @@ export function backendKindPhrase(kind: unknown): string {
       return "request timed out";
     case "server":
       return "server error";
+    case "memory":
+      return "memory guard abort";
     case "model-load":
       return "model load failure";
     case "stream-severed":
@@ -337,7 +339,7 @@ export function backendKindPhrase(kind: unknown): string {
  * state-change lines
  * (src/failure/failure-state-change.ts's rate_limit_hold/resumed), so the two cannot
  * disagree. Not to be confused with isBackendFailureKind in pi-failure.ts, which is a
- * strict enum-membership guard for the 5 BACKEND_FAILURE_KINDS: this predicate instead
+ * strict enum-membership guard for the 6 BACKEND_FAILURE_KINDS: this predicate instead
  * accepts any non-empty kind that isn't "rate-limit". */
 export function rendersAsBackendFailure(kind: unknown): boolean {
   return !!kind && kind !== "rate-limit";

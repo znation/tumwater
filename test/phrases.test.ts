@@ -99,6 +99,7 @@ test("backendKindPhrase names each backend-failure kind and falls back on an unr
   assert.equal(backendKindPhrase("connection"), "connection error");
   assert.equal(backendKindPhrase("timeout"), "request timed out");
   assert.equal(backendKindPhrase("server"), "server error");
+  assert.equal(backendKindPhrase("memory"), "memory guard abort");
   assert.equal(backendKindPhrase("model-load"), "model load failure");
   assert.equal(backendKindPhrase("stream-severed"), "stream severed");
   assert.equal(backendKindPhrase("gateway-noon"), "backend failure");

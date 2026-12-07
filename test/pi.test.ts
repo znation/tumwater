@@ -961,6 +961,13 @@ test("runPi classifies a request timeout on stderr as the timeout backend kind",
   );
   assert.equal(paused.transientBackend, true);
   assert.equal(paused.backendKind, "server");
+  // oMLX killing a prefill when the host exceeds its memory ceiling classifies the same
+  // way on stderr as in a pi event: the "memory" kind, not an unclassified error.
+  const guarded = await runFakePi(
+    `printf '%s\\n' "oMLX memory guard aborted this request mid-prefill: Request aborted: process memory limit exceeded (usage 97.7 GB, abort threshold (hard watermark) 76.7 GB, dynamic ceiling 80.8 GB)" >&2\nexit 1`,
+  );
+  assert.equal(guarded.transientBackend, true);
+  assert.equal(guarded.backendKind, "memory");
 });
 
 // pi's stderr warning when a requested model id has no exact definition: pi clones the
