@@ -40,7 +40,9 @@ test("a failure naming only main's known failures approves without a re-run", as
   quarantineTests(root, ["X"], "gate check: ✖ X");
   const result = await reviewAheadOfMain(gateCtx(root, wt), freshRunnerState(root));
   // On a red run this names the attribution state (the 2026-12-04 flake, BUGS.md): the result's
-  // decision path (verifiedHead = the check passed; knownMainFailures = the short-circuit fired),
+  // decision path (verifiedHead = the check passed; the single failed gate below with no re-run
+  // plus the seeded X in `quarantined` = the known-failure short-circuit fired — the decision
+  // itself carries no knownMainFailures field),
   // the FULL gate events (script, durationMs, failingTests tell which manifest ran), the warnings
   // (a skip warning names an environmental skip), and the store the short-circuit reads.
   const diag = (): string =>
