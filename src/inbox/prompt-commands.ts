@@ -27,7 +27,7 @@ import {
   editRolePrompt,
   readQueuedPromptBody,
 } from "./inbox-edit.js";
-import { movePromptToBottom, movePromptToTop, type BottomOutcome, type TopOutcome } from "./inbox-top.js";
+import { movePromptToBottom, movePromptToTop } from "./inbox-top.js";
 import { editInEditor } from "../editor.js";
 import { listWideScope, queuedAgeSuffix, queuedFileAtPosition, promptPreview, queuedListRows, queuedRowsMatching, renderQueuedList, type QueuedListRow } from "./inbox.js";
 import { durationLabel } from "../text/duration.js";
@@ -165,41 +165,30 @@ function sayPromptGone(position: number, role: string): void {
   say(`prompt ${position} is no longer in the inbox — ${roleLabel(role)} already took it`);
 }
 
-/** The user-facing reply for one resolved top — the two branches of cmdPrompt's top mode
- * (list-wide and `--role`-scoped): a concurrent dequeue is a normal race, not an error, so it
- * is reported and exited clean; a resolved one previews the moved prompt. When `labelRole` the
- * line names the role — the no-`--role` command resolves across every role, so its output must
- * say where the prompt moved — while a `--role`-scoped command already names it in the user's
- * own command. `json` prints the same acknowledgement object sayPromptOutcome prints (the
- * TopOutcome's own preview, which is exactly what the prose line shows). The
- * `sayPromptOutcome` contract, so the verbs cannot drift. */
-function sayTopOutcome(position: number, role: string, outcome: TopOutcome, labelRole: boolean, json: boolean): void {
-  if (outcome.status === "gone") {
-    if (json) sayJson({ position, role, status: "gone" });
-    else sayPromptGone(position, role);
-    return;
-  }
-  if (json) {
-    sayJson({ position, role, status: "topped", preview: outcome.preview });
-    return;
-  }
-  say(labelRole ? `topped (${role}): ${outcome.preview}` : `topped: ${outcome.preview}`);
-}
+/** The resolved result of a reorder: the one shape TopOutcome and BottomOutcome share — a
+ * `status` naming the done action, with the moved prompt's one-line preview, or `gone` when the
+ * role dequeued it between listing and move. */
+type ReorderOutcome = { status: "topped" | "bottomed"; preview: string } | { status: "gone" };
 
-/** The user-facing reply for one resolved bottom: the mirror of sayTopOutcome, with the same
- * gone wording, the same `labelRole` rule (the no-`--role` command names the role it moved the
- * prompt in) and the same --json acknowledgement shape, status `bottomed`. */
-function sayBottomOutcome(position: number, role: string, outcome: BottomOutcome, labelRole: boolean, json: boolean): void {
+/** The user-facing reply for one resolved top or bottom: a concurrent dequeue is a normal race,
+ * not an error, so it is reported and exited clean; a resolved one previews the moved prompt.
+ * When `labelRole` the line names the role — the no-`--role` command resolves across every role,
+ * so its output must say where the prompt moved — while a `--role`-scoped command already names
+ * it in the user's own command. `verb` is the prose past tense ("topped" or "moved to the back")
+ * and is also the --json acknowledgement's `status`; `json` prints the same acknowledgement
+ * object sayPromptOutcome prints (the outcome's own preview, which is exactly what the prose
+ * line shows). One helper so the two reorder verbs' contract cannot drift. */
+function sayReorderOutcome(position: number, role: string, outcome: ReorderOutcome, verb: string, labelRole: boolean, json: boolean): void {
   if (outcome.status === "gone") {
     if (json) sayJson({ position, role, status: "gone" });
     else sayPromptGone(position, role);
     return;
   }
   if (json) {
-    sayJson({ position, role, status: "bottomed", preview: outcome.preview });
+    sayJson({ position, role, status: outcome.status, preview: outcome.preview });
     return;
   }
-  say(labelRole ? `moved to the back (${role}): ${outcome.preview}` : `moved to the back: ${outcome.preview}`);
+  say(labelRole ? `${verb} (${role}): ${outcome.preview}` : `${verb}: ${outcome.preview}`);
 }
 
 /** Read and validate an `--attach <path>` list into the GUI's image input shape, through the
@@ -430,56 +419,43 @@ function runPromptShow(root: string, position: number, role: string | null, json
   say(row.text);
 }
 
-/** `--top <n>` mode — move a queued prompt to the head of its queue by position, list-wide or
- * `--role`-scoped. One helper so `--top`'s rules are found by name. */
-function runPromptTop(root: string, position: number, role: string | null, json: boolean): void {
-  // The same list-wide resolution the cancel branch uses, one verb on: no --role resolves the
-  // position across `--list`'s per-role sections and moves it in the resolved role's queue;
-  // with --role it is the role-scoped call. A concurrent dequeue reports gone and exits
-  // clean; position 1 of the resolved role is "already first".
-  if (role === null) {
-    const targetRole = resolveListedRole(root, position);
-    let outcome: TopOutcome;
-    try {
-      outcome = movePromptToTop(root, targetRole, position);
-    } catch (err) {
-      return fail(errorMessage(err));
-    }
-    sayTopOutcome(position, targetRole, outcome, true, json);
-    return;
-  }
-  const target = role ?? DIRECTOR_ROLE;
-  let outcome: TopOutcome;
+/** The body of the `--top` and `--bottom` modes: the same list-wide resolution the cancel branch
+ * uses — no `--role` resolves the position across `--list`'s per-role sections and moves it in
+ * the resolved role's queue; with `--role` it is the role-scoped call. A concurrent dequeue
+ * reports gone and exits clean. `move` is movePromptToTop or movePromptToBottom and `verb` the
+ * prose (and json `status`) the resolved move answers with; a throw (out-of-range position, or
+ * "already first"/"already last") exits through fail. One helper so the two reorder verbs share
+ * one resolution, race policy and wording shape. */
+function runPromptReorder(
+  root: string,
+  position: number,
+  role: string | null,
+  json: boolean,
+  move: (root: string, targetRole: string, position: number) => ReorderOutcome,
+  verb: string,
+): void {
+  const labelRole = role === null;
+  const target = labelRole ? resolveListedRole(root, position) : role;
+  let outcome: ReorderOutcome;
   try {
-    outcome = movePromptToTop(root, target, position);
+    outcome = move(root, target, position);
   } catch (err) {
     return fail(errorMessage(err));
   }
-  sayTopOutcome(position, target, outcome, false, json);
+  sayReorderOutcome(position, target, outcome, verb, labelRole, json);
+}
+
+/** `--top <n>` mode — move a queued prompt to the head of its queue by position, list-wide or
+ * `--role`-scoped. One helper so `--top`'s rules are found by name; position 1 of the resolved
+ * role is "already first". */
+function runPromptTop(root: string, position: number, role: string | null, json: boolean): void {
+  runPromptReorder(root, position, role, json, movePromptToTop, "topped");
 }
 
 /** `--bottom <n>` mode — move a queued prompt to the back of its queue by position, list-wide or
  * `--role`-scoped: the mirror of runPromptTop, with the same resolution and gone policy. */
 function runPromptBottom(root: string, position: number, role: string | null, json: boolean): void {
-  if (role === null) {
-    const targetRole = resolveListedRole(root, position);
-    let outcome: BottomOutcome;
-    try {
-      outcome = movePromptToBottom(root, targetRole, position);
-    } catch (err) {
-      return fail(errorMessage(err));
-    }
-    sayBottomOutcome(position, targetRole, outcome, true, json);
-    return;
-  }
-  const target = role ?? DIRECTOR_ROLE;
-  let outcome: BottomOutcome;
-  try {
-    outcome = movePromptToBottom(root, target, position);
-  } catch (err) {
-    return fail(errorMessage(err));
-  }
-  sayBottomOutcome(position, target, outcome, false, json);
+  runPromptReorder(root, position, role, json, movePromptToBottom, "moved to the back");
 }
 
 /** The default (enqueue) mode — the steering-prompt submit form: the `--at` due time, the
