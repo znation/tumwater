@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { cli, cliWithEnv, inProcessEligible, inProcessCallCount } from "./helpers/cli-harness.js";
+import { SUPERVISED_ENV } from "../src/process/supervisor.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
 import { sleep } from "./helpers/wait.js";
@@ -186,5 +187,27 @@ test("the harness switch routes as the plan's guards say: env, PATH, --edit, fol
   assert.ok(inProcessEligible({}, ["questions", "answer", "1", "--file", "decision.md"]));
   } finally {
     if (switchBackup !== undefined) process.env.TUMWATER_TEST_CLI = switchBackup;
+  }
+});
+
+test("a supervised marker in the test process's env forces every call to spawn", () => {
+  // The spawn path strips SUPERVISED_ENV from the child's env (hermeticity); the in-process
+  // path reads the test process's own env, so a marker the orchestrator set — every real run
+  // of the suite carries one — would leak into runCli. The guard reads the live marker, so a
+  // suite run under tumwater keeps the in-process path off entirely, not just for `run`.
+  const backup = process.env[SUPERVISED_ENV];
+  const switchBackup = process.env.TUMWATER_TEST_CLI;
+  delete process.env.TUMWATER_TEST_CLI; // read the guard with the switch off: the marker alone decides
+  try {
+    assert.ok(inProcessEligible({}, ["report", "--json"]), "the marker-free baseline must be eligible");
+    process.env[SUPERVISED_ENV] = "1";
+    assert.ok(!inProcessEligible({}, ["report", "--json"]), "a supervised marker must refuse the in-process path");
+    delete process.env[SUPERVISED_ENV];
+    assert.ok(inProcessEligible({}, ["report", "--json"]), "removing the marker must restore eligibility");
+  } finally {
+    delete process.env[SUPERVISED_ENV];
+    if (backup !== undefined) process.env[SUPERVISED_ENV] = backup;
+    if (switchBackup === undefined) delete process.env.TUMWATER_TEST_CLI;
+    else process.env.TUMWATER_TEST_CLI = switchBackup;
   }
 });
