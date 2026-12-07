@@ -18,6 +18,7 @@ import { eventsLogPath, roleInboxDir, piLogPath } from "../src/paths.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { waitFor } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
@@ -30,15 +31,6 @@ function appendPiLine(root: string, source: string, event: Record<string, unknow
   const file = piLogPath(root, source);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(event)}\n`);
-}
-
-/** Poll until `predicate` holds, failing the test after a few seconds. */
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assert.fail(`timed out waiting for ${what}`);
 }
 
 /** The stable prompt id of the single file in one role's queue. */

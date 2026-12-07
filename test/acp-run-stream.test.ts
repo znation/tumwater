@@ -11,6 +11,7 @@ import path from "node:path";
 import { startRunStream, type RunStream } from "../src/acp/acp-run-stream.js";
 import { piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { waitFor } from "./helpers/wait.js";
 
 /** Append one canonical pi event line to the checkout's director pi log. */
 function appendPi(root: string, event: Record<string, unknown>): void {
@@ -35,15 +36,6 @@ function streamRig(): StreamRig {
     intervalMs: 5,
   });
   return { root, updates, stream };
-}
-
-/** Poll until `predicate` holds, failing the test after a few seconds. */
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assert.fail(`timed out waiting for ${what}`);
 }
 
 const texts = (rig: StreamRig): string[] =>

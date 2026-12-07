@@ -13,6 +13,7 @@ import { startActivityFeed } from "../src/acp/acp-feed.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { eventsLogPath, roleInboxDir, abortRequestPath, piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { waitFor } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
@@ -25,15 +26,6 @@ function appendPiLine(root: string, event: Record<string, unknown>): void {
   const file = piLogPath(root, "director");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(event)}\n`);
-}
-
-/** Poll until `predicate` holds, failing the test after a few seconds. */
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  assert.fail(`timed out waiting for ${what}`);
 }
 
 /** The stable prompt id of the single file in the director's queue. */
