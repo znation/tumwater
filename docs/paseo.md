@@ -53,10 +53,14 @@ Opening a Tumwater agent on a workspace opens a session against that checkout's 
 
 ## Talking to the team
 
-Plain messages are director prompts: a message lands in the director's inbox and the director acts
-on it in its run, and the turn ends when that run does — a director prompt can wait minutes (and
-queue behind other work), by design. Later prompts queue in order. Images ride a plain message as
-attachments; the director's run reads them.
+A plain message is a prompt for the role the `send to` option picks — the director by default —
+and a director prompt can wait minutes (and queue behind other work), by design. Later prompts
+queue in order. Images ride a plain message as attachments; the picked role's run reads them.
+
+The `send to` config option picks whose queue that is: the director (the default) or any role
+enabled in the checkout's `tumwater.json`, choices read fresh on every answer. If the picked role
+stops being enabled, the message follows the director and one message says so until you pick
+another role. `/prompt <role> <text>` still routes one message regardless of the picker.
 
 The mode picker (`session/set_mode`) is the team's power switch: `running` launches the team when
 it is down and resumes it when paused, `paused` pauses it, and `stopped` stops it now.
