@@ -1057,6 +1057,17 @@ Usage:
                                    --contract prints a contract error and exits 2; needs no
                                    ready repo — a directory with no tumwater.json answers
                                    state "none"
+  tumwater paseo control --contract <n> --cwd <dir>
+                         --action pause|resume|wake|stop|answer [--question <n>
+                         --decision <text>]
+                                   Run one team control over the checkout at --cwd and answer
+                                   one JSON value: {contract, ok, message} — the pause,
+                                   resume, all-roles wake, stop and question answer the CLI
+                                   and the dashboard run, with the same sentences they print.
+                                   A contract or flag problem prints the usage/contract error
+                                   document and exits 2; an action the checkout refuses (stop
+                                   with no team, answer on a missing question) answers ok: false
+                                   with its sentence
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

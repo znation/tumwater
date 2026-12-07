@@ -9,31 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 1b/13: `tumwater paseo control` runs the pause, resume, wake, stop and answer actions over the contract and answers `{ contract, ok, message }` JSON (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13; requires Paseo plugin part 1a/13 landed; design in plans/paseo-plugin.md "The contract: `tumwater paseo`"; touches src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-control.test.ts test/cli-paseo.test.ts)
-
-**Goal.** The actions half of P3 of plans/paseo-plugin.md: the pause, resume, wake, stop and
-answer controls the Command Center and question cards run, served as JSON over the contract
-part 1a/13 opened. An exploring run already mapped the cores (`pauseTeam`, `resumeTeam`,
-`requestWake`, the stop signal path `cmdStop` uses, `tryAnswerQuestion` + `wakeQuestionAsker`):
-write against them directly, not re-explore.
-
-**Approach.**
-- New `src/paseo/paseo-control.ts`: `pause`, `resume`, `wake` (all roles), `stop` and `answer`
-  (`--question <n> --decision <text>`) over the cores the dashboard uses (`pauseTeam`,
-  `resumeTeam`, `requestWake`, the stop signal path `cmdStop` uses, `tryAnswerQuestion` +
-  `wakeQuestionAsker`), answering `{ contract, ok, message }` with the same sentences the CLI
-  prints.
-  None may call a core that exits the process.
-- `tumwater paseo control --contract <n> --cwd <dir> --action <a> …` in the cli-paseo.ts part
-  1a/13 created: flag specs, help text, and the docs/cli.md row extended.
-
-**Acceptance criteria.**
-- test/paseo-control.test.ts: each action changes the same marker or request file as its CLI
-  command and answers `ok: true`; `answer` on a question number that does not exist answers
-  `ok: false` with the core's sentence; `stop` with no team running answers `ok: false`.
-- test/cli-paseo.test.ts: `control` prints exactly one JSON value; a bad or missing `--action`
-  answers the contract's `{ contract, error, message }` error JSON and exits non-zero.
-
 ### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1a/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts)
 
 **Goal.** P2, P3, P6: a separate package, `tumwater-paseo`, that installing in Paseo turns into the

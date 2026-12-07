@@ -1,5 +1,5 @@
 /** `tumwater paseo` — the Paseo plugin's interface (plans/paseo-plugin.md "The contract").
- * Part 1a/13 lands `status`; part 1b/13 adds `control` to this same file. Every subcommand
+ * Part 1a/13 lands `status`; part 1b/13 added `control` to this same file. Every subcommand
  * requires `--contract <n>`, answers exactly one JSON value on stdout, and prints a contract
  * error document with exit code 2 when the contract is missing or unsupported. Nothing here
  * exits through `fail()`: the plugin shows the JSON `message` as is, so prose failures would
@@ -14,7 +14,14 @@ import {
   SUPPORTED_PASEO_CONTRACTS,
   tumwaterVersion,
 } from "../paseo/paseo-contract.js";
+import {
+  isPaseoControlAction,
+  PASEO_CONTROL_ACTIONS,
+  runPaseoControlAction,
+  type PaseoControlAction,
+} from "../paseo/paseo-control.js";
 import { collectStatusRow, type PaseoStatusRow } from "../paseo/paseo-status.js";
+import { repoToplevel } from "../git/git.js";
 import { sayJsonLine } from "../terminal.js";
 
 /** The answer shape every `tumwater paseo` value carries: the contract version plus one or more
@@ -83,11 +90,121 @@ async function statusAnswer(contract: number, cwds: readonly string[]): Promise<
   return { contract, tumwaterVersion: tumwaterVersion(), checkouts };
 }
 
+/** The parsed `control` flags: contract, the one target `--cwd`, the action, and the `answer`
+ * pair. The action's own validity (answer needs `--question`/`--decision`, the others must not
+ * carry them) is checked here too, so every refusal is the usage error document, exit 2. */
+interface ParsedControl {
+  contract: number;
+  cwd: string;
+  action: PaseoControlAction;
+  question: number | null;
+  decision: string | null;
+}
+
+/** Parse `tumwater paseo control`'s flags: `--contract`, exactly one `--cwd`, `--action`,
+ * and `--question <n>` / `--decision <text>` for the answer action. Returns the parsed
+ * values, or the contract error document (bad `--contract`) or a usage error document (any
+ * other flag problem). */
+function parseControlArgs(
+  args: readonly string[],
+): { ok: true; parsed: ParsedControl } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let cwd: string | null = null;
+  let action: string | null = null;
+  let question: string | null = null;
+  let decision: string | null = null;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: { contract: PASEO_CONTRACT, error: "usage", message },
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    const takesValue =
+      arg === "--contract" || arg === "--cwd" || arg === "--action" ||
+      arg === "--question" || arg === "--decision";
+    if (!takesValue) return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    // A decision is operator prose: only its absence (or a rival flag's value claiming it)
+    // is a usage error, so its value may start with "--". Every other flag's may not.
+    const valueMissing =
+      value === undefined || (arg !== "--decision" && value.startsWith("--"));
+    if (valueMissing) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--cwd") {
+      if (cwd !== null) return usage("control takes exactly one --cwd");
+      cwd = value;
+    } else if (arg === "--action") action = value;
+    else if (arg === "--question") question = value;
+    else decision = value;
+    i++;
+  }
+  if (contractRaw === null)
+    return { ok: false, answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(null) } };
+  const asked = Number(contractRaw);
+  if (!Number.isInteger(asked) || !SUPPORTED_PASEO_CONTRACTS.includes(asked))
+    return {
+      ok: false,
+      answer: {
+        contract: PASEO_CONTRACT,
+        ...contractErrorDocument(Number.isInteger(asked) ? asked : null),
+      },
+    };
+  if (action === null) return usage("control needs --action");
+  if (!isPaseoControlAction(action))
+    return usage(`unknown --action: ${action} — try one of ${PASEO_CONTROL_ACTIONS.join(", ")}`);
+  if (action === "answer") {
+    if (question === null) return usage("answer needs --question <n>");
+    if (!/^\d+$/.test(question) || Number(question) < 1)
+      return usage(`--question needs a positive question number (got "${question}")`);
+    if (decision === null) return usage("answer needs --decision <text>");
+  } else if (question !== null || decision !== null) {
+    return usage("--question and --decision only apply to --action answer");
+  }
+  if (cwd === null) return usage("control needs --cwd <dir>");
+  return {
+    ok: true,
+    parsed: {
+      contract: asked,
+      cwd,
+      action,
+      question: question === null ? null : Number(question),
+      decision,
+    },
+  };
+}
+
+/** Build the control answer: resolve `--cwd` to its git toplevel (status answers `none` for
+ * a directory with none; a control action has no marker home there and says so), run the
+ * action, and answer `{ contract, ok, message }`. */
+async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
+  const dir = path.resolve(parsed.cwd);
+  const toplevel = await repoToplevel(dir);
+  if (toplevel === null)
+    return { contract: parsed.contract, ok: false, message: `${dir} is not a git checkout` };
+  const result = await runPaseoControlAction(
+    toplevel,
+    parsed.action,
+    parsed.question,
+    parsed.decision,
+  );
+  return { contract: parsed.contract, ok: result.ok, message: result.message };
+}
+
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
 export async function cmdPaseo(args: readonly string[]): Promise<void> {
   const [subcommand, ...rest] = args;
+  if (subcommand === "control") {
+    const parsed = parseControlArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    sayJsonLine(await controlAnswer(parsed.parsed));
+    return;
+  }
   if (subcommand !== "status") {
     sayJsonLine({
       contract: PASEO_CONTRACT,

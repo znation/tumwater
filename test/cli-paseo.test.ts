@@ -1,14 +1,15 @@
-/** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status`: stdout is exactly one
- * JSON value, the handshake with no `--cwd`, one row per `--cwd` in order, and exit code 2 with
- * the contract error document for a missing or unsupported `--contract`. The `paseo` command is
- * not in the harness's in-process allowlist, so these spawn the built CLI like every other
- * spawn-path test. */
+/** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status` and `… control`:
+ * stdout is exactly one JSON value, the handshake with no `--cwd`, one row per `--cwd` in
+ * order, and exit code 2 with the contract error document for a missing or unsupported
+ * `--contract`. The `paseo` command is not in the harness's in-process allowlist, so these
+ * spawn the built CLI like every other spawn-path test. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { cli } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
+import { pausedPath } from "../src/paths.js";
 
 test("status answers exactly one JSON value: the handshake with no --cwd", async () => {
   const res = await cli(tmpdir("paseo-handshake-"), "paseo", "status", "--contract", "1");
@@ -64,4 +65,85 @@ test("a missing --contract exits 2 with asked null", async () => {
   assert.equal(value.error, "contract");
   assert.equal(value.asked, null);
   assert.deepEqual(value.supported, [1]);
+});
+
+test("control prints exactly one JSON value and writes the paused marker", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-control-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "pause",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.ok, true);
+  assert.equal(typeof value.message, "string");
+  assert.ok(fs.existsSync(pausedPath(root)));
+});
+
+test("a missing or bad --action exits 2 with the usage error document", async () => {
+  const root = await initializedRepo();
+  const missing = await cli(tmpdir("paseo-ctl-noaction-"), "paseo", "control", "--contract", "1", "--cwd", root);
+  assert.equal(missing.code, 2);
+  const missingValue = JSON.parse(missing.stdout);
+  assert.equal(missingValue.contract, 1);
+  assert.equal(missingValue.error, "usage");
+  assert.equal(typeof missingValue.message, "string");
+  const bad = await cli(
+    tmpdir("paseo-ctl-badaction-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "destroy",
+  );
+  assert.equal(bad.code, 2);
+  assert.equal(JSON.parse(bad.stdout).error, "usage");
+});
+
+test("control --contract 2 exits 2 with the contract error document", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-contract-"),
+    "paseo",
+    "control",
+    "--contract",
+    "2",
+    "--cwd",
+    root,
+    "--action",
+    "pause",
+  );
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "contract");
+  assert.equal(value.asked, 2);
+  assert.deepEqual(value.supported, [1]);
+});
+
+test("answer without its --question/--decision pair exits 2 with a usage error", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-answer-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "answer",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).error, "usage");
 });

@@ -1,0 +1,88 @@
+/** test/paseo-control.test.ts — the action core behind `tumwater paseo control`
+ * (plans/paseo-plugin.md part 1b/13): each action changes the same marker or request file its
+ * CLI command writes and answers `ok: true`; the refusals (`answer` on a missing question,
+ * `stop` with no team running) answer `ok: false` with the core's sentence — no action may
+ * exit the process. These run `runPaseoControlAction` in-process; the CLI surface (one JSON
+ * value, usage refusals) is test/cli-paseo.test.ts. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { initProject } from "../src/init/init.js";
+import { NO_HARNESS_ERROR } from "../src/operator/operator-intent.js";
+import { runPaseoControlAction } from "../src/paseo/paseo-control.js";
+import { pausedPath } from "../src/paths.js";
+import { isTeamPaused } from "../src/team/team-state.js";
+import { makeRepo } from "./fixtures/repo-fixtures.js";
+
+/** An initialized repo, ready for one control action. */
+async function repo(): Promise<string> {
+  const root = makeRepo();
+  await initProject(root, "control core");
+  return root;
+}
+
+test("pause writes the paused marker and answers ok: true; a second pause says already paused", async () => {
+  const root = await repo();
+  const res = await runPaseoControlAction(root, "pause", null, null);
+  assert.equal(res.ok, true);
+  assert.ok(res.message.startsWith("team paused"));
+  assert.equal(isTeamPaused(root), true);
+  assert.equal(fs.existsSync(pausedPath(root)), true);
+  const again = await runPaseoControlAction(root, "pause", null, null);
+  assert.equal(again.ok, true);
+  assert.equal(again.message, "already paused");
+});
+
+test("resume lifts the paused marker and answers ok: true; a second resume says not paused", async () => {
+  const root = await repo();
+  await runPaseoControlAction(root, "pause", null, null);
+  const res = await runPaseoControlAction(root, "resume", null, null);
+  assert.equal(res.ok, true);
+  assert.ok(res.message.startsWith("team resumed"));
+  assert.equal(isTeamPaused(root), false);
+  assert.equal(fs.existsSync(pausedPath(root)), false);
+  const again = await runPaseoControlAction(root, "resume", null, null);
+  assert.equal(again.ok, true);
+  assert.equal(again.message, "not paused");
+});
+
+test("wake answers ok: true with the wake confirmation", async () => {
+  const root = await repo();
+  const res = await runPaseoControlAction(root, "wake", null, null);
+  assert.equal(res.ok, true);
+  assert.ok(res.message.includes("wake"));
+});
+
+test("stop with no team running answers ok: false with NO_HARNESS_ERROR", async () => {
+  const root = await repo();
+  const res = await runPaseoControlAction(root, "stop", null, null);
+  assert.equal(res.ok, false);
+  assert.equal(res.message, NO_HARNESS_ERROR);
+});
+
+test("answer on a question number that does not exist answers ok: false", async () => {
+  const root = await repo();
+  const res = await runPaseoControlAction(root, "answer", 1, "ship it");
+  assert.equal(res.ok, false);
+  assert.equal(res.message, "no question at position 1 (0 open)");
+});
+
+test("answer records the decision, moves the block and wakes the asker", async () => {
+  const root = await repo();
+  fs.writeFileSync(
+    path.join(root, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Ship X? (asked by plan 2026-10-12)\n\nbody\n\n## Answered\n\n_None._\n",
+  );
+  const res = await runPaseoControlAction(root, "answer", 1, "yes");
+  assert.equal(res.ok, true);
+  assert.ok(res.message.startsWith("answered question 1: Ship X? (asked by plan 2026-10-12)"));
+  assert.ok(res.message.includes("moved to ## Answered"));
+  // The asker clause names a known role, so the wake sentence rides the confirmation.
+  assert.ok(res.message.includes(" — "));
+  const md = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  assert.ok(md.includes("## Answered"));
+  assert.ok(md.includes("Ship X?"));
+  assert.ok(!md.split("## Answered")[0]?.includes("Ship X?"));
+});
