@@ -5,6 +5,12 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `the stage-check merge-base test reds only in the full-file run, not solo, on an unmodified tree` (found by the dedupe role 2026-12-06) — fixed 2026-12-07 by the bugfix role
+
+Root cause: `src/git/git-run.ts`'s `resolvedGitBin()` resolves the git binary once per process and caches it. An earlier test in the file warmed that cache under the unmodified PATH — on macOS the first git there is `/usr/bin/git`, so the cache holds the xcrun-resolved ABSOLUTE real-git path — and every later harness git spawn then used that cached path, bypassing the fake bin dir `loggingGit` prepends to PATH. The wrapper logged no `merge-base` line, so the test's `0 !== 1` was a leaked resolve-once cache, not stage-check behavior; solo runs passed because the cache was cold and resolution spawned by name, which does follow PATH. Fix: `resetResolvedGit` is now exported, and `loggingGit` resets it when installing the fake and on restore, so the PATH swap is what the next harness call sees (fixing the fixture for every consumer at once). Regression test in `test/git-resolve.test.ts`: warm the cache under the original PATH, install `loggingGit`, run a harness git call, and assert the fake logged it — red before the fixture fix, green after.
+
+**Validation gap:** none — the full-file run reproduced it 3/3 red on the unmodified tree and 3/3 green after the fix; the cache-bypass cause was confirmed by the new regression test failing without the fixture fix.
+
 ### `an ACP peer response whose error is null crashes the transport instead of settling the pending request` (found by the improve role 2026-12-06) — fixed 2026-12-06 by the bugfix role
 
 **Symptom.** `startRpcServer`'s response branch (src/acp/acp-rpc.ts, the `wire.error !== undefined`

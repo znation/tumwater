@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { initProject } from "../../src/init/init.js";
 import { ensureWorktree } from "../../src/git/worktree.js";
+import { resetResolvedGit } from "../../src/git/git-run.js";
 import { ensureParentDir } from "../../src/files/files.js";
 import { pathPrepend, projManifest, writeScript } from "../fakes/fake-commands.js";
 
@@ -130,7 +131,16 @@ export function loggingGit(logFile: string): () => void {
   const dir = tmpdir("fake-git-");
   const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim().split("\n")[0];
   writeScript(path.join(dir, "git"), `echo "$@" >> ${logFile}\nexec "${real}" "$@"`);
-  return pathPrepend(dir);
+  const restorePath = pathPrepend(dir);
+  // The harness resolves its git binary once per process (git-run.ts's resolvedGitBin), so a
+  // cache warmed under the original PATH would spawn the cached absolute binary and bypass the
+  // fake this fixture just installed — the log would stay empty. Reset both directions so the
+  // PATH swap is what the next harness call sees.
+  resetResolvedGit();
+  return () => {
+    restorePath();
+    resetResolvedGit();
+  };
 }
 
 export function gitOnlyBinDir(prefix = "tumwater-test-bin-"): string {

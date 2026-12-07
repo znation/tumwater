@@ -126,7 +126,11 @@ export const GIT_MISSING_MESSAGE =
 
 let resolvedGit: string | null | undefined;
 
-function resetResolvedGit(): void {
+/** Clear the resolve-once cache so the next resolution walks PATH again. Exported for tests
+ * that swap git on PATH mid-process (test/fixtures/repo-fixtures.ts's `loggingGit`): a cache
+ * warmed under the original PATH would otherwise spawn the cached absolute binary and bypass
+ * the fake the test just installed. */
+export function resetResolvedGit(): void {
   resolvedGit = undefined;
 }
 
