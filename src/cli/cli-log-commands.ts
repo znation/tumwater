@@ -200,10 +200,12 @@ async function cmdLogsStartLog(root: string, args: string[], seams: FollowSeams)
   }
   // One say() per line keeps the output the file's content (say supplies the final newline of
   // each); the split's trailing empty element from a newline-terminated file is not a line, and
-  // no text at all (a missing file under -f) is no line — not a blank one.
+  // no text at all (a missing file under -f) is no line — not a blank one. Under -f a torn
+  // trailing line is held back too: coveredEnd sits before it, so the follow delivers it whole
+  // once its writer completes it, and printing the fragment now would print it twice.
   if (text.length > 0) {
     const lines = text.split("\n");
-    if (text.endsWith("\n")) lines.pop();
+    if (text.endsWith("\n") || follow) lines.pop();
     print(lines);
   }
   if (!follow) return;

@@ -101,7 +101,9 @@ test("logs --start-log -f with no start log begins anyway and prints once the fi
   try {
     void cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent, intervalMs: 10 }).then(() => (done = true));
     await sleep(50);
-    assert.equal(cap.out(), "", "the missing-note never prints under -f — the view just waits");
+    // node --test reports to its parent over stdout, so the capture can hold runner bytes: pin
+    // the missing-note's absence, not an empty capture.
+    assert.ok(!cap.out().includes("no start log — the team has not been started"), "the missing-note never prints under -f — the view just waits");
     ensureParentDir(file);
     fs.writeFileSync(file, "late boot line\n");
     const until = async (cond: () => boolean) => {
@@ -109,6 +111,32 @@ test("logs --start-log -f with no start log begins anyway and prints once the fi
       assert.ok(cond(), "condition met within 5s");
     };
     await until(() => cap.out().includes("late boot line\n"));
+    parent = 1;
+    await until(() => done);
+  } finally {
+    cap.restore();
+  }
+});
+
+test("logs --start-log -f holds back a torn trailing line and prints it once, whole", async () => {
+  const repo = makeRepo();
+  const file = startLogPath(repo);
+  ensureParentDir(file);
+  fs.writeFileSync(file, "booted\nhalf a li");
+  const cap = captureStdout();
+  let parent = 4242;
+  let done = false;
+  try {
+    void cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent, intervalMs: 10 }).then(() => (done = true));
+    const until = async (cond: () => boolean) => {
+      for (let i = 0; i < 500 && !cond(); i++) await sleep(10);
+      assert.ok(cond(), "condition met within 5s");
+    };
+    await until(() => cap.out().includes("booted\n"));
+    fs.appendFileSync(file, "ne\n");
+    await until(() => cap.out().includes("half a line\n"));
+    assert.ok(!cap.out().includes("half a li\n"), "the torn fragment never prints on its own");
+    assert.equal(cap.out().split("half a line\n").length, 2, "the completed line prints exactly once");
     parent = 1;
     await until(() => done);
   } finally {
