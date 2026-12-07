@@ -1,7 +1,7 @@
 /** The JSON-RPC transport (src/acp/acp-rpc.ts): line framing, the id echo, the -32700/-32601
  * answers, and the agent's own request id space. In-process over PassThrough pairs. */
 
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import {
@@ -31,6 +31,7 @@ function rig(): Rig {
       requests.push({ method, params });
       if (method === "boom") throw new RpcError(INVALID_PARAMS_CODE, "bad params");
       if (method === "crash") throw new Error("unexpected");
+      if (method === "stringthrow") throw "plain string"; // A non-Error throw takes the String() arm.
       if (method !== "say") throw methodNotFound(method); // The table's own unknown-method path.
       return { echo: params };
     },
@@ -102,6 +103,77 @@ test("a notification reaches the handler and answers nothing", async () => {
   client.notify("seen", { a: 1 });
   await drain();
   assert.deepEqual(notifications, [{ method: "seen", params: { a: 1 } }]);
+});
+
+test("a non-Error handler throw answers -32603 with its String() text", async () => {
+  const { client } = rig();
+  await assert.rejects(client.request("stringthrow", {}), /plain string/);
+  const frame = await client.nextError();
+  assert.equal(frame.code, INTERNAL_ERROR_CODE);
+  assert.equal(frame.message, "plain string");
+});
+
+test("a peer error answer rejects the agent's request; a messageless one rejects 'peer error'", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const seen: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { seen.push(chunk.toString("utf8")); });
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  const first = server.sendRequest("one", {});
+  await drain();
+  const id1 = JSON.parse(seen.join("")).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: id1, error: { code: -1, message: "peer says no" } })}\n`);
+  await assert.rejects(first, /peer says no/);
+  const second = server.sendRequest("two", {});
+  await drain();
+  const id2 = JSON.parse(seen[seen.length - 1]!).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: id2, error: { code: -1 } })}\n`);
+  await assert.rejects(second, /peer error/);
+});
+
+test("an answer for an id we never sent is dropped and the real answer still settles", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const seen: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { seen.push(chunk.toString("utf8")); });
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  const reply = server.sendRequest("hello", {});
+  await drain();
+  const id = JSON.parse(seen.join("")).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: "agent-999", error: { code: -1, message: "stray" } })}\n`);
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id, result: "ok" })}\n`);
+  assert.equal(await reply, "ok");
+});
+
+test("a throwing notification handler reports to stderr and the server keeps answering", async (t: TestContext) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const requests: string[] = [];
+  startRpcServer(toAgent, fromAgent, {
+    request(method) { requests.push(method); return "ok"; },
+    notify(method) { throw new Error(`bad ${method}`); },
+  });
+  const client = acpClientOver(toAgent, fromAgent);
+  client.notify("splat", {});
+  await drain();
+  assert.equal(errors.mock.callCount(), 1);
+  assert.match(String(errors.mock.calls[0]!.arguments[0]), /notification splat failed: bad splat/);
+  assert.deepEqual(await client.request("after", {}), "ok"); // The bad notification cannot stop the server.
+  assert.deepEqual(requests, ["after"]);
+});
+
+test("an id with a non-string method answers -32700 with the id echoed", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: 5, method: 42 })}\n`);
+  await drain();
+  const frame = JSON.parse(lines.join(""));
+  assert.equal(frame.id, 5);
+  assert.equal(frame.error.code, PARSE_ERROR_CODE);
 });
 
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
