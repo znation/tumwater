@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { fail, say, sayJson, sayJsonLine } from "../terminal.js";
 import { hasFollowFlag, LOGS_TRANSCRIPT_VALUE_ERROR } from "./cli-flag-specs.js";
 import { betweenWindow, durationLabel } from "../text/duration.js";
@@ -23,7 +24,8 @@ import { splitCommaList } from "../text/text.js";
 import { createTranscriptFilter, createTranscriptRenderer } from "../ui/transcript.js";
 import { readTranscriptTail } from "../ui/transcript-tail.js";
 import { isNotableEvent } from "../ui/tone.js";
-import { eventsLogPath, piLogPath } from "../paths.js";
+import { eventsLogPath, piLogPath, startLogPath } from "../paths.js";
+import { readTailTextWithEnd } from "../files/tail.js";
 
 /** The read-only observing half of the CLI's non-dispatch commands: `tumwater logs` and its
  * `--transcript` view, split out of cli.ts so the entry point stays a dispatch table. Unlike
@@ -116,9 +118,17 @@ const LOGS_MAX_EVENTS = 100_000;
  * past window of it and `--role` keeping only the listed roles' events (a base role id takes its
  * instances too),
  * or with `--transcript` one role's agent transcript (see cmdLogsTranscript), which also accepts
- * `--json` for one document of its rendered lines. `-f` follows until
+ * `--json` for one document of its rendered lines, or with `--start-log` the detached team's
+ * raw start log (see cmdLogsStartLog). `-f` follows until
  * Ctrl+C or until its parent process exits. */
 export async function cmdLogs(root: string, args: string[], seams: FollowSeams = {}): Promise<void> {
+  // `--start-log` swaps the view from the event log to the detached team's raw start log —
+  // every other logs flag refuses beside it (cmdLogsStartLog owns the refusals), so the event
+  // log's flag parsing never runs for this view.
+  if (args.includes("--start-log")) {
+    await cmdLogsStartLog(root, args, seams);
+    return;
+  }
   const feed = parseLogsFeed(root, args);
   // `--since <duration>` is the window-shaped view over the same event log the -n view dumps:
   // it reads a bounded past window (event-window.ts's day-keyed backwards scan) and prints the
@@ -143,6 +153,61 @@ export async function cmdLogs(root: string, args: string[], seams: FollowSeams =
     return;
   }
   await sayLogsTail(root, feed, limit, seams);
+}
+
+/** The rival refusal's why-clause: every other logs flag fails beside `--start-log` with the
+ * same sentence, naming both flags and what the view actually reads. */
+const START_LOG_RIVAL_WHY = "the --start-log view is the detached team's raw start log, not the event log";
+
+/** The no-start-log prose: exit 0 (the team simply has not been started with --detach here),
+ * the view's answer where the event feed's empty log prints nothing. */
+const START_LOG_MISSING_NOTE = "no start log — the team has not been started with --detach in this checkout";
+
+/** The flags `--start-log` refuses beside it: everything else in the `logs` vocabulary takes a
+ * view of the event log (or the transcript), and the start log is neither. `-f/--follow` and
+ * `--grep` compose with the view, so they are not rivals. */
+const START_LOG_RIVALS = ["--role", "--result", "--type", "-n", "--since", "--until", "--count", "--notable", "--json", "--prompt", "--transcript"];
+
+/** `tumwater logs --start-log [-f] [--grep <text>]`: print the raw stdout/stderr
+ * `tumwater start --detach` appends to .tumwater/log/start.log, verbatim — no event formatting,
+ * no feed shaping, the file's own lines and blank lines exactly as written (INV-A3 pins the
+ * event feed's grep, which this view does not use). `--grep <text>` keeps only the lines
+ * containing the text, case-insensitively, in file order. `-f` composes through
+ * followUntilParentGone: the current file's lines print first, then every line appended after
+ * (a missing file is tolerated — the follow begins anyway and delivers the file once the team's
+ * launch creates it). The rotated archive (start.log.1 past 16 MiB) is out of scope: the view
+ * reads the current log only. Every other logs flag refuses beside it, naming both flags. */
+async function cmdLogsStartLog(root: string, args: string[], seams: FollowSeams): Promise<void> {
+  // The grep value is lifted out first, so a flag-shaped pattern (`--grep -n`) cannot
+  // impersonate a rival: the refusals scan `rest`, which holds no value tokens.
+  const { rest, pattern } = parseGrepFlag(args, GREP_VALUE_ERROR);
+  for (const rival of START_LOG_RIVALS)
+    if (rest.includes(rival)) failRivalShapes("logs --start-log", rival, START_LOG_RIVAL_WHY);
+  const needle = pattern === null ? null : pattern.toLowerCase();
+  const follow = hasFollowFlag(args);
+  const file = startLogPath(root);
+  // The whole current log, plus the byte end backed up to the last complete line — the follow
+  // seeds from it so a torn trailing line is re-delivered whole once its writer completes it
+  // (readTailTextWithEnd's contract; "" and offset 0 for a missing file).
+  const { text, coveredEnd } = readTailTextWithEnd(file, () => true);
+  const print = (lines: string[]): void => {
+    for (const line of lines)
+      if (needle === null || line.toLowerCase().includes(needle)) say(line);
+  };
+  if (!fs.existsSync(file) && !follow) {
+    say(START_LOG_MISSING_NOTE);
+    return;
+  }
+  // One say() per line keeps the output the file's content (say supplies the final newline of
+  // each); the split's trailing empty element from a newline-terminated file is not a line, and
+  // no text at all (a missing file under -f) is no line — not a blank one.
+  if (text.length > 0) {
+    const lines = text.split("\n");
+    if (text.endsWith("\n")) lines.pop();
+    print(lines);
+  }
+  if (!follow) return;
+  await followUntilParentGone(file, coveredEnd, print, seams);
 }
 
 interface LogsFeed {

@@ -194,6 +194,13 @@ Usage:
                                    (--prompt also shows each run's exact prompt text)
                                    (--grep keeps only the entries containing the text, under their run's separator)
                                    (--json prints one { "transcript": [...] } document of the rendered lines, an empty transcript an empty array; it refuses -f/--follow and composes with -n, --prompt and --grep)
+  tumwater logs --start-log [-f/--follow] [--grep <text>]
+                                   Show the raw stdout/stderr \`tumwater start --detach\` appends to
+                                   .tumwater/log/start.log, verbatim (--grep keeps only the lines
+                                   containing the text, case-insensitively; -f prints the current
+                                   file's lines and then follows every line appended after, a
+                                   missing log one it begins anyway; every other logs flag refuses
+                                   beside it)
   tumwater notify --test [--json]     Run the configured notify hook once with a synthetic event
                                    so the command can be checked before a real page
                                    (--json answers one { "command", "status", "exitCode", "timedOut" }

@@ -647,7 +647,7 @@ async function reportDetachedStart(root: string, args: string[], json: boolean):
     return;
   }
   if (outcome.status === "started") {
-    say(`team started in the background (pid ${outcome.pid}); output in ${path.relative(root, outcome.log)}`);
+    say(`team started in the background (pid ${outcome.pid}); output in ${path.relative(root, outcome.log)} — follow it with \`tumwater logs --start-log -f\``);
     return;
   }
   say(outcome.tail ?? "");

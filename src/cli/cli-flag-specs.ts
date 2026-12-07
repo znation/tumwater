@@ -157,6 +157,11 @@ export const LOGS_TRANSCRIPT_FLAG: FlagSpec = {
   missingValue: LOGS_TRANSCRIPT_VALUE_ERROR,
 };
 
+/** The `--start-log` flag spec of `logs`: the detached team's raw start log view
+ * (cli-log-commands.ts's cmdLogsStartLog). Value-less, like NOTABLE_FLAG: the command body
+ * owns the rival-flag refusals beside it. */
+export const LOGS_START_LOG_FLAG: FlagSpec = { names: ["--start-log"] };
+
 /** The `--for <duration>` flag spec factory, accepted by `pause` (the timed pause) and
  * `run` (the windowed run): one definition of the flag's spelling and value shape, beside
  * ROLE_FLAG, so the gate's accepted vocabulary and parseDurationFlag's error messages cannot

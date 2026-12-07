@@ -58,7 +58,7 @@ test("start --detach exits 0, the team outlives the launcher, and stop cleans up
     assert.equal(r.code, 0, `exit 0 (stderr: ${r.stderr})`);
     assert.match(
       r.stdout,
-      /team started in the background \(pid \d+\); output in \.tumwater\/log\/start\.log/,
+      /team started in the background \(pid \d+\); output in \.tumwater\/log\/start\.log — follow it with `tumwater logs --start-log -f`/,
       `the started line: ${r.stdout}`,
     );
 

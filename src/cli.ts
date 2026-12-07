@@ -33,6 +33,7 @@ import {
   modelFlagSpec,
   byFlagSpec,
   LOGS_TRANSCRIPT_FLAG,
+  LOGS_START_LOG_FLAG,
   ROLE_FLAG,
   START_FLAG_SPECS,
   sinceFlagSpec,
@@ -214,6 +215,7 @@ async function cmdLogsCase(root: string, args: string[]): Promise<void> {
     NOTABLE_FLAG,
     ROLE_FLAG,
     LOGS_TRANSCRIPT_FLAG,
+    LOGS_START_LOG_FLAG,
     PROMPT_FLAG,
   ]);
   await requireReadyRepo(root);
