@@ -144,6 +144,33 @@ test("startTeamDetached reports a failed launch with the log's tail (the part-4 
   });
 });
 
+test("start --detach reports a failed launch on the --json and prose paths (both exit 1)", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach failure render");
+  allRolesDisabled(repo);
+  await withPi("exit 0", async () => {
+    // The --json path: stdout holds exactly one document — the acknowledgement shape with the
+    // failure outcome (no pid, no tail: the prose tail would break the document's stdout) — and
+    // the one-line reason goes to stderr through fail()'s exit 1.
+    const json = await cli(repo, "start", "--detach", "--json");
+    assert.equal(json.code, 1, `--json failed launch exits 1 (stderr: ${json.stderr})`);
+    const doc = JSON.parse(json.stdout);
+    assert.equal(doc.command, "start");
+    assert.equal(doc.status, "failed");
+    assert.equal(doc.log, fs.realpathSync(startLogPath(repo)));
+    assert.equal("pid" in doc, false, "a failed launch carries no pid");
+    assert.equal("tail" in doc, false, "the log's tail stays off the JSON document");
+    assert.match(json.stderr, /the child exited \(code \d+\)/);
+
+    // The prose path: the log's last lines print on stdout, and the failure names the reason and
+    // where the tail came from on stderr, through fail()'s exit 1.
+    const prose = await cli(repo, "start", "--detach");
+    assert.equal(prose.code, 1, `prose failed launch exits 1 (stderr: ${prose.stderr})`);
+    assert.match(prose.stdout, /no roles enabled/, "the log's tail prints on stdout");
+    assert.match(prose.stderr, /the child exited \(code \d+\) — the last 20 lines of \.tumwater\/log\/start\.log are above/);
+  });
+});
+
 test("start --detach in a linked worktree runs that worktree's team; the main checkout refuses elsewhere", async () => {
   const repo = makeRepo();
   await initProject(repo, "detach worktree main");
