@@ -1,10 +1,12 @@
 /** The `tumwater acp` method table over the JSON-RPC transport: `initialize`, `session/new`,
- * `session/prompt` and `session/cancel` (plans/paseo-acp.md part 1). The server takes injected
- * streams plus the repo resolver, branch reader, config probe, id generator and version, so
- * tests drive it in-process without a git repo, a filesystem or a clock. Part 1 touches no team:
- * a session records whether its checkout is initialized (later parts read that to attach, start
- * or offer `/init`) and every turn is one step long — a cancel that has already landed when the
- * turn checks wins, and anything after the reply is a no-op. */
+ * `session/prompt` and `session/cancel` (plans/paseo-acp.md part 1, session opening in part
+ * 4a). The server takes injected streams plus the repo resolver, branch reader, config probe,
+ * id generator and version, so tests drive it in-process without a git repo, a filesystem or a
+ * clock. An uninitialized checkout opens as part 1 left it — no team, no modes; an initialized
+ * one attaches to the checkout's team, starts one, or refuses when the repository's team runs
+ * elsewhere (src/acp/acp-session-open.ts), and answers the mode picker and the `feed` config
+ * option. Every turn is still one step long — a cancel that has already landed when the turn
+ * checks wins, and anything after the reply is a no-op. */
 
 import path from "node:path";
 import crypto from "node:crypto";
@@ -18,6 +20,12 @@ import {
   RpcError,
   type RpcServer,
 } from "./acp-rpc.js";
+import {
+  defaultSessionOpenDeps,
+  openTeamSession,
+  type SessionOpenDeps,
+} from "./acp-session-open.js";
+import { agentMessageChunk } from "./acp-updates.js";
 
 /** The ACP protocol version the agent answers `initialize` with (ACP v1). */
 export const PROTOCOL_VERSION = 1;
@@ -63,6 +71,9 @@ interface AcpServerOptions {
   version?: string;
   /** Where a notification handler's throw goes (defaults to the transport's stderr report). */
   onNotifyError?: (err: unknown) => void;
+  /** The session-open reads (part 4a); defaults to the product's own team reads, tests inject
+   * fakes per key. */
+  sessionOpen?: Partial<SessionOpenDeps>;
 }
 
 /** The /help listing: what works in part 1, and what the later parts add. */
@@ -76,12 +87,6 @@ export const HELP_TEXT = [
 /** The one-line refusal for any prompt text that is not /help. */
 export const NOT_SUPPORTED_TEXT =
   "Not yet supported: prompts arrive in a later release — /help lists what works now.";
-
-/** The first message of an initialized session's session/new. */
-function connectedMessage(session: AcpSession): string {
-  return `Tumwater ACP is connected to ${connectedWhere(session)}. The team controls arrive in ` +
-    "later releases; /help lists what works now.";
-}
 
 /** The first message of an uninitialized session's session/new: the checkout opens, but the
  * team cannot run in it until `tumwater init` has run there (/init arrives in part 6, D10). */
@@ -127,6 +132,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
   const newSessionId = options.newSessionId ??
     (() => `tw-${crypto.randomBytes(8).toString("hex")}`);
   const version = options.version ?? agentInfo().version;
+  const sessionOpen: SessionOpenDeps = { ...defaultSessionOpenDeps(), ...(options.sessionOpen ?? {}) };
 
   const sessions = new Map<string, AcpSession>();
   const turns = new Map<string, Turn>();
@@ -156,21 +162,46 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           project,
           branch,
         };
-        sessions.set(session.sessionId, session);
-        const message = initialized ? connectedMessage(session) : notInitializedMessage(session);
-        // The response goes out first; the message follows as a session/update the peer
-        // translates into a timeline card (plans/paseo-acp.md fact 2 — between turns are
-        // shown). The handler returns first so the transport writes the response on the
-        // promise-resolution microtask; the setImmediate macrotask then sends the
-        // notification, which runs strictly after that write — awaiting here instead would
-        // hold the response until after the notification, reversing the order.
-        setImmediate(() => {
-          server.sendNotification("session/update", {
-            sessionId: session.sessionId,
-            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: message } },
+        if (!initialized) {
+          sessions.set(session.sessionId, session);
+          const message = notInitializedMessage(session);
+          // The response goes out first; the message follows as a session/update the peer
+          // translates into a timeline card (plans/paseo-acp.md fact 2 — between turns are
+          // shown). The handler returns first so the transport writes the response on the
+          // promise-resolution microtask; the setImmediate macrotask then sends the
+          // notification, which runs strictly after that write — awaiting here instead would
+          // hold the response until after the notification, reversing the order.
+          setImmediate(() => {
+            server.sendNotification("session/update", {
+              sessionId: session.sessionId,
+              update: agentMessageChunk(message),
+            });
           });
+          return { sessionId: session.sessionId };
+        }
+        // Part 4a: attach, start or refuse before the session exists — an elsewhere refusal
+        // leaves no session behind, and a failed launch still opens one.
+        const opened = await openTeamSession(sessionOpen, {
+          toplevel,
+          project,
+          branch,
         });
-        return { sessionId: session.sessionId };
+        sessions.set(session.sessionId, session);
+        // Same ordering as above: the response writes first, then the title update and the
+        // one greeting, both after it, in send order.
+        setImmediate(() => {
+          for (const update of opened.updates) {
+            server.sendNotification("session/update", {
+              sessionId: session.sessionId,
+              update,
+            });
+          }
+        });
+        return {
+          sessionId: session.sessionId,
+          modes: opened.modes,
+          configOptions: opened.configOptions,
+        };
       }
       case "session/prompt": {
         const sessionId = args.sessionId;

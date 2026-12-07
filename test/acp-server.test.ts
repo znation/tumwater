@@ -20,7 +20,9 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
-/** A server wired to fresh streams; the client speaks to it over the pair. */
+/** A server wired to fresh streams; the client speaks to it over the pair. The session-open
+ * reads default to a fixture team that is already running here — nothing in this file tests
+ * opening (test/acp-session-open.test.ts does), and a rig must never launch a real team. */
 function serverRig(overrides?: Partial<Parameters<typeof runAcpServer>[0]>): { client: AcpClient } {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
@@ -30,17 +32,34 @@ function serverRig(overrides?: Partial<Parameters<typeof runAcpServer>[0]>): { c
     output: fromAgent,
     version: "0.0.0-test",
     newSessionId: () => `tw-test-${++n}`,
+    sessionOpen: {
+      readLiveness: () => ({ state: "running", root: "/fixture", pid: 4242 }),
+      launchTeam: async () => { throw new Error("this rig never launches a team"); },
+      readPaused: () => false,
+      readDefaultBranch: () => "main",
+      readTeamFacts: () => ({
+        mergeBranch: "trunk",
+        spend: null,
+        rolesRunning: null,
+        supervisorPid: 4242,
+        openQuestionCount: 0,
+      }),
+    },
     ...overrides,
   });
   return { client: acpClientOver(toAgent, fromAgent) };
 }
 
-/** The Nth notification's agent_message_chunk text, waiting for it to arrive. */
+/** The Nth agent message's text, waiting for it to arrive (the title update and any other
+ * session/update frames between messages do not shift the index). */
 async function chunkText(client: AcpClient, index: number): Promise<string> {
-  while (client.notifications.length <= index) await client.nextNotification("session/update");
-  const note = client.notifications[index]!;
-  const update = (note.params as { update?: { sessionUpdate?: string; content?: { text?: string } } }).update;
-  assert.equal(update?.sessionUpdate, "agent_message_chunk");
+  const isAgentChunk = (note: { params: unknown }): boolean =>
+    (note.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate ===
+    "agent_message_chunk";
+  while (client.notifications.filter(isAgentChunk).length <= index)
+    await client.nextNotification("session/update");
+  const note = client.notifications.filter(isAgentChunk)[index]!;
+  const update = (note.params as { update?: { content?: { text?: string } } }).update;
   return update?.content?.text ?? "";
 }
 
@@ -75,27 +94,45 @@ test("initialize answers protocol version 1 with the part 1 capabilities", async
   assert.equal(result.agentInfo.version, "0.0.0-test");
 });
 
-test("session/new on an initialized checkout answers a session id, then one connected message", async () => {
+test("session/new on an initialized checkout answers the session id, modes and the config option, then the title and one message", async () => {
   const repo = initializedRepo("trunk");
   const { client } = serverRig();
-  const result = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  const result = await client.request("session/new", { cwd: repo }) as {
+    sessionId: string;
+    modes: { currentModeId: string };
+    configOptions: unknown[];
+  };
   assert.match(result.sessionId, /^tw-test-\d+$/);
-  const text = await chunkText(client, 0);
-  assert.equal(text, `Tumwater ACP is connected to ${path.basename(repo)} (trunk). The team controls arrive in later releases; /help lists what works now.`);
-  assert.equal(client.notifications.length, 1); // exactly one message
-  // The plan's order: the response lands first, the message follows as the next frame.
-  assert.deepEqual(client.frameOrder, ["response", "notification:session/update"]);
+  assert.equal(result.modes.currentModeId, "running");
+  assert.ok(Array.isArray(result.configOptions));
+  // The response lands first; the title update and the one greeting follow as session/updates
+  // (the notification wait also settles the setImmediate that sends them).
+  const titleNote = await chunkText(client, 0);
+  assert.deepEqual(client.frameOrder, [
+    "response",
+    "notification:session/update",
+    "notification:session/update",
+  ]);
+  const title = (client.notifications[0]!.params as { update: { sessionUpdate?: string; title?: string } }).update;
+  assert.equal(title.sessionUpdate, "session_info_update");
+  assert.equal(title.title, `Tumwater · ${path.basename(repo)} · trunk`);
+  assert.match(titleNote, /^Attached to the Tumwater team \(supervisor pid 4242\); it merges into trunk\./);
+  assert.match(titleNote, /Send a message to prompt the director \(coming soon\); \/help lists commands\./);
+  // Exactly one message: the title frame plus the greeting, nothing else.
+  assert.equal(client.notifications.length, 2);
 });
 
-test("session/new on a linked worktree names the worktree's own branch", async () => {
+test("session/new on a linked worktree names the worktree's own branch in the title", async () => {
   const repo = initializedRepo("main");
   const worktree = path.join(tmpdir(), "wt");
   git(repo, "worktree", "add", "-b", "paseo-workspace", worktree);
   const { client } = serverRig();
   const result = await client.request("session/new", { cwd: worktree }) as { sessionId: string };
   assert.match(result.sessionId, /^tw-test-\d+$/);
-  const text = await chunkText(client, 0);
-  assert.match(text, new RegExp(`connected to ${path.basename(worktree)} \\(paseo-workspace\\)`));
+  // Off the default branch: the title carries the worktree's own branch.
+  while (client.notifications.length === 0) await client.nextNotification("session/update");
+  const title = (client.notifications[0]!.params as { update: { title?: string } }).update;
+  assert.match(title.title ?? "", new RegExp(`^Tumwater · ${path.basename(worktree)} · paseo-workspace$`));
 });
 
 test("session/new on a git checkout with no tumwater.json opens uninitialized", async () => {
@@ -174,8 +211,8 @@ test("a session/cancel that lands during the prompt ends the turn cancelled", as
   const result = (await prompt) as { stopReason: string };
   assert.equal(result.stopReason, "cancelled");
   await drain();
-  // The cancelled turn answers no message of its own.
-  assert.equal(client.notifications.length, 1);
+  // The cancelled turn answers no message of its own: the greeting is the last frame.
+  assert.equal(client.notifications.length, 2);
 });
 
 test("a malformed line answers -32700 and the next valid request still answers", async () => {
@@ -319,7 +356,10 @@ test("the stdout guard redirects a stray write to stderr and restores on its rel
 });
 
 test("a spawned `tumwater acp` answers over its stdio and exits 0 when stdin closes", async () => {
-  const repo = initializedRepo();
+  // An uninitialized checkout: the spawned process's own default session-open reads must never
+  // launch a real team from a test — opening behavior is pinned in test/acp-session-open.
+  const repo = tmpdir();
+  git(repo, "init", "-b", "main");
   const client = spawnAcpClient(repo);
   try {
     const init = await client.request("initialize", { protocolVersion: 1 }) as { protocolVersion: number };
@@ -328,7 +368,7 @@ test("a spawned `tumwater acp` answers over its stdio and exits 0 when stdin clo
     assert.match(sessionId, /^tw-[0-9a-f]+$/);
     const note = await client.nextNotification("session/update");
     const text = (note.params as { update: { content: { text: string } } }).update.content.text;
-    assert.match(text, /Tumwater ACP is connected to/);
+    assert.match(text, /not initialized/);
     // Every stdout line parsed: the client records unparseable lines instead of dropping them.
     assert.deepEqual(client.parseErrors, []);
     client.close();

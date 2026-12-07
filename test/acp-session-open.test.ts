@@ -1,0 +1,389 @@
+/** Part 4a's session open (src/acp/acp-session-open.ts) over the in-process server: the five
+ * checkout outcomes — started, attached, restarting, the elsewhere refusal, and a failed
+ * launch — the mode picker's current id, the title update and the one greeting after the
+ * response, the `feed` config option, and the update-payload builders the later parts share.
+ * The team reads are injected per test: no launcher, no lease, no clock. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { runAcpServer } from "../src/acp/acp-server.js";
+import {
+  AGENT_MODES,
+  TEAM_ELSEWHERE_CODE,
+  currentModeId,
+  defaultTeamFacts,
+  feedConfigOptions,
+  elsewhereError,
+  openTeamSession,
+  repoDefaultBranch,
+  sessionTitle,
+  teamMessage,
+  type AgentMode,
+  type ConfigOption,
+  type OpenedSession,
+  type SessionOpenDeps,
+  type TeamFacts,
+} from "../src/acp/acp-session-open.js";
+import {
+  agentMessageChunk,
+  configOptionUpdate,
+  currentModeUpdate,
+  toolCall,
+  toolCallUpdate,
+  sessionInfoUpdate,
+  type ToolCallKind,
+  type ToolCallStatus,
+} from "../src/acp/acp-updates.js";
+import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
+import type { TeamLiveness } from "../src/team/team-liveness.js";
+import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+
+const FACTS: TeamFacts = {
+  mergeBranch: "trunk",
+  spend: { spentUsd: 1.5, capUsd: 5 },
+  rolesRunning: 3,
+  supervisorPid: 7777,
+  openQuestionCount: 2,
+};
+
+interface Rig {
+  client: AcpClient;
+  launches: string[][];
+}
+
+/** A server with the session-open reads replaced: `states` is the liveness sequence each
+ * readLiveness call walks (the last entry repeats), `outcome` the launch's answer. */
+function serverRig(opts: {
+  states: TeamLiveness[];
+  outcome?: DetachedStartOutcome;
+  paused?: boolean;
+  defaultBranch?: string | null;
+  facts?: TeamFacts;
+  cwd?: string;
+}): Rig {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const launches: string[][] = [];
+  let reads = 0;
+  let n = 0;
+  const deps: SessionOpenDeps = {
+    readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
+    launchTeam: async (root: string, flags: string[]) => {
+      launches.push([root, ...flags]);
+      return opts.outcome ?? { status: "started", pid: 4242, log: "/fixture/start.log" };
+    },
+    readPaused: () => opts.paused ?? false,
+    readDefaultBranch: () => opts.defaultBranch ?? null,
+    readTeamFacts: () => opts.facts ?? FACTS,
+  };
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => `tw-open-${++n}`,
+    sessionOpen: deps,
+  });
+  return { client: acpClientOver(toAgent, fromAgent), launches };
+}
+
+/** One initialized git repository for the cwd (the resolver is the product's own). */
+function repo(branch = "main"): string {
+  const dir = tmpdir("acp-open-");
+  const git = (...args: string[]): void => {
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.com", ...args], { cwd: dir });
+  };
+  git("init", "-b", branch);
+  fs.writeFileSync(path.join(dir, "tumwater.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "file.txt"), "seed\n");
+  git("add", ".");
+  git("commit", "-m", "seed");
+  return dir;
+}
+
+interface NewResult {
+  sessionId: string;
+  modes?: { currentModeId: string; availableModes: { id: string }[] };
+  configOptions?: { id: string; type: string; currentValue: string; options: { value: string }[] }[];
+}
+
+interface UpdateNote {
+  sessionId: string;
+  update: { sessionUpdate?: string; title?: string; content?: { text?: string } };
+}
+
+/** The session/update notifications after the response, unwrapped. */
+async function updates(client: AcpClient, count: number): Promise<UpdateNote[]> {
+  while (client.notifications.length < count) await client.nextNotification("session/update");
+  return client.notifications.map((note) => note.params as UpdateNote);
+}
+
+const agentText = (note: UpdateNote): string => note.update.content?.text ?? "";
+
+test("down opens the session after one detached launch and announces started", async () => {
+  const dir = repo();
+  const { client, launches } = serverRig({ states: [
+    { state: "down" },
+    { state: "running", root: dir, pid: 4321 },
+  ] });
+  const result = await client.request("session/new", { cwd: dir }) as NewResult;
+  assert.match(result.sessionId, /^tw-open-/);
+  assert.equal(launches.length, 1, "the launcher runs exactly once");
+  assert.equal(path.basename(launches[0]![0]!), path.basename(dir), "the launch names this checkout");
+  assert.deepEqual(launches[0]!.slice(1), [], "no flags ride the launch");
+  const notes = await updates(client, 2);
+  assert.match(agentText(notes[1]!), /^Started the Tumwater team in the background \(supervisor pid 4242\); it merges into trunk\./);
+  assert.match(agentText(notes[1]!), /Today's spend: \$1\.50 of the \$5\.00 daily cap\./);
+  assert.match(agentText(notes[1]!), /Roles: 3 running\./);
+  assert.match(agentText(notes[1]!), /Open questions: 2\./);
+  assert.match(agentText(notes[1]!), /Send a message to prompt the director \(coming soon\); \/help lists commands\./);
+  assert.equal(result.modes?.currentModeId, "running", "the launched team reads running");
+});
+
+test("running and restarting attach without launching", async () => {
+  const running = serverRig({ states: [{ state: "running", root: "/x", pid: 4321 }] });
+  const r1 = await running.client.request("session/new", { cwd: repo() }) as NewResult;
+  assert.match(r1.sessionId, /^tw-open-/);
+  let notes = await updates(running.client, 2);
+  assert.match(agentText(notes[1]!), /^Attached to the Tumwater team \(supervisor pid 7777\); it merges into trunk\./);
+  assert.equal(running.launches.length, 0);
+  assert.equal(r1.modes?.currentModeId, "running");
+
+  const restarting = serverRig({ states: [{ state: "restarting", root: "/x", branch: "main", pid: 55 }] });
+  await restarting.client.request("session/new", { cwd: repo() });
+  notes = await updates(restarting.client, 2);
+  assert.match(agentText(notes[1]!), /^The Tumwater team is restarting onto a new build \(supervisor pid 55\); it merges into trunk\./);
+  assert.equal(restarting.launches.length, 0, "restarting attaches, it never launches");
+});
+
+test("elsewhere refuses with the sentence naming the other checkout and branch, and no launch", async () => {
+  const { client, launches } = serverRig({
+    states: [{ state: "elsewhere", root: "/other/checkout", branch: "feature-x", pid: 9 }],
+  });
+  await assert.rejects(
+    client.request("session/new", { cwd: repo() }),
+    (err: Error) => {
+      assert.match(err.message, /running in \/other\/checkout on feature-x/);
+      assert.match(err.message, /Open the Tumwater agent there, or stop that team first/);
+      assert.match(err.message, /tumwater stop/);
+      return true;
+    },
+  );
+  assert.equal(launches.length, 0);
+  assert.deepEqual(client.notifications, [], "a refusal opens no session and sends no updates");
+});
+
+test("a failing launch still opens the session with the log tail and the retry hint", async () => {
+  const dir = repo();
+  const { client } = serverRig({
+    states: [{ state: "down" }, { state: "down" }],
+    outcome: {
+      status: "failed",
+      log: "/fixture/start.log",
+      tail: "boom: the child died",
+      reason: "the child exited (code 1)",
+    },
+  });
+  const result = await client.request("session/new", { cwd: dir }) as NewResult;
+  assert.match(result.sessionId, /^tw-open-/);
+  const notes = await updates(client, 2);
+  const text = agentText(notes[1]!);
+  assert.match(text, /The team did not start: the child exited \(code 1\)\./);
+  assert.match(text, /Start log \(last lines\):\nboom: the child died/);
+  assert.match(text, /Run `tumwater start --detach` to try again\./);
+  assert.equal(result.modes?.currentModeId, "stopped", "a failed launch leaves the team stopped");
+});
+
+test("an uninitialized checkout opens with no launch and no modes", async () => {
+  const dir = tmpdir("acp-open-bare-");
+  execFileSync("git", ["init", "-b", "main"], { cwd: dir }); // No tumwater.json.
+  const { client, launches } = serverRig({ states: [{ state: "down" }] });
+  const result = await client.request("session/new", { cwd: dir }) as NewResult;
+  assert.match(result.sessionId, /^tw-open-/);
+  assert.equal(result.modes, undefined);
+  assert.equal(result.configOptions, undefined);
+  assert.equal(launches.length, 0);
+  const notes = await updates(client, 1);
+  assert.match(agentText(notes[0]!), /not initialized/);
+});
+
+test("the current mode follows liveness and the pause marker", () => {
+  assert.equal(currentModeId({ state: "running" }, false), "running");
+  assert.equal(currentModeId({ state: "running" }, true), "paused");
+  assert.equal(currentModeId({ state: "restarting" }, false), "running");
+  assert.equal(currentModeId({ state: "restarting" }, true), "paused");
+  assert.equal(currentModeId({ state: "down" }, true), "stopped", "a pause marker outlives the team");
+  assert.equal(currentModeId({ state: "down" }, false), "stopped");
+  const dir = repo();
+  const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], paused: true });
+  return rig.client.request("session/new", { cwd: dir }).then((res) => {
+    assert.equal((res as NewResult).modes?.currentModeId, "paused");
+    assert.deepEqual(
+      (res as NewResult).modes?.availableModes.map((m) => m.id),
+      ["running", "paused", "stopped"],
+      "the picker's fixed order",
+    );
+    assert.deepEqual((res as NewResult).modes?.availableModes, AGENT_MODES);
+  });
+});
+
+test("the title update and the one message follow the response, in order", async () => {
+  const dir = repo("trunk");
+  const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], defaultBranch: "main" });
+  const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
+  const notes = await updates(rig.client, 2);
+  assert.deepEqual(rig.client.frameOrder, [
+    "response",
+    "notification:session/update",
+    "notification:session/update",
+  ]);
+  assert.equal(notes[0]!.update.sessionUpdate, "session_info_update");
+  assert.equal(notes[0]!.update.title, `Tumwater · ${path.basename(dir)} · trunk`);
+  assert.equal(notes[1]!.update.sessionUpdate, "agent_message_chunk");
+  assert.equal(
+    notes.filter((note) => note.update.sessionUpdate === "agent_message_chunk").length,
+    1,
+    "exactly one message",
+  );
+  assert.equal(result.sessionId, notes[0]!.sessionId);
+});
+
+test("the title drops the branch suffix on the default branch, and with no known default", () => {
+  assert.equal(sessionTitle("proj", "main", "main"), "Tumwater · proj");
+  assert.equal(sessionTitle("proj", "trunk", "main"), "Tumwater · proj · trunk");
+  assert.equal(sessionTitle("proj", "trunk", null), "Tumwater · proj", "an unknown default earns no suffix");
+  assert.equal(sessionTitle("proj", null, "main"), "Tumwater · proj");
+  assert.equal(sessionTitle("proj", "", "main"), "Tumwater · proj");
+});
+
+test("repoDefaultBranch reads origin/HEAD's symbolic ref, null when unset", () => {
+  const dir = tmpdir("acp-open-head-");
+  execFileSync("git", ["init", "-b", "main"], { cwd: dir });
+  assert.equal(repoDefaultBranch(dir), null);
+  const head = path.join(dir, ".git", "refs", "remotes", "origin", "HEAD");
+  fs.mkdirSync(path.dirname(head), { recursive: true });
+  fs.writeFileSync(head, "ref: refs/remotes/origin/devline\n");
+  assert.equal(repoDefaultBranch(dir), "devline");
+  fs.writeFileSync(head, "0123456789abcdef0123456789abcdef01234567\n");
+  assert.equal(repoDefaultBranch(dir), null, "a raw sha is not a branch name");
+});
+
+test("the response carries the feed select option with merges as the default", async () => {
+  const dir = repo();
+  const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }] });
+  const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
+  assert.deepEqual(result.configOptions, [
+    {
+      id: "feed",
+      name: "Activity feed",
+      description: "how much of the team's activity the session shows between prompts",
+      type: "select",
+      currentValue: "merges",
+      options: [
+        { value: "quiet", name: "Quiet", description: "team state changes only" },
+        { value: "merges", name: "Merges", description: "state changes, merges and director runs" },
+        { value: "all", name: "All", description: "every run as its own card" },
+      ],
+    },
+  ]);
+  assert.deepEqual(feedConfigOptions(), result.configOptions);
+});
+
+test("elsewhereError carries the implementation-defined code and the refusal sentence", () => {
+  const err = elsewhereError({ state: "elsewhere", root: "/c", branch: "b", pid: 3 });
+  assert.equal(err.code, TEAM_ELSEWHERE_CODE);
+  assert.equal(
+    err.message,
+    "This repository's team is running in /c on b. Open the Tumwater agent there, or stop that " +
+      "team first (`tumwater stop` in that checkout).",
+  );
+});
+
+test("openTeamSession refuses before launching anywhere else", async () => {
+  let launched = false;
+  const deps: SessionOpenDeps = {
+    readLiveness: () => ({ state: "elsewhere", root: "/c", branch: "b" }),
+    launchTeam: async () => { launched = true; return { status: "failed", log: "" }; },
+    readPaused: () => false,
+    readDefaultBranch: () => null,
+    readTeamFacts: () => FACTS,
+  };
+  await assert.rejects(
+    openTeamSession(deps, { toplevel: "/c", project: "p", branch: "b" }),
+    /running in \/c on b/,
+  );
+  assert.equal(launched, false);
+});
+
+test("defaultTeamFacts reads the config's baseBranch, the cap and the questions", () => {
+  // The fixture repo has a tumwater.json of "{}" and no QUESTIONS.md: no baseBranch, the
+  // default cap (0 disables it), zero running roles with no orchestrator, no questions.
+  const dir = repo();
+  const facts = defaultTeamFacts(dir, { branch: "trunk", state: "down" });
+  assert.equal(facts.mergeBranch, "trunk", "no baseBranch: the checkout's own branch");
+  assert.ok(facts.spend !== null && facts.spend.capUsd >= 0);
+  assert.equal(facts.rolesRunning, null);
+  assert.equal(facts.openQuestionCount, 0);
+});
+
+test("the update builders pin the wire shapes the later parts share", () => {
+  const kinds: ToolCallKind[] = ["execute", "read", "edit", "search", "fetch", "other"];
+  const completed: ToolCallStatus = "completed";
+  assert.deepEqual(kinds.length, 6);
+  assert.deepEqual(agentMessageChunk("hi"), {
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "hi" },
+  });
+  assert.deepEqual(sessionInfoUpdate({ title: "T" }), {
+    sessionUpdate: "session_info_update",
+    title: "T",
+  });
+  assert.deepEqual(currentModeUpdate("paused"), {
+    sessionUpdate: "current_mode_update",
+    currentModeId: "paused",
+  });
+  assert.deepEqual(configOptionUpdate([{ id: "feed" }]), {
+    sessionUpdate: "config_option_update",
+    configOptions: [{ id: "feed" }],
+  });
+  assert.deepEqual(toolCall({ toolCallId: "c1", status: "in_progress", kind: "execute", title: "bash" }), {
+    sessionUpdate: "tool_call",
+    toolCallId: "c1",
+    status: "in_progress",
+    kind: "execute",
+    title: "bash",
+  });
+  assert.deepEqual(toolCallUpdate({ toolCallId: "c1", status: completed }), {
+    sessionUpdate: "tool_call_update",
+    toolCallId: "c1",
+    status: "completed",
+  });
+});
+
+test("the greeting's merge fallback and the open shapes stay typed", async () => {
+  // No readable config means no merge branch to state: the message says so plainly.
+  const text = teamMessage({ state: "running" }, null, { ...FACTS, mergeBranch: null });
+  assert.match(text, /it merges into this checkout's current branch\./);
+  const modes: AgentMode[] = AGENT_MODES;
+  const options: ConfigOption[] = feedConfigOptions();
+  assert.equal(modes.length, 3);
+  assert.equal(options[0]?.id, "feed");
+  // The server folds openTeamSession's answer; pin its shape through the direct call too.
+  const opened: OpenedSession = await openTeamSession(
+    {
+      readLiveness: () => ({ state: "running" }),
+      launchTeam: async () => { throw new Error("never"); },
+      readPaused: () => false,
+      readDefaultBranch: () => "main",
+      readTeamFacts: () => FACTS,
+    },
+    { toplevel: "/c", project: "p", branch: "trunk" },
+  );
+  assert.equal(opened.modes.currentModeId, "running");
+  assert.deepEqual(opened.configOptions, options);
+  assert.equal(opened.updates.length, 2);
+});
