@@ -147,17 +147,31 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
   // The backlog drawer rows, the refused-banner card action and the mention action all receive
   // their target as a "file:index" string in a button's data-act arg; one place parses that
   // shape into the file name and the 0-based row number every consumer dereferences, so the
-  // Number() coercion and split cannot drift across the seven call sites.
+  // Number() coercion and split cannot drift across its three call sites (entryTarget below,
+  // the backlog banner's row open, and entry-edit-save).
   function entryRef(arg) {
     const [file, index] = arg.split(":");
     return { file, index: Number(index) };
   }
   // The backlog drawer rows resolve a list entry's title from the last polled status by its
-  // backlog file and 0-based position (entry-cancel, entry-retire, entry-edit, and the mention
-  // action).
+  // backlog file and 0-based position; entryTarget below is its only caller.
   function entryTitleAt(file, index) {
     return ((lastStatus && lastStatus[file]) || [])[index];
   }
+  // Resolve an entry action's "file:index" to the live entry title from the last polled status,
+  // or null when the entry is gone. The seven entry-action branches (cancel, retire, release,
+  // top, bottom, edit, mention) all call it: the five POSTing branches return on null — no POST
+  // goes out for an entry the list no longer shows, and the next status poll refreshes the view
+  // — while the edit and mention branches just skip. file and index ride along for the toasts.
+  function entryTarget(arg) {
+    const { file, index } = entryRef(arg);
+    const title = entryTitleAt(file, index);
+    return title === undefined ? null : { file, index, title };
+  }
+  // The fallback toast the release/top/bottom/edit handlers share: each of their server
+  // responses marks a gone or moved target the same way, so the one line of operator-facing
+  // wording cannot drift among them.
+  const ENTRY_GONE_TOAST = "That entry was removed or moved — refreshed";
   // The backlog drawer rows carry their file as "bugs" or "plans"; three other words derive
   // from it — the singular kind the drawer's POST carries, the display filename the toasts name,
   // and the role that picks a newly eligible entry up. One discriminator, three derived values,
@@ -242,9 +256,9 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
           : "That question was already answered or moved — refreshed";
       });
     } else if (act === "entry-cancel") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title === undefined) return;
+      const target = entryTarget(arg);
+      if (target === null) return;
+      const { file, index, title } = target;
       if (!entryCancelArmed(arg, title)) { armEntryCancel(arg, title); return; }
       disarmEntryCancel();
       postAction("/api/backlog-cancel", { kind: kindOf(file), position: index + 1, title }, (d) => {
@@ -254,9 +268,9 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
           : "That entry was already removed or moved — refreshed";
       });
     } else if (act === "entry-retire") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title === undefined) return;
+      const target = entryTarget(arg);
+      if (target === null) return;
+      const { file, index, title } = target;
       if (!entryRetireArmed(arg, title)) { armEntryRetire(arg, title); return; }
       disarmEntryRetire();
       postAction("/api/backlog-retire", { kind: kindOf(file), position: index + 1, title }, (d) => {
@@ -266,9 +280,9 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
           : "That entry was already removed or moved — refreshed";
       });
     } else if (act === "entry-release") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title === undefined) return;
+      const target = entryTarget(arg);
+      if (target === null) return;
+      const { file, index, title } = target;
       postAction("/api/backlog-release", { kind: kindOf(file), position: index + 1, title }, (d) => {
         closeDrawer();
         if (d && d.status === "released") {
@@ -276,12 +290,12 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
         }
         return d && d.status === "not_refused"
           ? "That entry carries no Refused note — refreshed"
-          : "That entry was removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
     } else if (act === "entry-top") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title === undefined) return;
+      const target = entryTarget(arg);
+      if (target === null) return;
+      const { file, index, title } = target;
       postAction("/api/backlog-top", { kind: kindOf(file), position: index + 1, title }, (d) => {
         closeDrawer();
         if (d && d.status === "moved_to_top") {
@@ -289,12 +303,12 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
         }
         return d && d.status === "already_first"
           ? "That entry is already first — refreshed"
-          : "That entry was removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
     } else if (act === "entry-bottom") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title === undefined) return;
+      const target = entryTarget(arg);
+      if (target === null) return;
+      const { file, index, title } = target;
       postAction("/api/backlog-bottom", { kind: kindOf(file), position: index + 1, title }, (d) => {
         closeDrawer();
         if (d && d.status === "moved_to_bottom") {
@@ -302,12 +316,11 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
         }
         return d && d.status === "already_last"
           ? "That entry is already last — refreshed"
-          : "That entry was removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
     } else if (act === "entry-edit") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title !== undefined) startEntryEdit(arg, title);
+      const target = entryTarget(arg);
+      if (target !== null) startEntryEdit(arg, target.title);
     } else if (act === "entry-edit-discard") {
       stopEntryEdit();
       refreshEntry();
@@ -328,7 +341,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
           ? "Edited “" + splitTitle(d.title).title + "” in " + entryFile(file) + (d.heldNote ? " — " + d.heldNote : "") + uncommittedTail(d)
           : d && d.status === "unchanged"
           ? "No change to “" + splitTitle(d.title).title + "” — " + entryFile(file) + " was not written"
-          : "That entry was removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
     } else if (act === "note-edit") {
       const note = drawerRole && drawerRole.view && typeof drawerRole.view.notes === "string" ? drawerRole.view.notes : "";
@@ -451,9 +464,8 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       const backend = backendBox ? backendBox.value.trim() : "";
       postAction("/api/role-model", { role: arg, provider, model, thinking, backend }, settingDone(() => { modelEdit.close(); }, "Model overrides updated"));
     } else if (act === "mention") {
-      const { file, index } = entryRef(arg);
-      const title = entryTitleAt(file, index);
-      if (title !== undefined) draftForDirector("About “" + splitTitle(title).title + "”: ");
+      const target = entryTarget(arg);
+      if (target !== null) draftForDirector("About “" + splitTitle(target.title).title + "”: ");
     }
   }
   // run-act:end
