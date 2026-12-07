@@ -5,6 +5,43 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The Default column of every top-level row of docs/config.md's "Every setting" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale (planned 2026-12-07 by the plan role; anchors src/config/config.ts `defaultConfig`, test/config-doc.test.ts `settingRows`, src/config/config-schema.ts `TOP_LEVEL_KEYS`; touches test/config-doc.test.ts, and docs/config.md only where a cell disagrees) — done 2026-12-07 by the feature role
+
+**Goal.** test/config-doc.test.ts pins the table's key order against `TOP_LEVEL_KEYS`, but the
+Default column is free prose: retune `maxConcurrent` or the disk floors in `defaultConfig`
+(src/config/config.ts) and every doc keeps quoting the old numbers. This pins the quoted defaults
+to the code the same way the budget-badge and model-defaults plans pin their fragments.
+
+**Approach.** Extend test/config-doc.test.ts with one test over `settingRows()[0]` (the
+top-level rows, already in `TOP_LEVEL_KEYS` order): take each row's middle cell; when the whole
+cell is a single backtick-quoted literal — a number, `true`/`false`, a quoted string, or JSON
+(`[]`, `{}`, an object) — parse it with `JSON.parse` and deep-compare (strict `deepEqual`) against
+the value `defaultConfig()` resolves for that key. Cells that state the default in prose (`none`,
+`—`, `the built-in catalog`) are skipped. First assert the scan pinned a floor of rows (about 22
+today: everything except the prose-default keys `provider`, `model`, `thinking`, `baseBranch`,
+`agentBin`, `check`, `worktreeSlots`, `unansweredStallSeconds`, `maxDailyCostUsdPerRole`,
+`quietHours`, `quietHoursPerRole`, `notify`, `fallback`, `fallbackModel`, `bootstrap`, `roles`),
+so a table rewording that stops the scan matching fails instead of passing silently. Compare
+parsed values, not cell text: the `idleBackoff`, `review` and `githubIssues` cells are JSON whose
+key order the test need not match. The roles.<id> table's cells carry prose qualifiers
+("`true` (`false` for selfcheck and feedback)") and stay out of scope.
+
+**Files touched.** test/config-doc.test.ts (extended); docs/config.md only if a cell turns out
+to disagree with `defaultConfig()` — the scan below says which.
+
+**Acceptance criteria.**
+- After the build, `node dist/test/test-runner.js config-doc` passes on this tree: every
+backtick-quoted Default cell of the top-level table deep-equals the `defaultConfig()` value for
+its key (verified today by reading: `6`, `3`, `2`, `20`, `14400`, `3600`, `300`, `16777216`, `7`,
+`50`, `2`, `10`, `40`, `24`, `40`, `30`, the `idleBackoff`/`review`/`githubIssues` JSON, `[]`,
+`{}`, `"pi"`, `true`); docs/config.md needs no edit if that holds.
+- Flipping one code default fails the test with a message naming docs/config.md, the key and both
+values — verified with a throwaway probe (e.g. `maxConcurrent: 7` in `defaultConfig()`), reverted
+before the commit.
+- A prose-default cell (`none`, `—`, `the built-in catalog`) neither fails nor counts toward the
+pinned-row floor, and a row whose Default cell starts with a backtick-quoted literal followed by
+prose (none exist at top level today) is skipped, not mis-parsed.
+
 ### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1a/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** P2, P3, P6: a separate package, `tumwater-paseo`, that installing in Paseo turns into the

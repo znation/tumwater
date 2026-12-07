@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
 import { ROLE_ENTRY_KEYS, TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
+import { defaultConfig } from "../src/config/config.js";
 
 /** docs/config.md's "Every setting" and "Notify events" tables — the guard that keeps the
  * reference in step with the source. A key added to `TOP_LEVEL_KEYS` (or `ROLE_ENTRY_KEYS`, or
@@ -45,6 +46,47 @@ test("every settings row has a key, a default and a description", () => {
     assert.equal(cells.length, 3, `row is not three cells: ${row}`);
     for (const cell of cells) assert.notEqual(cell, "", `empty cell in: ${row}`);
   }
+});
+
+const DEFAULT_DEFAULTS_PINNED = 24;
+
+/** Every top-level row whose middle cell is a single backtick-quoted literal (a number,
+ * `true`/`false`, a quoted string, or JSON — `[]`, `{}`, an object) must deep-equal the value
+ * `defaultConfig()` resolves for that key: a retuned default in src/config/config.ts cannot
+ * leave the reference quoting the old number. Prose defaults (`none`, `—`, `the built-in
+ * catalog`) are skipped, as is a cell that opens with a quoted literal but continues into
+ * prose (none exist at top level today): only a whole cell that is exactly one backtick-quoted
+ * JSON-parseable literal is compared. The lower-bound assert keeps a table rewording that stops
+ * cells matching from passing silently. */
+test("the top-level table's backtick-quoted Default cells match defaultConfig()", () => {
+  const defaults = defaultConfig() as Record<string, unknown>;
+  let pinned = 0;
+  for (const row of settingRows()[0]) {
+    const key = keyOf(row);
+    const cells = row.split(/ \| /).map((cell) => cell.replace(/^\| | \|$/g, "").trim());
+    const cell = cells[1] ?? "";
+    const quoted = /^`(.+)`$/.exec(cell);
+    if (!key || !quoted) continue;
+    const literal = quoted[1] ?? "";
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(literal);
+    } catch {
+      continue;
+    }
+    pinned += 1;
+    assert.deepEqual(
+      parsed,
+      defaults[key],
+      `docs/config.md Default cell for \`${key}\` says ${literal} but defaultConfig() resolves ` +
+        JSON.stringify(defaults[key]),
+    );
+  }
+  assert.ok(
+    pinned >= DEFAULT_DEFAULTS_PINNED,
+    `only ${pinned} top-level Default cells matched a quoted literal; expected at least ` +
+      `${DEFAULT_DEFAULTS_PINNED} — the table was likely reworded out of the scan's reach`,
+  );
 });
 
 const NOTIFY_ROW_RE = /^\| `([a-z_]+)` \|/;

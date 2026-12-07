@@ -327,44 +327,6 @@ before the commit.
 pinned-row floor, and a row whose Default cell starts with a backtick-quoted literal followed by
 prose (none exist at top level today) is skipped, not mis-parsed.
 
-### The Default column of every top-level row of docs/config.md's "Every setting" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale (planned 2026-12-07 by the plan role; anchors src/config/config.ts `defaultConfig`, test/config-doc.test.ts `settingRows`, src/config/config-schema.ts `TOP_LEVEL_KEYS`; touches test/config-doc.test.ts, and docs/config.md only where a cell disagrees)
-
-**Goal.** test/config-doc.test.ts pins the table's key order against `TOP_LEVEL_KEYS`, but the
-Default column is free prose: retune `maxConcurrent` or the disk floors in `defaultConfig`
-(src/config/config.ts) and every doc keeps quoting the old numbers. This pins the quoted defaults
-to the code the same way the budget-badge and model-defaults plans pin their fragments.
-
-**Approach.** Extend test/config-doc.test.ts with one test over `settingRows()[0]` (the
-top-level rows, already in `TOP_LEVEL_KEYS` order): take each row's middle cell; when the whole
-cell is a single backtick-quoted literal — a number, `true`/`false`, a quoted string, or JSON
-(`[]`, `{}`, an object) — parse it with `JSON.parse` and deep-compare (strict `deepEqual`) against
-the value `defaultConfig()` resolves for that key. Cells that state the default in prose (`none`,
-`—`, `the built-in catalog`) are skipped. First assert the scan pinned a floor of rows (about 22
-today: everything except the prose-default keys `provider`, `model`, `thinking`, `baseBranch`,
-`agentBin`, `check`, `worktreeSlots`, `unansweredStallSeconds`, `maxDailyCostUsdPerRole`,
-`quietHours`, `quietHoursPerRole`, `notify`, `fallback`, `fallbackModel`, `bootstrap`, `roles`),
-so a table rewording that stops the scan matching fails instead of passing silently. Compare
-parsed values, not cell text: the `idleBackoff`, `review` and `githubIssues` cells are JSON whose
-key order the test need not match. The roles.<id> table's cells carry prose qualifiers
-("`true` (`false` for selfcheck and feedback)") and stay out of scope.
-
-**Files touched.** test/config-doc.test.ts (extended); docs/config.md only if a cell turns out
-to disagree with `defaultConfig()` — the scan below says which.
-
-**Acceptance criteria.**
-- After the build, `node dist/test/test-runner.js config-doc` passes on this tree: every
-backtick-quoted Default cell of the top-level table deep-equals the `defaultConfig()` value for
-its key (verified today by reading: `6`, `3`, `2`, `20`, `14400`, `3600`, `300`, `16777216`, `7`,
-`50`, `2`, `10`, `40`, `24`, `40`, `30`, the `idleBackoff`/`review`/`githubIssues` JSON, `[]`,
-`{}`, `"pi"`, `true`); docs/config.md needs no edit if that holds.
-- Flipping one code default fails the test with a message naming docs/config.md, the key and both
-values — verified with a throwaway probe (e.g. `maxConcurrent: 7` in `defaultConfig()`), reverted
-before the commit.
-- A prose-default cell (`none`, `—`, `the built-in catalog`) neither fails nor counts toward the
-pinned-row floor, and a row whose Default cell starts with a backtick-quoted literal followed by
-prose (none exist at top level today) is skipped, not mis-parsed.
-
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
