@@ -570,8 +570,6 @@ test("positionBacklog adds since/ageDays from each heading's filing stamp", () =
   assert.equal(out.bugs[0]!.ageDays, 68);
   assert.equal(out.questions[0]!.since, "2026-10-01");
   assert.equal(out.questions[0]!.ageDays, 62);
-  assert.equal(out.questions[0]!.askedBy, "director");
-  assert.equal(out.questions[1]!.askedBy, null);
   assert.equal("since" in out.questions[1]!, false);
   assert.equal(out.questions[0]!.askedBy, "director");
   assert.equal(out.questions[1]!.askedBy, null);
