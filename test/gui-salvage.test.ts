@@ -176,7 +176,7 @@ interface SalvageListBody {
   total: number;
 }
 
-// The card's own request path (src/ui/gui/gui-client-settings.ts fetches `/api/salvage` and
+// The card's own request path (src/ui/gui/gui-client-settings-cards.ts fetches `/api/salvage` and
 // `/api/salvage?q=<encoded>`): the route must hand the URL's own query to the handler, not a
 // bare empty URLSearchParams, so the filter survives the socket. Everything below is derived
 // from the seed order, not read back from a previous response.

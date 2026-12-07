@@ -121,9 +121,10 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
     if (salView) { ev.preventDefault(); salvageViewClick(salView.dataset.position); }
   });
   // The Health card's Problems only checkbox: repaint the cached report with only its warn
-  // and fail rows (toggleDoctorProblems, gui-client-settings), without rerunning the checks.
-  // The Salvaged patches card's search box: the browser twin of tumwater salvage --grep — the
-  // trimmed text goes to setSalvageFilter, which repaints and refetches (gui-client-settings).
+  // and fail rows (toggleDoctorProblems, gui-client-settings-cards), without rerunning the checks.
+  // The Salvaged patches card's search box: the browser twin of tumwater salvage --grep —
+  // the trimmed text goes to setSalvageFilter, which repaints and refetches
+  // (gui-client-settings-cards).
   // The GitHub-issues card's two filter controls are its siblings in the same listener, so one
   // repaint follows a change to either: the picker keeps the search text and the search box keeps
   // the picker's state. The search applies on the control's own change (Enter or blur), the

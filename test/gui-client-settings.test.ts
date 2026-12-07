@@ -2,14 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { GUI_CLIENT_BOOT_JS } from "../src/ui/gui/gui-client-boot.js";
-import { GUI_CLIENT_SETTINGS_JS } from "../src/ui/gui/gui-client-settings.js";
+import { GUI_CLIENT_SETTINGS_CARDS_JS } from "../src/ui/gui/gui-client-settings-cards.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 import { clientScope, clientRegion, ESC_LINE } from "./helpers/gui-client-scope.js";
 
-// The dashboard's Settings panel, browser-side (src/ui/gui/gui-client-settings.ts): the curated
-// keys rendered as one row per key with the current value in an inline field, and the Save
-// wiring that posts the row's key to /api/config-set and flashes the outcome. The pattern
+// The dashboard's Settings view, browser-side: src/ui/gui/gui-client-settings.ts holds the
+// curated config-keys panel and src/ui/gui/gui-client-settings-cards.ts the Health/Salvaged/
+// Disabled-roles/Brief/Principles/GitHub-issues cards. The curated keys render as one row per
+// key with the current value in an inline field, and the Save wiring that posts the row's key to
+// /api/config-set and flashes the outcome. The pattern
 // gui-client-composer.test.ts uses: the script's own esc() and the settings blob, run in one
 // function scope with stand-ins for the DOM and the server.
 
@@ -61,7 +63,7 @@ interface SettingsFns {
 
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
-    ["panel-build", "err-message", "settings-view", "format"],
+    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
     ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "fetchPrinciples", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
     {
       confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
@@ -383,6 +385,7 @@ test("clearSetting posts the row's key to /api/config-unset, flashes the retract
 test("the settings region is spliced into the served script, and the boot routes #settings to it", () => {
   // The GUI page inlines GUI_CLIENT_JS, which must carry the settings blob…
   assert.equal(GUI_CLIENT_JS.includes(clientRegion("settings-view")), true);
+  assert.equal(GUI_CLIENT_JS.includes(clientRegion("settings-cards")), true);
   // …and the boot's view table and switchView must fetch it.
   assert.match(GUI_CLIENT_BOOT_JS, /settings: "settings-view"/);
   assert.match(GUI_CLIENT_BOOT_JS, /if \(v === "settings"\) \{ fetchSettings\(\); fetchDoctor\(\); fetchSalvage\(\); fetchRetirable\(\); fetchBrief\(\); fetchPrinciples\(\); fetchIssues\(\); \}/);
@@ -396,7 +399,7 @@ test("the settings region is spliced into the served script, and the boot routes
   // hands its trimmed value to setSalvageFilter.
   assert.match(GUI_CLIENT_BOOT_JS, /input\[data-action='salvage-grep'\]/);
   assert.match(GUI_CLIENT_BOOT_JS, /setSalvageFilter\(grep\.value\.trim\(\)\)/);
-  assert.match(clientRegion("settings-view"), /data-action='salvage-grep'/);
+  assert.match(clientRegion("settings-cards"), /data-action='salvage-grep'/);
   // The issues card's per-row View button is delegated the same way, addressed by position.
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='issues-view'\]/);
   assert.match(GUI_CLIENT_BOOT_JS, /issueViewClick\(issView\.dataset\.position\)/);
@@ -646,7 +649,7 @@ test("the Principles card: read-only, filled esc'd with the usage line, no edito
 test("a submit on form.brief-form routes to saveBrief, and the settings listener is scoped to form.settings-row", () => {
   assert.match(GUI_CLIENT_BOOT_JS, /clickClosest\(ev, "form\.brief-form"\)[\s\S]*?saveBrief\(form\)/);
   assert.match(GUI_CLIENT_BOOT_JS, /clickClosest\(ev, "form\.settings-row"\)[\s\S]*?saveSetting\(form\)/);
-  assert.doesNotMatch(clientRegion("settings-view").slice(clientRegion("settings-view").indexOf("async function fetchBrief")), /settings-row/);
+  assert.doesNotMatch(clientRegion("settings-cards").slice(clientRegion("settings-cards").indexOf("async function fetchBrief")), /settings-row/);
 });
 
 test("renderSalvage renders one row per patch with View, Apply and Drop, the empty sentence, and the confirm labels", () => {
@@ -1299,8 +1302,8 @@ test("archiveBacklogClick arms on the first click and posts /api/doctor-archive-
 });
 
 test("the Health card renders the Archive backlog button with its doctor-archive-backlog action", () => {
-  assert.match(GUI_CLIENT_SETTINGS_JS, /data-action='doctor-archive-backlog'/);
-  assert.match(GUI_CLIENT_SETTINGS_JS, /Confirm archive/);
+  assert.match(GUI_CLIENT_SETTINGS_CARDS_JS, /data-action='doctor-archive-backlog'/);
+  assert.match(GUI_CLIENT_SETTINGS_CARDS_JS, /Confirm archive/);
   assert.match(GUI_CLIENT_BOOT_JS, /button\[data-action='doctor-archive-backlog'\]/);
 });
 

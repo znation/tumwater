@@ -6274,7 +6274,7 @@ re-export), `src/github/github-issues-render.ts` (`issueRows`, `issuesHeader`, `
 `grepIssueRows`, `issuesJson`, `issueAtPosition`, `renderIssueDetail`, `ISSUE_STATES`,
 `isIssueState`),
 `src/cli/cli-query-commands.ts` (`cmdIssuesShow`),
-`src/ui/gui/gui-client-settings.ts` (`renderIssues`, `paintIssues`,
+`src/ui/gui/gui-client-settings-cards.ts` (`renderIssues`, `paintIssues`,
 `fetchIssues`, `issueViewClick`, `issuesFilter`, `setIssuesFilter`), `src/ui/gui/gui-client-boot.ts` (the Settings-open fetch
 sequence, the `button[data-action='issues-view']` delegate, and the
 `select[data-action='issues-state']` / `input[data-action='issues-grep']` change delegates that
@@ -6360,7 +6360,7 @@ the other writer lands, so the window is real rather than assumed.
 
 **Guarantee.** A `fixedIn` record for a number settles that row: `githubIssuesSummary`'s `unmirrored` fold and the queue's `nextIssuePrompt` skip both read `isFixedHold`, so a director-reported fix is never counted as waiting to be mirrored and never offered again. The issues read and the dashboard card both name `fixed` on an open row carrying `fixedIn`, before its age.
 
-**Binds.** `src/github/github-issues-state.ts` (`isFixedHold`, `githubIssuesSummary`'s `unmirrored`), `src/github/issue-queue.ts` (`nextIssuePrompt`), `src/github/github-issues-render.ts` (`renderIssues`), `src/ui/gui/gui-client-settings.ts` (the issues card's `renderIssues`).
+**Binds.** `src/github/github-issues-state.ts` (`isFixedHold`, `githubIssuesSummary`'s `unmirrored`), `src/github/issue-queue.ts` (`nextIssuePrompt`), `src/github/github-issues-render.ts` (`renderIssues`), `src/ui/gui/gui-client-settings-cards.ts` (the issues card's `renderIssues`).
 
 **Pinned by.** `test/status-data.test.ts` — "the snapshot's unmirrored count spares a director-reported fix and still counts a queued one"; `test/github-issues-render.test.ts` — "a fixed open row names fixed before its age; closed and lost rows keep their text"; `test/github-issue-queue.test.ts` — "the queue's fixedIn skip and the summary's fold read one gate"; `test/gui-client-settings.test.ts` — "the card names fixed between the mirrored and trusted spans, and only for an open row".
 
@@ -6579,7 +6579,7 @@ row collapses it without another request, and a read the endpoint refused or who
 failed paints the server's sentence in that row while that row's two-click Apply and Drop keep
 posting their `{ position }` bodies.
 
-**Binds.** `src/ui/gui/gui-client-settings.ts` (`renderSalvage`, `salvageViewHtml`,
+**Binds.** `src/ui/gui/gui-client-settings-cards.ts` (`renderSalvage`, `salvageViewHtml`,
 `salvageViewClick`, `paintSalvage`) and `src/ui/gui/gui-client-boot.ts` (the one delegated click
 handler routing `button[data-action='salvage-view']`).
 
@@ -6609,7 +6609,7 @@ prints no deadline. `tumwater salvage --show <n>` keeps INV-SV1's exact shape wi
 
 **Binds.** `src/text/datetime.ts` (`prunePhrase`), `src/cli/cli-salvage-command.ts`
 (`readSalvageRows`, `renderSalvageRows`), `src/gui/gui-salvage-commands.ts`
-(`handleSalvageList`) and `src/ui/gui/gui-client-settings.ts` (`renderSalvage`).
+(`handleSalvageList`) and `src/ui/gui/gui-client-settings-cards.ts` (`renderSalvage`).
 
 **Pinned by.** `test/datetime.test.ts` — "prunePhrase names the next prune pass instead of a 0s
 countdown for a cutoff just ahead"; `test/cli-salvage.test.ts` — "salvage lists the kept patches
