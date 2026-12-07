@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { runAcpServer, PROTOCOL_VERSION, HELP_TEXT, NOT_SUPPORTED_TEXT } from "../src/acp/acp-server.js";
+import { METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.js";
 import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
@@ -164,6 +165,48 @@ test("an unknown method answers -32601", async () => {
   } catch (err) {
     assert.match((err as Error).message, /unknown method/);
   }
+});
+
+test("session/cancel sent as a request answers null at once", async () => {
+  // Fact 4: Paseo stops a process that does not answer its cancel — the request shape must
+  // settle, even for a session id no turn is open on.
+  const { client } = serverRig();
+  const result = await client.request("session/cancel", { sessionId: "tw-never-opened" });
+  assert.equal(result, null);
+});
+
+test("the initialized notification is accepted silently and the server keeps answering", async () => {
+  const { client } = serverRig();
+  client.notify("initialized", {});
+  await drain();
+  assert.deepEqual(client.errors, []);
+  const init = await client.request("initialize", {}) as { protocolVersion: number };
+  assert.equal(init.protocolVersion, PROTOCOL_VERSION);
+});
+
+test("an unknown notification goes to the injected onNotifyError, never to stderr", async (t) => {
+  const consoleError = t.mock.method(console, "error", () => {});
+  const seen: unknown[] = [];
+  const { client } = serverRig({ onNotifyError: (err) => { seen.push(err); } });
+  client.notify("bogus/method", {});
+  await drain();
+  assert.equal(seen.length, 1);
+  assert.equal((seen[0] as { code?: number }).code, METHOD_NOT_FOUND_CODE);
+  assert.match((seen[0] as Error).message, /unknown method: bogus\/method/);
+  assert.equal(consoleError.mock.callCount(), 0);
+});
+
+test("an unknown notification with no onNotifyError is reported on stderr and dropped", async (t) => {
+  const consoleError = t.mock.method(console, "error", () => {});
+  const { client } = serverRig();
+  client.notify("bogus/method", {});
+  await drain();
+  assert.equal(consoleError.mock.callCount(), 1);
+  assert.match(String(consoleError.mock.calls[0]!.arguments[0]),
+    /acp: notification bogus\/method failed: unknown method: bogus\/method/);
+  // A dropped notification never answers and never kills the server.
+  const init = await client.request("initialize", {}) as { protocolVersion: number };
+  assert.equal(init.protocolVersion, PROTOCOL_VERSION);
 });
 
 test("the stdout guard redirects a stray write to stderr and restores on its release", () => {
