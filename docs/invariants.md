@@ -6501,8 +6501,10 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
  an open plan or bug still mirrors one of the lost issues, in which case it is `warn`, naming the
  stranded entry and the retire-or-reopen remedy — after the readiness sentence
  `gh ready — tumwater mirrors <repo>'s open issues`, which an old `checkedAt` never replaces (the
- scan's age never warns — the row is `ok` over its count whatever the scan's age — and the row
- is the sole reader of the backlog files for it); `buildGithubScanAlerts` raises one blue
+ scan's age never warns — the row is `ok` over its count whatever the scan's age — and the row is
+ the sole standing surface and the sole count source for it: the note writer of INV-DG3 reads the
+ same ledger and writes onto the stranded entry itself, raising no count, banner or wording of its
+ own); `buildGithubScanAlerts` raises one blue
  `github-upstream-closes` banner with that detail when the count is above 0, last among the scan
  banners, with no `actions` entry, so `alertNeedsYou` stays false and the dashboard's needs-you count
  and page title do not move while `tumwater status`'s banner block prints the line. A count of 0 —
@@ -6534,6 +6536,39 @@ with the doctor's sentence", "one upstream close agrees with its count", "a zero
 raises no banner and moves no other banner" and "the upstream-close banner sits after every existing
 scan banner"; `test/team-alerts.test.ts` — "an upstream-close banner goes last in the team's order and
 does not count as needing you".
+
+### INV-DG3: the mirror's loss note lands on the stranded entry itself, one dated line that lifts on reopen
+
+**Guarantee.** An open entry mirroring an issue GitHub closed upstream carries the reason where the
+ operator steering the backlog is already reading: `noteUpstreamClosedMirrors` (run by the team's
+ poll through `pollMirrorNote`, at most once per interval like the refusal heal) reads the ledger's
+ `upstreamClosed` list through `readGithubIssues` — a null ledger or a hand-edited non-list changes
+ nothing — and for each entry of PLANS.md's `## Planned` and BUGS.md's `## Open` whose heading
+ mirrors one of the lost numbers (`mirroredNumbersOf`, the same walk and matcher the doctor's
+ stranded check uses), writes one line directly under the heading:
+ `**Mirror note <YYYY-MM-DD>: GitHub closed issue(s) #<n> upstream while this entry was open —
+ retire the entry or reopen the issue.**` — the numbers are the entry's mirrored numbers the ledger
+ holds, and the remedy sentence is the doctor row's own. An entry that already carries a mirror-note
+ line is left as is: one note per entry, stamped the day it was written. The line lifts on reopen —
+ when the ledger no longer lists one of its numbers, the line is rewritten with the still-lost
+ numbers keeping its original date, or removed when none remain, so a reopened entry never carries
+ advice to retire it. Each file whose entries changed is committed once through
+ `commitOperatorBacklogEdit` under `tumwater(operator): Note upstream-closed issues on stranded
+ mirrors`, and a commit that cannot land restores the file's prior content. The pass never throws
+ and runs from the team's poll only — never from `tumwater issues --scan` — so a stopped team's
+ stranded entries stay the doctor's to name (INV-DG2).
+
+**Binds.** `src/backlog/mirror-upstream-note.ts` (`noteUpstreamClosedMirrors`, the note line's
+ shape and its insert/lift rules), `src/orchestrator/orchestrator-poll.ts` (`PollState.lastMirrorNoteAt`,
+ `pollMirrorNote`, its call after `pollRefusalHeal` in the poll step).
+
+**Pinned by.** `test/mirror-upstream-note.test.ts` — "an open plan entry mirroring a lost issue
+ gains the note line under its heading, committed", "a second pass adds no second line and commits
+ nothing", "an entry mirroring a non-lost issue and an entry in Done are untouched", "a null
+ ledger, an absent list and a hand-edited non-list change nothing and commit nothing", "a reopened
+ issue is dropped from the line keeping its date, and the line goes when none is lost", "an open bug
+ mirroring a lost issue is noted in BUGS.md, and a failed commit restores the file" and
+ "newPollState starts lastMirrorNoteAt at 0 and pollMirrorNote runs once per interval".
 
 ## Once rounds: every starting hold settles its runner, so a held team still exits
 

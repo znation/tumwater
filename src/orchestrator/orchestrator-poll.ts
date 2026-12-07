@@ -58,6 +58,7 @@ import { requestCheckDeclaration } from "../prompt/check-declaration-request.js"
 import { newIssueScanClock, pollGithubIssues, type IssueScanClock } from "../github/issue-scan.js";
 import { pollRemoteCiRef, type RemoteCiRefWatch } from "../observer/remote-ci-watch.js";
 import { releaseStaleRefusals, REFUSAL_HEAL_INTERVAL_MS } from "../backlog/backlog-self-heal.js";
+import { noteUpstreamClosedMirrors } from "../backlog/mirror-upstream-note.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { heartbeatPath } from "../paths.js";
 
@@ -126,6 +127,9 @@ export interface PollState {
   /** The last poll at which the stale-refusal self-heal ran (src/backlog/backlog-self-heal.ts),
    * 0 before the first heal so the first poll heals immediately. */
   lastRefusalHealAt: number;
+  /** The last poll at which the mirror-note pass ran (src/backlog/mirror-upstream-note.ts),
+   * 0 before the first pass so the first poll notes immediately. */
+  lastMirrorNoteAt: number;
   /** The GitHub issues scan's clock (src/github/issue-scan.ts): when the next hourly read of the
    * project's open issues is due, and whether one is still running. */
   githubScan: IssueScanClock;
@@ -145,6 +149,7 @@ export function newPollState(): PollState {
     lastReserve: 0,
     lastOrphanReapAt: 0,
     lastRefusalHealAt: 0,
+    lastMirrorNoteAt: 0,
     githubScan: newIssueScanClock(),
     remoteCiRef: { polledAt: 0 },
   };
@@ -203,6 +208,22 @@ export async function pollRefusalHeal(
   }
 }
 
+/** The mirror's upstream-close note (src/backlog/mirror-upstream-note.ts): at most once per
+ * interval, one dated line under each open backlog entry mirroring an issue GitHub closed
+ * upstream, lifted when the issue is listed open again. The time is stamped before the await,
+ * so a slow pass cannot overlap the next poll's — the same shape as the refusal heal. `note`
+ * is injectable for tests, which stub the pass. */
+export async function pollMirrorNote(
+  root: string,
+  state: PollState,
+  note: (root: string) => Promise<unknown> = noteUpstreamClosedMirrors,
+): Promise<void> {
+  if (Date.now() - state.lastMirrorNoteAt >= REFUSAL_HEAL_INTERVAL_MS) {
+    state.lastMirrorNoteAt = Date.now();
+    await note(root);
+  }
+}
+
 /** What the request-and-watch step hands the rest of the poll. */
 interface PollInputs {
   liveConfig: TumwaterConfig;
@@ -251,6 +272,10 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
   // The stale-refusal self-heal: lift a refusal whose own note names a prerequisite that has
   // landed, so the entry is claimable in the same poll and the indigo refused alert clears.
   await pollRefusalHeal(root, state);
+  // The mirror's own loss note: one dated line under each open entry mirroring an issue GitHub
+  // closed upstream, lifted when the issue is listed open again, so the operator steering the
+  // backlog sees why the entry is stranded where they are already reading.
+  await pollMirrorNote(root, state);
   // The GitHub issues scan (src/github/issue-scan.ts): an hourly read of the project's open issues
   // through the operator's gh. The clock keeps it to one scan per interval, and a failed scan only
   // warns.

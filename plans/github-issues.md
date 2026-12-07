@@ -168,6 +168,8 @@ and acceptance criteria.
 - Syncing comments, labels or edits after mirroring. A later edit bumps `updatedAt`, which only
   lets a declined issue be offered again.
 - Closing or editing a mirror entry because its issue was closed on GitHub. The entry stays
-  open. A follow-up could note "closed upstream" on it.
+  open; the mirror's own loss note (src/backlog/mirror-upstream-note.ts, INV-DG3) writes one
+  dated line under a stranded open entry naming the lost issues, lifted when the issue comes
+  back — the entry itself is still the operator's to retire.
 - Pushing. The user pushes, and closing waits for that push (decision 6).
 - Mirroring into any file other than BUGS.md and PLANS.md, and any tracker other than GitHub.
