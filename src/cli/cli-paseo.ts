@@ -37,20 +37,19 @@ function usageAnswer(message: string): PaseoAnswer {
 }
 
 /** Parse the raw `--contract` value into a supported contract number, or the contract error
- * document (asked null when the flag is missing or its value is not an integer). */
+ * document (asked null when the flag is missing or its value is not a plain decimal integer —
+ * the same `/^\d+$/` reading `--question` takes, so `0x1`, `1e0`, ` 1` and `+1` refuse instead
+ * of coercing to a number the document then cannot name). */
 function contractFromArg(
   contractRaw: string | null,
 ): { ok: true; contract: number } | { ok: false; answer: PaseoAnswer } {
-  if (contractRaw === null)
+  if (contractRaw === null || !/^\d+$/u.test(contractRaw))
     return { ok: false, answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(null) } };
   const asked = Number(contractRaw);
-  if (!Number.isInteger(asked) || !SUPPORTED_PASEO_CONTRACTS.includes(asked))
+  if (!SUPPORTED_PASEO_CONTRACTS.includes(asked))
     return {
       ok: false,
-      answer: {
-        contract: PASEO_CONTRACT,
-        ...contractErrorDocument(Number.isInteger(asked) ? asked : null),
-      },
+      answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(asked) },
     };
   return { ok: true, contract: asked };
 }

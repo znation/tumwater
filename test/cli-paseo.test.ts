@@ -69,6 +69,16 @@ test("a missing --contract exits 2 with asked null", async () => {
   assert.deepEqual(value.supported, [1]);
 });
 
+test("a non-decimal --contract (0x1, 1e0, padded) exits 2 with asked null, never coerced to 1", async () => {
+  for (const raw of ["0x1", "1e0", " 1", "+1"]) {
+    const res = await cli(tmpdir("paseo-raw-"), "paseo", "status", "--contract", raw);
+    assert.equal(res.code, 2, `--contract ${JSON.stringify(raw)} should exit 2`);
+    const value = JSON.parse(res.stdout);
+    assert.equal(value.error, "contract", `--contract ${JSON.stringify(raw)}`);
+    assert.equal(value.asked, null, `--contract ${JSON.stringify(raw)} names no integer`);
+  }
+});
+
 test("control prints exactly one JSON value and writes the paused marker", async () => {
   const root = await initializedRepo();
   const res = await cli(

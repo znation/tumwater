@@ -20,8 +20,10 @@ export function tumwaterVersion(): string {
 }
 
 /** The contract error document, printed as the command's only stdout value with exit code 2:
- * `asked` is the version the caller named (`null` when it named none), `supported` what this
- * build answers, and `tumwaterVersion` lets the plugin log which tumwater refused it. */
+ * `asked` is the integer version the caller named (`null` when it named none or named a value
+ * that is not a plain decimal integer, which `cli-paseo.ts` refuses before the document),
+ * `supported` what this build answers, and `tumwaterVersion` lets the plugin log which
+ * tumwater refused it. */
 export function contractErrorDocument(asked: number | null): {
   error: "contract";
   asked: number | null;
