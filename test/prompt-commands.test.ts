@@ -635,7 +635,8 @@ test("prompt --edit --attach appends the new image after the carried one, keepin
   assert.equal(fs.existsSync(second), true);
   assert.equal(queueFileStamp(path.basename(second)), stamp, "the filename is unchanged");
   const text = fs.readFileSync(second, "utf8");
-  assert.match(text, /^new text\n\n\[image attached: .+\]\n\[image attached: .+\]$/);
+  // Queue files carry their prompt-id marker line ("Paseo ACP, part 3/10") above the content.
+  assert.match(text, /^tumwater:prompt-id \S+\nnew text\n\n\[image attached: .+\]\n\[image attached: .+\]$/);
   const refs = imageReferencePaths(text);
   assert.equal(refs.length, 2, "the carried reference and the new one");
   assert.ok(fs.existsSync(refs[0]!) && fs.existsSync(refs[1]!), "both image files exist");

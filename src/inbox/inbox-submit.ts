@@ -1,3 +1,4 @@
+import path from "node:path";
 import { enqueueRolePrompt, promptPreview } from "./inbox.js";
 import { unlinkAllMissingTolerant } from "../files/files.js";
 import {
@@ -87,14 +88,36 @@ export function imagePromptGuidance(root: string, role: string): { refusal?: str
  * prompt body, so the length cap is enforced on the final text (body + image lines), not the
  * body alone.
  * An optional `notBeforeMs` defers the prompt (PLANS.md "tumwater prompt --at <duration>"):
- * it rides into enqueueRolePrompt's one atomic write as the queue file's marker line. */
+ * it rides into enqueueRolePrompt's one atomic write as the queue file's marker line. The
+ * queued prompt's stable id ("Paseo ACP, part 3/10" — the new queue file's stem, born as the
+ * file's `tumwater:prompt-id` marker line) is reported on the prompt_enqueued event, and an
+ * optional `idOut` object hands it to the caller too, so a submit surface (the Paseo turn's
+ * session, part 5) can remember "my prompt" and follow it to the run that reads it. */
 export function submitRolePrompt(
   root: string,
   role: string,
   text: string,
   images?: PromptImageInput[],
   notBeforeMs?: number,
+  idOut?: { promptId?: string },
 ): string {
+  const { prompt, promptId } = submitRolePromptWithId(root, role, text, images, notBeforeMs);
+  if (idOut) idOut.promptId = promptId;
+  return prompt;
+}
+
+/** submitRolePrompt's core, reporting the queued prompt's stable id beside its text: every
+ * prompt is queued under one id — the new queue file's stem, which enqueueRolePrompt writes as
+ * the file's marker line — and the prompt_enqueued event carries it. submitRolePrompt returns
+ * just the text (every existing caller's shape); the id-reporting twin is for callers that
+ * must address the prompt again (cancel by id, part 5's turn). */
+function submitRolePromptWithId(
+  root: string,
+  role: string,
+  text: string,
+  images?: PromptImageInput[],
+  notBeforeMs?: number,
+): { prompt: string; promptId: string } {
   const problem = promptLengthProblem(text, role);
   if (problem) throw new Error(problem);
   if (images && images.length > 0) {
@@ -109,9 +132,10 @@ export function submitRolePrompt(
     return submitPromptWithImages(root, role, text, images, notBeforeMs);
   }
   const prompt = text.trim();
-  enqueueRolePrompt(root, role, prompt, notBeforeMs);
-  logEventBestEffort(root, { source: role, type: "prompt_enqueued", preview: promptPreview(prompt) });
-  return prompt;
+  const file = enqueueRolePrompt(root, role, prompt, notBeforeMs);
+  const promptId = path.basename(file, ".md");
+  logEventBestEffort(root, { source: role, type: "prompt_enqueued", promptId, preview: promptPreview(prompt) });
+  return { prompt, promptId };
 }
 
 /** submitRolePrompt's image-carrying path: save each image beside the queue file and queue the
@@ -122,12 +146,13 @@ export function submitRolePrompt(
  * images were validated before the enqueue (submitRolePrompt above), so savePromptImages's
  * own re-check failing here is unreachable — and if it ever fired, the decorate throw
  * happens before writeTextAtomic, leaving no queue file behind at all. */
-function submitPromptWithImages(root: string, role: string, text: string, images: PromptImageInput[], notBeforeMs?: number): string {
+function submitPromptWithImages(root: string, role: string, text: string, images: PromptImageInput[], notBeforeMs?: number): { prompt: string; promptId: string } {
   const prompt = text.trim();
   let final = prompt;
   let savedImagePaths: string[] = [];
+  let file: string;
   try {
-    enqueueRolePrompt(root, role, prompt, notBeforeMs, (file) => {
+    file = enqueueRolePrompt(root, role, prompt, notBeforeMs, (file) => {
       const saved = savePromptImages(root, role, file, images);
       if ("problem" in saved) throw new Error(saved.problem); // Unreachable: validated above.
       savedImagePaths = saved.paths;
@@ -145,13 +170,14 @@ function submitPromptWithImages(root: string, role: string, text: string, images
     unlinkAllMissingTolerant(savedImagePaths);
     throw err;
   }
-  logEventBestEffort(root, { source: role, type: "prompt_enqueued", preview: promptPreview(final) });
-  return final;
+  const promptId = path.basename(file, ".md");
+  logEventBestEffort(root, { source: role, type: "prompt_enqueued", promptId, preview: promptPreview(final) });
+  return { prompt: final, promptId };
 }
 
 /** A user submits a new director prompt; see submitRolePrompt. The optional `notBeforeMs` is
  * the director-queue twin of submitRolePrompt's deferral (PLANS.md "tumwater prompt --at
  * <duration>"). */
-export function submitPrompt(root: string, text: string, images?: PromptImageInput[], notBeforeMs?: number): string {
-  return submitRolePrompt(root, DIRECTOR_ROLE, text, images, notBeforeMs);
+export function submitPrompt(root: string, text: string, images?: PromptImageInput[], notBeforeMs?: number, idOut?: { promptId?: string }): string {
+  return submitRolePrompt(root, DIRECTOR_ROLE, text, images, notBeforeMs, idOut);
 }

@@ -5,6 +5,45 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 3/10: every queued prompt keeps one stable id from enqueue through take, re-queue, top/bottom and cancel, and every prompt event carries it, so an observer can follow "my prompt" to the run that read it (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; touches src/inbox/inbox.ts src/inbox/inbox-submit.ts src/inbox/pending-prompt.ts src/inbox/inbox-top.ts src/inbox/inbox-cancel.ts src/inbox/inbox-edit.ts src/inbox/prompt-not-before.ts src/runner/runner.ts src/runner/runner-recovery.ts src/run/run-prompt.ts src/operator/operator-intent.ts src/events/events.ts src/events/event-format.ts src/events/event-format-inbox.ts src/events/event-labels.ts src/failure/failure-state-change.ts src/baseline/main-red.ts test/inbox-prompt-id.test.ts) — done 2026-12-06 by the feature role
+
+**Goal.** A Paseo turn stays open until the run that reads its prompt ends (plans/paseo-acp.md D3).
+Today nothing links a queued prompt to that run except an 80-character preview: `prompt_enqueued`
+and `prompt_taken` carry no id, a run that ends unfulfilled re-queues the prompt as a new file with
+no event, a user abort of the director drops it silently, and `prompt --top`/`--bottom` rename the
+file. Give each prompt an identity that survives all of these.
+
+**Approach.**
+- The id is the first queue file's stem (`<epochMs>-<seq6>-<pid>`), written into the queue file as
+  a marker line in the not-before marker's style (prompt-not-before.ts owns that vocabulary: compose,
+  parse, strip) and stripped wherever the not-before marker is stripped, so a run, a preview, the
+  dashboard and `prompt --list` never show it. A file without the marker (queued by an older
+  build) uses its own stem.
+- Re-queues keep the id: `requeueUnfulfilled` / `requeueForResume` / `enqueueCarryingImages` copy
+  the marker and log `prompt_requeued {source: role, promptId, run, reason}`. A user abort that
+  discards the director's prompt logs `prompt_discarded {source, promptId, run, reason}`.
+- `prompt_enqueued`, `prompt_taken`, `prompt_cancelled`, `prompt_edited`, `prompt_topped` and
+  `prompt_bottomed` gain `promptId`. Top/bottom keep the marker through the rename.
+- `submitRolePrompt`, `submitPrompt` and `submitRolePromptAndWake` make the id available to callers
+  (part 5 needs it); a cancel by id (`cancelQueuedPrompt(root, role, promptId)`) joins the
+  position- and file-addressed cancels in inbox-cancel.ts.
+- Register the two new event types wherever the event vocabulary is enumerated (event-labels.ts,
+  event-format-inbox.ts — the existing vocabulary tests name every place) with one-line formats:
+  `prompt re-queued for <role> after run N (<reason>)`, `prompt for <role> dropped (<reason>)`.
+
+**Acceptance criteria.**
+- test/inbox-prompt-id.test.ts: one id is seen on `prompt_enqueued`, `prompt_taken`, and on
+  `prompt_requeued` after an unfulfilled run, on the next `prompt_taken` of the re-queued copy, on
+  `prompt_topped` after `--top`, and on `prompt_cancelled` for a cancel by id; a discarded director
+  prompt logs `prompt_discarded` with it; the marker never appears in the text a run receives, in
+  `prompt --list`, in previews or in `/api/status`'s inbox prompts.
+- A queue file without the marker is taken with its stem as the id.
+- Every existing inbox, prompt and runner test passes; only the four assertions that pinned a
+  queue file's raw bytes (test/inbox.test.ts, test/inbox-edit.test.ts, test/prompt-commands.test.ts,
+  test/gui-endpoints.test.ts) were updated to expect the new marker line — forced by the queue-file
+  format change itself, not by a behaviour change.
+- **Do not** change prompt ordering, deferral, or what a run's prompt says.
+
 ### Paseo ACP, part 1/10: `tumwater acp` speaks ACP v1 on stdin/stdout — the JSON-RPC transport, a stdout guard, `initialize`, `session/new` in any checkout with an init hint for an uninitialized one, `/help` and cancel (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md; touches src/acp/acp-rpc.ts src/acp/acp-server.ts src/acp/acp-command.ts src/cli.ts src/cli/cli-help-text.ts src/cli/cli-flag-specs.ts docs/cli.md DEVELOPMENT.md test/acp-rpc.test.ts test/acp-server.test.ts test/helpers/acp-client.ts) — done 2026-12-06 by the feature role
 
 **Goal.** The skeleton every later part builds on: a `tumwater acp` command that Paseo can spawn as

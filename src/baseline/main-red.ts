@@ -2,6 +2,7 @@ import path from "node:path";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { enqueueRolePrompt, queuedRolePromptRecords, queuedRolePrompts } from "../inbox/inbox.js";
 import { cancelQueuedFile } from "../inbox/inbox-cancel.js";
+import { stripPromptIdMarker } from "../inbox/prompt-not-before.js";
 import { liveConfig } from "../config/config.js";
 import { mergeCommandOf, rerunCommandOf } from "../build/build-check-detect.js";
 import { canRerun, rerunCommandLine, rerunTests } from "../build/build-check-rerun.js";
@@ -174,8 +175,11 @@ export function runCarriesHealPrompt(root: string, role: string): boolean {
 function queuedHealPrompts(root: string): Array<{ file: string; sha: string }> {
   try {
     return queuedRolePromptRecords(root, "ci").flatMap((e) => {
-      if (!e.text.startsWith(HEAL_PROMPT_OPENING)) return [];
-      const sha = /^[0-9a-f]+(?=\.)/.exec(e.text.slice(HEAL_PROMPT_OPENING.length))?.[0];
+      // The records carry the raw queue-file text; the prompt-id marker line is plumbing
+      // ("Paseo ACP, part 3/10"), so the heal prompt's opening is read from the content shape.
+      const text = stripPromptIdMarker(e.text);
+      if (!text.startsWith(HEAL_PROMPT_OPENING)) return [];
+      const sha = /^[0-9a-f]+(?=\.)/.exec(text.slice(HEAL_PROMPT_OPENING.length))?.[0];
       return sha ? [{ file: e.file, sha }] : [];
     });
   } catch (err) {

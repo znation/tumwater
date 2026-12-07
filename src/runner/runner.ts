@@ -282,9 +282,15 @@ export class RoleRunner {
     const assembled = assembleRunPrompt({ root: this.root, config: this.config, role: this.role, state: this.state, backend });
     if (assembled === null) return null;
     if (assembled.userPrompt !== null) {
-      logEventBestEffort(this.root, { source: this.role, type: "prompt_taken", run: this.state.runs, preview: promptPreview(assembled.userPrompt) });
+      logEventBestEffort(this.root, {
+        source: this.role,
+        type: "prompt_taken",
+        run: this.state.runs,
+        ...(assembled.promptId !== null ? { promptId: assembled.promptId } : {}),
+        preview: promptPreview(assembled.userPrompt),
+      });
     }
-    this.pending.record(assembled.userPrompt, assembled.userPromptFile);
+    this.pending.record(assembled.userPrompt, assembled.userPromptFile, assembled.promptId, this.state.runs);
     return assembled.prompt;
   }
 

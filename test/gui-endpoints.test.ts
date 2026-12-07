@@ -2492,7 +2492,11 @@ function serveBacklogFile(root: string, body: unknown) {
 
 function queuedTexts(root: string, role: string): string[] {
   const dir = roleInboxDir(root, role);
-  return fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8")) : [];
+  // Queue files are born with their prompt-id marker line ("Paseo ACP, part 3/10"); the
+  // helper compares the queued content, so the plumbing line falls away.
+  return fs.existsSync(dir)
+    ? fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/^tumwater:prompt-id \S+\n/, ""))
+    : [];
 }
 
 test("handleBacklogFile files a bug or plan and wakes its role, and 400s bad input untouched", async () => {

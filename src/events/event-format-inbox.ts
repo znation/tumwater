@@ -5,9 +5,9 @@ import { textOr, truncate } from "../text/text.js";
 import { stringList } from "../files/json-object.js";
 
 /** The inbox-family lines: `prompt_enqueued`, `prompt_cancelled`, `prompt_edited`,
- * `prompt_topped`, `prompt_bottomed`, `prompt_taken`, `question_posted`, `entry_refused`,
- * `issue_filed` and `remote_ci_failed` — the types event-format.ts's EVENT_MESSAGE_FAMILY table
- * routes here.
+ * `prompt_topped`, `prompt_bottomed`, `prompt_taken`, `prompt_requeued`, `prompt_discarded`,
+ * `question_posted`, `entry_refused`, `issue_filed` and `remote_ci_failed` — the types
+ * event-format.ts's EVENT_MESSAGE_FAMILY table routes here.
  * The prompt-queue actions, a posted question, a refusal note and a filed issue are routine
  * operations, not warnings. A type routed here but not switched on renders as its own name. */
 export function inboxEventMessage(e: HarnessEvent): string {
@@ -18,6 +18,8 @@ export function inboxEventMessage(e: HarnessEvent): string {
     case "prompt_topped":
     case "prompt_bottomed":
     case "prompt_taken":
+    case "prompt_requeued":
+    case "prompt_discarded":
       return promptActionMessage(e);
     case "question_posted":
       return questionPostedMessage(e);
@@ -52,6 +54,13 @@ function promptActionMessage(e: HarnessEvent): string {
     case "prompt_taken":
       // Routine: a run dequeued the operator's request to run it.
       return `inbox message taken by run #${eventRun(e)}: ${textOr(e.preview)}`;
+    case "prompt_requeued":
+      // Routine: an unfulfilled run handed the prompt back to its queue under the same id
+      // ("Paseo ACP, part 3/10") — the reason names the outcome that returned it.
+      return `prompt re-queued for ${textOr(e.source)} after run ${eventRun(e)} (${textOr(e.reason)})`;
+    case "prompt_discarded":
+      // Routine: a user abort dropped the run's prompt instead of re-queueing it.
+      return `prompt for ${textOr(e.source)} dropped (${textOr(e.reason)})`;
     default: return textOr(e.type);
   }
 }

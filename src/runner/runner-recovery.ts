@@ -40,10 +40,12 @@ export async function finishAbortedRunPhase(
   handedBack: HandBackCause | undefined,
 ): Promise<RunOutcome> {
   if (userAborted) {
-    // An explicit abort discards the request itself too: clear the dequeued prompt here —
+    // An explicit abort discards the request itself too: drop the dequeued prompt here —
     // required on the author-run path (whose early return skips runOnce's shared clearing),
-    // a no-op on the review-gate path (already cleared after the author run).
-    ctx.pending.clear();
+    // a no-op on the review-gate path (already cleared after the author run) — logging the
+    // `prompt_discarded` event that names the prompt's id, so the observer following it sees
+    // the drop rather than silence (nothing logs when no request is recorded).
+    ctx.pending.discardRequest("user abort");
     await resetWorktreeToMain(wt, ctx.mainBranch);
     return { result: "user_aborted" };
   }

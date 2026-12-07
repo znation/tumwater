@@ -29,7 +29,7 @@ import { isPromptImageSibling } from "./inbox-attachments.js";
  * prompt-not-before.ts (compose, parse, strip, and the deliverableNow predicate this module
  * filters on). */
 
-import { deliverableAt, deliverableNow, notBeforeMarker, notBeforeMs, stripNotBeforeMarker } from "./prompt-not-before.js";
+import { deliverableAt, deliverableNow, notBeforeMarker, notBeforeMs, promptIdFromText, promptIdMarker, stripNotBeforeMarker, stripPromptIdMarker } from "./prompt-not-before.js";
 
 /** Cap on a queued prompt's one-line preview, so an over-long prompt cannot bloat an event
  * log line, the dashboard payload, or the CLI output. */
@@ -61,13 +61,17 @@ let seq = 0;
  * reader can ever see a prompt whose image lines point at not-yet-written files. An optional
  * `notBeforeMs` defers the prompt (PLANS.md "tumwater prompt --at <duration>"): its queue file
  * is born with the `tumwater:not-before <iso-utc>` marker line in that same single atomic
- * write, so no reader can ever see the text without the marker that hides it. */
+ * write, so no reader can ever see the text without the marker that hides it. Every queue file
+ * is born with the `tumwater:prompt-id <id>` marker line above it (the prompt's stable id —
+ * "Paseo ACP, part 3/10"): by default the file's own stem, or the `promptId` a re-queue copies
+ * from the prompt it returns, so one id follows the prompt across every rename and re-queue. */
 export function enqueueRolePrompt(
   root: string,
   role: string,
   prompt: string,
   notBeforeMs?: number,
   decorate?: (file: string) => string,
+  promptId?: string,
 ): string {
   const dir = roleInboxDir(root, role);
   // Timestamp orders across processes; the counter orders within one; pid breaks ties.
@@ -75,10 +79,24 @@ export function enqueueRolePrompt(
   const file = path.join(dir, name);
   // The decorate hook may write files beside the queue file (submitPromptWithImages's
   // images), so the directory must exist before it runs — not only at the write below.
-  if (decorate || notBeforeMs !== undefined) ensureParentDir(file);
-  const text = (notBeforeMs !== undefined ? notBeforeMarker(notBeforeMs) : "") + (decorate ? decorate(file) : prompt);
+  ensureParentDir(file);
+  // The id marker rides above the not-before marker and the content in the one atomic write —
+  // a re-queued prompt passes the id its first file gave it; a fresh one takes its own stem.
+  const idMarker = promptIdMarker(promptId ?? path.basename(file, ".md"));
+  const text = idMarker + (notBeforeMs !== undefined ? notBeforeMarker(notBeforeMs) : "") + (decorate ? decorate(file) : prompt);
   writeTextAtomic(file, text);
   return file;
+}
+
+/** A queue file's stable prompt id — the marker line when the file carries one (every file
+ * this build writes does; a re-queued copy carries its first file's id), else the file's own
+ * stem (a file an older build queued, whose id is the name it was born with). `text` is the
+ * queue file's raw text (markers included); `file` may be null when the text came from a peek
+ * with no recorded file, which reads as a null id. */
+export function promptIdFor(text: string, file: string | null): string | null {
+  const marked = promptIdFromText(text);
+  if (marked !== null) return marked;
+  return file === null ? null : path.basename(file, ".md");
 }
 
 /** Every queued prompt file for one role as a path joined onto the role's inbox dir, oldest
@@ -217,7 +235,10 @@ export function queuedRolePrompts(root: string, role: string): string[] {
   const now = Date.now();
   return queuedRolePromptRecords(root, role)
     .filter((e) => deliverableAt(e.notBeforeMs, now))
-    .map((e) => e.text);
+    // The prompt-id marker is plumbing ("Paseo ACP, part 3/10"): the listing hands the
+    // content shape, id marker stripped, exactly like the dequeue path — the not-before
+    // marker (when present) rides on as it always has.
+    .map((e) => stripPromptIdMarker(e.text));
 }
 
 /** Every queued prompt of one role with the queue-file basename that addresses it and its
@@ -414,12 +435,16 @@ export function removeSameStemSiblings(root: string, role: string, file: string)
  * already read. Non-ENOENT errors (e.g. EACCES) are rethrown — they are not a race with a
  * cancel. A caller that must clean the prompt's attachments afterwards (a run's
  * pending-prompt bookkeeping) needs the file's stem too, so dequeueRolePromptEntry also
- * returns the queue file it took. */
-export function dequeueRolePromptEntry(root: string, role: string): { text: string; file: string } | null {
+ * returns the queue file it took, and the prompt's stable id ("Paseo ACP, part 3/10") —
+ * parsed from the raw file before the id marker is stripped from the delivered text — for the
+ * prompt_taken event and the re-queue that carries the id forward. */
+export function dequeueRolePromptEntry(root: string, role: string): { text: string; file: string; promptId: string } | null {
   const oldest = queuedFiles(root, role).find(deliverablePredicate(Date.now()));
   if (!oldest) return null;
-  const text = takeQueuedFile(oldest);
-  return text === null ? null : { text, file: oldest };
+  const raw = takeQueuedFile(oldest);
+  if (raw === null) return null;
+  // promptIdFor never reads null here: the file address is the stem fallback.
+  return { text: stripPromptIdMarker(raw), file: oldest, promptId: promptIdFor(raw, oldest) as string };
 }
 
 /** Remove and return the oldest prompt queued for one role; see dequeueRolePromptEntry. */
@@ -453,7 +478,7 @@ export function enqueuePrompt(root: string, prompt: string): string {
 
 /** Remove and return the oldest prompt queued for the director, with its queue file; see
  * dequeueRolePromptEntry. */
-export function dequeuePromptEntry(root: string): { text: string; file: string } | null {
+export function dequeuePromptEntry(root: string): { text: string; file: string; promptId: string } | null {
   return dequeueRolePromptEntry(root, DIRECTOR_ROLE);
 }
 

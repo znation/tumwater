@@ -31,6 +31,8 @@ export const EVENT_TYPE_LABELS: Readonly<Record<HarnessEvent["type"], string>> =
   prompt_topped: "message moved to front",
   prompt_bottomed: "message moved to back",
   prompt_taken: "message picked up",
+  prompt_requeued: "message re-queued",
+  prompt_discarded: "message dropped",
   counters_reset: "counters reset",
   run_aborted: "run stopped by you",
   resume: "run resumed",

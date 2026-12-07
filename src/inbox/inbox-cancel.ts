@@ -1,9 +1,11 @@
 import path from "node:path";
 import { logEventBestEffort } from "../events/events.js";
+import { readTextIfExists } from "../files/files.js";
 import { roleInboxDir } from "../paths.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { gotSuffix } from "../text/text.js";
-import { promptPreview, queuedFileAtPosition, queuedFiles, removeSameStemSiblings, takeQueuedFile } from "./inbox.js";
+import { promptIdFor, promptPreview, queuedFileAtPosition, queuedFiles, removeSameStemSiblings, takeQueuedFile } from "./inbox.js";
+import { stripPromptIdMarker } from "./prompt-not-before.js";
 
 /** The cancel half of the prompt queues: removing a queued prompt by per-role position
  * (`tumwater prompt --cancel`), by list-wide position numbering, by queue-file basename
@@ -32,8 +34,13 @@ function takeCancelledPrompt(root: string, role: string, file: string): CancelOu
   // A cancelled prompt's image attachments go with it; a dequeue leaves them for the run to
   // read and they are removed on fulfillment (src/inbox/pending-prompt.ts).
   removeSameStemSiblings(root, role, file);
-  logEventBestEffort(root, { source: role, type: "prompt_cancelled", preview: promptPreview(text) });
-  return { status: "cancelled", text };
+  // The event carries the prompt's stable id (its marker, or the file's stem) so an observer
+  // following "my prompt" sees where it went — read before the take in cancelQueuedPrompt's
+  // search; here the text is already in hand and the file is the address it came from.
+  const promptId = promptIdFor(text, file);
+  logEventBestEffort(root, { source: role, type: "prompt_cancelled", ...(promptId !== null ? { promptId } : {}), preview: promptPreview(text) });
+  // The outcome reports the content shape: the id marker is plumbing, not text the caller shows.
+  return { status: "cancelled", text: stripPromptIdMarker(text) };
 }
 
 /** Remove the Nth prompt queued for one role — 1-based, as shown by `tumwater prompt --list` —
@@ -158,7 +165,29 @@ export function cancelQueuedFile(root: string, role: string, name: string): Canc
   return takeCancelledPrompt(root, role, path.join(roleInboxDir(root, role), name));
 }
 
-/** Remove the Nth queued director prompt; see cancelRolePrompt. */
+/** Remove the Nth queued director prompt; see cancelPrompt. */
 export function cancelPrompt(root: string, position: number): CancelOutcome {
   return cancelRolePrompt(root, DIRECTOR_ROLE, position);
+}
+
+/** Outcome of cancelQueuedPrompt: CancelOutcome, or `not_found` when the role's queue holds no
+ * prompt with that id — a distinct answer from `gone` (the file existed and vanished under the
+ * cancel): nothing was ever addressed. */
+type CancelByIdOutcome = CancelOutcome | { status: "not_found" };
+
+/** Remove one queued prompt addressed by its stable prompt id — the id-addressed twin of
+ * cancelRolePrompt and cancelQueuedFile ("Paseo ACP, part 3/10"): the id a session recorded
+ * when the prompt was enqueued, so the cancel targets "my prompt" whatever the queue looks like
+ * now (a top/bottom rename or a re-queue keeps the id; a position may not). The first queue
+ * file whose id matches (its marker line, or its stem for a file an older build queued) is
+ * taken through the shared takeCancelledPrompt — same race policy and event, which now carries
+ * the id. Returns { status: "not_found" } when no file in the role's queue carries the id. */
+export function cancelQueuedPrompt(root: string, role: string, promptId: string): CancelByIdOutcome {
+  for (const file of queuedFiles(root, role)) {
+    const text = readTextIfExists(file);
+    if (text === null) continue; // Vanished mid-search: a normal race, skip it.
+    if (promptIdFor(text, file) !== promptId) continue;
+    return takeCancelledPrompt(root, role, file);
+  }
+  return { status: "not_found" };
 }

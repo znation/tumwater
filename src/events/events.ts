@@ -63,6 +63,8 @@ export interface HarnessEvent {
     | "prompt_topped" // a queued prompt was moved to the front of its role's inbox (tumwater prompt --top)
     | "prompt_bottomed" // a queued prompt was moved to the back of its role's inbox (tumwater prompt --bottom)
     | "prompt_taken" // a run dequeued a queued user prompt to run it (carries `run` and `preview`)
+    | "prompt_requeued" // an unfulfilled run returned its prompt to the queue under the same id ("Paseo ACP, part 3/10"); carries promptId, run and reason (the outcome that re-queued it)
+    | "prompt_discarded" // a user abort dropped a run's dequeued prompt instead of re-queueing it; carries promptId, run and reason
     | "counters_reset"
     | "run_aborted" // a user-initiated abort killed one role's in-flight run (tumwater abort)
     | "resume" // the interrupted run's session is picked back up; carries cause (restart|cut-off|hung-tool|timeout|budget-resumed|handoff|model-check)

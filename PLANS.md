@@ -67,42 +67,6 @@ branches and `refs/tumwater/` pins. All three fixes help a plain terminal user t
   passes `assertNoRunningOrchestrator` while the lease is live; an unsupervised start refuses.
 - **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
 
-### Paseo ACP, part 3/10: every queued prompt keeps one stable id from enqueue through take, re-queue, top/bottom and cancel, and every prompt event carries it, so an observer can follow "my prompt" to the run that read it (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; touches src/inbox/inbox.ts src/inbox/inbox-submit.ts src/inbox/pending-prompt.ts src/inbox/inbox-top.ts src/inbox/inbox-cancel.ts src/inbox/prompt-not-before.ts src/runner/runner.ts src/runner/runner-recovery.ts src/operator/operator-intent.ts src/events/event-format-inbox.ts src/events/event-labels.ts test/inbox-prompt-id.test.ts)
-
-**Goal.** A Paseo turn stays open until the run that reads its prompt ends (plans/paseo-acp.md D3).
-Today nothing links a queued prompt to that run except an 80-character preview: `prompt_enqueued`
-and `prompt_taken` carry no id, a run that ends unfulfilled re-queues the prompt as a new file with
-no event, a user abort of the director drops it silently, and `prompt --top`/`--bottom` rename the
-file. Give each prompt an identity that survives all of these.
-
-**Approach.**
-- The id is the first queue file's stem (`<epochMs>-<seq6>-<pid>`), written into the queue file as
-  a marker line in the not-before marker's style (prompt-not-before.ts owns that vocabulary: compose,
-  parse, strip) and stripped wherever the not-before marker is stripped, so a run, a preview, the
-  dashboard and `prompt --list` never show it. A file without the marker (queued by an older
-  build) uses its own stem.
-- Re-queues keep the id: `requeueUnfulfilled` / `requeueForResume` / `enqueueCarryingImages` copy
-  the marker and log `prompt_requeued {source: role, promptId, run, reason}`. A user abort that
-  discards the director's prompt logs `prompt_discarded {source, promptId, run, reason}`.
-- `prompt_enqueued`, `prompt_taken`, `prompt_cancelled`, `prompt_edited`, `prompt_topped` and
-  `prompt_bottomed` gain `promptId`. Top/bottom keep the marker through the rename.
-- `submitRolePrompt`, `submitPrompt` and `submitRolePromptAndWake` make the id available to callers
-  (part 5 needs it); a cancel by id (`cancelQueuedPrompt(root, role, promptId)`) joins the
-  position- and file-addressed cancels in inbox-cancel.ts.
-- Register the two new event types wherever the event vocabulary is enumerated (event-labels.ts,
-  event-format-inbox.ts — the existing vocabulary tests name every place) with one-line formats:
-  `prompt re-queued for <role> after run N (<reason>)`, `prompt for <role> dropped (<reason>)`.
-
-**Acceptance criteria.**
-- test/inbox-prompt-id.test.ts: one id is seen on `prompt_enqueued`, `prompt_taken`, and on
-  `prompt_requeued` after an unfulfilled run, on the next `prompt_taken` of the re-queued copy, on
-  `prompt_topped` after `--top`, and on `prompt_cancelled` for a cancel by id; a discarded director
-  prompt logs `prompt_discarded` with it; the marker never appears in the text a run receives, in
-  `prompt --list`, in previews or in `/api/status`'s inbox prompts.
-- A queue file without the marker is taken with its stem as the id.
-- Every existing inbox, prompt and runner test passes unchanged.
-- **Do not** change prompt ordering, deferral, or what a run's prompt says.
-
 ### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
 
 **Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the

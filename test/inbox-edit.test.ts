@@ -78,7 +78,9 @@ test("editRolePrompt's deferral edit: defer writes a fresh marker, deliver write
   editRolePrompt(root, "bugfix", 1, "released instruction", undefined, { mode: "deliver" });
   text = fs.readFileSync(file, "utf8");
   assert.equal(notBeforeMs(text), null, "deliver clears the deferral");
-  assert.equal(text, "released instruction");
+  // The prompt-id marker ("Paseo ACP, part 3/10") stays; the deferral marker is gone.
+  assert.ok(text.endsWith("\nreleased instruction"));
+  assert.ok(!text.includes("tumwater:not-before"), "deliver wrote no deferral marker");
 
   editRolePrompt(root, "bugfix", 1, "kept instruction", undefined, { mode: "keep" });
   assert.equal(notBeforeMs(fs.readFileSync(file, "utf8")), null, "keep carries the (cleared) state over");
@@ -95,8 +97,11 @@ test("editRolePrompt keeps a non-deferred prompt marker-free even when the new t
   const outcome = editRolePrompt(root, "bugfix", 1, newText);
   assert.deepEqual(outcome, { status: "edited", oldText: "ordinary prompt", newText });
   const text = fs.readFileSync(file, "utf8");
-  assert.equal(text, newText, "no marker was prepended or appended");
-  assert.equal(notBeforeMs(text), null, "the prompt stays deliverable now");
+  // The prompt-id marker ("Paseo ACP, part 3/10") is the one plumbing line every queue file
+  // carries; nothing else is prepended or appended, and the look-alike content stays content.
+  assert.ok(text.startsWith("tumwater:prompt-id "), "the id marker is the only plumbing line");
+  assert.ok(text.endsWith(`\n${newText}`), "the content follows the marker, unadorned");
+  assert.equal(notBeforeMs(text), null, "the prompt stays deliverable now — no writer-shaped deferral marker was prepended (the look-alike content itself is not one)");
 });
 
 test("editRolePrompt errors on out-of-range positions without touching any file", () => {

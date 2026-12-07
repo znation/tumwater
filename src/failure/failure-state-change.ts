@@ -128,6 +128,8 @@ const STATE_CHANGE_CLASSIFICATION: Record<
   prompt_topped: null,
   prompt_bottomed: null,
   prompt_taken: null,
+  prompt_requeued: null,
+  prompt_discarded: null,
   // Excluded: per-run advisories and assignments.
   claim: null,
   permit_reserve: null,

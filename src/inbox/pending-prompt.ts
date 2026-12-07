@@ -1,9 +1,10 @@
 import { renameSync } from "node:fs";
 import type { RunnerState } from "../runner/runner-state-types.js";
-import { enqueueRolePrompt, removeSameStemSiblings, takeQueuedFile } from "./inbox.js";
+import { enqueueRolePrompt, promptIdFor, promptPreview, removeSameStemSiblings, takeQueuedFile } from "./inbox.js";
 import { movePromptImages, stripVanishedImageReferences } from "./inbox-attachments.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
-import { warnEventBestEffort } from "../events/events.js";
+import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
+import { stripPromptIdMarker } from "./prompt-not-before.js";
 
 /**
  * The raw user prompt a director run is executing, and the requeue policy for every outcome
@@ -25,6 +26,15 @@ export class PendingPrompt {
    * settle must keep them for the next run instead of removing them. */
   private retain = false;
 
+  /** The prompt's stable id ("Paseo ACP, part 3/10"): the marker the dequeued file carried, or
+   * its stem. Re-queues copy it onto the new queue file and the prompt_requeued /
+   * prompt_discarded events carry it; null when the request was recorded without a file (tests). */
+  private promptId: string | null = null;
+
+  /** The run number the recorded request belongs to — the run whose unfulfilled outcome will
+   * re-queue it — which the prompt_requeued and prompt_discarded events name. */
+  private runNo: number | null = null;
+
   constructor(
     private readonly root: string,
     private readonly role: string,
@@ -33,12 +43,20 @@ export class PendingPrompt {
   /** Record the user request a just-dequeued run prompt carries (assembleRunPrompt's
    * userPrompt) together with the queue file it came from (userPromptFile), so an unfulfilled
    * run can re-queue it instead of losing the request and a fulfilled one can clean its
-   * attachments. */
-  record(userPrompt: string | null, queueFile: string | null = null): void {
+   * attachments, with the prompt's stable id (assembleRunPrompt's promptId) and the run number
+   * so the re-queue and discard events can name both. */
+  record(userPrompt: string | null, queueFile: string | null = null, promptId: string | null = null, runNo: number | null = null): void {
     if (userPrompt === null) return;
     this.value = userPrompt;
     this.queueFile = queueFile;
+    this.promptId = promptId;
+    this.runNo = runNo;
     this.retain = false;
+  }
+
+  /** The stable id of the recorded request (null when recorded without one). */
+  getPromptId(): string | null {
+    return this.promptId;
   }
 
   /** The raw user prompt this run is executing (null for roles), so an unfulfilled
@@ -53,6 +71,26 @@ export class PendingPrompt {
    * retained, so only a genuinely unrequeued request loses them. */
   clear(): void {
     this.value = null;
+  }
+
+  /** Drop the recorded request AND log the drop: a user abort is the one unfulfilled outcome
+   * that discards a prompt instead of re-queueing it (the explicit stop IS the answer to that
+   * request), and the observer following the prompt's id needs the drop on the record
+   * (`prompt_discarded` carrying promptId, run and reason) — logged best-effort, like every
+   * other prompt event, so an unwritable feed never fails the abort. Nothing is logged when no
+   * request is recorded (the review-gate abort path calls clear() after the author run already
+   * discarded it). */
+  discardRequest(reason: string): void {
+    if (this.value === null) return;
+    logEventBestEffort(this.root, {
+      source: this.role,
+      type: "prompt_discarded",
+      ...(this.promptId !== null ? { promptId: this.promptId } : {}),
+      ...(this.runNo !== null ? { run: this.runNo } : {}),
+      preview: promptPreview(this.value),
+      reason,
+    });
+    this.clear();
   }
 
   /** The end-of-run half of the attachment lifetime: sweep the fulfilled request's same-stem
@@ -80,9 +118,9 @@ export class PendingPrompt {
    * and replaced by one note naming the loss — a re-queued prompt must never send the next
    * run's agent after files that are no longer there. Either way the images are marked
    * retained, so settleImages keeps them for the next run. */
-  requeueUnfulfilled(userPrompt: string | null): void {
+  requeueUnfulfilled(userPrompt: string | null, reason = "unfulfilled"): void {
     if (!userPrompt) return;
-    this.enqueueCarryingImages(userPrompt);
+    this.enqueueCarryingImages(userPrompt, reason);
     this.retain = true;
   }
 
@@ -105,13 +143,13 @@ export class PendingPrompt {
    * is recorded so the reclaim takes that exact prompt whatever else was enqueued meanwhile.
    * Director runs never resume — their re-queued prompt always reruns fresh — so they take
    * the plain path. */
-  requeueForResume(state: RunnerState, userPrompt: string | null): void {
+  requeueForResume(state: RunnerState, userPrompt: string | null, reason = "resume"): void {
     if (!userPrompt) return;
     if (this.role === DIRECTOR_ROLE) {
-      this.requeueUnfulfilled(userPrompt);
+      this.requeueUnfulfilled(userPrompt, reason);
       return;
     }
-    state.resumePromptFile = this.enqueueCarryingImages(userPrompt);
+    state.resumePromptFile = this.enqueueCarryingImages(userPrompt, reason);
     this.retain = true;
   }
 
@@ -129,8 +167,14 @@ export class PendingPrompt {
     if (resuming && reclaimFile) {
       const reclaimed = takeQueuedFile(reclaimFile);
       if (reclaimed !== null) {
-        this.value = reclaimed;
+        // The re-queued copy's id marker is plumbing: strip it here exactly like the delivery
+        // strip (src/run/run-prompt.ts), so a failed resume's re-queue composes one marker,
+        // never nests the old one inside the text as content. The id rides onto the reclaim too:
+        // this run's outcome bookkeeping re-queues under the same id whatever the run that
+        // first took it recorded.
+        this.value = stripPromptIdMarker(reclaimed);
         this.queueFile = reclaimFile;
+        this.promptId = promptIdFor(reclaimed, reclaimFile);
         this.retain = false;
       }
     }
@@ -147,11 +191,14 @@ export class PendingPrompt {
    * the attachments back to the old stem before rethrowing, so a failed requeue never strands
    * the dequeued prompt's images under a stem no queue file names (moveFileToTop's move-back
    * twin, honoring movePromptImages' `moves`). */
-  private enqueueCarryingImages(userPrompt: string): string {
+  private enqueueCarryingImages(userPrompt: string, reason = "unfulfilled"): string {
     const fromFile = this.queueFile;
     const moves: { from: string; to: string }[] = [];
     try {
-      return enqueueRolePrompt(this.root, this.role, userPrompt, undefined, (newFile) => {
+      // The id rides onto the new queue file's marker (enqueueRolePrompt's promptId), so the
+      // re-queued copy keeps the id the prompt was first queued with, and one prompt_requeued
+      // event names it beside the run and the reason.
+      const file = enqueueRolePrompt(this.root, this.role, userPrompt, undefined, (newFile) => {
         if (fromFile === null) return stripVanishedImageReferences(userPrompt).text;
         const moved = movePromptImages(fromFile, newFile, userPrompt);
         if (moved.problem !== null) {
@@ -163,7 +210,18 @@ export class PendingPrompt {
         }
         moves.push(...moved.moves);
         return stripVanishedImageReferences(moved.text).text;
-      });
+      }, this.promptId ?? undefined);
+      if (this.promptId !== null) {
+        logEventBestEffort(this.root, {
+          source: this.role,
+          type: "prompt_requeued",
+          promptId: this.promptId,
+          ...(this.runNo !== null ? { run: this.runNo } : {}),
+          preview: promptPreview(userPrompt),
+          reason,
+        });
+      }
+      return file;
     } catch (err) {
       // The move ran inside the decorate hook, before the queue write; a write that fails
       // after it would otherwise leave the attachments renamed onto a stem no queue file

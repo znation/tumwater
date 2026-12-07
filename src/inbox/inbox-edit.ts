@@ -12,7 +12,7 @@ import {
 } from "./inbox-attachments.js";
 import { promptLengthProblem } from "./inbox-submit.js";
 import { assertQueueFileName, listedQueueOutcome, resolveListedQueue, type ListedQueueMiss } from "./inbox-cancel.js";
-import { notBeforeMs, notBeforeMarker, stripNotBeforeMarker } from "./prompt-not-before.js";
+import { notBeforeMs, notBeforeMarker, promptIdFromText, promptIdMarker, stripNotBeforeMarker } from "./prompt-not-before.js";
 import { roleInboxDir } from "../paths.js";
 
 /** The edit half of the prompt queues: rewriting one queued prompt's text in place
@@ -88,6 +88,10 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
   // reads the writer's exact marker shape, so content that merely resembles a marker is
   // content, and the new text goes in marker-free unless a deferral edit sets one.
   const carried = deferral === undefined || deferral.mode === "keep" ? notBeforeMs(oldFileText) : deferral.mode === "deliver" ? null : deferral.atMs;
+  // The prompt's stable id ("Paseo ACP, part 3/10") is plumbing like the deferral marker: the
+  // edit replaces only the content beneath the markers, so the id marker rides onto the rewritten
+  // file and the prompt_edited event names it — the observer's thread survives the edit.
+  const promptId = promptIdFromText(oldFileText);
   // The rewritten text carries the prompt's attachments over: only the text is editable, and
   // an edit that dropped the reference lines would leave the image files unreferenced. A
   // non-empty `images` appends its own reference lines after the carried ones, saved beside
@@ -111,14 +115,14 @@ function editPromptAtFile(root: string, role: string, file: string, newText: str
     composed = text + imageReferenceLines([...carriedPaths, ...savedImagePaths]);
     const composedProblem = promptLengthProblem(composed, role);
     if (composedProblem) throw new Error(composedProblem); // Before the write.
-    const fileText = (carried !== null ? notBeforeMarker(carried) : "") + composed;
+    const fileText = (promptId !== null ? promptIdMarker(promptId) : "") + (carried !== null ? notBeforeMarker(carried) : "") + composed;
     writeTextAtomic(file, fileText);
   } catch (err) {
     unlinkAllMissingTolerant(savedImagePaths);
     throw err;
   }
   const oldText = stripNotBeforeMarker(oldFileText);
-  logEventBestEffort(root, { source: role, type: "prompt_edited", preview: promptPreview(composed) });
+  logEventBestEffort(root, { source: role, type: "prompt_edited", ...(promptId !== null ? { promptId } : {}), preview: promptPreview(composed) });
   return { status: "edited", oldText, newText: composed };
 }
 

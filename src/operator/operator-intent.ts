@@ -376,9 +376,11 @@ function requestReclaim(root: string): string {
  * promptly — the pairing is the invariant, not each surface's private discipline. An optional
  * `notBeforeMs` defers the prompt (PLANS.md "tumwater prompt --at <duration>"); the wake
  * still fires — it brings the role in at its time to find a deliverable queue, and a queue
- * holding only future prompts keeps it asleep. */
-export function submitRolePromptAndWake(root: string, role: string, text: string, images?: PromptImageInput[], notBeforeMs?: number): string {
-  submitRolePrompt(root, role, text, images, notBeforeMs);
+ * holding only future prompts keeps it asleep. An optional `idOut` object receives the queued
+ * prompt's stable id ("Paseo ACP, part 3/10") for a caller that must address the prompt again
+ * — the return value stays the wake's confirmation, every existing surface's shape. */
+export function submitRolePromptAndWake(root: string, role: string, text: string, images?: PromptImageInput[], notBeforeMs?: number, idOut?: { promptId?: string }): string {
+  submitRolePrompt(root, role, text, images, notBeforeMs, idOut);
   return requestWake(root, [role]);
 }
 

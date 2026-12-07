@@ -132,19 +132,24 @@ function buildDirectorRunPrompt(
   principles: string,
   check: BuildCheck | undefined,
   backlogIndex: string | undefined,
-): { prompt: string; userPrompt: string; userPromptFile: string | null } | null {
+): { prompt: string; userPrompt: string; userPromptFile: string | null; promptId: string | null } | null {
   // A deferred director prompt's `tumwater:not-before` marker line is plumbing
   // (src/inbox/prompt-not-before.ts),
   // not content — stripped here exactly like the per-role path below, so the director's run
-  // prompt and the runner's re-queue both see the operator's text alone.
+  // prompt and the runner's re-queue both see the operator's text alone. The prompt's stable
+  // id (its marker line, or the queue file's stem) rides back for the prompt_taken event and
+  // the runner's re-queue.
   const entry = preview ? null : dequeuePromptEntry(root);
   const dequeued = preview ? peekPrompt(root) : entry?.text ?? null;
   if (!dequeued) return null;
+  // The director's id, already parsed from the raw queue file by the dequeue — the delivered
+  // text carries no marker line (a peek records no file, so it carries no id).
+  const promptId = entry?.promptId ?? null;
   const userPrompt = stripNotBeforeMarker(dequeued);
   const userPromptFile = entry?.file ?? null;
   const prompt = buildDirectorPrompt(userPrompt, principles, check, brief, undefined, backlogIndex, backend ?? configForRole(config, DIRECTOR_ROLE).agent, config.roles[DIRECTOR_ROLE]?.instructions,
     teamMapBlock(teamRoster(config), DIRECTOR_ROLE));
-  return { prompt, userPrompt, userPromptFile };
+  return { prompt, userPrompt, userPromptFile, promptId };
 }
 
 /** Build a non-director role's prompt from its queued request and state: the catalog/custom
@@ -165,9 +170,9 @@ function buildRoleRunPrompt(
   check: BuildCheck | undefined,
   backlogIndex: string | undefined,
   rejectedReview: string | undefined,
-): { prompt: string; userPrompt: string | null; userPromptFile: string | null } {
+): { prompt: string; userPrompt: string | null; userPromptFile: string | null; promptId: string | null } {
   const { base, resolved } = resolveRoleForPrompt(config, role);
-  const { request, promptFile } = collectRoleRequest(root, role, preview);
+  const { request, promptFile, promptId } = collectRoleRequest(root, role, preview);
   const digest = collectSelfcheckDigest(root, base);
   const coverage = collectQaCoverageBlock(root, base);
   const ciParity = collectCiParityBlock(root, config, base);
@@ -189,6 +194,7 @@ function buildRoleRunPrompt(
   const assigned = state.claim !== undefined && request === null;
   let userPrompt: string | null = null;
   let userPromptFile: string | null = null;
+  let userPromptId: string | null = null;
   const prompt = buildRunPrompt({
     role: resolved,
     principles,
@@ -227,8 +233,9 @@ function buildRoleRunPrompt(
   if (request) {
     userPrompt = request;
     userPromptFile = promptFile;
+    userPromptId = promptId;
   }
-  return { prompt, userPrompt, userPromptFile };
+  return { prompt, userPrompt, userPromptFile, promptId: userPromptId };
 }
 
 /** The roster the `<team>` block lists: every enabled role but the director, resolved the way
@@ -273,18 +280,23 @@ function resolveRoleForPrompt(config: TumwaterConfig, role: string): { base: str
 
 /** Dequeue (or, in preview, peek) the role's queued request and strip its not-before marker,
  * returning the delivered text and the queue file it came from. */
-function collectRoleRequest(root: string, role: string, preview: boolean): { request: string | null; promptFile: string | null } {
+function collectRoleRequest(root: string, role: string, preview: boolean): { request: string | null; promptFile: string | null; promptId: string | null } {
   // A queued per-role prompt is dequeued here, before the prompt is built, so its text rides
   // in the run's prompt; PendingPrompt records it as pending and re-queues it on every
   // unfulfilled outcome.
   // A deferred prompt's `tumwater:not-before` marker line is plumbing
   // (src/inbox/prompt-not-before.ts), not
   // content: it is stripped at delivery, so the role sees the operator's text alone and the
-  // runner's re-queue writes clean text.
+  // runner's re-queue writes clean text. The prompt's stable id (its marker line, or the
+  // queue file's stem) is read before the strip, for the prompt_taken event and the re-queue.
   const entry = preview ? null : dequeueRolePromptEntry(root, role);
   const dequeued = preview ? peekRolePrompt(root, role) : entry?.text ?? null;
   const request = dequeued === null ? null : stripNotBeforeMarker(dequeued);
-  return { request, promptFile: entry?.file ?? null };
+  // The dequeue path parses the prompt's stable id from the raw queue file and strips its
+  // marker line from the delivered text; the id rides back for the prompt_taken event and the
+  // runner's re-queue (a peek records no file, so it carries no id).
+  const promptId = entry?.promptId ?? null;
+  return { request, promptFile: entry?.file ?? null, promptId };
 }
 
 /** The selfcheck and feedback observers' evidence is the harness's own event log, one level
@@ -560,7 +572,7 @@ function appendRunEpilogue(
  * from, so that bookkeeping can clean the prompt's attachments by that file's stem. */
 export function assembleRunPrompt(
   { root, config, role, state, preview = false, backend }: RunPromptInput,
-): { prompt: string; userPrompt: string | null; userPromptFile: string | null } | null {
+): { prompt: string; userPrompt: string | null; userPromptFile: string | null; promptId: string | null } | null {
   // The brief's owning file (TUMWATER.md first, README.md as the compatibility path —
   // plans/portability.md §7a/7), named in both prompt builders' rules instead of a hardcoded
   // README.md. "README.md" is the fallback for a repo with no marked file yet — the team
@@ -597,5 +609,6 @@ export function assembleRunPrompt(
     prompt: appendRunEpilogue(root, role, state, built.prompt, built.userPrompt, rejectedReview),
     userPrompt: built.userPrompt,
     userPromptFile: built.userPromptFile,
+    promptId: built.promptId,
   };
 }

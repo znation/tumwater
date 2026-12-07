@@ -6,7 +6,7 @@ import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { roleInboxDir } from "../paths.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { assertQueueFileName } from "./inbox-cancel.js";
-import { promptPreview, queuedFileAtPosition, queuedFiles } from "./inbox.js";
+import { promptIdFor, promptPreview, queuedFileAtPosition, queuedFiles } from "./inbox.js";
 import { movePromptImages, stripVanishedImageReferences } from "./inbox-attachments.js";
 
 /** The reorder half of the prompt queues: moving one queued prompt to the head of its role's
@@ -56,6 +56,10 @@ function moveFileToStem<T extends "topped" | "bottomed">(
 ): { status: T; preview: string } | { status: "gone" } {
   const text = readTextIfExists(file);
   if (text === null) return { status: "gone" }; // Dequeued or cancelled mid-listing.
+  // The prompt's stable id (its marker — which rides byte-for-byte to the new stem — or the
+  // old file's stem) is read from the pre-move text and names the event, so the reorder keeps
+  // the observer's thread across the rename.
+  const promptId = promptIdFor(text, file);
   // The attachments travel with the prompt to the new stem, so the fulfil/cancel sweep finds
   // them; a move that could not carry one attachment is warned but never fails the reorder.
   const moved = movePromptImages(file, newFile, text);
@@ -83,7 +87,7 @@ function moveFileToStem<T extends "topped" | "bottomed">(
     }
     throw err;
   }
-  logEventBestEffort(root, { source: role, type, preview: promptPreview(carried) });
+  logEventBestEffort(root, { source: role, type, ...(promptId !== null ? { promptId } : {}), preview: promptPreview(carried) });
   return { status, preview: promptPreview(carried) };
 }
 

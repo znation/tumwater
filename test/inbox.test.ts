@@ -436,7 +436,9 @@ test("a marker line without the writer's blank separator is content, not a defer
 test("a malformed or missing not-before marker reads as deliverable", () => {
   const dir = tmpdir();
   const f1 = enqueueRolePrompt(dir, "feature", "no marker");
-  assert.equal(fs.readFileSync(f1, "utf8"), "no marker");
+  // Every queue file is born with its prompt-id marker line ("Paseo ACP, part 3/10"); the
+  // no-not-before-marker file is that one line above the content.
+  assert.match(fs.readFileSync(f1, "utf8"), /^tumwater:prompt-id \d{13}-\d{6}-\d+\nno marker$/);
   assert.equal(dequeueRolePrompt(dir, "feature"), "no marker");
   // Hand-edited malformed markers never strand a prompt: unparseable stamps deliver.
   const f2 = enqueueRolePrompt(dir, "feature", "broken marker");
@@ -446,7 +448,7 @@ test("a malformed or missing not-before marker reads as deliverable", () => {
   // A parseable stamp parses through notBeforeMs; entries carry it for the countdowns.
   const f3 = enqueueRolePrompt(dir, "feature", "stamped", 1_000_000_000);
   const text = fs.readFileSync(f3, "utf8");
-  assert.match(text, /^tumwater:not-before \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\n\nstamped$/);
+  assert.match(text, /^tumwater:prompt-id \S+\ntumwater:not-before \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z\n\nstamped$/);
   assert.equal(notBeforeMs(text), 1_000_000_000);
   assert.deepEqual(queuedRolePromptEntries(dir, "feature"), [
     {
@@ -515,7 +517,8 @@ test("a deferred prompt's chars excludes the not-before marker plumbing", () => 
   const dir = tmpdir();
   const f = enqueueRolePrompt(dir, "qa", "deferred body", Date.now() + 60_000);
   const raw = fs.readFileSync(f, "utf8");
-  assert.ok(raw.startsWith("tumwater:not-before "), "sanity: the file carries the marker");
+  assert.ok(raw.startsWith("tumwater:prompt-id "), "sanity: the file carries the id marker");
+  assert.ok(raw.includes("tumwater:not-before "), "sanity: the file carries the deferral marker");
   const entries = queuedRolePromptEntries(dir, "qa");
   assert.equal(entries.length, 1);
   assert.equal(entries[0]?.chars, "deferred body".length, "marker plumbing is not content");
