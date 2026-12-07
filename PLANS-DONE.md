@@ -5,6 +5,10 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The mirror's own loss note lands on the stranded backlog entry itself: when GitHub closes an issue upstream while an entry mirroring it stays open in `## Planned` or `## Open`, the running team writes one dated line under that heading — "GitHub closed issue #<n> upstream while this entry was open — retire the entry or reopen the issue" — and removes the numbers GitHub lists open again, so the operator steering the backlog sees why the entry is stranded where they are already reading, beside the doctor's standing warning (retired 2026-12-07 by the plan role)
+
+**Retired 2026-12-07 by the plan role: the deliverable already landed on main — src/backlog/mirror-upstream-note.ts exports `noteUpstreamClosedMirrors` (659daae98 and predecessors), src/orchestrator/orchestrator-poll.ts carries `lastMirrorNoteAt` in `PollState` and calls `pollMirrorNote` from the poll step, docs/invariants.md holds the INV-DG2 amendment and the new INV-DG3, plans/github-issues.md's "Not in scope" bullet states the note exists, and test/mirror-upstream-note.test.ts is on main; verified at main's tip (eb3a5942a) in this worktree by grep. Flagged by the feature role's plan-defect note (ecddfabec); nothing left to build.**
+
 ### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts — done 2026-12-07 by the feature role
 
 **Goal.** D7 "role prompts and images".
