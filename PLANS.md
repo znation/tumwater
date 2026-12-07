@@ -272,6 +272,74 @@ any runner wiring; add a config key, CLI flag, endpoint or event field; emit `me
 anywhere on pi's own path; or edit docs/invariants.md (INV-A9 pins the quiet watch's awake-time
 semantics, which this does not change).
 
+### The mirror's own loss note lands on the stranded backlog entry itself: when GitHub closes an issue upstream while an entry mirroring it stays open in `## Planned` or `## Open`, the running team writes one dated line under that heading — "GitHub closed issue #<n> upstream while this entry was open — retire the entry or reopen the issue" — and removes the numbers GitHub lists open again, so the operator steering the backlog sees why the entry is stranded where they are already reading, beside the doctor's standing warning (planned 2026-12-07 by the plan role; the named follow-up of plans/github-issues.md "Not in scope"; independent of the waiting Paseo ACP parts 5/10–10/10 and of the in-flight translators entry — it names none of their src/acp/, src/agent/, src/pi/ files and shares no touched file with either, amends docs/invariants.md's INV-DG2 wording and adds INV-DG3, which no waiting entry edits; touches src/backlog/mirror-upstream-note.ts src/orchestrator/orchestrator-poll.ts docs/invariants.md plans/github-issues.md test/mirror-upstream-note.test.ts)
+
+**Goal.** A lost issue is already counted on the doctor's `github issues` row and the alert band
+(INV-DG2), and one `github_issue_upstream_closed` event names it in the log — but the stranded
+entry in PLANS.md or BUGS.md itself says nothing, so an operator (or their agent) curating the
+backlog meets an entry mirroring a dead issue with no hint of why the doctor keeps warning about
+it. This is the follow-up plans/github-issues.md "Not in scope" already names: note "closed
+upstream" on the entry.
+
+**Approach.** A new best-effort module, `src/backlog/mirror-upstream-note.ts`, exporting
+`noteUpstreamClosedMirrors(root)` in the shape `releaseStaleRefusals` sets (src/backlog/backlog-self-heal.ts):
+never throws, returns what it noted, writes through `commitOperatorBacklogEdit` with
+`stampedSubject("operator", "Note upstream-closed issues on stranded mirrors")`, and restores the
+file's prior content when the commit cannot land. One pass:
+- Read the ledger with `readGithubIssues`; a null ledger or an absent/empty/hand-edited
+  non-list `upstreamClosed` does nothing (the same screening `countUpstreamClosed` applies).
+- Walk the open sections with the same readers the doctor's stranded check uses —
+  `plannedPlanEntries` and `openBugEntries` (src/backlog/backlog.ts) — and match headings with
+  `mirroredNumbersOf` (src/github/issue-mirrors.ts), so an entry is stranded exactly when the
+  doctor calls it stranded.
+- Note: an stranded entry whose body holds no mirror-note line yet gains one as the first body
+  line, directly under the heading: `**Mirror note <YYYY-MM-DD>: GitHub closed <issues #1, #9>
+  upstream while this entry was open — retire the entry or reopen the issue.**` — the numbers are
+  the entry's mirrored numbers that the ledger's `upstreamClosed` list holds, and the wording is
+  the doctor row's own remedy sentence. An entry that already carries a mirror-note line is left
+  as is: one note per entry, stamped the day it was written.
+- Lift: when a note line lists numbers the ledger no longer holds in `upstreamClosed` — the issue
+  reopened, the only listing evidence — the line is rewritten with the still-lost numbers, keeping
+  its original date, or removed when none remain, so a reopened entry never carries advice to
+  retire it.
+- A file whose entries changed is committed once; both files independently.
+
+The orchestrator drives it like the refusal heal: `PollState` gains `lastMirrorNoteAt` (init 0 in
+`newPollState`), and `pollMirrorNote(root, state, note)` in src/orchestrator/orchestrator-poll.ts
+mirrors `pollRefusalHeal` — stamped before the await, `note` injectable for tests, same
+`REFUSAL_HEAL_INTERVAL_MS` gate — called from the poll step directly after `pollRefusalHeal`.
+
+Docs in the same commit: docs/invariants.md amends INV-DG2's guarantee where it calls the doctor
+row "the sole reader of the backlog files for it" — the row stays the sole *standing surface* and
+the sole count source; the note module is a writer onto the stranded entry, reading the same
+ledger, raising no count, banner or wording of its own — and adds INV-DG3 pinning the note
+guarantee (one dated line, inserted and lifted by the rules above, committed through
+`commitOperatorBacklogEdit`, lifted on reopen) with its **Pinned by.** naming the new test titles.
+plans/github-issues.md's "Not in scope" bullet about the follow-up states the note now exists.
+
+**Acceptance criteria.**
+- test/mirror-upstream-note.test.ts (the fixtures/backlog-self-heal.test.ts pattern: `makeRepo`,
+  real git commits, a fixture ledger under `.tumwater/`):
+  - an open plan entry mirroring a lost issue gains the one note line under its heading naming the
+    issue, and the file is committed on the base branch;
+  - a second pass adds no second line and commits nothing;
+  - an entry mirroring a non-lost issue, and an entry in `## Done`, are untouched;
+  - a null ledger, an absent list and a hand-edited non-list change nothing and commit nothing;
+  - an issue the ledger lists open again has its number dropped from the line with the original
+    date kept, and the line is removed when no listed number is lost anymore;
+  - a failed commit restores the file's prior content;
+  - `newPollState` starts `lastMirrorNoteAt` at 0, and `pollMirrorNote` calls the injected note
+    function once inside one interval and not again inside it.
+- The doctor's stranded-warning tests (test/doctor-checks.test.ts) pass unchanged: the row's count,
+  wording and warn rule do not move.
+- `recordUpstreamCloses` and the ledger's write path are unchanged: the scan still records losses
+  exactly as INV-DG1 pins.
+
+**Do not.** Add a config key, CLI flag, event type, doctor row, alert or payload field; touch
+`recordUpstreamCloses`, the ledger shape, or the doctor's stranded check; note entries in any
+finished section; or run the note pass from `tumwater issues --scan` — the team's poll is the one
+path, and a stopped team's stranded entries stay the doctor's to name.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
