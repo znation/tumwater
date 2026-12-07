@@ -3,7 +3,8 @@
  * cancel ending an open turn, the error frames, and one spawned session whose every stdout
  * line is JSON-RPC. The checkout shapes use real temp git repositories — the resolver, the
  * branch reader and the config probe are the product's own — except the non-git shape, which
- * only needs the real probe to fail. */
+ * only needs the real probe to fail, and the empty-branch probe, which overrides the branch
+ * reader through serverRig to return "" (no real git checkout can report that). */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -163,19 +164,11 @@ test("session/new with an empty branch shows the project name without parenthese
   // initialized" — an initialized session greets from the session-open updates instead, and a
   // rig must never launch a real team.
   const repo = tmpdir();
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  let n = 0;
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => `tw-test-${++n}`,
+  const { client } = serverRig({
     resolveToplevel: async () => repo,
     readBranch: async () => "",
     hasConfig: () => false,
   });
-  const client = acpClientOver(toAgent, fromAgent);
   const result = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   assert.match(result.sessionId, /^tw-test-\d+$/);
   const text = await chunkText(client, 0);
