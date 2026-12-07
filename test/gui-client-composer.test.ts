@@ -114,7 +114,7 @@ function composerScope(opts: { activeView?: string; innerWidth?: number; failRea
       });
     }
   }
-  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), GUI_CLIENT_COMPOSER_JS,
+  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), clientRegion("err-message"), GUI_CLIENT_COMPOSER_JS,
     `return { renderComposer, setTarget, draftForDirector, focusComposer, addPromptImages, isImageFile, fmtImageSize };`]
     .join("\n");
   // The real store/recall wrap the underlying localStorage in try/catch: a storage whose

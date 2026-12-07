@@ -119,7 +119,7 @@ const CORE_JS = String.raw`  const esc = (s) => String(s).replace(/[&<>"']/g, (c
     try {
       d = await postJson(path, body);
     } catch (err) {
-      showFlash("error: " + err.message);
+      showFlash("error: " + errMessage(err, String(err)));
       return;
     }
     showFlash(typeof okMsg === "function" ? okMsg(d) : okMsg);

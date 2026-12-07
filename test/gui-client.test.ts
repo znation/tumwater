@@ -275,7 +275,7 @@ test("Wake later opens a four-choice menu and a choice posts inSeconds", async (
   const closes: string[] = [];
   const handlers: Array<(t: unknown, ev: unknown) => void> = [];
   const hit = (sel: string, dataset: Record<string, string> = {}) => ({ closest: (q: string) => (q === sel ? { dataset } : null) });
-  clientScope<object>(["format", "post-action", "wake-later"], [], {
+  clientScope<object>(["format", "err-message", "post-action", "wake-later"], [], {
     $: (id: string) => id,
     $$: () => [],
     icon: iconStub,
@@ -314,11 +314,12 @@ test("a role's controls post explicit states, and an abort needs a confirming se
     "/api/abort": { ok: true, message: "abort requested for feature" },
   };
   const scope = clientScope<{ rowAction(action: string, role: string, forSeconds?: number): Promise<void>; abortConfirming(role: string): boolean; rolePauseMenuOpen(role: string): boolean; roleWakeMenuOpen(role: string): boolean }>(
-    ["format", "post-action", "row-actions"], ["rowAction", "abortConfirming", "rolePauseMenuOpen", "roleWakeMenuOpen"], {
+    ["format", "err-message", "post-action", "row-actions"], ["rowAction", "abortConfirming", "rolePauseMenuOpen", "roleWakeMenuOpen"], {
       closeMenus: () => {},
       postJson: async (path: string, body: unknown) => {
         posts.push({ path, body });
         if (path === "/api/abort" && (body as { role: string }).role === "offline") throw new Error("/api/abort failed: HTTP 409 — no harness is running");
+        if (path === "/api/abort" && (body as { role: string }).role === "weird") throw "weird failure";
         return answers[path];
       },
       showFlash: (m: string) => flashes.push(m),
@@ -399,6 +400,12 @@ test("a role's controls post explicit states, and an abort needs a confirming se
   await scope.rowAction("abort", "offline");
   posts.shift();
   assert.match(flashes.pop() ?? "", /^error: \/api\/abort failed: HTTP 409/);
+  // A non-Error throw (or an Error with no message) still names itself — the flash never reads
+  // "error: undefined" (errMessage with String(err) as the fallback).
+  await scope.rowAction("abort", "weird");
+  await scope.rowAction("abort", "weird");
+  posts.shift();
+  assert.equal(flashes.pop(), "error: weird failure");
 
   // Prompt aims the composer at the role instead of posting.
   calls.length = 0;
@@ -416,7 +423,7 @@ test("the Roles card's Abort all button renders, arms on the first click, and po
     rowAction(action: string, role: string): Promise<void>;
     abortAllConfirming(): boolean;
   }>(
-    ["format", "post-action", "row-actions"], ["rolesAbortAllButton", "rowAction", "abortAllConfirming"], {
+    ["format", "err-message", "post-action", "row-actions"], ["rolesAbortAllButton", "rowAction", "abortAllConfirming"], {
       icon: iconStub,
       closeMenus: () => {},
       postJson: async (path: string, body: unknown) => {
@@ -484,7 +491,7 @@ function operatorScope(state: { lastStatus?: object | null } = {}) {
     pauseControlHtml(d: object): string;
     setTeamPause(paused: boolean, forSeconds?: number, reason?: string): Promise<void>;
     stopControlHtml(d: object | null): string;
-  }>(["format", "post-action", "click-delegate", "shared-operator", "budget-edit", "pause-control", "stop-control"], ["budgetCardHtml", "parseBudgetField", "capFieldValue", "saveBudget", "pauseControlHtml", "setTeamPause", "windowLinesHtml", "renderBudgetBadge", "stopControlHtml"], {
+  }>(["format", "err-message", "post-action", "click-delegate", "shared-operator", "budget-edit", "pause-control", "stop-control"], ["budgetCardHtml", "parseBudgetField", "capFieldValue", "saveBudget", "pauseControlHtml", "setTeamPause", "windowLinesHtml", "renderBudgetBadge", "stopControlHtml"], {
     document: { addEventListener: () => {}, createElement: () => ({ setAttribute() {}, remove() {} }) },
     $: byId(els),
     paintPanel: (id: string, html: string) => { panels[id] = html; return true; },
