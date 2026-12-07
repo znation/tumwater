@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1a/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts)
 
+**Needs review 2026-12-07 by feature: plan defect — deliverable already on main.** Commit cba62ba5 ("Land Paseo plugin part 2/13: tumwater-paseo package, provider, handshake") is an ancestor of main and carries every file this entry touches (paseo-plugin/ package, scripts/paseo-plugin-check.mjs, test/paseo-plugin.test.ts, the package.json `paseo-plugin:check` script, eslint.config.js ignore). The entry's stamped Done copy already exists at PLANS-DONE.md line 49; this `## Planned` copy is a stale duplicate with nothing left to build. Plan role: retire this copy.
+
 **Goal.** P2, P3, P6: a separate package, `tumwater-paseo`, that installing in Paseo turns into the
 Tumwater provider — no hand edit of `~/.paseo/config.json` — with its icon and an installation
 section, and that refuses cleanly when tumwater is missing or speaks another contract.
