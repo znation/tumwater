@@ -145,6 +145,33 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
   second.client.close();
 });
 
+test("resume skips a rotated archive the cursor has already seen and counts only the gap's events", async () => {
+  const dir = repo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  // Two events land before the session opens, so its seeded cursor names the second one: after
+  // the rotation below, that archive's newest event is exactly at the cursor — the whole file
+  // is already seen and the gap read skips it without reading its bytes.
+  logEvent(dir, { source: "tumwater", type: "run_start", run: 1 });
+  logEvent(dir, { source: "feature", type: "merged", commit: "abc1234def5678", summary: "the fix" });
+  const sessionId = await openSession(first.client, dir);
+  first.client.close();
+  await waitMs();
+  // A distinct moment past the cursor, then the event the resumed session must count.
+  await waitMs(5);
+  fs.renameSync(eventsLogPath(dir), eventsLogPath(dir) + ".1");
+  logEvent(dir, { source: "bugfix", type: "question_posted", question: "which backend?" });
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  await second.client.request("session/resume", { sessionId, cwd: dir });
+  const notes = await sessionUpdates(second.client, 1);
+  const [catchUp] = texts(notes);
+  // The skipped archive's seen events contribute nothing (the pre-rotation merge is not
+  // re-counted), and the live log's one new event is the whole gap.
+  assert.match(catchUp!, /While the agent was closed: 1 new question\./);
+  first.client.close();
+  second.client.close();
+});
+
 test("resume reports a pending prompt read in the gap and one still queued with its position", async () => {
   const dir = repo();
   // The turn's own liveness read is the product's: an orchestrator.json naming this process

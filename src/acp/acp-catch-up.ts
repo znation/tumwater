@@ -29,39 +29,98 @@ interface GapRead {
   end: number;
 }
 
+/** How much of an archive's tail `lastCompleteEventTs` reads to answer its newest event's
+ * timestamp. Event lines are small next to the 16 MB rotation cap, so the last 64 KB holds
+ * the newest complete line unless the file ends mid-line behind a longer one — and the null
+ * fallback (the full read) covers that. */
+const ARCHIVE_TAIL_BYTES = 64 * 1024;
+
+/** The timestamp of one file's newest complete event line, read from its tail instead of the
+ * whole file: null when the tail cannot answer (no complete event line found), which leaves
+ * the caller to fall back to the full read. A read that starts mid-line drops its leading
+ * fragment, and a trailing fragment without its newline is not a complete line — the same
+ * torn-tail policy readCompleteLines applies. */
+function lastCompleteEventTs(file: string, size: number): number | null {
+  const window = Math.min(size, ARCHIVE_TAIL_BYTES);
+  const buf = Buffer.allocUnsafe(window);
+  let fd: number;
+  try {
+    fd = fs.openSync(file, "r");
+  } catch {
+    return null;
+  }
+  try {
+    fs.readSync(fd, buf, 0, window, size - window);
+  } catch {
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
+  let text = buf.toString("utf8");
+  if (size > window) {
+    const nl = text.indexOf("\n");
+    if (nl === -1) return null;
+    text = text.slice(nl + 1);
+  }
+  if (!text.endsWith("\n")) {
+    const nl = text.lastIndexOf("\n");
+    if (nl === -1) return null;
+    text = text.slice(0, nl + 1);
+  }
+  const lastLine = text.slice(0, -1).split("\n").pop();
+  if (lastLine === undefined) return null;
+  return parseEventLine(lastLine)?.ts ?? null;
+}
+
 /** Read the events past one cursor, rotation included: the newest archive first (rotateIfLarge
  * renames the grown log to events.jsonl.1 and shifts older generations down), then every older
  * archive, then the live log — keeping the events whose timestamp is past the cursor's. The
  * timestamp is the boundary rather than the byte offset because a rotation moves the bytes the
  * offset addresses; timestamps only ever move forward across the append-only archives. Events
  * stamped the same millisecond as the cursor's last event are treated as already seen — the
- * cursor names the last one the session consumed. */
+ * cursor names the last one the session consumed.
+ *
+ * An archive is skipped whole when its newest complete event line — read from its tail,
+ * `lastCompleteEventTs` — is already at or before the cursor: its own timestamp rule then
+ * excludes every event it holds, and every older generation is older still (the rotation shifts
+ * generations down), so the walk stops at the first fully-seen archive instead of reading all
+ * EVENTS_KEEP of them (up to 16 MB each) byte for byte. The live log is always read in full —
+ * the gap's tail lives there — and its own complete-line boundary serves as the feed's seed,
+ * so the log is read once per reattach, not twice. */
 function readGapEvents(root: string, cursor: AcpCursor): GapRead {
   const events: HarnessEvent[] = [];
-  const archives: string[] = [];
-  for (let gen = 1; gen <= EVENTS_KEEP; gen++) archives.push(eventsArchivePath(root, gen));
-  for (const file of [...archives, eventsLogPath(root)]) {
+  for (let gen = 1; gen <= EVENTS_KEEP; gen++) {
+    const archive = eventsArchivePath(root, gen);
     let size: number;
     try {
-      size = fs.statSync(file).size;
+      size = fs.statSync(archive).size;
     } catch {
-      continue; // A missing generation (or a log not created yet) simply has no gap events.
+      continue; // A missing generation simply has no gap events.
     }
     if (size === 0) continue;
-    const { lines } = readCompleteLines(file, 0, size);
+    const lastTs = lastCompleteEventTs(archive, size);
+    if (lastTs !== null && lastTs <= cursor.ts) break; // Newest seen; older generations are older.
+    const { lines } = readCompleteLines(archive, 0, size);
     for (const line of lines) {
       const ev = parseEventLine(line);
-      if (ev === null) continue;
-      if (ev.ts > cursor.ts) events.push(ev);
+      if (ev !== null && ev.ts > cursor.ts) events.push(ev);
     }
   }
   events.sort((a, b) => a.ts - b.ts);
   // The feed's seed: the live log's complete-line boundary (a torn trailing line stays held
-  // back by followFile's own policy; a missing log seeds 0).
+  // back by followFile's own policy; a missing or empty log seeds 0).
   let end = 0;
+  const live = eventsLogPath(root);
   try {
-    const size = fs.statSync(eventsLogPath(root)).size;
-    end = readCompleteLines(eventsLogPath(root), 0, size).end;
+    const size = fs.statSync(live).size;
+    if (size > 0) {
+      const { lines, end: liveEnd } = readCompleteLines(live, 0, size);
+      for (const line of lines) {
+        const ev = parseEventLine(line);
+        if (ev !== null && ev.ts > cursor.ts) events.push(ev);
+      }
+      end = liveEnd;
+    }
   } catch {
     end = 0;
   }
