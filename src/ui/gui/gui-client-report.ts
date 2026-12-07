@@ -165,7 +165,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     return parts.length > 0 ? "Held by role caps: " + parts.join(" · ") : "";
   }
   // The held-by-provider-holds line in the CLI's wording (Held by provider holds:
-  // deepinfra 30m · default 2h), the browser twin of report-render.ts's heldByProviderHoldsLine:
+  // default 2h · deepinfra 30m), the browser twin of report-render.ts's heldByProviderHoldsLine:
   // the same ranking (held ms descending, then provider id ascending), the same omission
   // predicate (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans.
   function heldByProviderHoldsText(t) {
