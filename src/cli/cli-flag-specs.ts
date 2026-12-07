@@ -499,6 +499,11 @@ export const CLOSED_FLAG: FlagSpec = { names: ["--closed"] };
  * records as closed upstream, which neither older state admits. */
 export const LOST_FLAG: FlagSpec = { names: ["--lost"] };
 
+/** The `--scan` flag of `issues`: the operator's on-demand read of the mirror — one scan through
+ * the core the orchestrator's poll calls, then the list — so an issue filed a minute ago is
+ * visible at once and a stopped team's mirror is never frozen. */
+export const ISSUES_SCAN_FLAG: FlagSpec = { names: ["--scan"] };
+
 /** The `--status <state>` flag spec of `reviews`' state filter, beside resultFlagSpec: one
  * definition of the flag's spelling and value shape, so the gate's accepted vocabulary cannot
  * drift. The missing-value wording names the command, so the spec is a factory taking it — the

@@ -798,3 +798,110 @@ test("issues --show <n> adds no mirror line for a row the ledger does not mark m
   assert.equal(r.code, 0);
   assert.ok(!r.stdout.includes("mirrored by"), r.stdout);
 });
+
+// --- `issues --scan`: the operator's on-demand read of the mirror (one scan through the poll's
+// own scan core, then the list). These tests drive a fake `gh` script on PATH — no test reaches
+// a real gh (PRINCIPLES.md) — and the ledger they read back is the one the scan wrote.
+
+/** A scanned repo: the fixture repo with a GitHub remote, a fake `gh` on PATH answering the
+ * readiness probe and one page of issues, and the PATH the CLI child runs on (the fake first, the
+ * real PATH after, so git still resolves for the scan's own reads). */
+async function scanRepo(
+  name: string,
+  gh: { auth?: boolean } = {},
+): Promise<{ repo: string; env: NodeJS.ProcessEnv }> {
+  const repo = await issuesRepo(name);
+  sh(repo, "git", "remote", "add", "origin", "https://github.com/znation/proj.git");
+  const bin = path.join(repo, ".tumwater", "fake-bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const auth = gh.auth ?? true;
+  writeScript(
+    path.join(bin, "gh"),
+    [
+      'if [ "$1" = "--version" ]; then echo "gh version 2.60.0"; exit 0; fi',
+      `if [ "$1" = "auth" ] && [ "$2" = "status" ]; then exit ${auth ? 0 : 1}; fi`,
+      `if [ "$1" = "api" ]; then printf '%s' '[{"number":14,"title":"Repro the flaky settle","html_url":"https://github.com/znation/proj/issues/14","body":"","updated_at":"2026-12-06T09:00:00Z","author_association":"OWNER","user":{"login":"zach"},"labels":["bug"]},{"number":15,"title":"Triage request","html_url":"https://github.com/znation/proj/issues/15","body":"","updated_at":"2026-12-05T09:00:00Z","author_association":"NONE","user":{"login":"outsider"},"labels":[]}]'; exit 0; fi`,
+      "exit 0",
+    ].join("\n"),
+  );
+  return { repo, env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` } };
+}
+
+test("issues --scan runs one scan now and prints the fresh rows", async () => {
+  const { repo, env } = await scanRepo("issues scan test");
+  const before = Date.now();
+  const r = await cliWithEnv(repo, env, ["issues", "--scan"]);
+  assert.equal(r.code, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.match(lines[0]!, /^github issues — znation\/proj \(main\): 2 open, checked \d+[smhd] ago$/);
+  assert.match(lines[1]!, /^1\. #14 — Repro the flaky settle — trusted, not mirrored, updated \d+[smhd] ago$/);
+  assert.match(lines[2]!, /^2\. #15 — Triage request — untrusted, not mirrored, updated \d+[smhd] ago$/);
+  // The scan wrote the ledger the list just printed: those rows, gh ok, checkedAt of now.
+  const ledger = JSON.parse(fs.readFileSync(githubIssuesPath(repo), "utf8")) as {
+    repo: string; branch: string; checkedAt: number; gh: string; open: { number: number }[];
+  };
+  assert.equal(ledger.repo, "znation/proj");
+  assert.equal(ledger.branch, "main");
+  assert.equal(ledger.gh, "ok");
+  assert.deepEqual(ledger.open.map((row) => row.number), [14, 15]);
+  assert.ok(ledger.checkedAt >= before && ledger.checkedAt <= Date.now(), `checkedAt of now: ${ledger.checkedAt}`);
+});
+
+test("issues --scan --json and --scan --grep serve the same fresh scan", async () => {
+  const { repo, env } = await scanRepo("issues scan json grep test");
+  const j = await cliWithEnv(repo, env, ["issues", "--scan", "--json"]);
+  assert.equal(j.code, 0, j.stderr);
+  const doc = JSON.parse(j.stdout) as { read: boolean; repo: string; branch: string; gh: string; issues: { position: number; number: number }[] };
+  assert.equal(doc.read, true);
+  assert.equal(doc.repo, "znation/proj");
+  assert.equal(doc.branch, "main");
+  assert.equal(doc.gh, "ok");
+  assert.deepEqual(doc.issues.map((i) => [i.position, i.number]), [[1, 14], [2, 15]]);
+  // The grep narrows the printed list under the whole-list numbers, on rows the scan just wrote.
+  const g = await cliWithEnv(repo, env, ["issues", "--scan", "--grep", "settle"]);
+  assert.equal(g.code, 0, g.stderr);
+  const grepLines = g.stdout.trimEnd().split("\n");
+  assert.equal(grepLines.length, 2, "header plus the one kept row");
+  assert.match(grepLines[1]!, /^1\. #14 — Repro the flaky settle/, "the kept row keeps its whole-list position");
+});
+
+test("issues --scan with gh unauthenticated fails with the scan's reason and records the state", async () => {
+  const { repo, env } = await scanRepo("issues scan unauth test", { auth: false });
+  const r = await cliWithEnv(repo, env, ["issues", "--scan"]);
+  assert.equal(r.code, 1);
+  assert.ok(r.stderr.includes("gh is not logged in to github.com"), r.stderr);
+  assert.ok(!r.stdout.includes("github issues —"), "the failed scan prints no list");
+  // The ledger still records the outage, so the next plain read names that state.
+  const ledger = JSON.parse(fs.readFileSync(githubIssuesPath(repo), "utf8")) as { gh: string; reason: string };
+  assert.equal(ledger.gh, "unauthenticated");
+  assert.equal(ledger.reason, "gh is not logged in to github.com");
+});
+
+test("issues --scan refuses a disabled mirror, no GitHub remote, -f/--follow and --show", async () => {
+  // A disabled mirror: the refusal names the key, and no ledger is created.
+  const off = await issuesRepo("issues scan disabled test");
+  writeFileDeep(path.join(off, "tumwater.json"), JSON.stringify({ githubIssues: { enabled: false } }));
+  const denied = await cli(off, "issues", "--scan");
+  assert.equal(denied.code, 1);
+  assert.ok(denied.stderr.includes("the GitHub issues mirror is off — githubIssues.enabled is false"), denied.stderr);
+  assert.ok(!fs.existsSync(githubIssuesPath(off)), "a disabled mirror scans nothing");
+
+  // No GitHub remote: the mirror has nothing to read, and no ledger is created.
+  const noRemote = await issuesRepo("issues scan no remote test");
+  const none = await cli(noRemote, "issues", "--scan");
+  assert.equal(none.code, 1);
+  assert.ok(
+    none.stderr.includes("this project pushes to no GitHub repo — the mirror has nothing to read"),
+    none.stderr,
+  );
+  assert.ok(!fs.existsSync(githubIssuesPath(noRemote)), "no remote creates no ledger");
+
+  // The rivals: --follow repaints and --scan prints once, and --show's own gate takes no flags.
+  const { repo } = await scanRepo("issues scan rivals test");
+  const follow = await cliWithEnv(repo, { PATH: process.env.PATH ?? "" }, ["issues", "--scan", "-f"]);
+  assert.equal(follow.code, 1);
+  assert.ok(follow.stderr.includes("--scan runs one read and prints; -f/--follow repaints — drop one of them"), follow.stderr);
+  const shown = await cli(repo, "issues", "--show", "1", "--scan");
+  assert.equal(shown.code, 1);
+  assert.ok(shown.stderr.includes('tumwater issues takes no arguments (got "--scan")'), shown.stderr);
+});

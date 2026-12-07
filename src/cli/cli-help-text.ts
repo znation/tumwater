@@ -397,7 +397,7 @@ Usage:
                                    {released: {position, test}} in place of the prose
                                    acknowledgement; --show <n> --json prints that entry's
                                    object
-  tumwater issues [-f/--follow] [--open|--closed|--lost] [--show <n>] [--grep <text>] [--json]
+  tumwater issues [-f/--follow] [--scan] [--open|--closed|--lost] [--show <n>] [--grep <text>] [--json]
                                    List what the GitHub-issues mirror last saw — the open issues
                                    of the project's GitHub remote and what tumwater did about
                                    each, read from its ledger (.tumwater/state/github-issues.json)
@@ -433,6 +433,19 @@ Usage:
                                    retired), each backlog entry (file, section and heading) whose
                                    heading mirrors it, read at the ledger's branch tip, and the
                                    body excerpt when the ledger holds one;
+                                   --scan runs one mirror scan on demand before the read — a GitHub
+                                   read now instead of waiting for the team's hourly clock — through
+                                   the same core the orchestrator's poll
+                                   calls, then prints the fresh list; --scan is the one gh call
+                                   the read makes, so it needs a ready repo and writes the ledger;
+                                   it runs no close pass and does not move the poll's scan
+                                   clock; --scan refuses -f/--follow ("--scan runs one read and
+                                   prints; -f/--follow repaints — drop one of them"), a disabled
+                                   mirror ("the GitHub issues mirror is off —
+                                   githubIssues.enabled is false") and a project with no GitHub
+                                   remote ("this project pushes to no GitHub repo — the mirror
+                                   has nothing to read"), and a scan whose gh probe was not ok
+                                   fails with the scan's own reason line and prints no list;
                                    read-only, needing no ready repo and no gh; -f/--follow
                                    repaints this read every couple of seconds until Ctrl+C or the
                                    process that started it exits, re-reading the ledger each frame

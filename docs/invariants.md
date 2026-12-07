@@ -6265,7 +6265,11 @@ empty: true` with zero counts and no `repo`/`branch` (resolving a remote is the 
 `issuesTarget`, not the endpoint's) and the detail answers that sentence for 0 issues, both creating
 no file, so the card's
 `the GitHub issues mirror has not been read yet` can never be reached by an empty mirror and the
-two states cannot be conflated.
+two states cannot be conflated. One exception belongs to the operator, not the mirror: `tumwater
+issues --scan` (`cmdIssues`) runs `scanGithubIssues` — the core the orchestrator's poll calls — as
+the one operator-invoked `gh` call the issues surface makes, writing the ledger and printing the
+fresh rows; the plain read, `--show` and the dashboard endpoints stay `gh`-free, and the scan runs
+no close pass and moves no scan clock (closing stays on the team's clock, INV-DE7).
 
 **Binds.** `src/gui/gui-issues-commands.ts` (`handleIssuesList`, `handleIssuesShow`, `noLedgerBody`), `src/github/issue-mirrors.ts` (`mirrorsAtTip`),
 `src/gui/gui-routes.ts` (the `GET /api/issues` and `GET /api/issues-show` routes),
@@ -6273,7 +6277,7 @@ two states cannot be conflated.
 re-export), `src/github/github-issues-render.ts` (`issueRows`, `issuesHeader`, `stateIssueRows`,
 `grepIssueRows`, `issuesJson`, `issueAtPosition`, `renderIssueDetail`, `ISSUE_STATES`,
 `isIssueState`),
-`src/cli/cli-query-commands.ts` (`cmdIssuesShow`),
+`src/cli/cli-query-commands.ts` (`cmdIssues`, `cmdIssuesShow`),
 `src/ui/gui/gui-client-settings-cards.ts` (`renderIssues`, `paintIssues`,
 `fetchIssues`, `issueViewClick`, `issuesFilter`, `setIssuesFilter`), `src/ui/gui/gui-client-boot.ts` (the Settings-open fetch
 sequence, the `button[data-action='issues-view']` delegate, and the
@@ -6297,7 +6301,11 @@ counts at the whole mirror whatever rows arrived, and says an empty mirror in wo
 payload", "an empty list under a filter says the filter missed, and no-filter and unread keep their
 own copies", "setIssuesFilter repaints the cached document before the narrowed read settles, then
 requests it", "setIssuesFilter on a card that has never fetched refetches only, and the boot routes
-both controls through it" and "a filtered card's View button still reads its whole-list position".
+both controls through it" and "a filtered card's View button still reads its whole-list position";
+`test/cli-issues.test.ts` — "issues --scan runs one scan now and prints the fresh rows", "issues
+--scan --json and --scan --grep serve the same fresh scan", "issues --scan with gh unauthenticated
+fails with the scan's reason and records the state" and "issues --scan refuses a disabled mirror, no
+GitHub remote, -f/--follow and --show".
 The detail pair is pinned by `test/github-issues-render.test.ts` — "issueAtPosition answers the
 issue the whole list numbers at that position", "issueAtPosition's miss names the whole list count
 and its valid range on both front ends" and "issueAtPosition of a mirror never read is the empty

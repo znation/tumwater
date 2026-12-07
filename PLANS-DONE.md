@@ -5,6 +5,74 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### `tumwater issues --scan` runs one mirror scan on demand — the operator's GitHub read now instead of waiting for the team's hourly clock, so a stopped team's mirror is never frozen and an issue filed a minute ago is visible at once (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series (src/acp/, src/cli/cli-start.ts, src/cli/cli-start-supervisor.ts, src/process/supervisor.ts, src/paths.ts, src/team/team-liveness.ts) and of the two pending retirements: it names none of their files except src/cli/cli-flag-specs.ts, src/cli/cli-help-text.ts and docs/cli.md, which the ACP parts edit in their own `acp`/`start` stanzas, flag rows and table rows, while this entry edits only the `issues` stanza, flag and row; touches src/cli/cli-flag-specs.ts src/cli/cli-query-commands.ts src/cli/cli-help-text.ts docs/cli.md docs/invariants.md test/cli-issues.test.ts test/help.test.ts test/completion.test.ts — done 2026-12-06 by the feature role)
+
+**Goal.** The mirror's only refresh path is the orchestrator's poll (`pollGithubIssues`, called from
+src/orchestrator/orchestrator-poll.ts) on `githubIssues.scanIntervalMinutes` (default 60). So an
+operator who files issues and labels one `tumwater` waits up to an hour to see it mirrored, and a
+team that is not running never scans at all — `tumwater issues` keeps printing the last scan's rows
+with no way to ask for fresh ones. Add `--scan`: one scan, now, through the scan core the poll
+already calls, then the list the command prints today.
+
+**Approach.**
+- src/cli/cli-flag-specs.ts: `ISSUES_SCAN_FLAG: FlagSpec = { names: ["--scan"] }` beside
+  `OPEN_FLAG`/`CLOSED_FLAG`/`LOST_FLAG`, documented as the operator's on-demand read of the mirror.
+- src/cli/cli-query-commands.ts, `cmdIssues`: add the flag to its `rejectUnknownArgs` list. When
+  `--scan` is present, before any read: `requireReadyRepo(root)` (the scan writes the ledger),
+  refuse `-f/--follow` beside it (`--scan runs one read and prints; -f/--follow repaints — drop one
+  of them`), load the config through `loadConfigSafe` (fail with its error when tumwater.json is
+  malformed), refuse `githubIssues.enabled === false` (`the GitHub issues mirror is off —
+  githubIssues.enabled is false`), resolve `githubTarget(root, config)` and refuse a null target
+  (`this project pushes to no GitHub repo — the mirror has nothing to read`), then run
+  `scanGithubIssues(root, config, ghRunner(envPath()), Date.now())` — the same core the poll calls,
+  with no new scan logic. The two refusals above run before the call, so its null return (the
+  core's own disabled/no-target guards) is unreachable. When the ledger it returns records `gh`
+  other than `"ok"`, `fail` that ledger's `reason` — the sentence the scan already stores — and
+  print no list; otherwise fall through to the command's existing print path, so the operator sees
+  the fresh rows and `--scan --json` prints the same `issuesJson` document. `--grep` and the state
+  filters apply to the printed list exactly as they do today.
+- The scan runs no close pass (`closeFixedIssues`) and does not move the orchestrator's scan clock:
+  closing stays on the team's clock (INV-DE7), and the next poll may scan again within the
+  interval. Both are said in the stanza and in docs/cli.md rather than hidden.
+- `--show <n>` needs no new gate: `cmdIssuesShow` routes before the flag gate and refuses every
+  other flag, so `--show 1 --scan` already answers `tumwater issues takes no arguments (got
+  "--scan")`.
+- src/cli/cli-help-text.ts, the `issues` stanza: `[--scan]` on the usage line, and prose naming it
+  — one scan through the operator's `gh` now, the list after it, the three refusals, the
+  failed-probe line, and that the read itself stays gh-free. Keep the existing `never by calling
+  gh` clause on the read's own sentence (test/help.test.ts pins that phrase).
+- docs/cli.md, the `tumwater issues` row: the same clause, in the row's existing voice.
+- docs/invariants.md, INV-DE6: its guarantee says the mirror's readers never call `gh`; amend it to
+  name `tumwater issues --scan` as the one operator-invoked `gh` call, and cite the new test in its
+  **Pinned by.** field (test/invariants-doc.test.ts checks every cited title exists).
+
+**Files touched.** src/cli/cli-flag-specs.ts, src/cli/cli-query-commands.ts, src/cli/cli-help-text.ts,
+docs/cli.md, docs/invariants.md, test/cli-issues.test.ts, test/help.test.ts, test/completion.test.ts.
+
+**Acceptance criteria.**
+- In a repo whose base branch pushes to `https://github.com/znation/proj.git`, with a fake `gh` on
+  PATH answering the readiness probe and one page of issues, `tumwater issues --scan` exits 0,
+  writes `.tumwater/state/github-issues.json` with those rows and a `checkedAt` of now, and prints
+  the list whose header names `znation/proj (main)` and the scanned open count.
+- `tumwater issues --scan --json` prints `{ read: true, …, issues: [...] }` for that same scan, and
+  `--scan --grep <text>` prints only the matching rows under their whole-list numbers.
+- With `gh` on PATH but `gh auth status` failing, `--scan` exits 1 with the scan's reason line on
+  stderr and prints no list; the ledger still records `gh: "unauthenticated"`, so the next plain
+  read names that state.
+- With no GitHub remote, `--scan` exits 1 with `this project pushes to no GitHub repo — the mirror
+  has nothing to read` and creates no ledger; with `githubIssues.enabled: false` it exits 1 naming
+  that key; with `--scan -f/--follow` it exits 1 with the rival sentence; with `--show 1 --scan` it
+  exits 1 with the existing takes-no-arguments sentence.
+- The plain read is unchanged: with gh nowhere on PATH it prints the ledger and calls gh zero times
+  (the existing test keeps passing), and `tumwater help issues` still says the read never calls gh.
+- `tumwater help issues` prints `[--scan]` on the usage line, and test/cli-doc.test.ts's flag-parity
+  checks pass with the docs/cli.md row updated; `tumwater completion bash` offers `--scan` for
+  `issues`.
+
+**Do not.** Run the close pass, move the orchestrator's scan clock, add a config key, an endpoint, a
+dashboard control or a doctor row; change `scanGithubIssues`, `pollGithubIssues` or the ledger's
+shape; or let the default read call `gh`.
+
 ### Paseo ACP, part 3/10: every queued prompt keeps one stable id from enqueue through take, re-queue, top/bottom and cancel, and every prompt event carries it, so an observer can follow "my prompt" to the run that read it (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; touches src/inbox/inbox.ts src/inbox/inbox-submit.ts src/inbox/pending-prompt.ts src/inbox/inbox-top.ts src/inbox/inbox-cancel.ts src/inbox/inbox-edit.ts src/inbox/prompt-not-before.ts src/runner/runner.ts src/runner/runner-recovery.ts src/run/run-prompt.ts src/operator/operator-intent.ts src/events/events.ts src/events/event-format.ts src/events/event-format-inbox.ts src/events/event-labels.ts src/failure/failure-state-change.ts src/baseline/main-red.ts test/inbox-prompt-id.test.ts) — done 2026-12-06 by the feature role
 
 **Goal.** A Paseo turn stays open until the run that reads its prompt ends (plans/paseo-acp.md D3).

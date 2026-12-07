@@ -7,7 +7,7 @@
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { failFollowJsonRival, flagValue, parseGrepFlag, parseRoleListScope, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, READY_FLAG, grepFlagSpec, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
+import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, READY_FLAG, grepFlagSpec, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
 import { statusPayload } from "../ui/status-payload.js";
@@ -36,6 +36,9 @@ import type { IssueRow, IssueState, IssuesHeader } from "../github/github-issues
 import { githubTarget } from "../observer/remote-ci.js";
 import { mirrorsAtTip } from "../github/issue-mirrors.js";
 import { loadConfigSafe } from "../config/config.js";
+import { ghRunner } from "../github/gh.js";
+import { scanGithubIssues } from "../github/issue-scan.js";
+import { envPath } from "../files/files.js";
 
 /** `tumwater status [-f/--follow]`: the team snapshot as rendered text or as the JSON
  * document GET /api/status serves. `-f/--follow` repaints the table every couple of seconds
@@ -349,7 +352,10 @@ async function cmdQuarantineRelease(root: string, args: string[]): Promise<void>
  * interval, re-reading the ledger each frame, so an operator can watch a merge's scan and its
  * closes land without rerunning the command. `--open`/`--closed`/`--lost` narrow the rows to one
  * state at the same place `--grep` does, so all three filters keep whole-list positions and the
- * header keeps naming the mirror's own counts. */
+ * header keeps naming the mirror's own counts. `--scan` then widens the read: one on-demand scan
+ * through the poll's own scan core runs before the print path, so the operator's GitHub read is now
+ * instead of up to an hour old (and a stopped team's mirror is never frozen); the read itself stays
+ * gh-free. */
 export async function cmdIssues(root: string, args: string[], seams: FollowViewSeams = {}): Promise<void> {
   // `--show <n>` is routed before the flag gate exactly as cmdQuarantine routes its own detail
   // mode, so the detail branch owns its flag gate and refuses a `--grep` beside it by name. A
@@ -362,8 +368,25 @@ export async function cmdIssues(root: string, args: string[], seams: FollowViewS
   // each kept row still numbered as the full list numbers it, so `--show` addresses the same
   // issue. The missing-value wording is shared by this parser and the flag gate.
   const ISSUES_GREP_VALUE_ERROR = "issues --grep needs text (usage: tumwater issues --grep <text>)";
-  rejectUnknownArgs("issues", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(ISSUES_GREP_VALUE_ERROR), OPEN_FLAG, CLOSED_FLAG, LOST_FLAG]);
+  rejectUnknownArgs("issues", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(ISSUES_GREP_VALUE_ERROR), OPEN_FLAG, CLOSED_FLAG, LOST_FLAG, ISSUES_SCAN_FLAG]);
   refuseTeamWorkspace(root);
+  // `--scan`: the operator's read of the mirror now, through the scan core the orchestrator's poll
+  // calls (scanGithubIssues) and then this command's existing print path, so the fresh rows show.
+  // It runs no close pass and does not move the poll's scan clock: closing stays on the team's
+  // clock (INV-DE7). The three refusals run before the scan call, so the core's own disabled and
+  // no-target guards (its null return) are unreachable here; a ledger the scan wrote whose gh
+  // probe was not ok fails with the reason the scan stored, and no list prints.
+  if (args.includes("--scan")) {
+    await requireReadyRepo(root); // the scan writes the ledger, so the read's read-only gate lifts
+    if (hasFollowFlag(args)) fail("--scan runs one read and prints; -f/--follow repaints — drop one of them");
+    const loaded = loadConfigSafe(root);
+    if (!loaded.config) fail(loaded.error ?? "tumwater.json is malformed");
+    if (loaded.config.githubIssues?.enabled === false) fail("the GitHub issues mirror is off — githubIssues.enabled is false");
+    const target = await githubTarget(root, loaded.config);
+    if (target === null) fail("this project pushes to no GitHub repo — the mirror has nothing to read");
+    const scanned = await scanGithubIssues(root, loaded.config, ghRunner(envPath()), Date.now());
+    if (scanned !== null && scanned.gh !== "ok") fail(scanned.reason ?? `the gh probe answered ${scanned.gh}`);
+  }
   // -f/--follow and --json scan over `rest` (the pattern token removed), so a flag-shaped
   // pattern like `--grep --json` is the text "--json", not the rival flag. --json is a rival of
   // the follow exactly as it is for `quarantine -f`: the follow is the human's view.
