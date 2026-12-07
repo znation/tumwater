@@ -10,8 +10,8 @@ import { renderReportMarkdown } from "./report-render.js";
 import { renderSinceReportMarkdown } from "./report-since-render.js";
 import { say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
-import { failFollowJsonRival, failFollowSinceRival, failRivalShapes, flagValue, parseCountFlag, parseRoleListScope, parseSinceUntilFlags } from "../cli/cli-args.js";
-import { hasFollowFlag } from "../cli/cli-flag-specs.js";
+import { failFollowSinceRival, failRivalShapes, flagValue, parseCountFlag, parseRoleListScope, parseSinceUntilFlags } from "../cli/cli-args.js";
+import { parseFollowFlag } from "../cli/cli-flag-specs.js";
 import { REPORT_DEFAULT_DAYS, REPORT_MAX_DAYS, REPORT_SINCE_MAX_MS } from "../events/event-window.js";
 
 /** `tumwater report [--days <n>] [--failures] [--since <duration>]
@@ -25,8 +25,7 @@ export async function cmdReport(root: string, args: string[], seams: FollowViewS
   // --role scopes both report shapes: the usage report (day and --since) and the failure
   // digest, whose day and --since collectors take the same optional list of base roles.
   const role = parseRoleListScope(root, args);
-  const follow = hasFollowFlag(args);
-  if (follow && args.includes("--json")) failFollowJsonRival("report --json");
+  const follow = parseFollowFlag(args, "report --json");
   if (sinceMs !== null) {
     sinceReportShape(root, args, sinceMs, role, untilMs, follow);
     return;

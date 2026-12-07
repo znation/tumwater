@@ -9,11 +9,11 @@
  * write paths gate with `requireReadyRepo`, so the read path adds no ready-repo requirement;
  * the read case still writes no file. */
 
-import { FOLLOW_FLAG, hasFollowFlag, JSON_FLAG, ROLE_FLAG, modeNamed, rejectUnknownArgs, grepFlagSpec, statusFlagSpec } from "./cli-flag-specs.js";
+import { FOLLOW_FLAG, JSON_FLAG, parseFollowFlag, ROLE_FLAG, modeNamed, rejectUnknownArgs, grepFlagSpec, statusFlagSpec } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { sayJsonOrRender, say, sayJson, fail } from "../terminal.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
-import { failFollowJsonRival, parseGrepFlag, parseRoleListScope, parseStatusFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { parseGrepFlag, parseRoleListScope, parseStatusFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
 import { readPostReviews, type PostReview } from "../review/post-merge-review.js";
 import { acceptPostReview, type AcceptPostReviewOutcome } from "../review/post-merge-review-accept.js";
 import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
@@ -93,8 +93,7 @@ export async function cmdReviews(root: string, args: string[], seams: FollowView
   // over `rest` — the args with the --grep value token removed — so a pattern spelled like a
   // flag (`--grep --status`) is searched as text and never read as a flag.
   const { rest, pattern } = parseGrepFlag(args, REVIEWS_GREP_VALUE_ERROR);
-  const follow = hasFollowFlag(rest);
-  if (follow && rest.includes("--json")) failFollowJsonRival("reviews --json");
+  const follow = parseFollowFlag(rest, "reviews --json");
   // `--role` keeps only the listed roles' entries (a base id taking its instances too) under
   // their whole-queue positions, so `--accept <n>` still addresses the position the unscoped
   // read prints. Absent a ready config `parseRoleListScope` falls back to the built-in catalog.

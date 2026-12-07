@@ -9,8 +9,8 @@
  * never writes), and its output shape. */
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
-import { failFollowJsonRival, parseGrepFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, hasFollowFlag, modeNamed, rejectUnknownArgs } from "./cli-flag-specs.js";
+import { parseGrepFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
 import { salvagePatchStat, applySalvagePatchForOperator, checkSalvagePatchForOperator } from "../git/slot-salvage.js";
@@ -92,8 +92,7 @@ export async function cmdSalvage(root: string, args: string[], seams: FollowView
   rejectUnknownArgs("salvage", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(SALVAGE_GREP_VALUE_ERROR)]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, SALVAGE_GREP_VALUE_ERROR);
-  const follow = hasFollowFlag(rest);
-  if (follow && rest.includes("--json")) failFollowJsonRival("salvage --json");
+  const follow = parseFollowFlag(rest, "salvage --json");
   // Each frame re-reads `.tumwater/salvage/` and reads the clock once, so a patch a run
   // keeps while the operator watches appears in the next repaint — the same per-frame read
   // `quarantine -f` uses. The --grep filter applies inside the per-frame read, so a

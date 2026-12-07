@@ -9,7 +9,7 @@
  * duplicated, missing or malformed value, equals-form spelling) fails fast with an
  * actionable message instead of the command silently running with default behavior. */
 import { fail } from "../terminal.js";
-import { BRANCH_VALUE_ERROR, failOverDurationCap, parseCountFlag, parseDurationFlag, parsePositionFlag, parsePortFlag, rejectRepeatFlag, ROLE_VALUE_ERROR, TOKEN_VALUE_ERROR } from "./cli-args.js";
+import { BRANCH_VALUE_ERROR, failFollowJsonRival, failOverDurationCap, parseCountFlag, parseDurationFlag, parsePositionFlag, parsePortFlag, rejectRepeatFlag, ROLE_VALUE_ERROR, TOKEN_VALUE_ERROR } from "./cli-args.js";
 import { PAUSE_FOR_MAX_MS } from "../operator/pause-cap.js";
 import { allRoleIds } from "../roles/roles.js";
 import { didYouMean, suggestClosest, typoSuffix } from "../text/suggest.js";
@@ -333,6 +333,18 @@ export const FOLLOW_FLAG: FlagSpec = { names: ["-f", "--follow"] };
  * drift from the gate's accepted vocabulary. */
 export function hasFollowFlag(args: readonly string[]): boolean {
   return FOLLOW_FLAG.names.some((name) => args.includes(name));
+}
+
+/** Whether an arg array carries `-f/--follow`, refusing a `--json` found beside it through the
+ * shared failFollowJsonRival sentence. The guard the follow-capable commands each spelled as
+ * the same two-liner — `hasFollowFlag(x)` then `if (follow && x.includes("--json"))
+ * failFollowJsonRival(label)` — so the rival pair cannot drift per command. `jsonLabel` is the
+ * operator-facing name of the view (e.g. `"status --json"`); `args` is the array the command
+ * scans (the raw args, or `rest` once a --grep value token has been peeled). */
+export function parseFollowFlag(args: readonly string[], jsonLabel: string): boolean {
+  const follow = hasFollowFlag(args);
+  if (follow && args.includes("--json")) failFollowJsonRival(jsonLabel);
+  return follow;
 }
 
 /** Whether an arg array names `flag` as a dispatch mode, ignoring a token an operator parked

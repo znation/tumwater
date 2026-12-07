@@ -6,8 +6,8 @@
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
-import { failFollowJsonRival, flagValue, parseGrepFlag, parseRoleListScope, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, READY_FLAG, grepFlagSpec, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
+import { flagValue, parseGrepFlag, parseRoleListScope, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
+import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
 import { statusPayload } from "../ui/status-payload.js";
@@ -46,8 +46,7 @@ import { envPath } from "../files/files.js";
  * outlive its parent. */
 export async function cmdStatus(root: string, args: string[], seams: FollowViewSeams = {}): Promise<void> {
   rejectUnknownArgs("status", args, [ROLE_FLAG, JSON_FLAG, FOLLOW_FLAG]);
-  const follow = hasFollowFlag(args);
-  if (follow && args.includes("--json")) failFollowJsonRival("status --json");
+  const follow = parseFollowFlag(args, "status --json");
   await requireReadyRepo(root);
   const scope = parseRoleListScope(root, args);
   if (follow) {
@@ -91,8 +90,7 @@ export async function cmdDiff(root: string, args: string[], seams: FollowViewSea
   rejectUnknownArgs("diff", args, [ROLE_FLAG, JSON_FLAG, STAT_FLAG, OVERLAPS_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG]);
   await requireReadyRepo(root);
   rejectRepeatFlag(args.filter((a) => a === "--path").length > 1, "--path");
-  const follow = hasFollowFlag(args);
-  if (follow && args.includes("--json")) failFollowJsonRival("diff --json");
+  const follow = parseFollowFlag(args, "diff --json");
   if (args.includes("--overlaps")) {
     if (args.includes("--stat")) fail("diff --overlaps prints paths, not patches; drop --stat");
     // Overlaps are computed across every role; --role only filters which entries print.
@@ -180,8 +178,7 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
   const ready = rest.includes("--ready");
   const held = rest.includes("--held");
   if (ready && held) fail("--ready and --held are mutually exclusive: each keeps the entries the other hides");
-  const follow = hasFollowFlag(rest);
-  if (follow && rest.includes("--json")) failFollowJsonRival("backlog --json");
+  const follow = parseFollowFlag(rest, "backlog --json");
   // Machine-readable backlog — the three entry arrays the Markdown view renders and the
   // GUI's /api/backlog serves (status --json's "print the endpoint's payload" pattern),
   // plus `holds.plans`/`holds.bugs` parallel to the entry arrays so a skipped entry's
@@ -250,8 +247,7 @@ export async function cmdQuarantine(root: string, args: string[], seams: FollowV
   rejectUnknownArgs("quarantine", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(QUARANTINE_GREP_VALUE_ERROR)]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, QUARANTINE_GREP_VALUE_ERROR);
-  const follow = hasFollowFlag(rest);
-  if (follow && rest.includes("--json")) failFollowJsonRival("quarantine --json");
+  const follow = parseFollowFlag(rest, "quarantine --json");
   // Each frame re-reads the quarantine file and reads the clock once, so an entry that
   // appears, ages toward the ceiling, or leaves when its bug closes shows up in the next
   // repaint — the same per-frame read `queue -f` uses. The --grep filter applies inside the
@@ -400,8 +396,7 @@ export async function cmdIssues(root: string, args: string[], seams: FollowViewS
   refuseRivalStates(rest);
   const state: IssueState | null =
     rest.includes("--closed") ? "closed" : rest.includes("--lost") ? "lost" : rest.includes("--open") ? "open" : null;
-  const follow = hasFollowFlag(rest);
-  if (follow && rest.includes("--json")) failFollowJsonRival("issues --json");
+  const follow = parseFollowFlag(rest, "issues --json");
   // Each frame re-reads the ledger file, so a scan that lands while the follow runs shows in the
   // next repaint — the same per-frame read `quarantine -f` uses, and why the follow needs no
   // interval of its own: one frame is one file read, so it cannot straddle a scan the way a
