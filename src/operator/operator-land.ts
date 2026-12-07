@@ -2,7 +2,7 @@ import path from "node:path";
 import { loadConfigSafe } from "../config/config.js";
 import { mergeLockDir, MERGE_LOCK_WAIT_MS, worktreesDir } from "../paths.js";
 import { withLock } from "../concurrency/lock.js";
-import { currentBranch, gitLines, headOf, isDirty, isMergedInto, targetBranch } from "../git/git.js";
+import { currentBranch, gitLines, headOf, isDirty, isMergedInto, resolveCommitSha, targetBranch } from "../git/git.js";
 import { committerIdentArgs, git, gitTry, runGit } from "../git/git-run.js";
 import { shortSha } from "../text/format.js";
 import { conflictedFiles } from "../merge/merge-git.js";
@@ -63,7 +63,7 @@ async function baseBranch(root: string): Promise<string> {
 
 /** Resolve `ref` to a full commit sha, or the refusal that explains the miss. */
 async function resolveRef(root: string, ref: string): Promise<{ full: string } | { error: string }> {
-  const full = await gitTry(root, "rev-parse", "--verify", ref + "^{commit}");
+  const full = await resolveCommitSha(root, ref);
   if (full === null) return { error: `no such commit: ${ref}` };
   return { full };
 }

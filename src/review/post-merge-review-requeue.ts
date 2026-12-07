@@ -7,8 +7,7 @@
  * (rotated files included) and writes the queue only through addPostReview. */
 
 import { readWindowEvents } from "../events/event-window.js";
-import { gitTry } from "../git/git-run.js";
-import { isMergedInto, subjectOfCommit } from "../git/git.js";
+import { isMergedInto, resolveCommitSha, subjectOfCommit } from "../git/git.js";
 import { addPostReview, readPostReviews } from "./post-merge-review.js";
 
 /** The legacy drop warning's prefix and its short sha (the text `warnEventBestEffort` wrote). */
@@ -59,12 +58,12 @@ async function droppedCommits(root: string, since: string): Promise<{ drops: Dro
     }
     const match = type === "warning" && typeof event.message === "string" ? LEGACY_DROP.exec(event.message) : null;
     if (match === null || typeof event.source !== "string") continue;
-    const full = await gitTry(root, "rev-parse", "--verify", "--quiet", `${match[1]!}^{commit}`);
+    const full = await resolveCommitSha(root, match[1]!);
     if (full === null) {
       unresolved++;
       continue;
     }
-    drops.push({ commit: full.trim(), role: event.source });
+    drops.push({ commit: full, role: event.source });
   }
   return { drops, unresolved };
 }

@@ -305,6 +305,18 @@ export async function refSha(root: string, ref: string): Promise<string | null> 
   return gitTry(root, "rev-parse", "--verify", ref);
 }
 
+/** The full commit sha `ref` names, or null when it does not resolve to a commit. `ref` is any
+ * rev the caller can name — a branch, a full `refs/…` name, a sha, an expression like `HEAD~2`:
+ * the `^{commit}` peel makes an annotated tag answer with its commit and rejects a non-commit
+ * object (tree, blob). The one home of the `rev-parse --verify <ref>^{commit}` probe the
+ * operator's land and revert refusals, the issue mirror's fixedIn record, the review requeue's
+ * drop resolution, and build-info's release-tag read each hand-wrote. (refSha stays the
+ * ref-only read: it settles plain ref names from the loose/packed ref files without a spawn and
+ * cannot settle a commit expression.) */
+export async function resolveCommitSha(root: string, ref: string): Promise<string | null> {
+  return gitTry(root, "rev-parse", "--verify", ref + "^{commit}");
+}
+
 /** True when `sha` is already contained in `branch` (git merge-base --is-ancestor; equality counts
  * as contained). The leftover-recovery entry condition uses this to tell a stale pin — merged but
  * not yet un-pinned by a crash between the ff and the ref deletion — from real work. */

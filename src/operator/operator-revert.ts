@@ -1,6 +1,6 @@
 import { loadConfigSafe } from "../config/config.js";
 import { withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
-import { currentBranch, gitLines, headOf, isMergedInto, targetBranch } from "../git/git.js";
+import { currentBranch, gitLines, headOf, isMergedInto, resolveCommitSha, targetBranch } from "../git/git.js";
 import { GitError, commitOnlyArgs, gitTry, gitTryOrEmpty, runGit } from "../git/git-run.js";
 import { stampedRole, stampedSubject } from "../run/commit-message.js";
 import { shortSha } from "../text/format.js";
@@ -55,7 +55,7 @@ export async function resolveRevertTarget(
   if (primary === null || base !== primary)
     return { ok: false, error: `the primary checkout is not on ${base} — run from a checkout of it` };
 
-  const full = await gitTry(root, "rev-parse", "--verify", ref + "^{commit}");
+  const full = await resolveCommitSha(root, ref);
   if (full === null) return { ok: false, error: `no such commit: ${ref}` };
 
   if (!(await isMergedInto(root, full, primary)))

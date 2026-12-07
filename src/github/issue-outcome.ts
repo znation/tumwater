@@ -5,8 +5,7 @@
  * commit is an ancestor of the base branch, so an unknown sha never latches. */
 
 import { logEventBestEffort } from "../events/events.js";
-import { isMergedInto } from "../git/git.js";
-import { gitTry } from "../git/git-run.js";
+import { isMergedInto, resolveCommitSha } from "../git/git.js";
 import type { IssueOutcome } from "../verdict/reply-contract.js";
 import { queuedIssueNumber } from "./issue-queue.js";
 import {
@@ -52,7 +51,7 @@ export async function recordIssueOutcome(
   if (!(await isMergedInto(root, outcome.fixedIn, mainBranch))) return;
   // Stored as the full commit id: the close step dedupes it against `git log`'s full shas, so a
   // short sha would be cited twice.
-  const sha = (await gitTry(root, "rev-parse", "--verify", `${outcome.fixedIn}^{commit}`))?.trim();
+  const sha = await resolveCommitSha(root, outcome.fixedIn);
   if (!sha) return;
   updateGithubIssuesLedger(root, (current) => {
     if (!current?.open.some((issue) => issue.number === outcome.issue)) return null;

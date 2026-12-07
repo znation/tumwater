@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { gitTry } from "../git/git-run.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber } from "../files/json-object.js";
-import { commitExists, refSha } from "../git/git.js";
+import { commitExists, refSha, resolveCommitSha } from "../git/git.js";
 import { shortSha } from "../text/format.js";
 import { packageVersion } from "../version.js";
 
@@ -67,14 +67,15 @@ export function readBuildInfo(dist = distDir()): BuildInfo | null {
 }
 
 /** The npm version `root`'s package.json declares, when its HEAD commit `sha` is exactly the one
- * the release tag `v<version>` points at — the only build that IS that release. `^{commit}` peels
- * an annotated tag to its commit, so a tag object matches too. No package.json, no version field,
- * no such tag, a tag on another commit, or any failed git read (gitTry's null) yields undefined:
+ * the release tag `v<version>` points at — the only build that IS that release. The peel in
+ * resolveCommitSha makes an annotated tag answer with its commit, so a tag object matches too.
+ * No package.json, no version field, no such tag, a tag on another commit, or any failed git read
+ * (resolveCommitSha's null) yields undefined:
  * stamping never fails over a version it cannot name. */
 async function releaseOfTaggedCommit(root: string, sha: string): Promise<string | undefined> {
   const { version } = packageVersion(path.join(root, "package.json"));
   if (version === undefined) return undefined;
-  const tagged = await gitTry(root, "rev-parse", "--verify", `refs/tags/v${version}^{commit}`);
+  const tagged = await resolveCommitSha(root, `refs/tags/v${version}`);
   return tagged === sha ? version : undefined;
 }
 
