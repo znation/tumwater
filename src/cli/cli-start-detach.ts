@@ -98,6 +98,11 @@ export async function startTeamDetached(root: string, flags: string[]): Promise<
   }
   const fd = fs.openSync(log, "a");
   try {
+    // The dashboard child inherits this log as its stdout and prints its gate-token banner URL
+    // (`?token=<secret>`) to it, so the log can carry a secret: keep it owner-only. openSync's
+    // mode applies only on creation, so chmod also heals a log an earlier launch left
+    // world-readable. The owner reads it back through `tumwater logs --start-log`.
+    fs.chmodSync(log, 0o600);
     fs.writeSync(fd, `\n--- ${new Date().toISOString()} tumwater start --detach (launcher pid ${process.pid}) ---\n`);
     const child = spawn(process.execPath, [CLI_ENTRY, "start", ...childFlags], {
       cwd: root,

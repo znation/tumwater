@@ -144,6 +144,21 @@ test("startTeamDetached reports a failed launch with the log's tail (the part-4 
   });
 });
 
+test("startTeamDetached creates the start log owner-only — it can carry the dashboard's token banner", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach log perms");
+  allRolesDisabled(repo);
+  await withPi("exit 0", async () => {
+    await startTeamDetached(repo, []);
+  });
+  // The detached dashboard child inherits this log as its stdout and `tumwater gui` prints its
+  // token-bearing banner URL (`?token=<secret>`) to it, so a world-readable log would hand the
+  // dashboard's gate token — the only auth for an --all-interfaces dashboard — to every local
+  // user. Owner-only (0600) closes that channel; the operator reads it via `logs --start-log`.
+  const mode = fs.statSync(startLogPath(repo)).mode & 0o777;
+  assert.equal(mode, 0o600, `the start log is owner-only, got ${mode.toString(8)}`);
+});
+
 test("start --detach reports a failed launch on the --json and prose paths (both exit 1)", async () => {
   const repo = makeRepo();
   await initProject(repo, "detach failure render");
