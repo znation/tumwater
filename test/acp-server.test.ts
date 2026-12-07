@@ -119,6 +119,34 @@ test("session/new in a directory that is not a git repository still opens", asyn
   assert.match(text, /not initialized/);
 });
 
+test("session/new with an empty branch shows the project name without parentheses", async () => {
+  // connectedWhere's `branch === ""` arm: a git checkout whose branch reader returns an empty
+  // string shows just the project name, the same shape as a null branch (non-git directory).
+  const repo = tmpdir();
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  let n = 0;
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => `tw-test-${++n}`,
+    resolveToplevel: async () => repo,
+    readBranch: async () => "",
+    hasConfig: () => true,
+  });
+  const client = acpClientOver(toAgent, fromAgent);
+  const result = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  assert.match(result.sessionId, /^tw-test-\d+$/);
+  const text = await chunkText(client, 0);
+  // The message shows the project name (basename of repo) without parenthesized branch.
+  const projectName = path.basename(repo);
+  assert.equal(
+    text,
+    `Tumwater ACP is connected to ${projectName}. The team controls arrive in later releases; /help lists what works now.`
+  );
+});
+
 test("session/prompt: /help lists the commands and any other text gets the one-line refusal", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();
