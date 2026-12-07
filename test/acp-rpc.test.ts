@@ -279,6 +279,32 @@ test("a line over the byte cap with no newline answers -32700 and resyncs on the
   assert.deepEqual(after, [{ jsonrpc: "2.0", id: 9, result: "ok" }]);
 });
 
+test("an over-long line's continuation is discarded silently, and resync skips a non-empty garbage tail", async (t: TestContext) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => "ok", notify: () => {} });
+  const frames = () => lines.join("").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  // One violation, one warning: a second over-cap chunk with no newline is still the SAME
+  // over-long line's remainder — discarded without another -32700 or another stderr warning.
+  toAgent.write("x".repeat(MAX_LINE_BYTES + 1));
+  await drain();
+  toAgent.write("y".repeat(MAX_LINE_BYTES + 1));
+  await drain();
+  assert.equal(frames().length, 1); // Only the first violation answers.
+  assert.equal(frames()[0]!.error.code, PARSE_ERROR_CODE);
+  assert.equal(errors.mock.callCount(), 1);
+  // Resync discards through the FIRST newline — a non-empty garbage tail goes with it — and
+  // the line after that newline is served again.
+  toAgent.write(`garbage-tail\n${JSON.stringify({ jsonrpc: "2.0", id: 11, method: "say", params: {} })}\n`);
+  await drain();
+  const after = frames().slice(1);
+  assert.deepEqual(after, [{ jsonrpc: "2.0", id: 11, result: "ok" }]);
+  assert.equal(errors.mock.callCount(), 1); // The resync itself warns nothing.
+});
+
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
