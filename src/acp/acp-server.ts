@@ -8,7 +8,10 @@
  * elsewhere (src/acp/acp-session-open.ts), answers the mode picker, the `feed` config option
  * and the command table. Plain text in an initialized session opens the prompt turn (part 5a,
  * src/acp/acp-turn.ts): the director queue takes it, the turn follows the event log, and a
- * `session/cancel` withdraws the prompt before the take or reports the live run after. */
+ * `session/cancel` withdraws the prompt before the take or reports the live run after. An
+ * advertising `session.resume` capability: after Paseo recycles an idle process, `session/resume`
+ * reloads the saved state (src/acp/acp-session-state.ts) and opens with one catch-up message for
+ * the gap (src/acp/acp-catch-up.ts) without ever starting a team. */
 
 import path from "node:path";
 import crypto from "node:crypto";
@@ -26,6 +29,7 @@ import {
 import {
   AGENT_MODES,
   defaultSessionOpenDeps,
+  elsewhereError,
   feedConfigOptions,
   currentModeId,
   openTeamSession,
@@ -47,6 +51,17 @@ import {
   type CommandContext,
   type TeamControlDeps,
 } from "./acp-commands.js";
+import {
+  initialState,
+  isAcpSessionId,
+  loadSessionState,
+  openSessionStateStore,
+  pruneSessionStates,
+  type SessionStateStore,
+} from "./acp-session-state.js";
+import { buildCatchUp } from "./acp-catch-up.js";
+import { promptPreview } from "../inbox/inbox.js";
+import { DIRECTOR_ROLE } from "../roles/roles.js";
 
 /** The ACP protocol version the agent answers `initialize` with (ACP v1). */
 export const PROTOCOL_VERSION = 1;
@@ -57,11 +72,14 @@ export function agentInfo(): { name: string; version: string } {
   return { name: "tumwater", version: version ?? "0.0.0" };
 }
 
-/** The capabilities the agent advertises in its `initialize` result: no session loading, and no
+/** The capabilities the agent advertises in its `initialize` result: no session loading, the
+ * `session.resume` capability (plans/paseo-acp.md part 9, fact 10 — what lets Paseo reconnect a
+ * recycled process with `session/resume` instead of opening a new session), and no
  * image/audio/embedded-context prompt capabilities — a text-in, text-out agent. */
 export function agentCapabilities(): Record<string, unknown> {
   return {
     loadSession: false,
+    sessionCapabilities: { resume: {} },
     promptCapabilities: { image: false, audio: false, embeddedContext: false },
   };
 }
@@ -83,6 +101,9 @@ interface AcpSession {
   /** The session's prompt turn (part 5a): a `session/cancel` cancels it while it is open, the
    * feed skips the events it is showing, and the next prompt replaces it. */
   turn?: PromptTurn;
+  /** The session's reattach state writer (part 9): persisted on cursor advances, feed-level
+   * switches and prompt start/end, so a resumed process reloads the session. */
+  state?: SessionStateStore;
 }
 
 interface AcpServerOptions {
@@ -205,6 +226,9 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       // The session's own open prompt turn (part 5a) shows its run's cards and its prompt
       // events; the feed never repeats them. Another session's feed is unaffected.
       isOwnTurn: (ev) => session.turn?.isOwnEvent(ev) ?? false,
+      // Part 9: when the session opened its reattach state file, every delivered batch
+      // advances the persisted cursor, so the process Paseo recycles later resumes from here.
+      onCursor: session.state === undefined ? undefined : (cursor) => session.state?.saveCursor(cursor),
     });
   };
 
@@ -251,10 +275,15 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           branch,
         });
         sessions.set(session.sessionId, session);
+        // Part 9: the reattach state file opens here — old sessions' state pruned, the new
+        // one seeded and written before the response; the feed's seed cursor lands in it.
+        pruneSessionStates(toplevel, Date.now());
+        session.state = openSessionStateStore(toplevel, session.sessionId, initialState(cwd, { offset: 0, ts: 0 }, "merges"));
         // Part 4b: the activity feed attaches at open and tails the event log from its end —
         // no history replay. The mode reads ride the same injected session-open deps, so a
         // pause marker or lease written by any process answers a current_mode_update.
         attachFeed(session, toplevel);
+        session.state?.flush();
         // Same ordering as above: the response writes first, then the title update and the
         // one greeting, then the command table this session offers (part 6).
         sendUpdatesAfterResponse(session.sessionId, [
@@ -265,6 +294,66 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           sessionId: session.sessionId,
           modes: opened.modes,
           configOptions: opened.configOptions,
+        };
+      }
+      case "session/resume": {
+        // Part 9: Paseo recycles an idle process and the next open resumes the same session.
+        // The saved state answers (an unknown id asks for a new agent), the part-4a liveness
+        // read re-runs — the elsewhere refusal included — but never starts a team: only
+        // session/new starts one (plans/paseo-acp.md "Reattach after idle cleanup").
+        const sessionId = args.sessionId;
+        const cwd = args.cwd;
+        if (typeof sessionId !== "string" || typeof cwd !== "string" || cwd === "") {
+          throw new RpcError(INVALID_PARAMS_CODE, "session/resume needs a session id and a cwd directory");
+        }
+        if (!isAcpSessionId(sessionId)) {
+          throw new RpcError(
+            INVALID_PARAMS_CODE,
+            `unknown session ${sessionId}: no saved session state in this checkout — open a new agent instead`,
+          );
+        }
+        const toplevel = await resolveToplevel(cwd);
+        const root = toplevel ?? cwd;
+        const state = loadSessionState(root, sessionId);
+        if (state === null) {
+          throw new RpcError(
+            INVALID_PARAMS_CODE,
+            `unknown session ${sessionId}: no saved session state in this checkout — open a new agent instead`,
+          );
+        }
+        const liveness = sessionOpen.readLiveness(root);
+        if (liveness.state === "elsewhere") throw elsewhereError(liveness);
+        const paused = sessionOpen.readPaused(root);
+        const project = path.basename(toplevel ?? cwd) || cwd;
+        const branch = toplevel === null ? null : await readBranch(toplevel);
+        const session: AcpSession = { sessionId, cwd, toplevel, initialized: true, project, branch };
+        sessions.set(sessionId, session);
+        pruneSessionStates(root, Date.now());
+        // The catch-up reports the saved pending prompts once: this process follows no turn for
+        // them, so the state file reopens without them (a later reattach asks the queue, not the
+        // stale record).
+        const store = openSessionStateStore(root, sessionId, { ...state, pendingPrompts: [] });
+        session.state = store;
+        // One catch-up message for the gap: the counts, the team state changes and the pending
+        // prompts' fates; the resumed feed seeds at the gap's end, so no card repeats.
+        const catchUp = buildCatchUp(root, state);
+        const level = isFeedLevel(state.feed) ? state.feed : "merges";
+        session.feed = startActivityFeed({
+          root,
+          send: (update) => {
+            server.sendNotification("session/update", { sessionId, update });
+          },
+          readMode: () => currentModeId(sessionOpen.readLiveness(root), sessionOpen.readPaused(root)),
+          intervalMs: options.feedIntervalMs,
+          seedCursor: catchUp.cursor,
+          onCursor: (cursor) => store.saveCursor(cursor),
+        });
+        session.feed.setLevel(level);
+        sendUpdatesAfterResponse(sessionId, [agentMessageChunk(catchUp.message)]);
+        return {
+          sessionId,
+          modes: { currentModeId: currentModeId(liveness, paused), availableModes: AGENT_MODES },
+          configOptions: feedConfigOptions(level),
         };
       }
       case "session/set_config_option": {
@@ -279,6 +368,8 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         if (!isFeedLevel(args.value))
           throw new RpcError(INVALID_PARAMS_CODE, `unknown feed level: ${String(args.value)}`);
         session.feed.setLevel(args.value);
+        // Part 9: the level persists, so a resumed session reopens at it.
+        session.state?.setFeed(args.value);
         // The answer carries the updated options at the new level (plans/paseo-acp.md part 4b).
         return configOptionUpdate(feedConfigOptions(args.value));
       }
@@ -362,10 +453,18 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           },
         });
         session.turn = turn;
+        // Part 9: record the pending prompt so the next process can report its fate; the
+        // record leaves when the turn answers.
+        const pendingId = turn.promptId();
+        if (pendingId !== null) {
+          session.state?.addPending({ promptId: pendingId, role: DIRECTOR_ROLE, preview: promptPreview(text) });
+        }
         // The turn stays on the session after it answers: the feed's skip hook keeps saying
         // nothing about the run this turn showed, and the next prompt replaces it.
         try {
-          return await turn.done;
+          const result = await turn.done;
+          if (pendingId !== null) session.state?.removePending(pendingId);
+          return result;
         } finally {
           turn.stop();
         }
@@ -425,6 +524,8 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
     for (const s of sessions.values()) {
       s.feed?.stop();
       s.turn?.stop();
+      // Part 9: the final cursor and pending set reach the state file before the process goes.
+      s.state?.close();
     }
   };
   options.input.once("end", stopFeeds);

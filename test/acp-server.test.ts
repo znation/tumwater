@@ -98,6 +98,7 @@ test("initialize answers protocol version 1 with the part 1 capabilities", async
   assert.equal(result.protocolVersion, PROTOCOL_VERSION);
   assert.deepEqual(result.agentCapabilities, {
     loadSession: false,
+    sessionCapabilities: { resume: {} },
     promptCapabilities: { image: false, audio: false, embeddedContext: false },
   });
   assert.equal(result.agentInfo.name, "tumwater");

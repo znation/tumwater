@@ -428,6 +428,15 @@ export function pausedRolesLockPath(root: string): string {
   return path.join(tumwaterDir(root), "state", "paused-roles.lock");
 }
 
+/** A session's reattach state (plans/paseo-acp.md part 9): one JSON file per ACP session under
+ * .tumwater/state/acp, so a process Paseo recycles after idle cleanup finds its event cursor,
+ * feed level and pending prompts again. `sessionId` is the agent's own generated id
+ * (`tw-` + hex); the caller validates it before building the path — it comes from the wire on
+ * `session/resume`, and a traversal in it must never escape this directory. */
+export function acpSessionStatePath(root: string, sessionId: string): string {
+  return path.join(tumwaterDir(root), "state", "acp", `${sessionId}.json`);
+}
+
 /** The event log's basename — the filename paths.ts builds the log's path from and the
  * report headers name as their source, so a renamed log cannot leave either half behind. */
 export const EVENTS_LOG_BASENAME = "events.jsonl";

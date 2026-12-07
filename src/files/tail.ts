@@ -278,7 +278,12 @@ export function statRoleLog<T>(
 export function followFile(
   file: string,
   offset: number,
-  onLines: (lines: string[]) => void,
+  /** Called with each batch of complete lines and the byte offset the batch ends at (the
+   * position the next read continues from) — watchers that checkpoint the follow's progress
+   * (the ACP activity feed's cursor) take `end` from here. Rotated-tail drains pass
+   * `undefined`: those lines live in the outgoing inode, whose offsets no longer address the
+   * followed file. */
+  onLines: (lines: string[], end?: number) => void,
   intervalMs = 500,
   /** Unref the poll timer so the follow alone never keeps the process alive — for watchers
    * (the ACP activity feed) whose lifetime is owned by something else, like the peer's stdin.
@@ -316,7 +321,7 @@ export function followFile(
     // lines written between rotation and this poll are not skipped.
     if (size === offset) return;
     const { lines, end } = readCompleteLines(file, offset, size);
-    onLines(lines);
+    onLines(lines, end);
     offset = end;
   };
   poll(); // Deliver what is already past `offset`.
@@ -346,7 +351,7 @@ function drainRotatedTail(
   file: string,
   offset: number,
   seen: { dev: number; ino: number },
-  onLines: (lines: string[]) => void,
+  onLines: (lines: string[], end?: number) => void,
 ): void {
   const archive = `${file}.1`;
   const ast = statOrNull(archive);

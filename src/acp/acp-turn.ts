@@ -63,6 +63,10 @@ export interface PromptTurn {
   done: Promise<{ stopReason: TurnStopReason }>;
   cancel(): void;
   isOwnEvent(ev: HarnessEvent): boolean;
+  /** The prompt's queue id once the submit succeeded (null when the submit was refused and
+   * nothing queued): the reattach state records it so the next process can report what became
+   * of the prompt (plans/paseo-acp.md part 9). */
+  promptId(): string | null;
   stop(): void;
 }
 
@@ -234,7 +238,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   } catch (err) {
     deps.send(agentMessageChunk(errorMessage(err)));
     finish("end_turn");
-    return { done, cancel, isOwnEvent, stop: () => {} };
+    return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
   }
   promptId = idOut.promptId ?? null;
 
@@ -252,7 +256,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   if (liveness.state === "down") {
     deps.send(agentMessageChunk("the team is stopped; pick running or /start to start it"));
     finish("end_turn");
-    return { done, cancel, isOwnEvent, stop: () => {} };
+    return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
   }
 
   // Follow the event log from its end at submit — no history replay — with the same follow
@@ -270,6 +274,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
     done,
     cancel,
     isOwnEvent,
+    promptId: () => promptId,
     stop(): void {
       stopFollow();
       stream?.stop();

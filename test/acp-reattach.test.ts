@@ -1,0 +1,259 @@
+/** Part 9's reattach (src/acp/acp-session-state.ts + src/acp/acp-catch-up.ts) over the
+ * in-process server: a session opens, its process goes away while the team works, and a new
+ * server instance resuming the same session id gets one catch-up message whose counts match the
+ * events appended in the gap — across a log rotation — reports each pending prompt's fate, and
+ * resumes the feed at the gap's end with no duplicate cards. A team that went down in the gap is
+ * reported and never started; an unknown session id errors. The team reads are injected per
+ * test: no team, no launcher, no clock. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { runAcpServer, agentCapabilities } from "../src/acp/acp-server.js";
+import { loadSessionState } from "../src/acp/acp-session-state.js";
+import { logEvent } from "../src/events/events.js";
+import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
+import { submitRolePromptAndWake } from "../src/operator/operator-intent.js";
+import { queuedFiles } from "../src/inbox/inbox.js";
+import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
+import type { SessionOpenDeps } from "../src/acp/acp-session-open.js";
+import type { TeamLiveness } from "../src/team/team-liveness.js";
+import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
+import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+
+interface Rig {
+  client: AcpClient;
+  launches: string[][];
+}
+
+function serverRig(opts: { states: TeamLiveness[]; outcome?: DetachedStartOutcome }): Rig {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const launches: string[][] = [];
+  let reads = 0;
+  const deps: SessionOpenDeps = {
+    readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
+    launchTeam: async (root: string, flags: string[]) => {
+      launches.push([root, ...flags]);
+      return opts.outcome ?? { status: "started", pid: 4242, log: "/fixture/start.log" };
+    },
+    readPaused: () => false,
+    readDefaultBranch: () => null,
+    readTeamFacts: () => ({
+      mergeBranch: "main",
+      spend: { spentUsd: 0, capUsd: 0 },
+      rolesRunning: 0,
+      supervisorPid: null,
+      openQuestionCount: 0,
+    }),
+  };
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    sessionOpen: deps,
+    feedIntervalMs: 15,
+  });
+  return { client: acpClientOver(toAgent, fromAgent), launches };
+}
+
+/** One initialized git repository for the cwd (the resolver is the product's own). */
+function repo(): string {
+  const dir = tmpdir("acp-reattach-");
+  const git = (...args: string[]): void => {
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.com", ...args], { cwd: dir });
+  };
+  git("init", "-b", "main");
+  fs.writeFileSync(path.join(dir, "tumwater.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "file.txt"), "seed\n");
+  git("add", ".");
+  git("commit", "-m", "seed");
+  return dir;
+}
+
+interface ResumeResult {
+  sessionId: string;
+  modes?: { currentModeId: string; availableModes: { id: string }[] };
+  configOptions?: { id: string; currentValue: string }[];
+}
+
+interface UpdateNote {
+  sessionId: string;
+  update: { sessionUpdate?: string; title?: string; content?: { text?: string } };
+}
+
+/** The next `count` session/update notifications, unwrapped. */
+async function updates(client: AcpClient, count: number): Promise<UpdateNote[]> {
+  while (client.notifications.length < count) await client.nextNotification("session/update");
+  return client.notifications.map((note) => note.params as UpdateNote);
+}
+
+const agentText = (note: UpdateNote): string => note.update.content?.text ?? "";
+const cardTitles = (notes: UpdateNote[]): string[] =>
+  notes.filter((n) => n.update.sessionUpdate === "tool_call").map((n) => n.update.title ?? "");
+
+/** The agent's message chunks among `notes`. */
+const texts = (notes: UpdateNote[]): string[] =>
+  notes.filter((n) => n.update.sessionUpdate === "agent_message_chunk").map(agentText);
+
+/** Open a session on `dir` and settle its greeting (title + one message). Returns the id. */
+async function openSession(client: AcpClient, dir: string): Promise<string> {
+  const result = await client.request("session/new", { cwd: dir }) as { sessionId: string };
+  await updates(client, 2);
+  return result.sessionId;
+}
+
+const waitMs = (ms = 60): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("initialize advertises the session.resume capability", () => {
+  const caps = agentCapabilities();
+  assert.deepEqual(caps.sessionCapabilities, { resume: {} });
+  assert.equal(caps.loadSession, false);
+});
+
+test("resume counts the gap across a rotation, reports nothing else, and the feed continues clean", async () => {
+  const dir = repo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  // Paseo closes the idle process: the peer stream ends, the state file is flushed.
+  first.client.close();
+  await waitMs();
+  // The team works while the agent is away — two events, then a rotation, then two more.
+  logEvent(dir, { source: "tumwater", type: "run_start", run: 1 });
+  logEvent(dir, { source: "feature", type: "merged", commit: "abc1234def5678", summary: "the fix" });
+  fs.renameSync(eventsLogPath(dir), eventsLogPath(dir) + ".1");
+  logEvent(dir, { source: "bugfix", type: "run_end", run: 2, result: "error", error: "boom" });
+  logEvent(dir, { source: "tumwater", type: "question_posted", question: "which backend?" });
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
+  assert.equal(result.sessionId, sessionId, "the resumed session keeps its id");
+  assert.equal(result.modes?.currentModeId, "running");
+  assert.deepEqual(result.configOptions?.map((o) => o.id), ["feed"]);
+
+  // Exactly one catch-up message follows the response — no title, no replayed cards.
+  const notes = await updates(second.client, 1);
+  assert.deepEqual(second.client.frameOrder.slice(0, 2), ["response", "notification:session/update"]);
+  const [catchUp] = texts(notes);
+  assert.match(catchUp!, /While the agent was closed: 1 run, 1 merge, 1 problem run, 1 new question\./);
+
+  // The feed continues from the gap's end: a new merge arrives as one card, and nothing in the
+  // gap was re-shown (the gap's merged event must not produce a second card).
+  logEvent(dir, { source: "feature", type: "merged", commit: "1234abc5678def", summary: "the next" });
+  const after = await updates(second.client, 2);
+  const cards = cardTitles(after.slice(1));
+  assert.equal(cards.length, 1, "only the new merge is carded");
+  assert.match(cards[0]!, /merged 1234abc/);
+
+  // The state file carries the resumed session's new cursor.
+  const state = loadSessionState(dir, sessionId);
+  assert.notEqual(state, null);
+  assert.ok(state!.cursor.ts > 0, "the cursor advanced past the gap");
+  first.client.close();
+  second.client.close();
+});
+
+test("resume reports a pending prompt read in the gap and one still queued with its position", async () => {
+  const dir = repo();
+  // The turn's own liveness read is the product's: an orchestrator.json naming this process
+  // makes the checkout read as running, so the prompts' turns stay open (queued, never taken).
+  fs.mkdirSync(path.dirname(orchestratorStatePath(dir)), { recursive: true });
+  fs.writeFileSync(orchestratorStatePath(dir), JSON.stringify({ pid: process.pid }));
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  // Two prompts whose turns stay open (the team reads running via the orchestrator.json above,
+  // and no runner dequeues). The second one replaces the first turn, but both queue files —
+  // and both pending records — stand.
+  void first.client.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "fix the tests" }],
+  }).catch(() => {});
+  await waitMs();
+  void first.client.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "ship it" }],
+  }).catch(() => {});
+  await waitMs();
+  const queued = queuedFiles(dir, "director");
+  assert.equal(queued.length, 2);
+  const takenFile = queued.find((f) => fs.readFileSync(f, "utf8").includes("fix the tests"))!;
+  const takenId = promptIdFromText(fs.readFileSync(takenFile, "utf8"))!;
+  // Paseo closes the agent; the queue file stays (no dequeue happens in the test).
+  first.client.close();
+  await waitMs();
+
+  // In the gap the director dequeues the first prompt (its queue file goes) and its run
+  // merges; the second prompt stays queued.
+  fs.unlinkSync(takenFile);
+  logEvent(dir, { source: "director", type: "prompt_taken", promptId: takenId, run: 812 });
+  logEvent(dir, { source: "director", type: "run_end", run: 812, result: "merged", summary: "fixed" });
+  submitRolePromptAndWake(dir, "director", "ship it");
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  await second.client.request("session/resume", { sessionId, cwd: dir });
+  const notes = await updates(second.client, 1);
+  const [catchUp] = texts(notes);
+  assert.match(catchUp!, /"fix the tests" — read by director run #812: merged\./);
+  assert.match(catchUp!, /"ship it" — still queued, position 1\./);
+  // The pending set left the state file once both prompts resolved their fates.
+  const state = loadSessionState(dir, sessionId);
+  assert.deepEqual(state?.pendingPrompts ?? [], []);
+  first.client.close();
+  second.client.close();
+});
+
+test("resume reports a team down in the gap and never starts one", async () => {
+  const dir = repo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  first.client.close();
+  await waitMs();
+  logEvent(dir, { source: "tumwater", type: "supervisor_exit", reason: "exit code 1" });
+
+  const second = serverRig({ states: [{ state: "down" }] });
+  const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
+  assert.equal(result.modes?.currentModeId, "stopped", "the team reads stopped");
+  const notes = await updates(second.client, 1);
+  const lines = texts(notes);
+  assert.match(lines[0]!, /team down — supervisor exited: exit code 1/);
+  assert.equal(second.launches.length, 0, "resume never starts a team");
+  first.client.close();
+  second.client.close();
+});
+
+test("resume with an unknown session id asks for a new agent", async () => {
+  const dir = repo();
+  const rig = serverRig({ states: [{ state: "running", pid: 101 }] });
+  await assert.rejects(
+    rig.client.request("session/resume", { sessionId: "tw-0123456789abcdef", cwd: dir }),
+    /open a new agent/,
+  );
+  // A traversal-shaped id is refused the same way, never read as a path.
+  await assert.rejects(
+    rig.client.request("session/resume", { sessionId: "../../etc/passwd", cwd: dir }),
+    /open a new agent/,
+  );
+  rig.client.close();
+});
+
+test("a resumed session keeps its feed level and an empty gap still answers", async () => {
+  const dir = repo();
+  const first = serverRig({ states: [{ state: "running", pid: 101 }] });
+  const sessionId = await openSession(first.client, dir);
+  await first.client.request("session/set_config_option", { sessionId, optionId: "feed", value: "all" });
+  first.client.close();
+  await waitMs();
+
+  const second = serverRig({ states: [{ state: "running", pid: 202 }] });
+  const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
+  assert.equal(result.configOptions?.find((o) => o.id === "feed")?.currentValue, "all");
+  const notes = await updates(second.client, 1);
+  const [catchUp] = texts(notes);
+  assert.equal(catchUp, "While the agent was closed, nothing changed in the team.");
+  first.client.close();
+  second.client.close();
+});

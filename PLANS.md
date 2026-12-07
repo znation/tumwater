@@ -434,36 +434,6 @@ Paseo, with the same commit and wake the dashboard does.
   oversize image, an unsupported type, and a role whose model cannot read images (with no reroute)
   each refuse with the inbox's own sentence and queue nothing; a reroute notice is passed on.
 
-### Paseo ACP, part 9/10: after Paseo closes an idle Tumwater agent, the next prompt reconnects to the same session and opens with one catch-up message covering what the team did meanwhile and what became of pending prompts (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Reattach after idle cleanup"; requires Paseo ACP part 5a/10 landed; touches src/acp/acp-session-state.ts src/acp/acp-catch-up.ts src/acp/acp-server.ts src/acp/acp-feed.ts src/paths.ts test/acp-reattach.test.ts)
-
-**Goal.** D5: Paseo ends an idle ACP process after an hour, the team keeps running, and returning to
-the agent should feel continuous.
-
-**Approach.**
-- `acp-session-state.ts`: `state/acp/<sessionId>.json` `{cwd, cursor: {offset, ts}, feed,
-  pendingPrompts: [{promptId, role, preview}]}`, written atomically when the cursor advances (at most
-  every 5 s), on feed changes and on prompt start/end. Files older than 30 days are pruned at
-  session open.
-- First confirm, against Paseo 0.18.2's source (`acp-agent.ts` `resumeSession`), the capability and
-  wire method it uses to reconnect when `loadSession` is false (`sessionCapabilities.resume` →
-  `unstable_resumeSession`); write the method name into plans/paseo-acp.md fact 10. Advertise that
-  capability and implement the method: reload the state file (unknown id → JSON-RPC error asking
-  for a new agent), re-run part 4a's liveness read (the elsewhere refusal included) without ever starting a team
-  (plans/paseo-acp.md: only `session/new` starts one), answer, then send one catch-up message
-  (`acp-catch-up.ts`): counts of runs, merges, problem runs and new questions since the cursor
-  (including rotated logs), team state changes, and for each pending prompt what happened to it (read
-  by `(source, run)` with its result, still queued at position N, re-queued, dropped). Then resume
-  the feed from the cursor's end of the gap.
-- No history replay (Paseo keeps its own timeline).
-
-**Acceptance criteria.**
-- test/acp-reattach.test.ts: a session that saw some events, then a new server instance resuming
-  it, gets one catch-up message whose counts match the events appended in between (also across a
-  rotation); a pending prompt taken and ended in the gap is reported with its result, one still
-  queued with its position; the feed continues from the gap's end with no duplicate cards; a team
-  that went down in the gap is reported and not started; an unknown session id errors.
-- plans/paseo-acp.md fact 10 names the verified method.
-
 ### Paseo ACP, part 10/10: docs/paseo.md explains setting up and using the Tumwater agent in Paseo, the README mentions it, and an opt-in `npm run smoke:paseo` drives a real session (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Setup"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches docs/paseo.md README.md docs/cli.md docs/steering.md scripts/smoke-paseo.mjs package.json test/docs-paseo.test.ts)
 
 **Goal.** Someone with Paseo installed can set it up from the docs alone, and there is a live check

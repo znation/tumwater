@@ -112,7 +112,12 @@ All read from Paseo 0.18.2's source unless marked.
 10. **Protocol version.** Paseo 0.18.2 negotiates ACP protocol version 1. Reconnecting an existing
     session uses `session/load` when the agent advertises `loadSession`, otherwise
     `unstable_resumeSession` when it advertises `sessionCapabilities.resume` (resume never replays
-    history). Part 9 confirms the wire method name against Paseo before relying on it.
+    history). **Confirmed 2026-12-07 against Paseo 0.18.2's bundled source** (`app.asar`): the
+    client method is `agent.unstable_resumeSession`, which sends the wire method
+    `session/resume` (`schema.AGENT_METHODS.session_resume`) with params `{sessionId, cwd,
+    mcpServers?}`; the capability it checks is `agentCapabilities.sessionCapabilities.resume`, and
+    the response is read like `session/new`'s (`modes`, `configOptions`, `models`). `loadSession`
+    stays false: the agent keeps no replayable history ("No history replay", part 9).
 
 ## Facts about tumwater the design rests on
 

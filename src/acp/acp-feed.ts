@@ -28,8 +28,9 @@ import { eventTypeLabel } from "../events/event-labels.js";
 import { currentModeId } from "./acp-session-open.js";
 import { agentMessageChunk, currentModeUpdate, toolCall, toolCallUpdate } from "./acp-updates.js";
 
-/** The `feed` option's levels, quietest first. */
-type FeedLevel = "quiet" | "merges" | "all";
+/** The `feed` option's levels, quietest first. Exported for the reattach state store
+ * (src/acp/acp-session-state.ts), which persists the level verbatim. */
+export type FeedLevel = "quiet" | "merges" | "all";
 
 /** The levels the `feed` select option offers. */
 const FEED_LEVELS: readonly FeedLevel[] = ["quiet", "merges", "all"];
@@ -49,8 +50,10 @@ const FEED_BURST_WINDOW_MS = 10_000;
  * the same set (src/acp/acp-turn.ts). */
 export const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
 
-/** The events whose occurrence can move the mode picker (liveness or the pause marker). */
-const MODE_EVENTS = new Set(["team_paused", "team_resumed", "orchestrator_start", "orchestrator_stop", "supervisor_exit"]);
+/** The events whose occurrence can move the mode picker (liveness or the pause marker). Exported
+ * for the reattach catch-up (src/acp/acp-catch-up.ts), which reports the gap's team state
+ * changes with the same wording the live feed uses. */
+export const MODE_EVENTS = new Set(["team_paused", "team_resumed", "orchestrator_start", "orchestrator_stop", "supervisor_exit"]);
 
 /** The injected reads and sink the feed needs; the server supplies the team reads from the
  * same session-open deps, so the tests drive every outcome without a team or a clock. */
@@ -69,6 +72,14 @@ interface FeedDeps {
    * the session's own open prompt turn is already showing that run's cards or those prompt
    * events, and the feed never repeats them. */
   isOwnTurn?: (ev: HarnessEvent) => boolean;
+  /** The cursor the follow seeds at (part 9): a resumed session seeds at the end of its
+   * catch-up gap instead of the log's end, so the gap is counted once and never re-shown.
+   * When set, the opening seed read is skipped and `onCursor` fires once with this cursor. */
+  seedCursor?: { offset: number; ts: number };
+  /** Cursor advance hook (part 9): called with the follow's byte offset and the last event's
+   * timestamp after each delivered batch, and once with the seed cursor at start — the
+   * server persists it (throttled) so the next process resumes from here. */
+  onCursor?: (cursor: { offset: number; ts: number }) => void;
 }
 
 /** A running activity feed: switch its level, stop following. */
@@ -84,8 +95,9 @@ interface OpenRun {
 }
 
 /** The message for a team state change, budget cap hit or new open question — the `quiet`
- * level's events, which every level shows — or undefined for any other event. */
-function stateChangeText(ev: HarnessEvent): string | undefined {
+ * level's events, which every level shows — or undefined for any other event. Exported for the
+ * reattach catch-up, which words the gap's state changes the same way. */
+export function stateChangeText(ev: HarnessEvent): string | undefined {
   switch (ev.type) {
     case "team_paused":
       return `${teamPausePhrase()}${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`;
@@ -125,6 +137,8 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
   const openRuns = new Map<string, OpenRun>();
   /** Send timestamps inside the burst window. */
   let sent: number[] = [];
+  /** The timestamp of the last event the follow delivered — the reattach cursor's `ts`. */
+  let lastTs = 0;
 
   const emit = (update: Record<string, unknown>, counts: boolean): boolean => {
     if (!counts) {
@@ -221,11 +235,12 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     return folded;
   };
 
-  const onLines = (lines: string[]): void => {
+  const onLines = (lines: string[], end: number | undefined): void => {
     let folded = 0;
     for (const line of lines) {
       const ev = parseEventLine(line);
       if (ev === null) continue;
+      lastTs = ev.ts;
       if (deps.isOwnTurn?.(ev) === true) continue;
       folded += handleEvent(ev);
     }
@@ -233,6 +248,9 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
       // The fold message itself is exempt from the cap — it IS the cap's answer.
       emit(agentMessageChunk(`${folded} more events — /status`), false);
     }
+    // The reattach cursor follows every delivered batch — including the events the session's
+    // own turn skipped, which are seen and accounted for even though no card shows them.
+    if (deps.onCursor !== undefined && end !== undefined) deps.onCursor({ offset: end, ts: lastTs });
   };
 
   /** Re-read the mode and answer a `current_mode_update` when it moved — whoever moved it:
@@ -248,11 +266,17 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
 
   const file = eventsLogPath(deps.root);
   // Seed at the log's end at open: no history replay. A missing log seeds 0 and followFile
-  // tolerates the file appearing later.
-  const { coveredEnd } = readEventsTailWithEnd(deps.root, 1);
+  // tolerates the file appearing later. A resumed session (part 9) seeds at its catch-up gap's
+  // end instead, and the opening seed read is skipped.
+  const seed = deps.seedCursor ?? (() => {
+    const { coveredEnd, events } = readEventsTailWithEnd(deps.root, 1);
+    const last = events[events.length - 1];
+    return { offset: coveredEnd, ts: last === undefined ? 0 : last.ts };
+  })();
+  deps.onCursor?.(seed);
   // Both timers are unref'd: the feed is watched by the session's peer stream, and a follow
   // must never be the reason a process (or a test run) stays alive on its own.
-  const stopFollow = followFile(file, coveredEnd, onLines, deps.intervalMs ?? 500, true);
+  const stopFollow = followFile(file, seed.offset, onLines, deps.intervalMs ?? 500, true);
   const modeTimer = setInterval(checkMode, deps.intervalMs ?? 500);
   modeTimer.unref();
 
