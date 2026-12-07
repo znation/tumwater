@@ -26,6 +26,37 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
+### `logs --start-log -f with no start log begins anyway and prints once the file appears` fails on node's own test frames and then hangs the suite until its 30-minute ceiling (reported by the user 2026-12-07)
+
+Symptom: in an operator session's worktree on 2026-12-07 (main 8e00c4d0e plus a markdown-only
+plan commit, node v26.14.0), `npm run test:rerun` ran 1,520 tests green and then sat in
+test/cli-logs-start-log.test.ts until the runner's 30-minute ceiling killed it ("the test suite
+exceeded its 30-minute ceiling and was killed"), leaving 514 files unrun. The file alone hangs the
+same way, three runs out of three: `node scripts/check-permit.mjs node dist/test/test-runner.js
+'cli-logs-start-log#begins anyway'` prints `✖ logs --start-log -f with no start log begins anyway
+…` within about 60 ms and never exits. Main's own hourly full check passed at 5aee1477 the same
+morning, so it does not fail everywhere; the rest of the suite (every other file, run by explicit
+filters) passed 9,642/9,647 with 5 skipped.
+
+Cause (traced): the test captures stdout with `captureStdout()` across `await sleep(50)` and then
+asserts `cap.out() === ""`. `node --test` reports from each test file's process over stdout (the
+comment on `captureStderr` in test/helpers/exit-capture.ts says so), so the capture window picks
+up the runner's own serialized frames for this very test: the failing assertion's `actual` is the
+binary `test:enqueue` / `test:dequeue` records naming "logs --start-log -f with no start log
+begins anyway and prints once the file appears". The throw skips `parent = 1`, so the
+`cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent })` follow keeps running with its
+fake parent alive and holds the event loop open; the file never finishes and the suite waits out
+the ceiling. The sibling test "logs --start-log -f follows appended lines and ends with its
+parent" has the same shape: its `assert.equal(cap.out(), before, …)` after
+`sleep(700)` can see the same frames, and an assertion failure before `parent = 1` leaves its
+follow running too.
+
+Fix direction: end each follow in the `finally` (set `parent = 1` and await `done` there), so a
+failing assertion fails the test instead of hanging the suite; and assert on the view's own lines
+rather than exact equality of everything written to stdout (or capture the view's writes through
+a seam instead of `process.stdout.write`). Check the other `captureStdout()` tests that assert
+an exact or empty capture across an `await` for the same exposure.
+
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
