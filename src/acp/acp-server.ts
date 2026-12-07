@@ -483,14 +483,15 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
 
   const cancelSession = (sessionId: unknown): void => {
     if (typeof sessionId !== "string") return;
-    const session = sessions.get(sessionId);
-    if (session?.turn !== undefined) {
-      session.turn.cancel();
+    // The yield-window park checks first: a finished turn stays on the session after it
+    // answers (the feed's skip hook needs it), so a turn check ahead of this would swallow
+    // the cancel of every prompt after the session's first. One between prompts is a
+    // no-op, as part 1 had it.
+    if (inPrompt.has(sessionId)) {
+      pendingCancels.add(sessionId);
       return;
     }
-    // A cancel that lands while the prompt handler waits for its turn (the yield window)
-    // parks until the handler reads it; one between prompts is a no-op, as part 1 had it.
-    if (inPrompt.has(sessionId)) pendingCancels.add(sessionId);
+    sessions.get(sessionId)?.turn?.cancel();
   };
 
   const handleNotify = (method: string, params: unknown): void => {

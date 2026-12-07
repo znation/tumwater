@@ -285,6 +285,23 @@ test("a session/cancel that lands during the prompt ends the turn cancelled", as
   assert.equal(client.notifications.length, 3);
 });
 
+test("a session/cancel during the second prompt's yield window parks even though a finished turn lingers on the session", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  // The first prompt answers at once (this checkout has no live team), and its finished turn
+  // stays on the session — the feed's skip hook keeps reading it. A cancel arriving while
+  // the NEXT prompt's handler waits for its turn must still park: a turn check ahead of the
+  // park would find the finished turn and drop the cancel.
+  const first = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "first" }] });
+  await first;
+  const second = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "second" }] });
+  client.notify("session/cancel", { sessionId });
+  const result = (await second) as { stopReason: string };
+  assert.equal(result.stopReason, "cancelled");
+});
+
 test("a malformed line answers -32700 and the next valid request still answers", async () => {
   const { client } = serverRig();
   client.writeRaw("%%%");
