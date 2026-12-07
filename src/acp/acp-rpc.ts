@@ -8,6 +8,7 @@
  * into the read loop — one bad notification cannot stop the server. */
 
 import { StringDecoder } from "node:string_decoder";
+import { errorMessage } from "../text/text.js";
 
 /** The decoded text one input line may accumulate before the transport calls it a framing
  * violation and discards it: the same cap gui-http-body.ts's MAX_BODY_BYTES sets for a request
@@ -93,7 +94,7 @@ export function startRpcServer(
       result = await handlers.request(method, message.params);
     } catch (err) {
       if (err instanceof RpcError) respondError(message.id ?? null, err.code, err.message);
-      else respondError(message.id ?? null, INTERNAL_ERROR_CODE, err instanceof Error ? err.message : String(err));
+      else respondError(message.id ?? null, INTERNAL_ERROR_CODE, errorMessage(err));
       return;
     }
     writeLine({ jsonrpc: "2.0", id: message.id ?? null, result: result ?? null });
@@ -139,7 +140,7 @@ export function startRpcServer(
     try {
       handlers.notify(wire.method, wire.params);
     } catch (err) {
-      console.error(`acp: notification ${wire.method} failed: ${err instanceof Error ? err.message : String(err)}`);
+      console.error(`acp: notification ${wire.method} failed: ${errorMessage(err)}`);
     }
   };
 
