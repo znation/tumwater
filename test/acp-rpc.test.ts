@@ -3,6 +3,7 @@
 
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import {
   INVALID_PARAMS_CODE,
@@ -282,6 +283,27 @@ test("stop() closes the reader: a request after it is neither answered nor dispa
   await drain();
   assert.deepEqual(requests, ["ping"]); // The handler never saw the second one.
   assert.equal(lines.join(""), answered); // And nothing new was written to the peer.
+});
+
+test("a frame arriving after the peer's stream errored is dropped, never dispatched", async () => {
+  // onEnd (the "error" listener) sets the stopped flag but does not detach the data listener —
+  // only stop() does — so a frame that arrives after the stream errored still reaches handleLine.
+  // The stopped guard drops it: the request handler never sees it and nothing is written to the
+  // peer. Driven over a bare emitter, the only shape that can emit "data" after "error".
+  const fromAgent = new PassThrough();
+  const dispatched: string[] = [];
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  const input = new EventEmitter() as unknown as NodeJS.ReadableStream;
+  startRpcServer(input, fromAgent, {
+    request(method) { dispatched.push(method); return "ok"; },
+    notify() {},
+  });
+  input.emit("error", Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }));
+  input.emit("data", Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: {} })}\n`));
+  await drain();
+  assert.deepEqual(dispatched, [], "the stopped guard drops the frame before dispatch");
+  assert.equal(lines.join(""), "", "a dropped frame answers nothing on the peer's stream");
 });
 
 test("a write that throws synchronously is swallowed — the server survives a dead writer", async (t: TestContext) => {
