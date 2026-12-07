@@ -399,6 +399,7 @@ test("an answer whose id is neither string nor number is dropped, and the server
   await drain();
   const good = await client.request("say", "unaffected");
   assert.deepEqual(good, { echo: "unaffected" });
+  assert.deepEqual(client.errors, [], "the dropped frame answered nothing");
 });
 
 test("a notification with an explicit null id reaches the handler and answers nothing", async () => {
