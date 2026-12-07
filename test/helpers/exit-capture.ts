@@ -15,7 +15,7 @@
  * the side effect is that the command's own captured output now also shows on the real stream
  * during the window — noise in the runner's log, never a missing test.
  * test/capture-accounting.test.ts pins the guarantee with a three-test probe whose middle test
- * holds an attemptAsync window.
+ * holds a captureStdout+attemptAsync window (nesting both forwarding sites).
  * The SCOPE LIMIT below still stands for the discarded-output shape: test subprocess-spawning
  * commands through the CLI child process (runCli/spawnCli from test/helpers/cli-harness.ts),
  * where capture is the child's own pipe and costs nothing. */

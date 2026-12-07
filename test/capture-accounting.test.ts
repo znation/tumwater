@@ -1,8 +1,11 @@
 /** Regression test for the 2026-12-07 accounting collapse: a capture held across an await
  * swallowed the `node --test` child's report frames flushed inside the stub window, so the
  * suite counted fewer tests than ran. The probe below is the smallest shape that reproduced
- * it — three tests, the middle one holding an attemptAsync window across a timer await —
- * which counted 2 on the discarding stub and counts 3 once the helper forwards writes. */
+ * it — three tests, the middle one holding a captureStdout+attemptAsync window across a timer
+ * await — which counted 2 on the discarding stub and counts 3 once the helper forwards writes.
+ * The nested window pins both forwarding sites: stubIo's stdout/stderr stubs and captureWrite's
+ * (used by captureStdout/captureStderr), so a revert of either back to discarding collapses the
+ * probe's count and fails this test. */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -19,13 +22,16 @@ test("a capture held across an await does not swallow the runner's test frames",
       probe,
       `import test from "node:test";
 import assert from "node:assert/strict";
-import { attemptAsync } from ${JSON.stringify(helper)};
+import { attemptAsync, captureStdout } from ${JSON.stringify(helper)};
 test("probe-a", () => { assert.ok(true); });
 test("probe-b", async () => {
-  await attemptAsync(async () => {
-    await new Promise((r) => setTimeout(r, 10));
-    return 1;
-  });
+  const cap = captureStdout();
+  try {
+    await attemptAsync(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      return 1;
+    });
+  } finally { cap.restore(); }
 });
 test("probe-c", () => { assert.ok(true); });
 `
