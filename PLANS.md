@@ -9,14 +9,14 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 1/13: `tumwater paseo status` and `tumwater paseo control` answer versioned JSON for the Paseo plugin — each checkout's team state, badges, usage and dashboard address, and the pause, resume, wake, stop and answer actions (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The contract: `tumwater paseo`" and "Status at a glance"; touches src/paseo/paseo-contract.ts src/paseo/paseo-status.ts src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-status.test.ts test/paseo-control.test.ts test/cli-paseo.test.ts)
+### Paseo plugin, part 1a/13: `tumwater paseo status` answers versioned JSON for the Paseo plugin — each checkout's team state, badges, usage and dashboard address (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13 which was too large for one run; design in plans/paseo-plugin.md "The contract: `tumwater paseo`" and "Status at a glance"; touches src/paseo/paseo-contract.ts src/paseo/paseo-status.ts src/cli/cli-paseo.ts src/cli.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-status.test.ts test/cli-paseo.test.ts)
 
-**Needs review 2026-12-07 by feature: too large for one run** — four new modules (paseo-contract, paseo-status, paseo-control, cli-paseo), dispatcher/flag-spec/help-text/docs wiring, and three new test files with detailed acceptance criteria; the exploring run spent its whole context reading the cores (pauseTeam/resumeTeam, requestWake, stopTeamNow, tryAnswerQuestion + wakeQuestionAsker, snapshot/teamLiveness, BUDGET_WARNING_FRACTION, repoToplevel, packageVersion) and wrote nothing. A implementing run should start by writing the modules against those cores directly, not re-explore.
-
-**Goal.** P1 and P3 of plans/paseo-plugin.md: the plugin decides nothing, so tumwater serves
-everything it shows as JSON under a contract both sides pin. This part opens the command family
-with the handshake, the per-checkout status the badges, usage meter and dashboard button read, and
-the actions the Command Center and question cards run.
+**Goal.** P1 and the status half of P3 of plans/paseo-plugin.md: the plugin decides nothing, so
+tumwater serves everything it shows as JSON under a contract both sides pin. This part opens the
+command family with the handshake and the per-checkout status the badges, usage meter and
+dashboard button read. An exploring run already mapped the cores (`snapshot`/`teamLiveness`,
+`BUDGET_WARNING_FRACTION`, `repoToplevel`, `packageVersion`): write the modules against them
+directly, not re-explore.
 
 **Approach.**
 - New `src/paseo/paseo-contract.ts`: `PASEO_CONTRACT = 1`, `SUPPORTED_PASEO_CONTRACTS = [1]`, and
@@ -37,17 +37,11 @@ the actions the Command Center and question cards run.
   and, when the team runs claude jobs and a subscription window is known, that window as a window
   with `usedPct` and `resetsAt`. A directory with no `tumwater.json` → `state: "none"` and nothing
   else read.
-- New `src/paseo/paseo-control.ts`: `pause`, `resume`, `wake` (all roles), `stop` and `answer`
-  (`--question <n> --decision <text>`) over the cores the dashboard uses (`pauseTeam`,
-  `resumeTeam`, `requestWake`, the stop signal path `cmdStop` uses, `tryAnswerQuestion` +
-  `wakeQuestionAsker`), answering `{ contract, ok, message }` with the same sentences the CLI
-  prints.
-  None may call a core that exits the process.
 - New `src/cli/cli-paseo.ts` + the `paseo` dispatch row in src/cli.ts (lazily imported like `acp`;
   no ready-repo gate, since `status` answers `none` for any directory): `tumwater paseo status
   --contract <n> [--cwd <dir>]…` (no `--cwd` = the handshake `{ contract, tumwaterVersion,
-  checkouts: [] }`) and `tumwater paseo control --contract <n> --cwd <dir> --action <a> …`. Flag
-  specs, help text, docs/cli.md row (one line saying it is the Paseo plugin's interface).
+  checkouts: [] }`). Flag specs, help text, docs/cli.md row (one line saying it is the Paseo
+  plugin's interface). Part 1b/13 adds the `control` subcommand to the same file.
 
 **Acceptance criteria.**
 - test/paseo-status.test.ts over temp checkouts: a directory with no `tumwater.json` answers
@@ -56,14 +50,36 @@ the actions the Command Center and question cards run.
   `paused` and the paused badge; spend at 79%, 80% and 100% of the cap gives the spend badge
   tones `muted`, `warning`, `danger`; the usage balance's `used`/`limit` equal the snapshot's
   spend and cap.
-- test/paseo-control.test.ts: each action changes the same marker or request file as its CLI
-  command and answers `ok: true`; `answer` on a question number that does not exist answers
-  `ok: false` with the core's sentence; `stop` with no team running answers `ok: false`.
-- test/cli-paseo.test.ts: stdout is exactly one JSON value for each subcommand; `--contract 2`
+- test/cli-paseo.test.ts: stdout is exactly one JSON value for `status`; `--contract 2`
   and a missing `--contract` exit 2 with the `contract` error; several `--cwd` give one row each in
   order.
 
-### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts)
+### Paseo plugin, part 1b/13: `tumwater paseo control` runs the pause, resume, wake, stop and answer actions over the contract and answers `{ contract, ok, message }` JSON (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13; requires Paseo plugin part 1a/13 landed; design in plans/paseo-plugin.md "The contract: `tumwater paseo`"; touches src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-control.test.ts test/cli-paseo.test.ts)
+
+**Goal.** The actions half of P3 of plans/paseo-plugin.md: the pause, resume, wake, stop and
+answer controls the Command Center and question cards run, served as JSON over the contract
+part 1a/13 opened. An exploring run already mapped the cores (`pauseTeam`, `resumeTeam`,
+`requestWake`, the stop signal path `cmdStop` uses, `tryAnswerQuestion` + `wakeQuestionAsker`):
+write against them directly, not re-explore.
+
+**Approach.**
+- New `src/paseo/paseo-control.ts`: `pause`, `resume`, `wake` (all roles), `stop` and `answer`
+  (`--question <n> --decision <text>`) over the cores the dashboard uses (`pauseTeam`,
+  `resumeTeam`, `requestWake`, the stop signal path `cmdStop` uses, `tryAnswerQuestion` +
+  `wakeQuestionAsker`), answering `{ contract, ok, message }` with the same sentences the CLI
+  prints.
+  None may call a core that exits the process.
+- `tumwater paseo control --contract <n> --cwd <dir> --action <a> …` in the cli-paseo.ts part
+  1a/13 created: flag specs, help text, and the docs/cli.md row extended.
+
+**Acceptance criteria.**
+- test/paseo-control.test.ts: each action changes the same marker or request file as its CLI
+  command and answers `ok: true`; `answer` on a question number that does not exist answers
+  `ok: false` with the core's sentence; `stop` with no team running answers `ok: false`.
+- test/cli-paseo.test.ts: `control` prints exactly one JSON value; a bad or missing `--action`
+  answers the contract's `{ contract, error, message }` error JSON and exits non-zero.
+
+### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1a/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts)
 
 **Goal.** P2, P3, P6: a separate package, `tumwater-paseo`, that installing in Paseo turns into the
 Tumwater provider — no hand edit of `~/.paseo/config.json` — with its icon and an installation
@@ -111,7 +127,7 @@ section, and that refuses cleanly when tumwater is missing or speaks another con
 - `npm test` is unchanged in scope: tsconfig.json still includes only `src` and `test`.
 - Hand step HP1 in plans/paseo-plugin.md is the operator's live check once this part lands.
 
-### Paseo plugin, part 3/13: the plugin follows each remembered team checkout and pushes a Paseo notification whenever the team needs a human, through `tumwater paseo watch` and a `test-notify` path that checks the whole route (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts test/paseo-watch.test.ts test/paseo-plugin.test.ts)
+### Paseo plugin, part 3/13: the plugin follows each remembered team checkout and pushes a Paseo notification whenever the team needs a human, through `tumwater paseo watch` and a `test-notify` path that checks the whole route (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1a/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts test/paseo-watch.test.ts test/paseo-plugin.test.ts)
 
 **Goal.** The plan's main gain: the phone hears about a posted question, a red main, the budget
 cap or the team going down even while Paseo has the Tumwater agent closed and no app is open.
@@ -149,14 +165,14 @@ cap or the team going down even while Paseo has the Tumwater agent closed and no
 - The orchestrator's notify tests still pass unchanged (the gap helper moved, its behavior did not).
 - `npm run paseo-plugin:check` and test/paseo-plugin.test.ts pass.
 
-### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1/13, part 2/13 and part 3/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
+### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13 and part 3/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
 
 **Goal.** See every team's state from Paseo's sidebar and its spend in the Usage view, without
 opening a chat.
 
 **Approach.**
 - `shared/status.ts`: the RPC `tumwater.status` (`defineRpc`, input `{ cwds: string[] }`, output
-  the rows of `tumwater paseo status`, schema mirroring part 1/13's JSON).
+  the rows of `tumwater paseo status`, schema mirroring part 1a/13's JSON).
 - `server/status.ts`: one `tumwater paseo status` call for all the cwds asked, through
   `server/tumwater-cli.ts`.
 - `client/badges.tsx` + `addWorkspaceRowBadgeItem({ id: "tumwater", title: "Tumwater", icon,
@@ -173,10 +189,10 @@ opening a chat.
 **Acceptance criteria.**
 - `npm run paseo-plugin:check` passes (the badge component passes the DOM audit).
 - test/paseo-plugin.test.ts: the `tumwater.status` output schema's keys equal the keys
-  src/paseo/paseo-status.ts emits (read from a part 1/13 fixture), so the two cannot drift.
+  src/paseo/paseo-status.ts emits (read from a part 1a/13 fixture), so the two cannot drift.
 - Hand step HP2 covers the live look on desktop and phone.
 
-### Paseo plugin, part 5/13: Paseo's Command Center pauses, resumes, wakes and stops a workspace's team and sends a test notification, and a desktop header button opens the team's dashboard (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/control.ts paseo-plugin/shared/control.ts paseo-plugin/client/commands.tsx paseo-plugin/client/dashboard-button.tsx test/gui-address.test.ts test/paseo-status.test.ts)
+### Paseo plugin, part 5/13: Paseo's Command Center pauses, resumes, wakes and stops a workspace's team and sends a test notification, and a desktop header button opens the team's dashboard (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1b/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/control.ts paseo-plugin/shared/control.ts paseo-plugin/client/commands.tsx paseo-plugin/client/dashboard-button.tsx test/gui-address.test.ts test/paseo-status.test.ts)
 
 **Goal.** The team's controls from anywhere in Paseo (Cmd+K), and the existing dashboard one click
 away on desktop.
@@ -187,7 +203,7 @@ away on desktop.
   dashboard). `paseo-status.ts` sets `dashboardUrl` to `http://127.0.0.1:<port>/` only for a
   loopback bind without a token; otherwise `null`.
 - Plugin: `shared/control.ts` RPC `tumwater.control({ cwd, action })` → `tumwater paseo control`
-  (part 1/13) or, for `test-notify`, `tumwater paseo test-notify`. `client/commands.tsx`:
+  (part 1b/13) or, for `test-notify`, `tumwater paseo test-notify`. `client/commands.tsx`:
   workspace-context Command Center items Pause team, Resume team, Wake all roles, Stop team (its
   own confirmation step first), Send a test notification, each shown only when that workspace's
   status row is not `none`; the reply's `message` shows as a toast. `client/dashboard-button.tsx`:
