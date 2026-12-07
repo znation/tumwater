@@ -546,7 +546,8 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
     await (await import("./acp/acp-command.js")).cmdAcp();
   },
   paseo: async (_root, _command, args) => {
-    // No ready-repo gate: `paseo status` answers `none` for any directory (plans/paseo-plugin.md).
+    // No ready-repo gate: `paseo status` answers for any directory — `none` without git,
+    // `uninitialized` without tumwater.json (plans/paseo-plugin.md).
     await (await import("./cli/cli-paseo.js")).cmdPaseo(args);
   },
   status: async (root, _command, args) => {

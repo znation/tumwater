@@ -1055,8 +1055,9 @@ Usage:
                                    directory in order) each checkout's team state, badges,
                                    usage and dashboard address. A missing or unsupported
                                    --contract prints a contract error and exits 2; needs no
-                                   ready repo — a directory with no tumwater.json answers
-                                   state "none"
+                                   ready repo — a directory with no git answers state
+                                   "none", a checkout with no tumwater.json answers
+                                   "uninitialized"
   tumwater paseo control --contract <n> --cwd <dir>
                          --action pause|resume|wake|stop|answer [--question <n>
                          --decision <text>]

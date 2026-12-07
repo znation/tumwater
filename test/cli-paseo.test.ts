@@ -40,7 +40,9 @@ test("several --cwd give one row each in order", async () => {
   assert.equal(fs.realpathSync(value.checkouts[1].toplevel), fs.realpathSync(repos[1]!));
 });
 
-test("a directory with no tumwater.json answers state none", async () => {
+test("a directory with no git answers state none", async () => {
+  // A plain temp dir has no git toplevel: `none`. A git checkout without tumwater.json
+  // answers `uninitialized` (paseo-status.test.ts pins that).
   const plain = tmpdir("paseo-none-cli-");
   const res = await cli(plain, "paseo", "status", "--contract", "1", "--cwd", plain);
   assert.equal(res.code, 0);
