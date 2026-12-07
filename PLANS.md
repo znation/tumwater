@@ -9,51 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 1a/13: `tumwater paseo status` answers versioned JSON for the Paseo plugin — each checkout's team state, badges, usage and dashboard address (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13 which was too large for one run; design in plans/paseo-plugin.md "The contract: `tumwater paseo`" and "Status at a glance"; touches src/paseo/paseo-contract.ts src/paseo/paseo-status.ts src/cli/cli-paseo.ts src/cli.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-status.test.ts test/cli-paseo.test.ts)
-
-**Goal.** P1 and the status half of P3 of plans/paseo-plugin.md: the plugin decides nothing, so
-tumwater serves everything it shows as JSON under a contract both sides pin. This part opens the
-command family with the handshake and the per-checkout status the badges, usage meter and
-dashboard button read. An exploring run already mapped the cores (`snapshot`/`teamLiveness`,
-`BUDGET_WARNING_FRACTION`, `repoToplevel`, `packageVersion`): write the modules against them
-directly, not re-explore.
-
-**Approach.**
-- New `src/paseo/paseo-contract.ts`: `PASEO_CONTRACT = 1`, `SUPPORTED_PASEO_CONTRACTS = [1]`, and
-  the shared flag check: a missing or unsupported `--contract` prints `{ "error": "contract",
-  "asked", "supported", "tumwaterVersion" }` and exits 2. Every answer carries `contract`; errors
-  are `{ contract, error, message }` JSON, never prose through `fail()`.
-- New `src/paseo/paseo-status.ts`: a pure builder from a checkout's `StatusSnapshot`
-  (src/status/status-data.ts `snapshot`), `teamLiveness` and the init check to the row in the
-  plan's table — `state` (`none`, `uninitialized`, `running`, `restarting`, `elsewhere`, `down`),
-  `elsewhere` `{ checkout, branch }`, `branch`, `paused`, `questions`, `mainRed` (the reading the
-  dashboard's red-main alert uses), `budget { spentUsd, capUsd, resetsAt }`, `dashboardUrl` (null
-  until part 5/13), `badges` and `usage`. Badges: one for the team state (tone `success` running,
-  `warning` paused or restarting, `danger` down, `muted` elsewhere), one for red main (`danger`),
-  one for open questions (`info`, the count), one for spend (`muted` below the 80% `budget_warning`
-  threshold, `warning` from it, `danger` at the cap), each with an icon (a Lucide name) and an
-  `accessibilityLabel`.
-  Usage: a `usd` balance "Today's spend" (used, limit = cap, `resetsAt` = the end of the local day)
-  and, when the team runs claude jobs and a subscription window is known, that window as a window
-  with `usedPct` and `resetsAt`. A directory with no `tumwater.json` → `state: "none"` and nothing
-  else read.
-- New `src/cli/cli-paseo.ts` + the `paseo` dispatch row in src/cli.ts (lazily imported like `acp`;
-  no ready-repo gate, since `status` answers `none` for any directory): `tumwater paseo status
-  --contract <n> [--cwd <dir>]…` (no `--cwd` = the handshake `{ contract, tumwaterVersion,
-  checkouts: [] }`). Flag specs, help text, docs/cli.md row (one line saying it is the Paseo
-  plugin's interface). Part 1b/13 adds the `control` subcommand to the same file.
-
-**Acceptance criteria.**
-- test/paseo-status.test.ts over temp checkouts: a directory with no `tumwater.json` answers
-  `none`; an initialized checkout with no team answers `down`; a fake running orchestrator answers
-  `running`; a lease held by another checkout answers `elsewhere` naming it; the paused marker sets
-  `paused` and the paused badge; spend at 79%, 80% and 100% of the cap gives the spend badge
-  tones `muted`, `warning`, `danger`; the usage balance's `used`/`limit` equal the snapshot's
-  spend and cap.
-- test/cli-paseo.test.ts: stdout is exactly one JSON value for `status`; `--contract 2`
-  and a missing `--contract` exit 2 with the `contract` error; several `--cwd` give one row each in
-  order.
-
 ### Paseo plugin, part 1b/13: `tumwater paseo control` runs the pause, resume, wake, stop and answer actions over the contract and answers `{ contract, ok, message }` JSON (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13; requires Paseo plugin part 1a/13 landed; design in plans/paseo-plugin.md "The contract: `tumwater paseo`"; touches src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-control.test.ts test/cli-paseo.test.ts)
 
 **Goal.** The actions half of P3 of plans/paseo-plugin.md: the pause, resume, wake, stop and

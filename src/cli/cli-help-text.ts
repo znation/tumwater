@@ -1048,6 +1048,15 @@ Usage:
                                    can open this repo's team as an agent. Takes no flags and
                                    needs no ready repo — it opens any checkout, initialized or
                                    not, and answers /help inside the session
+  tumwater paseo status --contract <n> [--cwd <dir>]…
+                                   Answer the Paseo plugin's status question as one JSON value:
+                                   with no --cwd the handshake ({contract, tumwaterVersion,
+                                   checkouts: []}), with --cwd (repeatable, one row per
+                                   directory in order) each checkout's team state, badges,
+                                   usage and dashboard address. A missing or unsupported
+                                   --contract prints a contract error and exits 2; needs no
+                                   ready repo — a directory with no tumwater.json answers
+                                   state "none"
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

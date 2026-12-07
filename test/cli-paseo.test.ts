@@ -1,0 +1,67 @@
+/** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status`: stdout is exactly one
+ * JSON value, the handshake with no `--cwd`, one row per `--cwd` in order, and exit code 2 with
+ * the contract error document for a missing or unsupported `--contract`. The `paseo` command is
+ * not in the harness's in-process allowlist, so these spawn the built CLI like every other
+ * spawn-path test. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { cli } from "./helpers/cli-harness.js";
+import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
+
+test("status answers exactly one JSON value: the handshake with no --cwd", async () => {
+  const res = await cli(tmpdir("paseo-handshake-"), "paseo", "status", "--contract", "1");
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(typeof value.tumwaterVersion, "string");
+  assert.deepEqual(value.checkouts, []);
+});
+
+test("several --cwd give one row each in order", async () => {
+  const repos = [await initializedRepo(), await initializedRepo()];
+  const res = await cli(
+    tmpdir("paseo-cwds-"),
+    "paseo",
+    "status",
+    "--contract",
+    "1",
+    "--cwd",
+    repos[0]!,
+    "--cwd",
+    repos[1]!,
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.checkouts.length, 2);
+  assert.equal(fs.realpathSync(value.checkouts[0].toplevel), fs.realpathSync(repos[0]!));
+  assert.equal(fs.realpathSync(value.checkouts[1].toplevel), fs.realpathSync(repos[1]!));
+});
+
+test("a directory with no tumwater.json answers state none", async () => {
+  const plain = tmpdir("paseo-none-cli-");
+  const res = await cli(plain, "paseo", "status", "--contract", "1", "--cwd", plain);
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.checkouts[0].state, "none");
+});
+
+test("--contract 2 exits 2 with the contract error document", async () => {
+  const res = await cli(tmpdir("paseo-bad-"), "paseo", "status", "--contract", "2");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "contract");
+  assert.equal(value.asked, 2);
+  assert.deepEqual(value.supported, [1]);
+  assert.equal(typeof value.tumwaterVersion, "string");
+});
+
+test("a missing --contract exits 2 with asked null", async () => {
+  const res = await cli(tmpdir("paseo-missing-"), "paseo", "status");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "contract");
+  assert.equal(value.asked, null);
+  assert.deepEqual(value.supported, [1]);
+});
