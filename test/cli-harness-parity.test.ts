@@ -175,15 +175,20 @@ test("the harness switch routes as the plan's guards say: env, PATH, --edit, fol
     ["bug", "--edit", "1"],
     ["prompt", "--edit", "1"],
     ["prompt", "--file", "-"],
-    // Bare `questions answer <n>` opens $VISUAL/$EDITOR with no `--edit` flag to catch it.
+    // Bare `questions answer <n>` opens $VISUAL/$EDITOR with no `--edit` flag to catch it, and the
+    // in-process path cannot strip the test process's VISUAL/EDITOR: a bare form hangs on the
+    // developer's editor, so every bare form spawns (a trailing --json included).
     ["questions", "answer", "1"],
+    ["questions", "answer", "1", "--json"],
     ["questions", "--json", "answer", "2"],
   ]) {
     assert.ok(!inProcessEligible({}, args), `${args.join(" ")} must spawn`);
   }
-  // The other two answer forms name their decision (words or --file), so they never open an
-  // editor and stay on the fast in-process path.
+  // The other answer forms name their decision (words or --file), so they never open an editor and
+  // stay on the fast in-process path.
   assert.ok(inProcessEligible({}, ["questions", "answer", "1", "keep", "the", "cap"]));
+  assert.ok(inProcessEligible({}, ["questions", "answer", "1", "go with option B"]));
+  assert.ok(inProcessEligible({}, ["questions", "--json", "answer", "1", "go with option B"]));
   assert.ok(inProcessEligible({}, ["questions", "answer", "1", "--file", "decision.md"]));
   } finally {
     if (switchBackup !== undefined) process.env.TUMWATER_TEST_CLI = switchBackup;
