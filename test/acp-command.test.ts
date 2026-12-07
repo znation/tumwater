@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { cmdAcp } from "../src/acp/acp-command.js";
+import { cmdAcp, installStdoutGuard } from "../src/acp/acp-command.js";
 
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -92,5 +92,60 @@ test("a non-EPIPE throw from stdout's write is rethrown, not an exit: EPIPE alon
     assert.deepEqual(rig.exits, []);
   } finally {
     rig.restore();
+  }
+});
+
+// The guard covers every Node write shape a caller may use — write(chunk), write(chunk,
+// encoding), write(chunk, callback), write(chunk, encoding, callback) — because a stray
+// `process.stdout.write` from anywhere in the tree can carry any of them. The encoding must
+// reach stderr unchanged (a dropped encoding corrupts a non-utf8 redirect) and the callback must
+// fire after the redirected write (a caller awaiting its ack must not hang).
+
+test("the guard forwards each write shape to stderr: encoding verbatim, callback after the write", () => {
+  const events: string[] = [];
+  const encodings: unknown[] = [];
+  const realStdout = process.stdout.write;
+  const realStderr = process.stderr.write;
+  process.stdout.write = (() => true) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: unknown, encoding?: unknown): boolean => {
+    events.push(`write:${String(chunk)}`);
+    encodings.push(encoding);
+    return true;
+  }) as typeof process.stderr.write;
+  const restore = installStdoutGuard();
+  try {
+    const write = process.stdout.write as (chunk: unknown, a?: unknown, b?: unknown) => boolean;
+    assert.equal(write("a"), true);
+    assert.equal(write("b", "utf8"), true);
+    assert.equal(write("c", () => { events.push("cb"); }), true);
+    assert.equal(write("d", "utf8", () => { events.push("cb"); }), true);
+  } finally {
+    restore();
+    process.stderr.write = realStderr;
+    process.stdout.write = realStdout;
+  }
+  // Every chunk landed on stderr in order — none leaked to the patched stdout — with the
+  // callback running only after its redirected write.
+  assert.deepEqual(events, ["write:a", "write:b", "write:c", "cb", "write:d", "cb"]);
+  assert.deepEqual(encodings, [undefined, "utf8", undefined, "utf8"]);
+});
+
+test("a dead stderr does not take the process down: the guarded write swallows the throw and still returns true", () => {
+  const realStdout = process.stdout.write;
+  const realStderr = process.stderr.write;
+  process.stdout.write = (() => true) as typeof process.stdout.write;
+  process.stderr.write = (() => {
+    throw Object.assign(new Error("bad file descriptor"), { code: "EBADF" });
+  }) as typeof process.stderr.write;
+  const restore = installStdoutGuard();
+  try {
+    // The guard's docstring: a dead stderr loses the message, it is not fatal — the write
+    // reports true and the throw never reaches the caller.
+    const ok = (process.stdout.write as (chunk: unknown) => boolean)("lost\n");
+    assert.equal(ok, true);
+  } finally {
+    restore();
+    process.stderr.write = realStderr;
+    process.stdout.write = realStdout;
   }
 });
