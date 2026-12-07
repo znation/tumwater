@@ -424,8 +424,19 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   // tile contributing "" (renders nothing) when its series holds no data.
   function reportTileList(d) {
     return [
-      block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)),
-      block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)),
+      block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") +
+        block("Merged commits", chartCommits(d)) +
+        block("Commits by role", chartCommitsByRole(d)) +
+        (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") +
+        (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") +
+        (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") +
+        block("Runs by role", chartRunsByRole(d)),
+      block("Output tokens", chartTokens(d)) +
+        block("Tokens by role", chartTokensByRole(d)) +
+        (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") +
+        (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") +
+        (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") +
+        block("Spend by role", chartCostByRole(d)),
       (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : ""),
       block("Rejections by role", chartRejectionsByRole(d), undefined, REJECTIONS_TIP),
       (seriesHasAny(d, "postMergeRejectionsByRole") ? block("Post-merge rejections by role", chartPostMergeRejectionsByRole(d), undefined, POST_MERGE_REJECTIONS_TIP) : ""),
