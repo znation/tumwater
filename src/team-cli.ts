@@ -331,7 +331,7 @@ function cmdRuns(root: string, args: string[]): number {
     if (seen.has(flag)) return refuse(`${flag} may only be given once`);
     seen.add(flag);
     if (value === undefined) {
-      return refuse(`${flag} needs a value (the next token end of the arguments is not a value)`);
+      return refuse(`${flag} needs a value`);
     }
     // A `--` token is a slipped flag, never a value. A role id never starts with `-`, so a
     // single-dash token in --role's slot is a rival flag too; a single-dash token in -n's slot
