@@ -686,28 +686,32 @@ export function checkMainDiffRules(root: string): CheckOutcome {
   );
 }
 
-/** The exact prefix src/merge/merge-post-review-fix.ts logs when it drops a post-merge
- * review at POST_REVIEW_FAILURE_LIMIT. The drain drops in two ways and logs each with its own
- * tail — "it stays on main unreviewed" after failed runs (the commit never got a review) and
- * "the fix stays unreviewed" after failed fix merges (the fix ref is deleted, main unmoved) —
- * so this check matches the shared "dropping the post-merge review of" prefix both share, not
- * either tail. The drain also files the drop in BUGS.md as best-effort ordinary backlog work
- * (fileDroppedReview), but a skipped filing (off-base checkout or a dirty BUGS.md) leaves only
- * this event log standing, so this check matches the drain's own wording. */
+/** The exact prefix the post-merge review code logs when it drops a review at
+ * POST_REVIEW_FAILURE_LIMIT. Three sites write it, across two modules: the drain
+ * (src/merge/merge-post-review-drain.ts) after failed review runs, and the fix landing module
+ * (src/merge/merge-post-review-fix.ts) after withheld fix runs and after failed fix merges.
+ * Each logs its own tail — "it stays on main unreviewed" after failed runs or withheld fix runs
+ * (the commit never got a review) and "the fix stays unreviewed" after failed fix merges (the
+ * fix ref is deleted, main unmoved) — so this check matches the shared "dropping the post-merge
+ * review of" prefix all three share, not any tail. The drop is also filed in BUGS.md as
+ * best-effort ordinary backlog work (fileDroppedReview, src/merge/merge-post-review-fix.ts),
+ * but a skipped filing (off-base checkout or a dirty BUGS.md) leaves only this event log
+ * standing, so this check matches the droppers' own wording. */
 const DROPPED_REVIEW_MARKER = "dropping the post-merge review of";
 /** How far back the `dropped post-merge reviews` row looks — one day, the same 24 h trailing-day
  * convention every event-reading doctor row uses. Owned here (the check that reads it). */
 const DROPPED_REVIEW_WINDOW_MS = DAY_MS;
 /** The doctor's `dropped post-merge reviews` row: a `warning` the post-merge-review drain
+ * (src/merge/merge-post-review-drain.ts) or its fix landing module
  * (src/merge/merge-post-review-fix.ts) wrote when it dropped a review at
- * POST_REVIEW_FAILURE_LIMIT — after failed runs its commit stays on main unreviewed, and
- * after failed fix merges the fix ref is deleted (main unmoved) so the commit stays
- * unreviewed; either way the review is gone and no longer in the queue the `post-merge
- * reviews` row reads. The drain files the dropped review in BUGS.md as best-effort ordinary
- * backlog work, so when that filing is skipped this row is the standing signal naming the
- * dropped review. Reads only the `warning` event the drain already writes, so it cannot drift
- * from the drain's wording; the most recent hit names the commit. ok/warn only — an
- * unreviewed commit is operator signal, not a broken environment. */
+ * POST_REVIEW_FAILURE_LIMIT — after failed review runs or withheld fix runs its commit stays on
+ * main unreviewed, and after failed fix merges the fix ref is deleted (main unmoved) so the
+ * commit stays unreviewed; either way the review is gone and no longer in the queue the
+ * `post-merge reviews` row reads. The droppers file the dropped review in BUGS.md as
+ * best-effort ordinary backlog work, so when that filing is skipped this row is the standing
+ * signal naming the dropped review. Reads only the `warning` event the droppers already write,
+ * so it cannot drift from their wording; the most recent hit names the commit. ok/warn only —
+ * an unreviewed commit is operator signal, not a broken environment. */
 export function checkDroppedPostMergeReviews(root: string): CheckOutcome {
   return markerRowOutcome(
     root,
