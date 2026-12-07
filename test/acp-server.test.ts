@@ -19,6 +19,7 @@ import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import type { StatusSnapshot } from "../src/status/status-types.js";
 
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -231,6 +232,46 @@ test("session/prompt: /help lists the commands, a prompt with no text gets the o
   const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "" }] }) as { stopReason: string };
   assert.equal(other.stopReason, "end_turn");
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
+});
+
+test("session/prompt: /status answers the status message instead of the one-line refusal", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig({
+    controls: {
+      readLiveness: () => ({ state: "running", root: "/fixture", pid: 4242 }),
+      readPaused: () => false,
+      startTeam: async () => { throw new Error("this rig never launches a team"); },
+      stopNow: () => { throw new Error("this rig never stops a team"); },
+      // A fixed snapshot the rendering can only produce from these exact figures.
+      readStatus: async () => ({
+        running: true,
+        pid: 4242,
+        inbox: 2,
+        questions: 1,
+        roles: [
+          { role: "director", running: true },
+          { role: "feature", running: false },
+        ],
+        budget: { spentUsd: 1.5, capUsd: 5, capHitAt: null, free: false },
+        mergeQueue: { depth: 1 },
+      } as StatusSnapshot),
+    },
+  });
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  const result = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/status" }] }) as { stopReason: string };
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(
+    await chunkText(client, 1),
+    [
+      "Tumwater team: running (pid 4242).",
+      "Roles: 1 of 2 running.",
+      "Today's spend: $1.50 of the $5.00 daily cap.",
+      "Inbox: 2 prompts queued.",
+      "Open questions: 1.",
+      "Merge queue: 1 change waiting.",
+    ].join("\n"),
+  );
 });
 
 test("session/prompt with plain text queues a director prompt and answers the team-down turn", async () => {
