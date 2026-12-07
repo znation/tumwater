@@ -16,10 +16,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath, piLogPath } from "../src/paths.js";
-import { CARD_METHOD, CARD_VERSION, type TumwaterCard } from "../src/acp/acp-cards.js";
+import { CARD_VERSION } from "../src/acp/acp-cards.js";
 import type { TeamFacts } from "../src/acp/acp-session-open.js";
 
 const FACTS: TeamFacts = {
@@ -93,13 +93,6 @@ function appendPi(rig: CardRig, event: Record<string, unknown>): void {
   fs.appendFileSync(file, `${JSON.stringify(event)}\n`);
 }
 
-/** The `_tumwater/card` notifications' cards, in arrival order. */
-function cardsFrom(rig: CardRig): TumwaterCard[] {
-  return rig.client.notifications
-    .filter((n) => n.method === CARD_METHOD)
-    .map((n) => (n.params as { card: TumwaterCard }).card);
-}
-
 /** The session/update notifications' tool-call frames, in arrival order. */
 function toolUpdates(rig: CardRig): Record<string, unknown>[] {
   return rig.client.notifications
@@ -109,29 +102,10 @@ function toolUpdates(rig: CardRig): Record<string, unknown>[] {
       u !== undefined && (u.sessionUpdate === "tool_call" || u.sessionUpdate === "tool_call_update"));
 }
 
-/** The agent message chunks' text, in arrival order. */
-function messagesFrom(rig: CardRig): string[] {
-  return rig.client.notifications
-    .filter((n) => n.method === "session/update")
-    .map((n) => (n.params as { update?: Record<string, unknown> }).update)
-    .filter((u): u is Record<string, unknown> => u?.sessionUpdate === "agent_message_chunk")
-    .map((u) => (u.content as { text?: string } | undefined)?.text ?? "");
-}
-
-/** Polls the rig's cards until one matches, failing the test after a few seconds. */
-async function waitForCard(rig: CardRig, pred: (card: TumwaterCard) => boolean, what: string): Promise<TumwaterCard> {
-  for (let i = 0; i < 400; i++) {
-    const found = cardsFrom(rig).find(pred);
-    if (found !== undefined) return found;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.fail(`timed out waiting for ${what}`);
-}
-
 test("a merge arrives as a tumwater-merge card, not a tool_call frame", async () => {
   const rig = await cardRig(true);
   appendEvents(rig, [{ type: "merged", commit: SHA, summary: "the change" }]);
-  const card = await waitForCard(rig, (c) => c.kind === "tumwater-merge", "the merge card");
+  const card = await waitForCard(rig.client, (c) => c.kind === "tumwater-merge", "the merge card");
   assert.equal(card.id, `merge:${SHA}@${TS}`);
   assert.equal(card.version, CARD_VERSION);
   assert.deepEqual(card.data, { sha: SHA, role: "tumwater", summary: "the change", ts: TS });
@@ -141,7 +115,7 @@ test("a merge arrives as a tumwater-merge card, not a tool_call frame", async ()
 test("a problem run end arrives as a failed tumwater-run card", async () => {
   const rig = await cardRig(true);
   appendEvents(rig, [{ type: "run_end", run: 4, result: "error", error: "boom", costUsd: 0.5, durationMs: 1234 }]);
-  const card = await waitForCard(rig, (c) => c.kind === "tumwater-run", "the run card");
+  const card = await waitForCard(rig.client, (c) => c.kind === "tumwater-run", "the run card");
   assert.equal(card.id, `run:tumwater#4@${TS}`);
   assert.deepEqual(card.data, {
     source: "tumwater",
@@ -162,7 +136,7 @@ test("the prompt walks queued, taken and done under one card id, and the gate fo
     prompt: [{ type: "text", text: "do a thing" }],
   }) as Promise<{ stopReason: string }>;
   const queued = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
     "the queued prompt card",
   );
@@ -171,7 +145,7 @@ test("the prompt walks queued, taken and done under one card id, and the gate fo
   const promptId = queued.id.slice("turn:".length);
   appendEvents(rig, [{ source: "director", type: "prompt_taken", run: 7, promptId, preview: "do a thing" }]);
   const taken = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "taken",
     "the taken prompt card",
   );
@@ -183,9 +157,9 @@ test("the prompt walks queued, taken and done under one card id, and the gate fo
     type: "message_end",
     message: { role: "assistant", content: [{ type: "text", text: "The change is clean.\nVERDICT: approve\n1. checked the diff" }] },
   });
-  const open = await waitForCard(rig, (c) => c.kind === "tumwater-review" && c.data.verdict === null, "the open gate card");
+  const open = await waitForCard(rig.client, (c) => c.kind === "tumwater-review" && c.data.verdict === null, "the open gate card");
   const verdict = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-review" && c.data.verdict !== null,
     "the verdict gate card",
   );
@@ -196,7 +170,7 @@ test("the prompt walks queued, taken and done under one card id, and the gate fo
   const result = await prompt;
   assert.equal(result.stopReason, "end_turn");
   const done = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "done",
     "the done prompt card",
   );
@@ -216,12 +190,12 @@ test("a team pause and a new question arrive as their own cards beside the uncha
     { type: "team_paused", reason: "loading" },
     { type: "question_posted", question: "Ship the rewrite? (asked by feature)", position: 2 },
   ]);
-  const team = await waitForCard(rig, (c) => c.kind === "tumwater-team", "the team card");
+  const team = await waitForCard(rig.client, (c) => c.kind === "tumwater-team", "the team card");
   assert.equal(team.id, `team:team_paused@${TS}`);
   if (team.kind !== "tumwater-team") assert.fail("the card is the team card");
   assert.equal(team.data.state, "paused");
   assert.match(team.data.sentence, /pause/i, "the card carries the sentence the message says");
-  const question = await waitForCard(rig, (c) => c.kind === "tumwater-question", "the question card");
+  const question = await waitForCard(rig.client, (c) => c.kind === "tumwater-question", "the question card");
   assert.equal(question.id, `question:2@${TS}`);
   assert.deepEqual(question.data, {
     number: 2,
@@ -231,7 +205,7 @@ test("a team pause and a new question arrive as their own cards beside the uncha
   });
   // The messages every client reads are unchanged: the state sentence and the question both
   // still arrive as agent message chunks.
-  const texts = messagesFrom(rig);
+  const texts = agentMessageTexts(rig.client);
   assert.ok(texts.some((t) => /pause/i.test(t)), "the pause message still arrives");
   assert.ok(texts.some((t) => t.includes("Ship the rewrite?")), "the question message still arrives");
 });
@@ -252,7 +226,7 @@ test("the same script without the flag produces the tool frames and no cards", a
   assert.equal(updates[0]?.status, "completed");
   assert.equal(updates[1]?.toolCallId, `run:tumwater#4@${TS}`);
   assert.equal(updates[1]?.status, "failed");
-  assert.deepEqual(cardsFrom(rig), [], "no card notifications at all");
+  assert.deepEqual(cardsFrom(rig.client), [], "no card notifications at all");
   // The question and the state messages arrive as before — the question as a message only.
-  assert.ok(messagesFrom(rig).some((t) => t.includes("Ship the rewrite?")));
+  assert.ok(agentMessageTexts(rig.client).some((t) => t.includes("Ship the rewrite?")));
 });

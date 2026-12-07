@@ -5,10 +5,13 @@
  * `parseErrors` instead of thrown, so a spawn test can assert its peer wrote nothing but
  * JSON-RPC to stdout. It also owns the shared session/update frame readers the acp tests use:
  * `AcpUpdateNote`, `sessionUpdates` and `agentText` (read by test/acp-feed.test.ts,
- * test/acp-reattach.test.ts and test/acp-session-open.test.ts). */
+ * test/acp-reattach.test.ts and test/acp-session-open.test.ts), the `_tumwater/card` readers
+ * `cardsFrom`, `waitForCard` and `agentMessageTexts` (read by test/acp-cards.test.ts and
+ * test/acp-send-to.test.ts). */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
+import { CARD_METHOD, type TumwaterCard } from "../../src/acp/acp-cards.js";
 import { CLI } from "./cli-harness.js";
 
 interface Notification {
@@ -204,6 +207,36 @@ export async function sessionUpdates(client: AcpClient, count: number): Promise<
 
 /** The agent message text one `note` carries. */
 export const agentText = (note: AcpUpdateNote): string => note.update.content?.text ?? "";
+
+/** The `_tumwater/card` notifications' cards, in arrival order. */
+export function cardsFrom(client: AcpClient): TumwaterCard[] {
+  return client.notifications
+    .filter((n) => n.method === CARD_METHOD)
+    .map((n) => (n.params as { card: TumwaterCard }).card);
+}
+
+/** Polls the client's cards until one matches `pred` (400 × 20ms), then fails the test. */
+export async function waitForCard(
+  client: AcpClient,
+  pred: (card: TumwaterCard) => boolean,
+  what: string,
+): Promise<TumwaterCard> {
+  for (let i = 0; i < 400; i++) {
+    const found = cardsFrom(client).find(pred);
+    if (found !== undefined) return found;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+/** The agent message chunks' text, in arrival order. */
+export function agentMessageTexts(client: AcpClient): string[] {
+  return client.notifications
+    .filter((n) => n.method === "session/update")
+    .map((n) => (n.params as { update?: Record<string, unknown> }).update)
+    .filter((u): u is Record<string, unknown> => u?.sessionUpdate === "agent_message_chunk")
+    .map((u) => (u.content as { text?: string } | undefined)?.text ?? "");
+}
 
 /** Spawns `tumwater acp` in `cwd` and returns a client wired to its stdio. */
 export function spawnAcpClient(cwd: string, extraEnv?: NodeJS.ProcessEnv): SpawnedAcpClient {

@@ -15,10 +15,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, sessionUpdates, waitForCard, agentMessageTexts, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
-import { CARD_METHOD, type TumwaterCard } from "../src/acp/acp-cards.js";
 import { sendToFallbackMessage } from "../src/acp/acp-config-options.js";
 import type { TeamFacts } from "../src/acp/acp-session-open.js";
 
@@ -96,36 +95,10 @@ function optionOf(answer: OptionAnswer, id: string): { currentValue: string; opt
   return found;
 }
 
-/** The `_tumwater/card` notifications' cards, in arrival order. */
-function cardsFrom(rig: SendToRig): TumwaterCard[] {
-  return rig.client.notifications
-    .filter((n) => n.method === CARD_METHOD)
-    .map((n) => (n.params as { card: TumwaterCard }).card);
-}
-
-/** Polls the rig's cards until one matches, failing the test after a few seconds. */
-async function waitForCard(rig: SendToRig, pred: (card: TumwaterCard) => boolean, what: string): Promise<TumwaterCard> {
-  for (let i = 0; i < 400; i++) {
-    const found = cardsFrom(rig).find(pred);
-    if (found !== undefined) return found;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.fail(`no ${what} arrived`);
-}
-
 /** Appends events (one JSON object per line) to the fixture log, ts-stamped like logEvent. */
 function appendEvents(rig: SendToRig, events: Record<string, unknown>[]): void {
   const lines = events.map((e) => JSON.stringify({ ts: TS, source: "tumwater", ...e }));
   fs.appendFileSync(eventsLogPath(rig.root), `${lines.join("\n")}\n`);
-}
-
-/** The agent message chunks' text, in arrival order. */
-function messagesFrom(rig: SendToRig): string[] {
-  return rig.client.notifications
-    .filter((n) => n.method === "session/update")
-    .map((n) => (n.params as { update?: Record<string, unknown> }).update)
-    .filter((u): u is Record<string, unknown> => u?.sessionUpdate === "agent_message_chunk")
-    .map((u) => (u.content as { text?: string } | undefined)?.text ?? "");
 }
 
 /** The config_option_update notifications' option lists, in arrival order. */
@@ -165,7 +138,7 @@ test("a picked role takes the plain message and the turn follows that role's run
     prompt: [{ type: "text", text: "do a thing" }],
   }) as Promise<{ stopReason: string }>;
   const queued = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
     "the queued prompt card",
   );
@@ -174,7 +147,7 @@ test("a picked role takes the plain message and the turn follows that role's run
   const promptId = queued.id.slice("turn:".length);
   appendEvents(rig, [{ source: "feature", type: "prompt_taken", run: 7, promptId, preview: "do a thing" }]);
   const taken = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.id === queued.id && c.data.state === "taken",
     "the taken card",
   );
@@ -204,7 +177,7 @@ test("a role disabled after the pick falls back to the director with one message
     prompt: [{ type: "text", text: "still queued" }],
   }) as Promise<{ stopReason: string }>;
   const queued = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
     "the queued prompt card",
   );
@@ -212,7 +185,7 @@ test("a role disabled after the pick falls back to the director with one message
   assert.equal(queued.data.role, "director", "the fallback queues for the director");
   const promptId = queued.id.slice("turn:".length);
   // The one agent message and the re-sent choices.
-  const texts = messagesFrom(rig);
+  const texts = agentMessageTexts(rig.client);
   assert.ok(texts.includes(sendToFallbackMessage("feature")), "the fallback sentence names the lost role");
   const updates = optionUpdatesFrom(rig);
   const sent = updates.find((list) => list.some((o) => o.id === "send_to"));
@@ -238,7 +211,7 @@ test("/prompt still overrides the pick for one message and leaves it standing", 
     prompt: [{ type: "text", text: "/prompt director check the queue" }],
   }) as Promise<{ stopReason: string }>;
   const queued = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued",
     "the queued prompt card",
   );
@@ -255,7 +228,7 @@ test("/prompt still overrides the pick for one message and leaves it standing", 
     prompt: [{ type: "text", text: "another" }],
   }) as Promise<{ stopReason: string }>;
   const again = await waitForCard(
-    rig,
+    rig.client,
     (c) => c.kind === "tumwater-prompt" && c.data.state === "queued" && c.data.role === "feature",
     "the second queued card",
   );
