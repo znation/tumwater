@@ -40,7 +40,7 @@ import {
 } from "../src/acp/acp-updates.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
-import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const FACTS: TeamFacts = {
@@ -111,19 +111,6 @@ interface NewResult {
   configOptions?: { id: string; type: string; currentValue: string; options: { value: string }[] }[];
 }
 
-interface UpdateNote {
-  sessionId: string;
-  update: { sessionUpdate?: string; title?: string; content?: { text?: string } };
-}
-
-/** The session/update notifications after the response, unwrapped. */
-async function updates(client: AcpClient, count: number): Promise<UpdateNote[]> {
-  while (client.notifications.length < count) await client.nextNotification("session/update");
-  return client.notifications.map((note) => note.params as UpdateNote);
-}
-
-const agentText = (note: UpdateNote): string => note.update.content?.text ?? "";
-
 test("down opens the session after one detached launch and announces started", async () => {
   const dir = repo();
   const { client, launches } = serverRig({ states: [
@@ -135,7 +122,7 @@ test("down opens the session after one detached launch and announces started", a
   assert.equal(launches.length, 1, "the launcher runs exactly once");
   assert.equal(path.basename(launches[0]![0]!), path.basename(dir), "the launch names this checkout");
   assert.deepEqual(launches[0]!.slice(1), [], "no flags ride the launch");
-  const notes = await updates(client, 2);
+  const notes = await sessionUpdates(client, 2);
   assert.match(agentText(notes[1]!), /^Started the Tumwater team in the background \(supervisor pid 4242\); it merges into trunk\./);
   assert.match(agentText(notes[1]!), /Today's spend: \$1\.50 of the \$5\.00 daily cap\./);
   assert.match(agentText(notes[1]!), /Roles: 3 running\./);
@@ -148,14 +135,14 @@ test("running and restarting attach without launching", async () => {
   const running = serverRig({ states: [{ state: "running", root: "/x", pid: 4321 }] });
   const r1 = await running.client.request("session/new", { cwd: repo() }) as NewResult;
   assert.match(r1.sessionId, /^tw-open-/);
-  let notes = await updates(running.client, 2);
+  let notes = await sessionUpdates(running.client, 2);
   assert.match(agentText(notes[1]!), /^Attached to the Tumwater team \(supervisor pid 7777\); it merges into trunk\./);
   assert.equal(running.launches.length, 0);
   assert.equal(r1.modes?.currentModeId, "running");
 
   const restarting = serverRig({ states: [{ state: "restarting", root: "/x", branch: "main", pid: 55 }] });
   await restarting.client.request("session/new", { cwd: repo() });
-  notes = await updates(restarting.client, 2);
+  notes = await sessionUpdates(restarting.client, 2);
   assert.match(agentText(notes[1]!), /^The Tumwater team is restarting onto a new build \(supervisor pid 55\); it merges into trunk\./);
   assert.equal(restarting.launches.length, 0, "restarting attaches, it never launches");
 });
@@ -190,7 +177,7 @@ test("a failing launch still opens the session with the log tail and the retry h
   });
   const result = await client.request("session/new", { cwd: dir }) as NewResult;
   assert.match(result.sessionId, /^tw-open-/);
-  const notes = await updates(client, 2);
+  const notes = await sessionUpdates(client, 2);
   const text = agentText(notes[1]!);
   assert.match(text, /The team did not start: the child exited \(code 1\)\./);
   assert.match(text, /Start log \(last lines\):\nboom: the child died/);
@@ -207,7 +194,7 @@ test("an uninitialized checkout opens with no launch and no modes", async () => 
   assert.equal(result.modes, undefined);
   assert.equal(result.configOptions, undefined);
   assert.equal(launches.length, 0);
-  const notes = await updates(client, 1);
+  const notes = await sessionUpdates(client, 1);
   assert.match(agentText(notes[0]!), /not initialized/);
 });
 
@@ -235,7 +222,7 @@ test("the title update and the one message follow the response, in order", async
   const dir = repo("trunk");
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], defaultBranch: "main" });
   const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
-  const notes = await updates(rig.client, 3);
+  const notes = await sessionUpdates(rig.client, 3);
   assert.deepEqual(rig.client.frameOrder, [
     "response",
     "notification:session/update",

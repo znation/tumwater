@@ -22,7 +22,7 @@ import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
 import type { SessionOpenDeps } from "../src/acp/acp-session-open.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
-import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, agentText, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 interface Rig {
@@ -81,29 +81,17 @@ interface ResumeResult {
   configOptions?: { id: string; currentValue: string }[];
 }
 
-interface UpdateNote {
-  sessionId: string;
-  update: { sessionUpdate?: string; title?: string; content?: { text?: string } };
-}
-
-/** The next `count` session/update notifications, unwrapped. */
-async function updates(client: AcpClient, count: number): Promise<UpdateNote[]> {
-  while (client.notifications.length < count) await client.nextNotification("session/update");
-  return client.notifications.map((note) => note.params as UpdateNote);
-}
-
-const agentText = (note: UpdateNote): string => note.update.content?.text ?? "";
-const cardTitles = (notes: UpdateNote[]): string[] =>
+const cardTitles = (notes: AcpUpdateNote[]): string[] =>
   notes.filter((n) => n.update.sessionUpdate === "tool_call").map((n) => n.update.title ?? "");
 
 /** The agent's message chunks among `notes`. */
-const texts = (notes: UpdateNote[]): string[] =>
+const texts = (notes: AcpUpdateNote[]): string[] =>
   notes.filter((n) => n.update.sessionUpdate === "agent_message_chunk").map(agentText);
 
 /** Open a session on `dir` and settle its greeting (title + one message). Returns the id. */
 async function openSession(client: AcpClient, dir: string): Promise<string> {
   const result = await client.request("session/new", { cwd: dir }) as { sessionId: string };
-  await updates(client, 2);
+  await sessionUpdates(client, 2);
   return result.sessionId;
 }
 
@@ -136,7 +124,7 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
   assert.deepEqual(result.configOptions?.map((o) => o.id), ["feed"]);
 
   // Exactly one catch-up message follows the response — no title, no replayed cards.
-  const notes = await updates(second.client, 1);
+  const notes = await sessionUpdates(second.client, 1);
   assert.deepEqual(second.client.frameOrder.slice(0, 2), ["response", "notification:session/update"]);
   const [catchUp] = texts(notes);
   assert.match(catchUp!, /While the agent was closed: 1 run, 1 merge, 1 problem run, 1 new question\./);
@@ -144,7 +132,7 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
   // The feed continues from the gap's end: a new merge arrives as one card, and nothing in the
   // gap was re-shown (the gap's merged event must not produce a second card).
   logEvent(dir, { source: "feature", type: "merged", commit: "1234abc5678def", summary: "the next" });
-  const after = await updates(second.client, 2);
+  const after = await sessionUpdates(second.client, 2);
   const cards = cardTitles(after.slice(1));
   assert.equal(cards.length, 1, "only the new merge is carded");
   assert.match(cards[0]!, /merged 1234abc/);
@@ -195,7 +183,7 @@ test("resume reports a pending prompt read in the gap and one still queued with 
 
   const second = serverRig({ states: [{ state: "running", pid: 202 }] });
   await second.client.request("session/resume", { sessionId, cwd: dir });
-  const notes = await updates(second.client, 1);
+  const notes = await sessionUpdates(second.client, 1);
   const [catchUp] = texts(notes);
   assert.match(catchUp!, /"fix the tests" — read by director run #812: merged\./);
   assert.match(catchUp!, /"ship it" — still queued, position 1\./);
@@ -217,7 +205,7 @@ test("resume reports a team down in the gap and never starts one", async () => {
   const second = serverRig({ states: [{ state: "down" }] });
   const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
   assert.equal(result.modes?.currentModeId, "stopped", "the team reads stopped");
-  const notes = await updates(second.client, 1);
+  const notes = await sessionUpdates(second.client, 1);
   const lines = texts(notes);
   assert.match(lines[0]!, /team down — supervisor exited: exit code 1/);
   assert.equal(second.launches.length, 0, "resume never starts a team");
@@ -251,7 +239,7 @@ test("a resumed session keeps its feed level and an empty gap still answers", as
   const second = serverRig({ states: [{ state: "running", pid: 202 }] });
   const result = await second.client.request("session/resume", { sessionId, cwd: dir }) as ResumeResult;
   assert.equal(result.configOptions?.find((o) => o.id === "feed")?.currentValue, "all");
-  const notes = await updates(second.client, 1);
+  const notes = await sessionUpdates(second.client, 1);
   const [catchUp] = texts(notes);
   assert.equal(catchUp, "While the agent was closed, nothing changed in the team.");
   first.client.close();

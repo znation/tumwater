@@ -3,7 +3,9 @@
  * `runAcpServer` pair directly) and over a spawned `tumwater acp` (spawnAcpClient wires the
  * child's stdio to the same machinery). Lines that do not parse as JSON are recorded on
  * `parseErrors` instead of thrown, so a spawn test can assert its peer wrote nothing but
- * JSON-RPC to stdout. */
+ * JSON-RPC to stdout. It also owns the shared session/update frame readers the acp tests use:
+ * `AcpUpdateNote`, `sessionUpdates` and `agentText` (read by test/acp-feed.test.ts,
+ * test/acp-reattach.test.ts and test/acp-session-open.test.ts). */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -178,6 +180,30 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
     },
   };
 }
+
+/** One `session/update` notification frame: the wire fields the acp tests read. */
+export interface AcpUpdateNote {
+  sessionId: string;
+  update: {
+    sessionUpdate?: string;
+    title?: string;
+    content?: { text?: string };
+    toolCallId?: string;
+    status?: string;
+    currentModeId?: string;
+  };
+}
+
+/** Waits until `count` session/update notifications have arrived, then returns them all
+ * unwrapped, in arrival order (an open sends its own updates first, so tests consume those
+ * before counting the ones they assert on). */
+export async function sessionUpdates(client: AcpClient, count: number): Promise<AcpUpdateNote[]> {
+  while (client.notifications.length < count) await client.nextNotification("session/update");
+  return client.notifications.map((note) => note.params as AcpUpdateNote);
+}
+
+/** The agent message text one `note` carries. */
+export const agentText = (note: AcpUpdateNote): string => note.update.content?.text ?? "";
 
 /** Spawns `tumwater acp` in `cwd` and returns a client wired to its stdio. */
 export function spawnAcpClient(cwd: string, extraEnv?: NodeJS.ProcessEnv): SpawnedAcpClient {

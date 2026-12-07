@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, agentText as text, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import type { TeamFacts } from "../src/acp/acp-session-open.js";
 
@@ -31,11 +31,6 @@ interface FeedRig {
   /** The number of session/update notifications seen before the rig was built. */
   baseline: number;
   sessionId: string;
-}
-
-interface UpdateNote {
-  sessionId: string;
-  update: { sessionUpdate?: string; title?: string; content?: { text?: string }; toolCallId?: string; status?: string; currentModeId?: string };
 }
 
 /** A server over one temp checkout with an event log, the team reads injected: liveness always
@@ -74,7 +69,7 @@ async function feedRig(): Promise<FeedRig> {
   };
   // Consume the open's three updates (title, greeting, command table) so feed assertions count
   // from zero.
-  while (client.notifications.length < 3) await client.nextNotification("session/update");
+  await sessionUpdates(client, 3);
   return { client, root, eventsFile, baseline: client.notifications.length, sessionId: result.sessionId };
 }
 
@@ -85,10 +80,10 @@ function appendEvents(rig: FeedRig, events: Record<string, unknown>[]): void {
 }
 
 /** Waits until the rig has seen at least `count` feed notifications past its baseline. */
-async function feedNotifications(rig: FeedRig, count: number, timeoutMs = 3000): Promise<UpdateNote[]> {
+async function feedNotifications(rig: FeedRig, count: number, timeoutMs = 3000): Promise<AcpUpdateNote[]> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const seen = rig.client.notifications.slice(rig.baseline).map((n) => n.params as UpdateNote);
+    const seen = rig.client.notifications.slice(rig.baseline).map((n) => n.params as AcpUpdateNote);
     if (seen.length >= count) return seen;
     if (Date.now() > deadline) {
       assert.fail(`timed out waiting for ${count} feed updates; saw ${seen.length}: ${JSON.stringify(seen)}`);
@@ -108,8 +103,6 @@ async function expectNoMoreFeed(rig: FeedRig, timeoutMs = 120): Promise<void> {
     `unexpected extra updates: ${JSON.stringify(rig.client.notifications.slice(before))}`,
   );
 }
-
-const text = (note: UpdateNote): string => note.update.content?.text ?? "";
 
 test("quiet level shows team state, budget caps and questions — not merges or runs", async () => {
   const rig = await feedRig();
@@ -242,7 +235,7 @@ test("the tail starts at the log's end — history written before open is not re
   const result = (await client.request("session/new", { cwd: root })) as { sessionId: string };
   // Consume the open's three updates (title, greeting, command table) so the assertion counts
   // only feed updates past the open.
-  while (client.notifications.length < 3) await client.nextNotification("session/update");
+  await sessionUpdates(client, 3);
   // Let several poll cycles pass: the two pre-open events must never surface.
   await new Promise((resolve) => setTimeout(resolve, 120));
   assert.equal(client.notifications.length, 3, "no feed updates for pre-open history");
@@ -312,7 +305,7 @@ test("session/set_config_option switches the level live and refuses bad input", 
   while (rig.client.notifications.length <= mark && Date.now() <= deadline) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
-  const after = rig.client.notifications.slice(mark).map((n) => n.params as UpdateNote);
+  const after = rig.client.notifications.slice(mark).map((n) => n.params as AcpUpdateNote);
   assert.ok(after.length >= 1, "the team_resumed message arrived");
   assert.equal(text(after[after.length - 1]!), "team resumed — roles run again");
   assert.ok(
