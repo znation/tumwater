@@ -36,6 +36,8 @@ export function agentInfo(): { name: string; version: string } {
   return { name: "tumwater", version: version ?? "0.0.0" };
 }
 
+/** The capabilities the agent advertises in its `initialize` result: no session loading, and no
+ * image/audio/embedded-context prompt capabilities — a text-in, text-out agent. */
 export function agentCapabilities(): Record<string, unknown> {
   return {
     loadSession: false,

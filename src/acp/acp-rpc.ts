@@ -58,6 +58,8 @@ interface RpcHandlers {
   notify(method: string, params: unknown): void;
 }
 
+/** The transport's send surface as `startRpcServer` returns it: the caller's side of the
+ * connection, for pushing notifications and requests to the peer and closing the stream. */
 export interface RpcServer {
   /** Sends one `session/update`-style notification to the peer. */
   sendNotification(method: string, params: unknown): void;
