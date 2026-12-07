@@ -7,6 +7,8 @@
  * response arrives. The peer's notification-channel errors are reported to stderr, never thrown
  * into the read loop — one bad notification cannot stop the server. */
 
+import { StringDecoder } from "node:string_decoder";
+
 export const PARSE_ERROR_CODE = -32700;
 export const METHOD_NOT_FOUND_CODE = -32601;
 export const INVALID_PARAMS_CODE = -32602;
@@ -135,9 +137,15 @@ export function startRpcServer(
   let buffer = "";
   // Lines are split off the accumulating buffer: a line may span stream chunks, and a chunk
   // may carry many lines; a trailing partial line stays buffered until its rest lands.
+  // Chunks are decoded through a StringDecoder, not per-chunk `toString("utf8")`: chunk
+  // boundaries are arbitrary stream framing, so a multi-byte UTF-8 character can straddle two
+  // chunks, and per-chunk decoding would replace every split byte with U+FFFD — silently
+  // corrupting a peer's prompt text inside an otherwise valid JSON line (the same hazard
+  // gui-http-body.ts's readBody decodes once at the end for).
+  const decoder = new StringDecoder("utf8");
 
   const onChunk = (chunk: Buffer | string): void => {
-    buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    buffer += typeof chunk === "string" ? chunk : decoder.write(chunk);
     let newline = buffer.indexOf("\n");
     while (newline !== -1) {
       handleLine(buffer.slice(0, newline));

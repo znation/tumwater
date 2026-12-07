@@ -176,6 +176,30 @@ test("an id with a non-string method answers -32700 with the id echoed", async (
   assert.equal(frame.error.code, PARSE_ERROR_CODE);
 });
 
+test("a multi-byte character split across two chunks is decoded intact", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const requests: Array<{ method: string; params: unknown }> = [];
+  startRpcServer(toAgent, fromAgent, {
+    request(method, params) {
+      requests.push({ method, params });
+      return null;
+    },
+    notify() {},
+  });
+  // "é" is two bytes (0xC3 0xA9); split the wire frame between them so the first chunk ends
+  // mid-character, the way a pipe or socket can frame a real peer's write.
+  const line = Buffer.from(
+    `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "say", params: { text: "h\u00e9llo" } })}\n`,
+  );
+  const split = line.indexOf(0xc3);
+  assert.notEqual(split, -1);
+  toAgent.write(line.subarray(0, split + 1));
+  toAgent.write(line.subarray(split + 1));
+  await drain();
+  assert.deepEqual(requests, [{ method: "say", params: { text: "h\u00e9llo" } }]);
+});
+
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
