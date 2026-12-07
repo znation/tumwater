@@ -135,8 +135,8 @@ export function shellQuote(s: string): string {
  * write-guard hook commands (claude-write-guard.ts, codex-write-guard.ts) and the notes shim
  * (notes-shim.ts) each re-spelled, so the fallback and its quoting cannot drift between them. The
  * `[ -x "$n" ]` check answers at run time, so a shim or hook command written before an upgrade
- * still survives it. The claude kill-guard hook command (claude-write-guard.ts's second
- * PreToolUse group) rides the same fallback. */
+ * still survives it. The claude and codex kill-guard hook commands (claude-write-guard.ts's second
+ * PreToolUse group, codex-kill-guard.ts) ride the same fallback. */
 export function nodeFallbackExec(nodeBin: string, ...command: string[]): string {
   return `n=${shellQuote(nodeBin)}; [ -x "$n" ] || n=node; exec "$n" ${command.map(shellQuote).join(" ")}`;
 }
@@ -179,9 +179,9 @@ export function strayWriteRefusal(target: string, runDir: string, resolveFrom: s
     + (instead ?? "Leave it alone and work only inside the worktree.");
 }
 
-/** The stdin-driven guard-hook driver shared by the claude write guard,
- * the claude kill guard and the codex write guard (src/agent/claude/claude-write-guard-hook.ts,
- * src/agent/claude/claude-kill-guard-hook.ts, src/agent/codex/codex-write-guard-hook.ts).
+/** The stdin-driven guard-hook driver shared by the claude and codex write and kill guards
+ * (src/agent/claude/claude-write-guard-hook.ts, src/agent/claude/claude-kill-guard-hook.ts,
+ * src/agent/codex/codex-write-guard-hook.ts, src/agent/codex/codex-kill-guard-hook.ts).
  * Each hook runs as `node <its>-hook.js` with the
  * backend's hook payload JSON on stdin; this reads it in one
  * place, asks `computeRefusal` for a refusal string (null lets the edit/patch run), and prints the
