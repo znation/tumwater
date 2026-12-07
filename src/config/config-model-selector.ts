@@ -33,7 +33,6 @@ function baseSelector(rest: string): ModelSelector {
  * 3. Otherwise the text before the first `/` is the provider and the rest is the id; a string
  *    with no `/` is a bare model pattern with no provider.
  */
-
 export function parseModelSelector(s: string, legacyProvider?: string): ModelSelector {
   let rest = s;
   let thinking: string | undefined;
