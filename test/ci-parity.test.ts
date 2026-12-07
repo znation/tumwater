@@ -15,6 +15,7 @@ import {
 import { ciParityPath } from "../src/paths.js";
 import { commitIn, mainSha, makeRepo, tmpdir, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 
 /** Unit coverage for src/observer/ci-parity.ts — the `ci` observer's parity ledger (part 3/3).
  * Every `ci` run is a fresh session and a passing run that declares nothing-to-do leaves
@@ -23,7 +24,6 @@ import { readJson } from "./helpers/json-read.js";
  * a run, and its render decides the run's whole cost (current → one model run, stale → the
  * full suite). */
 
-const NOW = 1_800_000_000_000;
 const TIP = "0123456789abcdef0123456789abcdef01234567";
 const HASH = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 

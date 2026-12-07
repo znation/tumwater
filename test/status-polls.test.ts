@@ -15,6 +15,7 @@ import { checkQaCoverage } from "../src/doctor/doctor-project-checks.js";
 import { configPath, qaCoveragePath, remoteCiPath } from "../src/paths.js";
 import { commitIn, makeRepo, mainSha, writeConfig, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 import type { MergeChange, MergeInFlight } from "../src/merge/merge-slot.js";
 
 const sha = (c: string): string => c.repeat(40);
@@ -127,7 +128,6 @@ test("remoteCiForPoll reads each result, reads none without a record, and serves
 // LEDGER and re-derives the verdict from the poll's clock, so the badge follows the time while the
 // file stands still, and it answers through the one qaCoverageStalled predicate the row reads.
 test("qaCoverageForPoll reads the newest flow, reads none without a ledger, and caches the ledger but not the verdict", (t) => {
-  const NOW = 1_800_000_000_000;
   const MIN = 60_000;
   const DAY = 24 * 60 * MIN;
   const root = makeRepo();
@@ -183,7 +183,6 @@ test("qaCoverageForPoll reads the newest flow, reads none without a ledger, and 
 });
 
 test("qaCoverageForPoll and the doctor qa coverage row cannot disagree on one written ledger", () => {
-  const NOW = 1_800_000_000_000;
   const DAY = 24 * 60 * 60_000;
   const root = makeRepo();
   recordFlow(root, "status", "passed", undefined, NOW - 4 * DAY);

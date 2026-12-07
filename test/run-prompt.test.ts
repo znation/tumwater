@@ -19,6 +19,7 @@ import type { RunnerState } from "../src/runner/runner-state-types.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { applyMergeOutcome } from "../src/run/run-apply.js";
 import { tmpdir, makeRepo, commitIn, headSha, sh } from "./fixtures/repo-fixtures.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 import { refreshPendingPlans } from "../src/backlog/backlog-pending.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 
@@ -619,7 +620,7 @@ test("the qa role's prompt carries the flow-coverage ledger rendered from disk",
   fs.mkdirSync(path.join(dir, ".tumwater", "state"), { recursive: true });
   fs.writeFileSync(
     qaCoveragePath(dir),
-    JSON.stringify({ flows: { status: { lastRunAt: 1_800_000_000_000, result: "passed" } } }),
+    JSON.stringify({ flows: { status: { lastRunAt: NOW, result: "passed" } } }),
   );
   const result = promptFor(dir, "qa");
   assert.ok(result);
@@ -658,7 +659,7 @@ test("the feedback role's prompt carries the previously-filed block from the led
   fs.mkdirSync(path.join(dir, ".tumwater", "state"), { recursive: true });
   fs.writeFileSync(
     feedbackFilingsPath(dir),
-    JSON.stringify({ filings: [{ issue: 12, title: "a bug", filedAt: 1_800_000_000_000 }] }),
+    JSON.stringify({ filings: [{ issue: 12, title: "a bug", filedAt: NOW }] }),
   );
   const result = promptFor(dir, "feedback");
   assert.ok(result);
@@ -672,7 +673,7 @@ test("no role other than feedback carries the previously-filed block", () => {
   // A populated ledger present for every role, so only the feedback gate can be the difference.
   fs.writeFileSync(
     feedbackFilingsPath(dir),
-    JSON.stringify({ filings: [{ issue: 12, title: "a bug", filedAt: 1_800_000_000_000 }] }),
+    JSON.stringify({ filings: [{ issue: 12, title: "a bug", filedAt: NOW }] }),
   );
   for (const role of ["qa", "selfcheck", "coverage", "feature"]) {
     const result = promptFor(dir, role);

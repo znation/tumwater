@@ -15,6 +15,7 @@ import type { QaCoverage, QaFlowResult } from "../src/observer/qa-coverage.js";
 import { qaCoveragePath } from "../src/paths.js";
 import { tmpdir, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 
 /** Unit coverage for src/observer/qa-coverage.ts — the `qa` observer's flow-coverage ledger
  * (plans/observer-roles.md 2/2). Every run is a fresh session and a passing cheap check
@@ -23,7 +24,6 @@ import { readJson } from "./helpers/json-read.js";
  * is load-bearing (never-exercised first, then oldest-first) because the prompt tells the
  * model to exercise the top row. */
 
-const NOW = 1_800_000_000_000;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;

@@ -11,6 +11,7 @@ import {
 } from "../src/observer/feedback-filings.js";
 import { feedbackFilingsPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 
 /** The `feedback` observer's per-install filing ledger (plans/feedback-role.md 2/2): what this
  * install already filed as GitHub issues on znation/tumwater, so a fresh session's charter
@@ -25,15 +26,15 @@ function root(): string {
 
 test("recordFiled writes the ledger and readFeedbackFilings reads it back", () => {
   const dir = root();
-  recordFiled(dir, 12, "a bug", 1_800_000_000_000);
+  recordFiled(dir, 12, "a bug", NOW);
   const filings = readFeedbackFilings(dir);
   assert.equal(filings.length, 1);
-  assert.deepEqual(filings[0], { issue: 12, title: "a bug", filedAt: 1_800_000_000_000 });
+  assert.deepEqual(filings[0], { issue: 12, title: "a bug", filedAt: NOW });
 });
 
 test("recordFiled keeps only the newest FEEDBACK_FILINGS_MAX entries", () => {
   const dir = root();
-  const now = 1_800_000_000_000;
+  const now = NOW;
   for (let i = 0; i < FEEDBACK_FILINGS_MAX + 10; i++) {
     recordFiled(dir, 1000 + i, `bug ${i}`, now + i);
   }
@@ -60,7 +61,7 @@ test("a ledger mixing well-formed and malformed entries keeps only the well-form
     feedbackFilingsPath(dir),
     JSON.stringify({
       filings: [
-        { issue: 12, title: "a bug", filedAt: 1_800_000_000_000 },
+        { issue: 12, title: "a bug", filedAt: NOW },
         { issue: "x" }, // malformed: no title/filedAt
         { issue: 9, title: "another", filedAt: 1_800_000_000_001 },
         null, // malformed: not an object
@@ -78,7 +79,7 @@ test("a ledger mixing well-formed and malformed entries keeps only the well-form
 test("an empty ledger renders no block; a non-empty one renders newest-first with ages", () => {
   const dir = root();
   assert.equal(renderFilingsBlock(readFeedbackFilings(dir)), undefined);
-  const now = 1_800_000_000_000;
+  const now = NOW;
   recordFiled(dir, 9, "old", now - 86400_000 * 2);
   recordFiled(dir, 4, "recent", now - 60_000);
   const block = renderFilingsBlock(readFeedbackFilings(dir), now)!;
@@ -90,7 +91,7 @@ test("an empty ledger renders no block; a non-empty one renders newest-first wit
 });
 
 test("filingRows orders newest-first and renderFilingsBlock maps it", () => {
-  const now = 1_800_000_000_000;
+  const now = NOW;
   // A ledger not already newest-first — as a hand-edited or torn file could be.
   const ledger = [
     { issue: 9, title: "old", filedAt: now - 86400_000 * 2 },

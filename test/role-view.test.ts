@@ -27,11 +27,11 @@ import { writeClaudeAccount } from "../src/agent/claude/claude-account.js";
 import { writeAccount } from "../src/agent/subscription-account.js";
 import { writeEvents, writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 import { recordFlow } from "../src/observer/qa-coverage.js";
 import { recordFiled } from "../src/observer/feedback-filings.js";
 
 const NO_MODELS = "/nonexistent/tumwater-test-models.json"; // readPiProviders degrades to []
-const NOW = 1_800_000_000_000;
 
 function root(): string {
   const dir = tmpdir();
@@ -1326,7 +1326,6 @@ test("rolePayload carries ci's parity ledger and no other role's", () => {
 
 test("role payload and render name the claim the role holds, with its age", () => {
   const dir = root();
-  const NOW = 1_800_000_000_000;
   const state = freshRunnerState("feature");
   state.claim = { file: "PLANS.md", key: "plan-a", title: "Plan A", at: NOW - 2 * 60 * 60_000, source: "assigned" };
   saveRunnerState(dir, state);

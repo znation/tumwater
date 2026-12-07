@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { budgetBadge, backlogBadge, buildBadge, chainBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCountsFragment, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, pauseCountdown, permitsBadge, checksBadge, runWindowBadge, workspacesBadge, wakeBadge, roleWakeMarker } from "../src/ui/badges.js";
 import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 
 test("budgetBadge renders the standing daily-cost rule in every cap state", () => {
   // One home for the badge string (renderStatus's header and the payload's preformatted
@@ -190,7 +191,7 @@ test("backlogBadge renders ready/plan/bug counts with an optional held segment",
 // leave the header unchanged — the read side treats an expired marker as unpaused, and the
 // badge must never claim a countdown that is over.
 test("pauseBadge counts down a standing team timed pause and stays empty otherwise", () => {
-  const now = 1_800_000_000_000;
+  const now = NOW;
   assert.equal(pauseBadge(undefined, now), "", "no timed pause: no badge");
   assert.equal(pauseBadge(now - 1, now), "", "an expired deadline renders nothing, matching the unpaused read");
   assert.equal(pauseBadge(now + 45_000, now), " · paused — auto-resumes in 45s", "sub-minute reads seconds");
@@ -209,7 +210,7 @@ test("pauseBadge counts down a standing team timed pause and stays empty otherwi
 // team-alerts title): none when the deadline is absent or already past — an expired marker
 // reads as unpaused — else humanSeconds of the remaining milliseconds.
 test("pauseCountdown returns the remaining duration, or null when no countdown stands", () => {
-  const now = 1_800_000_000_000;
+  const now = NOW;
   assert.equal(pauseCountdown(undefined, now), null, "no timed pause: no countdown");
   assert.equal(pauseCountdown(now - 1, now), null, "an expired deadline is no countdown, matching the unpaused read");
   assert.equal(pauseCountdown(now + 45_000, now), "45s", "sub-minute reads seconds");
@@ -234,7 +235,7 @@ test("mainCountsFragment names the skipped and failed counts the pass ratio woul
 // was fully checked. Ages and dues read the poll clock passed in; counts ride the separate
 // mainCountsFragment (status-payload.ts's mainCounts), not this badge.
 test("mainCheckBadge shows the covered sha, the verdict age and the next due", () => {
-  const now = 1_800_000_000_000;
+  const now = NOW;
   const checkedAt = now - 23 * 60_000; // 23 min ago
   assert.equal(
     mainCheckBadge({ sha: "a".repeat(40), status: "passed", at: checkedAt, checkedAt, nextDueAt: now + 37 * 60_000 }, now),
@@ -268,7 +269,7 @@ test("mainCheckBadge shows the covered sha, the verdict age and the next due", (
 // interval. The badge must say so — keep the (green) verdict word and covered sha, but append a
 // staleness mark — so a stale green is not mistaken for a statement about current main.
 test("mainCheckBadge appends a staleness mark for a green whose covered head is no longer main's tip", () => {
-  const now = 1_800_000_000_000;
+  const now = NOW;
   const checkedAt = now - 59 * 60_000; // 59 min ago, as the entry observed
   // The entry's exact shape: a 59-minute-old green whose covered sha main has moved past — the
   // verdict word and covered sha stay, the staleness mark is appended, and the age/due read

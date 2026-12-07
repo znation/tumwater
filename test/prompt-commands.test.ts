@@ -17,6 +17,7 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { setEnv } from "./helpers/env.js";
+import { NOW } from "./fixtures/time-fixtures.js";
 
 /** src/inbox/prompt-commands.ts's own tests: the `tumwater prompt` CLI layer had no in-process
  * coverage (only the store behind it, inbox.ts, was pinned directly), so its list render,
@@ -419,7 +420,6 @@ test("prompt --edit keeps a pending --at deferral: same countdown, not doubled o
 });
 
 test("prompt --edit --at re-defers the entry in place; the reply and --json name the new time", async (t) => {
-  const NOW = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const root = makeRoot();
   enqueueRolePrompt(root, "bugfix", "stale instruction", NOW + 45 * 60_000);
@@ -438,7 +438,6 @@ test("prompt --edit --at re-defers the entry in place; the reply and --json name
 });
 
 test("prompt --edit --at now clears a pending deferral: the prompt delivers at once", async (t) => {
-  const NOW = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const root = makeRoot();
   enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
@@ -455,7 +454,6 @@ test("prompt --edit --at now clears a pending deferral: the prompt delivers at o
 });
 
 test("prompt --edit <n> --at now with an untouched editor buffer still writes, and bare --edit without --at is still a no-op", async (t) => {
-  const NOW = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const root = makeRoot();
   enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
@@ -470,7 +468,6 @@ test("prompt --edit <n> --at now with an untouched editor buffer still writes, a
 });
 
 test("prompt --edit --at with a bad value fails and leaves the queued entry's deferral as it was", async (t) => {
-  const NOW = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const root = makeRoot();
   enqueueRolePrompt(root, "bugfix", "held instruction", NOW + 45 * 60_000);
@@ -484,7 +481,6 @@ test("prompt --edit --at with a bad value fails and leaves the queued entry's de
 });
 
 test("prompt --at now enqueues a deliverable prompt: no deferral, no countdown wording", async (t) => {
-  const NOW = 1_800_000_000_000;
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const root = makeRoot();
 
