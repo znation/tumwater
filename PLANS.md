@@ -393,6 +393,43 @@ exposes a mismatch, fix whichever side the design records support.
 - The test pins only the README↔code parity; the existing routeModel behavior tests in
   test/config-model-selector.test.ts stay as they are.
 
+### The budget badge quoted in docs/backends.md carries the label `budgetBadge` actually emits — the stale `fallback:` wording becomes `over-cap model:`, and a docs-parity test pins the quoted fragment against `budgetBadge`'s output (planned 2026-12-07 by the plan role; anchors docs/backends.md "How the config points at it" badge quote, src/ui/badges.ts `budgetBadge`/`fallbackDisplayPair`; touches docs/backends.md test/docs-budget-badge.test.ts)
+
+**Goal.** The one budget-badge fragment the docs quote cannot drift from the badge the header
+prints: a rename or reformat of `budgetBadge`'s over-cap wording fails the suite and names the
+docs file.
+
+**Approach.**
+- docs/backends.md ("How the config points at it", the `teamModelsFree()` paragraph): the quoted
+  badge `· budget: $10.02/$10 today · fallback: <model> (cost n/a)` is the pre-rename wording —
+  `budgetBadge` (src/ui/badges.ts) has emitted ` · over-cap model: <pair> (cost n/a)` for the
+  engaged fallback since commit 2f98d385b ("Use glossary wording in status table, header badges and
+  alerts"), and docs/glossary.md already records "over-cap model" as the current term (its
+  "budget fallback" row lists `over-cap model`). Change the quoted fragment to
+  `· budget: $10.02/$10 today · over-cap model: <model> (cost n/a)`.
+- New `test/docs-budget-badge.test.ts` (node:test): read docs/backends.md, extract the backtick-
+  quoted fragment that starts `· budget:` and ends `(cost n/a)`, and assert it equals the output of
+  `budgetBadge({ spentUsd: 10.02, capUsd: 10, capHitAt: null, free: false, fallback: { model: "<model>" } })`
+  with the badge's leading ` · ` separator removed — the fixture's display pair renders as
+  `<model>` via `fallbackDisplayPair`, the cap stays bare (`$10`) because whole-dollar caps do, and
+  the expected strings come from the badge's own documented formatting rules, not from running the
+  code. A missing or second `· budget:` fragment in the doc fails with the file named.
+- Failure message names the docs line and both the quoted and the emitted fragment, so a future
+  badge rename points straight at the stale quote.
+
+**Files touched.** docs/backends.md, test/docs-budget-badge.test.ts (new). src/ui/badges.ts and
+the existing badge behavior tests in test/badges.test.ts are untouched — this pins the docs to the
+badge as it stands.
+
+**Acceptance criteria.**
+- After the build, `node dist/test/test-runner.js docs-budget-badge` passes on this tree.
+- Changing the quoted label back to `fallback: <model>` (or rewording `budgetBadge`'s over-cap
+  fragment without updating the doc) fails the test with a message naming docs/backends.md, the
+  quoted fragment and the emitted one.
+- docs/backends.md is the only doc that quotes a `· budget:` badge fragment today (grep of
+  README.md and docs/*.md), so the test scans only that file; if a second quoting doc appears, the
+  implementer extends the scan rather than dropping the check.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
