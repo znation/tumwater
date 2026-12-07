@@ -232,11 +232,16 @@ test("session/cancel sent as a request answers null at once", async () => {
   assert.equal(result, null);
 });
 
-test("the initialized notification is accepted silently and the server keeps answering", async () => {
+test("the initialized notification is accepted silently and the server keeps answering", async (t) => {
+  // "Silently" must mean no stderr report: a notify that throws is caught by the transport
+  // and printed via console.error, never written to the wire — so only the console mock can
+  // tell "accepted" from "thrown and dropped".
+  const consoleError = t.mock.method(console, "error", () => {});
   const { client } = serverRig();
   client.notify("initialized", {});
   await drain();
   assert.deepEqual(client.errors, []);
+  assert.equal(consoleError.mock.callCount(), 0);
   const init = await client.request("initialize", {}) as { protocolVersion: number };
   assert.equal(init.protocolVersion, PROTOCOL_VERSION);
 });
