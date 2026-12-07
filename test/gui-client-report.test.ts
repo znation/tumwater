@@ -1967,14 +1967,20 @@ test("mergeShareText prints the merge-share line in the CLI's wording" , () => {
 
 test("the Usage render chain draws the merge-share line under the stats grid when the window has merge runs", () => {
   // The usage view's render chain must render the merge-share paragraph directly under the
-  // stats grid and above the charts, gated on the window really having merge runs.
+  // stats grid and above the charts, gated on the window really having merge runs. The gated
+  // paragraphs live in reportTotalsParagraphs, which render calls between the summary and
+  // the chart grid.
   const chain = GUI_CLIENT_REPORT_JS;
   const summary = chain.indexOf("reportSummary(d)");
+  const helper = chain.indexOf("function reportTotalsParagraphs");
+  const call = chain.indexOf("reportTotalsParagraphs(d) +");
   const merge = chain.indexOf("merge-share");
   const grid = chain.indexOf("grid-2 even");
   assert.ok(summary >= 0, "the reportSummary term exists");
-  assert.ok(merge > summary, "the merge-share paragraph sits after reportSummary(d)");
-  assert.ok(merge < grid, "the merge-share paragraph sits before the grid-2 even chart grid");
+  assert.ok(helper >= 0, "the reportTotalsParagraphs helper exists");
+  assert.ok(call > summary, "render places the totals paragraphs after reportSummary(d)");
+  assert.ok(call < grid, "render places the totals paragraphs before the grid-2 even chart grid");
+  assert.ok(merge > helper, "the merge-share paragraph sits inside the totals paragraphs");
   assert.match(chain, /d\.totals\.mergeRuns > 0 \? "<p class='muted merge-share'>" \+ esc\(mergeShareText\(d\.totals\)\) \+ "<\/p>" : ""/);
   assert.equal((chain.match(/<p class='muted merge-share'>/g) || []).length, 1);
 });
@@ -2087,10 +2093,13 @@ test("heldByRoleCapsText phrases the held-by-role-caps line in the CLI's ranked 
 test("the Usage render chain draws the held-by-gates paragraph after the stats grid and before the merge-share paragraph", () => {
   const chain = GUI_CLIENT_REPORT_JS;
   const summary = chain.indexOf("reportSummary(d)");
+  const helper = chain.indexOf("function reportTotalsParagraphs");
+  const call = chain.indexOf("reportTotalsParagraphs(d) +");
   const held = chain.indexOf("heldByGatesText(d.totals) ?");
   const merge = chain.indexOf("merge-share");
   assert.ok(summary >= 0, "the reportSummary term exists");
-  assert.ok(held > summary, "the held-by-gates paragraph sits after reportSummary(d)");
+  assert.ok(helper >= 0 && held > helper, "the held-by-gates paragraph sits inside the totals paragraphs helper");
+  assert.ok(call > summary, "render places the totals paragraphs after reportSummary(d)");
   assert.ok(held < merge, "the held-by-gates paragraph sits before the merge-share paragraph");
   assert.match(chain, /heldByGatesText\(d\.totals\) \? "<p class='muted held-by-gates'>" \+ esc\(heldByGatesText\(d\.totals\)\) \+ "<\/p>" : ""/);
   assert.equal((chain.match(/<p class='muted held-by-gates'>/g) || []).length, 1);

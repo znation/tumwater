@@ -420,6 +420,81 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       : "/api/" + resource + "?days=" + days) +
     (role ? "&role=" + encodeURIComponent(role) : "");
 
+  // The Usage view's chart grid: one entry per block, in display order, each conditional
+  // tile contributing "" (renders nothing) when its series holds no data.
+  function reportTileList(d) {
+    return [
+      block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)),
+      block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)),
+      (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : ""),
+      block("Rejections by role", chartRejectionsByRole(d), undefined, REJECTIONS_TIP),
+      (seriesHasAny(d, "postMergeRejectionsByRole") ? block("Post-merge rejections by role", chartPostMergeRejectionsByRole(d), undefined, POST_MERGE_REJECTIONS_TIP) : ""),
+      (seriesHasAny(d, "droppedReviewsByRole") ? block("Dropped post-merge reviews by role", chartDroppedReviewsByRole(d), undefined, DROPPED_REVIEWS_TIP) : ""),
+      (seriesHasAny(d, "revisionsByRole") ? block("Revisions by role", chartRevisionsByRole(d)) : ""),
+      (seriesHasAny(d, "refusalsByRole") ? block("Refusals by role", chartRefusalsByRole(d)) : ""),
+      (seriesHasAny(d, "compactionsByRole") ? block("Compactions by role", chartCompactionsByRole(d)) : ""),
+      (seriesHasAny(d, "checkpointCompactionsByRole") ? block("Checkpoint compactions by role", chartCheckpointCompactionsByRole(d)) : ""),
+      (seriesHasAny(d, "imageReroutesByRole") ? block("Image reroutes by role", chartImageReroutesByRole(d)) : ""),
+      (seriesHasAny(d, "failedRunsByRole") ? block("Failed runs by role", chartFailedRunsByRole(d)) : ""),
+      (seriesHasAny(d, "cutOffRunsByRole") ? block("Cut-off runs by role", chartCutOffRunsByRole(d)) : ""),
+      (seriesHasAny(d, "selfCheckRevertedRunsByRole") ? block("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole(d)) : ""),
+      (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : ""),
+      (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "failedRunsByModel") ? block("Failed runs by model", chartFailedRunsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "tokensByModel") ? block("Tokens by model", chartTokensByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "promptTokensByModel") ? block("Prompt tokens by model", chartPromptTokensByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "cacheReadTokensByModel") ? block("Cached prompt tokens by model", chartCacheReadTokensByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "preEditPromptTokensByModel") ? block("Pre-edit prompt tokens by model", chartPreEditPromptTokensByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "costByModel") ? block("Cost by model", chartCostByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "notionalByModel") ? block("Estimated spend by model", chartNotionalByModel(d), "per day · API-equivalent, not in the cap") : ""),
+      (!d.role && seriesHasAny(d, "cutOffRunsByModel") ? block("Cut-off runs by model", chartCutOffRunsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "selfCheckRevertedRunsByModel") ? block("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "compactionsByModel") ? block("Compactions by model", chartCompactionsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "checkpointCompactionsByModel") ? block("Checkpoint compactions by model", chartCheckpointCompactionsByModel(d)) : ""),
+      (!d.role && seriesHasAny(d, "deferredByReason") ? block("Deferred runs by reason", chartDeferredByReason(d), "per day · backlog, no-work, plans-full") : ""),
+      (!d.role && seriesHasAny(d, "githubIssuesByOutcome") ? block("GitHub issues by outcome", chartGithubIssuesByOutcome(d), "per day · queued, closed, declined, lost") : ""),
+      (seriesHasAny(d, "mergeFailedByRole") ? block("Merge failures by role", chartMergeFailuresByRole(d)) : ""),
+      (seriesHasAny(d, "mergeFailedByReason") ? block("Merge failures by reason", chartMergeFailuresByReason(d)) : ""),
+      (!d.role && seriesHasAny(d, "validationGapsByTag") ? block("Validation gaps", chartValidationGaps(d), "per day · what made fixed bugs hard to confirm") : ""),
+      (seriesHasCheckMedian(d) ? block("Merge check median", chartCheckMedian(d), "per day · passing full-suite checks") : ""),
+      (seriesHasCheckFailures(d) ? block("Red merge checks", chartCheckFailures(d), "per day · failed full-suite checks") : ""),
+      (seriesHasMainRedMs(d) ? block("Main red time", chartMainRedMs(d), "per day · no passing full check") : ""),
+      (!d.role && seriesHasAny(d, "mainRedByTest") ? block("Main red by test", chartMainRedByTest(d), "per day · failing tests main's red checks named") : ""),
+      (!d.role && seriesHasAny(d, "mainRedByCulprit") ? block("Main red by merge", chartMainRedByMerge(d), "per day · merges the main watch blamed") : ""),
+      (seriesHasMergeWaitMedian(d) ? block("Merge wait median", chartMergeWaitMedian(d), "per day · enqueue to merged on main") : ""),
+      (seriesHasMergeSlotMedian(d) ? block("Merge slot median", chartMergeSlotMedian(d), "per day · verification start to outcome") : ""),
+      (seriesHasRunMedian(d) ? block("Run duration median", chartRunMedian(d), "per day · run_start to run_end") : ""),
+      (seriesHasReviewMedian(d) ? block("Review duration median", chartReviewMedian(d), "per day · reviewer runs that reached a verdict") : ""),
+      (seriesHasProviderWaitMedian(d) ? block("Provider wait median", chartProviderWaitMedian(d), "per day · waits of 30s or more for a provider slot") : ""),
+      (seriesHasSlotWaitMedian(d) ? block("Workspace wait median", chartSlotWaitMedian(d), "per day · waits of 30s or more for a workspace") : ""),
+      (seriesHasCheckWaitMedian(d) ? block("Check wait median", chartCheckWaitMedian(d), "per day · waits of 30s or more for a check slot") : ""),
+      (d.totals.notionalCostUsd > 0 ? block("Estimated spend by role", chartNotionalByRole(d), "per day · API-equivalent, not in the cap") : ""),
+      (!d.role && seriesHasAny(d, "notionalByProvider") ? block("Estimated spend by provider", chartNotionalByProvider(d), "per day · API-equivalent, not in the cap") : ""),
+      (!d.role && seriesHasAny(d, "notionalByBackend") ? block("Estimated spend by backend", chartNotionalByBackend(d), "per day · API-equivalent, not in the cap") : ""),
+    ].join("");
+  }
+
+  // The totals paragraphs under the stats tile: the two hold notes, the merge share, and
+  // the two per-commit costs, each only when it has something to say.
+  function reportTotalsParagraphs(d) {
+    return [
+      heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "",
+      heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "",
+      d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "",
+      "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>",
+      d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "",
+    ].join("");
+  }
+
+  // The closing notes: the role-scope caveat, then the window range with the sparse-window
+  // caveat when the window does not cover its full length.
+  function reportScopeNotes(d) {
+    return (d.role ? "<p class='muted scope-note'>Role scope: " + esc(d.role) +
+      " · merge runs and backlog tallies (features done / bugs fixed / plans added / bugs filed) are team-wide and omitted.</p>" : "") +
+      (d.from ? "<p class='muted window-note'>" + esc(d.from + " → " + d.to) +
+      (!d.coversFullWindow ? " · " + ${JSON.stringify(SPARSE_WINDOW_NOTE)} : "") + "</p>" : "");
+  }
+
   const usage = windowView({
     panelId: "report", title: "Usage", bodyId: "usagebody",
     blurb: "What the team produced and what it cost, per day and per role.",
@@ -438,59 +513,10 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
       }
       // A scoped report drops to the six scoped tiles and says what it left out, mirroring the
       // CLI's --role report. The team-wide render keeps its two backlog tiles for eight.
-      return "<div class='stats" + (d.role ? " six" : " eight") + "'>" + reportSummary(d) + "</div>" + (heldByGatesText(d.totals) ? "<p class='muted held-by-gates'>" + esc(heldByGatesText(d.totals)) + "</p>" : "") + (heldByRoleCapsText(d.totals) ? "<p class='muted held-by-role-caps'>" + esc(heldByRoleCapsText(d.totals)) + "</p>" : "") + (d.totals.mergeRuns > 0 ? "<p class='muted merge-share'>" + esc(mergeShareText(d.totals)) + "</p>" : "") + "<p class='muted cost-per-commit'>" + esc(costPerCommitText("Cost per commit", d.series)) + "</p>" + (d.totals.notionalCostUsd > 0 ? "<p class='muted cost-per-commit'>" + esc(estimatedPerCommitText(d.series)) + "</p>" : "") + "<div class='grid-2 even'>" +
-        block("Work vs maintenance commits", chartCommitTiers(d), "per day · work + maintenance") + block("Merged commits", chartCommits(d)) + block("Commits by role", chartCommitsByRole(d)) + (seriesHasBacklogAdded(d) ? block("Backlog items opened", chartBacklogItemsOpened(d), "per day · plans added + bugs filed") : "") + (seriesHasBacklogItems(d) ? block("Backlog items done", chartBacklogItems(d), "per day · features done + bugs fixed") : "") + (seriesHasBacklogLagMedian(d) ? block("Backlog lag median", chartBacklogLagMedian(d), "per day · filing to done") : "") + block("Runs by role", chartRunsByRole(d)) +
-        block("Output tokens", chartTokens(d)) + block("Tokens by role", chartTokensByRole(d)) + (seriesHasAny(d, "promptTokensByRole") ? block("Prompt tokens by role", chartPromptTokensByRole(d)) : "") + (seriesHasAny(d, "cacheReadTokensByRole") ? block("Cached prompt tokens by role", chartCacheReadTokensByRole(d)) : "") + (seriesHasAny(d, "preEditPromptTokensByRole") ? block("Pre-edit prompt tokens by role", chartPreEditPromptTokensByRole(d)) : "") + block("Spend by role", chartCostByRole(d)) +
-        (!d.role && seriesHasAny(d, "costByProvider") ? block("Spend by provider", chartCostByProvider(d)) : "") +
-        block("Rejections by role", chartRejectionsByRole(d), undefined, REJECTIONS_TIP) +
-        (seriesHasAny(d, "postMergeRejectionsByRole") ? block("Post-merge rejections by role", chartPostMergeRejectionsByRole(d), undefined, POST_MERGE_REJECTIONS_TIP) : "") +
-        (seriesHasAny(d, "droppedReviewsByRole") ? block("Dropped post-merge reviews by role", chartDroppedReviewsByRole(d), undefined, DROPPED_REVIEWS_TIP) : "") +
-        (seriesHasAny(d, "revisionsByRole") ? block("Revisions by role", chartRevisionsByRole(d)) : "") +
-        (seriesHasAny(d, "refusalsByRole") ? block("Refusals by role", chartRefusalsByRole(d)) : "") +
-        (seriesHasAny(d, "compactionsByRole") ? block("Compactions by role", chartCompactionsByRole(d)) : "") +
-        (seriesHasAny(d, "checkpointCompactionsByRole") ? block("Checkpoint compactions by role", chartCheckpointCompactionsByRole(d)) : "") +
-        (seriesHasAny(d, "imageReroutesByRole") ? block("Image reroutes by role", chartImageReroutesByRole(d)) : "") +
-        (seriesHasAny(d, "failedRunsByRole") ? block("Failed runs by role", chartFailedRunsByRole(d)) : "") +
-        (seriesHasAny(d, "cutOffRunsByRole") ? block("Cut-off runs by role", chartCutOffRunsByRole(d)) : "") +
-        (seriesHasAny(d, "selfCheckRevertedRunsByRole") ? block("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole(d)) : "") +
-        (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : "") +
-        (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "failedRunsByModel") ? block("Failed runs by model", chartFailedRunsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "tokensByModel") ? block("Tokens by model", chartTokensByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "promptTokensByModel") ? block("Prompt tokens by model", chartPromptTokensByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "cacheReadTokensByModel") ? block("Cached prompt tokens by model", chartCacheReadTokensByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "preEditPromptTokensByModel") ? block("Pre-edit prompt tokens by model", chartPreEditPromptTokensByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "costByModel") ? block("Cost by model", chartCostByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "notionalByModel") ? block("Estimated spend by model", chartNotionalByModel(d), "per day · API-equivalent, not in the cap") : "") +
-        (!d.role && seriesHasAny(d, "cutOffRunsByModel") ? block("Cut-off runs by model", chartCutOffRunsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "selfCheckRevertedRunsByModel") ? block("Self-check reverted runs by model", chartSelfCheckRevertedRunsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "compactionsByModel") ? block("Compactions by model", chartCompactionsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "checkpointCompactionsByModel") ? block("Checkpoint compactions by model", chartCheckpointCompactionsByModel(d)) : "") +
-        (!d.role && seriesHasAny(d, "deferredByReason") ? block("Deferred runs by reason", chartDeferredByReason(d), "per day · backlog, no-work, plans-full") : "") +
-        (!d.role && seriesHasAny(d, "githubIssuesByOutcome") ? block("GitHub issues by outcome", chartGithubIssuesByOutcome(d), "per day · queued, closed, declined, lost") : "") +
-        (seriesHasAny(d, "mergeFailedByRole") ? block("Merge failures by role", chartMergeFailuresByRole(d)) : "") +
-        (seriesHasAny(d, "mergeFailedByReason") ? block("Merge failures by reason", chartMergeFailuresByReason(d)) : "") +
-        (!d.role && seriesHasAny(d, "validationGapsByTag") ? block("Validation gaps", chartValidationGaps(d), "per day · what made fixed bugs hard to confirm") : "") +
-        (seriesHasCheckMedian(d) ? block("Merge check median", chartCheckMedian(d), "per day · passing full-suite checks") : "") +
-        (seriesHasCheckFailures(d) ? block("Red merge checks", chartCheckFailures(d), "per day · failed full-suite checks") : "") +
-        (seriesHasMainRedMs(d) ? block("Main red time", chartMainRedMs(d), "per day · no passing full check") : "") +
-        (!d.role && seriesHasAny(d, "mainRedByTest") ? block("Main red by test", chartMainRedByTest(d), "per day · failing tests main's red checks named") : "") +
-        (!d.role && seriesHasAny(d, "mainRedByCulprit") ? block("Main red by merge", chartMainRedByMerge(d), "per day · merges the main watch blamed") : "") +
-        (seriesHasMergeWaitMedian(d) ? block("Merge wait median", chartMergeWaitMedian(d), "per day · enqueue to merged on main") : "") +
-        (seriesHasMergeSlotMedian(d) ? block("Merge slot median", chartMergeSlotMedian(d), "per day · verification start to outcome") : "") +
-        (seriesHasRunMedian(d) ? block("Run duration median", chartRunMedian(d), "per day · run_start to run_end") : "") +
-        (seriesHasReviewMedian(d) ? block("Review duration median", chartReviewMedian(d), "per day · reviewer runs that reached a verdict") : "") +
-        (seriesHasProviderWaitMedian(d) ? block("Provider wait median", chartProviderWaitMedian(d), "per day · waits of 30s or more for a provider slot") : "") +
-        (seriesHasSlotWaitMedian(d) ? block("Workspace wait median", chartSlotWaitMedian(d), "per day · waits of 30s or more for a workspace") : "") +
-        (seriesHasCheckWaitMedian(d) ? block("Check wait median", chartCheckWaitMedian(d), "per day · waits of 30s or more for a check slot") : "") +
-        (d.totals.notionalCostUsd > 0
-          ? block("Estimated spend by role", chartNotionalByRole(d), "per day · API-equivalent, not in the cap") : "") +
-        (!d.role && seriesHasAny(d, "notionalByProvider") ? block("Estimated spend by provider", chartNotionalByProvider(d), "per day · API-equivalent, not in the cap") : "") +
-        (!d.role && seriesHasAny(d, "notionalByBackend") ? block("Estimated spend by backend", chartNotionalByBackend(d), "per day · API-equivalent, not in the cap") : "") + "</div>" +
-        (d.role ? "<p class='muted scope-note'>Role scope: " + esc(d.role) +
-          " · merge runs and backlog tallies (features done / bugs fixed / plans added / bugs filed) are team-wide and omitted.</p>" : "") +
-        (d.from ? "<p class='muted window-note'>" + esc(d.from + " → " + d.to) +
-          (!d.coversFullWindow ? " · " + ${JSON.stringify(SPARSE_WINDOW_NOTE)} : "") + "</p>" : "");
+      return "<div class='stats" + (d.role ? " six" : " eight") + "'>" + reportSummary(d) + "</div>" +
+        reportTotalsParagraphs(d) +
+        "<div class='grid-2 even'>" + reportTileList(d) + "</div>" +
+        reportScopeNotes(d);
     },
   });
 
