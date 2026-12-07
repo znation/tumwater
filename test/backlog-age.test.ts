@@ -30,6 +30,19 @@ test("ageInDays floors at 0 for a future date and counts whole days otherwise", 
   assert.equal(ageInDays("2026-10-20", now), 0);
 });
 
+test("ageInDays reads a stamp-shaped but invalid date as 0, never NaN", () => {
+  const now = Date.parse("2026-10-13");
+  // Date-shaped stamps the regexes admit but Date.parse refuses (month 13, day 45):
+  // Math.max(0, NaN) is NaN, so the floor must guard parse, not just the subtraction.
+  assert.equal(ageInDays("2026-13-01", now), 0);
+  assert.equal(ageInDays("2026-10-45", now), 0);
+  // The suffix renders (today), not (NaNd).
+  assert.equal(
+    entryAgeSuffix("Bug (found by director 2026-13-01)", now),
+    " · since 2026-13-01 (today)",
+  );
+});
+
 test("entryAgeSuffix words the age, with (today) for a zero-day entry and '' when unstamped", () => {
   assert.equal(
     entryAgeSuffix("Export part 1 (planned 2026-10-10 by plan)", Date.parse("2026-10-13")),

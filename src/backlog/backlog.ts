@@ -226,9 +226,16 @@ export function completionDate(title: string, dateRe: RegExp): string | null {
 }
 
 /** Whole days between a filing stamp and `now`, floored at 0 so a future-dated entry reads as
- * fresh (0d) rather than negative. Shared by the suffix and the `--list --json` `ageDays` field. */
+ * fresh (0d) rather than negative. A stamp-shaped but unparseable date (a hand-typed
+ * `2026-13-01`: `Date.parse` returns NaN, and `Math.max(0, NaN)` is NaN, which would leak
+ * through the floor and the `>=` comparisons alike) reads as fresh too — the one safe
+ * direction: an age surface neither claims a close that cannot happen nor a `(NaNd)` tail.
+ * (A rollover-shaped stamp like `2026-02-30` parses — JS rolls it to March — so it never
+ * reaches this guard.) Shared by the suffix and the `--list --json` `ageDays` field. */
 export function ageInDays(since: string, now: number = Date.now()): number {
-  return Math.max(0, Math.floor((now - Date.parse(since)) / DAY_MS));
+  const stampMs = Date.parse(since);
+  if (Number.isNaN(stampMs)) return 0;
+  return Math.max(0, Math.floor((now - stampMs) / DAY_MS));
 }
 
 /** The `since YYYY-MM-DD (Nd)`/`(today)` words and the today/`Nd` choice — the one wording
