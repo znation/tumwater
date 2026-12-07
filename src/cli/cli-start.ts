@@ -19,6 +19,8 @@ import {
 } from "./cli-args.js";
 import { cancelScheduledStop, scheduledStopAt } from "../team/team-state.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
+import { elsewhereRefusal, restartingRefusal, teamLiveness } from "../team/team-liveness.js";
+import { expectedSupervisorPid } from "../process/supervisor.js";
 import { runStartupCheck, runStartupProblem } from "../gates/startup-gates.js";
 import { logEvent, subscribeEvents } from "../events/events.js";
 import { formatEvent } from "../events/event-format.js";
@@ -171,8 +173,14 @@ function assertRoleFilterRunnable(roleFilter: string[] | null, config: TumwaterC
 }
 
 /** Refuse a second team in one repo by naming the running pid and the two ways to stop it. Owns
- * the already-running-orchestrator refusal. */
-function assertNoRunningOrchestrator(root: string): void {
+ * the already-running-orchestrator refusal plus the repository-wide lease refusals
+ * (team/team-liveness.ts): a team running in another checkout of this repository (`elsewhere`,
+ * which a plain orchestrator.json read cannot see) and a team between generations of a
+ * self-redeploy (`restarting` — the gap where orchestrator.json is removed, so without the lease
+ * a second start would kill the respawning generation). A supervised generation whose
+ * expectedSupervisorPid() equals the live lease's pid passes the restarting refusal: a respawn
+ * must not refuse itself. */
+export function assertNoRunningOrchestrator(root: string): void {
   // The refusal an operator hits by trying to start a second team in one repo: name the
   // running pid and the two ways to stop it, so the fix is in the message instead of a
   // separate `tumwater status`/help lookup. The info file is read once and reused for the
@@ -182,6 +190,10 @@ function assertNoRunningOrchestrator(root: string): void {
     fail(
       `an orchestrator is already running for this repo (pid ${running.pid}) — stop it with \`tumwater stop\` from another terminal, or press Ctrl+C in the terminal that started it`,
     );
+  const live = teamLiveness(root);
+  if (live.state === "down") return;
+  if (live.state === "restarting" && expectedSupervisorPid() === live.pid) return;
+  fail(live.state === "elsewhere" ? elsewhereRefusal(live) : restartingRefusal(live));
 }
 
 /** Parse and validate the invocation before any team boots: the --gui/--json/--port/

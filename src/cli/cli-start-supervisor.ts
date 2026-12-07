@@ -9,8 +9,9 @@
  * loads lazily (see `superviseStartCommand`), so a command that never boots the team never
  * compiles the orchestrator/merge pipeline it pulls. */
 import type { StdioOptions } from "node:child_process";
-import { say } from "../terminal.js";
+import { say, fail } from "../terminal.js";
 import { GUI_TOKEN_ENV, parsePortFlag } from "./cli-args.js";
+import { elsewhereRefusal, releaseTeamLease, takeTeamLease } from "../team/team-liveness.js";
 import { runStartupProblem } from "../gates/startup-gates.js";
 import { repairInterruptedSwap } from "../build/build-stage.js";
 import { logEvent } from "../events/events.js";
@@ -115,6 +116,33 @@ async function superviseDashboard(
   }
 }
 
+/** Take the repository-wide team lease (team/team-liveness.ts) around a supervised run: the
+ * supervisor refuses when a live lease names ANOTHER checkout of the repository (one team per
+ * repository, D9), and releases its own lease once the awaited run returns — every supervisor
+ * exit path is a return from that work: a normal end, a crash-loop give up, and a signal (the
+ * child's death ends the respawn loop). A lease whose pid dies with the supervisor is stale and
+ * the next supervisor takes it over; release only removes a lease that still names this pid. */
+export async function withTeamLease(
+  root: string,
+  branch: string,
+  run: () => Promise<number>,
+): Promise<number> {
+  const take = takeTeamLease(root, branch);
+  if (!take.ok)
+    fail(
+      elsewhereRefusal({
+        root: take.existing.root,
+        branch: take.existing.branch,
+        pid: take.existing.supervisorPid,
+      }),
+    );
+  try {
+    return await run();
+  } finally {
+    releaseTeamLease(root, process.pid);
+  }
+}
+
 /** The supervisor half of `tumwater start` (src/process/supervisor.ts): spawn the orchestrator as a
  * child generation and respawn it whenever it exits RESTART_EXIT_CODE after redeploying itself.
  * Ctrl+C reaches the child directly from the terminal, so only SIGTERM is forwarded; the
@@ -142,39 +170,45 @@ export async function superviseStartCommand(root: string, runArgs: string[], bra
     guiController.abort();
   });
   const gui = plan.spawnGui ? superviseDashboard(guiController.signal, plan.guiToken, "inherit", plan.guiArgs) : Promise.resolve();
-  const code = await superviseStart(
-    {
-      spawnChild: (signal) =>
-        spawnStartChild(signal, plan.orchestratorArgs, windowEnv, "inherit"),
-      stopping: () => stopping,
-      onRespawn: (generation) => {
-        if (!runArgs.includes("--json")) say(`\nrestarting onto the update (restart ${generation})\n`);
+  // The lease is taken before the first generation spawns and released on every exit path (see
+  // withTeamLease): a second `tumwater start` — in this checkout during the redeploy gap, or in
+  // another worktree of the repository — refuses instead of colliding with this team.
+  const code = await withTeamLease(root, branchArg ?? "main", async () => {
+    const code = await superviseStart(
+      {
+        spawnChild: (signal) =>
+          spawnStartChild(signal, plan.orchestratorArgs, windowEnv, "inherit"),
+        stopping: () => stopping,
+        onRespawn: (generation) => {
+          if (!runArgs.includes("--json")) say(`\nrestarting onto the update (restart ${generation})\n`);
+        },
+        onCrashLoop: () =>
+          process.stderr.write("tumwater restarted itself too many times in a minute — giving up\n"),
+        // Re-ask the startup gate for the reason: a generation that dies right after a respawn
+        // most likely met an environment that no longer boots (the 2026-09-22 child found
+        // tumwater.json gone). A crash loop's generations all asked for restarts, so the gate
+        // has nothing to say about it.
+        onTeamDown: async (down) => {
+          const event = logEvent(root, teamDownEvent(down, down.crashLoop ? null : await runStartupProblem(root, branchArg)));
+          notifyTeamDown(root, event);
+        },
+        // The end-of-supervision build repair (see build-stage.repairInterruptedSwap): a swap
+        // killed between its two renames leaves dist/ missing, and this process is the only one
+        // still able to rename the preserved old build back before it exits — the next `tumwater
+        // run` would otherwise fail to load its own dist/src/cli.js. repairInterruptedSwap is a
+        // static import, so its code is in memory before any swap can move dist/ away: an import
+        // at call time would fail ERR_MODULE_NOT_FOUND exactly when it is needed. The repair
+        // reports its own outcome, so it can never change the exit code.
+        onDone: () => repairInterruptedSwap(root),
       },
-      onCrashLoop: () =>
-        process.stderr.write("tumwater restarted itself too many times in a minute — giving up\n"),
-      // Re-ask the startup gate for the reason: a generation that dies right after a respawn
-      // most likely met an environment that no longer boots (the 2026-09-22 child found
-      // tumwater.json gone). A crash loop's generations all asked for restarts, so the gate
-      // has nothing to say about it.
-      onTeamDown: async (down) => {
-        const event = logEvent(root, teamDownEvent(down, down.crashLoop ? null : await runStartupProblem(root, branchArg)));
-        notifyTeamDown(root, event);
-      },
-      // The end-of-supervision build repair (see build-stage.repairInterruptedSwap): a swap
-      // killed between its two renames leaves dist/ missing, and this process is the only one
-      // still able to rename the preserved old build back before it exits — the next `tumwater
-      // run` would otherwise fail to load its own dist/src/cli.js. repairInterruptedSwap is a
-      // static import, so its code is in memory before any swap can move dist/ away: an import
-      // at call time would fail ERR_MODULE_NOT_FOUND exactly when it is needed. The repair
-      // reports its own outcome, so it can never change the exit code.
-      onDone: () => repairInterruptedSwap(root),
-    },
-    controller.signal,
-  );
-  // The orchestrator is gone; take the dashboard with it so a stopped team never leaves a
-  // dashboard holding its port. abort() SIGTERMs the current gui child; await lets the spawn
-  // loop observe the abort before this process exits.
-  guiController.abort();
-  await gui;
+      controller.signal,
+    );
+    // The orchestrator is gone; take the dashboard with it so a stopped team never leaves a
+    // dashboard holding its port. abort() SIGTERMs the current gui child; await lets the spawn
+    // loop observe the abort before this process exits.
+    guiController.abort();
+    await gui;
+    return code;
+  });
   process.exit(code);
 }

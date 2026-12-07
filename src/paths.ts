@@ -4,6 +4,7 @@ import path from "node:path";
 import { DIRECTOR_ROLE } from "./roles/roles.js";
 import { isDirectory } from "./files/files.js";
 import { shortSha } from "./text/format.js";
+import { commonGitDir } from "./git/git.js";
 
 /** All harness runtime state lives under <repo>/.tumwater (gitignored). */
 export const STATE_DIR = ".tumwater";
@@ -157,6 +158,15 @@ export function worktreeUseLockPath(root: string): string {
  * team/team-orchestrator-info.ts). */
 export function orchestratorStatePath(root: string): string {
   return path.join(tumwaterDir(root), "state", "orchestrator.json");
+}
+
+/** The repository-wide team lease (`tumwater-team.json`), in the repository's SHARED git dir so
+ * every checkout of it reads the same one (team/team-liveness.ts; plans/paseo-acp.md D9 — any
+ * checkout may run the team, one team per repository). Undefined when the git dir cannot be
+ * read from files, which degrades the lease to "none" (no team, no lease to hold). */
+export function teamLeasePath(root: string): string | undefined {
+  const dir = commonGitDir(root);
+  return dir === undefined ? undefined : path.join(dir, "tumwater-team.json");
 }
 
 /** The orchestrator's self-declared-check attempt record (src/prompt/check-declaration-request.ts):

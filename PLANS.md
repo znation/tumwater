@@ -9,48 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 2a/10: a repository-wide team lease closes the self-redeploy and second-checkout gaps, and `teamLiveness` reads running, restarting, elsewhere or down (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts test/team-liveness.test.ts)
-
-**Goal.** A second `tumwater start` must not mistake a team in the middle of a self-redeploy,
-or a team running in another checkout of the same repository, for no team (D9: any checkout may
-run the team, one team per repository). Today `orchestrator.json` is removed during a
-self-redeploy, so a second `tumwater start` in that gap kills the respawning generation (it fails
-`assertNoRunningOrchestrator` and the supervisor exits); and `assertNoRunningOrchestrator` reads
-only its own checkout, so a second team can start in another worktree of the repository and
-collide with the first on the shared `tumwater/<role>` branches and `refs/tumwater/` pins. Both
-fixes help a plain terminal user too. `tumwater start --detach` is part 2b/10.
-
-**Approach.**
-- The team lease: `tumwater-team.json` `{root, branch, supervisorPid, startedAt}` in the
-  repository's shared git dir (`commonGitDir(root)` from src/git/git.ts), so every checkout of the
-  repository reads the same one. `superviseStartCommand` (src/cli/cli-start-supervisor.ts) takes it
-  when the supervisor starts (refusing when a live lease names another checkout) and removes it on
-  every exit path of the supervisor (normal end, crash-loop give up, signal). A lease whose pid is
-  dead is stale and taken over. Lease path helper in src/paths.ts.
-- New `src/team/team-liveness.ts` `teamLiveness(root)` → `{state, root?, branch?, pid?}`:
-  `"elsewhere"` when a live lease names another checkout; else `"running"` when this checkout's
-  `orchestrator.json` pid is alive (which also covers a team started by a build that predates the
-  lease); else `"restarting"` when a live lease names this checkout; else `"down"`. Non-throwing,
-  stat-cached like `readOrchestratorInfo`.
-- `assertNoRunningOrchestrator` (src/cli/cli-start.ts) also refuses on `"elsewhere"` ("this
-  repository's team is already running in <root> on <branch> (pid N) — stop it there first") and on
-  `"restarting"` ("a team is restarting onto a new build (supervisor pid N) …"), except inside a
-  supervised generation whose `expectedSupervisorPid()` equals the lease's pid (the respawn must not
-  refuse itself).
-
-**Acceptance criteria.**
-- test/team-liveness.test.ts: running / restarting / elsewhere / down from fixture records with
-  live and dead pids, including a stale lease and a lease naming another linked worktree of the same
-  repository.
-- A supervised start leaves a lease naming that checkout and branch while it runs, and the lease is
-  gone after the supervisor exits by each path (normal end, give-up, signal); a second supervised
-  start while a live lease names another checkout refuses with the elsewhere sentence.
-- A unit test pins the respawn exemption: a supervised generation with the matching supervisor pid
-  passes `assertNoRunningOrchestrator` while the lease is live; an unsupervised start refuses.
-- The existing start tests still pass unchanged.
-- **Do not** add `--detach` or any new CLI flag here, and **do not** change `tumwater status`, the
-  dashboard, or doctor's readings of team liveness.
-
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts)
 
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
