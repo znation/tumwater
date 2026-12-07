@@ -48,6 +48,11 @@ exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a 
 
 ### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2b/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
 
+**Needs review 2026-12-06 by feature: too large for one run** — three new modules (session-open
+attach/start/refuse + modes + first message; the live events feed with per-level mapping, keyed run
+cards, burst cap and liveness/pause watching; the update builders), server wiring, and two
+integration test files; candidates for splitting: the session-open half vs the feed half.
+
 **Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the
 repository (D4), attaches when this checkout's runs (D6), refuses when another checkout's runs
 (D9), and from then on the team's merges, failures and state changes show
