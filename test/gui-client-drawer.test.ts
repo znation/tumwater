@@ -3,14 +3,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_DRAWER_JS } from "../src/ui/gui/gui-client-drawer.js";
 import { GUI_CLIENT_DRAWER_CONFIG_JS } from "../src/ui/gui/gui-client-drawer-config.js";
+import { GUI_CLIENT_DRAWER_ENTRY_JS } from "../src/ui/gui/gui-client-drawer-entry.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT } from "../src/roles/role-notes-write.js";
 import { clientRegion, ESC_LINE, iconStub, noopClickClosest } from "./helpers/gui-client-scope.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 
-// The dashboard's detail drawer, browser-side (src/ui/gui/gui-client-drawer.ts): the open/close
-// state machine over roles and backlog entries with its #role/<role> hash
-// routing, the role drawer's paint (unknown role, a working role's actions and metrics), the
-// backlog entry's load with its stale-response guard, and the transcript line classifier.
+// The dashboard's detail drawer, browser-side (src/ui/gui/gui-client-drawer.ts and its
+// sibling gui-client-drawer-entry.ts): the open/close state machine over roles and backlog
+// entries with its #role/<role> hash routing, the role drawer's paint (unknown role, a working
+// role's actions and metrics), the transcript line classifier, and — in the sibling module —
+// the backlog entry's load with its stale-response guard.
 // The pattern test/gui-client.test.ts uses: the real format and view-model regions of the
 // served script plus the drawer blob, run in one function scope with stand-ins for the DOM
 // and the server.
@@ -66,7 +68,7 @@ interface DrawerScope {
  * regions, with `inject` bound as free variables, and hand back the names asked for. */
 function drawerScope(names: string[], inject: Record<string, unknown>): DrawerScope {
   const keys = Object.keys(inject);
-  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), clientRegion("view-model"), clientRegion("pending-table"), GUI_CLIENT_DRAWER_JS, GUI_CLIENT_DRAWER_CONFIG_JS,
+  const code = [ESC_LINE, clientRegion("format"), clientRegion("labels"), clientRegion("view-model"), clientRegion("pending-table"), GUI_CLIENT_DRAWER_JS, GUI_CLIENT_DRAWER_ENTRY_JS, GUI_CLIENT_DRAWER_CONFIG_JS,
     `return { ${names.join(", ")} };`].join("\n");
   const run = new Function(...keys, code) as (...args: unknown[]) => DrawerScope;
   return run(...keys.map((k) => inject[k]));
