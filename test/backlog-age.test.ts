@@ -43,6 +43,7 @@ test("ageInDays reads a stamp-shaped but invalid date as 0, never NaN", () => {
   );
 });
 
+
 test("entryAgeSuffix words the age, with (today) for a zero-day entry and '' when unstamped", () => {
   assert.equal(
     entryAgeSuffix("Export part 1 (planned 2026-10-10 by plan)", Date.parse("2026-10-13")),

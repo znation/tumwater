@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { withoutNeedsReviewNotes, withoutRefusalNotes, backlogHolds, backlogInProgress, cancelledClaimNote, eligibleEntries, entryHold, holdMark, holdsBacklogReaders, inProgressMark, isPlanStalled, mergedPrerequisiteRanges, needsReviewNote, refusalNote, refusedEntries, waitingPartRanges, bugfixWaitDate, type EligibleEntry, type EntryHold, stillHeldNote } from "../src/backlog/backlog-eligibility.js";
+import { withoutNeedsReviewNotes, withoutRefusalNotes, backlogHolds, backlogInProgress, cancelledClaimNote, eligibleEntries, entryHold, holdMark, holdsBacklogReaders, inProgressMark, isPlanStalled, mergedPrerequisiteRanges, needsReviewNote, refusalNote, refusedEntries, recurrenceWaitDaysLeft, waitingPartRanges, bugfixWaitDate, type EligibleEntry, type EntryHold, stillHeldNote } from "../src/backlog/backlog-eligibility.js";
 import { isNeedsReviewNoteLine } from "../src/roles/role-guidance.js";
 import { entryKey, plannedPartKeys, prerequisitesMerged, planDependencyProblems, plansReleasedBy, plansWaitingOn, releasedPartsNote, requiredParts, seriesPart, type PartRef } from "../src/backlog/backlog-parts.js";
 import { openBugEntries, plannedPlanEntries } from "../src/backlog/backlog.js";
@@ -264,6 +264,17 @@ test("a span-less bugfix wait note reads as awaiting-recurrence with its date", 
   const bare = `Needs review 2026-11-11 by bugfix: the next failure's message`;
   assert.equal(entryHold(entry("Bug", bare), []), "awaiting-recurrence");
   assert.equal(bugfixWaitDate(bare), "2026-11-11");
+});
+// A wait stamp the digit-shape regex admits but the calendar rejects (2026-13-01) must read
+// the full quiet days, never NaN: one NaN here would print a false `(closes now unless it
+// recurs)` tail in the bug list (NaN >= 1 is false).
+test("recurrenceWaitDaysLeft counts down from the quiet days and never yields NaN", () => {
+  const now = Date.parse("2026-10-13");
+  const waited = `**Needs review 2026-10-10 by bugfix: the next failure's message**`;
+  assert.equal(recurrenceWaitDaysLeft(waited, now), 4);
+  const invalid = `**Needs review 2026-13-01 by bugfix: the next failure's message**`;
+  assert.equal(recurrenceWaitDaysLeft(invalid, now), 7);
+  assert.equal(recurrenceWaitDaysLeft("no wait note here", now), null);
 });
 // The director-handoff machine hold (BUGS.md 2026-11-11): a `**Director handoff <date>**`
 // marker in the entry body holds it for the director so a model that would misread the prose
