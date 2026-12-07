@@ -361,6 +361,42 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
+### Every doctor check name the docs quote is a name `tumwater doctor` prints — the stale "worktree pool" mentions become "workspaces", and the docs scan pins each quoted row name against DOCTOR_CHECK_NAMES (planned 2026-12-07 by the plan role; independent of the waiting Paseo plugin series — touches docs/how-it-works.md test/docs-commands.test.ts src/doctor/doctor-check-names.ts)
+
+**Goal.** docs/how-it-works.md's Workspace pool section twice names the doctor's "worktree pool"
+row, but the row is named `workspaces` in DOCTOR_CHECK_NAMES (src/doctor/doctor-check-names.ts) —
+docs/glossary.md's own rename table maps the old name to "workspaces" — so an operator following
+the doc runs `tumwater doctor worktree pool` and gets the miss line ("no doctor check names
+match", exit 0). No test pins doctor row names quoted in docs, so the next row rename can leave
+the same kind of stale mention behind; the docs scan in test/docs-commands.test.ts pins quoted
+`tumwater <command>` names, not quoted check names.
+
+**Approach.**
+- Fix the two mentions in docs/how-it-works.md's Workspace pool section (the `slot_wait` sums
+  sentence and the stale-pin sentence): "worktree pool" becomes "workspaces", keeping the
+  surrounding prose and the section's existing `workspaces <leased>/<worktreeSlots>` status line
+  consistent.
+- Extend test/docs-commands.test.ts with a second scan beside the existing command-mention scan:
+  over the same docFiles() set (banner-tagged files skipped, and glossary table rows skipped so
+  its rename table stays), collect every backtick- or double-quote-enclosed name that directly
+  follows `doctor` or `doctor's` (including the split `doctor` + backtick + `'s` form that
+  docs/how-it-works.md uses), and assert every collected name is a member of DOCTOR_CHECK_NAMES.
+  The anchor keeps non-name quoted phrases out of the scan: "no qa flow coverage recorded yet"
+  (docs/cli.md's qa-coverage row message) is not quoted right after `doctor`, so it is never
+  collected.
+
+**Files touched.** docs/how-it-works.md, test/docs-commands.test.ts. Reads
+src/doctor/doctor-check-names.ts (DOCTOR_CHECK_NAMES) — no source change.
+
+**Acceptance criteria.**
+- `node --test test/docs-commands.test.ts` passes: every doctor-check-name mention quoted in the
+  scanned docs is in DOCTOR_CHECK_NAMES; the stale list is empty.
+- The test fails on the defect it pins: with "worktree pool" restored in docs/how-it-works.md,
+  the new test names that mention and fails (verify during implementation, then revert).
+- docs/how-it-works.md no longer contains "worktree pool" outside a historical/rename context;
+  the Workspace pool section's doctor row name matches the row `tumwater doctor --list-checks`
+  prints.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
