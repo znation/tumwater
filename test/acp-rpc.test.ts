@@ -157,6 +157,30 @@ test("a null or non-object error settles the pending request as peer error and t
   await assert.rejects(third, /peer error/);
 });
 
+test("a pending request rejects with a 'stream ended' error when the peer's stream ends", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  const pending = server.sendRequest("one", {});
+  // The rejection handler rides first: the stream ending rejects the promise on a later tick,
+  // and a rejection no handler has seen yet reads as unhandled.
+  const rejection = assert.rejects(pending, /stream ended/);
+  toAgent.end(); // The peer is gone before it answers: the request must reject, never hang.
+  await rejection;
+  await drain();
+});
+
+test("stop() rejects a pending request instead of leaving it unsettled", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  const pending = server.sendRequest("one", {});
+  const rejection = assert.rejects(pending, /stopped/);
+  server.stop();
+  await rejection;
+  await drain();
+});
+
 test("an answer for an id we never sent is dropped and the real answer still settles", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();

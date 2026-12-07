@@ -57,9 +57,11 @@ interface RpcHandlers {
 export interface RpcServer {
   /** Sends one `session/update`-style notification to the peer. */
   sendNotification(method: string, params: unknown): void;
-  /** Sends one request to the peer and settles with its result (or rejects with its error). */
+  /** Sends one request to the peer and settles with its result (or rejects with its error —
+   * or with a "stream ended"/"stopped" error if the stream ends before the answer lands). */
   sendRequest(method: string, params: unknown): Promise<unknown>;
-  /** Closes the reader; the peer's stream ending also closes it on its own. */
+  /** Closes the reader and rejects any pending request; the peer's stream ending also closes it
+   * on its own. */
   stop(): void;
 }
 
@@ -192,8 +194,19 @@ export function startRpcServer(
     }
   };
 
+  // A pending request whose peer answer can never arrive (the stream ended, or the reader was
+  // stopped) rejects with the given reason: sendRequest is documented to settle with the peer's
+  // result or error, so a wait the transport itself has orphaned must reject — one that never
+  // settles is a hang no caller can see or bound.
+  const failPending = (reason: string): void => {
+    const waiters = [...pending.values()];
+    pending.clear();
+    for (const waiter of waiters) waiter.reject(new Error(reason));
+  };
+
   const onEnd = (): void => {
     stopped = true;
+    failPending("acp: the peer's stream ended with a request still pending");
   };
 
   input.on("data", onChunk);
@@ -215,6 +228,7 @@ export function startRpcServer(
     stop() {
       stopped = true;
       input.removeListener("data", onChunk);
+      failPending("acp: the transport stopped with a request still pending");
     },
   };
 }
