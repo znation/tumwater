@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `salvage -f repaints the kept list until its parent exits, then prints nothing` failed, then passed on the same tree (quarantined by tumwater 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+salvage -f repaints the kept list until its parent exits, then prints nothing
+~~~~
+
+Root cause: the file's wall-clock driver. Its final assertion compared the WHOLE capture across a real 30 ms sleep (`assert.equal(cap.out(), before, "nothing printed after the follow ended")`), and `node --test`'s child mode reports over the test process's stdout with frames flushing asynchronously (the exit-capture hazard) — under a loaded full-suite run a late-flushed runner frame landing in that window fails the equality. The frame-count wait (`sleep(60)` for two repaints) and the 50 ms runner-flush wait were the same class of wall-clock budget. Fix: migrated `test/cli-salvage-follow.test.ts` to the family's shared mock-clock driver `runFollowedView` (the 8 sync follow files already route through it; its settle check has no real-time gap for a late frame to slip into), with the mid-follow-write test as a bespoke mock-clock body in the doctor's shape; the file's run dropped from seconds of sleeps to ~250 ms of ticks.
+
+**Validation gap:** no-repro — the flake never recurred (132 concurrent pre-fix runs of the file were green, including 84 at 14-way concurrency), but the mechanism was confirmed by probe: injecting a foreign stdout write into the old settle window failed the whole-capture equality (old shape rc=1), and a mutation check (follow.ts's `clearInterval(timer)` removed) fails 3 of the migrated tests on "nothing printed after the follow ended" — the tests kept their teeth; 30 concurrent post-fix runs green.
+
 ### `the suite's test accounting silently collapses when a test file stubs process.stdout.write across an await under node --test` (found by the bugfix role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 Fix: the stubs in test/helpers/exit-capture.ts now forward each write to the saved real write
