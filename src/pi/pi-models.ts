@@ -303,7 +303,7 @@ interface SeamModel {
 
 /** True when the persisted account is spending into overage on any window: the subscription's
  * overflow bills real money, so a claude seam is not free while it does. Mirrors the per-run
- * split in `runCostIsReal` (src/pi/pi-run-result.ts) — a run that saw `isUsingOverage` counts as
+ * split in `runCostIsReal` (src/pi/pi-run-result.ts) — a run that saw `usedOverage` counts as
  * API spend, and so does every seam an overage account would run (plans/agent-backends.md §7
  * "Overage is real money"). */
 function accountUsesOverage(account: SubscriptionAccount | null): boolean {
@@ -315,7 +315,7 @@ function accountUsesOverage(account: SubscriptionAccount | null): boolean {
  * models.json prices it at zero, and an opencode seam is free when the models.dev catalog
  * prices its model at zero and no run has billed it (part 6b/7). A subscription that is
  * spending into overage is NOT free: that overflow is API-priced real money, exactly as
- * `runCostIsReal` treats a run that saw `isUsingOverage`. Everything else is NOT free — an
+ * `runCostIsReal` treats a run that saw `usedOverage`. Everything else is NOT free — an
  * API-billed claude seam, an overage subscription claude seam, an unresolvable or priced pi
  * pair, an opencode model the catalog does not price at zero, and any other backend — so the
  * badge never reads n/a while spend it cannot see could still reach the cap. The one central

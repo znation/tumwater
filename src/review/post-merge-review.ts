@@ -112,7 +112,7 @@ export const POST_MERGE_REJECT_WINDOW_MS = DAY_MS;
 
 /** Group the `afterMerge: true` `review_rejected` events of `events` by base role — the same
  * `e.type === "review_rejected" && e.afterMerge === true` test the report fold
- * (src/report/report-fold.ts `postMergeRejectionsByRole`) applies, so the churn row and the
+ * (src/report/report-usage-fold.ts `foldReviewRejected`) applies, so the churn row and the
  * report cannot disagree on which rejections are post-merge. The key is the event's base role
  * (`baseRoleOf(eventRole(ev))`), not the raw source: an event's `source` is the runner id
  * (`bugfix-2`), and both the row's remedy and the scoped report are keyed by base role, so
