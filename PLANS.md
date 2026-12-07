@@ -9,6 +9,43 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts)
+
+**Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
+terminal operator can too: today there is no detached start, and a team whose stdout is a pipe
+exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a team runs, where.
+
+**Approach.**
+- `tumwater start --detach`: refuses when `teamLiveness` is not `"down"`; refuses `--once`;
+  combines with `--gui`, `--port`, `--all-interfaces`, `--token`, `--for`, `--role`. It spawns
+  `process.execPath <cli> start <the same flags minus --detach>` with `detached: true`, stdin
+  ignored, stdout and stderr appended to `log/start.log` (a dated header line per launch; rotate to
+  `start.log.1` past 16 MB), `TUMWATER_SUPERVISED` and `TUMWATER_SUPERVISOR_PID` removed from the
+  child's environment, `--token`'s value passed through the dashboard token environment variable
+  rather than argv, and the child unref'd. It then waits up to 60 s for `teamLiveness` to read
+  `"running"`, printing `team started in the background (pid N); output in .tumwater/log/start.log`
+  and exiting 0, or the log's last 20 lines and exiting 1 if the child exited or the wait ran out.
+  `--json` prints one acknowledgement object `{command: "start", status: "started"|"failed",
+  pid?, log}`. Export the launch as a function (`startTeamDetached(root, flags)` returning that
+  outcome) so part 4 calls it in-process.
+- The flag spans the CLI's usual sites: FlagSpec in src/cli/cli-flag-specs.ts, `cmdStart`'s
+  unknown-arg rejection, the HELP stanza and usage line in src/cli/cli-help-text.ts, a docs/cli.md
+  row saying `--detach` runs the team in the background and `tumwater stop` stops it.
+
+**Acceptance criteria.**
+- test/start-detach.test.ts, on the fake backend the existing start tests use: `start --detach`
+  exits 0 while the team keeps running after the launcher is gone; the team's pid is not in the
+  launcher's process group; events keep arriving in `events.jsonl` and `log/start.log` grows;
+  `tumwater stop` stops it and removes the lease and `orchestrator.json`; a second `start --detach` while it runs
+  refuses; `start --detach --once` refuses; `start --detach` with the team up refuses with the
+  liveness wording; `--json` prints the object.
+- In a linked worktree of the test repository: `start --detach` there runs a team whose state is
+  under that worktree's `.tumwater/` and whose lease names that worktree and its branch, and
+  `start` in the main checkout meanwhile refuses with the elsewhere sentence.
+- `test/start-detach.test.ts` or the help test pins that the `start` stanza's usage line lists
+  `[--detach]` and docs/cli.md has its row.
+- **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
+
 ### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2b/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
 
 **Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the
@@ -248,6 +285,89 @@ outside `npm test` that catches a Paseo or protocol regression.
   and 8 registered (test/docs-paseo.test.ts reads the command table and checks each name appears).
 - `npm run smoke:paseo` passes on the operator's machine (hand step H3 in plans/paseo-acp.md is the
   phone walk-through).
+
+### Pattern-kill guard beyond pi, part 1/2: the pattern-kill rule moves to a shared module and every claude run carries it as a PreToolUse hook on Bash (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series — it touches the agent backends, the pi kill-guard extension and docs only; touches src/agent/kill-guard.ts src/pi-extension/kill-guard.ts src/agent/claude/claude-kill-guard.ts src/agent/claude/claude-kill-guard-hook.ts src/agent/claude/claude-args.ts docs/invariants.md docs/backends.md test/kill-guard.test.ts test/claude-kill-guard.test.ts)
+
+**Goal.** The no-pattern-kill rule (KILL_BY_PID_RULE, src/prompt/prompt.ts) has a tool-layer net on
+pi only (INV-KG1): a claude run can still answer a timed-out check with `pkill -f test-runner` and
+take down the team's own in-flight checks — the exact incident the kill guard was built for
+(src/pi-extension/kill-guard.ts's header records the 2026-10-28 `ps aux | grep test-runner | xargs
+kill` case). The write guard already reaches every backend from one shared rule
+(src/agent/write-guard.ts); the kill guard gets the same shape, starting with claude.
+
+**Approach.** Move `patternKillRefusal` and `PATTERN_KILL_REFUSAL` from
+src/pi-extension/kill-guard.ts into a new src/agent/kill-guard.ts (the rule alone, no pi types);
+src/pi-extension/kill-guard.ts keeps `guardKillToolCall` and the default export and imports the
+rule, so pi's behavior and test/kill-guard.test.ts are unchanged (the pi-extension write guard
+already imports its rule from src/agent/write-guard.ts — the same staging precedent). For claude: a
+new src/agent/claude/claude-kill-guard.ts computes the refusal from a PreToolUse payload
+(`tool_name` "Bash", `tool_input.command` through `patternKillRefusal`), and a new
+claude-kill-guard-hook.ts entry point runs it through the existing `runGuardHook`
+(src/agent/write-guard.ts) — no worktree argument, the rule reads only the command.
+claude-args.ts's single `--settings` value becomes one JSON object whose `hooks.PreToolUse` array
+holds two groups: the existing "Edit|Write" write-guard group unchanged, and a new "Bash" group
+running the compiled claude-kill-guard-hook.js with this process's node (`nodeFallbackExec`,
+HOOK_TIMEOUT_SECONDS), built beside the write guard's group in claude-write-guard.ts. Claude allows
+the Bash tool (claude-args.ts's `--tools`), and hooks run under bypassPermissions too (the write
+guard's verified finding), so the deny decision reaches the model as the tool's error.
+
+**Files touched.** src/agent/kill-guard.ts (new), src/pi-extension/kill-guard.ts, src/agent/claude/claude-kill-guard.ts (new), src/agent/claude/claude-kill-guard-hook.ts (new), src/agent/claude/claude-write-guard.ts, src/agent/claude/claude-args.ts, docs/invariants.md, docs/backends.md, test/kill-guard.test.ts, test/claude-kill-guard.test.ts (new).
+
+**Acceptance criteria.**
+- A claude run's `--settings` value parses as one object whose `hooks.PreToolUse` array holds the
+  unchanged "Edit|Write" group and a "Bash" group whose command runs the compiled
+  claude-kill-guard-hook.js — pinned by a test reading claude-args's output.
+- A PreToolUse payload for Bash whose command is `pkill -f "dist/test/test-runner.js"` is denied
+  with exactly PATTERN_KILL_REFUSAL as the `permissionDecisionReason`; `kill $! 123`, a bare
+  `ps aux` read, and any non-Bash tool print nothing, and a payload too broken to read fails open
+  (no denial), as the write guard's hook does today.
+- `patternKillRefusal` and `PATTERN_KILL_REFUSAL` are defined in src/agent/kill-guard.ts and
+  imported by src/pi-extension/kill-guard.ts; test/kill-guard.test.ts passes with no behavior
+  change to the pi extension.
+- docs/invariants.md: INV-KG1's Binds names src/agent/kill-guard.ts and the pi adapter, and a new
+  section pins the claude Bash hook citing its tests; test/invariants-doc.test.ts passes.
+  docs/backends.md's claude section names the kill guard beside the write guard.
+
+### Pattern-kill guard beyond pi, part 2/2: every codex run carries the guard as a trusted PreToolUse hook on Bash, with one trust lookup per hook definition (planned 2026-12-06 by the plan role; requires Pattern-kill guard beyond pi part 1/2 landed; touches src/agent/codex/codex-kill-guard.ts src/agent/codex/codex-kill-guard-hook.ts src/agent/codex/codex-write-guard.ts src/agent/codex/codex-hook-trust.ts src/agent/codex/codex-backend.ts docs/invariants.md docs/backends.md test/codex-kill-guard.test.ts test/codex-write-guard.test.ts)
+
+**Goal.** Codex reports shell calls as `Bash` (plans/codex-write-guard.md finding 6) and runs a
+session-flag hook only when it is trusted by a hash codex itself reports; today its only hooked
+tool is `apply_patch`, so a codex run can pattern-kill unguarded. This part gives the codex
+backend the same Bash kill guard the claude half carries, through the trust machinery that
+already exists.
+
+**Approach.** A new src/agent/codex/codex-kill-guard.ts defines the second PreToolUse definition
+(matcher `^Bash$`, command running the compiled codex-kill-guard-hook.js, whose payload reads
+`tool_name` "Bash" and `tool_input.command` through `patternKillRefusal`, printed through
+`runGuardHook`). The session-flag layer must carry ONE `hooks.PreToolUse` value whose inline array
+holds both the `apply_patch` and the `Bash` groups — codex is last-wins on the same key (the
+reserved-prefix comment in codex-args.ts), so the two groups cannot ride two `-c` values:
+`codexHookArg` in codex-write-guard.ts gains a definitions list (defaulting to today's single
+definition), and `codexHookTrustArg` gains a trusts list emitting one
+`hooks.state={key={trusted_hash=…},…}` table. codex-hook-trust.ts's `hooks/list` lookup already
+matches on the definition's exact `command`, so it resolves per definition; codex-backend.ts's
+prepare resolves a trust for each definition (the existing per-(home, definition) cache carries
+both entries) and the invocation passes the hook and trust values together or neither, never
+`--dangerously-bypass-hook-trust` — INV-CW6's discipline extended to both definitions. A failed
+lookup leaves the run unguarded with the existing warning. OpenCode is deliberately not in this
+series: its permission `evaluate` hook is verified only for file-write actions, and whether it
+fires for shell commands needs a live check the offline suite cannot pin — a later plan can add it.
+
+**Files touched.** src/agent/codex/codex-kill-guard.ts (new), src/agent/codex/codex-kill-guard-hook.ts (new), src/agent/codex/codex-write-guard.ts, src/agent/codex/codex-hook-trust.ts, src/agent/codex/codex-backend.ts, docs/invariants.md, docs/backends.md, test/codex-kill-guard.test.ts (new), test/codex-write-guard.test.ts.
+
+**Acceptance criteria.**
+- A codex run's argv carries one `-c` `hooks.PreToolUse` value whose inline array holds both the
+  `apply_patch` and `Bash` matcher groups, and one `-c` `hooks.state` value trusting both
+  definitions — pinned by tests beside codex-write-guard.test.ts's.
+- A PreToolUse payload for Bash whose command is `pkill -f npm` is denied with exactly
+  PATTERN_KILL_REFUSAL; an `apply_patch` payload and any non-Bash payload print nothing from the
+  kill hook, and a payload too broken to read fails open.
+- The trust lookup resolves both hooks from a `hooks/list` reply whose commands match the two
+  definitions, caches per codex version and definition as today, and a timeout, a miss, or a
+  flooded reply leaves no child behind and neither `-c` value in the argv.
+- docs/invariants.md gains a section pinning the codex half citing its tests and stating the
+  together-or-neither rule covers both definitions; test/invariants-doc.test.ts passes.
+  docs/backends.md's codex section names the guard.
 
 ## Objections
 
