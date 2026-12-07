@@ -14,6 +14,7 @@ import { parseEventLine } from "../events/event-read.js";
 import { readCompleteLines } from "../files/tail.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { textOr } from "../text/text.js";
+import { plural } from "../text/phrases.js";
 import { queuedRolePromptRecords } from "../inbox/inbox.js";
 import { promptIdFromText } from "../inbox/prompt-not-before.js";
 import type { HarnessEvent } from "../events/events.js";
@@ -197,10 +198,10 @@ export function buildCatchUp(root: string, state: AcpSessionState): CatchUp {
     }
   }
   const counts: string[] = [];
-  if (runs > 0) counts.push(`${runs} run${runs === 1 ? "" : "s"}`);
-  if (merges > 0) counts.push(`${merges} merge${merges === 1 ? "" : "s"}`);
-  if (problems > 0) counts.push(`${problems} problem run${problems === 1 ? "" : "s"}`);
-  if (questions > 0) counts.push(`${questions} new question${questions === 1 ? "" : "s"}`);
+  if (runs > 0) counts.push(plural(runs, "run"));
+  if (merges > 0) counts.push(plural(merges, "merge"));
+  if (problems > 0) counts.push(plural(problems, "problem run"));
+  if (questions > 0) counts.push(plural(questions, "new question"));
 
   const lines: string[] = [];
   if (counts.length > 0) {
