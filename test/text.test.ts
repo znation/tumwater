@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isPlainDecimal, joinParts, joinWithMore, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
+import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isPlainDecimal, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
 import { hasLoneSurrogate } from "./helpers/oracles.js";
 
 // text.ts is the single home of the one-line label semantics every display surface
@@ -18,6 +18,13 @@ test("collapseWhitespace folds runs of spaces, tabs, and newlines to single spac
   assert.equal(collapseWhitespace("  fix   the\n\tzombie streams  "), "fix the zombie streams");
   // A run of mixed whitespace is one space, not several.
   assert.equal(collapseWhitespace("a \t\n b"), "a b");
+});
+
+test("nonEmptyLines drops only the empty lines: a trailing newline goes, a whitespace-only line stays", () => {
+  assert.deepEqual(nonEmptyLines("a\n\nb\n"), ["a", "b"]);
+  assert.deepEqual(nonEmptyLines("a\n   \n\tb\n"), ["a", "   ", "\tb"]);
+  assert.deepEqual(nonEmptyLines(""), []);
+  assert.deepEqual(nonEmptyLines("\n\n"), []);
 });
 
 test("collapseWhitespace keeps existing single spaces and passes through clean text", () => {
