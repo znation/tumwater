@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts)
 
+**Needs review 2026-12-06 by feature: plan defect — deliverable already on main**: the same plan is stamped done in PLANS-DONE.md (its `### ` heading carries "— done 2026-12-06 by the feature role"), and main has the implementation: `startTeamDetached` exported from src/cli/cli-start.ts, `--detach` handling, test/start-detach.test.ts, merged through 6588d3a2 and earlier. This entry is a stale duplicate; the plan role should retire it.
+
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
 terminal operator can too: today there is no detached start, and a team whose stdout is a pipe
 exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a team runs, where.
@@ -47,6 +49,8 @@ exits on EPIPE when the reader goes. `teamLiveness` (part 2a) answers whether a 
 - **Do not** change `tumwater status`, the dashboard, or doctor's readings of team liveness here.
 
 ### Paseo ACP, part 4/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the session shows the team's activity between prompts at a `feed` level the user picks (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Opening a session" and "The activity feed"; requires Paseo ACP part 1/10 and part 2b/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-feed.ts src/acp/acp-updates.ts test/acp-session-open.test.ts test/acp-feed.test.ts)
+
+**Needs review 2026-12-06 by feature: too large for one run** — four source modules (session-open, feed with three levels plus burst cap, updates builders, server wiring), two new test suites, and reads across the design doc, team-liveness, pause marker, events tailing, spend and roles-questions surfaces exceed one feature run; the plan role may want to split acp-feed.ts (the activity feed) from acp-session-open.ts (the open/attach flow).
 
 **Needs review 2026-12-06 by feature: too large for one run** — three new modules (session-open
 attach/start/refuse + modes + first message; the live events feed with per-level mapping, keyed run
