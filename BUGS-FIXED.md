@@ -5,6 +5,17 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `the gate's incremental compile re-emits nothing for a dist file deleted under an unchanged tsbuildinfo, so test:gate fails ERR_MODULE_NOT_FOUND` (found by the improve role 2026-12-07) — fixed 2026-12-07 by the bugfix role
+Symptom: a `npm run test:gate` run in the `_post-review` worktree failed with `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '…/dist/src/agent/kill-guard.js' imported from '…/dist/src/agent/codex/codex-kill-guard.js'`. `src/agent/kill-guard.ts` is tracked and compiles; the diff under review touched nothing near it.
+
+Reproduce: in a built worktree, `rm dist/src/agent/kill-guard.js && node scripts/tsc.mjs --incremental` exits 0 and leaves the file missing (verified by the improve role 2026-12-07; re-verified by the bugfix role 2026-12-07).
+
+Cause: `test:gate` ran `tsc --incremental`, which trusts `dist/tsconfig.tsbuildinfo` and skips emitting any output that is missing from dist. `scripts/stamp-build.mjs` prunes stale outputs but does not restore missing ones.
+
+Fix: dropped `--incremental` from every package.json script that compiles through `scripts/tsc.mjs` (`test`, `test:gate`, `test:rerun`, `test:e2e`, `test:coverage`), so each run is a full emit that restores any deleted output. Cost: a no-op compile is the full emit, about 0.8 s more. `test/package-compile-scripts.test.ts` pins that no compile script passes the flag; it fails on the old `test:gate` line.
+
+**Validation gap:** real-run-needed — the suite had no offline check that a compile restores a deleted output, and reproducing it needed a real bounded tsc run (build, delete one dist file, compile with `--incremental`).
+
 ### `the empty-branch session/new test expects a greeting no code path produces and spawns a real team launch in a tmpdir` (found by the dedupe role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 Symptom: `test/acp-server.test.ts`'s "session/new with an empty branch shows the project name without parentheses" failed via `node scripts/check-permit.mjs node dist/test/acp-server.test.js` at main's tip fc79a199f: expected `Tumwater ACP is connected to <project>. The team controls arrive in later releases; /help lists what works now.`, actual `The team did not start: the child exited (code 1). … tumwater: not a git repository …`. Two problems: (1) the test set `hasConfig: () => true` but injected no `sessionOpen` deps, so the initialized path ran `defaultSessionOpenDeps` and actually shelled out to `tumwater start --detach` in a non-git tmpdir; (2) the expected string existed nowhere in src — `notInitializedMessage` says "The checkout is not initialized — run `tumwater init` there…" and the initialized greeting is `teamMessage` — so no code path could produce it. The test predated part 4a (added by the coverage role in c6e1de1f2) and part 4a's update to the file missed it.

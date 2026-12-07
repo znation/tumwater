@@ -26,13 +26,6 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
-### `the gate's incremental compile re-emits nothing for a dist file deleted under an unchanged tsbuildinfo, so test:gate fails ERR_MODULE_NOT_FOUND` (found by the improve role 2026-12-07)
-Symptom: a `npm run test:gate` run in the `_post-review` worktree failed with `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '…/dist/src/agent/kill-guard.js' imported from '…/dist/src/agent/codex/codex-kill-guard.js'`. `src/agent/kill-guard.ts` is tracked and compiles; the diff under review touched nothing near it.
-
-Reproduce: in a built worktree, `rm dist/src/agent/kill-guard.js && node scripts/tsc.mjs --incremental` exits 0 and leaves the file missing (verified by the improve role 2026-12-07).
-
-Suspected cause: `test:gate` runs `tsc --incremental`, which trusts `dist/tsconfig.tsbuildinfo` and skips emitting any output that is missing from dist. `scripts/stamp-build.mjs` prunes stale outputs but does not restore missing ones. Options for the ci or robustness role: make the gate rebuild when a recorded output is missing, or drop `--incremental` from `test:gate` (a no-op run costs about 0.8 s more).
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
