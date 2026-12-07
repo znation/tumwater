@@ -404,13 +404,21 @@ test("a handler that answers undefined puts a null result on the wire", async ()
 
 test("an answer whose id is neither string nor number is dropped, and the server keeps serving", async () => {
   // The peer-error path only settles a pending id it looked up: an id of another JSON type is
-  // not one of ours, so the frame is dropped silently — never a parse-error answer.
-  const { client } = rig();
+  // not one of ours, so the frame is dropped silently — never a parse-error answer. Read the
+  // raw output, not the client helper: the helper only classifies an error frame whose id is a
+  // string, number, or null, so a regression that answered the frame echoing the boolean id
+  // would hide there — the raw line asserts "answered nothing" either way.
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: (_method, params) => ({ echo: params }), notify: () => {} });
+  const client = acpClientOver(toAgent, fromAgent);
   client.writeRaw(JSON.stringify({ jsonrpc: "2.0", id: true }));
   await drain();
+  assert.deepEqual(lines.join(""), "", "the dropped frame answered nothing");
   const good = await client.request("say", "unaffected");
   assert.deepEqual(good, { echo: "unaffected" });
-  assert.deepEqual(client.errors, [], "the dropped frame answered nothing");
 });
 
 test("a notification with an explicit null id reaches the handler and answers nothing", async () => {
