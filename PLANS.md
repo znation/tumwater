@@ -360,6 +360,39 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
+### The README's "Default models by backend" table is pinned to what `routeModel` answers — a docs-parity test compares every backend row's three tier cells against the code's defaults, and the two default-less backends against supplying none (planned 2026-12-07 by the plan role; anchors README.md "Default models by backend" table and src/config/config-model-selector.ts `routeModel`/`BACKEND_DEFAULT_MODELS`; touches test/docs-model-defaults.test.ts)
+
+**Goal.** The README's tier-default table and the code that applies those defaults cannot drift:
+when `routeModel` starts answering a different model for a backend tier — or a backend gains tier
+defaults it the table does not show — the suite fails and names the cell.
+
+**Approach.**
+- New `test/docs-model-defaults.test.ts`, following test/docs-links.test.ts's repo-root pattern
+  (`fileURLToPath(new URL("../../", import.meta.url))`): read README.md and extract the markdown
+  table under the `**Default models by backend:**` paragraph (header `| backend | small | default |
+  strong |`).
+- For the `claude` and `codex` rows: parse the backtick-quoted model id from each of the three tier
+  cells and assert it equals `routeModel(undefined, undefined, <backend>, <tier>).model` — the same
+  exported function the config resolution uses, so the test pins README against the code path,
+  not a copy of the table.
+- For the `pi` and `opencode` rows: assert `routeModel(undefined, undefined, <backend>, <tier>).model`
+  is `undefined` and that all three cells in the row carry no backtick-quoted id — pinning the
+  README's claim that these two backends supply no tier defaults of their own.
+- Failure messages name the backend, the tier, the README cell text and the `routeModel` value.
+
+**Files touched.** test/docs-model-defaults.test.ts (new). README.md and
+src/config/config-model-selector.ts are expected untouched — the table matches the code today
+(`claude`: haiku-5-5/haiku-5-5/opus-5-5; `codex`: gpt-6-luna/gpt-6-luna/gpt-6.2-sol); if the test
+exposes a mismatch, fix whichever side the design records support.
+
+**Acceptance criteria.**
+- After the build, `node dist/test/test-runner.js docs-model-defaults` passes on this tree.
+- Editing any claude or codex table cell to a different model id fails the test with a message
+  naming that backend, that tier, the README value and the `routeModel` value; adding a backtick id
+  to a pi or opencode cell likewise fails it.
+- The test pins only the README↔code parity; the existing routeModel behavior tests in
+  test/config-model-selector.test.ts stay as they are.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
