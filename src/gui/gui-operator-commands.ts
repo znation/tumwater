@@ -14,7 +14,7 @@ import { cancelScheduledStopMessage, requestAbort, requestAbortAll, requestModel
 import { killOrphans, orphanKillLines, type OrphanKillReport } from "../doctor/doctor-orphans.js";
 import { dropBrokenPins, brokenPinDropLines, type BrokenPinDrop, retireLeftovers, leftoverRetireLines, type LeftoverRetireReport } from "../doctor/doctor-contention-checks.js";
 import { commitUncommittedBacklog, backlogCommitMessage, type BacklogCommitReport } from "../doctor/doctor-backlog.js";
-import { archiveFinishedOnMain, describeArchivedFile, type ArchiveOnMainOutcome } from "../backlog/backlog-archive.js";
+import { archiveFinishedOnMain, describeArchivedFile, NOTHING_TO_ARCHIVE_MESSAGE, type ArchiveOnMainOutcome } from "../backlog/backlog-archive.js";
 import { loadConfigSafe } from "../config/config.js";
 import { saveRoleNote, clearRoleLessons, readRoleLessons, retireRoleLesson } from "../roles/role-notes-write.js";
 import { roleLessonsPath, roleNotesPath, MERGE_LOCK_WAIT_MS } from "../paths.js";
@@ -187,7 +187,7 @@ export async function handleArchiveBacklog(
   if (!body) return;
   const outcome = await archive(root);
   if (outcome.status === "nothing") {
-    sendJson(res, 200, { ok: true, message: "nothing to archive: PLANS.md ## Done and BUGS.md ## Fixed hold no finished entries" });
+    sendJson(res, 200, { ok: true, message: NOTHING_TO_ARCHIVE_MESSAGE });
     return;
   }
   if (outcome.status === "skipped") {

@@ -402,6 +402,12 @@ export function describeArchivedFile(f: ArchivedFile): string {
   return `${f.file} → ${f.archive}: ${plural(f.titles.length, "entry", "entries")}${dropped}`;
 }
 
+/** The message every caller prints or answers when an archive run (or its dry-run preview)
+ * finds no finished entries: `tumwater archive` in both its text and dry-run branches and the
+ * dashboard's Archive-backlog endpoint. Exported so the CLI and the GUI share the wording. */
+export const NOTHING_TO_ARCHIVE_MESSAGE =
+  "nothing to archive: PLANS.md ## Done and BUGS.md ## Fixed hold no finished entries";
+
 /** What archiveFinishedOnMain did. `skipped` names why nothing was written. Exported so the
  * GUI handler can name it. */
 export type ArchiveOnMainOutcome =

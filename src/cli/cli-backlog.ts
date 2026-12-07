@@ -24,7 +24,7 @@ import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { type FiledEntry, showEntry, splitEntryFile } from "../backlog/backlog-write.js";
 import { renderShownEntry } from "./cli-backlog-view.js";
-import { archiveFinishedOnMain, describeArchivedFile, previewArchiveOnMain } from "../backlog/backlog-archive.js";
+import { archiveFinishedOnMain, describeArchivedFile, previewArchiveOnMain, NOTHING_TO_ARCHIVE_MESSAGE } from "../backlog/backlog-archive.js";
 import { MERGE_LOCK_WAIT_MS } from "../paths.js";
 import { shortSha } from "../text/format.js";
 
@@ -483,7 +483,7 @@ export async function cmdArchive(root: string, args: string[] = []): Promise<voi
         sayJson({ dryRun: true, archived: false, commit: null, moved: [] });
         return;
       }
-      say("nothing to archive: PLANS.md ## Done and BUGS.md ## Fixed hold no finished entries");
+      say(NOTHING_TO_ARCHIVE_MESSAGE);
       return;
     }
     if (preview.status === "skipped") fail(`nothing would be archived: ${preview.reason}`);
@@ -501,7 +501,7 @@ export async function cmdArchive(root: string, args: string[] = []): Promise<voi
       sayJson({ archived: false, commit: null, moved: [] });
       return;
     }
-    say("nothing to archive: PLANS.md ## Done and BUGS.md ## Fixed hold no finished entries");
+    say(NOTHING_TO_ARCHIVE_MESSAGE);
     return;
   }
   if (outcome.status === "skipped") fail(`nothing archived: ${outcome.reason}`);
