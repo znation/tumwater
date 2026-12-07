@@ -8,6 +8,8 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ### `a failure naming only main's known failures approves without a re-run` failed once under load, then passed on the same tree (flake) (found by the ci role 2026-12-04)
 
+**Director handoff 2026-12-06** — the test's assertions now carry the attribution state (result decision path, full gate events with script/durationMs/failingTests, warnings, quarantine store), so the next red run names which path produced the lone `passed` event; the test could not be reproduced in 8 suite-env runs (fake-npm registry, as the flaked run used). Request file queued for the director.
+
 Symptom: the first full `npm test` run at tip 32433bbd recorded one failure in `test/review-precheck-flake.test.ts` — `AssertionError` from the test's `assert.deepEqual(gateChecks(root), [["gate", "failed"]])` (`dist/test/review-precheck-flake.test.js:41`): actual `["gate", "passed"]]`, expected `["gate", "failed"]]` — meaning the gate's first failed check was not observed by `reviewAheadOfMain`, so the known-failure short-circuit never fired. The file re-run isolated passed (`node --test dist/test/review-precheck-flake.test.js`, fail 0), and a full `npm test` re-run at the same tip passed (fail 0). No source fix applied; per the flake rule this entry names the test and the flake and nothing else. Same known-failure attribution area as the open 2026-12-03 `review-precheck-watch` flake entry, whose diagnostics snapshot will name the cause if this test reds again.
 
 **Validation gap:** no-repro — did not reproduce deterministically; two green re-runs (isolated and full suite) at the same tip.

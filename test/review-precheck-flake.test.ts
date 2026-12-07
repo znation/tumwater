@@ -39,8 +39,18 @@ test("a failure naming only main's known failures approves without a re-run", as
   // watch would have: the change's failure names only X, so the pre-check short-circuits.
   quarantineTests(root, ["X"], "gate check: ✖ X");
   const result = await reviewAheadOfMain(gateCtx(root, wt), freshRunnerState(root));
-  assert.equal(result.decision, "approved");
+  // On a red run this names the attribution state (the 2026-12-04 flake, BUGS.md): the result's
+  // decision path (verifiedHead = the check passed; knownMainFailures = the short-circuit fired),
+  // the FULL gate events (script, durationMs, failingTests tell which manifest ran), the warnings
+  // (a skip warning names an environmental skip), and the store the short-circuit reads.
+  const diag = (): string =>
+    `result=${JSON.stringify(result)} gateEvents=${JSON.stringify(
+      readEvents(root).filter((e) => e.type === "build_check"),
+    )} warnings=${JSON.stringify(warningMessagesOf(readEvents(root)))} quarantined=${JSON.stringify(
+      quarantinedTests(root),
+    )}`;
+  assert.equal(result.decision, "approved", diag());
   // The gate ran once and failed; the failure naming only X (a known main failure) is excused
   // before the re-run, so there is no second gate-scope check.
-  assert.deepEqual(gateChecks(root), [["gate", "failed"]]);
+  assert.deepEqual(gateChecks(root), [["gate", "failed"]], diag());
 });
