@@ -9,47 +9,78 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 5/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, streams that run, and ends with its result (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-run-stream.test.ts)
-
-**Needs review 2026-12-07 by feature: too large for one run** — two new modules (acp-turn.ts's event-following state machine over ~9 prompt/team events plus cancel semantics; acp-run-stream.ts's pi-log→ACP translation of message deltas, tool-call lifecycle, thinking and gate segments), server wiring for the currently-stubbed plain-text prompt path, a new feed skip hook, and two pi-fixture test files. Consider splitting: (a) acp-turn.ts + server wiring + feed skip, (b) acp-run-stream.ts streaming.
+### Paseo ACP, part 5a/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, and ends with that run's result (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-server.test.ts)
 
 **Goal.** D3 and D11: chatting with the Tumwater agent prompts the director, and Paseo's "agent
-finished" notification fires when the director has acted on it.
+finished" notification fires when the director has acted on it. This part follows the prompt
+through its lifecycle events; part 5b/10 streams the run's own output inside the open turn.
 
 **Approach.**
-- `acp-turn.ts`: plain text (no leading `/`) → `submitRolePromptAndWake(root, director, text)`,
-  keeping part 3's prompt id. A length-cap or other submit refusal answers an agent message with the
-  core's wording and `end_turn`, queuing nothing. Then follow the id through the events tail, per the
-  table in plans/paseo-acp.md "The prompt turn": a `tool_call` card "Queued for the director ·
-  position N" (`pending`); `prompt_taken {promptId}` → card `in_progress` naming `(source, run)` and
-  start streaming; `run_end` for that `(source, run)` → card `completed`/`failed`, final message
-  (result, summary, cost; for `queued`, the commit sha and "the merge shows in the feed"),
-  `end_turn`; `prompt_requeued` → card back to `pending` with the reason, keep waiting;
-  `prompt_discarded` or a `prompt_cancelled` from elsewhere → message naming it, `end_turn`. With
-  the team `down`, queue it, say "the team is stopped; pick running or /start to start it", `end_turn`.
-- `session/cancel`: before `prompt_taken`, withdraw it with part 3's cancel by id, card `failed`
-  "withdrawn", answer `cancelled`; after, stop streaming, message "the run continues; /abort director
-  stops it", answer `cancelled`. Both answer immediately (Paseo kills an agent that answers a cancel
-  late).
-- `acp-run-stream.ts`: tails `log/<source>.pi.jsonl` from the `prompt_taken` time and translates the
-  run's author segment (pi's vocabulary, every backend): assistant text → `agent_message_chunk`;
-  thinking → `agent_thought_chunk`; each tool call → `tool_call` with kind `execute` for bash,
-  `read`, `edit` for edit/write, `search` for grep/find/ls, else `other`, then `tool_call_update`
-  with status and output from `tool_execution_end`. A `tumwater_run {kind: "gate"}` segment becomes
-  one collapsed "Review gate" card with its verdict. Stops at the matching `run_end`.
-- The feed (part 4b) skips the director run card and prompt events this session's own turn is
-  showing.
+- New `src/acp/acp-turn.ts`: plain text (no leading `/`) → `submitRolePromptAndWake(root,
+  "director", text, undefined, undefined, idOut)` (src/operator/operator-intent.ts), keeping the
+  prompt id it reports. A length-cap or other submit refusal answers an agent message with the
+  core's wording and `end_turn`, queuing nothing. Then follow `eventsLogPath(root)` from its end at
+  submit, with `followFile` and `parseEventLine` as `startActivityFeed` does, per the table in
+  plans/paseo-acp.md "The prompt turn": a `tool_call` card "Queued for the director · position N"
+  (`pending`); `prompt_taken` with this `promptId` → card `in_progress` naming `(source, run)`;
+  `run_end` for that `(source, run)` → card `completed` (`failed` for a problem result), one final
+  agent message (result, summary, cost; for `queued`, the commit sha and "the merge shows in the
+  feed"), `end_turn`; `prompt_requeued` for this id → card back to `pending` with the reason, keep
+  waiting; `prompt_discarded` or a `prompt_cancelled` from elsewhere for this id → message naming
+  it, `end_turn`. With the team `down` (`teamLiveness`), queue it, say "the team is stopped; pick
+  running or /start to start it", `end_turn`.
+- Expose the turn's hooks for part 5b: a `taken(source, run, takenAtMs)` and `ended()` callback
+  point the turn calls, defaulting to no-ops, so 5b plugs streaming in without reshaping the turn.
+- `session/cancel` (`cancelSession` in src/acp/acp-server.ts): before `prompt_taken`, withdraw the
+  queue file with `cancelQueuedFile` (src/inbox/inbox-cancel.ts), card `failed` "withdrawn", answer
+  `cancelled`; after, message "the run continues; /abort director stops it", answer `cancelled`,
+  writing no abort request. Both answer at once (Paseo kills an agent that answers a cancel late).
+- src/acp/acp-server.ts: the `session/prompt` case keeps `/help` and replaces the
+  `NOT_SUPPORTED_TEXT` reply for plain text with the turn (other `/` commands keep the refusal
+  until part 6/10); the part-1 `Turn` record gives way to the run-following turn; an uninitialized
+  session keeps its existing reply. HELP_TEXT drops "Plain-text prompts … arrive in later releases".
+- src/acp/acp-feed.ts: `startActivityFeed` gains a skip hook (e.g. `isOwnTurn(ev)`) so the feed
+  does not repeat the director run card or prompt events this session's own open turn is showing.
 
 **Acceptance criteria.**
-- test/acp-turn.test.ts with simulated events and pi lines: queued → taken → streamed → ended
-  emits the card states and messages above and answers `end_turn` exactly once; a re-queue keeps the
-  turn open and the next take resumes; discard, cancel-from-elsewhere and team-down end it with
-  their messages; cancel before take removes the queue file and answers `cancelled`; cancel after
-  take answers `cancelled` without writing an abort request; an over-cap prompt queues nothing;
-  another session's prompt taken by the same director run is not mistaken for this one.
-- test/acp-run-stream.test.ts: pi-vocabulary fixtures from each backend's translator map to the
-  updates above; a gate segment folds to one card; output after the run's `run_end` is not shown.
-- Hand step H2 in plans/paseo-acp.md is the operator's live check.
+- test/acp-turn.test.ts, with events appended to a temp checkout's events log: queued → taken →
+  `run_end` emits the pending, in_progress and completed card states and the final message, and
+  answers `end_turn` exactly once; a `prompt_requeued` keeps the turn open and the next take
+  resumes it; discard, cancel-from-elsewhere and team-down each end it with their message; cancel
+  before take removes the queue file and answers `cancelled`; cancel after take answers `cancelled`
+  and writes no abort request; an over-cap prompt queues nothing and answers `end_turn`; another
+  prompt id taken by the same director run is not mistaken for this one.
+- While a session's turn is open on a director run, that session's feed at level `merges` sends no
+  card for that run; another session's feed still does (test in acp-turn or acp-server tests).
+- Plain text in an initialized session no longer answers "Not yet supported"; `/help` still answers
+  with the help text.
+
+### Paseo ACP, part 5b/10: the director run that reads a Paseo prompt streams into the open turn — its text, thinking, tool calls, and one collapsed review-gate card (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5a/10 landed; touches src/acp/acp-run-stream.ts src/acp/acp-turn.ts test/acp-run-stream.test.ts test/acp-turn.test.ts)
+
+**Goal.** D3: while the director works on the user's prompt, Paseo shows what it is doing, as a
+local coding agent would, between part 5a/10's `in_progress` card and its final message.
+
+**Approach.**
+- New `src/acp/acp-run-stream.ts`: started from part 5a's `taken(source, run, takenAtMs)` hook,
+  follows `log/<source>.pi.jsonl` (`followFile`, src/files/tail.ts) from the take and translates the
+  run's author segment — pi's vocabulary, which every backend's translator emits: assistant text →
+  `agent_message_chunk`; thinking → `agent_thought_chunk`; each tool call → `tool_call` with kind
+  `execute` for bash, `read`, `edit` for edit/write, `search` for grep/find/ls, else `other`, then
+  `tool_call_update` with status and output from `tool_execution_end`. A `tumwater_run {kind:
+  "gate"}` segment becomes one collapsed "Review gate" card with its verdict. Builders come from
+  src/acp/acp-updates.ts.
+- src/acp/acp-turn.ts: the `ended()` hook (the matching `run_end`) and a cancel after take stop the
+  stream, so nothing after either reaches the session.
+
+**Acceptance criteria.**
+- test/acp-run-stream.test.ts: pi-vocabulary fixture lines (assistant text, thinking, a bash call,
+  an edit call, a grep call, an unknown tool) map to the update kinds and tool kinds above, each
+  tool card closing with its status; a gate segment folds to exactly one "Review gate" card carrying
+  its verdict; lines written after the run's `run_end` are not sent.
+- test/acp-turn.test.ts: a turn taken by a run whose pi log gets lines streams them between the
+  `in_progress` card and the final message; after a cancel past the take, further pi lines send
+  nothing.
+- Hand step H2 in plans/paseo-acp.md is the operator's live check, once this part lands.
 
 ### Paseo ACP, part 6/10: team controls from Paseo — the mode picker runs, pauses and stops the team, and `/init`, `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4b/10 landed; touches src/acp/acp-commands.ts src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts)
 
@@ -119,12 +150,12 @@ Paseo, with the same commit and wake the dashboard does.
   the asker; answering a stale number refuses.
 - The dashboard's backlog tests pass unchanged.
 
-### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5/10 and part 6/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts)
+### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5b/10 and part 6/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts)
 
 **Goal.** D7 "role prompts and images".
 
 **Approach.**
-- `/prompt <role> <text>` runs part 5's turn against that role's queue: `submitRolePromptAndWake`
+- `/prompt <role> <text>` runs part 5a's turn (with part 5b's streaming) against that role's queue: `submitRolePromptAndWake`
   with the role, the same card states, and streaming from the runner that took it (`prompt_taken`'s
   `source`, e.g. `feature-2`, read from that runner's `pi.jsonl`). Unknown role → suggestion,
   nothing queued.
@@ -141,7 +172,7 @@ Paseo, with the same commit and wake the dashboard does.
   oversize image, an unsupported type, and a role whose model cannot read images (with no reroute)
   each refuse with the inbox's own sentence and queue nothing; a reroute notice is passed on.
 
-### Paseo ACP, part 9/10: after Paseo closes an idle Tumwater agent, the next prompt reconnects to the same session and opens with one catch-up message covering what the team did meanwhile and what became of pending prompts (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Reattach after idle cleanup"; requires Paseo ACP part 5/10 landed; touches src/acp/acp-session-state.ts src/acp/acp-catch-up.ts src/acp/acp-server.ts src/acp/acp-feed.ts src/paths.ts test/acp-reattach.test.ts)
+### Paseo ACP, part 9/10: after Paseo closes an idle Tumwater agent, the next prompt reconnects to the same session and opens with one catch-up message covering what the team did meanwhile and what became of pending prompts (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Reattach after idle cleanup"; requires Paseo ACP part 5a/10 landed; touches src/acp/acp-session-state.ts src/acp/acp-catch-up.ts src/acp/acp-server.ts src/acp/acp-feed.ts src/paths.ts test/acp-reattach.test.ts)
 
 **Goal.** D5: Paseo ends an idle ACP process after an hour, the team keeps running, and returning to
 the agent should feel continuous.
