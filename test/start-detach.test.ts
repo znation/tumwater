@@ -9,7 +9,7 @@ import { initProject } from "../src/init/init.js";
 import { defaultConfig } from "../src/config/config.js";
 import { readTeamLease, teamLiveness } from "../src/team/team-liveness.js";
 import { orchestratorStatePath, startLogPath } from "../src/paths.js";
-import { startTeamDetached, type DetachedStartOutcome } from "../src/cli/cli-start.js";
+import { startTeamDetached, type DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";

@@ -13,7 +13,7 @@ import { commonGitDir } from "../git/git.js";
 import { readTeamLease, teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
 import { isTeamPaused } from "../team/team-state.js";
 import { readOrchestratorInfo } from "../team/team-orchestrator-info.js";
-import { startTeamDetached, type DetachedStartOutcome } from "../cli/cli-start.js";
+import { startTeamDetached, type DetachedStartOutcome } from "../cli/cli-start-detach.js";
 import { loadConfigCached } from "../config/config.js";
 import { runnerIds } from "../roles/runner-ids.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
@@ -89,7 +89,8 @@ export interface TeamFacts {
 export interface SessionOpenDeps {
   /** This checkout's team reading (src/team/team-liveness.ts). */
   readLiveness: (root: string) => TeamLiveness;
-  /** The detached launch (src/cli/cli-start.ts's startTeamDetached), called with no flags. */
+  /** The detached launch (src/cli/cli-start-detach.ts's startTeamDetached), called with no
+   * flags. */
   launchTeam: (root: string, flags: string[]) => Promise<DetachedStartOutcome>;
   /** Is the team-wide pause marker standing (src/team/team-state.ts). */
   readPaused: (root: string) => boolean;

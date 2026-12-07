@@ -38,7 +38,7 @@ import {
   type ToolCallKind,
   type ToolCallStatus,
 } from "../src/acp/acp-updates.js";
-import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
+import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";

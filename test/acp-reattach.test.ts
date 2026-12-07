@@ -21,7 +21,7 @@ import { queuedFiles } from "../src/inbox/inbox.js";
 import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
 import type { SessionOpenDeps } from "../src/acp/acp-session-open.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
-import type { DetachedStartOutcome } from "../src/cli/cli-start.js";
+import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 

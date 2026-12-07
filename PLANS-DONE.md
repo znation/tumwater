@@ -40,7 +40,7 @@ path is needed here.
   `signalled` / `gone` / `not running`; `cmdStop` calls it and keeps its existing wording and exit
   behavior. The pid-recycling caveat `orchestratorAlive` already accepts applies unchanged.
 - `session/set_mode` in src/acp/acp-server.ts, answered at once: `stopped` → `stopTeamNow`; `running`
-  → `startTeamDetached` (src/cli/cli-start.ts) when `teamLiveness` is down, `resumeTeam`
+  → `startTeamDetached` (src/cli/cli-start-detach.ts) when `teamLiveness` is down, `resumeTeam`
   (src/team/team-state.ts) when paused; `paused` → `pauseTeam`, refused with "the team is stopped;
   pick running to start it" while down. The mode ids are the ones src/acp/acp-session-open.ts
   (`AGENT_MODES` / `currentModeId`) already announces.
@@ -758,7 +758,7 @@ guard's verified finding), so the deny decision reaches the model as the tool's 
 
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (retired 2026-12-06 by the plan role)
 
-**Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in this file (part 2b/10, done 2026-12-06 by the feature role), and `startTeamDetached` is exported from src/cli/cli-start.ts, the `--detach` flag is specced in src/cli/cli-flag-specs.ts, documented in docs/cli.md, and pinned by test/start-detach.test.ts. This Planned heading was a stale duplicate left behind by the merge.**
+**Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in this file (part 2b/10, done 2026-12-06 by the feature role), and `startTeamDetached` is exported from src/cli/cli-start-detach.ts, the `--detach` flag is specced in src/cli/cli-flag-specs.ts, documented in docs/cli.md, and pinned by test/start-detach.test.ts. This Planned heading was a stale duplicate left behind by the merge.**
 
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/paths.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts) — done 2026-12-06 by the feature role
 

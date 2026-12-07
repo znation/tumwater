@@ -1,21 +1,16 @@
 /** `tumwater start`'s implementation, with its supervisor half
- * (src/cli/cli-start-supervisor.ts) and its exit-summary half (src/cli/cli-start-summary.ts).
+ * (src/cli/cli-start-supervisor.ts), its exit-summary half (src/cli/cli-start-summary.ts), and
+ * its detached-launch half (src/cli/cli-start-detach.ts).
  * cli.ts stays the pure dispatcher; `tumwater init` lives in cli/cli-init.ts and every other
  * command it dispatches delegates to its own module (cli-operator-commands.ts,
  * inbox/prompt-commands.ts, cli-config-commands.ts, cli-log-commands.ts,
  * cli-doctor-command.ts, …). */
-import fs from "node:fs";
-import path from "node:path";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { baseRoleOf, runnerIds } from "../roles/runner-ids.js";
-import { startLogPath } from "../paths.js";
 import { knownRoleIds } from "../config/config.js";
 import { unknownRoleMessage } from "../roles/roles.js";
 import { fail, say, sayJson } from "../terminal.js";
 import { durationLabel } from "../text/duration.js";
-import { nonEmptyLines } from "../text/text.js";
 import {
   failRivalShapes,
   GUI_TOKEN_ENV,
@@ -26,7 +21,8 @@ import {
 import { cancelScheduledStop, scheduledStopAt } from "../team/team-state.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import { elsewhereRefusal, restartingRefusal, teamLiveness } from "../team/team-liveness.js";
-import { expectedSupervisorPid, SUPERVISED_ENV, SUPERVISOR_PID_ENV } from "../process/supervisor.js";
+import { expectedSupervisorPid } from "../process/supervisor.js";
+import { reportDetachedStart } from "./cli-start-detach.js";
 import { runStartupCheck, runStartupProblem } from "../gates/startup-gates.js";
 import { logEvent, subscribeEvents } from "../events/events.js";
 import { formatEvent } from "../events/event-format.js";
@@ -514,145 +510,6 @@ export async function cmdStart(root: string, args: string[]): Promise<void> {
     return;
   }
   await runSupervisedGeneration({ root, config, mainBranch, branchArg, once, json, forMs, roleFilter });
-}
-
-/** How long a detached launch waits for the team to read `running` before calling the launch
- * failed: a cold team start runs the startup gate, takes the lease, spawns its generation, and
- * writes orchestrator.json — anything slower is a launch worth reporting with the log's tail. */
-const DETACH_READY_TIMEOUT_MS = 60_000;
-
-/** The detached start log's rotate ceiling: past it the log moves to start.log.1 (replacing the
- * previous archive) and a fresh log begins, so one long-lived checkout's log cannot grow without
- * bound. */
-const DETACH_LOG_MAX_BYTES = 16 * 1024 * 1024;
-
-/** The log tail a failed launch prints (and hands part 4's session for its first message). */
-const DETACH_TAIL_LINES = 20;
-
-/** The CLI entry the detached child re-runs: this module's own ../cli.js (dist/src/cli.js once
- * built), derived from the module URL rather than process.argv[1] — a part-4 caller of
- * startTeamDetached runs inside a process whose argv[1] is not the CLI at all. */
-const CLI_ENTRY = fileURLToPath(new URL("../cli.js", import.meta.url));
-
-/** What a detached launch decided: `started` with the background team's pid, or `failed` with
- * the log's tail and the one-line reason. `log` is the absolute start-log path; part 4 (the ACP
- * session's /start) calls startTeamDetached in-process and renders the outcome itself. */
-export interface DetachedStartOutcome {
-  status: "started" | "failed";
-  /** The background team's supervisor pid (the launcher's child), when it started. */
-  pid?: number;
-  log: string;
-  /** The log's last lines when it failed — the evidence for why. */
-  tail?: string;
-  /** The one-line failure reason ("the child exited (code N)", "no running team after N s"). */
-  reason?: string;
-}
-
-/** Move the start log aside when it has grown past the rotate ceiling (start.log.1 replaces the
- * previous archive; a fresh log then begins). Best-effort: a failed rotate never blocks a
- * launch. */
-function rotateStartLog(log: string): void {
-  try {
-    if (fs.statSync(log).size > DETACH_LOG_MAX_BYTES) fs.renameSync(log, `${log}.1`);
-  } catch {
-    // No log yet (nothing to rotate) or an unusable one: the append below reports any real problem.
-  }
-}
-
-/** The log's last DETACH_TAIL_LINES lines, or a placeholder when it cannot be read. */
-function logTail(log: string): string {
-  try {
-    const lines = nonEmptyLines(fs.readFileSync(log, "utf8"));
-    return lines.slice(-DETACH_TAIL_LINES).join("\n");
-  } catch {
-    return "(the start log could not be read)";
-  }
-}
-
-/** Launch `tumwater start` in the background: spawn this same CLI with the flags minus --detach,
- * detached from the launcher's process group, its stdout+stderr appended to .tumwater/log/start.log
- * (a dated header line per launch, rotated past the ceiling), the supervised markers stripped from
- * its environment so it takes the supervisor path, and --token's value moved off the child's argv
- * onto the dashboard token env var. Then wait up to DETACH_READY_TIMEOUT_MS for teamLiveness to
- * read `running` — or fail at once when the child exits first, with the log's tail. Exported so
- * the ACP session's /start (part 4) can call it in-process; `cmdStart`'s --detach branch renders
- * the outcome. */
-export async function startTeamDetached(root: string, flags: string[]): Promise<DetachedStartOutcome> {
-  const log = startLogPath(root);
-  fs.mkdirSync(path.dirname(log), { recursive: true });
-  rotateStartLog(log);
-  // The launcher consumes --detach (its own mode) and --json (its acknowledgement): the child
-  // is a plain `start` — the same flags minus both, so the child's own --json gate (valid only
-  // with --once/--for) cannot refuse the launch the operator just asked for.
-  const childFlags = flags.filter((f) => f !== "--detach" && f !== "--json");
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  // The markers a supervised generation carries must not ride into the background team: without
-  // them the child takes the supervisor path (spawns its own generation and holds the lease).
-  delete env[SUPERVISED_ENV];
-  delete env[SUPERVISOR_PID_ENV];
-  // The token rides the env, never the child's argv: the OS process table is world-readable and
-  // the background team is long-lived (the same rule handleTokenFlag applies to this process).
-  const tokenAt = childFlags.indexOf("--token");
-  if (tokenAt >= 0) {
-    env[GUI_TOKEN_ENV] = childFlags[tokenAt + 1] ?? "";
-    childFlags.splice(tokenAt, 2);
-  }
-  const fd = fs.openSync(log, "a");
-  try {
-    fs.writeSync(fd, `\n--- ${new Date().toISOString()} tumwater start --detach (launcher pid ${process.pid}) ---\n`);
-    const child = spawn(process.execPath, [CLI_ENTRY, "start", ...childFlags], {
-      cwd: root,
-      detached: true, // its own process group: the launcher's group death cannot reach the team
-      stdio: ["ignore", fd, fd], // stdin ignored; the team's output appends to the log
-      env,
-    });
-    let exited: { code: number | null; signal: string | null } | undefined;
-    child.once("exit", (code, signal) => {
-      exited = { code, signal };
-    });
-    child.unref(); // the launcher must not wait on the child's stdio or event loop
-    const deadline = Date.now() + DETACH_READY_TIMEOUT_MS;
-    for (;;) {
-      if (exited !== undefined)
-        return {
-          status: "failed",
-          log,
-          tail: logTail(log),
-          reason: exited.signal !== null ? `the child exited on signal ${exited.signal}` : `the child exited (code ${exited.code})`,
-        };
-      if (teamLiveness(root).state === "running") return { status: "started", pid: child.pid, log };
-      if (Date.now() >= deadline)
-        return { status: "failed", log, tail: logTail(log), reason: `no running team after ${DETACH_READY_TIMEOUT_MS / 1000} s` };
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-/** Render a detached launch's outcome on the terminal: --json prints the one acknowledgement
- * object (the human tail prose would break the document's stdout), the prose path prints the
- * started line or the log's tail. A failed launch exits 1 on both paths, through fail()'s one
- * failure exit. */
-async function reportDetachedStart(root: string, args: string[], json: boolean): Promise<void> {
-  const outcome = await startTeamDetached(root, args);
-  if (json) {
-    const doc: { command: string; status: "started" | "failed"; pid?: number; log: string } = {
-      command: "start",
-      status: outcome.status,
-      log: outcome.log,
-    };
-    if (outcome.pid !== undefined) doc.pid = outcome.pid;
-    sayJson(doc);
-    if (outcome.status === "failed") fail(outcome.reason ?? "the background team did not start");
-    return;
-  }
-  if (outcome.status === "started") {
-    say(`team started in the background (pid ${outcome.pid}); output in ${path.relative(root, outcome.log)} — follow it with \`tumwater logs --start-log -f\``);
-    return;
-  }
-  say(outcome.tail ?? "");
-  fail(`${outcome.reason ?? "the background team did not start"} — the last ${DETACH_TAIL_LINES} lines of ${path.relative(root, outcome.log)} are above`);
 }
 
 /** Arm the windowed run's deadline timer: the one home of the arming `cmdStart` does for

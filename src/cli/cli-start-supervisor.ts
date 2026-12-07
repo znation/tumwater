@@ -3,8 +3,9 @@
  * child alive beside it (`superviseDashboard`), and the `--gui` child-arg plan and dashboard
  * child-env wiring (`guiChildPlan`, `dashboardChildEnv`). `src/cli/cli-start.ts`
  * keeps `cmdStart` (the boot and the run loop), the invocation guards, the window's deadline
- * and scheduled-stop watchdogs, and the exit-summary half lives in `src/cli/cli-start-summary.ts`;
- * this module holds only the supervisor's child control, so the largest command module is no
+ * and scheduled-stop watchdogs; the exit-summary half lives in `src/cli/cli-start-summary.ts`,
+ * the detached-launch half in `src/cli/cli-start-detach.ts`; this module holds only the
+ * supervisor's child control, so the largest command module is no
  * longer also the home of every way a run is supervised and reported. The supervisor machinery
  * loads lazily (see `superviseStartCommand`), so a command that never boots the team never
  * compiles the orchestrator/merge pipeline it pulls. */

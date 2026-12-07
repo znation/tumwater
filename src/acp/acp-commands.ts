@@ -27,7 +27,7 @@ import {
   resumeRole,
   resumeTeam,
 } from "../team/team-state.js";
-import { startTeamDetached, type DetachedStartOutcome } from "../cli/cli-start.js";
+import { startTeamDetached, type DetachedStartOutcome } from "../cli/cli-start-detach.js";
 import { snapshot } from "../status/status-data.js";
 import type { StatusSnapshot } from "../status/status-types.js";
 import { initProject, type InitResult } from "../init/init.js";

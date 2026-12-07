@@ -456,7 +456,8 @@ export function eventsArchivePath(root: string, generation = 1): string {
 }
 
 /** The detached start's output log (`tumwater start --detach` appends the background team's
- * stdout+stderr here, a dated header line per launch; src/cli/cli-start.ts's startTeamDetached).
+ * stdout+stderr here, a dated header line per launch; src/cli/cli-start-detach.ts's
+ * startTeamDetached).
  * Lives beside eventsLogPath so the two log readers share one directory. */
 export function startLogPath(root: string): string {
   return path.join(tumwaterDir(root), "log", "start.log");
