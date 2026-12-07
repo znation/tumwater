@@ -137,6 +137,23 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
   const sessions = new Map<string, AcpSession>();
   const turns = new Map<string, Turn>();
 
+  // The session/new response writes first; the updates follow as session/updates the peer
+  // translates into timeline cards (plans/paseo-acp.md fact 2 — between turns are shown).
+  // The handler returns on a promise-resolution microtask so the transport writes the
+  // response, then the setImmediate macrotask sends the notification strictly after it —
+  // awaiting here instead would hold the response until after the notification, reversing
+  // the order.
+  const sendUpdatesAfterResponse = (sessionId: string, updates: unknown[]): void => {
+    setImmediate(() => {
+      for (const update of updates) {
+        server.sendNotification("session/update", {
+          sessionId,
+          update,
+        });
+      }
+    });
+  };
+
   const handleRequest = async (method: string, params: unknown): Promise<unknown> => {
     const args = (typeof params === "object" && params !== null ? params : {}) as Record<string, unknown>;
     switch (method) {
@@ -165,18 +182,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         if (!initialized) {
           sessions.set(session.sessionId, session);
           const message = notInitializedMessage(session);
-          // The response goes out first; the message follows as a session/update the peer
-          // translates into a timeline card (plans/paseo-acp.md fact 2 — between turns are
-          // shown). The handler returns first so the transport writes the response on the
-          // promise-resolution microtask; the setImmediate macrotask then sends the
-          // notification, which runs strictly after that write — awaiting here instead would
-          // hold the response until after the notification, reversing the order.
-          setImmediate(() => {
-            server.sendNotification("session/update", {
-              sessionId: session.sessionId,
-              update: agentMessageChunk(message),
-            });
-          });
+          sendUpdatesAfterResponse(session.sessionId, [agentMessageChunk(message)]);
           return { sessionId: session.sessionId };
         }
         // Part 4a: attach, start or refuse before the session exists — an elsewhere refusal
@@ -189,14 +195,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         sessions.set(session.sessionId, session);
         // Same ordering as above: the response writes first, then the title update and the
         // one greeting, both after it, in send order.
-        setImmediate(() => {
-          for (const update of opened.updates) {
-            server.sendNotification("session/update", {
-              sessionId: session.sessionId,
-              update,
-            });
-          }
-        });
+        sendUpdatesAfterResponse(session.sessionId, opened.updates);
         return {
           sessionId: session.sessionId,
           modes: opened.modes,
@@ -219,7 +218,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         const replyText = text.trim() === "/help" ? HELP_TEXT : NOT_SUPPORTED_TEXT;
         server.sendNotification("session/update", {
           sessionId: session.sessionId,
-          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: replyText } },
+          update: agentMessageChunk(replyText),
         });
         return { stopReason: "end_turn" };
       }
