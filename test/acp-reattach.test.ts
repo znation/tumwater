@@ -148,9 +148,12 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
 test("resume skips a rotated archive the cursor has already seen and counts only the gap's events", async () => {
   const dir = repo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
-  // Two events land before the session opens, so its seeded cursor names the second one: after
-  // the rotation below, that archive's newest event is exactly at the cursor — the whole file
-  // is already seen and the gap read skips it without reading its bytes.
+  // One oversized line lands first: it pushes the archive past the 64 KB tail window so the
+  // skip's windowed read is distinguishable from a whole-file read below, and the window then
+  // starts mid-line — the torn-fragment drop is exercised too. Two events follow, so the
+  // session's seeded cursor names the last one: after the rotation below, the archive's newest
+  // event is exactly at the cursor — the whole file is already seen.
+  logEvent(dir, { source: "feature", type: "wake", padding: "x".repeat(80 * 1024) });
   logEvent(dir, { source: "tumwater", type: "run_start", run: 1 });
   logEvent(dir, { source: "feature", type: "merged", commit: "abc1234def5678", summary: "the fix" });
   const sessionId = await openSession(first.client, dir);
@@ -161,13 +164,37 @@ test("resume skips a rotated archive the cursor has already seen and counts only
   fs.renameSync(eventsLogPath(dir), eventsLogPath(dir) + ".1");
   logEvent(dir, { source: "bugfix", type: "question_posted", question: "which backend?" });
 
+  // The skip is a read-path decision the catch-up message cannot show, so record every
+  // fs.readSync length the resume makes: the archive's whole-file read (readCompleteLines'
+  // single size-length call) is the only read at least as long as the archive, and the tail
+  // window answers with exactly one ARCHIVE_TAIL_BYTES-length read. fs.readFileSync goes
+  // through Node's internal binding, not this export, so state-file reads add no noise.
+  const archivePath = eventsLogPath(dir) + ".1";
+  const archiveSize = fs.statSync(archivePath).size;
+  assert.ok(archiveSize > 64 * 1024, "the fixture archive outgrows the tail window");
+  const readLengths: number[] = [];
+  const realReadSync = fs.readSync;
+  (fs as { readSync: unknown }).readSync = function (...args: unknown[]): number {
+    const got = Reflect.apply(realReadSync, fs, args) as number;
+    readLengths.push(typeof args[3] === "number" ? (args[3] as number) : -1);
+    return got;
+  };
   const second = serverRig({ states: [{ state: "running", pid: 202 }] });
-  await second.client.request("session/resume", { sessionId, cwd: dir });
-  const notes = await sessionUpdates(second.client, 1);
-  const [catchUp] = texts(notes);
-  // The skipped archive's seen events contribute nothing (the pre-rotation merge is not
-  // re-counted), and the live log's one new event is the whole gap.
-  assert.match(catchUp!, /While the agent was closed: 1 new question\./);
+  try {
+    await second.client.request("session/resume", { sessionId, cwd: dir });
+    const notes = await sessionUpdates(second.client, 1);
+    const [catchUp] = texts(notes);
+    // The skipped archive's seen events contribute nothing (the pre-rotation merge is not
+    // re-counted), and the live log's one new event is the whole gap.
+    assert.match(catchUp!, /While the agent was closed: 1 new question\./);
+    assert.ok(
+      !readLengths.some((len) => len >= archiveSize),
+      `the fully-seen archive was never read whole (reads: ${readLengths.join(", ")})`,
+    );
+    assert.ok(readLengths.includes(64 * 1024), "the skip answered from the 64 KB tail window");
+  } finally {
+    (fs as { readSync: unknown }).readSync = realReadSync;
+  }
   first.client.close();
   second.client.close();
 });
