@@ -161,6 +161,44 @@ test("the state heal folds both id-named files into the newer copy under the new
 });
 
 
+test("a failed artifact move is reported verbatim and the other artifacts still move", async () => {
+  const root = makeRepo();
+  const sha = sh(root, "git", "rev-parse", "HEAD");
+  sh(root, "git", "branch", "tumwater/oldy");
+  put(statePath(root, "oldy"), JSON.stringify({ role: "oldy", runs: 2, lastRunEndedAt: 5 }));
+  put(roleNotesPath(root, "oldy"), "notes");
+  const target = statePath(root, "newy");
+  // Inject the fault at the one syscall the state move uses: a rename that fails with a real
+  // errno shape (a permissions/IO failure the migration cannot prevent), so the attempt catch
+  // reports it verbatim instead of the move succeeding or the failure being swallowed.
+  const original = fs.renameSync;
+  fs.renameSync = ((from: fs.PathLike, to: fs.PathLike, ...rest: unknown[]): void => {
+    if (String(to) === target) {
+      const err = new Error(`EACCES: permission denied, rename '${String(from)}' -> '${target}'`) as NodeJS.ErrnoException;
+      err.code = "EACCES";
+      throw err;
+    }
+    (original as (f: fs.PathLike, t: fs.PathLike, ...r: unknown[]) => void)(from, to, ...rest);
+  }) as typeof fs.renameSync;
+  let notes: { moved: string[]; kept: string[]; failed: string[] };
+  try {
+    notes = await migrateLegacyRoleIds(root, MAP);
+  } finally {
+    fs.renameSync = original;
+  }
+  assert.equal(notes.failed.length, 1, "only the state move fails");
+  const failure = notes.failed[0];
+  assert.ok(failure !== undefined);
+  assert.ok(failure.startsWith(`could not move state ${statePath(root, "oldy")}: `), `the failed line names the artifact: ${failure}`);
+  assert.ok(failure.includes("EACCES"), `the failure carries the error's own message: ${failure}`);
+  assert.deepEqual(notes.kept, []);
+  assert.deepEqual(notes.moved, ["renamed branch tumwater/oldy to tumwater/newy", `moved ${roleNotesPath(root, "oldy")} to ${roleNotesPath(root, "newy")}`], "the other artifacts move despite the failure");
+  assert.equal(await refSha(root, "refs/heads/tumwater/newy"), sha);
+  assert.equal(fs.readFileSync(statePath(root, "oldy"), "utf8"), JSON.stringify({ role: "oldy", runs: 2, lastRunEndedAt: 5 }), "the failed state file stays under the old id, untouched");
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(fs.readFileSync(roleNotesPath(root, "newy"), "utf8"), "notes");
+});
+
 test("renaming a legacy role moves its lessons file along with its note", async () => {
   const root = makeRepo();
   const lesson = "<!-- next: L2 -->\n- L1 (2026-11-12): keep the test runner out of the repo root\n";
