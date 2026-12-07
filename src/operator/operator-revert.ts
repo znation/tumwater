@@ -1,6 +1,6 @@
 import { loadConfigSafe } from "../config/config.js";
 import { withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
-import { currentBranch, headOf, isMergedInto, targetBranch } from "../git/git.js";
+import { currentBranch, gitLines, headOf, isMergedInto, targetBranch } from "../git/git.js";
 import { GitError, commitOnlyArgs, gitTry, gitTryOrEmpty, runGit } from "../git/git-run.js";
 import { stampedRole, stampedSubject } from "../run/commit-message.js";
 import { shortSha } from "../text/format.js";
@@ -34,9 +34,7 @@ async function revertCommitIn(
   // unrelated change of another path staged after the clean check. `--no-renames` keeps a rename's
   // two halves as separate path lines: the default name-only collapses a detected rename to its
   // destination, which would commit only half and leave the other half staged with a dirty tree.
-  const pathsSpec = (await gitTryOrEmpty(wt, "diff", "--cached", "--name-only", "--no-renames"))
-    .split("\n")
-    .filter((p) => p.length > 0);
+  const pathsSpec = gitLines(await gitTryOrEmpty(wt, "diff", "--cached", "--name-only", "--no-renames"));
   if ((await gitTry(wt, ...(await commitOnlyArgs(wt, message, pathsSpec)))) === null) {
     await gitTry(wt, "revert", "--abort");
     return { ok: false, error: `the revert of ${shortSha(sha)} did not commit; nothing was committed` };
@@ -128,9 +126,7 @@ export async function previewRevert(
     const target = await resolveRevertSubject(root, ref);
     if (!target.ok) return target;
     const { full, primary, subject } = target;
-    const paths = (await runGit(root, ["diff", "--name-only", "--no-renames", full + "^", full]))
-      .split("\n")
-      .filter((p) => p.length > 0);
+    const paths = gitLines(await runGit(root, ["diff", "--name-only", "--no-renames", full + "^", full]));
     const head = await headOf(root, "HEAD");
     let applies = true;
     try {

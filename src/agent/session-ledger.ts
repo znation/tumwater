@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { daysAgoMs, dirEntryNames, ensureParentDir, readTextOrNull, statOrNull, terminateTornTail, walkFiles, writeTextAtomic } from "../files/files.js";
 import { isJsonObject } from "../files/json-object.js";
+import { nonEmptyLines } from "../text/text.js";
 import { THREAD_ID_RE, indexRollouts } from "./codex/codex-rollout.js";
 import type { PiRunKind } from "../pi/pi-event-line.js";
 
@@ -102,8 +103,7 @@ export function readSessions(dir: string): SessionRecord[] {
   const text = readTextOrNull(sessionLedgerPath(dir));
   if (text === null) return [];
   const out: SessionRecord[] = [];
-  for (const line of text.split("\n")) {
-    if (!line) continue;
+  for (const line of nonEmptyLines(text)) {
     try {
       const record: unknown = JSON.parse(line);
       if (isSessionRecord(record)) out.push(record);
@@ -193,7 +193,7 @@ export function pruneSessionLedgers(sessionsRoot: string, days: number): number 
     if (!entry.isFile() || entry.name !== SESSION_LEDGER_FILE) return;
     const text = readTextOrNull(file);
     if (text === null) return;
-    const lines = text.split("\n").filter((line) => line !== "");
+    const lines = nonEmptyLines(text);
     const kept: string[] = [];
     let dropped = 0;
     for (const line of lines) {
@@ -226,7 +226,7 @@ export function pruneSessionLedgers(sessionsRoot: string, days: number): number 
  * handled. */
 function readPruneResume(file: string | undefined): Set<string> {
   if (file === undefined) return new Set();
-  return new Set((readTextOrNull(file) ?? "").split("\n").filter((line) => line !== ""));
+  return new Set(nonEmptyLines(readTextOrNull(file) ?? ""));
 }
 
 /** Append one handled id to the resume record. Best effort: a record that cannot be written

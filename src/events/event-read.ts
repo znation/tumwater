@@ -1,4 +1,5 @@
 import { dayKey } from "../text/datetime.js";
+import { nonEmptyLines } from "../text/text.js";
 import { finiteNumber, nonNegativeNumber, parseJsonObject } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
@@ -262,7 +263,7 @@ function scanEventTailWithEnd(file: string, limit: number): { events: HarnessEve
     return newlines >= limit + 1;
   });
 
-  const lines = text.split("\n").filter(Boolean);
+  const lines = nonEmptyLines(text);
   // A torn trailing line (no final \n — a write in flight, or between a crash and the next
   // event) would occupy one of the `limit` slots below and fail to parse: hold it back until
   // its newline lands, the same policy as readCompleteLines.

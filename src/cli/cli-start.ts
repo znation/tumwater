@@ -15,6 +15,7 @@ import { knownRoleIds } from "../config/config.js";
 import { unknownRoleMessage } from "../roles/roles.js";
 import { fail, say, sayJson } from "../terminal.js";
 import { durationLabel } from "../text/duration.js";
+import { nonEmptyLines } from "../text/text.js";
 import {
   failRivalShapes,
   GUI_TOKEN_ENV,
@@ -561,7 +562,7 @@ function rotateStartLog(log: string): void {
 /** The log's last DETACH_TAIL_LINES lines, or a placeholder when it cannot be read. */
 function logTail(log: string): string {
   try {
-    const lines = fs.readFileSync(log, "utf8").split("\n").filter((l) => l !== "");
+    const lines = nonEmptyLines(fs.readFileSync(log, "utf8"));
     return lines.slice(-DETACH_TAIL_LINES).join("\n");
   } catch {
     return "(the start log could not be read)";

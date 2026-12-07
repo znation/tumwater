@@ -5,7 +5,7 @@
 
 import { execFileAsync } from "../process/process.js";
 import { moreSuffix } from "../text/phrases.js";
-import { collapseWhitespace, truncate } from "../text/text.js";
+import { collapseWhitespace, nonEmptyLines, truncate } from "../text/text.js";
 
 const MAX_CRITERIA = 5;
 const GREP_TIMEOUT_MS = 20_000;
@@ -160,7 +160,7 @@ export async function acceptanceGrepFindings(
         (r) => r.stdout,
         () => "",
       );
-      const lines = out.split("\n").filter((l) => l !== "");
+      const lines = nonEmptyLines(out);
       if (lines.length === 0) continue;
       const shown = lines.slice(0, 5).map((l) => truncate(l, 200)).join("; ");
       findings.push(

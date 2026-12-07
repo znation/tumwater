@@ -2,7 +2,7 @@ import path from "node:path";
 import { loadConfigSafe } from "../config/config.js";
 import { mergeLockDir, MERGE_LOCK_WAIT_MS, worktreesDir } from "../paths.js";
 import { withLock } from "../concurrency/lock.js";
-import { currentBranch, headOf, isDirty, isMergedInto, targetBranch } from "../git/git.js";
+import { currentBranch, gitLines, headOf, isDirty, isMergedInto, targetBranch } from "../git/git.js";
 import { committerIdentArgs, git, gitTry, runGit } from "../git/git-run.js";
 import { shortSha } from "../text/format.js";
 import { conflictedFiles } from "../merge/merge-git.js";
@@ -85,7 +85,7 @@ async function rangeCommits(root: string, base: string, refSha: string): Promise
  * Takes the same `base` steerRange resolved for rangeCommits. */
 async function rangePaths(root: string, base: string, refSha: string): Promise<string[]> {
   const out = await git(root, "diff", "--name-only", "--no-renames", base, refSha);
-  return out.split("\n").filter((p) => p.length > 0);
+  return gitLines(out);
 }
 
 /** A refusal when the range would write into tumwater's own state dir, or null. */

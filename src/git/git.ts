@@ -1,5 +1,6 @@
 import { errCode } from "../errno.js";
 import { isDirectory } from "../files/files.js";
+import { nonEmptyLines } from "../text/text.js";
 import fs from "node:fs";
 import path from "node:path";
 import { GIT_TIMEOUT_MS, commitAuthorArgs, committerIdentArgs, execGitBounded, git, gitCouldNotStart, gitTry, gitTryOrEmpty } from "./git-run.js";
@@ -376,7 +377,7 @@ export async function fileContentAt(cwd: string, rev: string, file: string): Pro
 /** The non-empty lines of a completed git command's stdout — the shape every
  * porcelain/log/list parser starts from. Null output (a failed run) yields no lines. */
 export function gitLines(out: string | null): string[] {
-  return out ? out.split("\n").filter(Boolean) : [];
+  return out ? nonEmptyLines(out) : [];
 }
 
 /** The repo's local branch names — what an error message lists when a named branch does not

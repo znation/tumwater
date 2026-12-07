@@ -144,6 +144,14 @@ export function asList(value: string | readonly string[]): readonly string[] {
   return typeof value === "string" ? [value] : value;
 }
 
+/** The lines of `text` with the empty ones dropped: the one home of the split-then-filter that
+ * the session ledger (three readers), the start-log and event-log tails, the acceptance greps
+ * and gitLines each spelled by hand. Only `""` is dropped (a trailing newline's empty last
+ * element goes; a whitespace-only line stays), the filter each reader used before. */
+export function nonEmptyLines(text: string): string[] {
+  return text.split("\n").filter((line) => line !== "");
+}
+
 /** Drop the blank lines at the start of `lines`, in place — the one home of the
  * leading-blank trim loop shared by the backlog writer's section-content rebuild and
  * `questions answer`'s tail slice (the lines after the moved answer). Blank means
