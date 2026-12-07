@@ -6,31 +6,11 @@ import { salvageDir, salvagePendingDir } from "../src/paths.js";
 import { makeRepo, sh, teamWorkspace, headSha, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
 import { cli } from "./helpers/cli-harness.js";
+import { OLDER_TEXT, NEWER_TEXT, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
 
 // The `salvage` command: the read-only view of the workspace patches kept under
 // `.tumwater/salvage/`, via the CLI the way the cli-quarantine tests `quarantine` — a temp
 // repo, child-process runs, output assertions.
-
-const OLDER_TEXT = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n";
-const NEWER_TEXT = "newer patch body\n";
-
-/** Seed a repo's salvage dir with an older (3h ago) and a newer (under a minute ago) direct
- * patch, plus a `pending/<role>/x.patch` and a `notes.txt` that must both stay out of the
- * list. Returns the salvage file paths so a test can assert bytes before and after. */
-function seedSalvage(repo: string): { older: string; newer: string } {
-  fs.mkdirSync(salvageDir(repo), { recursive: true });
-  fs.mkdirSync(salvagePendingDir(repo, "feature"), { recursive: true });
-  fs.writeFileSync(path.join(salvagePendingDir(repo, "feature"), "x.patch"), "pending work");
-  fs.writeFileSync(path.join(salvageDir(repo), "notes.txt"), "not a patch");
-  const now = Date.now();
-  const older = path.join(salvageDir(repo), "a.patch");
-  const newer = path.join(salvageDir(repo), "b.patch");
-  fs.writeFileSync(older, OLDER_TEXT);
-  fs.writeFileSync(newer, NEWER_TEXT);
-  fs.utimesSync(older, new Date(now - 3 * 3600_000), new Date(now - 3 * 3600_000));
-  fs.utimesSync(newer, new Date(now - 30_000), new Date(now - 30_000));
-  return { older, newer };
-}
 
 function bytesOf(...files: string[]): number[] {
   return files.map((f) => fs.statSync(f).size);
@@ -38,7 +18,7 @@ function bytesOf(...files: string[]): number[] {
 
 test("salvage lists the kept patches oldest first with age and size, skipping pending and non-patch files", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage");
   assert.equal(r.code, 0);
@@ -61,7 +41,7 @@ test("salvage prints the empty line and exits 0 with no salvage dir, creating no
 
 test("salvage --json serves the positioned patches oldest first", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--json");
   assert.equal(r.code, 0);
   const payload = JSON.parse(r.stdout) as { patches: { position: number; file: string; savedAt: number; bytes: number; prune: string }[] };
@@ -92,7 +72,7 @@ test("salvage --json serves the positioned patches oldest first", async () => {
 // <60s → s, <3600s → m, <86400s → h (a count rounding to 24h moves to days), else rounded days.
 test("salvage names each row's prune deadline from the configured sessionRetentionDays window", async () => {
   let repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   writeConfig(repo, { sessionRetentionDays: 1 });
   // 24h window, a.patch 3h old → 21h left (hour bucket); b.patch 30s old → 23h59m30s, which
   // rounds to 24h and so reads in the day bucket as 1d.
@@ -102,13 +82,13 @@ test("salvage names each row's prune deadline from the configured sessionRetenti
     "salvaged workspace patches: 2\n1. a.patch — saved 3h ago, 38 B, prune deadline in 21h\n2. b.patch — saved 0m ago, 17 B, prune deadline in 1d",
   );
   repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   writeConfig(repo, { sessionRetentionDays: 4 });
   // 96h window, a.patch 3h old → 93h, which rounds to 4d, not 3d.
   r = await cli(repo, "salvage");
   assert.ok(r.stdout.includes("1. a.patch — saved 3h ago, 38 B, prune deadline in 4d"), r.stdout);
   repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   writeConfig(repo, { sessionRetentionDays: 0 });
   // 0 is retention's off switch (RetentionPruner runs a pass only when days > 0), so no row
   // invents a date.
@@ -119,7 +99,7 @@ test("salvage names each row's prune deadline from the configured sessionRetenti
 
 test("salvage calls a patch older than the window a passed deadline, not a negative countdown", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   // A patch 10 days old under the default 7-day window: its due instant is 3 days past, which
   // humanUntil would read as `0s`. A team that never starts runs no prune pass, so the row
   // says the patch goes at the next one.
@@ -145,7 +125,7 @@ test("salvage --json with no patches prints an empty array and creates nothing",
 
 test("salvage --show <n> prints the Nth patch in full", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage", "--show", "2");
   assert.equal(r.code, 0);
@@ -160,7 +140,7 @@ test("salvage --show <n> prints the Nth patch in full", async () => {
 // worked from the seeded patch's one changed file and one swapped line, not copied from output.
 test("salvage --show <n> prints the patch's git diffstat under its saved line", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage", "--show", "1");
   assert.equal(r.code, 0);
@@ -176,7 +156,7 @@ test("salvage --show <n> prints the patch's git diffstat under its saved line", 
 
 test("salvage --show <n> --json prints the entry object with the exact patch text and no stat for a non-diff patch", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--show", "2", "--json");
   assert.equal(r.code, 0);
   const payload = JSON.parse(r.stdout) as { position: number; file: string; savedAt: number; bytes: number; stat: string | null; patch: string };
@@ -190,7 +170,7 @@ test("salvage --show <n> --json prints the entry object with the exact patch tex
 
 test("salvage --show <n> --json carries the patch's diffstat as stat", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--show", "1", "--json");
   assert.equal(r.code, 0);
   const payload = JSON.parse(r.stdout) as { position: number; file: string; savedAt: number; bytes: number; stat: string | null; patch: string };
@@ -211,7 +191,7 @@ test("salvage --show <n> --json carries the patch's diffstat as stat", async () 
 
 test("salvage --show past the list fails naming the position and the depth", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--show", "3");
   assert.equal(r.code, 1);
   assert.ok(r.stderr.includes("no salvaged workspace patch at position 3 (salvage holds 2 patches) — valid: 1-2"));
@@ -219,7 +199,7 @@ test("salvage --show past the list fails naming the position and the depth", asy
 
 test("salvage --show with a missing, zero or non-integer position fails with the --show 2 usage", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   let r = await cli(repo, "salvage", "--show");
   assert.equal(r.code, 1);
   assert.ok(r.stderr.includes("--show needs a position"), "missing position fails with the --show 2 usage wording");
@@ -233,7 +213,7 @@ test("salvage --show with a missing, zero or non-integer position fails with the
 
 test("salvage refuses an unknown flag, naming it", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage", "--bogus");
   assert.equal(r.code, 1);
@@ -250,7 +230,7 @@ test("salvage inside a team workspace fails naming the owning team root", async 
 
 test("salvage --grep keeps each matching patch under its whole-list number", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   // A phrase present in only the older patch's text keeps that patch under position 1.
   let r = await cli(repo, "salvage", "--grep", "+new");
@@ -265,7 +245,7 @@ test("salvage --grep keeps each matching patch under its whole-list number", asy
 
 test("salvage --grep with no match or an empty dir keeps the no-match and empty lines and writes nothing", async () => {
   let repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   let r = await cli(repo, "salvage", "--grep", "nowhere-in-the-patches");
   assert.equal(r.code, 0);
@@ -281,7 +261,7 @@ test("salvage --grep with no match or an empty dir keeps the no-match and empty 
 
 test("salvage --grep <text> --json serves only the kept rows with whole-list positions", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--grep", "+new", "--json");
   assert.equal(r.code, 0);
   const payload = JSON.parse(r.stdout) as { patches: { position: number; file: string; savedAt: number; bytes: number; prune: string }[] };
@@ -297,7 +277,7 @@ test("salvage --grep <text> --json serves only the kept rows with whole-list pos
 
 test("salvage --show 2 --grep x is refused naming --grep", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--show", "2", "--grep", "x");
   assert.equal(r.code, 1);
   assert.ok(r.stderr.includes("--grep"), "the refusal names the flag the detail view rejects");
@@ -305,7 +285,7 @@ test("salvage --show 2 --grep x is refused naming --grep", async () => {
 
 test("salvage --grep with no value fails with the shared missing-value wording", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--grep");
   assert.equal(r.code, 1);
   assert.ok(
@@ -316,7 +296,7 @@ test("salvage --grep with no value fails with the shared missing-value wording",
 
 test("salvage --drop <n> deletes the Nth patch and leaves the rest and pending alone", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older);
   const r = await cli(repo, "salvage", "--drop", "2");
   assert.equal(r.code, 0);
@@ -332,7 +312,7 @@ test("salvage --drop <n> deletes the Nth patch and leaves the rest and pending a
 
 test("salvage --drop <n> --json deletes the same patch and prints one object", async () => {
   const repo = makeRepo();
-  const { newer } = seedSalvage(repo);
+  const { newer } = seedSalvagePair(repo);
   const r = await cli(repo, "salvage", "--drop", "2", "--json");
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), { dropped: { position: 2, file: "b.patch" } });
@@ -342,7 +322,7 @@ test("salvage --drop <n> --json deletes the same patch and prints one object", a
 
 test("salvage --drop past the list fails naming the position and depth and deletes nothing", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage", "--drop", "3");
   assert.equal(r.code, 1);
@@ -352,7 +332,7 @@ test("salvage --drop past the list fails naming the position and depth and delet
 
 test("salvage --drop with a missing, zero or non-integer position fails and deletes nothing", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   let r = await cli(repo, "salvage", "--drop");
   assert.equal(r.code, 1);
@@ -378,7 +358,7 @@ test("salvage --drop with no salvage dir fails with 0 patches and creates nothin
 
 test("salvage --drop refuses --grep, --show, -f and an unknown flag, leaving the patches", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const cases: { args: string[]; named: string }[] = [
     { args: ["--drop", "1", "--grep", "x"], named: "--grep" },
@@ -398,7 +378,7 @@ test("salvage --drop refuses --grep, --show, -f and an unknown flag, leaving the
 
 test("salvage --grep --drop treats --drop as the pattern text, not the drop mode", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const r = await cli(repo, "salvage", "--grep", "--drop");
   assert.equal(r.code, 0);
@@ -608,7 +588,7 @@ test("a real apply after a dry-run preview still applies, so the preview is a sa
 
 test("salvage --dry-run, --show 1 --dry-run and --drop 1 --dry-run are refused, changing nothing", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const before = bytesOf(older, newer);
   const cases = [
     { args: ["--dry-run"], named: "--dry-run" },

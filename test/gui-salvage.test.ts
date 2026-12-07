@@ -12,6 +12,7 @@ import { salvageDir, salvagePendingDir } from "../src/paths.js";
 import { makeRepo, sh, headSha, tmpdir, runningAsRoot, writeConfig } from "./fixtures/repo-fixtures.js";
 import { startLocalGui } from "./fixtures/gui-fixtures.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
+import { OLDER_TEXT, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
 
 // The dashboard's salvaged workspace patch endpoints (src/gui/gui-salvage-commands.ts): the
 // browser twins of `tumwater salvage`'s list, `--show <n>`, `--apply <n>` and `--drop <n>`,
@@ -22,29 +23,9 @@ import { captureJson, fakeReq } from "./fakes/fake-res.js";
 // not read back from the handler's output: the test asserts the handler sorts by savedAt and
 // numbers oldest-first.
 
-const OLDER_TEXT = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n";
-
-// Seed a repo's salvage dir with one older (3h ago) and one newer (under a minute ago)
-// direct patch plus one pending patch and one non-patch file; both of the latter stay out of
-// the list. Returns the kept patch paths.
-function seedSalvage(repo: string): { older: string; newer: string } {
-  fs.mkdirSync(salvageDir(repo), { recursive: true });
-  fs.mkdirSync(salvagePendingDir(repo, "feature"), { recursive: true });
-  fs.writeFileSync(path.join(salvagePendingDir(repo, "feature"), "x.patch"), "pending work");
-  fs.writeFileSync(path.join(salvageDir(repo), "notes.txt"), "not a patch");
-  const now = Date.now();
-  const older = path.join(salvageDir(repo), "a.patch");
-  const newer = path.join(salvageDir(repo), "b.patch");
-  fs.writeFileSync(older, OLDER_TEXT);
-  fs.writeFileSync(newer, "newer patch body\n");
-  fs.utimesSync(older, new Date(now - 3 * 3600_000), new Date(now - 3 * 3600_000));
-  fs.utimesSync(newer, new Date(now - 30_000), new Date(now - 30_000));
-  return { older, newer };
-}
-
 test("GET /api/salvage lists the kept patches oldest first with size, skipping pending and non-patch files", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const { captured, data } = await captureJson((res) => handleSalvageList(new URLSearchParams(), res, repo));
   assert.equal(captured.status, 200);
   const patches = (data as { patches: Array<{ position: number; file: string; savedAt: number; bytes: number; size: string; prune: string }>; total: number }).patches;
@@ -74,7 +55,7 @@ test("GET /api/salvage lists the kept patches oldest first with size, skipping p
 // row carries the position it holds in the unfiltered list (INV-SV1's one shared position).
 test("GET /api/salvage with q matches inside the patch text case-insensitively and keeps each row's whole-list position", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   // "NEWER" sits only in b.patch's body ("newer patch body"): a name-only filter would answer
   // no rows, and a renumbering filter would answer it as position 1.
   const kept = (await captureJson((res) =>
@@ -108,7 +89,7 @@ test("GET /api/salvage with q matches inside the patch text case-insensitively a
 // filters rows, never renumbers them, and show/apply/drop still address the whole list.
 test("GET /api/salvage with q answers whole-list positions show then reads back at the same number", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const listed = (await captureJson((res) =>
     handleSalvageList(new URLSearchParams({ q: "newer patch body" }), res, repo),
   )).data as { patches: Array<{ position: number; file: string }>; total: number };
@@ -140,7 +121,7 @@ test("GET /api/salvage with q answers whole-list positions show then reads back 
 // sessionRetentionDays changes the figure on the next request without a restart.
 test("GET /api/salvage names each patch's deadline from the configured sessionRetentionDays, including 0 = never pruned", async () => {
   let repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   writeConfig(repo, { sessionRetentionDays: 1 });
   let { data } = await captureJson((res) => handleSalvageList(new URLSearchParams(), res, repo));
   let patches = (data as { patches: Array<{ file: string; prune: string }> }).patches;
@@ -148,7 +129,7 @@ test("GET /api/salvage names each patch's deadline from the configured sessionRe
   assert.equal(patches[0]!.file, "a.patch");
   assert.equal(patches[0]!.prune, "prune deadline in 21h");
   repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   writeConfig(repo, { sessionRetentionDays: 0 });
   ({ data } = await captureJson((res) => handleSalvageList(new URLSearchParams(), res, repo)));
   const offPatches = (data as { patches: Array<{ prune: string }> }).patches;
@@ -182,7 +163,7 @@ interface SalvageListBody {
 // from the seed order, not read back from a previous response.
 test("the live server routes GET /api/salvage to the listing and carries ?q= through to it", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const { server, base } = await startLocalGui(repo);
   try {
     const all = (await (await fetch(base + "/api/salvage")).json()) as SalvageListBody;
@@ -209,7 +190,7 @@ test("the live server routes GET /api/salvage to the listing and carries ?q= thr
 
 test("GET /api/salvage-show reads a kept patch back with the CLI's --show fields, addressing the list position", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   // The list's own rows first: the show reply's file/savedAt/bytes/size must equal them.
   const listed = (await captureJson((res) => handleSalvageList(new URLSearchParams(), res, repo))).data as {
     patches: Array<{ position: number; file: string; savedAt: number; bytes: number; size: string }>;
@@ -278,7 +259,7 @@ test("GET /api/salvage-show with no salvage dir creates nothing and answers the 
 
 test("GET /api/salvage-show with an absent or malformed position is a 400 with the shared query wording", async () => {
   const repo = makeRepo();
-  seedSalvage(repo);
+  seedSalvagePair(repo);
   const absent = await captureJson((res) => handleSalvageShow(new URLSearchParams(), res, repo));
   assert.equal(absent.captured.status, 400);
   assert.deepEqual(absent.data, { error: "position required" });
@@ -291,7 +272,7 @@ test("GET /api/salvage-show with an absent or malformed position is a 400 with t
 
 test("GET /api/salvage-show with a position off the list answers the sentence --drop <n> prints", async () => {
   const repo = makeRepo();
-  const { older } = seedSalvage(repo);
+  const { older } = seedSalvagePair(repo);
   const { captured, data } = await captureJson((res) =>
     handleSalvageShow(new URLSearchParams({ position: "7" }), res, repo),
   );
@@ -327,7 +308,7 @@ test("POST /api/salvage-apply applies the Nth patch as unstaged edits, committin
   sh(repo, "git", "add", "-A");
   sh(repo, "git", "commit", "-m", "old");
   const headBefore = headSha(repo);
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const { captured, data } = await captureJson((res) => handleSalvageApply(fakeReq(JSON.stringify({ position: 1 })), res, repo));
   assert.equal(captured.status, 200);
   const d = data as { ok: boolean; applied?: { position: number; file: string }; message: string };
@@ -407,7 +388,7 @@ test("POST /api/salvage-apply on a non-git root answers 409 with the git-checkou
 
 test("POST /api/salvage-drop deletes only its patch, leaving the other and pending untouched", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const pending = path.join(salvagePendingDir(repo, "feature"), "x.patch");
   const { captured, data } = await captureJson((res) => handleSalvageDrop(fakeReq(JSON.stringify({ position: 1 })), res, repo));
   assert.equal(captured.status, 200);
@@ -422,7 +403,7 @@ test("POST /api/salvage-drop deletes only its patch, leaving the other and pendi
 
 test("POST /api/salvage-drop with an out-of-range position answers ok:false and deletes nothing", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   const { captured, data } = await captureJson((res) => handleSalvageDrop(fakeReq(JSON.stringify({ position: 9 })), res, repo));
   assert.equal(captured.status, 200);
   const d = data as { ok: boolean; message: string };
@@ -434,7 +415,7 @@ test("POST /api/salvage-drop with an out-of-range position answers ok:false and 
 
 test("POST /api/salvage-drop with a missing, zero or non-integer position is a 400", async () => {
   const repo = makeRepo();
-  const { older, newer } = seedSalvage(repo);
+  const { older, newer } = seedSalvagePair(repo);
   for (const body of [{}, { position: 0 }, { position: 1.5 }]) {
     const { captured, data } = await captureJson((res) =>
       handleSalvageDrop(fakeReq(JSON.stringify(body)), res, repo),
@@ -448,7 +429,7 @@ test("POST /api/salvage-drop with a missing, zero or non-integer position is a 4
 
 test("POST /api/salvage-apply with an injected refusal reports the does-not-apply message without deleting the patch", async () => {
   const repo = makeRepo();
-  const { older } = seedSalvage(repo);
+  const { older } = seedSalvagePair(repo);
   // Inject an apply that always refuses (a real `git apply` would need a fitting tree): the
   // handler must surface the refusal and never delete the patch.
   let injected = false;
@@ -468,7 +449,7 @@ test("POST /api/salvage-apply with an injected refusal reports the does-not-appl
 
 test("POST /api/salvage-drop with an injected failure reports could-not-drop without deleting", async () => {
   const repo = makeRepo();
-  const { older } = seedSalvage(repo);
+  const { older } = seedSalvagePair(repo);
   const { captured, data } = await captureJson((res) =>
     handleSalvageDrop(fakeReq(JSON.stringify({ position: 1 })), res, repo, () => false),
   );

@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { cmdSalvage } from "../src/cli/cli-salvage-command.js";
-import { salvageDir, salvagePendingDir } from "../src/paths.js";
+import { salvageDir } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { seedSalvage } from "./fixtures/salvage-fixtures.js";
 
 // The salvage follow tests drive `salvage -f` through `runFollowedView`, the family's shared
 // mock-clock driver: every repaint and parent-death poll is a `tick`, never a wall-clock budget
@@ -16,22 +17,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // window); under a loaded full-suite run a late-flushed node --test stdout frame landed in that
 // window and the equality failed — the quarantined 2026-12-07 flake. The driver's settle check
 // has no real-time gap for a late frame to slip into.
-
-/** Seed a repo's salvage dir with the given kept patches plus a `pending/<role>/x.patch` and
- * a `notes.txt` that must both stay out of the list — the way cli-salvage.test.ts's
- * seedSalvage seeds its two patches, generalized for ordered multi-patch lists. */
-function seedSalvage(repo: string, patches: { name: string; ageMs: number }[]): void {
-  fs.mkdirSync(salvageDir(repo), { recursive: true });
-  fs.mkdirSync(salvagePendingDir(repo, "feature"), { recursive: true });
-  fs.writeFileSync(path.join(salvagePendingDir(repo, "feature"), "x.patch"), "pending work");
-  fs.writeFileSync(path.join(salvageDir(repo), "notes.txt"), "not a patch");
-  const now = Date.now();
-  for (const { name, ageMs } of patches) {
-    const file = path.join(salvageDir(repo), name);
-    fs.writeFileSync(file, `body of ${name}\n`);
-    fs.utimesSync(file, new Date(now - ageMs), new Date(now - ageMs));
-  }
-}
 
 /** The frame count `runFollowedView` ticks toward: each repaint prints one patch-list heading. */
 const frameCount = (heading: RegExp) => (out: string) => (out.match(heading) ?? []).length;
