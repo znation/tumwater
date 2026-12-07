@@ -52,7 +52,13 @@ export interface DetachedStartOutcome {
  * launch. */
 function rotateStartLog(log: string): void {
   try {
-    if (fs.statSync(log).size > DETACH_LOG_MAX_BYTES) fs.renameSync(log, `${log}.1`);
+    if (fs.statSync(log).size > DETACH_LOG_MAX_BYTES) {
+      fs.renameSync(log, `${log}.1`);
+      // The rotated copy carries the same token-bearing banner as the live log, and a rename
+      // keeps the old mode: heal a permission an earlier launch left world-readable, as the
+      // live log's chmod in startTeamDetached does for the file that replaces it.
+      fs.chmodSync(`${log}.1`, 0o600);
+    }
   } catch {
     // No log yet (nothing to rotate) or an unusable one: the append below reports any real problem.
   }

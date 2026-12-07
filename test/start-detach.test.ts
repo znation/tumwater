@@ -159,6 +159,25 @@ test("startTeamDetached creates the start log owner-only — it can carry the da
   assert.equal(mode, 0o600, `the start log is owner-only, got ${mode.toString(8)}`);
 });
 
+test("startTeamDetached heals a world-readable rotated start log — the copy carries the token banner too", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach rotate perms");
+  allRolesDisabled(repo);
+  // A legacy launch left the log world-readable and oversized; rotation renames it into
+  // start.log.1 with its old mode, so the token banner it holds would stay readable by every
+  // local user unless the rotated copy is healed too.
+  const log = startLogPath(repo);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, Buffer.alloc(16 * 1024 * 1024 + 1, 0x61));
+  fs.chmodSync(log, 0o644);
+  await withPi("exit 0", async () => {
+    await startTeamDetached(repo, []);
+  });
+  assert.ok(fs.existsSync(`${log}.1`), "the oversized log was rotated to start.log.1");
+  const mode = fs.statSync(`${log}.1`).mode & 0o777;
+  assert.equal(mode, 0o600, `the rotated start log is owner-only, got ${mode.toString(8)}`);
+});
+
 test("start --detach reports a failed launch on the --json and prose paths (both exit 1)", async () => {
   const repo = makeRepo();
   await initProject(repo, "detach failure render");
