@@ -386,92 +386,7 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### Paseo ACP, part 6a/10: the mode picker runs, pauses and stops the team from Paseo — `session/set_mode` maps each mode to the dashboard's own core, over a non-exiting `stopTeamNow` that `tumwater stop` also uses (planned 2026-12-06 by the operator at the user's direction; split from part 6/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4b/10 landed; touches src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts)
-
-**Goal.** D12: picking a mode in Paseo drives the team the same way the dashboard's controls do —
-`stopped` stops it now, `running` starts it when down and resumes it when paused, `paused` pauses
-it. Part 4b's watch already sends the `current_mode_update` when the mode moves, so no new update
-path is needed here.
-
-**Approach.**
-- Lift the SIGTERM signal path out of `cmdStop` (src/cli/cli-operator-commands.ts, which today
-  `fail()`s) into a non-exiting `stopTeamNow(root)` in src/operator/operator-intent.ts returning
-  `signalled` / `gone` / `not running`; `cmdStop` calls it and keeps its existing wording and exit
-  behavior. The pid-recycling caveat `orchestratorAlive` already accepts applies unchanged.
-- `session/set_mode` in src/acp/acp-server.ts, answered at once: `stopped` → `stopTeamNow`; `running`
-  → `startTeamDetached` (src/cli/cli-start.ts) when `teamLiveness` is down, `resumeTeam`
-  (src/team/team-state.ts) when paused; `paused` → `pauseTeam`, refused with "the team is stopped;
-  pick running to start it" while down. The mode ids are the ones src/acp/acp-session-open.ts
-  (`AGENT_MODES` / `currentModeId`) already announces.
-
-**Acceptance criteria.**
-- test/acp-commands.test.ts (new file): `session/set_mode` with `stopped` calls `stopTeamNow` and
-  the team's process is signalled; `running` launches when down and resumes when paused; `paused`
-  writes the pause marker and is refused with the wording above while the team is down, changing
-  nothing.
-- `tumwater stop`'s existing tests in test/cli-operator-commands.test.ts pass unchanged on
-  `cmdStop` over `stopTeamNow`, including the fail-closed and torn-info-file cases.
-
-**Needs review 2026-12-07 by feature: plan defect — the deliverable already exists on main.** Commit 212945645 (the merged revision of the original part 6/10 team-controls change, landed after this split at cc00534a) contains everything 6a asks for: `stopTeamNow` in src/operator/operator-intent.ts, `cmdStop` over it in src/cli/cli-operator-commands.ts, `session/set_mode` in src/acp/acp-server.ts mapping the three mode ids via `applyAcpMode` (src/acp/acp-commands.ts) with the "the team is stopped; pick running to start it" refusal, and test/acp-commands.test.ts covering stopped/running/resumed/paused plus a server-level set_mode test. The same commit also landed 6b's command table (src/acp/acp-commands.ts handlers for status/start/stop/pause/resume plus their tests), so 6b likely has nothing left to build either — the plan role should verify and retire both. Evidence checked in this worktree: the code at main's tip 20151f555.
-
-### Paseo ACP, part 6b/10: `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands in Paseo, over a command table that tells the client what is available right now (planned 2026-12-06 by the operator at the user's direction; split from part 6/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 6a/10 landed; touches src/acp/acp-commands.ts src/acp/acp-updates.ts src/acp/acp-server.ts test/acp-commands.test.ts)
-
-**Goal.** D7 "team controls": the dashboard's marker controls, from the phone, each finishing in its
-own turn with one agent message and `end_turn`.
-
-**Approach.**
-- New `src/acp/acp-commands.ts`: a command table (name, input hint, handler) that also produces an
-  `available_commands_update` (a builder beside `currentModeUpdate` in src/acp/acp-updates.ts),
-  sent at session open and whenever the table's availability changes (e.g. `/start` only while the
-  team is down). A prompt starting with `/` and a known name runs the handler; an unknown `/name`
-  replies with a typo suggestion. Arguments use the CLI's own parsers (durations via
-  `parseDurationFlag` in src/cli/cli-args.ts, role ids with suggestions). The table is injected
-  with its cores so tests drive it without a live team.
-- Commands, each over the dashboard's non-exiting core: `/status` (`snapshot`, src/status/
-  status-data.ts: liveness, roles, spend vs cap, inbox, open questions, last merges), `/start`
-  (`startTeamDetached`), `/stop` and `/stop in <duration>` (`stopTeamNow` from part 6a,
-  `requestScheduledStop`), `/pause [<role>] [for <duration>]` and `/resume [<role>]` (`pauseTeam`,
-  `pauseRole`, `resumeTeam`, `resumeRole` in src/team/team-state.ts), `/wake <role…>|all`
-  (`requestWake`), `/abort <role>` (`requestAbort`) — the operator-intent.ts cores. The `/stop`
-  reply says in-flight runs are aborted and resumed at the next start.
-- src/acp/acp-server.ts `session/prompt`: a `/` prompt runs the table instead of the
-  `NOT_SUPPORTED_TEXT` refusal (src/acp/acp-server.ts); part 5a/10 keeps plain text as the director
-  prompt. HELP_TEXT drops the lines for commands this part implements.
-
-**Acceptance criteria.**
-- test/acp-commands.test.ts: each command calls its injected core with the parsed arguments and
-  replies once with `end_turn`; bad arguments reply with the CLI's wording and change nothing;
-  `/start` appears in the offered commands only while the team is down, and the offered list is
-  re-sent when availability changes; an unknown `/nam` gets a typo suggestion; `/stop` with no team
-  replies "not running".
-- test/acp-server.test.ts: a `/status` prompt in a session answers the status message instead of
-  "Not yet supported", and plain text still takes the part-5a path.
-
-### Paseo ACP, part 6c/10: `/init <brief>`, `/init --adopt` and `/init --copy` initialize a checkout from an uninitialized Paseo session and re-arm the session afterwards (planned 2026-12-06 by the operator at the user's direction; split from part 6/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 6b/10 landed; touches src/acp/acp-commands.ts src/acp/acp-server.ts test/acp-commands.test.ts)
-
-**Goal.** D10: a fresh checkout can be set up from Paseo — a new brief, adopting an existing
- codebase, or copying the main checkout's `tumwater.json` into this linked worktree — and the
-session then behaves like an initialized one.
-
-**Approach.**
-- `/init` joins part 6b's command table, offered only in an uninitialized session: `initProject`
-  (src/init/init.ts — it throws, never exits; its message is the reply on failure) with the brief
-  or `adopt`; `--copy` copies the main checkout's `tumwater.json` (the first `git worktree list
-  --porcelain` entry) into this linked worktree, offered only when that file exists.
-- On success the session becomes initialized, starts the team as part 4a's open does (the
-  elsewhere refusal becomes the reply), and sends the modes and the full command list. src/acp/
-  acp-server.ts: the uninitialized-session guard around `session/prompt` admits `/init` (and
-  `/help`, `/status`) once the table exists; other prompts keep the existing reply.
-
-**Acceptance criteria.**
-- test/acp-commands.test.ts: `/init` with a brief, with `--adopt` and with `--copy` each initialize
-  a fixture checkout and then start the team; an `initProject` error is the reply and leaves the
-  session uninitialized; `/init` is not offered once the session is initialized; `--copy` is not
-  offered when the main checkout has no `tumwater.json`.
-- After a successful `/init`, the session announces its modes and the command list, and a following
-  `/status` answers instead of the uninitialized-session reply.
-
-### Paseo ACP, part 7/10: `/plan` and `/bug` file backlog entries and `/questions` and `/answer` handle open questions from Paseo, over a backlog-file core the dashboard now shares (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 6b/10 landed; touches src/backlog/backlog-file-entry.ts src/gui/gui-backlog-commands.ts src/acp/acp-commands.ts test/backlog-file-entry.test.ts test/acp-backlog-commands.test.ts)
+### Paseo ACP, part 7/10: `/plan` and `/bug` file backlog entries and `/questions` and `/answer` handle open questions from Paseo, over a backlog-file core the dashboard now shares (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; touches src/backlog/backlog-file-entry.ts src/gui/gui-backlog-commands.ts src/acp/acp-commands.ts test/backlog-file-entry.test.ts test/acp-backlog-commands.test.ts)
 
 **Goal.** D7 "backlog and questions": file a plan or a bug and answer the team's questions from
 Paseo, with the same commit and wake the dashboard does.
@@ -497,7 +412,7 @@ Paseo, with the same commit and wake the dashboard does.
   the asker; answering a stale number refuses.
 - The dashboard's backlog tests pass unchanged.
 
-### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5b/10 and part 6b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts)
+### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts)
 
 **Goal.** D7 "role prompts and images".
 

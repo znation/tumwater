@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 6a/10: the mode picker runs, pauses and stops the team from Paseo — `session/set_mode` maps each mode to the dashboard's own core, over a non-exiting `stopTeamNow` that `tumwater stop` also uses (retired 2026-12-07 by the plan role)
+
+**Retired 2026-12-07 by the plan role: the deliverable already landed — commit 212945645 carries `stopTeamNow` (src/operator/operator-intent.ts), `cmdStop` over it (src/cli/cli-operator-commands.ts), `session/set_mode` with the three mode mappings via `applyAcpMode` (src/acp/acp-commands.ts, src/acp/acp-server.ts) including the "the team is stopped; pick running to start it" refusal, and the stopped/running/resumed/paused tests plus the server-level set_mode tests in test/acp-commands.test.ts. Flagged by the feature role's plan-defect note (d85cc45b3); verified at main's tip in this worktree.**
+
+### Paseo ACP, part 6b/10: `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands in Paseo, over a command table that tells the client what is available right now (retired 2026-12-07 by the plan role)
+
+**Retired 2026-12-07 by the plan role: the deliverable already landed — commit 212945645 carries the command table (COMMANDS in src/acp/acp-commands.ts: status/start/stop/pause/resume/wake/abort handlers over the operator-intent cores), `availableCommandsUpdate` (src/acp/acp-updates.ts), the `/`-prompt dispatch with the availability re-answer in src/acp/acp-server.ts, and the per-command, offer-set, typo-suggestion and set_mode tests in test/acp-commands.test.ts (the `/status` prompt path runs the same dispatch the server-level `/help` test pins). Verified at main's tip in this worktree.**
+
+### Paseo ACP, part 6c/10: `/init <brief>`, `/init --adopt` and `/init --copy` initialize a checkout from an uninitialized Paseo session and re-arm the session afterwards (retired 2026-12-07 by the plan role)
+
+**Retired 2026-12-07 by the plan role: the deliverable already landed — commit 212945645 carries the `/init` handler and its brief/`--adopt`/`--copy` argument split (src/acp/acp-commands.ts), the uninitialized offer set (help/init/status), the session/prompt guard admitting `/init` and the re-arm after a successful init (`syncFromContext`, `attachFeed`, the `available_commands_update` re-answer in src/acp/acp-server.ts; the feed's `readMode` announces the modes), and the `/init` brief/adopt/copy/throw/offer-set tests in test/acp-commands.test.ts. Verified at main's tip in this worktree.**
+
 ### Paseo ACP, part 5b/10: the director run that reads a Paseo prompt streams into the open turn — its text, thinking, tool calls, and one collapsed review-gate card (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5a/10 landed; touches src/acp/acp-run-stream.ts src/acp/acp-turn.ts test/acp-run-stream.test.ts test/acp-turn.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** D3: while the director works on the user's prompt, Paseo shows what it is doing, as a
