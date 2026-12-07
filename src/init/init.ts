@@ -92,7 +92,7 @@ async function isFreshProject(root: string, withCommits: boolean): Promise<boole
   return listed.every(isScaffoldingPath);
 }
 
-interface InitResult {
+export interface InitResult {
   /** Files init created — or, on a dry run, would create. */
   created: string[];
   /** Files init looked for and found already present, so left byte-identical. */

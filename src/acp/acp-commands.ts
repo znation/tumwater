@@ -1,0 +1,449 @@
+/** The slash commands a Tumwater ACP session answers (plans/paseo-acp.md "Commands", part 6):
+ * the command table the session advertises through `available_commands_update`, the parser that
+ * turns `/name <args>` prompt text into one core call, and the mode picker's mapping onto the
+ * same cores. Every core is injected (`TeamControlDeps`), so the tests drive each command with
+ * fakes and never touch a team, a filesystem or a clock; argument parsing reuses the CLI's own
+ * parsers (`parseRoleFlag`, `parseDurationFlag`), so a bad argument replies with the CLI's
+ * wording — `fail()` inside a captured `runInCliIo` scope throws `CliExit` after writing the
+ * line, and the captured line is the reply. */
+
+import fs from "node:fs";
+import path from "node:path";
+import { git } from "../git/git-run.js";
+import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
+import {
+  PAUSE_FOR_MAX_MS,
+  requestAbort,
+  requestScheduledStop,
+  requestWake,
+  stopTeamNow,
+  type RequestResult,
+} from "../operator/operator-intent.js";
+import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
+import {
+  isTeamPaused,
+  pauseRole,
+  pauseTeam,
+  resumeRole,
+  resumeTeam,
+} from "../team/team-state.js";
+import { startTeamDetached, type DetachedStartOutcome } from "../cli/cli-start.js";
+import { snapshot } from "../status/status-data.js";
+import type { StatusSnapshot } from "../status/status-types.js";
+import { initProject, type InitResult } from "../init/init.js";
+import { knownRoleIdsCached } from "../config/config.js";
+import { allRoleIds } from "../roles/roles.js";
+import { suggestClosest, didYouMean } from "../text/suggest.js";
+import { durationLabel } from "../text/duration.js";
+import { usd } from "../text/format.js";
+import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
+import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
+import { elsewhereError } from "./acp-session-open.js";
+
+/** The cores a command (or the mode picker) drives; the server defaults them to the product's
+ * own and the tests replace them one by one. */
+export interface TeamControlDeps {
+  /** This checkout's team reading (src/team/team-liveness.ts). */
+  readLiveness: (root: string) => TeamLiveness;
+  /** Is the team-wide pause marker standing (src/team/team-state.ts). */
+  readPaused: (root: string) => boolean;
+  /** The detached launch (part 2b's startTeamDetached), called with no flags. */
+  startTeam: (root: string) => Promise<DetachedStartOutcome>;
+  /** The immediate stop (operator-intent's stopTeamNow, shared with `tumwater stop`). */
+  stopNow: (root: string) => "signalled" | "gone" | "not running";
+  /** The scheduled stop (operator-intent's requestScheduledStop). */
+  scheduleStop: (root: string, inMs: number) => RequestResult;
+  /** pauseTeam with an optional deadline. */
+  pauseEveryone: (root: string, untilMs?: number) => boolean;
+  /** pauseRole with an optional deadline. */
+  pauseOneRole: (root: string, role: string, untilMs?: number) => boolean;
+  /** resumeTeam. */
+  resumeEveryone: (root: string) => boolean;
+  /** resumeRole. */
+  resumeOneRole: (root: string, role: string) => boolean;
+  /** requestWake over a resolved role list; returns the confirmation. */
+  wakeRoles: (root: string, roles: string[]) => string;
+  /** requestAbort over one resolved role. */
+  abortRole: (root: string, role: string) => RequestResult;
+  /** The status snapshot `/status` renders (src/status/status-data.ts). */
+  readStatus: (root: string) => Promise<StatusSnapshot>;
+  /** initProject (it throws, never exits; the message is the reply on failure). */
+  initialize: (root: string, briefText: string, opts: { adopt?: boolean }) => Promise<InitResult>;
+  /** The role ids a `--role`-shaped argument accepts (built-ins plus the config's). */
+  knownRoleIds: (root: string) => string[];
+  /** The main checkout's tumwater.json path for `/init --copy`, or null when it has none. */
+  mainConfigPath: (root: string) => Promise<string | null>;
+  /** Copies that file into `root` (throws on failure). */
+  copyMainConfig: (root: string) => Promise<void>;
+}
+
+/** The production cores: the product's own reads and marker writers. */
+export function defaultTeamControlDeps(): TeamControlDeps {
+  return {
+    readLiveness: teamLiveness,
+    readPaused: isTeamPaused,
+    startTeam: (root) => startTeamDetached(root, []),
+    stopNow: stopTeamNow,
+    scheduleStop: requestScheduledStop,
+    pauseEveryone: pauseTeam,
+    pauseOneRole: pauseRole,
+    resumeEveryone: resumeTeam,
+    resumeOneRole: resumeRole,
+    wakeRoles: (root, roles) => requestWake(root, roles),
+    abortRole: requestAbort,
+    readStatus: snapshot,
+    initialize: (root, briefText, opts) => initProject(root, briefText, undefined, opts),
+    knownRoleIds: (root) => knownRoleIdsCached(root) ?? allRoleIds(),
+    mainConfigPath: defaultMainConfigPath,
+    copyMainConfig: async (root) => {
+      const src = await defaultMainConfigPath(root);
+      if (src === null) throw new Error("no main-checkout tumwater.json to copy");
+      fs.copyFileSync(src, path.join(root, "tumwater.json"));
+    },
+  };
+}
+
+/** The main checkout's directory: the first `worktree ` entry of `git worktree list
+ * --porcelain` (plans/paseo-acp.md part 6's `/init --copy` source). */
+async function mainCheckoutDir(root: string): Promise<string | null> {
+  let listed: string;
+  try {
+    listed = await git(root, "worktree", "list", "--porcelain");
+  } catch {
+    return null;
+  }
+  const first = listed.split("\n").find((line) => line.startsWith("worktree "));
+  return first === undefined ? null : first.slice("worktree ".length);
+}
+
+/** The main checkout's tumwater.json, or null when the main checkout has none to copy. */
+async function defaultMainConfigPath(root: string): Promise<string | null> {
+  const dir = await mainCheckoutDir(root);
+  if (dir === null) return null;
+  const file = path.join(dir, "tumwater.json");
+  return fs.existsSync(file) ? file : null;
+}
+
+/** One entry of the command table. `name` carries no slash — the wire's `availableCommands`
+ * names commands bare, and the server maps a `/name` prompt onto the entry. */
+interface AcpCommand {
+  name: string;
+  /** The ACP `inputHint`: the argument shape the placeholder shows. */
+  inputHint: string;
+  description: string;
+}
+
+/** The table, in the order the picker lists it. Part 7 adds `/plan`, `/bug`, `/questions` and
+ * `/answer`; part 8 adds `/prompt` — each lands here as one row plus one handler below. */
+const COMMANDS: readonly AcpCommand[] = [
+  { name: "help", inputHint: "", description: "list the available commands" },
+  { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions" },
+  { name: "init", inputHint: "<brief> | --adopt | --copy", description: "initialize this checkout" },
+  { name: "start", inputHint: "", description: "start the team when it is down" },
+  { name: "stop", inputHint: "[in <duration>]", description: "stop the team now, or at a time" },
+  { name: "pause", inputHint: "[<role>] [for <duration>]", description: "pause the team or one role" },
+  { name: "resume", inputHint: "[<role>]", description: "resume the team or one role" },
+  { name: "wake", inputHint: "<role…> | all", description: "wake roles now" },
+  { name: "abort", inputHint: "<role>", description: "abort that role's current run" },
+];
+
+/** The session context a command runs against: the checkout's root and whether it is
+ * initialized (the flag `/init` flips, and the one availability input besides liveness). */
+export interface CommandContext {
+  root: string;
+  initialized: boolean;
+}
+
+/** Which commands the session offers now. An uninitialized session offers only `/help`,
+ * `/init` and `/status` (D10); an initialized one offers everything but `/init`, and `/start`
+ * only while the team is down — picking `running` covers the rest. */
+export function availableCommandNames(ctx: CommandContext, deps: TeamControlDeps): string[] {
+  if (!ctx.initialized) return ["help", "init", "status"];
+  const names = COMMANDS.map((c) => c.name).filter((n) => n !== "init");
+  if (deps.readLiveness(ctx.root).state === "down") return names;
+  return names.filter((n) => n !== "start");
+}
+
+/** The wire's `availableCommands` list for the context: table rows in offer order. */
+export function availableCommands(
+  ctx: CommandContext,
+  deps: TeamControlDeps,
+): { name: string; description: string; inputHint: string }[] {
+  const offered = new Set(availableCommandNames(ctx, deps));
+  return COMMANDS.filter((c) => offered.has(c.name)).map(({ name, description, inputHint }) => ({
+    name,
+    description,
+    inputHint,
+  }));
+}
+
+/** Runs a handler whose arguments parse through the CLI's own `fail()` wording: inside a
+ * `runInCliIo` scope a bad argument throws `CliExit` after `fail()` writes its line, and the
+ * captured line (minus the `tumwater: ` prefix) becomes the reply. */
+async function withCliWording<T>(root: string, fn: () => Promise<T> | T): Promise<T> {
+  const lines: string[] = [];
+  const io: CliIo = { cwd: root, out: () => {}, err: (line) => { lines.push(line); } };
+  try {
+    return await runInCliIo(io, fn);
+  } catch (err) {
+    if (err instanceof CliExit) {
+      const last = lines[lines.length - 1] ?? "";
+      throw new Error(last.replace(/^tumwater: /, "").replace(/\n$/, ""));
+    }
+    throw err;
+  }
+}
+
+/** The `/help` listing: the offered commands with their argument shapes, plus the rule plain
+ * text follows today. */
+export function helpText(ctx: CommandContext, deps: TeamControlDeps): string {
+  const offered = COMMANDS.filter((c) => availableCommandNames(ctx, deps).includes(c.name));
+  const lines = offered.map((c) => `  /${c.name}${c.inputHint ? ` ${c.inputHint}` : ""} — ${c.description}`);
+  return ["Commands:", ...lines].join("\n");
+}
+
+/** The role ids one `--role`-shaped word accepts: the CLI's own resolver, so an unknown id
+ * replies with the CLI's "unknown role" wording (valid ids plus the typo suggestion). */
+async function resolveRoleWord(root: string, word: string, deps: TeamControlDeps): Promise<string> {
+  return withCliWording(root, () => parseRoleFlag(["--role", word], deps.knownRoleIds(root)) ?? "");
+}
+
+/** `/stop`'s three answers, shared by the command and the mode picker: not running says so, a
+ * delivered SIGTERM says in-flight runs are aborted and resumed at the next start (the plan's
+ * sentence), and a pid gone before the signal arrived is already stopped. */
+function stopReply(outcome: "signalled" | "gone" | "not running"): string {
+  if (outcome === "signalled")
+    return "Stop requested — in-flight runs are aborted and resumed at the next start.";
+  if (outcome === "gone") return "The orchestrator exited before the stop signal arrived — nothing is running.";
+  return "The team is not running — nothing to stop.";
+}
+
+/** `/start`'s answer from a launch outcome: the failure's reason and the log's last lines, or
+ * the backgrounded start with its supervisor pid. */
+function startReply(outcome: DetachedStartOutcome): string {
+  if (outcome.status === "failed")
+    return `The team did not start: ${outcome.reason ?? "no reason recorded"}.\nStart log (last lines):\n` +
+      (outcome.tail ?? "(the start log could not be read)");
+  const pid = outcome.pid === undefined ? "" : ` (supervisor pid ${outcome.pid})`;
+  return `Started the Tumwater team in the background${pid}.`;
+}
+
+/** `/status`'s rendering of a snapshot: the liveness line (the elsewhere and restarting
+ * sentences the header uses), the running-role count, spend against the cap, the inbox, the
+ * open questions and the merge queue's depth. */
+export function statusText(s: StatusSnapshot): string {
+  const lines: string[] = [];
+  if (s.running) lines.push(`Tumwater team: running${s.pid === undefined ? "" : ` (pid ${s.pid})`}.`);
+  else if (s.teamLiveness?.state === "elsewhere")
+    lines.push(`Tumwater team: running in ${s.teamLiveness.root ?? "another checkout"} on ` +
+      `${s.teamLiveness.branch ?? "another branch"}.`);
+  else if (s.teamLiveness?.state === "restarting") lines.push("Tumwater team: restarting onto a new build.");
+  else lines.push("Tumwater team: not running.");
+  const running = s.roles.filter((r) => r.running === true).length;
+  lines.push(`Roles: ${running} of ${s.roles.length} running.`);
+  if (s.budget.free) lines.push("Today's spend: n/a (free models only).");
+  else if (s.budget.capUsd > 0)
+    lines.push(`Today's spend: ${usd(s.budget.spentUsd)} of the ${usd(s.budget.capUsd)} daily cap.`);
+  else lines.push(`Today's spend: ${usd(s.budget.spentUsd)} (no daily cap set).`);
+  lines.push(`Inbox: ${s.inbox} ${s.inbox === 1 ? "prompt" : "prompts"} queued.`);
+  lines.push(`Open questions: ${s.questions}.`);
+  lines.push(`Merge queue: ${s.mergeQueue.depth} ${s.mergeQueue.depth === 1 ? "change" : "changes"} waiting.`);
+  return lines.join("\n");
+}
+
+/** The timed-pause pair `/pause … for <duration>` parses to: the ms as typed (for the reply's
+ * phrase) and the marker deadline (ms epoch, for the core). Capped at the CLI's own ceiling. */
+function parseForDuration(root: string, raw: string | undefined): Promise<{ ms: number; untilMs: number }> {
+  return withCliWording(root, () => {
+    const parsed = parseDurationFlag("pause --for", raw);
+    failOverDurationCap("pause --for", parsed, PAUSE_FOR_MAX_MS);
+    return { ms: parsed, untilMs: Date.now() + parsed };
+  });
+}
+
+/** `/init`'s argument split: exactly one of a brief, `--adopt` or `--copy`, nothing else. */
+function parseInitWords(root: string, rest: string[]): Promise<{ brief: string | null; adopt: boolean; copy: boolean }> {
+  return withCliWording(root, () => {
+    const adopt = rest.includes("--adopt");
+    const copy = rest.includes("--copy");
+    const briefWords = rest.filter((w) => w !== "--adopt" && w !== "--copy");
+    if ((adopt && copy) || ((adopt || copy) && briefWords.length > 0))
+      fail("init takes one of a brief, `--adopt` or `--copy`");
+    if (!adopt && !copy && briefWords.length === 0)
+      fail("init needs a brief, `--adopt` or `--copy`");
+    return { brief: briefWords.length > 0 ? briefWords.join(" ") : null, adopt, copy };
+  });
+}
+
+/** The trailing sentences a successful `/init` adds: the team start (or the elsewhere
+ * refusal, which becomes the reply) after the checkout flips to initialized. */
+async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<string> {
+  const l = deps.readLiveness(ctx.root);
+  if (l.state === "elsewhere") throw elsewhereError(l);
+  if (l.state === "running" || l.state === "restarting")
+    return "Initialized the checkout — the team is already running here.";
+  const outcome = await deps.startTeam(ctx.root);
+  return `Initialized the checkout. ${startReply(outcome)}`;
+}
+
+/** One command's handler: the words after `/name`, the context, the cores, and the reply. */
+type CommandHandler = (rest: string[], ctx: CommandContext, deps: TeamControlDeps) => Promise<string>;
+
+/** `/status`: one snapshot, rendered. */
+const statusHandler: CommandHandler = async (_rest, ctx, deps) =>
+  statusText(await deps.readStatus(ctx.root));
+
+/** `/start`: the detached launch when the team is down; the picker's `running` is the same
+ * core, and an elsewhere lease refuses before anything is written. */
+const startHandler: CommandHandler = async (_rest, ctx, deps) => {
+  const l = deps.readLiveness(ctx.root);
+  if (l.state === "elsewhere") throw elsewhereError(l);
+  if (l.state === "running" || l.state === "restarting") return "The team is already running.";
+  return startReply(await deps.startTeam(ctx.root));
+};
+
+/** `/stop [in <duration>]`: the scheduled stop when timed (the CLI's duration wording and cap
+ * carry over), the immediate SIGTERM otherwise. */
+const stopHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length === 0) return stopReply(await withCliWording(ctx.root, () => deps.stopNow(ctx.root)));
+  if (rest.length === 2 && rest[0] === "in") {
+    const ms = await withCliWording(ctx.root, () => {
+      const parsed = parseDurationFlag("stop --in", rest[1]);
+      failOverDurationCap("stop --in", parsed, PAUSE_FOR_MAX_MS);
+      return parsed;
+    });
+    const result = deps.scheduleStop(ctx.root, ms);
+    return result.ok ? result.message : result.error;
+  }
+  throw new Error("stop takes no arguments beyond `in <duration>`");
+};
+
+/** `/pause [<role>] [for <duration>]` and `/resume [<role>]`: the team or one role, over the
+ * same marker cores the CLI writes. */
+const pauseHandler: CommandHandler = async (rest, ctx, deps) => {
+  const forIdx = rest.indexOf("for");
+  const roleWords = forIdx === -1 ? rest : rest.slice(0, forIdx);
+  if (forIdx !== -1 && (forIdx === rest.length - 1 || rest.length > forIdx + 2))
+    throw new Error("pause takes at most `for <duration>` after the role");
+  const timed = forIdx !== -1 ? await parseForDuration(ctx.root, rest[forIdx + 1]) : null;
+  if (roleWords.length > 1) throw new Error("pause takes one role");
+  const role = roleWords.length > 0 ? await resolveRoleWord(ctx.root, roleWords[0]!, deps) : null;
+  if (role !== null) {
+    const changed = deps.pauseOneRole(ctx.root, role, timed?.untilMs);
+    const forClause = timed === null ? "" : ` for ${durationLabel(timed.ms)} — it resumes automatically.`;
+    return changed
+      ? `Paused ${role} — it starts no new runs.${forClause}`
+      : `${role} is already paused.`;
+  }
+  const changed = deps.pauseEveryone(ctx.root, timed?.untilMs);
+  const forClause = timed === null ? "" : ` for ${durationLabel(timed.ms)} — it resumes automatically.`;
+  return changed ? `Paused the team.${forClause}` : "The team is already paused.";
+};
+
+/** `/resume [<role>]`: lift one role's pause or the team marker; idempotent like the CLI. */
+const resumeHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length > 1) throw new Error("resume takes one role");
+  if (rest.length === 1) {
+    const role = await resolveRoleWord(ctx.root, rest[0]!, deps);
+    return deps.resumeOneRole(ctx.root, role) ? `Resumed ${role}.` : `${role} was not paused.`;
+  }
+  return deps.resumeEveryone(ctx.root) ? "The team runs again." : "The team was not paused.";
+};
+
+/** `/wake <role…>|all`: the resolved roles now, over requestWake's confirmation. */
+const wakeHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length === 0) throw new Error("wake needs role ids or `all`");
+  const ids = deps.knownRoleIds(ctx.root);
+  const roles = rest[0] === "all" ? ids : await Promise.all(rest.map((w) => resolveRoleWord(ctx.root, w, deps)));
+  return deps.wakeRoles(ctx.root, roles);
+};
+
+/** `/abort <role>`: one role's marker; a refused result's error is the reply. */
+const abortHandler: CommandHandler = async (rest, ctx, deps) => {
+  if (rest.length !== 1) throw new Error("abort takes one role id");
+  const role = await resolveRoleWord(ctx.root, rest[0]!, deps);
+  const result = deps.abortRole(ctx.root, role);
+  return result.ok ? result.message : result.error;
+};
+
+/** `/init <brief>` / `--adopt` / `--copy` (D10): initializes the checkout — the new brief,
+ * the adoption of an existing codebase, or the main checkout's tumwater.json copied in —
+ * flips the session to initialized, then starts the team the way session/open does. An
+ * `initProject` throw is the reply; so is an elsewhere lease after a copy. */
+const initHandler: CommandHandler = async (rest, ctx, deps) => {
+  const words = await parseInitWords(ctx.root, rest);
+  if (words.copy) {
+    if (await deps.mainConfigPath(ctx.root) === null)
+      throw new Error("this repository's main checkout has no tumwater.json to copy");
+    await deps.copyMainConfig(ctx.root);
+  } else {
+    await withCliWording(ctx.root, () => deps.initialize(ctx.root, words.brief ?? "", { adopt: words.adopt }));
+  }
+  ctx.initialized = true;
+  return initTail(ctx, deps);
+};
+
+const HANDLERS: Record<string, CommandHandler> = {
+  help: async (_rest, ctx, deps) => helpText(ctx, deps),
+  status: statusHandler,
+  init: initHandler,
+  start: startHandler,
+  stop: stopHandler,
+  pause: pauseHandler,
+  resume: resumeHandler,
+  wake: wakeHandler,
+  abort: abortHandler,
+};
+
+/** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad
+ * argument. An unavailable name answers why it is not offered; an unknown one answers with
+ * the closest command's suggestion. */
+export async function runAcpCommand(
+  text: string,
+  ctx: CommandContext,
+  deps: TeamControlDeps,
+): Promise<string> {
+  const words = text.trim().split(/\s+/).filter((w) => w !== "");
+  const name = (words[0] ?? "").replace(/^\//, "");
+  if (!(name in HANDLERS)) {
+    const suggestion = suggestClosest(name, COMMANDS.map((c) => c.name));
+    return `Unknown command: /${name}${didYouMean(suggestion)} — /help lists what works now.`;
+  }
+  if (!availableCommandNames(ctx, deps).includes(name)) {
+    if (name === "init") return "This checkout is already initialized — /init runs once.";
+    if (name === "start") return "The team is already running — /start only applies while it is down.";
+    return `/${name} is not offered in this session — /help lists what works now.`;
+  }
+  return HANDLERS[name]!(words.slice(1), ctx, deps);
+}
+
+/** The mode picker's mapping (D12, plans/paseo-acp.md part 6): `stopped` stops now, `running`
+ * launches when down and resumes when paused, `paused` pauses and is refused while the team
+ * is stopped. Answers the new current mode id and the one reply line; an elsewhere lease or
+ * the paused-while-stopped refusal throws (the RpcError the session answers with). */
+export async function applyAcpMode(
+  modeId: string,
+  ctx: CommandContext,
+  deps: TeamControlDeps,
+): Promise<{ currentModeId: "running" | "paused" | "stopped"; reply: string }> {
+  const l = deps.readLiveness(ctx.root);
+  const up = l.state === "running" || l.state === "restarting";
+  if (modeId === "stopped") {
+    if (!up) return { currentModeId: "stopped", reply: stopReply("not running") };
+    return { currentModeId: "stopped", reply: stopReply(await withCliWording(ctx.root, () => deps.stopNow(ctx.root))) };
+  }
+  if (modeId === "running") {
+    if (l.state === "elsewhere") throw elsewhereError(l);
+    if (!up) return { currentModeId: "stopped", reply: startReply(await deps.startTeam(ctx.root)) };
+    if (deps.readPaused(ctx.root)) {
+      deps.resumeEveryone(ctx.root);
+      return { currentModeId: "running", reply: "The team runs again." };
+    }
+    return { currentModeId: "running", reply: "The team is already running." };
+  }
+  // paused
+  if (!up)
+    throw new RpcError(INVALID_PARAMS_CODE, "the team is stopped; pick running to start it");
+  deps.pauseEveryone(ctx.root);
+  return { currentModeId: "paused", reply: "Paused the team — it holds between runs." };
+}

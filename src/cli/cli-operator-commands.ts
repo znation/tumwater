@@ -17,8 +17,6 @@ import {
   resumeTeam,
   resumeRole,
 } from "../team/team-state.js";
-import { readOrchestratorInfo } from "../team/team-orchestrator-info.js";
-import { pidAlive, signalOrchestrator } from "../process/process.js";
 import { inspectReclaimCandidates } from "../team/team-reclaim.js";
 import {
   markerApplyNote,
@@ -35,6 +33,7 @@ import {
   requestRestart,
   requestScheduledStop,
   requestWakeOutcome,
+  stopTeamNow,
   rolePauseMessage,
   roleResumeMessage,
   runManualReclaimOutcome,
@@ -470,16 +469,17 @@ export async function cmdStop(root: string, args: string[] = []): Promise<void> 
     else say(result.message);
     return;
   }
-  // Deliberately the same liveness gate and wording `requestAbort` uses: an unreadable info
-  // file (torn write) and a dead recorded pid both mean nothing is running to stop.
-  const info = readOrchestratorInfo(root);
-  if (!info || !pidAlive(info.pid)) {
+  // The non-exiting core the ACP `/stop` command shares (part 6): the same liveness gate and
+  // wording `requestAbort` uses — an unreadable info file (torn write) and a dead recorded pid
+  // both read as nothing running to stop. A pid that dies between the liveness check and the
+  // signal (ESRCH) means the team is already stopped — say so and exit clean rather than
+  // surfacing Node's raw kill error; anything else (EPERM on a recycled pid, …) comes back as
+  // signalOrchestrator's message, thrown through stopTeamNow.
+  const stopped = stopTeamNow(root);
+  if (stopped === "not running") {
     fail(NO_HARNESS_ERROR);
   }
-  // A pid that dies between the liveness check and the signal (ESRCH) means the team is
-  // already stopped — say so and exit clean rather than surfacing Node's raw kill error;
-  // anything else (EPERM on a recycled pid, …) comes back as signalOrchestrator's message.
-  if (signalOrchestrator(info.pid) === "signalled") {
+  if (stopped === "signalled") {
     if (json) sayJson({ command: "stop", status: "requested" });
     else say("stop requested — the team finishes current work, then stops (the same path as Ctrl+C)");
   } else {

@@ -37,6 +37,15 @@ export function configOptionUpdate(configOptions: unknown[]): {
   return { sessionUpdate: "config_option_update", configOptions };
 }
 
+/** The command table's current offer (part 6): sent at session open and whenever a command
+ * changes which names the session answers. */
+export function availableCommandsUpdate(commands: { name: string; description: string; inputHint: string }[]): {
+  sessionUpdate: "available_commands_update";
+  availableCommands: { name: string; description: string; inputHint: string }[];
+} {
+  return { sessionUpdate: "available_commands_update", availableCommands: commands };
+}
+
 /** The tool-call kinds a standard card renders (fact 9); anything else shows raw input/output. */
 export type ToolCallKind = "execute" | "read" | "edit" | "search" | "fetch" | "other";
 

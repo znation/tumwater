@@ -1,0 +1,359 @@
+/** Part 6's command table (src/acp/acp-commands.ts) driven with injected cores: every command
+ * calls its core with the parsed arguments and answers once; bad arguments answer with the
+ * CLI's wording and change nothing; the offer set follows the checkout's state; and the mode
+ * picker maps stopped/running/paused onto stopTeamNow, the launch and the pause marker. The
+ * last two tests drive the server itself (session/set_mode and the session/new command list)
+ * over injected controls, in a temp git repository with a tumwater.json. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import {
+  runAcpCommand,
+  applyAcpMode,
+  availableCommands,
+  availableCommandNames,
+  helpText,
+  statusText,
+  type CommandContext,
+  type TeamControlDeps,
+} from "../src/acp/acp-commands.js";
+import { runAcpServer } from "../src/acp/acp-server.js";
+import { RpcError } from "../src/acp/acp-rpc.js";
+import { acpClientOver } from "./helpers/acp-client.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+import type { StatusSnapshot } from "../src/status/status-types.js";
+import type { InitResult } from "../src/init/init.js";
+
+/** A fake core set: every call lands in `calls` with its arguments, so a test asserts both
+ * the reply and what (and with what) the command wrote. Defaults keep the team down here. */
+function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps; calls: string[] } {
+  const calls: string[] = [];
+  const deps: TeamControlDeps = {
+    readLiveness: () => ({ state: "down" }),
+    readPaused: () => false,
+    startTeam: async () => { calls.push("startTeam"); return { status: "started", pid: 77, log: "" }; },
+    stopNow: () => { calls.push("stopNow"); return "signalled"; },
+    scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
+    pauseEveryone: (_root, untilMs) => {
+      calls.push(untilMs === undefined ? "pauseEveryone" : `pauseEveryone:${untilMs}`);
+      return true;
+    },
+    pauseOneRole: (_root, role, untilMs) => {
+      calls.push(untilMs === undefined ? `pauseOneRole:${role}` : `pauseOneRole:${role}:${untilMs}`);
+      return true;
+    },
+    resumeEveryone: () => { calls.push("resumeEveryone"); return true; },
+    resumeOneRole: (_root, role) => { calls.push(`resumeOneRole:${role}`); return true; },
+    wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
+    abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
+    readStatus: async (root) => { calls.push(`readStatus:${root}`); return snapshotFixture(); },
+    initialize: async (_root, brief, opts) => {
+      calls.push(`initialize:${brief}:${opts.adopt === true ? "adopt" : "brief"}`);
+      return { adopted: opts.adopt === true } as InitResult;
+    },
+    knownRoleIds: () => ["director", "feature", "review"],
+    mainConfigPath: async () => null,
+    copyMainConfig: async () => { calls.push("copyMainConfig"); },
+    ...overrides,
+  };
+  return { deps, calls };
+}
+
+const ctx = (over?: Partial<CommandContext>): CommandContext => ({
+  root: "/repo",
+  initialized: true,
+  ...over,
+});
+
+/** A snapshot with figures the /status rendering can only produce from these exact inputs. */
+function snapshotFixture(over?: Partial<StatusSnapshot>): StatusSnapshot {
+  return {
+    running: true,
+    pid: 4242,
+    inbox: 2,
+    questions: 1,
+    roles: [
+      { role: "director", running: true },
+      { role: "feature", running: false },
+      { role: "review", running: false },
+    ],
+    budget: { spentUsd: 1.5, capUsd: 5, capHitAt: null, free: false },
+    mergeQueue: { depth: 3 },
+    ...over,
+  } as StatusSnapshot;
+}
+
+test("/status renders the snapshot's own figures", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/status", ctx(), deps);
+  assert.deepEqual(calls, ["readStatus:/repo"]);
+  assert.equal(
+    reply,
+    [
+      "Tumwater team: running (pid 4242).",
+      "Roles: 1 of 3 running.",
+      "Today's spend: $1.50 of the $5.00 daily cap.",
+      "Inbox: 2 prompts queued.",
+      "Open questions: 1.",
+      "Merge queue: 3 changes waiting.",
+    ].join("\n"),
+  );
+});
+
+test("statusText keeps the down, capless, free and singular shapes distinct", () => {
+  assert.match(statusText(snapshotFixture({ running: false })), /Tumwater team: not running\./);
+  assert.match(statusText(snapshotFixture({ budget: { spentUsd: 2, capUsd: 0, capHitAt: null, free: false, fallback: null } })),
+    /Today's spend: \$2\.00 \(no daily cap set\)\./);
+  assert.match(statusText(snapshotFixture({ budget: { spentUsd: 0, capUsd: 0, capHitAt: null, free: true, fallback: null } })),
+    /Today's spend: n\/a \(free models only\)\./);
+  assert.match(statusText(snapshotFixture({ inbox: 1, mergeQueue: { depth: 1 } })),
+    /Inbox: 1 prompt queued\.\nOpen questions: 1\.\nMerge queue: 1 change waiting\./);
+});
+
+test("/start launches once while the team is down and refuses while it runs", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/start", ctx(), deps), "Started the Tumwater team in the background (supervisor pid 77).");
+  assert.deepEqual(calls, ["startTeam"]);
+  const up = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 9 }) });
+  assert.equal(await runAcpCommand("/start", ctx(), up.deps), "The team is already running — /start only applies while it is down.");
+  assert.deepEqual(up.calls, []);
+});
+
+test("/start answers a failed launch with its reason and log tail", async () => {
+  const { deps } = fakeDeps({
+    startTeam: async () => ({ status: "failed", reason: "the child exited (code 1)", tail: "boom", log: "" }),
+  });
+  const reply = await runAcpCommand("/start", ctx(), deps);
+  assert.match(reply, /The team did not start: the child exited \(code 1\)\./);
+  assert.match(reply, /Start log \(last lines\):\nboom/);
+});
+
+test("/stop answers each outcome and schedules `in <duration>`", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.match(await runAcpCommand("/stop", ctx(), deps), /in-flight runs are aborted and resumed at the next start/);
+  assert.deepEqual(calls, ["stopNow"]);
+  const gone = fakeDeps({ stopNow: () => "gone" });
+  assert.match(await runAcpCommand("/stop", ctx(), gone.deps), /nothing is running/);
+  const absent = fakeDeps({ stopNow: () => "not running" });
+  assert.match(await runAcpCommand("/stop", ctx(), absent.deps), /not running/);
+  const timed = fakeDeps();
+  const before = Date.now();
+  const reply = await runAcpCommand("/stop in 30m", ctx(), timed.deps);
+  assert.equal(reply, "scheduled");
+  const ms = Number(timed.calls[0]!.slice("scheduleStop:".length));
+  assert.ok(ms >= 30 * 60_000 && ms <= 30 * 60_000 + 5_000 - (Date.now() - before), "30m scheduled");
+});
+
+test("/stop with a bad duration answers the CLI's wording and schedules nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/stop in 999", ctx(), deps), /needs a duration like 45s/);
+  assert.deepEqual(calls, []);
+});
+
+test("/pause pauses the team, one role, or both timed", async () => {
+  const { deps } = fakeDeps();
+  assert.equal(await runAcpCommand("/pause", ctx(), deps), "Paused the team.");
+  const role = fakeDeps();
+  assert.equal(await runAcpCommand("/pause director", ctx(), role.deps), "Paused director — it starts no new runs.");
+  assert.deepEqual(role.calls, ["pauseOneRole:director"]);
+  const timed = fakeDeps();
+  const before = Date.now();
+  await runAcpCommand("/pause for 10m", ctx(), timed.deps);
+  const until = Number(timed.calls[0]!.slice("pauseEveryone:".length));
+  assert.ok(until >= before + 10 * 60_000 && until <= Date.now() + 10 * 60_000 + 1_000, "deadline ~now+10m");
+  assert.match(await runAcpCommand("/pause", ctx(), fakeDeps({ pauseEveryone: () => false }).deps), /already paused/);
+});
+
+test("/pause with an unknown role answers the CLI's wording and pauses nothing", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(() => runAcpCommand("/pause nope", ctx(), deps), /unknown role: nope/);
+  assert.deepEqual(calls, []);
+});
+
+test("/resume lifts the team marker or one role", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/resume", ctx(), deps), "The team runs again.");
+  const role = fakeDeps({ resumeOneRole: (_root, r) => { role.calls.push(`resumeOneRole:${r}`); return false; } });
+  assert.equal(await runAcpCommand("/resume review", ctx(), role.deps), "review was not paused.");
+  assert.deepEqual([...calls, ...role.calls], ["resumeEveryone", "resumeOneRole:review"]);
+});
+
+test("/wake resolves role words or `all` through the known ids", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/wake director feature", ctx(), deps), "woken");
+  assert.deepEqual(calls, ["wakeRoles:director,feature"]);
+  const all = fakeDeps();
+  await runAcpCommand("/wake all", ctx(), all.deps);
+  assert.deepEqual(all.calls, ["wakeRoles:director,feature,review"]);
+  await assert.rejects(() => runAcpCommand("/wake", ctx(), deps), /wake needs role ids or `all`/);
+});
+
+test("/abort aborts one role; a refused core's error is the reply", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(await runAcpCommand("/abort director", ctx(), deps), "aborted");
+  assert.deepEqual(calls, ["abortRole:director"]);
+  const refused = fakeDeps({ abortRole: () => ({ ok: false, error: "tumwater is not running" }) });
+  assert.equal(await runAcpCommand("/abort director", ctx(), refused.deps), "tumwater is not running");
+});
+
+test("/init with a brief initializes and then starts the team", async () => {
+  const { deps, calls } = fakeDeps();
+  const c = ctx({ initialized: false });
+  const reply = await runAcpCommand("/init a team for widgets", c, deps);
+  assert.deepEqual(calls, ["initialize:a team for widgets:brief", "startTeam"]);
+  assert.equal(c.initialized, true);
+  assert.match(reply, /^Initialized the checkout\. Started/);
+});
+
+test("/init --adopt adopts and /init --copy copies the main config first", async () => {
+  const adopt = fakeDeps();
+  const c1 = ctx({ initialized: false });
+  await runAcpCommand("/init --adopt", c1, adopt.deps);
+  assert.deepEqual(adopt.calls, ["initialize::adopt", "startTeam"]);
+  const copyNone = fakeDeps();
+  await assert.rejects(
+    () => runAcpCommand("/init --copy", ctx({ initialized: false }), copyNone.deps),
+    /no tumwater\.json to copy/,
+  );
+  assert.deepEqual(copyNone.calls, []);
+  const copy = fakeDeps({ mainConfigPath: async () => "/main/tumwater.json" });
+  const c2 = ctx({ initialized: false });
+  await runAcpCommand("/init --copy", c2, copy.deps);
+  assert.deepEqual(copy.calls, ["copyMainConfig", "startTeam"]);
+  assert.equal(c2.initialized, true);
+});
+
+test("/init answers an initProject throw as the reply and initializes nothing", async () => {
+  const { deps, calls } = fakeDeps({
+    initialize: async () => { throw new Error("README.md already carries a brief"); },
+  });
+  const c = ctx({ initialized: false });
+  await assert.rejects(() => runAcpCommand("/init more text", c, deps), /already carries a brief/);
+  assert.deepEqual(calls, []);
+  assert.equal(c.initialized, false);
+});
+
+test("the offer set: uninitialized offers help/init/status, /start only while down", () => {
+  const uninit = fakeDeps();
+  assert.deepEqual(availableCommandNames(ctx({ initialized: false }), uninit.deps), ["help", "init", "status"]);
+  assert.deepEqual(
+    availableCommands(ctx({ initialized: false }), uninit.deps).map((c) => c.name),
+    ["help", "status", "init"],
+  );
+  const down = fakeDeps();
+  assert.ok(availableCommandNames(ctx(), down.deps).includes("start"));
+  const up = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 1 }) });
+  assert.ok(!availableCommandNames(ctx(), up.deps).includes("start"));
+  assert.ok(availableCommands(ctx(), up.deps).every((c) => c.name !== "init"));
+});
+
+test("an unknown command answers with the closest name's suggestion", async () => {
+  const { deps } = fakeDeps();
+  const reply = await runAcpCommand("/hepl", ctx(), deps);
+  assert.match(reply, /Unknown command: \/hepl/);
+  assert.match(reply, /did you mean `help`/);
+});
+
+test("/help lists the offered commands with their argument shapes", async () => {
+  const { deps } = fakeDeps();
+  const text = helpText(ctx(), deps);
+  assert.match(text, /^Commands:/);
+  assert.match(text, /\/stop \[in <duration>\]/);
+  assert.ok(!text.includes("/init"), "an initialized session offers no /init");
+});
+
+test("session/set_mode maps stopped to stopNow, running to launch or resume, paused to pause", async () => {
+  const stopped = fakeDeps();
+  assert.deepEqual(await applyAcpMode("stopped", ctx(), stopped.deps),
+    { currentModeId: "stopped", reply: "The team is not running — nothing to stop." });
+  assert.deepEqual(stopped.calls, [], "a down team is not signalled");
+  const running = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 1 }), readPaused: () => true });
+  assert.deepEqual(await applyAcpMode("running", ctx(), running.deps),
+    { currentModeId: "running", reply: "The team runs again." });
+  assert.deepEqual(running.calls, ["resumeEveryone"]);
+  const launch = fakeDeps();
+  assert.equal((await applyAcpMode("running", ctx(), launch.deps)).currentModeId, "stopped");
+  assert.deepEqual(launch.calls, ["startTeam"]);
+  const paused = fakeDeps({ readLiveness: () => ({ state: "running", root: "/repo", pid: 1 }) });
+  assert.equal((await applyAcpMode("paused", ctx(), paused.deps)).currentModeId, "paused");
+  assert.deepEqual(paused.calls, ["pauseEveryone"]);
+});
+
+test("the paused mode is refused while the team is stopped", async () => {
+  const { deps, calls } = fakeDeps();
+  await assert.rejects(
+    () => applyAcpMode("paused", ctx(), deps),
+    (err: unknown) => err instanceof RpcError && err.message.includes("team is stopped; pick running"),
+  );
+  assert.deepEqual(calls, []);
+});
+
+/** A server over injected controls on a real temp repo: the two session-level guarantees
+ * part 6 adds — the mode picker's mapping and the session/new command list. */
+function serverRig(controls: Partial<TeamControlDeps>): {
+  client: ReturnType<typeof acpClientOver>;
+  calls: string[];
+} {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const calls: string[] = [];
+  const { deps } = fakeDeps({
+    readLiveness: () => { calls.push("readLiveness"); return { state: "running", root: "/repo", pid: 4242 }; },
+    readPaused: () => false,
+    stopNow: () => { calls.push("stopNow"); return "signalled"; },
+    ...controls,
+  });
+  let n = 0;
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => `tw-cmd-${++n}`,
+    sessionOpen: {
+      readLiveness: () => ({ state: "running", root: "/repo", pid: 4242 }),
+      launchTeam: async () => ({ status: "started", pid: 4242, log: "" }),
+      readPaused: () => false,
+      readDefaultBranch: () => "main",
+      readTeamFacts: () => ({
+        mergeBranch: "main", spend: null, rolesRunning: null, supervisorPid: 4242, openQuestionCount: 0,
+      }),
+    },
+    controls: deps,
+  });
+  return { client: acpClientOver(toAgent, fromAgent), calls };
+}
+
+function git(cwd: string, ...args: string[]): void {
+  execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
+}
+
+test("session/new offers the initialized command list without /start while the team runs", async () => {
+  const repo = tmpdir();
+  git(repo, "init", "-b", "main");
+  fs.writeFileSync(path.join(repo, "tumwater.json"), "{}\n");
+  const { client } = serverRig({});
+  await client.request("session/new", { cwd: repo });
+  // Wait for the session/update frames the response schedules, then read the offer frame.
+  while (!client.notifications.some((n) => (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update"))
+    await client.nextNotification("session/update");
+  const frame = client.notifications.find((n) =>
+    (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
+  const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
+    .map((c) => c.name);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort"]);
+});
+
+test("session/set_mode stopped answers the new mode and signs the team down", async () => {
+  const repo = tmpdir();
+  git(repo, "init", "-b", "main");
+  fs.writeFileSync(path.join(repo, "tumwater.json"), "{}\n");
+  const { client, calls } = serverRig({});
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  const result = await client.request("session/set_mode", { sessionId, modeId: "stopped" }) as { currentModeId: string };
+  assert.equal(result.currentModeId, "stopped");
+  assert.ok(calls.includes("stopNow"));
+});

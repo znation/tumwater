@@ -1,11 +1,12 @@
 /** The `tumwater acp` method table over the JSON-RPC transport: `initialize`, `session/new`,
- * `session/prompt` and `session/cancel` (plans/paseo-acp.md part 1, session opening in part
- * 4a). The server takes injected streams plus the repo resolver, branch reader, config probe,
- * id generator and version, so tests drive it in-process without a git repo, a filesystem or a
- * clock. An uninitialized checkout opens as part 1 left it — no team, no modes; an initialized
- * one attaches to the checkout's team, starts one, or refuses when the repository's team runs
- * elsewhere (src/acp/acp-session-open.ts), and answers the mode picker and the `feed` config
- * option. Plain text in an initialized session opens the prompt turn (part 5a,
+ * `session/prompt`, `session/cancel` and `session/set_mode` (plans/paseo-acp.md part 1, session
+ * opening in part 4a, the slash commands and the mode picker's wiring in part 6). The server
+ * takes injected streams plus the repo resolver, branch reader, config probe, id generator and
+ * version, so tests drive it in-process without a git repo, a filesystem or a clock. An
+ * uninitialized checkout opens with the `/init` offer and no modes (D10); an initialized one
+ * attaches to the checkout's team, starts one, or refuses when the repository's team runs
+ * elsewhere (src/acp/acp-session-open.ts), answers the mode picker, the `feed` config option
+ * and the command table. Plain text in an initialized session opens the prompt turn (part 5a,
  * src/acp/acp-turn.ts): the director queue takes it, the turn follows the event log, and a
  * `session/cancel` withdraws the prompt before the take or reports the live run after. */
 
@@ -22,6 +23,7 @@ import {
   type RpcServer,
 } from "./acp-rpc.js";
 import {
+  AGENT_MODES,
   defaultSessionOpenDeps,
   feedConfigOptions,
   currentModeId,
@@ -30,7 +32,20 @@ import {
 } from "./acp-session-open.js";
 import { startActivityFeed, isFeedLevel, type ActivityFeed } from "./acp-feed.js";
 import { startPromptTurn, type PromptTurn } from "./acp-turn.js";
-import { agentMessageChunk, configOptionUpdate } from "./acp-updates.js";
+import {
+  agentMessageChunk,
+  availableCommandsUpdate,
+  configOptionUpdate,
+  currentModeUpdate,
+} from "./acp-updates.js";
+import {
+  applyAcpMode,
+  availableCommands,
+  defaultTeamControlDeps,
+  runAcpCommand,
+  type CommandContext,
+  type TeamControlDeps,
+} from "./acp-commands.js";
 
 /** The ACP protocol version the agent answers `initialize` with (ACP v1). */
 export const PROTOCOL_VERSION = 1;
@@ -89,30 +104,25 @@ interface AcpServerOptions {
   sessionOpen?: Partial<SessionOpenDeps>;
   /** The activity feed's poll interval in ms (part 4b); tests shrink it. */
   feedIntervalMs?: number;
+  /** The team-control cores the slash commands and the mode picker drive (part 6); tests
+   * inject fakes per key so no command reaches a real team. */
+  controls?: Partial<TeamControlDeps>;
 }
 
-/** The /help listing: what works in this build, and the plain-text-is-a-director-prompt rule
- * (part 5a). */
-export const HELP_TEXT = [
-  "Commands this build knows:",
-  "  /help — show this list",
-  "",
-  "Plain text is a prompt for the director — the turn stays open while its run works.",
-].join("\n");
-
-/** The one-line refusal for prompt text that is not /help and not a plain-text prompt: the
- * other slash commands arrive in part 6/10, and an empty prompt has nothing to submit. */
+/** The one-line refusal for prompt text that cannot run: an empty prompt has nothing to
+ * submit, and an uninitialized session's plain text waits for `/init` (part 6, D10) before the
+ * director queue takes it. */
 export const NOT_SUPPORTED_TEXT =
-  "Not yet supported: these commands arrive in a later release — /help lists what works now.";
+  "Not yet supported: this prompt has nothing to submit — /help lists what works now.";
 
 /** The first message of an uninitialized session's session/new: the checkout opens, but the
- * team cannot run in it until `tumwater init` has run there (/init arrives in part 6, D10). */
+ * team cannot run in it until it is initialized — `/init` (part 6, D10) does it from here. */
 function notInitializedMessage(session: AcpSession): string {
   const where = session.toplevel === null
     ? `${session.project}, which is not a git repository`
     : connectedWhere(session);
-  return `Tumwater ACP is connected to ${where}. The checkout is not initialized — run ` +
-    "`tumwater init` there for now. /help lists what works now.";
+  return `Tumwater ACP is connected to ${where}. The checkout is not initialized — send ` +
+    "`/init <brief>`, `/init --adopt` or `/init --copy` to set it up.";
 }
 
 /** `project` or `project (branch)`: the connected session's checkout, named the same way in
@@ -143,6 +153,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
     (() => `tw-${crypto.randomBytes(8).toString("hex")}`);
   const version = options.version ?? agentInfo().version;
   const sessionOpen: SessionOpenDeps = { ...defaultSessionOpenDeps(), ...(options.sessionOpen ?? {}) };
+  const controls: TeamControlDeps = { ...defaultTeamControlDeps(), ...(options.controls ?? {}) };
 
   const sessions = new Map<string, AcpSession>();
   const inPrompt = new Set<string>();
@@ -162,6 +173,37 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           update,
         });
       }
+    });
+  };
+
+  /** The slash-command context a session presents: its root (the toplevel, or the cwd until
+   * `/init` seeds a repository there) and its initialized flag. */
+  const commandContext = (session: AcpSession): CommandContext => ({
+    root: session.toplevel ?? session.cwd,
+    initialized: session.initialized,
+  });
+
+  /** Folds a command run's context back into the session: `/init` flips `initialized`, and a
+   * seeded repository's toplevel is the cwd the init ran in. */
+  const syncFromContext = (session: AcpSession, ctx: CommandContext): void => {
+    session.initialized = ctx.initialized;
+    if (session.initialized && session.toplevel === null) session.toplevel = session.cwd;
+  };
+
+  /** Part 4b's activity feed: tails the event log from its end and sends mode updates. Called
+   * at open on an initialized checkout and again after `/init` initializes one. */
+  const attachFeed = (session: AcpSession, root: string): void => {
+    if (session.feed !== undefined) return;
+    session.feed = startActivityFeed({
+      root,
+      send: (update) => {
+        server.sendNotification("session/update", { sessionId: session.sessionId, update });
+      },
+      readMode: () => currentModeId(sessionOpen.readLiveness(root), sessionOpen.readPaused(root)),
+      intervalMs: options.feedIntervalMs,
+      // The session's own open prompt turn (part 5a) shows its run's cards and its prompt
+      // events; the feed never repeats them. Another session's feed is unaffected.
+      isOwnTurn: (ev) => session.turn?.isOwnEvent(ev) ?? false,
     });
   };
 
@@ -193,7 +235,11 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         if (!initialized) {
           sessions.set(session.sessionId, session);
           const message = notInitializedMessage(session);
-          sendUpdatesAfterResponse(session.sessionId, [agentMessageChunk(message)]);
+          // D10: an uninitialized session offers only /help, /init and /status (part 6).
+          sendUpdatesAfterResponse(session.sessionId, [
+            agentMessageChunk(message),
+            availableCommandsUpdate(availableCommands(commandContext(session), controls)),
+          ]);
           return { sessionId: session.sessionId };
         }
         // Part 4a: attach, start or refuse before the session exists — an elsewhere refusal
@@ -207,20 +253,13 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         // Part 4b: the activity feed attaches at open and tails the event log from its end —
         // no history replay. The mode reads ride the same injected session-open deps, so a
         // pause marker or lease written by any process answers a current_mode_update.
-        session.feed = startActivityFeed({
-          root: toplevel,
-          send: (update) => {
-            server.sendNotification("session/update", { sessionId: session.sessionId, update });
-          },
-          readMode: () => currentModeId(sessionOpen.readLiveness(toplevel), sessionOpen.readPaused(toplevel)),
-          intervalMs: options.feedIntervalMs,
-          // The session's own open prompt turn (part 5a) shows its run's cards and its prompt
-          // events; the feed never repeats them. Another session's feed is unaffected.
-          isOwnTurn: (ev) => session.turn?.isOwnEvent(ev) ?? false,
-        });
+        attachFeed(session, toplevel);
         // Same ordering as above: the response writes first, then the title update and the
-        // one greeting, both after it, in send order.
-        sendUpdatesAfterResponse(session.sessionId, opened.updates);
+        // one greeting, then the command table this session offers (part 6).
+        sendUpdatesAfterResponse(session.sessionId, [
+          ...opened.updates,
+          availableCommandsUpdate(availableCommands(commandContext(session), controls)),
+        ]);
         return {
           sessionId: session.sessionId,
           modes: opened.modes,
@@ -242,6 +281,24 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         // The answer carries the updated options at the new level (plans/paseo-acp.md part 4b).
         return configOptionUpdate(feedConfigOptions(args.value));
       }
+      case "session/set_mode": {
+        // D12's power switch (part 6): stopped stops now, running launches when down and
+        // resumes when paused, paused pauses and is refused while the team is stopped. The
+        // part 4b watch answers any change with its own current_mode_update; this one sends
+        // the picker's move right after the answer.
+        const sessionId = args.sessionId;
+        const session = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
+        if (session === undefined)
+          throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+        const modeId = args.modeId;
+        if (typeof modeId !== "string" || !AGENT_MODES.some((m) => m.id === modeId))
+          throw new RpcError(INVALID_PARAMS_CODE, `unknown mode: ${String(modeId)}`);
+        const ctx = commandContext(session);
+        const applied = await applyAcpMode(modeId, ctx, controls);
+        syncFromContext(session, ctx);
+        sendUpdatesAfterResponse(session.sessionId, [currentModeUpdate(applied.currentModeId)]);
+        return { currentModeId: applied.currentModeId };
+      }
       case "session/prompt": {
         const sessionId = args.sessionId;
         const session = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
@@ -249,16 +306,35 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
         const text = promptText(args.prompt);
         const trimmed = text.trim();
-        if (trimmed === "/help") {
+        if (trimmed.startsWith("/")) {
+          // Part 6: a slash command runs its core and replies once; a bad argument answers
+          // with the CLI's own wording, and a command that moves availability (e.g. /start,
+          // /init) re-answers `available_commands_update` right after the reply.
+          const ctx = commandContext(session);
+          const before = availableCommands(ctx, controls).map((c) => c.name).join(",");
+          let replyText: string;
+          try {
+            replyText = await runAcpCommand(trimmed, ctx, controls);
+          } catch (err) {
+            replyText = err instanceof Error ? err.message : String(err);
+          }
+          syncFromContext(session, ctx);
+          if (session.initialized && session.toplevel !== null) attachFeed(session, session.toplevel);
+          const after = availableCommands(ctx, controls).map((c) => c.name).join(",");
+          const offerUpdate = before === after
+            ? null
+            : availableCommandsUpdate(availableCommands(ctx, controls));
           server.sendNotification("session/update", {
             sessionId: session.sessionId,
-            update: agentMessageChunk(HELP_TEXT),
+            update: agentMessageChunk(replyText),
           });
+          if (offerUpdate !== null)
+            sendUpdatesAfterResponse(session.sessionId, [offerUpdate]);
           return { stopReason: "end_turn" };
         }
-        // An uninitialized session and the other slash commands keep the part-1 refusal (the
-        // commands arrive in part 6/10); an empty prompt has nothing to submit.
-        if (!session.initialized || trimmed === "" || trimmed.startsWith("/")) {
+        // An uninitialized session and an empty prompt keep the one-line refusal; plain text
+        // in an initialized session is a director prompt (part 5a).
+        if (!session.initialized || trimmed === "") {
           server.sendNotification("session/update", {
             sessionId: session.sessionId,
             update: agentMessageChunk(NOT_SUPPORTED_TEXT),

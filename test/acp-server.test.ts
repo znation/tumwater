@@ -13,7 +13,7 @@ import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { runAcpServer, PROTOCOL_VERSION, HELP_TEXT, NOT_SUPPORTED_TEXT } from "../src/acp/acp-server.js";
+import { runAcpServer, PROTOCOL_VERSION, NOT_SUPPORTED_TEXT } from "../src/acp/acp-server.js";
 import { INVALID_PARAMS_CODE, METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.js";
 import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
@@ -46,6 +46,14 @@ function serverRig(overrides?: Partial<Parameters<typeof runAcpServer>[0]>): { c
         supervisorPid: 4242,
         openQuestionCount: 0,
       }),
+    },
+    // Part 6: the control cores the commands and the mode picker drive; this file tests
+    // opening and prompting, so every mutating core throws rather than touch a real team.
+    controls: {
+      readLiveness: () => ({ state: "running", root: "/fixture", pid: 4242 }),
+      readPaused: () => false,
+      startTeam: async () => { throw new Error("this rig never launches a team"); },
+      stopNow: () => { throw new Error("this rig never stops a team"); },
     },
     ...overrides,
   });
@@ -114,14 +122,18 @@ test("session/new on an initialized checkout answers the session id, modes and t
     "response",
     "notification:session/update",
     "notification:session/update",
+    "notification:session/update",
   ]);
   const title = (client.notifications[0]!.params as { update: { sessionUpdate?: string; title?: string } }).update;
   assert.equal(title.sessionUpdate, "session_info_update");
   assert.equal(title.title, `Tumwater · ${path.basename(repo)} · trunk`);
   assert.match(titleNote, /^Attached to the Tumwater team \(supervisor pid 4242\); it merges into trunk\./);
   assert.match(titleNote, /Send a message to prompt the director; \/help lists commands\./);
-  // Exactly one message: the title frame plus the greeting, nothing else.
-  assert.equal(client.notifications.length, 2);
+  // The title frame, the one greeting, then the part 6 command offer — nothing else.
+  assert.equal(client.notifications.length, 3);
+  const offer = (client.notifications[2]!.params as { update: { sessionUpdate?: string; availableCommands?: { name: string }[] } }).update;
+  assert.equal(offer.sessionUpdate, "available_commands_update");
+  assert.equal(offer.availableCommands!.some((c) => c.name === "start"), false);
 });
 
 test("session/new on a linked worktree names the worktree's own branch in the title", async () => {
@@ -145,7 +157,7 @@ test("session/new on a git checkout with no tumwater.json opens uninitialized", 
   assert.equal(typeof result.sessionId, "string");
   const text = await chunkText(client, 0);
   assert.match(text, /not initialized/);
-  assert.match(text, /tumwater init/);
+  assert.match(text, /\/init/);
 });
 
 test("session/new in a directory that is not a git repository still opens", async () => {
@@ -177,8 +189,8 @@ test("session/new with an empty branch shows the project name without parenthese
   const projectName = path.basename(repo);
   assert.equal(
     text,
-    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — run ` +
-      "`tumwater init` there for now. /help lists what works now."
+    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — send ` +
+      "`/init <brief>`, `/init --adopt` or `/init --copy` to set it up."
   );
 });
 
@@ -197,12 +209,12 @@ test("session/new with no branch name shows the project name without parentheses
   const projectName = path.basename(repo);
   assert.equal(
     text,
-    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — run ` +
-      "`tumwater init` there for now. /help lists what works now."
+    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — send ` +
+      "`/init <brief>`, `/init --adopt` or `/init --copy` to set it up."
   );
 });
 
-test("session/prompt: /help lists the commands, another slash command gets the one-line refusal", async () => {
+test("session/prompt: /help lists the commands, a prompt with no text gets the one-line refusal", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
@@ -210,11 +222,12 @@ test("session/prompt: /help lists the commands, another slash command gets the o
   const help = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/help" }] }) as { stopReason: string };
   assert.equal(help.stopReason, "end_turn");
   const helpText = await chunkText(client, 1);
-  assert.equal(helpText, HELP_TEXT);
-  assert.match(helpText, /\/help/);
-  // Plain text is a director prompt from part 5a on; the other slash commands keep the
-  // refusal until part 6/10.
-  const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/stop" }] }) as { stopReason: string };
+  assert.match(helpText, /^Commands:/);
+  assert.match(helpText, /\/status/);
+  assert.match(helpText, /\/stop/);
+  // Plain text is a director prompt from part 5a on (its own test below); a prompt with no
+  // text at all has nothing to submit and keeps the one-line refusal.
+  const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "" }] }) as { stopReason: string };
   assert.equal(other.stopReason, "end_turn");
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
 });
@@ -266,8 +279,9 @@ test("a session/cancel that lands during the prompt ends the turn cancelled", as
   const result = (await prompt) as { stopReason: string };
   assert.equal(result.stopReason, "cancelled");
   await drain();
-  // The cancelled turn answers no message of its own: the greeting is the last frame.
-  assert.equal(client.notifications.length, 2);
+  // The cancelled turn answers no message of its own: session/new's title, greeting and
+  // command offer are all the frames.
+  assert.equal(client.notifications.length, 3);
 });
 
 test("a malformed line answers -32700 and the next valid request still answers", async () => {
@@ -337,7 +351,7 @@ test("session/prompt concatenates only text blocks: images skip, a textless bloc
     { type: "text", text: "p" },
   ] }) as { stopReason: string };
   assert.equal(result.stopReason, "end_turn");
-  assert.equal(await chunkText(client, 1), HELP_TEXT);
+  assert.match(await chunkText(client, 1), /^Commands:/);
   // A prompt whose blocks carry no text at all reads as empty and gets the one-line refusal.
   const empty = await client.request("session/prompt", { sessionId, prompt: [{ type: "image" }] }) as { stopReason: string };
   assert.equal(empty.stopReason, "end_turn");
@@ -358,7 +372,7 @@ test("session/prompt skips null blocks: a null block is not a text block and add
     { type: "text", text: "p" },
   ] }) as { stopReason: string };
   assert.equal(result.stopReason, "end_turn");
-  assert.equal(await chunkText(client, 1), HELP_TEXT);
+  assert.match(await chunkText(client, 1), /^Commands:/);
 });
 
 test("session/cancel sent as a request answers null at once", async () => {

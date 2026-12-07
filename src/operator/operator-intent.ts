@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cancelScheduledStop, isTeamPaused, scheduleStop } from "../team/team-state.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
+import { pidAlive, signalOrchestrator } from "../process/process.js";
 import { durationLabel } from "../text/duration.js";
 import { formatDate, formatTime, humanUntil } from "../text/datetime.js";
 import { submitRolePrompt } from "../inbox/inbox-submit.js";
@@ -307,6 +308,18 @@ export function requestScheduledStop(root: string, inMs: number): RequestResult 
     ok: true,
     message: `stop scheduled in ${durationLabel(inMs)} — the team finishes current work, then stops; \`tumwater stop --cancel\` drops it`,
   };
+}
+
+/** The non-exiting core of `tumwater stop`'s immediate path (plans/paseo-acp.md part 6):
+ * SIGTERM the recorded orchestrator — the same shutdown the supervised child's own handler
+ * performs — and answer what happened: "signalled", "gone" (the pid died between the liveness
+ * check and the signal, so the goal is already met), or "not running" (no live info file).
+ * `cmdStop` and the ACP `/stop` command share it; an EPERM on a recycled pid rethrows
+ * `signalOrchestrator`'s message rather than mapping it. */
+export function stopTeamNow(root: string): "signalled" | "gone" | "not running" {
+  const info = readOrchestratorInfo(root);
+  if (!info || !pidAlive(info.pid)) return "not running";
+  return signalOrchestrator(info.pid);
 }
 
 /** Drop a scheduled stop; needs no live team. The confirmation `stop --cancel` prints. */

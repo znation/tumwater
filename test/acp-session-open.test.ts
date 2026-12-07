@@ -235,9 +235,10 @@ test("the title update and the one message follow the response, in order", async
   const dir = repo("trunk");
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], defaultBranch: "main" });
   const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
-  const notes = await updates(rig.client, 2);
+  const notes = await updates(rig.client, 3);
   assert.deepEqual(rig.client.frameOrder, [
     "response",
+    "notification:session/update",
     "notification:session/update",
     "notification:session/update",
   ]);
