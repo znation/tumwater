@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { loggingGit, tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
 import { loadConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { readEvents } from "../src/events/event-read.js";
@@ -11,7 +11,6 @@ import { queueOneIssue, resetGithubTargetCache, scanGithubIssues } from "../src/
 import { githubIssuesSummary, readGithubIssues, type GithubIssuesLedger, type GithubIssueRow } from "../src/github/github-issues-state.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { fakeGh } from "./fakes/fake-gh.js";
-import { loggingGit, tmpdir } from "./fixtures/repo-fixtures.js";
 import { readCapture } from "./helpers/read-capture.js";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
@@ -141,10 +140,7 @@ test("the composed prompt keeps the preamble and the full ask under the prompt c
 /** A temp project whose checkout is a git repo with a GitHub remote and a committed backlog. */
 function githubRepo(): { dir: string; config: TumwaterConfig; cleanup: () => void } {
   const dir = tmpdir("gh-queue-");
-  const git = (...args: string[]): void => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: dir });
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
-  };
+  const git = gitRunner(dir);
   git("init", "-q", "-b", "main");
   git("remote", "add", "origin", "https://github.com/o/r.git");
   fs.writeFileSync(path.join(dir, "BUGS.md"), "## Open\n\n");

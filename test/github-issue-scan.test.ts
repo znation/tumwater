@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
 import { loadConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { readEvents } from "../src/events/event-read.js";
@@ -24,7 +24,6 @@ import { githubIssuesPath } from "../src/paths.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { issueRows, renderIssueDetail } from "../src/github/github-issues-render.js";
 import { fakeGh } from "./fakes/fake-gh.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** A raw issue as `gh api repos/<repo>/issues` returns it, with defaults a test overrides. */
 function issue(n: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -45,10 +44,7 @@ function issue(n: number, overrides: Record<string, unknown> = {}): Record<strin
  * on main. */
 function githubRepo(files: Record<string, string>): { dir: string; config: TumwaterConfig; cleanup: () => void } {
   const dir = tmpdir("gh-issues-");
-  const git = (...args: string[]): void => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: dir });
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
-  };
+  const git = gitRunner(dir);
   git("init", "-q", "-b", "main");
   git("remote", "add", "origin", "https://github.com/o/r.git");
   for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);

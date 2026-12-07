@@ -13,7 +13,7 @@
 // inside its `gh` call (the returned promise unresolved) at the exact moment the other writer
 // lands. Each test then asserts the later write kept the earlier record.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -29,7 +29,6 @@ import {
   type GithubIssuesLedger,
 } from "../src/github/github-issues-state.js";
 import type { GhRunner } from "../src/github/gh.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const T0 = Date.parse("2026-11-20T00:00:00Z");
 /** Far from T0 and from every other instant here, so a value left by another writer or kept from a
@@ -62,14 +61,7 @@ function row(n: number): GithubIssueRow {
  * pickaxe finds as issue 7's fix. */
 function project(): { dir: string; config: TumwaterConfig; fixSha: string; cleanup: () => void } {
   const dir = tmpdir("gh-ledger-race-");
-  const git = (...args: string[]): string => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
+  const git = gitRunner(dir);
   git("init", "-q", "-b", "main");
   git("remote", "add", "origin", "https://github.com/o/r.git");
   fs.writeFileSync(path.join(dir, "PLANS.md"), "## Planned\n");

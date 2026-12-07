@@ -10,7 +10,7 @@
  * (fake-commands.ts), never another fixture family.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import type { TestContext } from "node:test";
 import fs from "node:fs";
 import os from "node:os";
@@ -64,6 +64,24 @@ export function skipIfRoot(t: TestContext, reason = "chmod cannot stop a root pr
 
 export function sh(cwd: string, cmd: string, ...args: string[]): string {
   return execFileSync(cmd, args, { cwd, encoding: "utf8" }).trimEnd();
+}
+
+/** A strict git runner over `dir`: spawn git there with the fixture commit identity and no
+ * GPG signing, throw naming the failing command on a non-zero exit, and return trimmed
+ * stdout. The one home of the github-issue tests' hand-rolled per-fixture `git` closure
+ * (close, outcome, scan, queue, ledger-race each carried an identical copy), so the identity
+ * flags and the failure message cannot drift between them. Callers that only commit ignore
+ * the returned string. Sites that spell their own git invocation differently (no identity
+ * flags, `-C <repo>`) deliberately keep their own wrapper — see headSha's note. */
+export function gitRunner(dir: string): (...args: string[]) => string {
+  return (...args: string[]): string => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+    });
+    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
 }
 
 /** main's current commit sha — the head every "did this merge move main" assertion captures

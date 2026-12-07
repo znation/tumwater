@@ -2,26 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { tmpdir, gitRunner } from "./fixtures/repo-fixtures.js";
 import { readEvents } from "../src/events/event-read.js";
 import { recordIssueOutcome, releaseIssueRetryHold } from "../src/github/issue-outcome.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { ISSUE_RETRY_HOLD_MS, readGithubIssues, writeGithubIssues, type GithubIssuesLedger } from "../src/github/github-issues-state.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const UPDATED_AT = "2026-11-01T00:00:00Z";
 
 /** A temp git repo on `main` with one commit, and a ledger whose only open issue is #12. */
 function repoWithLedger(): { dir: string; git: (...args: string[]) => string; cleanup: () => void } {
   const dir = tmpdir("issue-outcome-");
-  const git = (...args: string[]): string => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
+  const git = gitRunner(dir);
   git("init", "-q", "-b", "main");
   fs.writeFileSync(path.join(dir, "README.md"), "x\n");
   git("add", "-A");

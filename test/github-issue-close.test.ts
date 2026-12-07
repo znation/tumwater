@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { tmpdir, loggingGit, gitRunner } from "./fixtures/repo-fixtures.js";
 import { loadConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { readEvents } from "../src/events/event-read.js";
@@ -17,7 +17,6 @@ import {
 import { mirrorStates, type MirrorEntry } from "../src/github/issue-mirrors.js";
 import { pollGithubIssues, scanGithubIssues, type IssueScanClock } from "../src/github/issue-scan.js";
 import { fakeGh } from "./fakes/fake-gh.js";
-import { tmpdir, loggingGit } from "./fixtures/repo-fixtures.js";
 import { readCapture } from "./helpers/read-capture.js";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
@@ -175,14 +174,7 @@ test("a waitingPush record the scan dropped leaves githubCloseForStatus with not
  * [file, text] pairs, the first commit the setup. */
 function githubRepo(): { dir: string; config: TumwaterConfig; git: (...args: string[]) => string; cleanup: () => void } {
   const dir = tmpdir("gh-close-");
-  const git = (...args: string[]): string => {
-    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
-      cwd: dir,
-      encoding: "utf8",
-    });
-    if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
-    return r.stdout.trim();
-  };
+  const git = gitRunner(dir);
   git("init", "-q", "-b", "main");
   git("remote", "add", "origin", "https://github.com/o/r.git");
   return {
