@@ -305,6 +305,64 @@ test("an over-long line's continuation is discarded silently, and resync skips a
   assert.equal(errors.mock.callCount(), 1); // The resync itself warns nothing.
 });
 
+test("a handler that answers undefined puts a null result on the wire", async () => {
+  // The transport's contract: a request's answer always carries a `result` key, so a handler
+  // returning nothing answers `result: null` — JSON-RPC's null result, not a missing field.
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => undefined, notify: () => {} });
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: 3, method: "ping", params: {} })}\n`);
+  await drain();
+  const frame = JSON.parse(lines.join(""));
+  assert.ok("result" in frame, "the frame carries a result key even for an undefined answer");
+  assert.equal(frame.result, null);
+});
+
+test("an answer whose id is neither string nor number is dropped, and the server keeps serving", async () => {
+  // The peer-error path only settles a pending id it looked up: an id of another JSON type is
+  // not one of ours, so the frame is dropped silently — never a parse-error answer.
+  const { client } = rig();
+  client.writeRaw(JSON.stringify({ jsonrpc: "2.0", id: true }));
+  await drain();
+  const good = await client.request("say", "unaffected");
+  assert.deepEqual(good, { echo: "unaffected" });
+});
+
+test("a notification with an explicit null id reaches the handler and answers nothing", async () => {
+  // A request needs an id the answer can echo; an explicit null id is the notification shape,
+  // so it dispatches to the notify handler like an absent-id notification does.
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  const notifications: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => "ok", notify: (method) => { notifications.push(method); } });
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: null, method: "seen", params: { a: 1 } })}\n`);
+  await drain();
+  assert.deepEqual(notifications, ["seen"]);
+  assert.equal(lines.join(""), "", "a notification never answers, null id or not");
+});
+
+test("a request whose method and id are both non-strings answers -32700 with a null id", async () => {
+  // The parse-error answer echoes the id only when it is a string or number; a boolean id on a
+  // non-string method gets a null id, the same as an unframed malformed line.
+  // Read the raw output line, not the client helper's nextError(): the helper only classifies
+  // an error frame whose id is a string, number, or null, so a regression that echoed the
+  // boolean id would hide the frame there — the raw line asserts the contract either way.
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => "ok", notify: () => {} });
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: true, method: 42 })}\n`);
+  await drain();
+  const frame = JSON.parse(lines.join(""));
+  assert.equal(frame.error.code, PARSE_ERROR_CODE);
+  assert.equal(frame.id, null);
+});
+
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
