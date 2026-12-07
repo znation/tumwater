@@ -158,7 +158,10 @@ test("session/new in a directory that is not a git repository still opens", asyn
 
 test("session/new with an empty branch shows the project name without parentheses", async () => {
   // connectedWhere's `branch === ""` arm: a git checkout whose branch reader returns an empty
-  // string shows just the project name, the same shape as a null branch (non-git directory).
+  // string shows just the project name. The greeting that names the checkout only on the
+  // uninitialized path (notInitializedMessage) exercises it, so this probe says "not
+  // initialized" — an initialized session greets from the session-open updates instead, and a
+  // rig must never launch a real team.
   const repo = tmpdir();
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
@@ -170,17 +173,18 @@ test("session/new with an empty branch shows the project name without parenthese
     newSessionId: () => `tw-test-${++n}`,
     resolveToplevel: async () => repo,
     readBranch: async () => "",
-    hasConfig: () => true,
+    hasConfig: () => false,
   });
   const client = acpClientOver(toAgent, fromAgent);
   const result = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   assert.match(result.sessionId, /^tw-test-\d+$/);
   const text = await chunkText(client, 0);
-  // The message shows the project name (basename of repo) without parenthesized branch.
+  // The message shows the project name (basename of repo) without a parenthesized branch.
   const projectName = path.basename(repo);
   assert.equal(
     text,
-    `Tumwater ACP is connected to ${projectName}. The team controls arrive in later releases; /help lists what works now.`
+    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — run ` +
+      "`tumwater init` there for now. /help lists what works now."
   );
 });
 
