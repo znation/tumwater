@@ -61,7 +61,8 @@ export function initialState(cwd: string, cursor: AcpCursor, feed: FeedLevel): A
 /** Read one session's state file, or null when there is none to resume: a missing directory or
  * file, an id that is not the agent's own shape, or JSON that does not carry the required
  * fields all read as "unknown session" — the resume path answers one JSON-RPC error for all
- * of them rather than distinguishing a corrupt file from an absent one. */
+ * of them, a malformed pending entry included, rather than distinguishing a corrupt file from
+ * an absent one. */
 export function loadSessionState(root: string, sessionId: string): AcpSessionState | null {
   if (!isAcpSessionId(sessionId)) return null;
   const raw = readJsonFile<Record<string, unknown>>(acpSessionStatePath(root, sessionId));
@@ -74,7 +75,16 @@ export function loadSessionState(root: string, sessionId: string): AcpSessionSta
     typeof (cursor as AcpCursor).offset !== "number" ||
     typeof (cursor as AcpCursor).ts !== "number" ||
     !isLevel(raw.feed) ||
-    !Array.isArray(pending)
+    !Array.isArray(pending) ||
+    // Every pending entry must carry the three strings the reattach catch-up reads off it
+    // (acp-catch-up.ts's pendingLine): an entry missing one would crash the catch-up read
+    // (a non-string role reaches path.join) or word "undefined" into the message, so a
+    // malformed entry untrusts the whole file like a missing field does.
+    !pending.every((p) =>
+      typeof p === "object" && p !== null &&
+      typeof (p as AcpPendingPrompt).promptId === "string" &&
+      typeof (p as AcpPendingPrompt).role === "string" &&
+      typeof (p as AcpPendingPrompt).preview === "string")
   ) {
     return null;
   }

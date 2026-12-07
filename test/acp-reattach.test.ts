@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { runAcpServer, agentCapabilities } from "../src/acp/acp-server.js";
 import { loadSessionState } from "../src/acp/acp-session-state.js";
 import { logEvent } from "../src/events/events.js";
-import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
+import { eventsLogPath, orchestratorStatePath, acpSessionStatePath } from "../src/paths.js";
 import { submitRolePromptAndWake } from "../src/operator/operator-intent.js";
 import { queuedFiles } from "../src/inbox/inbox.js";
 import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
@@ -223,6 +223,48 @@ test("resume with an unknown session id asks for a new agent", async () => {
   // A traversal-shaped id is refused the same way, never read as a path.
   await assert.rejects(
     rig.client.request("session/resume", { sessionId: "../../etc/passwd", cwd: dir }),
+    /open a new agent/,
+  );
+  rig.client.close();
+});
+
+test("a state file with a malformed pending prompt reads as an unknown session", () => {
+  const dir = repo();
+  const sessionId = "tw-aabbccdd";
+  const file = acpSessionStatePath(dir, sessionId);
+  const base = { cwd: dir, cursor: { offset: 0, ts: 0 }, feed: "merges", updatedAt: 0 };
+  const write = (pending: unknown): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ ...base, pendingPrompts: pending }));
+  };
+  // An entry missing its preview (the catch-up would word "undefined" into the message)…
+  write([{ promptId: "p1", role: "director" }]);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // …an entry whose role is not a string (it would reach path.join and throw)…
+  write([{}]);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // …and an entry that is not an object at all.
+  write(["stale"]);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // A well-formed entry still loads, so the guard rejects only the malformed ones.
+  write([{ promptId: "p1", role: "director", preview: "fix the tests" }]);
+  assert.equal(loadSessionState(dir, sessionId)?.pendingPrompts.length, 1);
+});
+
+test("resume from a state file with a malformed pending prompt asks for a new agent", async () => {
+  const dir = repo();
+  const sessionId = "tw-aabbccdd";
+  const file = acpSessionStatePath(dir, sessionId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({
+    cwd: dir, cursor: { offset: 0, ts: 0 }, feed: "merges", updatedAt: 0,
+    pendingPrompts: [{}],
+  }));
+  const rig = serverRig({ states: [{ state: "running", pid: 101 }] });
+  // Before the loader's guard this resumed into a crash inside the catch-up read (an unhandled
+  // TypeError); it now answers the same documented refusal as a missing session.
+  await assert.rejects(
+    rig.client.request("session/resume", { sessionId, cwd: dir }),
     /open a new agent/,
   );
   rig.client.close();
