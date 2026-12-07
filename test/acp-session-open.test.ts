@@ -140,7 +140,7 @@ test("down opens the session after one detached launch and announces started", a
   assert.match(agentText(notes[1]!), /Today's spend: \$1\.50 of the \$5\.00 daily cap\./);
   assert.match(agentText(notes[1]!), /Roles: 3 running\./);
   assert.match(agentText(notes[1]!), /Open questions: 2\./);
-  assert.match(agentText(notes[1]!), /Send a message to prompt the director \(coming soon\); \/help lists commands\./);
+  assert.match(agentText(notes[1]!), /Send a message to prompt the director; \/help lists commands\./);
   assert.equal(result.modes?.currentModeId, "running", "the launched team reads running");
 });
 

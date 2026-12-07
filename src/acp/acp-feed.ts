@@ -45,8 +45,9 @@ const FEED_BURST_MAX = 20;
 const FEED_BURST_WINDOW_MS = 10_000;
 
 /** The run_end results that read as a problem (the merges level cards them; the `all` level
- * fails the run's card on them). */
-const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
+ * fails the run's card on them). Exported for the prompt turn, which fails its own card on
+ * the same set (src/acp/acp-turn.ts). */
+export const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
 
 /** The events whose occurrence can move the mode picker (liveness or the pause marker). */
 const MODE_EVENTS = new Set(["team_paused", "team_resumed", "orchestrator_start", "orchestrator_stop", "supervisor_exit"]);
@@ -64,6 +65,10 @@ interface FeedDeps {
   intervalMs?: number;
   /** The clock for the burst window (tests freeze it). */
   now?: () => number;
+  /** Skip hook (part 5a): when it returns true for an event, the feed shows nothing for it —
+   * the session's own open prompt turn is already showing that run's cards or those prompt
+   * events, and the feed never repeats them. */
+  isOwnTurn?: (ev: HarnessEvent) => boolean;
 }
 
 /** A running activity feed: switch its level, stop following. */
@@ -220,7 +225,9 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     let folded = 0;
     for (const line of lines) {
       const ev = parseEventLine(line);
-      if (ev !== null) folded += handleEvent(ev);
+      if (ev === null) continue;
+      if (deps.isOwnTurn?.(ev) === true) continue;
+      folded += handleEvent(ev);
     }
     if (folded > 0) {
       // The fold message itself is exempt from the cap — it IS the cap's answer.

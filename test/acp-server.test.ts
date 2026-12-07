@@ -119,7 +119,7 @@ test("session/new on an initialized checkout answers the session id, modes and t
   assert.equal(title.sessionUpdate, "session_info_update");
   assert.equal(title.title, `Tumwater · ${path.basename(repo)} · trunk`);
   assert.match(titleNote, /^Attached to the Tumwater team \(supervisor pid 4242\); it merges into trunk\./);
-  assert.match(titleNote, /Send a message to prompt the director \(coming soon\); \/help lists commands\./);
+  assert.match(titleNote, /Send a message to prompt the director; \/help lists commands\./);
   // Exactly one message: the title frame plus the greeting, nothing else.
   assert.equal(client.notifications.length, 2);
 });
@@ -202,7 +202,7 @@ test("session/new with no branch name shows the project name without parentheses
   );
 });
 
-test("session/prompt: /help lists the commands and any other text gets the one-line refusal", async () => {
+test("session/prompt: /help lists the commands, another slash command gets the one-line refusal", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
@@ -212,9 +212,34 @@ test("session/prompt: /help lists the commands and any other text gets the one-l
   const helpText = await chunkText(client, 1);
   assert.equal(helpText, HELP_TEXT);
   assert.match(helpText, /\/help/);
-  const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "do a thing" }] }) as { stopReason: string };
+  // Plain text is a director prompt from part 5a on; the other slash commands keep the
+  // refusal until part 6/10.
+  const other = await client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "/stop" }] }) as { stopReason: string };
   assert.equal(other.stopReason, "end_turn");
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
+});
+
+test("session/prompt with plain text queues a director prompt and answers the team-down turn", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  // The rig's checkout has no live team on disk: the turn submits the prompt for real (the
+  // queue file lands), says the team is stopped, and ends the turn at once.
+  const prompt = client.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "do a thing" }] }) as Promise<{ stopReason: string }>;
+  const updateOf = (note: { params: unknown }): Record<string, unknown> | undefined =>
+    (note.params as { update?: Record<string, unknown> }).update;
+  const isCard = (note: { params: unknown }): boolean =>
+    updateOf(note)?.sessionUpdate === "tool_call";
+  while (!client.notifications.some(isCard)) await client.nextNotification("session/update");
+  const card = client.notifications.find(isCard)!;
+  assert.equal(updateOf(card)?.status, "pending");
+  assert.match(String(updateOf(card)?.title ?? ""), /^Queued for the director · position 1$/);
+  const result = await prompt;
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(await chunkText(client, 1), "the team is stopped; pick running or /start to start it");
+  const queued = fs.readdirSync(path.join(repo, ".tumwater", "inbox")).filter((f) => f.endsWith(".md"));
+  assert.equal(queued.length, 1);
 });
 
 test("session/prompt with a plain string instead of a block array reads as empty text and gets the refusal", async () => {

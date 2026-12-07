@@ -194,7 +194,7 @@ function factsLines(facts: TeamFacts): string[] {
   if (spend !== null) lines.push(spend);
   if (facts.rolesRunning !== null) lines.push(`Roles: ${facts.rolesRunning} running.`);
   lines.push(`Open questions: ${facts.openQuestionCount}.`);
-  lines.push("Send a message to prompt the director (coming soon); /help lists commands.");
+  lines.push("Send a message to prompt the director; /help lists commands.");
   return lines;
 }
 

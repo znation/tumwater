@@ -1,0 +1,256 @@
+/** The prompt turn (plans/paseo-acp.md "The prompt turn", part 5a/10): a message typed in
+ * Paseo becomes a director prompt via submitRolePromptAndWake, and the turn stays open while
+ * the prompt is queued and while the director's run that reads it works. The turn follows the
+ * checkout's event log from its end at submit — the same follow the activity feed rides — and
+ * walks the prompt through its lifecycle events: `prompt_taken` opens the run's card,
+ * `run_end` closes it with the run's result as the final agent message, `prompt_requeued` puts
+ * the card back to pending, a discard or a cancel from elsewhere names the drop, and
+ * `session/cancel` withdraws the queue file before the take or reports the live run after.
+ * Part 5b plugs the run's own output streaming into the `taken`/`ended` hooks without
+ * reshaping the turn; the feed's `isOwnTurn` skip keeps the between-prompt feed from repeating
+ * the cards this session's open turn is already showing. */
+
+import { eventsLogPath } from "../paths.js";
+import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
+import { followFile } from "../files/tail.js";
+import { teamLiveness } from "../team/team-liveness.js";
+import { queuedFiles } from "../inbox/inbox.js";
+import { cancelQueuedPrompt } from "../inbox/inbox-cancel.js";
+import { submitRolePromptAndWake } from "../operator/operator-intent.js";
+import { DIRECTOR_ROLE } from "../roles/roles.js";
+import type { HarnessEvent } from "../events/events.js";
+import { eventTypeLabel } from "../events/event-labels.js";
+import { shortSha } from "../text/format.js";
+import { textOr } from "../text/text.js";
+import { PROBLEM_RESULTS } from "./acp-feed.js";
+import { agentMessageChunk, toolCall, toolCallUpdate } from "./acp-updates.js";
+
+/** The turn's stop reasons: the run's answer (`end_turn`, ACP having no failed stop) or a
+ * `session/cancel` (`cancelled`). */
+type TurnStopReason = "end_turn" | "cancelled";
+
+/** The turn's callback points, part 5b's seam: `taken` fires when the run reads the prompt
+ * (the run's source, number and the event's timestamp), `ended` when the turn answers. Both
+ * default to no-ops. */
+interface PromptTurnHooks {
+  taken?(source: string, run: number, takenAtMs: number): void;
+  ended?(): void;
+}
+
+/** The turn's inputs: the checkout whose director queue takes the prompt, the prompt's text,
+ * the update sink, and the injectable liveness read and poll interval the tests shrink. */
+interface PromptTurnDeps {
+  root: string;
+  text: string;
+  send: (update: Record<string, unknown>) => void;
+  /** The team's liveness state at submit; defaults to the product's teamLiveness read. */
+  readLiveness?: () => { state: string };
+  /** The event-log follow's poll interval in ms (tests shrink it). */
+  intervalMs?: number;
+  /** Part 5b's streaming seam; defaults to no-ops. */
+  hooks?: PromptTurnHooks;
+}
+
+/** A running prompt turn: `done` resolves with the stop reason when the turn answers,
+ * `cancel` answers a `session/cancel` at once, `isOwnEvent` says whether the session's feed
+ * must skip an event (the turn is showing it), and `stop` ends the follow when the session's
+ * peer stream ends. */
+export interface PromptTurn {
+  done: Promise<{ stopReason: TurnStopReason }>;
+  cancel(): void;
+  isOwnEvent(ev: HarnessEvent): boolean;
+  stop(): void;
+}
+
+/** Starts the prompt turn for one plain-text prompt: submit it to the director's queue, show
+ * the queued card, and follow the event log until the run answers or a cancel lands. A submit
+ * refusal (the shared length cap, an image problem) sends the core's own wording and ends the
+ * turn without queueing anything. */
+export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
+  const role = DIRECTOR_ROLE;
+  let stopReason: TurnStopReason | null = null;
+  let resolveDone: ((result: { stopReason: TurnStopReason }) => void) | null = null;
+  const done = new Promise<{ stopReason: TurnStopReason }>((resolve) => { resolveDone = resolve; });
+  let promptId: string | null = null;
+  /** The run currently reading the prompt, or null while it is queued (and again after a
+   * re-queue, until the next take). */
+  let takenRun: { source: string; run: number } | null = null;
+  /** The commit of this turn's prompt once the run pinned it for merge (`merge_queued`). */
+  let queuedSha: string | undefined;
+  let stopFollow = (): void => {};
+
+  const cardId = (): string => `turn:${promptId ?? "submit"}`;
+
+  const finish = (reason: TurnStopReason): void => {
+    if (stopReason !== null) return; // The turn answers exactly once.
+    stopReason = reason;
+    stopFollow();
+    deps.hooks?.ended?.();
+    resolveDone?.({ stopReason: reason });
+  };
+
+  /** The final agent message a `run_end` answers with: the result label, its summary, the
+   * run's cost, and for a `queued` result the pinned commit with the feed's pointer. */
+  const runEndMessage = (ev: HarnessEvent): string => {
+    const result = typeof ev.result === "string" ? ev.result : "?";
+    let text = `run #${ev.run === undefined ? "?" : String(ev.run)} ${eventTypeLabel(result)}`;
+    // The summary, or the error when the run ended without one — the feed's run_end wording.
+    if (ev.summary !== undefined) text += ` — ${textOr(ev.summary)}`;
+    else if (ev.error !== undefined) text += ` — ${textOr(ev.error)}`;
+    if (result === "queued" && queuedSha !== undefined)
+      text += ` — queued for merge as ${shortSha(queuedSha)}; the merge shows in the feed`;
+    const cost = typeof ev.costUsd === "number" ? ev.costUsd : 0;
+    if (cost > 0) text += ` · cost $${cost.toFixed(2)}`;
+    return text;
+  };
+
+  const onEvent = (ev: HarnessEvent): void => {
+    if (stopReason !== null) return;
+    const id = typeof ev.promptId === "string" ? ev.promptId : null;
+    switch (ev.type) {
+      case "prompt_taken": {
+        // Strict id match: another prompt taken by the same director run is not this one.
+        if (id !== promptId) return;
+        const run = typeof ev.run === "number" ? ev.run : -1;
+        takenRun = { source: ev.source, run };
+        deps.send(toolCallUpdate({
+          toolCallId: cardId(),
+          status: "in_progress",
+          title: `run #${run} ${ev.source} is reading it`,
+        }));
+        deps.hooks?.taken?.(ev.source, run, ev.ts);
+        return;
+      }
+      case "run_end": {
+        if (takenRun === null) return;
+        if (ev.source !== takenRun.source || ev.run !== takenRun.run) return;
+        const result = typeof ev.result === "string" ? ev.result : undefined;
+        const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+        deps.send(toolCallUpdate({
+          toolCallId: cardId(),
+          status: problem ? "failed" : "completed",
+          title: `run #${takenRun.run} ${result === undefined ? "?" : eventTypeLabel(result)}`,
+        }));
+        deps.send(agentMessageChunk(runEndMessage(ev)));
+        finish("end_turn");
+        return;
+      }
+      case "prompt_requeued": {
+        if (id !== promptId) return;
+        takenRun = null;
+        const reason = ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`;
+        deps.send(toolCallUpdate({
+          toolCallId: cardId(),
+          status: "pending",
+          title: `Queued for the director — re-queued${reason}`,
+        }));
+        return;
+      }
+      case "prompt_discarded": {
+        if (id !== promptId) return;
+        const reason = ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`;
+        deps.send(agentMessageChunk(`the director discarded your prompt${reason}`));
+        finish("end_turn");
+        return;
+      }
+      case "prompt_cancelled": {
+        // From elsewhere (another surface cancelled the queue file): name the drop. This
+        // turn's own cancel withdraw finishes the turn before this event can arrive.
+        if (id !== promptId) return;
+        deps.send(agentMessageChunk("your queued prompt was cancelled"));
+        finish("end_turn");
+        return;
+      }
+      case "merge_queued": {
+        if (ev.source === role && typeof ev.commit === "string") queuedSha = ev.commit;
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  /** session/cancel: before the take, withdraw the queue file and answer `cancelled` with the
+   * card failed "withdrawn"; after it, report the live run (Paseo kills an agent that answers
+   * a cancel late, so both arms answer at once). Writes no abort request either way. */
+  const cancel = (): void => {
+    if (stopReason !== null) return;
+    if (takenRun === null) {
+      if (promptId !== null) cancelQueuedPrompt(deps.root, role, promptId);
+      deps.send(toolCallUpdate({ toolCallId: cardId(), status: "failed", title: "withdrawn" }));
+      finish("cancelled");
+      return;
+    }
+    deps.send(agentMessageChunk("the run continues; /abort director stops it"));
+    finish("cancelled");
+  };
+
+  /** Whether the session's activity feed must skip an event: the run cards and the prompt
+   * lifecycle events this session's turn is showing. It keeps matching its own prompt id and
+   * taken run after the turn answers — the feed's next poll may read the same lines the turn
+   * just finished on, and the run's cards must not appear twice. The server replaces the turn
+   * at the next prompt; the keys each fire once, so a finished turn never skips another run. */
+  const isOwnEvent = (ev: HarnessEvent): boolean => {
+    if (
+      takenRun !== null &&
+      (ev.type === "run_start" || ev.type === "run_end") &&
+      ev.source === takenRun.source &&
+      ev.run === takenRun.run
+    ) return true;
+    const id = typeof ev.promptId === "string" ? ev.promptId : null;
+    return (
+      id !== null && id === promptId &&
+      (ev.type === "prompt_taken" || ev.type === "prompt_requeued" ||
+        ev.type === "prompt_discarded" || ev.type === "prompt_cancelled")
+    );
+  };
+
+  // The submit: the core enqueues into the director's own queue (length-capped) and wakes it;
+  // a refusal throws the core's wording before anything is queued.
+  const idOut: { promptId?: string } = {};
+  try {
+    submitRolePromptAndWake(deps.root, role, deps.text, undefined, undefined, idOut);
+  } catch (err) {
+    deps.send(agentMessageChunk(err instanceof Error ? err.message : String(err)));
+    finish("end_turn");
+    return { done, cancel, isOwnEvent, stop: () => {} };
+  }
+  promptId = idOut.promptId ?? null;
+
+  // The queued card, at the position the queue now holds (the prompt appended last).
+  const position = queuedFiles(deps.root, role).length;
+  deps.send(toolCall({
+    toolCallId: cardId(),
+    status: "pending",
+    title: `Queued for the director · position ${position}`,
+  }));
+
+  // Team down: the prompt stays queued (the wake marker rides to the next start), but nothing
+  // will read it now — say so and end the turn at once.
+  const liveness = (deps.readLiveness ?? (() => teamLiveness(deps.root)))();
+  if (liveness.state === "down") {
+    deps.send(agentMessageChunk("the team is stopped; pick running or /start to start it"));
+    finish("end_turn");
+    return { done, cancel, isOwnEvent, stop: () => {} };
+  }
+
+  // Follow the event log from its end at submit — no history replay — with the same follow
+  // and parse the activity feed rides (unref'd: the peer stream owns the turn's lifetime).
+  const file = eventsLogPath(deps.root);
+  const { coveredEnd } = readEventsTailWithEnd(deps.root, 1);
+  stopFollow = followFile(file, coveredEnd, (lines) => {
+    for (const line of lines) {
+      const ev = parseEventLine(line);
+      if (ev !== null) onEvent(ev);
+    }
+  }, deps.intervalMs ?? 500, true);
+
+  return {
+    done,
+    cancel,
+    isOwnEvent,
+    stop(): void {
+      stopFollow();
+    },
+  };
+}

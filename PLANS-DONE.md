@@ -5,6 +5,52 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 5a/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, and ends with that run's result (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-server.test.ts src/acp/acp-session-open.ts test/acp-session-open.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** D3 and D11: chatting with the Tumwater agent prompts the director, and Paseo's "agent
+finished" notification fires when the director has acted on it. This part follows the prompt
+through its lifecycle events; part 5b/10 streams the run's own output inside the open turn.
+
+**Approach.**
+- New `src/acp/acp-turn.ts`: plain text (no leading `/`) → `submitRolePromptAndWake(root,
+  "director", text, undefined, undefined, idOut)` (src/operator/operator-intent.ts), keeping the
+  prompt id it reports. A length-cap or other submit refusal answers an agent message with the
+  core's wording and `end_turn`, queuing nothing. Then follow `eventsLogPath(root)` from its end at
+  submit, with `followFile` and `parseEventLine` as `startActivityFeed` does, per the table in
+  plans/paseo-acp.md "The prompt turn": a `tool_call` card "Queued for the director · position N"
+  (`pending`); `prompt_taken` with this `promptId` → card `in_progress` naming `(source, run)`;
+  `run_end` for that `(source, run)` → card `completed` (`failed` for a problem result), one final
+  agent message (result, summary, cost; for `queued`, the commit sha and "the merge shows in the
+  feed"), `end_turn`; `prompt_requeued` for this id → card back to `pending` with the reason, keep
+  waiting; `prompt_discarded` or a `prompt_cancelled` from elsewhere for this id → message naming
+  it, `end_turn`. With the team `down` (`teamLiveness`), queue it, say "the team is stopped; pick
+  running or /start to start it", `end_turn`.
+- Expose the turn's hooks for part 5b: a `taken(source, run, takenAtMs)` and `ended()` callback
+  point the turn calls, defaulting to no-ops, so 5b plugs streaming in without reshaping the turn.
+- `session/cancel` (`cancelSession` in src/acp/acp-server.ts): before `prompt_taken`, withdraw the
+  queue file with `cancelQueuedFile` (src/inbox/inbox-cancel.ts), card `failed` "withdrawn", answer
+  `cancelled`; after, message "the run continues; /abort director stops it", answer `cancelled`,
+  writing no abort request. Both answer at once (Paseo kills an agent that answers a cancel late).
+- src/acp/acp-server.ts: the `session/prompt` case keeps `/help` and replaces the
+  `NOT_SUPPORTED_TEXT` reply for plain text with the turn (other `/` commands keep the refusal
+  until part 6/10); the part-1 `Turn` record gives way to the run-following turn; an uninitialized
+  session keeps its existing reply. HELP_TEXT drops "Plain-text prompts … arrive in later releases".
+- src/acp/acp-feed.ts: `startActivityFeed` gains a skip hook (e.g. `isOwnTurn(ev)`) so the feed
+  does not repeat the director run card or prompt events this session's own open turn is showing.
+
+**Acceptance criteria.**
+- test/acp-turn.test.ts, with events appended to a temp checkout's events log: queued → taken →
+  `run_end` emits the pending, in_progress and completed card states and the final message, and
+  answers `end_turn` exactly once; a `prompt_requeued` keeps the turn open and the next take
+  resumes it; discard, cancel-from-elsewhere and team-down each end it with their message; cancel
+  before take removes the queue file and answers `cancelled`; cancel after take answers `cancelled`
+  and writes no abort request; an over-cap prompt queues nothing and answers `end_turn`; another
+  prompt id taken by the same director run is not mistaken for this one.
+- While a session's turn is open on a director run, that session's feed at level `merges` sends no
+  card for that run; another session's feed still does (test in acp-turn or acp-server tests).
+- Plain text in an initialized session no longer answers "Not yet supported"; `/help` still answers
+  with the help text.
+
 ### `tumwater logs --start-log` reads the detached team's start log — the raw stdout/stderr a backgrounded `tumwater start` appends to `.tumwater/log/start.log` — verbatim, follows it, and filters it with `--grep`, and the detach confirmation points at the follow command (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP parts (src/acp/) — part 4a's opening message reads the log's tail inside the ACP session, not through any CLI view — and of the two team-lease status entries (src/status/, src/ui/status-render.ts, src/ui/team-alert-tail.ts, src/ui/team-alerts.ts, src/ui/status-payload.ts): none names src/cli/cli-log-commands.ts, the `logs` flag specs, the `logs` help stanza, or the detach confirmation; touches src/cli/cli-log-commands.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts src/cli/cli-start.ts docs/cli.md test/cli-logs-start-log.test.ts test/start-detach.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** `tumwater start --detach` appends the team's raw output to `.tumwater/log/start.log`
