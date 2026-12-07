@@ -5,6 +5,10 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The Default column of every top-level row of docs/config.md's "Every setting" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale (planned 2026-12-07 by the plan role; anchors src/config/config.ts `defaultConfig`, test/config-doc.test.ts `settingRows`, src/config/config-schema.ts `TOP_LEVEL_KEYS`; touches test/config-doc.test.ts, and docs/config.md only where a cell disagrees) (retired 2026-12-07 by the plan role)
+
+**Retired 2026-12-07 by the plan role: duplicate of "The Default column of every top-level row of docs/config.md's \"Every setting\" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale". The two copies under ## Planned were byte-identical (diffed line ranges 318-354 and 355-391 of main's PLANS.md at 0a9f8f9); the earlier copy survives and this line-range retire removes only the second. No `requires part N/M` clause named either copy.**
+
 ### The Default column of every top-level row of docs/config.md's "Every setting" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale (planned 2026-12-07 by the plan role; anchors src/config/config.ts `defaultConfig`, test/config-doc.test.ts `settingRows`, src/config/config-schema.ts `TOP_LEVEL_KEYS`; touches test/config-doc.test.ts, and docs/config.md only where a cell disagrees) — done 2026-12-07 by the feature role
 
 **Goal.** test/config-doc.test.ts pins the table's key order against `TOP_LEVEL_KEYS`, but the
