@@ -1033,13 +1033,18 @@ test("gui /api/prompt-edit refuses an image with no reroute target and edits wit
   try {
     enqueueRolePrompt(repo, "feature", "first body");
     const fileName = path.basename(queuedFiles(repo, "feature")[0] as string);
+    // The queue file carries plumbing above the body (the `tumwater:prompt-id` marker line,
+    // "Paseo ACP, part 3/10"), so "untouched" means byte-identical to the file as enqueued.
+    const queuePath = path.join(roleInboxDir(repo, "feature"), fileName);
+    const asEnqueued = fs.readFileSync(queuePath, "utf8");
+    assert.match(asEnqueued, /^tumwater:prompt-id \S+\nfirst body$/);
 
     // No configured model can read images → 400 naming the fix, the file untouched.
     writeConfig(repo, { model: { default: "local/text", strong: "local/text" } });
     const refused = await postJson(base, "/api/prompt-edit", { role: "feature", file: fileName, text: "edited", images: [image] });
     assert.equal(refused.status, 400);
     assert.match(((await refused.json()) as { error: string }).error, /no configured model reads images for it/);
-    assert.equal(fs.readFileSync(path.join(roleInboxDir(repo, "feature"), fileName), "utf8"), "first body", "the refused edit leaves the file untouched");
+    assert.equal(fs.readFileSync(queuePath, "utf8"), asEnqueued, "the refused edit leaves the file untouched");
 
     // A vision strong tier reroutes a blind read → the edit lands.
     writeConfig(repo, { model: { default: "local/text", strong: "local/vision" } });
