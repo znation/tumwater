@@ -488,20 +488,7 @@ async function mergeReviewerFixCommit(
       mergedTreeWithheldReasons?: string[];
     }
 > {
-  const runPi = async (wt: string, prompt: string, sessionName: string, config?: Parameters<typeof author.runMergePi>[3]) => {
-    const hooks = resolveWaitStage(ctx.root, entry.role);
-    if (!ctx.semaphore.canLeaseAtOnce(MERGE_TIER)) hooks.waiting();
-    const lease = await ctx.semaphore.acquireLease(MERGE_TIER);
-    hooks.granted();
-    try {
-      return await withRunPermit(
-        lease,
-        () => author.runMergePi(wt, prompt, sessionName, config),
-      );
-    } finally {
-      lease.release();
-    }
-  };
+  const runPi = runFixMergePi(ctx, entry, author);
   // The commit that actually merges, from our own `merged` event (not the pre-rebase `fix`):
   // mergeToMain rebases `fix` onto main's tip, so when main moved under the review the landed
   // commit is a different sha — and `fixed` must name a commit that is provably on main.
@@ -516,69 +503,12 @@ async function mergeReviewerFixCommit(
     }
   });
   let result: RunResult;
-  // The merged-tree check over the tree the rebase produced (BUGS.md 2026-11-23). The pre-check
-  // judged the fix AS PINNED — based on the reviewed commit, main's history as of the review — but
-  // main may have moved since, and mergeToMain's automatic rebase then builds a tree nobody ever
-  // checked. git resolves a line both sides add WITHOUT a conflict, keeping both copies, so the
-  // bytes that land can fail the project's check while the pinned tree was green (main's tip
-  // 1706a712: a duplicated import, TS2300). mergeToMain calls this under the merge lock, after
-  // rebaseOntoMain and before the fast-forward, and only when that rebase rewrote the head — so a
-  // fix that landed on an unmoved main pays no extra check. The worktree stands at the merged head
-  // here, so the gate check runs in place over the tree that would land.
-  let mergedTreeWithheld: "rejected" | "unverified" | undefined;
-  let mergedTreeWithheldReasons: string[] | undefined;
-  const verifyMergedTree = async (mergeWt: string, mergedHead: string): Promise<boolean> => {
-    const pre = await gateBuildPrecheck(
-      {
-        root: ctx.root,
-        role: entry.role,
-        wt: mergeWt,
-        mainBranch: ctx.mainBranch,
-        config: ctx.liveConfig,
-        runNumber: author.state.runs,
-        sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-merged`),
-        signal: ctx.signal,
-        // Deterministic like the pinned pre-check: no model run, no reviewer budget.
-        runGatePi: async () => setupFailureResult("precheck", "the merged-tree check is deterministic; no reviewer run"),
-      },
-      author.state,
-      mergedHead,
-      async (reasons) => {
-        // The shared reject shape, identical to the pinned pre-check's: the rejection is recorded
-        // for the authoring role, the reviewed commit stays the event's `head` with the withheld
-        // sha as `withheldFix` (INV-BT8), and the entry stays OPEN with its finding kept. Here
-        // `withheldFix` names the MERGED head — the tree that actually failed — not the pinned fix.
-        mergedTreeWithheld = "rejected";
-        mergedTreeWithheldReasons = reasons;
-        recordReview(author.state, "reject", [...finding, ...reasons], mergedHead);
-        saveRunnerStateBestEffort(ctx.root, author.state);
-        logEventBestEffort(ctx.root, {
-          source: entry.role,
-          type: "review_rejected",
-          head: entry.commit,
-          reasons,
-          ...(finding.length > 0 ? { finding } : {}),
-          withheldFix: mergedHead,
-          afterMerge: true,
-        });
-        warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its merged-tree check on the rebased tree and was withheld: ${firstReason(reasons)}`);
-        // The entry's settle is deferred to mergeReviewerFix, after tryMerge's merge lock is
-        // released: a drop-limit settle files a BUGS.md entry, and fileBugsOnMain takes that lock.
-        return { decision: "rejected" as const, detail: firstReason(reasons) };
-      },
-    );
-    // A green check (or one excused as main's own failure) lands the rebased tree. A `rejected`
-    // verdict withheld it above. A `failed` verdict made no verdict about the tree (a sleep- or
-    // signal-killed check): hold it from main like the pinned pre-check does and leave the entry
-    // for the next poll, with no failure counted.
-    const decision = pre.resolved?.decision;
-    if (decision === "rejected") return false;
-    if (decision === "failed") {
-      mergedTreeWithheld = "unverified";
-      return false;
-    }
-    return true;
-  };
+  // The merged-tree check over the tree the rebase produced (checkMergedTreeAfterRebase below;
+  // BUGS.md 2026-11-23) records its holding here, carried back out of the merge lock for the
+  // caller's deferred settle.
+  const treeHeld: MergedTreeHeld = {};
+  const verifyMergedTree = (mergeWt: string, mergedHead: string) =>
+    checkMergedTreeAfterRebase(ctx, entry, fix, finding, author, treeHeld, mergeWt, mergedHead);
   try {
     result = await useWorktree(ctx.root, postReviewWorktreePath(ctx.root), async () => {
       const wt = await ensureDetachedWorktree(ctx.root, postReviewWorktreePath(ctx.root), fix);
@@ -605,34 +535,7 @@ async function mergeReviewerFixCommit(
           // part 3h/3): a resolution that passes — a green build with no brief/protected/secret
           // finding — merges as the fix landed against main; one the gate rejects is withheld and
           // the entry stays queued for the next poll's retry, the fix ref kept.
-          recheckResolved: async (resolvedWt) => {
-            const gate = await reviewAheadOfMain(
-              {
-                root: ctx.root,
-                role: entry.role,
-                wt: resolvedWt,
-                mainBranch: ctx.mainBranch,
-                config: ctx.liveConfig,
-                runNumber: author.state.runs,
-                sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-resolved`),
-                signal: ctx.signal,
-                // The gate is deterministic (part 3h/3, no model reviewer); this stub exists only
-                // to satisfy the ReviewContext the gate takes and is never invoked.
-                runGatePi: async () => setupFailureResult("precheck", "the fix-resolution recheck is deterministic; no reviewer run"),
-              },
-              author.state,
-            );
-            // A rejected resolution is a verdict on the tree (a brief/protected/secret finding
-            // or a reproduced build failure the resolution's own): the gate already reset the
-            // worktree to main and recorded the review, so mergeToMain settles `rejected` and
-            // the entry stays queued for the next poll's retry. A `failed` gate (dead check,
-            // abort) is no verdict about the tree: retry like any non-verdict, keeping the fix
-            // ref for the next poll.
-            if (ctx.signal.aborted) return { verdict: "retry" };
-            if (gate.decision === "rejected") return { verdict: "rejected" };
-            if (gate.decision === "failed" || gate.aborted) return { verdict: "retry" };
-            return { verdict: "approved" };
-          },
+          recheckResolved: (resolvedWt) => recheckFixResolution(ctx, entry, author, fix, resolvedWt),
         },
         wt,
         (await subjectOfCommit(wt, fix)) ?? `Fix ${shortSha(entry.commit)}`,
@@ -648,9 +551,153 @@ async function mergeReviewerFixCommit(
   return {
     result,
     merged: null,
-    ...(mergedTreeWithheld ? { mergedTreeWithheld } : {}),
-    ...(mergedTreeWithheldReasons ? { mergedTreeWithheldReasons } : {}),
+    ...(treeHeld.withheld ? { mergedTreeWithheld: treeHeld.withheld } : {}),
+    ...(treeHeld.reasons ? { mergedTreeWithheldReasons: treeHeld.reasons } : {}),
   };
+}
+
+/** The merged-tree check's holding, carried back out of mergeToMain's merge lock for the caller's
+ * deferred settle: `withheld` names what held the rebased tree back and `reasons` the check's own
+ * reasons. Absent when the check let the tree land or never ran (an unmoved main pays no check). */
+interface MergedTreeHeld { withheld?: "rejected" | "unverified"; reasons?: string[] }
+
+/** The fix merge's run-pi path: the same team-permit discipline the merge slot's resolver run gets
+ * (merge-drain.ts startMerge) — a MERGE_TIER lease on the one team total, released when the run
+ * ends — so a conflict resolution of the reviewer's fix counts against maxConcurrent like any
+ * other strong-tier run. */
+function runFixMergePi(
+  ctx: MergePipelineContext,
+  entry: PostReview,
+  author: RoleRunner,
+) {
+  return async (wt: string, prompt: string, sessionName: string, config?: Parameters<RoleRunner["runMergePi"]>[3]) => {
+    const hooks = resolveWaitStage(ctx.root, entry.role);
+    if (!ctx.semaphore.canLeaseAtOnce(MERGE_TIER)) hooks.waiting();
+    const lease = await ctx.semaphore.acquireLease(MERGE_TIER);
+    hooks.granted();
+    try {
+      return await withRunPermit(
+        lease,
+        () => author.runMergePi(wt, prompt, sessionName, config),
+      );
+    } finally {
+      lease.release();
+    }
+  };
+}
+
+/** The deterministic check over the tree the rebase produced (BUGS.md 2026-11-23). The pre-check
+ * judged the fix AS PINNED — based on the reviewed commit, main's history as of the review — but
+ * main may have moved since, and mergeToMain's automatic rebase then builds a tree nobody ever
+ * checked. git resolves a line both sides add WITHOUT a conflict, keeping both copies, so the
+ * bytes that land can fail the project's check while the pinned tree was green (main's tip
+ * 1706a712: a duplicated import, TS2300). mergeToMain calls it under the merge lock, after
+ * rebaseOntoMain and before the fast-forward, and only when that rebase rewrote the head — so a
+ * fix that landed on an unmoved main pays no extra check. The worktree stands at the merged head
+ * here, so the gate check runs in place over the tree that would land. A `rejected` verdict writes
+ * the holding into `held` (the settle is the caller's, deferred out of the merge lock, which a
+ * drop-limit settle would re-enter); a `failed` verdict (a sleep- or signal-killed check) makes no
+ * verdict about the tree and holds it back the same way, unverified, so the entry stays for the
+ * next poll. Returns true only when the rebased tree may land. */
+async function checkMergedTreeAfterRebase(
+  ctx: MergePipelineContext,
+  entry: PostReview,
+  fix: string,
+  finding: string[],
+  author: RoleRunner,
+  held: MergedTreeHeld,
+  mergeWt: string,
+  mergedHead: string,
+): Promise<boolean> {
+  const pre = await gateBuildPrecheck(
+    {
+      root: ctx.root,
+      role: entry.role,
+      wt: mergeWt,
+      mainBranch: ctx.mainBranch,
+      config: ctx.liveConfig,
+      runNumber: author.state.runs,
+      sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-merged`),
+      signal: ctx.signal,
+      // Deterministic like the pinned pre-check: no model run, no reviewer budget.
+      runGatePi: async () => setupFailureResult("precheck", "the merged-tree check is deterministic; no reviewer run"),
+    },
+    author.state,
+    mergedHead,
+    async (reasons) => {
+      // The shared reject shape, identical to the pinned pre-check's: the rejection is recorded
+      // for the authoring role, the reviewed commit stays the event's `head` with the withheld
+      // sha as `withheldFix` (INV-BT8), and the entry stays OPEN with its finding kept. Here
+      // `withheldFix` names the MERGED head — the tree that actually failed — not the pinned fix.
+      held.withheld = "rejected";
+      held.reasons = reasons;
+      recordReview(author.state, "reject", [...finding, ...reasons], mergedHead);
+      saveRunnerStateBestEffort(ctx.root, author.state);
+      logEventBestEffort(ctx.root, {
+        source: entry.role,
+        type: "review_rejected",
+        head: entry.commit,
+        reasons,
+        ...(finding.length > 0 ? { finding } : {}),
+        withheldFix: mergedHead,
+        afterMerge: true,
+      });
+      warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its merged-tree check on the rebased tree and was withheld: ${firstReason(reasons)}`);
+      // The entry's settle is deferred to mergeReviewerFix, after tryMerge's merge lock is
+      // released: a drop-limit settle files a BUGS.md entry, and fileBugsOnMain takes that lock.
+      return { decision: "rejected" as const, detail: firstReason(reasons) };
+    },
+  );
+  // A green check (or one excused as main's own failure) lands the rebased tree. A `rejected`
+  // verdict withheld it above. A `failed` verdict made no verdict about the tree (a sleep- or
+  // signal-killed check): hold it from main like the pinned pre-check does and leave the entry
+  // for the next poll, with no failure counted.
+  const decision = pre.resolved?.decision;
+  if (decision === "rejected") return false;
+  if (decision === "failed") {
+    held.withheld = "unverified";
+    return false;
+  }
+  return true;
+}
+
+/** The verdict the deterministic gate returns for a conflict resolution of the reviewer's fix:
+ * a resolution the gate rejects is a verdict on the tree (mergeToMain settles `rejected` and the
+ * entry stays queued for the next poll's retry); a `failed` gate (dead check, abort) is no verdict
+ * about the tree, so retry like any non-verdict, keeping the fix ref. */
+async function recheckFixResolution(
+  ctx: MergePipelineContext,
+  entry: PostReview,
+  author: RoleRunner,
+  fix: string,
+  resolvedWt: string,
+): Promise<{ verdict: "approved" | "rejected" | "retry" }> {
+  const gate = await reviewAheadOfMain(
+    {
+      root: ctx.root,
+      role: entry.role,
+      wt: resolvedWt,
+      mainBranch: ctx.mainBranch,
+      config: ctx.liveConfig,
+      runNumber: author.state.runs,
+      sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-resolved`),
+      signal: ctx.signal,
+      // The gate is deterministic (part 3h/3, no model reviewer); this stub exists only
+      // to satisfy the ReviewContext the gate takes and is never invoked.
+      runGatePi: async () => setupFailureResult("precheck", "the fix-resolution recheck is deterministic; no reviewer run"),
+    },
+    author.state,
+  );
+  // A rejected resolution is a verdict on the tree (a brief/protected/secret finding
+  // or a reproduced build failure the resolution's own): the gate already reset the
+  // worktree to main and recorded the review, so mergeToMain settles `rejected` and
+  // the entry stays queued for the next poll's retry. A `failed` gate (dead check,
+  // abort) is no verdict about the tree: retry like any non-verdict, keeping the fix
+  // ref for the next poll.
+  if (ctx.signal.aborted) return { verdict: "retry" };
+  if (gate.decision === "rejected") return { verdict: "rejected" };
+  if (gate.decision === "failed" || gate.aborted) return { verdict: "retry" };
+  return { verdict: "approved" };
 }
 
 /** Settle a fix that landed on main as `fixed`: delete the fix ref, settle the entry naming the

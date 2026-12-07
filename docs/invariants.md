@@ -5427,7 +5427,8 @@ the main watch blamed the wrong role).
 
 **Binds.** `src/merge/merge-to-main.ts` (`MergeContext.verifyMergedTree` and `tryMerge`'s gate
 between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-drain.ts`
-(`mergeReviewerFixCommit`'s `verifyMergedTree` closure, its `mergedTreeWithheld` result, and
+(`mergeReviewerFixCommit`'s `verifyMergedTree` wrapper around `checkMergedTreeAfterRebase`, its
+`mergedTreeWithheld` result carried out in a `MergedTreeHeld` holder, and
 `mergeReviewerFix` skipping `settleFailedReviewerFix` for it).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a fix whose rebase onto a main that moved
