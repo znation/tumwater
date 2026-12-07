@@ -15,7 +15,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // (2026-10-21) because a real 5 ms repaint interval fired too slowly on a loaded machine
 // to meet a 5 s polling budget; logical time has no jitter to eat.
 
-
 /** A ready repo with a fresh team, flushed past the previous test's runner output. */
 async function readyRepo(name: string): Promise<string> {
   const repo = makeRepo();

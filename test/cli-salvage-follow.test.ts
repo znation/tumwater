@@ -14,7 +14,6 @@ import { CLEAR } from "./fixtures/follow-fixtures.js";
 // repaint loop's sync-frame paint is exercised) and a fake parent whose death resolves the
 // follow.
 
-
 /** Seed a repo's salvage dir with the given kept patches plus a `pending/<role>/x.patch` and
  * a `notes.txt` that must both stay out of the list — the way cli-salvage.test.ts's
  * seedSalvage seeds its two patches, generalized for ordered multi-patch lists. */

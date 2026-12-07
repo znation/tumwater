@@ -17,7 +17,6 @@ import { CLEAR } from "./fixtures/follow-fixtures.js";
 // behavior already pinned by status-follow and cli-queue-follow, so here only the diff shapes
 // themselves matter.
 
-
 /** Spawn a `diff -f` child at `repo` and wait for its marker to repaint, killing it in the
  * caller's finally. The child repaints on the real 2s interval, so two frames need ~4s even
  * unloaded; the 30s wait deadline leaves the loaded suite a wide margin (cli-logs.test.ts's

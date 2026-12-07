@@ -15,7 +15,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // setInterval so each repaint and each parent-death poll is a tick, never a wall-clock budget
 // the suite's concurrent load can starve.
 
-
 const OPEN_ONE = "# q\n\n## Open\n\n### Cap the spend?\n\nbody\n\n## Answered\n\n_None._\n";
 const ANSWERED_ONE =
   "# q\n\n## Open\n\n_None._\n\n## Answered\n\n### Cap the spend?\n\n**Answered 2026-01-01 by the user:** no\n";

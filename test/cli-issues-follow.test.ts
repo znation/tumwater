@@ -20,7 +20,6 @@ import { CLEAR } from "./fixtures/follow-fixtures.js";
 // is written with writeFileDeep at the path src/github/github-issues-state.ts reads, so no test
 // here shells out to `gh` or calls the scan (plans/github-issues.md invariant 2).
 
-
 /** One ledger row, the shape `readGithubIssues` declares. `updatedAt` is set relative to now so
  * the row's own age sits in the seconds bucket, where it visibly advances between frames. */
 function issueRow(number: number, title: string): unknown {

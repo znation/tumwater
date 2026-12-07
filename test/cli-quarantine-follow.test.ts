@@ -13,7 +13,6 @@ import { CLEAR } from "./fixtures/follow-fixtures.js";
 // the way cli-queue-follow.test.ts drives `queue -f` — a real interval (so the repaint loop's
 // sync-frame paint is exercised) and a fake parent whose death resolves the follow.
 
-
 /** Write the quarantine file the way the CLI's own tests do: `{ tests: [...] }`. */
 function writeQuarantine(repo: string, tests: unknown[]): void {
   writeFileDeep(quarantinePath(repo), JSON.stringify({ tests }));

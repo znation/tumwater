@@ -19,7 +19,6 @@ import { CLEAR, followSeams } from "./fixtures/follow-fixtures.js";
 // accepted scope-limit exception: every other frame spawn is bounded, and a lost runner
 // line would surface as a test count that no assertion explains.
 
-
 /** The frame's header is one stable line per repaint (doctor has no readiness gate, so the
  * first frame renders as soon as runDoctor's first check resolves — a handful of spawns). */
 // Non-anchored: on a TTY every frame is prefixed by the clear-screen escape, so an anchored

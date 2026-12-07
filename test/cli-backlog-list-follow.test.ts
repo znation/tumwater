@@ -18,7 +18,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-
 const PLANS_THREE_PARTS =
   "### Export series, part 1/3: add export (planned 2026-10-01)\n\nbody one\n\n### Export series, part 2/3: add import (planned 2026-10-02) (requires Export series 1/3 landed)\n\nbody two\n\n### Export series, part 3/3: add polish (planned 2026-10-03) (requires Export series 2/3 landed)\n\nbody three\n";
 /** A ready repo whose PLANS.md ## Planned holds `plans` and BUGS.md an open bug, flushed past

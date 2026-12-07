@@ -15,7 +15,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-
 /** A repo with one queued prompt per role section, flushed past the previous test's runner
  * output (the init keeps the seeding shape aligned with the other follow tests). */
 async function seedPromptRepo(name: string): Promise<string> {

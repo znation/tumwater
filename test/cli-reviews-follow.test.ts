@@ -14,7 +14,6 @@ import { CLEAR } from "./fixtures/follow-fixtures.js";
 // repaint loop's sync-frame paint is exercised) and a fake parent whose death resolves the
 // follow.
 
-
 /** Write the post-merge review queue file the way the CLI's own tests do: `{ pending: [...] }`. */
 function writeReviews(repo: string, pending: unknown[]): void {
   writeFileDeep(postReviewPath(repo), JSON.stringify({ pending }));

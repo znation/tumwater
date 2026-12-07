@@ -15,7 +15,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // 2026-10-21, because a real 5 ms repaint interval fired too slowly on a loaded machine to
 // meet a 5 s polling budget; logical time has no jitter to eat).
 
-
 /** A repo whose PLANS.md ## Planned holds `body` and BUGS.md an open bug, flushed past the
  * previous test's runner output (backlog has no requireReadyRepo gate, but the init keeps the
  * seeding shape aligned with the other follow tests). */

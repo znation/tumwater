@@ -15,7 +15,6 @@ import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.
 // only setInterval so each repaint and each parent-death poll is a tick, never a wall-clock
 // budget the suite's concurrent load can starve.
 
-
 async function seedRoleRepo(name: string): Promise<string> {
   const repo = makeRepo();
   await initProject(repo, name);
