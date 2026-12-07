@@ -1,12 +1,8 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { queuedPrompts } from "../inbox/inbox.js";
-import { submitPrompt } from "../inbox/inbox-submit.js";
-import { hasUnmergedPin } from "../runner/runner-leftover.js";
-import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { checkDeclarationStatePath } from "../paths.js";
 import { buildCheckForPoll } from "../build/build-check-poll.js";
-import { errorMessage } from "../text/text.js";
+import { directorIdleSlot, submitDirectorPrompt, type DirectorRequestSeams } from "./director-slot.js";
 
 /** The first line of every automatic check-declaration prompt the orchestrator queues the
  * director. `requestCheckDeclaration` matches a queued prompt against this prefix to keep one
@@ -50,16 +46,10 @@ export function checkDeclarationPrompt(): string {
   );
 }
 
-/** The injectable seams, so a test pins each refusal without a real pin, a real inbox, or a
- * real clock. The no-check verdict itself is the production `buildCheckForPoll`. */
-interface RequestCheckDeclarationOptions {
-  /** Whether a director run is in flight right now; the orchestrator passes its
-   * `directorInFlight` set's `size > 0`. */
-  directorBusy?: boolean;
-  /** The held-pin probe (default `hasUnmergedPin`). */
-  hasPin?: (root: string, role: string) => Promise<boolean>;
-  /** The enqueue (default `submitPrompt`). */
-  submit?: (root: string, text: string) => string;
+/** The retry-gate seams on the shared director-slot seams (director-slot.ts
+ * `DirectorRequestSeams`), so a test pins the retry refusal with a real clock. The no-check
+ * verdict itself is the production `buildCheckForPoll`. */
+interface RequestCheckDeclarationOptions extends DirectorRequestSeams {
   /** main's head sha right now; the retry gate re-requests only when it moved. */
   mainHead?: string;
   /** The clock in epoch milliseconds (default `Date.now()`). */
@@ -102,21 +92,14 @@ export async function requestCheckDeclaration(
   opts: RequestCheckDeclarationOptions = {},
 ): Promise<CheckDeclarationRequestResult> {
   if (buildCheckForPoll(root, config) !== null) return { requested: false };
-  if (queuedPrompts(root).some((p) => p.startsWith(CHECK_DECLARATION_LEAD))) {
+  if (!(await directorIdleSlot(root, CHECK_DECLARATION_LEAD, opts))) {
     return { requested: false };
   }
-  if (opts.directorBusy) return { requested: false };
-  const hasPin = opts.hasPin ?? hasUnmergedPin;
-  if (await hasPin(root, DIRECTOR_ROLE)) return { requested: false };
   const head = opts.mainHead ?? "";
   const now = opts.now ?? Date.now();
   if (!retryDue(root, head, now)) return { requested: false };
-  const submit = opts.submit ?? submitPrompt;
-  try {
-    submit(root, checkDeclarationPrompt());
-  } catch (err) {
-    return { requested: false, error: errorMessage(err) };
-  }
+  const submitted = submitDirectorPrompt(root, checkDeclarationPrompt(), opts);
+  if (!submitted.ok) return { requested: false, error: submitted.error };
   writeJsonAtomic(checkDeclarationStatePath(root), { at: now, head } satisfies CheckDeclarationAttempt);
   return { requested: true };
 }

@@ -1,11 +1,11 @@
 import path from "node:path";
 import { readRegularTextOrNull } from "../files/files.js";
 import { PRINCIPLES_MAX_CHARS, principlesBlockOverCap } from "./principles.js";
-import { queuedPrompts } from "../inbox/inbox.js";
-import { submitPrompt } from "../inbox/inbox-submit.js";
-import { hasUnmergedPin } from "../runner/runner-leftover.js";
-import { DIRECTOR_ROLE } from "../roles/roles.js";
-import { errorMessage } from "../text/text.js";
+import {
+  directorIdleSlot,
+  submitDirectorPrompt,
+  type DirectorRequestSeams,
+} from "./director-slot.js";
 
 /** The first line of every automatic consolidation prompt the orchestrator queues the
  * director (principlesConsolidationPrompt's leading line). `requestPrinciplesConsolidation`
@@ -44,18 +44,11 @@ export function principlesConsolidationPrompt(chars: number): string {
   );
 }
 
-/** The injectable seams, so a test pins each refusal without a real pin or a broken inbox.
+/** The injectable seams, straight from the shared director-slot seams (director-slot.ts
+ * `DirectorRequestSeams`), so a test pins each refusal without a real pin or a broken inbox.
  * The over-cap verdict itself is the production `principlesBlockOverCap` (its stat cache keeps
  * the common under-cap case one cheap read per poll). */
-interface RequestPrinciplesConsolidationOptions {
-  /** Whether a director run is in flight right now; the orchestrator passes its
-   * `directorInFlight` set's `size > 0`. */
-  directorBusy?: boolean;
-  /** The held-pin probe (default `hasUnmergedPin`). */
-  hasPin?: (root: string, role: string) => Promise<boolean>;
-  /** The enqueue (default `submitPrompt`). */
-  submit?: (root: string, text: string) => string;
-}
+type RequestPrinciplesConsolidationOptions = DirectorRequestSeams;
 
 /** The one verdict the orchestrator's poll turns into a request: the consolidation was
  * enqueued (`requested`), or the reason it was not. A thrown enqueue is caught into `error`
@@ -79,18 +72,11 @@ export async function requestPrinciplesConsolidation(
   if (!principlesBlockOverCap(root)) return { requested: false };
   // One assignment per over-cap episode, not one per poll: a consolidation already in the
   // queue means the next over-cap poll is a no-op until it runs and the file comes back under.
-  if (queuedPrompts(root).some((p) => p.startsWith(PRINCIPLES_CONSOLIDATION_LEAD))) {
+  if (!(await directorIdleSlot(root, PRINCIPLES_CONSOLIDATION_LEAD, opts))) {
     return { requested: false };
   }
-  if (opts.directorBusy) return { requested: false };
-  const hasPin = opts.hasPin ?? hasUnmergedPin;
-  if (await hasPin(root, DIRECTOR_ROLE)) return { requested: false };
   const raw = readRegularTextOrNull(path.join(root, "PRINCIPLES.md"));
-  const submit = opts.submit ?? submitPrompt;
-  try {
-    submit(root, principlesConsolidationPrompt(raw ? raw.trim().length : 0));
-  } catch (err) {
-    return { requested: false, error: errorMessage(err) };
-  }
+  const submitted = submitDirectorPrompt(root, principlesConsolidationPrompt(raw ? raw.trim().length : 0), opts);
+  if (!submitted.ok) return { requested: false, error: submitted.error };
   return { requested: true };
 }
