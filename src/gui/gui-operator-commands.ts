@@ -61,11 +61,11 @@ async function runLinesAction<Rep>(
  * core `tumwater reset-counters` calls (requestResetCounters). Same body discipline and
  * `{}` → every configured role default as /api/wake (configuredRoleIds). */
 export async function handleResetCounters(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature"}', root, true);
-  if (!body) return;
+  const read = await readRoleBody(req, res, '{"role": "feature"}', root, true);
+  if (!read) return;
   sendJson(res, 200, {
     ok: true,
-    message: requestResetCounters(root, body.role === undefined ? configuredRoleIds(root) : [body.role as string]),
+    message: requestResetCounters(root, read.role === undefined ? configuredRoleIds(root) : [read.role]),
   });
 }
 
@@ -225,9 +225,9 @@ export async function handleResyncInstall(
  * nothing can consume it, a conflict rather than a client 400. The director variant's
  * message (the discarded-prompt note) rides through verbatim. */
 export async function handleAbort(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature"}', root);
-  if (!body) return;
-  sendRequestResult(res, requestAbort(root, body.role as string));
+  const read = await readRoleBody(req, res, '{"role": "feature"}', root);
+  if (!read) return;
+  sendRequestResult(res, requestAbort(root, read.role));
 }
 
 /** Handle POST /api/abort-all: the dashboard Roles card's Abort all button — the same
@@ -245,9 +245,9 @@ export async function handleAbortAll(_req: http.IncomingMessage, res: http.Serve
  * non-string text is a 400 before anything is written; an over-cap note is a 400 carrying
  * saveRoleNote's byte-count message. */
 export async function handleRoleNotes(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature", "text": "…"}', root);
-  if (!body) return;
-  const role = body.role as string;
+  const read = await readRoleBody(req, res, '{"role": "feature", "text": "…"}', root);
+  if (!read) return;
+  const { body, role } = read;
   if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no notes");
   const text = requireStringField(res, body, "text", `the full replacement note, or "" to clear it`);
   if (text === null) return;
@@ -263,9 +263,9 @@ export async function handleRoleNotes(req: http.IncomingMessage, res: http.Serve
  * corrupted (hand-corrupted) lessons file answers a 400 carrying the parse's message rather
  * than being cleared from a mistaken read. */
 export async function handleRoleLessons(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature"}', root);
-  if (!body) return;
-  const role = body.role as string;
+  const read = await readRoleBody(req, res, '{"role": "feature"}', root);
+  if (!read) return;
+  const { role } = read;
   if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no lessons");
   try {
     clearRoleLessons(roleLessonsPath(root, role));
@@ -281,9 +281,9 @@ export async function handleRoleLessons(req: http.IncomingMessage, res: http.Ser
  * names the run-only tumwater-notes shim. A corrupted store is a 400 carrying the parse's message
  * and is left as it was. The note is never touched. */
 export async function handleRoleLessonRetire(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature", "id": "L1"}', root);
-  if (!body) return;
-  const role = body.role as string;
+  const read = await readRoleBody(req, res, '{"role": "feature", "id": "L1"}', root);
+  if (!read) return;
+  const { body, role } = read;
   if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no lessons");
   const id = body.id;
   if (typeof id !== "string" || !/^L[1-9]\d*$/.test(id)) return badRequest(res, `the lesson id must look like L<n>, e.g. "L1"`);
@@ -303,9 +303,9 @@ export async function handleRoleLessonRetire(req: http.IncomingMessage, res: htt
  * override). A rail's refusal or an unreadable tumwater.json is a 409 carrying the core's
  * message and removes nothing; success answers what was removed in the CLI's wording. */
 export async function handleRetire(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "improve"}', root);
-  if (!body) return;
-  const role = body.role as string;
+  const read = await readRoleBody(req, res, '{"role": "improve"}', root);
+  if (!read) return;
+  const { body, role } = read;
   if (body.force !== undefined) return badRequest(res, "the dashboard never forces a retire — run `tumwater retire --role <id> --force` from the CLI");
   try {
     const { removed, skipped } = await retireRole(root, role, {});

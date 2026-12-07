@@ -31,7 +31,7 @@ import { readRunDetail, type RunDetail, runCommitSha, runMergedSha } from "../hi
 import { renderRunDetail, runDetailPatch, runDetailStat, runTranscriptLines } from "../history/run-detail-render.js";
 import { resolveRevertTarget } from "../operator/operator-revert.js";
 import { rolePayload } from "../roles/role-view.js";
-import { clampCount, intQuery, rejectBadRole, sinceMsQuery, untilMsQuery } from "./gui-args.js";
+import { clampCount, intQuery, requireRole, sinceMsQuery, untilMsQuery } from "./gui-args.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import { oneOfMessage } from "../text/suggest.js";
 import { splitCommaList, splitCommaListUnique } from "../text/text.js";
@@ -45,19 +45,19 @@ import type http from "node:http";
  * under its run's separator (the `logs --transcript <id> --grep` rule); `n` bounds the entries
  * scanned.
  * User-defined roles are valid targets too — the GUI marks them with an asterisk, so clicking
- * one must open its transcript: ids validate through rejectBadRole. The 400 message lists
+ * one must open its transcript: ids validate through requireRole. The 400 message lists
  * exactly the ids accepted. The query arrives pre-parsed — the server parses the target
  * once (gui/gui-gates.ts's parseRequestTarget) and threads it down, so the parse idiom lives
  * in one place and cannot disagree with the routing or the token gate about what the URL said. */
 export function handleTranscript(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const role = q.get("role");
-  if (rejectBadRole(root, res, role)) return;
+  const role = requireRole(root, res, q.get("role"));
+  if (role === null || role === undefined) return;
   const n = intQuery(q, res, "n", "positive", 50);
   if (n === null) return;
   const grep = (q.get("grep") ?? "").trim().toLowerCase();
   const includePrompts = q.get("prompt") !== null;
   sendJson(res, 200, {
-    lines: readTranscript(root, role as string, n, { includePrompts, grep: grep === "" ? undefined : grep }),
+    lines: readTranscript(root, role, n, { includePrompts, grep: grep === "" ? undefined : grep }),
   });
 }
 /** Parse `result=<class>[,...]` for /api/run?last and /api/history: the deduplicated classes in
@@ -225,7 +225,7 @@ const LOGS_SEARCH_MAX_EVENTS = 5000;
  * older than the last n events is absent — the same scan-then-filter rule `tumwater logs -n N
  * --grep` applies. grep (absent or empty filters nothing) matches through eventMatchesGrep, and
  * role is a filter, not a target: an id with no events legitimately yields an empty list, so it
- * does not validate through rejectBadRole (the handleHistory rule). The matched events answer
+ * does not validate through requireRole (the handleHistory rule). The matched events answer
  * oldest-first as eventFeedItem objects — the same shape the status payload's eventItems carry.
  * Reads the tail through readEvents' stat-keyed cache (no covered byte end, unlike the CLI's
  * follow), so a dashboard search that repeats on an unchanged log — the debounced filter fires
@@ -275,7 +275,7 @@ function transcriptText(root: string, role: string, run: number, detail: RunDeta
  * the browser shows the CLI's exact rendering instead of re-implementing the event formatting.
  * Serving the shared collector is the point: the CLI and this endpoint cannot drift on what one
  * run's block contains. The role is a target here, not a filter, so it validates through
- * rejectBadRole (unknown/missing → 400 naming the valid ids); the run is an explicit count
+ * requireRole (unknown/missing → 400 naming the valid ids); the run is an explicit count
  * through intQuery (missing or not a positive integer → 400); and a run the scanned window
  * does not hold — never ran, or rotation ate it — answers 404 with runNotFoundMessage, the
  * CLI's exact not-found wording,
@@ -318,16 +318,18 @@ interface RunSelector { role: string; run: number }
 function runSelector(q: URLSearchParams, res: http.ServerResponse, root: string): RunSelector | null {
   const role = q.get("role");
   const bareLast = role === null && q.get("last") !== null;
-  if (!bareLast && rejectBadRole(root, res, role)) return null;
-  return q.get("last") !== null ? lastRunSelector(q, res, root, role) : numberedRunSelector(q, res, role);
+  if (bareLast) return lastRunSelector(q, res, root, null);
+  const validated = requireRole(root, res, role);
+  if (validated === null || validated === undefined) return null;
+  return q.get("last") !== null ? lastRunSelector(q, res, root, validated) : numberedRunSelector(q, res, validated);
 }
 /** Resolve the explicit `run=N` selector of /api/run (three 400s, the miss worded by intQuery). */
-function numberedRunSelector(q: URLSearchParams, res: http.ServerResponse, role: string | null): RunSelector | null {
+function numberedRunSelector(q: URLSearchParams, res: http.ServerResponse, role: string): RunSelector | null {
   if (q.get("result") !== null) { badRequest(res, "result needs last"); return null; }
   if (q.get("model") !== null) { badRequest(res, "model needs last"); return null; }
   const run = intQuery(q, res, "run", "positive");
   if (run === null) return null;
-  return { role: role as string, run };
+  return { role, run };
 }
 /** Resolve the `last` selector, narrowed by `result`/`model`, to the role's newest run. */
 function lastRunSelector(q: URLSearchParams, res: http.ServerResponse, root: string, role: string | null): RunSelector | null {
@@ -362,12 +364,12 @@ async function runPayload(root: string, role: string, run: number, detail: RunDe
 /** Handle GET /api/role?role=<id>: one role's inspection payload — rolePayload's object,
  * the same collection behind `tumwater role <id>` — so the drawer's Notes and Next run
  * prompt sections render what the CLI shows without re-implementing the assembly. The role
- * is a target here, so it validates through rejectBadRole exactly like /api/transcript and
+ * is a target here, so it validates through requireRole exactly like /api/transcript and
  * /api/run (unknown/missing → the shared 400 naming the valid ids and correcting typos);
- * rolePayload is only reached with an id rejectBadRole accepted, so its own unknown-role
+ * rolePayload is only reached with an id requireRole accepted, so its own unknown-role
  * throw never fires. Reads files directly, so it works whether or not the team is running. */
 export function handleRole(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const role = q.get("role");
-  if (rejectBadRole(root, res, role)) return;
-  sendJson(res, 200, rolePayload(root, role as string));
+  const role = requireRole(root, res, q.get("role"));
+  if (role === null || role === undefined) return;
+  sendJson(res, 200, rolePayload(root, role));
 }

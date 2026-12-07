@@ -7,7 +7,7 @@
  * inputs with — and sendRequestResult, the shared boolean-claiming marker reply. The
  * per-domain `checked*` validators live with their domain's module, not here.
  */
-import { rejectBadRole, requireRoleField, requireSha } from "./gui-args.js";
+import { requireRole, requireRoleField, requireSha } from "./gui-args.js";
 import { readJsonObject, sendJson } from "./gui-http-body.js";
 import type { RequestResult } from "../operator/operator-intent.js";
 import type http from "node:http";
@@ -29,25 +29,42 @@ export async function readPostBody(
 }
 
 /** The role-targeting POST handlers' shared prologue: readPostBody (400/413 sent on a null
- * return) plus rejectBadRole's shared role validation (400 sent on a null return), so the
+ * return) plus requireRole's shared role validation (400 sent on a null return), so the
  * wake/abort/prompt-role/pause-role family states the body-discipline-and-role-check pairing
  * once instead of two guard lines per handler. Its null return means the response is already
  * written and the handler must stop; callers keep their own `if (!body) return` bail. Exactly
  * ten call sites — handlePromptRole, handleWake, handleWakeCancel and handleResetCounters
  * (allowMissing, the {} → all-roles default), handleAbort, handlePauseRole,
  * handleRoleNotes, handleRoleLessons, handleRoleLessonRetire, and handleRetire; handlePromptCancel
- * deliberately does not ride it, since its role is optional and validates only when present. */
+ * deliberately does not ride it, since its role is optional and validates only when present.
+ * Like readShaBody it returns the body plus the validated role, so a caller never casts
+ * `body.role` after the check; the role is `string | undefined` only under `allowMissing`,
+ * where undefined is the ride-through of a truly absent id. */
+export async function readRoleBody(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  example: string,
+  root: string,
+): Promise<{ body: Record<string, unknown>; role: string } | null>;
+export async function readRoleBody(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  example: string,
+  root: string,
+  allowMissing: true,
+): Promise<{ body: Record<string, unknown>; role: string | undefined } | null>;
 export async function readRoleBody(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   example: string,
   root: string,
   allowMissing = false,
-): Promise<Record<string, unknown> | null> {
+): Promise<{ body: Record<string, unknown>; role: string | undefined } | null> {
   const body = await readPostBody(req, res, example);
   if (body === null) return null; // 4xx already sent — oversized, malformed, or not an object
-  if (rejectBadRole(root, res, body.role, allowMissing)) return null; // 400 already sent
-  return body;
+  const role = requireRole(root, res, body.role, allowMissing);
+  if (role === null) return null; // 400 already sent
+  return { body, role };
 }
 
 /** The role-field config POST handlers' shared prologue: readPostBody (400/413 sent on a null

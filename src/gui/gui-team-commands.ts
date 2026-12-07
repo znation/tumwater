@@ -114,13 +114,14 @@ export function wakeInSecondsMs(res: http.ServerResponse, body: Record<string, u
  * optional `inSeconds` schedules the wake for later, like `tumwater wake --in` (same
  * 90-day cap). */
 export async function handleWake(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature"}', root, true);
-  if (!body) return;
+  const read = await readRoleBody(req, res, '{"role": "feature"}', root, true);
+  if (!read) return;
+  const { body, role } = read;
   const inMs = wakeInSecondsMs(res, body);
   if (inMs === null) return;
   sendJson(res, 200, {
     ok: true,
-    message: requestWake(root, body.role === undefined ? configuredRoleIds(root) : [body.role as string], inMs),
+    message: requestWake(root, role === undefined ? configuredRoleIds(root) : [role], inMs),
   });
 }
 
@@ -128,9 +129,9 @@ export async function handleWake(req: http.IncomingMessage, res: http.ServerResp
  * core `tumwater wake --cancel` calls (cancelWakes). A missing role cancels every pending wake;
  * a given role validates like /api/wake and drops only its share. */
 export async function handleWakeCancel(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature"}', root, true);
-  if (!body) return;
-  sendJson(res, 200, { ok: true, message: cancelWakes(root, body.role === undefined ? undefined : [body.role as string]) });
+  const read = await readRoleBody(req, res, '{"role": "feature"}', root, true);
+  if (!read) return;
+  sendJson(res, 200, { ok: true, message: cancelWakes(root, read.role === undefined ? undefined : [read.role]) });
 }
 
 /** Resume a row: lift every marker key that pauses this role id (its own, its base role's, and
@@ -150,16 +151,17 @@ function resumeRunnerKeys(root: string, runnerId: string): boolean {
  * team-wide pause composes freely — its gate is checked first at scheduling, and the role
  * marker still records the operator's per-row intent. Same body discipline as /api/wake
  * (readJsonObject → 400 malformed/non-object, 413 oversized; the role validates through the
- * shared rejectBadRole wording). */
+ * shared requireRole wording). */
 export async function handlePauseRole(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature", "paused": true}', root);
-  if (!body) return;
+  const read = await readRoleBody(req, res, '{"role": "feature", "paused": true}', root);
+  if (!read) return;
+  const { body, role } = read;
   const value = requirePausedFlag(res, body);
   if (value === null) return;
   const untilMs = pauseForSecondsMs(res, body, value);
   if (untilMs === null) return;
   const changed = value
-    ? pauseRole(root, body.role as string, untilMs)
-    : resumeRunnerKeys(root, body.role as string);
+    ? pauseRole(root, role, untilMs)
+    : resumeRunnerKeys(root, role);
   sendJson(res, 200, { ok: true, changed, paused: value, ...(untilMs === undefined ? {} : { until: untilMs }) });
 }

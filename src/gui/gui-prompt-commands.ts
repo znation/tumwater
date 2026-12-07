@@ -16,7 +16,7 @@ import { bottomQueuedFile, topQueuedFile, type FileBottomOutcome, type FileTopOu
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
-import { requireQueueFileName, rejectBadRole, requirePromptText } from "./gui-args.js";
+import { requireQueueFileName, requireRole, requirePromptText } from "./gui-args.js";
 import { badRequest, OK_GONE, sendJson } from "./gui-http-body.js";
 import { errorMessage, gotSuffix, joinParts } from "../text/text.js";
 import { readPostBody, readRoleBody } from "./gui-endpoint-common.js";
@@ -126,14 +126,14 @@ function promptImageGate(
  * prompt affordance submits here, calling the same path `tumwater prompt --role <id>` uses
  * (submitRolePrompt enqueues into that role's own queue and logs under it, then a single-role
  * wake brings the live role in within one poll; the wake message rides back for the flash).
- * The role validates exactly like /api/transcript (the shared rejectBadRole wording), and the
+ * The role validates exactly like /api/transcript (the shared requireRole wording), and the
  * body discipline is /api/prompt's: readJsonObject → 400 malformed/non-object, 413 oversized,
  * text a non-empty string within the shared length rule → 400 otherwise — plus the same
  * optional images array and its validate-before-anything-is-written discipline. */
 export async function handlePromptRole(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
-  const body = await readRoleBody(req, res, '{"role": "feature", "text": "..."}', root);
-  if (!body) return;
-  const role = body.role as string;
+  const read = await readRoleBody(req, res, '{"role": "feature", "text": "..."}', root);
+  if (!read) return;
+  const { body, role } = read;
   const fields = checkedPromptFields(res, body, role);
   if (!fields) return;
   // Image-input submit gate (plans/image-input.md "Attachments", part 5/5): an attachment the
@@ -165,8 +165,8 @@ function promptFileTarget(
   res: http.ServerResponse,
   root: string,
 ): { role: string; file: string } | null {
-  if (body.role !== undefined && rejectBadRole(root, res, body.role)) return null;
-  const role = body.role === undefined ? DIRECTOR_ROLE : (body.role as string);
+  const role = body.role === undefined ? DIRECTOR_ROLE : requireRole(root, res, body.role);
+  if (role === null || role === undefined) return null;
   const file = requireQueueFileName(res, body.file);
   if (file === null) return null;
   return { role, file };

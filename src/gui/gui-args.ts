@@ -43,31 +43,45 @@ export function configuredRoleIds(root: string): string[] {
   return config ? Object.keys(config.roles) : allRoleIds();
 }
 
-/** Validate one request's role-targeting role against validRoleIds, sending the shared 400 on
- * a miss and reporting whether the request should stop: an absent id reads "role required
- * (valid ids: …)" — unless `allowMissing`, the wake endpoint's `{}` → all-roles default,
- * which only a truly absent `undefined` may ride; an explicit null is always rejected — and a
- * present-but-unknown one reads "unknown role X (valid ids: …)", with a "did you mean"
- * hint when the id is a string and a near miss of a valid one (text/suggest.ts's typoSuffix
- * — the same hint unknownRoleMessage arms the CLI's unknown-role errors with, so both
- * surfaces correct the same typos). /api/transcript and the
- * wake/abort operator endpoints share it so their validation and 400 wording cannot drift. */
-export function rejectBadRole(root: string, res: http.ServerResponse, role: unknown, allowMissing = false): boolean {
+/** Validate one request's role-targeting role against validRoleIds and return the validated id —
+ * the role twin of requireQueueFileName below, and the same validated-value-or-null shape
+ * requireSha and intQuery use, so a caller never casts the id after the check. A miss sends the
+ * shared 400 and returns null: an absent id reads "role required (valid ids: …)" — unless
+ * `allowMissing`, the wake endpoint's `{}` → all-roles default, which only a truly absent
+ * `undefined` may ride (returning undefined, never null); an explicit null is always rejected —
+ * and a present-but-unknown one reads "unknown role X (valid ids: …)", with a "did you mean"
+ * hint when the id is a string and a near miss of a valid one (text/suggest.ts's typoSuffix —
+ * the same hint unknownRoleMessage arms the CLI's unknown-role errors with, so both surfaces
+ * correct the same typos). /api/transcript and the wake/abort operator endpoints share it so
+ * their validation and 400 wording cannot drift. */
+export function requireRole(
+  root: string,
+  res: http.ServerResponse,
+  role: unknown,
+  allowMissing = false,
+): string | undefined | null {
   // The all-roles default rides only a truly absent id — check it first, so the wake path
   // (allowMissing with `{}`) never computes the id list it will not validate against.
-  if (role === undefined && allowMissing) return false;
+  if (role === undefined && allowMissing) return undefined;
   const validIds = validRoleIds(root);
   if (role === undefined || role === null) {
     badRequest(res, `role required (valid ids: ${validIds.join(", ")})`);
-    return true;
+    return null;
   }
   if (typeof role !== "string" || !validIds.includes(role)) {
     badRequest(res, `unknown role ${JSON.stringify(role)} (valid ids: ${validIds.join(", ")})${
       typeof role === "string" ? typoSuffix(role, validIds) : ""
     }`);
-    return true;
+    return null;
   }
-  return false;
+  return role;
+}
+
+/** The boolean form of requireRole above — whether the request should stop (a 400 was sent) —
+ * for the guard sites that need no validated value: roleListQuery, and the clear-arm guards
+ * gui-config-commands passes to writeRoleJsonKey. Same wording, same allowMissing rule. */
+export function rejectBadRole(root: string, res: http.ServerResponse, role: unknown, allowMissing = false): boolean {
+  return requireRole(root, res, role, allowMissing) === null;
 }
 
 /** Parse the GET endpoints' `?role=` comma-separated list (each id trimmed, deduplicated, and

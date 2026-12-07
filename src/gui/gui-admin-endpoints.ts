@@ -19,7 +19,7 @@ import { readRegularTextOrNull } from "../files/files.js";
 import path from "node:path";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
 import { listWideScope, queuedListRows } from "../inbox/inbox.js";
-import { requireQueueFileName, rejectBadRole } from "./gui-args.js";
+import { requireQueueFileName, requireRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { okGone, sendJson } from "./gui-http-body.js";
 import type http from "node:http";
@@ -35,8 +35,8 @@ import type http from "node:http";
  * it, which is data for the UI, not a server fault. Reads one file directly, so it works
  * whether or not the team is running. */
 export function handlePromptText(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const roleParam = q.get("role");
-  if (roleParam !== null && rejectBadRole(root, res, roleParam)) return;
+  const roleParam = requireRole(root, res, q.get("role") ?? undefined, true);
+  if (roleParam === null) return;
   const role = roleParam ?? DIRECTOR_ROLE;
   const file = requireQueueFileName(res, q.get("file"));
   if (file === null) return;
@@ -141,8 +141,8 @@ export function handleBrief(res: http.ServerResponse, root: string): void {
  * A missing row answers the shared gone shape; a name failing the shared basename guard or an
  * unknown role follows /api/prompt-text's 400 rules. */
 export function handlePromptShow(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const roleParam = q.get("role");
-  if (roleParam !== null && rejectBadRole(root, res, roleParam)) return;
+  const roleParam = requireRole(root, res, q.get("role") ?? undefined, true);
+  if (roleParam === null) return;
   const role = roleParam ?? DIRECTOR_ROLE;
   const file = requireQueueFileName(res, q.get("file"));
   if (file === null) return;

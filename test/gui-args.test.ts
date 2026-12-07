@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   configuredRoleIds,
   rejectBadRole,
+  requireRole,
   requireQueueFileName,
   intQuery,
   windowDays,
@@ -89,6 +90,30 @@ test("rejectBadRole rejects an explicit null even under allowMissing", () => {
   assert.equal(stopped, true);
   assert.equal(captured.status, 400);
   assert.match(captured.body, /role required/);
+});
+
+// requireRole is the validated-value twin: the same 400 wording as rejectBadRole (it delegates),
+// but it returns the id a caller uses instead of casting `body.role` after the boolean check.
+test("requireRole returns the validated id, or null once the shared 400 is sent", () => {
+  const ok = fakeRes();
+  assert.equal(requireRole(noRepoRoot(), ok.res, DIRECTOR_ROLE), DIRECTOR_ROLE);
+  assert.equal(ok.captured.status, undefined);
+
+  const bad = fakeRes();
+  assert.equal(requireRole(noRepoRoot(), bad.res, "not-a-role"), null);
+  assert.equal(bad.captured.status, 400);
+  assert.match(bad.captured.body, /unknown role \\"not-a-role\\"/);
+});
+
+test("requireRole returns undefined only for a truly absent id under allowMissing", () => {
+  const absent = fakeRes();
+  assert.equal(requireRole(noRepoRoot(), absent.res, undefined, true), undefined);
+  assert.equal(absent.captured.status, undefined);
+
+  // An explicit null is still a 400, never the absent-id ride-through.
+  const explicit = fakeRes();
+  assert.equal(requireRole(noRepoRoot(), explicit.res, null, true), null);
+  assert.equal(explicit.captured.status, 400);
 });
 
 // The write-side all-roles default (POST /api/wake and /api/reset-counters with a `{}` body) must
