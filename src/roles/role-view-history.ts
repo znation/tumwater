@@ -60,9 +60,11 @@ export function historyOf(
   // The role's own spend over the same retained window, summed per-run_end through the shared
   // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric
   // field reads as 0, and a line without a usable ts is as unusable as an absent one, matching
-  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when all six
-  // sums are 0, keeping a never-costly role's JSON unchanged (the report's zero-means-absent
-  // convention).
+  // recentOutcomes's drop rule so a torn run never silently spends). Omitted when the four
+  // renderable sums (tokens, real cost, notional cost, prompt tokens) are all 0 — a share-only
+  // sum (cache/pre-edit without a prompt total) is omitted too, since the Spend line renders
+  // shares only under a prompt total — keeping a never-costly role's JSON unchanged (the
+  // report's zero-means-absent convention).
   const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number; promptTokens: number; cacheReadTokens: number; preEditPromptTokens: number }>(
     (acc, ev) => {
       if (finiteNumber(ev.ts, null) === null) return acc;
