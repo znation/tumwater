@@ -9,8 +9,11 @@ import assert from "node:assert/strict";
 import { renderStatus } from "../src/ui/status-render.js";
 import { buildBadge } from "../src/ui/badges.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
-import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
+import { tmpdir, writeBacklogFile, makeRepo, worktreeAt } from "./fixtures/repo-fixtures.js";
 import { DEFAULT_BUDGET, headerOf, snapshotWith } from "./fixtures/status-fixtures.js";
+import { snapshotForStatus } from "../src/status/status-data.js";
+import { teamLeasePath } from "../src/paths.js";
+import { writeJsonFile } from "../src/files/json-files.js";
 
 // The questions badge (plans/questions-outbox.md) rides the header line like the inbox one:
 // visible only while something needs an answer, so a quiet project's header stays uncluttered.
@@ -346,4 +349,50 @@ test("the status header names backlog ready/plan/bug/held counts", () => {
 
   const empty = headerOf(renderStatus(tmpdir(), snapshotWith([{ role: "clean" }])));
   assert.doesNotMatch(empty, /backlog:/);
+});
+
+// The team-lease header reading: this checkout's orchestrator down does not mean the
+// repository's team is absent. The snapshot carries the lease's liveness fragment and the
+// header prints the very sentences `tumwater start` refuses with — a lease naming another
+// checkout the elsewhere sentence, a lease naming this checkout (the self-redeploy gap) the
+// restarting sentence — while no live lease keeps today's dim line byte-identical.
+test("the status header reads the repository team lease when this checkout's team is down", () => {
+  // Elsewhere: a live lease (this process's pid, so alive) naming a linked worktree.
+  const repo = makeRepo();
+  const wt = worktreeAt(repo, "lease-elsewhere");
+  writeJsonFile(teamLeasePath(repo)!, {
+    root: wt,
+    branch: "tumwater/lease-elsewhere",
+    supervisorPid: process.pid,
+    startedAt: Date.now(),
+  });
+  const elsewhere = headerOf(renderStatus(repo, snapshotForStatus(repo)));
+  assert.ok(
+    elsewhere.includes(
+      `this repository's team is already running in ${wt} on tumwater/lease-elsewhere (pid ${process.pid}) — stop it there first`,
+    ),
+    `elsewhere header: ${elsewhere}`,
+  );
+
+  // Restarting: a live lease naming THIS checkout, with no local orchestrator (the gap a
+  // plain orchestrator-info read cannot see).
+  const restarting = makeRepo();
+  writeJsonFile(teamLeasePath(restarting)!, {
+    root: restarting,
+    branch: "main",
+    supervisorPid: process.pid,
+    startedAt: Date.now(),
+  });
+  const respawning = headerOf(renderStatus(restarting, snapshotForStatus(restarting)));
+  assert.ok(
+    respawning.includes(
+      `a team is restarting onto a new build (supervisor pid ${process.pid}) — wait for the respawn, or stop the team before starting another`,
+    ),
+    `restarting header: ${respawning}`,
+  );
+
+  // Down: no lease and no orchestrator — today's dim line, byte-identical.
+  const down = headerOf(renderStatus(makeRepo(), snapshotForStatus(makeRepo())));
+  assert.ok(down.includes("not running — start with `tumwater start`"), `down header: ${down}`);
+  assert.ok(!down.includes("already running"), "no lease: no elsewhere sentence");
 });

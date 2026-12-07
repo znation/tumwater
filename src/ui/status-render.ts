@@ -8,6 +8,7 @@ import { compactTokens, contextShareLabel, usd } from "../text/format.js";
 import { DAY_MS, clockHm, formatTime, humanAgo, nextRunPhrase, pad2, secondsUntil } from "../text/datetime.js";
 import { projectName } from "../project-name.js";
 import { backlogBadge, bootstrapBadge, buildBadge, budgetBadge, subscriptionWindowTone, diskBadge, mergeBadge, mainCheckBadge, mainCheckVerdict, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, pauseBadge, roleWakeMarker, permitsBadge, checksBadge, quietBadge, runWindowBadge, wakeBadge, workspacesBadge } from "./badges.js";
+import { elsewhereRefusal, restartingRefusal } from "../team/team-liveness.js";
 import { backlogHolds } from "../backlog/backlog-eligibility.js";
 import { idleClaimText, isActivePhase, promptCell, roleRowCells, onErrorStreak, sortRolesByState } from "./status-model.js";
 import { runProgress } from "./run-progress-model.js";
@@ -263,9 +264,16 @@ function queuedPromptMarker(snap: StatusSnapshot, role: string): string {
 }
 
 function headerRunningSpans(snap: StatusSnapshot, now: number): StatusSpan[] {
-  return snap.running
-    ? [{ text: "running", tone: "green" }, { text: ` (pid ${snap.pid}` }, ...badgeSpans(buildBadge(snap.build, now), snap.build?.stale || snap.build?.waitingForCheck ? "yellow" : undefined), { text: ")" }]
-    : [{ text: "not running — start with `tumwater start`", tone: "dim" }];
+  if (snap.running)
+    return [{ text: "running", tone: "green" }, { text: ` (pid ${snap.pid}` }, ...badgeSpans(buildBadge(snap.build, now), snap.build?.stale || snap.build?.waitingForCheck ? "yellow" : undefined), { text: ")" }];
+  // The repository lease's reading (the snapshot's teamLiveness fragment): this checkout's
+  // team down does not mean the repository's team is absent — elsewhere prints the very
+  // sentence `tumwater start` refuses with (no advice that would bounce), restarting the
+  // self-redeploy gap's sentence, and `down` keeps today's line byte-identical.
+  const lease = snap.teamLiveness;
+  if (lease?.state === "elsewhere") return [{ text: elsewhereRefusal(lease), tone: "yellow" }];
+  if (lease?.state === "restarting") return [{ text: restartingRefusal(lease), tone: "yellow" }];
+  return [{ text: "not running — start with `tumwater start`", tone: "dim" }];
 }
 
 // The questions badge (like the inbox one) appears only when something needs an answer.

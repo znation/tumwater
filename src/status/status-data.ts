@@ -15,6 +15,7 @@ import {
   orchestratorAlive,
   readOrchestratorInfo,
 } from "../team/team-orchestrator-info.js";
+import { teamLiveness } from "../team/team-liveness.js";
 import { buildCheckForPoll } from "../build/build-check-poll.js";
 import { quietHoursStatus, roleQuietHeldRoles } from "../scheduling/quiet-hours.js";
 import { scheduledStopAt, scheduledWakes, standingRolePause, standingTeamPause } from "../team/team-state.js";
@@ -394,6 +395,11 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   const { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts } =
     collectInboxes(root, roles, now);
   const running = orchestratorAlive(root, info);
+  // One team-liveness read per poll, only while this checkout's orchestrator read is not
+  // running (teamLiveness re-reads the stat-cached orchestrator info, so a running team costs
+  // nothing extra): the repository lease's elsewhere/restarting reading rides the snapshot so
+  // the header can print the lease's state instead of start advice `tumwater start` refuses.
+  const lease = running ? null : teamLiveness(root);
   // One team-pause-marker read per poll serves both the paused flag and its deadline:
   // isTeamPaused + pausedUntil would each re-read the same marker file every second.
   const teamPause = standingTeamPause(root);
@@ -454,6 +460,9 @@ export function snapshotForStatus(root: string, modelsPath = piModelsPath(), now
   );
   return {
     ...snapshotRunFields(running, info),
+    // The lease's liveness fragment (only while this checkout's team is down): the header's
+    // elsewhere/restarting reading and one `--json` key, beside the running/pid fields.
+    ...(lease !== null && lease.state !== "running" ? { teamLiveness: lease } : {}),
     ...snapshotInboxFields(
       root,
       { inbox, inboxPrompts, inboxFiles, inboxQueuedAt, inboxNotBefore, inboxChars, roleInbox, roleInboxPrompts },

@@ -5,6 +5,45 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The `tumwater status` header reads the repository's team lease, so it says where the team is when this checkout shows nothing — running in another checkout, or restarting onto a new build — instead of the dim `not running — start with `tumwater start`` line that `tumwater start` then refuses (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP parts (src/acp/) and of Pattern-kill guard part 2/2 (src/agent/codex/): it names none of their files, and the finished part 2a/10 entry explicitly left `tumwater status` unchanged, which is this entry's work; touches src/status/status-data.ts src/status/status-types.ts src/ui/status-render.ts test/status-header.test.ts docs/cli.md) — done 2026-12-06 by the feature role
+
+**Goal.** `teamLiveness` (src/team/team-liveness.ts) already distinguishes `running`,
+`restarting`, `elsewhere` and `down`, but only `tumwater start` and the supervisor read it.
+`snapshot()` (src/status/status-data.ts) computes `running` from this checkout's live
+orchestrator info alone, so from any checkout whose local team is down but whose repository's
+team runs in another checkout, `headerRunningSpans` (src/ui/status-render.ts) prints the dim
+`not running — start with `tumwater start`` line — advice that `tumwater start` immediately
+refuses with the elsewhere sentence. The same gap covers the `restarting` state (a live lease
+names this checkout between self-redeploy generations, orchestrator.json gone).
+
+**Approach.** Compute one `teamLiveness(root)` reading per snapshot poll (it reads two small
+files, beside the orchestrator-info read the snapshot already makes) and carry a small
+liveness fragment on `StatusSnapshot` (src/status/status-types.ts) beside today's
+`running`/`pid` fields, present when the local orchestrator read is not running. Extend
+`headerRunningSpans` for the three non-running readings: `elsewhere` prints
+`elsewhereRefusal`'s sentence, `restarting` prints `restartingRefusal`'s — both existing
+single-home sentences, so the status line cannot drift from the refusals it predicts — and
+`down` keeps today's line byte-identical. The dashboard, doctor and `tumwater start`'s own
+readings stay unchanged; the snapshot field is additive and rides `tumwater status --json`
+as one new key beside the existing running/pid keys.
+
+**Acceptance criteria.**
+
+- From a fixture checkout holding a live team lease that names another checkout, with no live
+  local orchestrator: `tumwater status` prints `this repository's team is already running in
+  <root> on <branch> (pid <n>) — stop it there first` where the dim line printed, and
+  `tumwater start` in the same checkout still refuses with that same sentence.
+- From a fixture checkout holding a live lease that names this checkout with no live local
+  orchestrator: the header prints the restarting sentence `a team is restarting onto a new
+  build (supervisor pid <n>) — wait for the respawn, or stop the team before starting
+  another`.
+- With no live lease and no live local orchestrator, the header is unchanged:
+  `not running — start with `tumwater start``; with a live local orchestrator it is unchanged:
+  `running (pid …)` with the build badge.
+- test/status-header.test.ts pins the three non-running readings from fixture lease records the
+  way test/team-liveness.test.ts builds them, and the running/down readings keep their existing
+  assertions green.
+
 ### Pattern-kill guard beyond pi, part 2/2: every codex run carries the guard as a trusted PreToolUse hook on Bash, with one trust lookup per hook definition (planned 2026-12-06 by the plan role; requires Pattern-kill guard beyond pi part 1/2 landed; touches src/agent/codex/codex-kill-guard.ts src/agent/codex/codex-kill-guard-hook.ts src/agent/codex/codex-write-guard.ts src/agent/codex/codex-hook-trust.ts src/agent/codex/codex-backend.ts docs/invariants.md docs/backends.md test/codex-kill-guard.test.ts test/codex-write-guard.test.ts — done 2026-12-06 by the feature role)
 
 **Goal.** Codex reports shell calls as `Bash` (plans/codex-write-guard.md finding 6) and runs a

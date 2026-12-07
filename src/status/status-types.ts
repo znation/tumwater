@@ -36,6 +36,21 @@ export interface RoleCapStanding {
   capHitAt: number | null;
 }
 
+/** The repository team lease's reading, carried on the snapshot only while this checkout's
+ * orchestrator is not running — the state a bare orchestrator-info read cannot see: the
+ * repository's team running in another checkout, or between generations of a self-redeploy. */
+interface SnapshotTeamLiveness {
+  /** `elsewhere` when a live lease names another checkout, `restarting` when it names this
+   * checkout, `down` when no live lease stands. */
+  state: "elsewhere" | "restarting" | "down";
+  /** The checkout the team runs in (the lease's root outside this checkout). */
+  root?: string;
+  /** The branch the team runs on, from the lease. */
+  branch?: string;
+  /** The live supervisor pid behind the reading. */
+  pid?: number;
+}
+
 /** Everything `tumwater status`, `status --json`, the dashboard payload and the team-alert
  * readers consume: the running harness's state plus the derived attention data. See the
  * module doc for the layout of the sub-blocks this shape carries. */
@@ -45,6 +60,14 @@ export interface StatusSnapshot {
   /** Pid from the orchestrator info file (the live team's while one is running; a stale
    * info file can outlive a crashed orchestrator). */
   pid?: number;
+  /** The repository team lease's liveness reading (src/team/team-liveness.ts), present only
+   * while this checkout's orchestrator read is not running: `elsewhere` when a live lease
+   * names another checkout of the repository, `restarting` when it names this checkout (the
+   * self-redeploy gap), else `down`. The header renders elsewhere/restarting with the very
+   * sentences the start refusals print (elsewhereRefusal/restartingRefusal), so the status
+   * line cannot drift from the refusal it predicts; `--json` carries it as one key beside
+   * running/pid. */
+  teamLiveness?: SnapshotTeamLiveness;
   /** Number of prompts in the director queue. */
   inbox: number;
   /** Previews of those queued prompts in execution order, each via promptPreview (the shared
