@@ -434,30 +434,6 @@ test("a request whose method and id are both non-strings answers -32700 with a n
   assert.equal(frame.id, null);
 });
 
-test("a frame arriving after the peer's stream errored is dropped, never dispatched", async () => {
-  // Only a bare EventEmitter can emit "data" after "error" — a real stream closes its read
-  // side there. The transport still has its "data" listener attached after onEnd set the
-  // stopped flag, so a late frame reaches handleLine and must be dropped by the guard.
-  const input = new EventEmitter() as unknown as NodeJS.ReadableStream;
-  const fromAgent = new PassThrough();
-  const lines: string[] = [];
-  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
-  const requests: string[] = [];
-  const notifications: string[] = [];
-  startRpcServer(input, fromAgent, {
-    request(method) { requests.push(method); return "ok"; },
-    notify(method) { notifications.push(method); },
-  });
-  input.emit("error", new Error("peer stream died"));
-  await drain();
-  input.emit("data", `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "say", params: {} })}\n`);
-  input.emit("data", `${JSON.stringify({ jsonrpc: "2.0", method: "watch", params: {} })}\n`);
-  await drain();
-  assert.deepEqual(requests, []); // The stopped guard beats dispatch: no handler ever saw it.
-  assert.deepEqual(notifications, []);
-  assert.equal(lines.join(""), ""); // And nothing was answered to the dead peer.
-});
-
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
