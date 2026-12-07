@@ -3,7 +3,7 @@
  * ahead-of-main diff extraction (including its oversized-diff truncation). Everything here
  * interprets git output; spawning git stays in git.ts. */
 import { changeBaseRev, gitLines } from "./git.js";
-import { git, gitTry } from "./git-run.js";
+import { git, gitTry, gitTryOrEmpty } from "./git-run.js";
 import { cutSplitsSurrogatePair } from "../text/text.js";
 
 /** The one cap on a fetched change diff, shared by the repo-relative patch (aheadOfMainDiff,
@@ -202,14 +202,13 @@ export async function revisionInterdiff(
   try {
     const priorBase = await changeBaseRev(wt, mainBranch, priorSha);
     const headBase = await changeBaseRev(wt, mainBranch, head);
-    const out =
-      (await gitTry(
-        wt,
-        "range-diff",
-        "--creation-factor=100",
-        `${priorBase}..${priorSha}`,
-        `${headBase}..${head}`,
-      )) ?? "";
+    const out = await gitTryOrEmpty(
+      wt,
+      "range-diff",
+      "--creation-factor=100",
+      `${priorBase}..${priorSha}`,
+      `${headBase}..${head}`,
+    );
     if (out.length <= maxBytes) return out;
     // Cap the total — note included — at maxBytes, like aheadOfMainDiff: counting the note
     // inside the budget keeps the old note-plus-full-prefix form from overshooting the cap by

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { GitError, committerIdentArgs, git, gitCouldNotStart, gitTry, runGit } from "../git/git-run.js";
+import { GitError, committerIdentArgs, git, gitCouldNotStart, gitTry, gitTryOrEmpty, runGit } from "../git/git-run.js";
 import { readRegularTextOrEmpty, writeBytesAtomic } from "../files/files.js";
 import { currentBranch, gitLines, headOf, refShaFromFiles } from "../git/git.js";
 import { treeDiffFiles, unquotePorcelainPath } from "../git/git-diff.js";
@@ -63,7 +63,7 @@ export async function mainCommitsTouching(
   files: readonly string[],
 ): Promise<{ commits: MainCommitIntent[]; omitted: number }> {
   if (files.length === 0) return { commits: [], omitted: 0 };
-  const out = await gitTry(
+  const out = await gitTryOrEmpty(
     wt,
     "log",
     "--format=%h%x1f%s%x1f%b%x1e",
@@ -71,7 +71,7 @@ export async function mainCommitsTouching(
     "--",
     ...files,
   );
-  const parsed = (out ?? "")
+  const parsed = out
     .split("\x1e")
     .map((record) => record.trim())
     .filter(Boolean)

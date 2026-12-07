@@ -231,10 +231,10 @@ async function staleReferenceFindings(
 async function readStagedIndex(
   wt: string,
 ): Promise<{ staged: Set<string>; topDirs: Set<string> }> {
-  const ls = await gitTry(wt, "ls-files");
+  const ls = await gitTryOrEmpty(wt, "ls-files");
   const staged = new Set<string>();
   const topDirs = new Set<string>();
-  for (const p of (ls ?? "").split("\n")) {
+  for (const p of ls.split("\n")) {
     if (!p) continue;
     staged.add(p);
     const slash = p.indexOf("/");
