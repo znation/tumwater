@@ -5,6 +5,39 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 5b/10: the director run that reads a Paseo prompt streams into the open turn — its text, thinking, tool calls, and one collapsed review-gate card (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5a/10 landed; touches src/acp/acp-run-stream.ts src/acp/acp-turn.ts test/acp-run-stream.test.ts test/acp-turn.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** D3: while the director works on the user's prompt, Paseo shows what it is doing, as a
+local coding agent would, between part 5a/10's `in_progress` card and its final message.
+
+**Approach.**
+- New `src/acp/acp-run-stream.ts`: started from part 5a's `taken(source, run, takenAtMs)` hook,
+  follows `log/<source>.pi.jsonl` (`followFile`, src/files/tail.ts) from the take and translates the
+  run's author segment — pi's vocabulary, which every backend's translator emits: assistant text →
+  `agent_message_chunk`; thinking → `agent_thought_chunk`; each tool call → `tool_call` with kind
+  `execute` for bash, `read`, `edit` for edit/write, `search` for grep/find/ls, else `other`, then
+  `tool_call_update` with status and output from `tool_execution_end`. A `tumwater_run {kind:
+  "gate"}` segment becomes one collapsed "Review gate" card with its verdict. Builders come from
+  src/acp/acp-updates.ts.
+- src/acp/acp-turn.ts: the `ended()` hook (the matching `run_end`) and a cancel after take stop the
+  stream, so nothing after either reaches the session.
+
+**Acceptance criteria.**
+- test/acp-run-stream.test.ts: pi-vocabulary fixture lines (assistant text, thinking, a bash call,
+  an edit call, a grep call, an unknown tool) map to the update kinds and tool kinds above, each
+  tool card closing with its status; a gate segment folds to exactly one "Review gate" card carrying
+  its verdict; lines written after the run's `run_end` are not sent.
+- test/acp-turn.test.ts: a turn taken by a run whose pi log gets lines streams them between the
+  `in_progress` card and the final message; after a cancel past the take, further pi lines send
+  nothing.
+- Hand step H2 in plans/paseo-acp.md is the operator's live check, once this part lands.
+
+**Actual.** Landed as planned, with one addition to the touches list: the pi vocabulary has no
+thought-chunk builder yet, so src/acp/acp-updates.ts gained `agentThoughtChunk` and an optional
+`content` on `toolCallUpdate` (the gate card and the tool cards close through them). The gate
+verdict reads the segment's last `VERDICT: approve|reject` line (src/verdict/reply-contract.ts);
+a legacy label-only "review" marker also flips the demux to gate, as progress-data does.
+
 ### Paseo ACP, part 5a/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, and ends with that run's result (planned 2026-12-06 by the operator at the user's direction; split from part 5/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-server.test.ts src/acp/acp-session-open.ts test/acp-session-open.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** D3 and D11: chatting with the Tumwater agent prompts the director, and Paseo's "agent

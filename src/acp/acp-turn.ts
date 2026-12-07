@@ -6,9 +6,12 @@
  * `run_end` closes it with the run's result as the final agent message, `prompt_requeued` puts
  * the card back to pending, a discard or a cancel from elsewhere names the drop, and
  * `session/cancel` withdraws the queue file before the take or reports the live run after.
- * Part 5b plugs the run's own output streaming into the `taken`/`ended` hooks without
- * reshaping the turn; the feed's `isOwnTurn` skip keeps the between-prompt feed from repeating
- * the cards this session's open turn is already showing. */
+ * Part 5b hangs the run's output streaming off the take: from `prompt_taken` the run's pi log
+ * is followed (startRunStream) and its author segment's text, thinking and tool calls stream
+ * into the open turn; the matching `run_end`, a re-queue, a cancel and the peer stream's end
+ * each stop it, so nothing after those reaches the session. The feed's `isOwnTurn` skip keeps
+ * the between-prompt feed from repeating the cards this session's open turn is already
+ * showing. */
 
 import { eventsLogPath } from "../paths.js";
 import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
@@ -23,6 +26,7 @@ import { eventTypeLabel } from "../events/event-labels.js";
 import { shortSha } from "../text/format.js";
 import { textOr } from "../text/text.js";
 import { PROBLEM_RESULTS } from "./acp-feed.js";
+import { startRunStream, type RunStream } from "./acp-run-stream.js";
 import { agentMessageChunk, toolCall, toolCallUpdate } from "./acp-updates.js";
 
 /** The turn's stop reasons: the run's answer (`end_turn`, ACP having no failed stop) or a
@@ -78,6 +82,9 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   /** The commit of this turn's prompt once the run pinned it for merge (`merge_queued`). */
   let queuedSha: string | undefined;
   let stopFollow = (): void => {};
+  /** The taken run's output stream (part 5b), from prompt_taken until finish, a re-queue or
+   * the peer stream's end — whichever lands first. */
+  let stream: RunStream | null = null;
 
   const cardId = (): string => `turn:${promptId ?? "submit"}`;
 
@@ -85,6 +92,8 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
     if (stopReason !== null) return; // The turn answers exactly once.
     stopReason = reason;
     stopFollow();
+    stream?.stop();
+    stream = null;
     deps.hooks?.ended?.();
     resolveDone?.({ stopReason: reason });
   };
@@ -118,6 +127,14 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
           status: "in_progress",
           title: `run #${run} ${ev.source} is reading it`,
         }));
+        // Part 5b: follow the run's pi log from the take — its author segment's text,
+        // thinking and tool calls stream into the open turn until finish or a re-queue.
+        stream = startRunStream({
+          root: deps.root,
+          source: ev.source,
+          send: deps.send,
+          intervalMs: deps.intervalMs,
+        });
         deps.hooks?.taken?.(ev.source, run, ev.ts);
         return;
       }
@@ -138,6 +155,10 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
       case "prompt_requeued": {
         if (id !== promptId) return;
         takenRun = null;
+        // The run that was reading is over (aborted or failed): its stream stops with the
+        // take, and the next take opens a fresh one.
+        stream?.stop();
+        stream = null;
         const reason = ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`;
         deps.send(toolCallUpdate({
           toolCallId: cardId(),
@@ -251,6 +272,8 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
     isOwnEvent,
     stop(): void {
       stopFollow();
+      stream?.stop();
+      stream = null;
     },
   };
 }

@@ -7,15 +7,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { startPromptTurn, type PromptTurn } from "../src/acp/acp-turn.js";
 import { startActivityFeed } from "../src/acp/acp-feed.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
-import { eventsLogPath, roleInboxDir, abortRequestPath } from "../src/paths.js";
+import { eventsLogPath, roleInboxDir, abortRequestPath, piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
   fs.appendFileSync(eventsLogPath(root), `${JSON.stringify({ ts: Date.now(), ...ev })}\n`);
+}
+
+/** Append one canonical pi event line to the checkout's director pi log (part 5b: the log
+ * the turn's run stream follows). */
+function appendPiLine(root: string, event: Record<string, unknown>): void {
+  const file = piLogPath(root, "director");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify(event)}\n`);
 }
 
 /** Poll until `predicate` holds, failing the test after a few seconds. */
@@ -270,6 +279,36 @@ test("the session's own feed skips the run its open turn shows while another fee
     ownFeed.stop();
     otherFeed.stop();
   }
+});
+
+test("the taken run's pi output streams between the in_progress card and the final message", async () => {
+  const rig = turnRig();
+  appendEvent(rig.root, { source: "director", type: "prompt_taken", run: 7, promptId: rig.promptId });
+  await waitFor(() => statuses(rig).includes("in_progress"), "the in_progress card");
+  // The run's author segment writes to its pi log; the turn's stream carries it into the turn.
+  appendPiLine(rig.root, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "reading the plan" }] } });
+  await waitFor(() => messages(rig).includes("reading the plan"), "the streamed text");
+  appendEvent(rig.root, { source: "director", type: "run_end", run: 7, result: "changed", summary: "did the thing" });
+  const stop = await rig.turn.done;
+  assert.equal(stop.stopReason, "end_turn");
+  const inProgressIdx = rig.updates.findIndex((u) => u.status === "in_progress");
+  const streamedIdx = rig.updates.findIndex((u) => (u.content as { text?: string } | undefined)?.text === "reading the plan");
+  const completedIdx = rig.updates.findIndex((u) => u.status === "completed");
+  assert.ok(inProgressIdx >= 0 && inProgressIdx < streamedIdx, "the stream follows the in_progress card");
+  assert.ok(streamedIdx < completedIdx, "the final card closes after the stream");
+});
+
+test("a cancel past the take stops the stream: later pi lines send nothing", async () => {
+  const rig = turnRig();
+  appendEvent(rig.root, { source: "director", type: "prompt_taken", run: 7, promptId: rig.promptId });
+  await waitFor(() => statuses(rig).includes("in_progress"), "the in_progress card");
+  rig.turn.cancel();
+  const stop = await rig.turn.done;
+  assert.equal(stop.stopReason, "cancelled");
+  const sentCount = rig.updates.length;
+  appendPiLine(rig.root, { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "too late" }] } });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(rig.updates.length, sentCount);
 });
 
 test("the turn's stop ends its follow without answering", async () => {

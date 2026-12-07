@@ -12,6 +12,16 @@ export function agentMessageChunk(text: string): {
   return { sessionUpdate: "agent_message_chunk", content: { type: "text", text } };
 }
 
+/** One agent thought chunk (part 5b: the director run's thinking streams as these). Same
+ * content shape as the message chunk; the sessionUpdate name is what tells Paseo to render
+ * it as thinking. */
+export function agentThoughtChunk(text: string): {
+  sessionUpdate: "agent_thought_chunk";
+  content: { type: "text"; text: string };
+} {
+  return { sessionUpdate: "agent_thought_chunk", content: { type: "text", text } };
+}
+
 /** The session's own frame changes (fact 8: Paseo renders the title). */
 export function sessionInfoUpdate(fields: { title?: string }): {
   sessionUpdate: "session_info_update";
@@ -68,16 +78,20 @@ export function toolCall(fields: {
   return { sessionUpdate: "tool_call", ...fields };
 }
 
-/** A move of an open card (part 5 updates each card as its call progresses). */
+/** A move of an open card (part 5 updates each card as its call progresses). `content` rides
+ * a closing update: part 5b's stream attaches the tool's output text when the run's
+ * tool_execution_end carries one. */
 export function toolCallUpdate(fields: {
   toolCallId: string;
   status?: ToolCallStatus;
   title?: string;
+  content?: { type: "text"; text: string }[];
 }): {
   sessionUpdate: "tool_call_update";
   toolCallId: string;
   status?: ToolCallStatus;
   title?: string;
+  content?: { type: "text"; text: string }[];
 } {
   return { sessionUpdate: "tool_call_update", ...fields };
 }
