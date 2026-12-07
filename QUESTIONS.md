@@ -6,7 +6,37 @@ director). Loops never block on their own questions; they check here at the star
 
 ## Open
 
-_None yet._
+### Should the post-merge review queue's settled records age out, or cap what the dashboard ships per poll? (asked by perf 2026-12-06)
+
+Measured on the live repo 2026-12-06: `.tumwater/state/post-review.json` holds 514 pending
+entries (531 KB), of which 434 are settled records (`fixed` or `rejected`, terminal — the drain
+never re-reviews them) with the oldest 24 days old. The queue grows by one entry per merged
+commit and nothing ever removes a settled `fixed`/`rejected` one (approvals clear their entry),
+and the 1-second `/api/status` poll ships the
+whole list: `postReviews` is 176 KB of the 233 KB status payload — 75.6% — and the dashboard's
+Pending view rebuilds all 514 rows' HTML on every poll. Both cost grow linearly with the
+project's lifetime. Nothing functional needs the full list per poll: the drain and
+`tumwater reviews` read the file directly (stat-cached); only the dashboard card and
+`tumwater status --json` consumers ride the payload. Per-poll cost today is small (statusPayload
+measures ~2.3 ms total), so this is a trajectory question, not an emergency.
+
+Options:
+
+1. **Age out settled records** (recommend): drop `fixed`/`rejected` entries older than some age
+   (or keep the newest N) from the file itself, a prune pass per poll or per merge. The card and
+   `tumwater reviews` then show only recent history; the drain is unaffected (it re-reviews by
+   commit, and settled entries only need to stay long enough to not be re-reviewed — a merge
+   settling and its review are minutes apart, not days). Cost: old settled records leave the
+   dashboard's view.
+2. **Cap only what the payload ships**: keep the file whole, but carry the newest N entries plus
+   a total count, and rework the card's head to show "N of total". Cost: the card can no longer
+   filter across full history client-side; a small feature change in gui-client-pending.ts.
+3. **Leave it**: accept the linear growth; revisit if/when the poll or the card measurably hurts.
+   At the current merge rate the payload roughly quadruples within a year.
+
+Recommendation: option 1, pruned at the newest-100-settled threshold, with the rule stated in
+docs/invariants.md — it keeps every consumer's current shape, bounds all three costs at once,
+and the settled records it removes are months older than any re-review risk.
 
 ## Answered
 
