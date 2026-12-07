@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 7/10: `/plan` and `/bug` file backlog entries and `/questions` and `/answer` handle open questions from Paseo, over a backlog-file core the dashboard now shares (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; touches src/backlog/backlog-file-entry.ts src/gui/gui-backlog-commands.ts src/acp/acp-commands.ts test/backlog-file-entry.test.ts test/acp-backlog-commands.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** D7 "backlog and questions": file a plan or a bug and answer the team's questions from
+Paseo, with the same commit and wake the dashboard does.
+
+**Approach.**
+- Lift `handleBacklogFile`'s sequence (gui-backlog-commands.ts: `normalizeEntryBody`,
+  `bodyStructureProblem`, `fileEntryWithBody`, `commitOperatorBacklogEdit`, wake the owning role)
+  into `src/backlog/backlog-file-entry.ts` returning an outcome (filed with file/title/stamp, or the
+  problem sentence). The dashboard's handler becomes HTTP glue over it; its tests pass unchanged.
+- `/plan <title>` and `/bug <title>`: the first line after the command is the title, later lines the
+  body. Reply with the filed heading and stamp, or the problem.
+- `/questions`: `questionListPayload` numbered with age; `/answer <n> <decision>`:
+  `tryAnswerQuestion` (with the listed title as the expected title, so a list that moved refuses),
+  commit, `wakeQuestionAsker`. Never call the CLI's `fail()`-based `fileBug`, `filePlan` or
+  `answerQuestion`.
+- New open questions already appear in the feed (part 4b); its card says "/answer <n> <decision>".
+
+**Acceptance criteria.**
+- test/backlog-file-entry.test.ts: the lifted core files, commits and wakes exactly as the dashboard
+  did, and returns each problem sentence the dashboard returned.
+- test/acp-backlog-commands.test.ts: `/plan` and `/bug` with and without a body file and commit;
+  an empty title replies with the problem; `/questions` lists; `/answer` records, commits and wakes
+  the asker; answering a stale number refuses.
+- The dashboard's backlog tests pass unchanged.
+
 ### The mirror's own loss note lands on the stranded backlog entry itself: when GitHub closes an issue upstream while an entry mirroring it stays open in `## Planned` or `## Open`, the running team writes one dated line under that heading — "GitHub closed issue #<n> upstream while this entry was open — retire the entry or reopen the issue" — and removes the numbers GitHub lists open again, so the operator steering the backlog sees why the entry is stranded where they are already reading, beside the doctor's standing warning (retired 2026-12-07 by the plan role)
 
 **Retired 2026-12-07 by the plan role: the deliverable already landed on main — src/backlog/mirror-upstream-note.ts exports `noteUpstreamClosedMirrors` (659daae98 and predecessors), src/orchestrator/orchestrator-poll.ts carries `lastMirrorNoteAt` in `PollState` and calls `pollMirrorNote` from the poll step, docs/invariants.md holds the INV-DG2 amendment and the new INV-DG3, plans/github-issues.md's "Not in scope" bullet states the note exists, and test/mirror-upstream-note.test.ts is on main; verified at main's tip (eb3a5942a) in this worktree by grep. Flagged by the feature role's plan-defect note (ecddfabec); nothing left to build.**

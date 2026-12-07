@@ -13,13 +13,13 @@ import { plannedPlanEntries } from "../backlog/backlog.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { fileEntryWithBody, normalizeEntryBody, OPERATOR_FILE_KINDS, tryCancelEntry, bodyStructureProblem, type CancelEntryOutcome } from "../backlog/backlog-write.js";
+import { normalizeEntryBody, OPERATOR_FILE_KINDS, tryCancelEntry, bodyStructureProblem, type CancelEntryOutcome } from "../backlog/backlog-write.js";
+import { fileBacklogEntry } from "../backlog/backlog-file-entry.js";
 import { tryEditEntry, type EditEntryOutcome } from "../backlog/backlog-write-edit.js";
 import { tryRetireBug, tryRetirePlan, type RetireEntryOutcome } from "../backlog/backlog-write-retire.js";
 import { tryMoveEntryToBottom, tryMoveEntryToTop, tryReleaseEntry, type MoveEntryOutcome, type MoveEntryToBottomOutcome, type ReleaseEntryOutcome } from "../backlog/backlog-release.js";
 import { tryAnswerQuestion, UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../backlog/backlog-question-answer.js";
-import { promptLengthProblem } from "../inbox/inbox-submit.js";
-import { requestWake, submitRolePromptAndWake, wakeQuestionAsker } from "../operator/operator-intent.js";
+import { requestWake, wakeQuestionAsker } from "../operator/operator-intent.js";
 import { badRequest, okGone, sendJson } from "./gui-http-body.js";
 import { collapseWhitespace, errorMessage, gotSuffix } from "../text/text.js";
 import { typoSuffix } from "../text/suggest.js";
@@ -132,43 +132,24 @@ export async function handleQuestionAnswer(req: http.IncomingMessage, res: http.
   }
 }
 
-/** Handle POST /api/backlog-file: the Plans/Bugs tabs' New control — the same entry and wake
- * `tumwater bug`/`tumwater plan` produce (fileEntryWithBody, then the shared wake text to the
- * bugfix/feature role). Body `{"kind": "bug"|"plan", "title": "...", "body": "optional
- * markdown"}`. The empty-title and wake-length checks run here, before anything is written:
- * the body is normalized and checked by bodyStructureProblem too, and an over-long wake
- * would throw after the entry merged. */
+/** Handle POST /api/backlog-file: the Plans/Bugs tabs' New control — HTTP glue over the shared
+ * backlog-file core (src/backlog/backlog-file-entry.ts), the same entry, commit and wake
+ * `tumwater bug`/`tumwater plan` produce and Paseo's `/plan`/`/bug` reuse. Body
+ * `{"kind": "bug"|"plan", "title": "...", "body": "optional markdown"}`; a problem outcome
+ * answers the 400 with its sentence (the core runs the empty-title, wake-length and body
+ * structure checks, in that order, before anything is written). */
 export async function handleBacklogFile(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
   const body = await readPostBody(req, res, '{"kind": "plan", "title": "...", "body": "optional markdown"}');
   if (!body) return;
   const kind = checkedBacklogKind(res, body);
   if (!kind) return;
   const rawTitle = typeof body.title === "string" ? body.title : "";
-  if (collapseWhitespace(rawTitle) === "") {
-    badRequest(res, "title required");
+  const outcome = await fileBacklogEntry(root, kind, rawTitle, body.body);
+  if (outcome.status === "problem") {
+    badRequest(res, outcome.problem);
     return;
   }
-  const { role, wakeText } = OPERATOR_FILE_KINDS[kind];
-  const problem = promptLengthProblem(wakeText(collapseWhitespace(rawTitle)), role);
-  if (problem) {
-    badRequest(res, problem);
-    return;
-  }
-  const rawBody = body.body;
-  if (rawBody !== undefined && typeof rawBody !== "string") {
-    badRequest(res, "body must be a string");
-    return;
-  }
-  const entryBody = normalizeEntryBody(rawBody ?? "");
-  const bodyProblem = bodyStructureProblem(entryBody);
-  if (bodyProblem) {
-    badRequest(res, bodyProblem);
-    return;
-  }
-  const filed = fileEntryWithBody(root, kind, rawTitle, entryBody);
-  const committed = await commitOperatorBacklogEdit(root, filed.file, stampedSubject("operator", `File ${kind}: ${filed.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
-  submitRolePromptAndWake(root, role, wakeText(filed.title));
-  sendJson(res, 200, { ok: true, file: filed.file, title: filed.title, committed });
+  sendJson(res, 200, { ok: true, file: outcome.file, title: outcome.title, committed: outcome.committed });
 }
 
 /** Handle POST /api/backlog-cancel: the entry drawer's cancel — the same lock and splice as

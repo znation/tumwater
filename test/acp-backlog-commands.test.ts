@@ -1,0 +1,173 @@
+/** Part 7's ACP backlog commands (src/acp/acp-commands.ts) driven with injected cores, the
+ * same harness shape as test/acp-commands.test.ts: `/plan` and `/bug` hand the shared
+ * backlog-file core the first line's title and the later lines' body and answer the filed
+ * heading and stamp or the core's problem sentence; `/questions` renders the open list
+ * numbered from 1; `/answer` checks its number against the listed question (so a stale number
+ * refuses), records the answer with the listed title as the expected title, commits, and wakes
+ * the asker — never the CLI's fail()-based cores. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  runAcpCommand,
+  type CommandContext,
+  type TeamControlDeps,
+} from "../src/acp/acp-commands.js";
+import { UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../src/backlog/backlog-question-answer.js";
+import type { FileEntryOutcome } from "../src/backlog/backlog-file-entry.js";
+
+/** The fake core set: every call lands in `calls` with its arguments; the backlog cores answer
+ * from the fixture fields the test overrides, so a test asserts the reply and what (and with
+ * what) the command called. The team cores keep the plain defaults of the part-6 harness. */
+function fakeDeps(over?: {
+  file?: FileEntryOutcome;
+  questions?: { position: number; title: string; body: string; askedBy: string | null }[];
+  answer?: AnswerOutcome;
+  wake?: string | null;
+}): { deps: TeamControlDeps; calls: string[] } {
+  const calls: string[] = [];
+  const deps: TeamControlDeps = {
+    readLiveness: () => ({ state: "down" }),
+    readPaused: () => false,
+    startTeam: async () => { calls.push("startTeam"); return { status: "started", pid: 77, log: "" }; },
+    stopNow: () => { calls.push("stopNow"); return "signalled"; },
+    scheduleStop: (_root, ms) => { calls.push(`scheduleStop:${ms}`); return { ok: true, message: "scheduled" }; },
+    pauseEveryone: () => { calls.push("pauseEveryone"); return true; },
+    pauseOneRole: () => { calls.push("pauseOneRole"); return true; },
+    resumeEveryone: () => { calls.push("resumeEveryone"); return true; },
+    resumeOneRole: () => { calls.push("resumeOneRole"); return true; },
+    wakeRoles: (_root, roles) => { calls.push(`wakeRoles:${roles.join(",")}`); return "woken"; },
+    abortRole: (_root, role) => { calls.push(`abortRole:${role}`); return { ok: true, message: "aborted" }; },
+    readStatus: async () => { calls.push("readStatus"); throw new Error("unused"); },
+    initialize: async () => { calls.push("initialize"); throw new Error("unused"); },
+    knownRoleIds: () => ["director", "feature", "bugfix"],
+    mainConfigPath: async () => null,
+    copyMainConfig: async () => { calls.push("copyMainConfig"); },
+    fileBacklogEntry: async (root, kind, title, body) => {
+      calls.push(`fileBacklogEntry:${root}:${kind}:${title}:${body}`);
+      return over?.file ?? { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
+    },
+    readOpenQuestions: () => {
+      calls.push("readOpenQuestions");
+      return { questions: over?.questions ?? [] };
+    },
+    recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
+      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
+      if (over?.answer !== undefined) return over.answer;
+      return { status: "answered", title: expectedTitle, decision };
+    },
+    wakeAsker: (_root, title) => {
+      calls.push(`wakeAsker:${title}`);
+      return over?.wake === undefined ? "woken the asker" : over.wake;
+    },
+    commitOperatorEdit: async (_root, file, subject) => {
+      calls.push(`commitOperatorEdit:${file}:${subject}`);
+      return true;
+    },
+  };
+  return { deps, calls };
+}
+
+const ctx = (over?: Partial<CommandContext>): CommandContext => ({
+  root: "/repo",
+  initialized: true,
+  ...over,
+});
+
+test("/plan files through the shared core with the first line's title and no body, and answers the filed heading and stamp", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/plan add retry backoff", ctx(), deps);
+  assert.deepEqual(calls, ["fileBacklogEntry:/repo:plan:add retry backoff:"]);
+  assert.equal(reply, "Filed plan: add retry backoff — PLANS.md ## Planned (reported by the user 2026-12-07).");
+});
+
+test("/bug keeps the later lines as the body and files through the same core", async () => {
+  const { deps, calls } = fakeDeps();
+  const reply = await runAcpCommand("/bug doctor hangs\r\n\r\nSteps:\r\n1. run it", ctx(), deps);
+  assert.deepEqual(calls, ["fileBacklogEntry:/repo:bug:doctor hangs:\nSteps:\n1. run it"]);
+  assert.equal(reply, "Filed bug: doctor hangs — BUGS.md ## Open (reported by the user 2026-12-07).");
+});
+
+test("/plan answers the core's problem sentence when a check stops the filing", async () => {
+  const { deps, calls } = fakeDeps({ file: { status: "problem", problem: "title required" } });
+  assert.equal(await runAcpCommand("/plan", ctx(), deps), "title required");
+  assert.deepEqual(calls, ["fileBacklogEntry:/repo:plan::"]);
+});
+
+test("/questions lists the open questions numbered, with age and asker, closing with the answer form", async () => {
+  const { deps } = fakeDeps({
+    questions: [
+      { position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" },
+      { position: 2, title: "Cut v2 now (asked by the qa role 2020-01-01)", body: "", askedBy: "qa" },
+    ],
+  });
+  const reply = await runAcpCommand("/questions", ctx(), deps);
+  const lines = reply.split("\n");
+  assert.equal(lines[0], "Open questions:");
+  assert.equal(lines[1], "1. Which runner owns retries? — asked by qa");
+  assert.match(lines[2]!, /^2\. Cut v2 now \(asked by the qa role 2020-01-01\) · since 2020-01-01 \(\d+d\) — asked by qa$/);
+  assert.equal(lines[3], "Answer one: /answer <n> <decision>");
+});
+
+test("/questions with nothing open says so", async () => {
+  const { deps, calls } = fakeDeps();
+  assert.equal(
+    await runAcpCommand("/questions", ctx(), deps),
+    "No open questions — the team files one when it needs your decision.",
+  );
+  assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+test("/answer records the decision against the listed title, commits QUESTIONS.md and wakes the asker", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" }],
+  });
+  const reply = await runAcpCommand("/answer 1 keep the current runner", ctx(), deps);
+  assert.deepEqual(calls, [
+    "readOpenQuestions",
+    "recordQuestionAnswer:1:keep the current runner:Which runner owns retries?",
+    "commitOperatorEdit:QUESTIONS.md:tumwater(operator): Answer question: Which runner owns retries?",
+    "wakeAsker:Which runner owns retries?",
+  ]);
+  assert.equal(reply, "Answered: Which runner owns retries? — woken the asker");
+});
+
+test("/answer refuses a number past the listed questions without recording anything", async () => {
+  const { deps, calls } = fakeDeps({
+    questions: [{ position: 1, title: "Which runner owns retries?", body: "body", askedBy: "qa" }],
+  });
+  assert.equal(await runAcpCommand("/answer 2 do it", ctx(), deps), "No open question 2 — /questions lists the numbers.");
+  assert.deepEqual(calls, ["readOpenQuestions"]);
+});
+
+test("/answer answers the core's fenced, moved and missing outcomes with their sentences", async () => {
+  const questions = [{ position: 1, title: "Q?", body: "", askedBy: null }];
+  const fenced = fakeDeps({ questions, answer: { status: "fenced" } });
+  assert.equal(await runAcpCommand("/answer 1 x", ctx(), fenced.deps), UNCLOSED_FENCE_MESSAGE);
+  const moved = fakeDeps({ questions, answer: { status: "moved", title: "Q?" } });
+  assert.equal(
+    await runAcpCommand("/answer 1 x", ctx(), moved.deps),
+    "That question moved since the list was read — run /questions again, then /answer <n> <decision>.",
+  );
+  const missing = fakeDeps({ questions, answer: { status: "missing", open: 0 } });
+  assert.equal(
+    await runAcpCommand("/answer 1 x", ctx(), missing.deps),
+    "That question moved since the list was read — run /questions again, then /answer <n> <decision>.",
+  );
+});
+
+test("/answer with no wake answers without the wake clause", async () => {
+  const { deps } = fakeDeps({
+    questions: [{ position: 1, title: "Q?", body: "", askedBy: null }],
+    wake: null,
+  });
+  assert.equal(await runAcpCommand("/answer 1 x", ctx(), deps), "Answered: Q?");
+});
+
+test("/answer shape errors: no number, a non-number, or no decision", async () => {
+  const { deps, calls } = fakeDeps();
+  for (const text of ["/answer", "/answer x the decision", "/answer 1"]) {
+    await assert.rejects(() => runAcpCommand(text, ctx(), deps), /answer takes a question number and a decision/);
+  }
+  assert.deepEqual(calls, []);
+});

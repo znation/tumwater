@@ -1,9 +1,10 @@
-/** The slash commands a Tumwater ACP session answers (plans/paseo-acp.md "Commands", part 6):
- * the command table the session advertises through `available_commands_update`, the parser that
- * turns `/name <args>` prompt text into one core call, and the mode picker's mapping onto the
- * same cores. Every core is injected (`TeamControlDeps`), so the tests drive each command with
- * fakes and never touch a team, a filesystem or a clock; argument parsing reuses the CLI's own
- * parsers (`parseRoleFlag`, `parseDurationFlag`), so a bad argument replies with the CLI's
+/** The slash commands a Tumwater ACP session answers (plans/paseo-acp.md "Commands", parts 6
+ * and 7): the command table the session advertises through `available_commands_update`, the
+ * parser that turns `/name <args>` prompt text into one core call, and the mode picker's
+ * mapping onto the same cores. Every core is injected (`TeamControlDeps`), so the tests drive
+ * each command with fakes and never touch a team, a filesystem or a clock; argument parsing
+ * reuses the CLI's own parsers (`parseRoleFlag`, `parseDurationFlag`), so a bad argument
+ * replies with the CLI's
  * wording — `fail()` inside a captured `runInCliIo` scope throws `CliExit` after writing the
  * line, and the captured line is the reply. */
 
@@ -17,8 +18,19 @@ import {
   requestScheduledStop,
   requestWake,
   stopTeamNow,
+  wakeQuestionAsker,
   type RequestResult,
 } from "../operator/operator-intent.js";
+import { fileBacklogEntry, type FileEntryOutcome } from "../backlog/backlog-file-entry.js";
+import {
+  questionAgeSuffix,
+  questionListPayload,
+  tryAnswerQuestion,
+  UNCLOSED_FENCE_MESSAGE,
+  type AnswerOutcome,
+} from "../backlog/backlog-question-answer.js";
+import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
+import { stampedSubject } from "../run/commit-message.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
 import {
   isTeamPaused,
@@ -75,6 +87,21 @@ export interface TeamControlDeps {
   mainConfigPath: (root: string) => Promise<string | null>;
   /** Copies that file into `root` (throws on failure). */
   copyMainConfig: (root: string) => Promise<void>;
+  /** The backlog-file core (`/plan`, `/bug`): file, commit on main and wake, answering the
+   * problem sentence when a check stops it (src/backlog/backlog-file-entry.ts). */
+  fileBacklogEntry: (root: string, kind: "bug" | "plan", title: string, body: string) => Promise<FileEntryOutcome>;
+  /** The open-questions list `/questions` renders and `/answer` checks its number against
+   * (questionListPayload). */
+  readOpenQuestions: (root: string) => ReturnType<typeof questionListPayload>;
+  /** Records the answer to the nth open question, expecting the title the list showed so a
+   * list that moved since `/questions` refuses (tryAnswerQuestion, the decision folded to
+   * one line as `questions answer` folds it). */
+  recordQuestionAnswer: (root: string, n: number, decision: string, expectedTitle: string) => AnswerOutcome;
+  /** Wakes the role that asked a question once its answer is recorded (wakeQuestionAsker),
+   * or null when the asker is unknown or not a role here. */
+  wakeAsker: (root: string, title: string) => string | null;
+  /** Commits one operator backlog write on main (commitOperatorBacklogEdit; never throws). */
+  commitOperatorEdit: (root: string, file: string, subject: string) => Promise<boolean>;
 }
 
 /** The production cores: the product's own reads and marker writers. */
@@ -100,6 +127,11 @@ export function defaultTeamControlDeps(): TeamControlDeps {
       if (src === null) throw new Error("no main-checkout tumwater.json to copy");
       fs.copyFileSync(src, path.join(root, "tumwater.json"));
     },
+    fileBacklogEntry,
+    readOpenQuestions: questionListPayload,
+    recordQuestionAnswer: (root, n, decision, expectedTitle) => tryAnswerQuestion(root, n, decision, expectedTitle),
+    wakeAsker: wakeQuestionAsker,
+    commitOperatorEdit: commitOperatorBacklogEdit,
   };
 }
 
@@ -134,7 +166,7 @@ interface AcpCommand {
 }
 
 /** The table, in the order the picker lists it. Part 7 adds `/plan`, `/bug`, `/questions` and
- * `/answer`; part 8 adds `/prompt` — each lands here as one row plus one handler below. */
+ * `/answer`; part 8's `/prompt` lands after them — each a row plus one handler below. */
 const COMMANDS: readonly AcpCommand[] = [
   { name: "help", inputHint: "", description: "list the available commands" },
   { name: "status", inputHint: "", description: "team liveness, roles, spend, inbox, open questions" },
@@ -146,6 +178,10 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "wake", inputHint: "<role…> | all", description: "wake roles now" },
   { name: "abort", inputHint: "<role>", description: "abort that role's current run" },
   { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
+  { name: "plan", inputHint: "<title> + body lines", description: "file a plan under PLANS.md ## Planned" },
+  { name: "bug", inputHint: "<title> + body lines", description: "file a bug under BUGS.md ## Open" },
+  { name: "questions", inputHint: "", description: "list the open questions" },
+  { name: "answer", inputHint: "<n> <decision>", description: "answer the nth open question" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -287,8 +323,10 @@ async function initTail(ctx: CommandContext, deps: TeamControlDeps): Promise<str
   return `Initialized the checkout. ${startReply(outcome)}`;
 }
 
-/** One command's handler: the words after `/name`, the context, the cores, and the reply. */
-type CommandHandler = (rest: string[], ctx: CommandContext, deps: TeamControlDeps) => Promise<string>;
+/** One command's handler: the words after `/name` on the command's first line, the context,
+ * the cores, the command's later lines (the `/plan`/`/bug` body — empty for a one-line
+ * command), and the reply. */
+type CommandHandler = (rest: string[], ctx: CommandContext, deps: TeamControlDeps, bodyLines: string[]) => Promise<string>;
 
 /** `/status`: one snapshot, rendered. */
 const statusHandler: CommandHandler = async (_rest, ctx, deps) =>
@@ -367,6 +405,51 @@ const abortHandler: CommandHandler = async (rest, ctx, deps) => {
   return result.ok ? result.message : result.error;
 };
 
+/** `/plan <title>` + body lines and `/bug <title>` + body lines (part 7): the shared
+ * backlog-file core files, commits and wakes as the dashboard does — never the CLI's
+ * fail()-based filePlan/fileBug. The title is the rest of the first line, the body the later
+ * lines as typed; the reply names the filed heading and its stamp, or answers the core's
+ * problem sentence (an empty title, an over-long wake, an unsound body). */
+const fileBacklogHandler = (kind: "bug" | "plan"): CommandHandler =>
+  async (rest, ctx, deps, bodyLines) => {
+    const outcome = await deps.fileBacklogEntry(ctx.root, kind, rest.join(" "), bodyLines.join("\n"));
+    if (outcome.status === "problem") return outcome.problem;
+    const section = kind === "plan" ? "PLANS.md ## Planned" : "BUGS.md ## Open";
+    return `Filed ${kind}: ${outcome.title} — ${section} (${outcome.stamp}).`;
+  };
+
+/** `/questions`: the open questions numbered from 1 in file order, each with its age (when the
+ * heading is dated) and asker, closing with the answer form — the same numbers `/answer`
+ * consumes. */
+const questionsHandler: CommandHandler = async (_rest, ctx, deps) => {
+  const { questions } = deps.readOpenQuestions(ctx.root);
+  if (questions.length === 0) return "No open questions — the team files one when it needs your decision.";
+  const lines = questions.map((q) =>
+    `${q.position}. ${q.title}${questionAgeSuffix(q.title)}${q.askedBy === null ? "" : ` — asked by ${q.askedBy}`}`);
+  return ["Open questions:", ...lines, "Answer one: /answer <n> <decision>"].join("\n");
+};
+
+/** `/answer <n> <decision>`: records the answer to the nth open question the last list showed
+ * (the listed title is the expected title, so a list that moved since `/questions` refuses
+ * rather than answering a different question), commits QUESTIONS.md on main and wakes the
+ * asker. A fenced `## Open`, a missing or moved question refuse with their sentences. */
+const answerHandler: CommandHandler = async (rest, ctx, deps) => {
+  const number = Number(rest[0]);
+  if (rest.length < 2 || !/^\d+$/.test(rest[0] ?? "") || !Number.isInteger(number) || number < 1)
+    throw new Error("answer takes a question number and a decision: /answer <n> <decision>");
+  const decision = rest.slice(1).join(" ");
+  const listed = deps.readOpenQuestions(ctx.root).questions[number - 1];
+  if (listed === undefined) return `No open question ${number} — /questions lists the numbers.`;
+  const outcome = deps.recordQuestionAnswer(ctx.root, number, decision, listed.title);
+  if (outcome.status === "answered") {
+    await deps.commitOperatorEdit(ctx.root, "QUESTIONS.md", stampedSubject("operator", `Answer question: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
+    const wake = deps.wakeAsker(ctx.root, outcome.title);
+    return `Answered: ${outcome.title}${wake === null ? "" : ` — ${wake}`}`;
+  }
+  if (outcome.status === "fenced") return UNCLOSED_FENCE_MESSAGE;
+  return `That question moved since the list was read — run /questions again, then /answer <n> <decision>.`;
+};
+
 /** `/init <brief>` / `--adopt` / `--copy` (D10): initializes the checkout — the new brief,
  * the adoption of an existing codebase, or the main checkout's tumwater.json copied in —
  * flips the session to initialized, then starts the team the way session/open does. An
@@ -424,6 +507,10 @@ const HANDLERS: Record<string, CommandHandler> = {
   // takes it into a prompt turn first — so this arm answers only the shape error (and the
   // offer check above answers the unavailable one).
   prompt: async () => { throw new Error("prompt takes a role and text"); },
+  plan: fileBacklogHandler("plan"),
+  bug: fileBacklogHandler("bug"),
+  questions: questionsHandler,
+  answer: answerHandler,
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad
@@ -434,7 +521,12 @@ export async function runAcpCommand(
   ctx: CommandContext,
   deps: TeamControlDeps,
 ): Promise<string> {
-  const words = text.trim().split(/\s+/).filter((w) => w !== "");
+  const trimmed = text.trim();
+  const newlineAt = trimmed.indexOf("\n");
+  // Part 7: the command's words are the first line's; the later lines ride to the handler as
+  // the body (`/plan <title>` + body lines), one entry each, kept as typed.
+  const bodyLines = newlineAt < 0 ? [] : trimmed.slice(newlineAt + 1).split(/\r?\n/);
+  const words = (newlineAt < 0 ? trimmed : trimmed.slice(0, newlineAt)).split(/\s+/).filter((w) => w !== "");
   const name = (words[0] ?? "").replace(/^\//, "");
   if (!(name in HANDLERS)) {
     const suggestion = suggestClosest(name, COMMANDS.map((c) => c.name));
@@ -445,7 +537,7 @@ export async function runAcpCommand(
     if (name === "start") return "The team is already running — /start only applies while it is down.";
     return `/${name} is not offered in this session — /help lists what works now.`;
   }
-  return HANDLERS[name]!(words.slice(1), ctx, deps);
+  return HANDLERS[name]!(words.slice(1), ctx, deps, bodyLines);
 }
 
 /** The mode picker's mapping (D12, plans/paseo-acp.md part 6): `stopped` stops now, `running`

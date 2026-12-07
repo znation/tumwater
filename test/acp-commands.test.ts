@@ -58,6 +58,17 @@ function fakeDeps(overrides?: Partial<TeamControlDeps>): { deps: TeamControlDeps
     knownRoleIds: () => ["director", "feature", "review"],
     mainConfigPath: async () => null,
     copyMainConfig: async () => { calls.push("copyMainConfig"); },
+    fileBacklogEntry: async (_root, kind, title, body) => {
+      calls.push(`fileBacklogEntry:${kind}:${title}:${body}`);
+      return { status: "filed", file: kind === "plan" ? "PLANS.md" : "BUGS.md", title, stamp: "reported by the user 2026-12-07", committed: false };
+    },
+    readOpenQuestions: () => { calls.push("readOpenQuestions"); return { questions: [] }; },
+    recordQuestionAnswer: (_root, n, decision, expectedTitle) => {
+      calls.push(`recordQuestionAnswer:${n}:${decision}:${expectedTitle}`);
+      return { status: "answered", title: expectedTitle, decision };
+    },
+    wakeAsker: (_root, title) => { calls.push(`wakeAsker:${title}`); return "woken the asker"; },
+    commitOperatorEdit: async (_root, file, subject) => { calls.push(`commitOperatorEdit:${file}:${subject}`); return true; },
     ...overrides,
   };
   return { deps, calls };
@@ -344,7 +355,7 @@ test("session/new offers the initialized command list without /start while the t
     (n.params as { update?: { sessionUpdate?: string } }).update?.sessionUpdate === "available_commands_update");
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
-  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt"]);
+  assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "plan", "bug", "questions", "answer"]);
 });
 
 test("session/set_mode stopped answers the new mode and signs the team down", async () => {

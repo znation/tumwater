@@ -386,32 +386,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### Paseo ACP, part 7/10: `/plan` and `/bug` file backlog entries and `/questions` and `/answer` handle open questions from Paseo, over a backlog-file core the dashboard now shares (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; touches src/backlog/backlog-file-entry.ts src/gui/gui-backlog-commands.ts src/acp/acp-commands.ts test/backlog-file-entry.test.ts test/acp-backlog-commands.test.ts)
-
-**Goal.** D7 "backlog and questions": file a plan or a bug and answer the team's questions from
-Paseo, with the same commit and wake the dashboard does.
-
-**Approach.**
-- Lift `handleBacklogFile`'s sequence (gui-backlog-commands.ts: `normalizeEntryBody`,
-  `bodyStructureProblem`, `fileEntryWithBody`, `commitOperatorBacklogEdit`, wake the owning role)
-  into `src/backlog/backlog-file-entry.ts` returning an outcome (filed with file/title/stamp, or the
-  problem sentence). The dashboard's handler becomes HTTP glue over it; its tests pass unchanged.
-- `/plan <title>` and `/bug <title>`: the first line after the command is the title, later lines the
-  body. Reply with the filed heading and stamp, or the problem.
-- `/questions`: `questionListPayload` numbered with age; `/answer <n> <decision>`:
-  `tryAnswerQuestion` (with the listed title as the expected title, so a list that moved refuses),
-  commit, `wakeQuestionAsker`. Never call the CLI's `fail()`-based `fileBug`, `filePlan` or
-  `answerQuestion`.
-- New open questions already appear in the feed (part 4b); its card says "/answer <n> <decision>".
-
-**Acceptance criteria.**
-- test/backlog-file-entry.test.ts: the lifted core files, commits and wakes exactly as the dashboard
-  did, and returns each problem sentence the dashboard returned.
-- test/acp-backlog-commands.test.ts: `/plan` and `/bug` with and without a body file and commit;
-  an empty title replies with the problem; `/questions` lists; `/answer` records, commits and wakes
-  the asker; answering a stale number refuses.
-- The dashboard's backlog tests pass unchanged.
-
 ### Paseo ACP, part 10/10: docs/paseo.md explains setting up and using the Tumwater agent in Paseo, the README mentions it, and an opt-in `npm run smoke:paseo` drives a real session (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Setup"; requires Paseo ACP part 7/10, part 8/10 and part 9/10 landed; touches docs/paseo.md README.md docs/cli.md docs/steering.md scripts/smoke-paseo.mjs package.json test/docs-paseo.test.ts)
 
 **Goal.** Someone with Paseo installed can set it up from the docs alone, and there is a live check
