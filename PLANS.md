@@ -304,6 +304,86 @@ as one new key beside the existing running/pid keys.
   way test/team-liveness.test.ts builds them, and the running/down readings keep their existing
   assertions green.
 
+### The dashboard's `stopped` alert banner reads the repository's team lease, so when this checkout shows nothing it says where the team is — running in another checkout, or restarting onto a new build — using the same refusal sentence, instead of the `tumwater is not running — start it with `tumwater start`` advice (with its `Copy the command` button) that `tumwater start` then refuses (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP parts (src/acp/) and of the in-flight `tumwater status` header entry, which touches src/status/ and src/ui/status-render.ts and prints the header line — this entry names none of those files, prints the alert banner instead, and that entry's approach explicitly leaves the dashboard's readings unchanged; reads the existing teamLiveness, not any new snapshot field; touches src/ui/team-alert-tail.ts src/ui/team-alerts.ts src/ui/status-payload.ts test/team-alert-tail.test.ts test/team-alerts.test.ts)
+
+**Goal.** `pushStoppedAlert` (src/ui/team-alert-tail.ts) fires whenever `snap.running` is false
+and prints `tumwater is not running — start it with `tumwater start`` plus a `Copy the command`
+action — from the checkout whose local team is down even when the repository's team runs in
+another checkout or is restarting onto a new build. `teamLiveness` (src/team/team-liveness.ts)
+already distinguishes `running`, `restarting`, `elsewhere` and `down` and owns the two refusal
+sentences, but only `tumwater start` and the supervisor read it; the alert banner — the
+dashboard's banners and the `tumwater status` attention lines, both from `alerts` in
+statusPayload — still carries the advice `tumwater start` immediately refuses with the elsewhere
+sentence. This is the banner's twin of the in-flight status-header entry's header line: the two
+entries touch disjoint files and print disjoint surfaces.
+
+**Approach.** Read one `teamLiveness(root)` per status payload beside the snapshot read
+statusPayload already makes (it reads two small files), and pass the reading as a new input to
+`teamAlerts` (src/ui/team-alerts.ts) into `buildTailAlerts`, widening `TailAlertsInput`
+(src/ui/team-alert-tail.ts). Branch `pushStoppedAlert` on it: `elsewhere` raises one gray alert
+keyed on the lease state whose title is `elsewhereRefusal`'s sentence — the same single home the
+start refusal prints, so the banner cannot drift from what `tumwater start` says — with a detail
+naming that the team runs in another checkout and no `actions` (the copy button has nothing to
+copy here); `restarting` does the same with `restartingRefusal`'s sentence; `down` or a `running`
+reading keeps today's stopped banner byte-identical. The GUI renders `TeamAlert` generically and
+stays unchanged, and docs/invariants.md pins no tail-alert guarantee (grep finds no
+`team-alert-tail`/`buildTailAlerts`/stopped-banner section), so no invariants edit.
+
+**Acceptance criteria.**
+
+- From a fixture checkout holding a live team lease that names another checkout, with no live
+  local orchestrator: the status payload's `alerts` include one gray alert whose title is
+  `elsewhereRefusal`'s sentence — the sentence `tumwater start` in that checkout refuses with —
+  and include no stopped banner and no `Copy the command` action.
+- From a fixture holding a live lease that names this checkout with no live local orchestrator:
+  the raised alert's title is `restartingRefusal`'s sentence, and no stopped banner.
+- With no live lease and no local orchestrator the alert list is unchanged: the one gray `stopped`
+  banner `tumwater is not running — start it with `tumwater start`` with its copy action; with a
+  live local orchestrator no stopped banner raises, as today.
+- test/team-alert-tail.test.ts pins the two lease readings from fixture lease records the way
+  test/team-liveness.test.ts builds them, beside its existing stopped/orphan tests, and
+  test/team-alerts.test.ts's "a healthy team raises nothing; a stopped one says how to start it"
+  stays green unchanged.
+
+### The `tumwater status` header reads the repository's team lease, so it says where the team is when this checkout shows nothing — running in another checkout, or restarting onto a new build — instead of the dim `not running — start with `tumwater start`` line that `tumwater start` then refuses (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP parts (src/acp/) and of Pattern-kill guard part 2/2 (src/agent/codex/): it names none of their files, and the finished part 2a/10 entry explicitly left `tumwater status` unchanged, which is this entry's work; touches src/status/status-data.ts src/status/status-types.ts src/ui/status-render.ts test/status-header.test.ts docs/cli.md)
+
+**Goal.** `teamLiveness` (src/team/team-liveness.ts) already distinguishes `running`,
+`restarting`, `elsewhere` and `down`, but only `tumwater start` and the supervisor read it.
+`snapshot()` (src/status/status-data.ts) computes `running` from this checkout's live
+orchestrator info alone, so from any checkout whose local team is down but whose repository's
+team runs in another checkout, `headerRunningSpans` (src/ui/status-render.ts) prints the dim
+`not running — start with `tumwater start`` line — advice that `tumwater start` immediately
+refuses with the elsewhere sentence. The same gap covers the `restarting` state (a live lease
+names this checkout between self-redeploy generations, orchestrator.json gone).
+
+**Approach.** Compute one `teamLiveness(root)` reading per snapshot poll (it reads two small
+files, beside the orchestrator-info read the snapshot already makes) and carry a small
+liveness fragment on `StatusSnapshot` (src/status/status-types.ts) beside today's
+`running`/`pid` fields, present when the local orchestrator read is not running. Extend
+`headerRunningSpans` for the three non-running readings: `elsewhere` prints
+`elsewhereRefusal`'s sentence, `restarting` prints `restartingRefusal`'s — both existing
+single-home sentences, so the status line cannot drift from the refusals it predicts — and
+`down` keeps today's line byte-identical. The dashboard, doctor and `tumwater start`'s own
+readings stay unchanged; the snapshot field is additive and rides `tumwater status --json`
+as one new key beside the existing running/pid keys.
+
+**Acceptance criteria.**
+
+- From a fixture checkout holding a live team lease that names another checkout, with no live
+  local orchestrator: `tumwater status` prints `this repository's team is already running in
+  <root> on <branch> (pid <n>) — stop it there first` where the dim line printed, and
+  `tumwater start` in the same checkout still refuses with that same sentence.
+- From a fixture checkout holding a live lease that names this checkout with no live local
+  orchestrator: the header prints the restarting sentence `a team is restarting onto a new
+  build (supervisor pid <n>) — wait for the respawn, or stop the team before starting
+  another`.
+- With no live lease and no live local orchestrator, the header is unchanged:
+  `not running — start with `tumwater start``; with a live local orchestrator it is unchanged:
+  `running (pid …)` with the build badge.
+- test/status-header.test.ts pins the three non-running readings from fixture lease records the
+  way test/team-liveness.test.ts builds them, and the running/down readings keep their existing
+  assertions green.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
