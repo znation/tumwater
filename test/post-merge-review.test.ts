@@ -8,7 +8,7 @@ import { validateConfig } from "../src/config/config-validation.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { drainPostReviews, reviewBackoffMs } from "../src/merge/merge-post-review-drain.js";
 import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
-import { addPostReview, readPostReviews, POST_REVIEW_FAILURE_LIMIT, postMergeRejectionCounts, reviewMergedCommit } from "../src/review/post-merge-review.js";
+import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit } from "../src/review/post-merge-review.js";
 import { logEvent, subscribeEvents, type HarnessEvent } from "../src/events/events.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { RunUsage } from "../src/run/run-usage.js";
@@ -1773,4 +1773,20 @@ test("a fix whose landing keeps failing is dropped at POST_REVIEW_FAILURE_LIMIT"
   assert.equal(bugs.split("### post-merge review of").length - 1, 1, "exactly one BUGS.md Open entry is filed for the dropped review");
   assert.match(bugs, new RegExp(`post-merge review of ${shortSha(commit)} never reached a verdict`), "the filed entry names the dropped commit's short sha");
   assert.match(bugs, /add x/, "the filed entry's body names the reviewed commit's summary");
+});
+
+test("the post-merge queue keeps the newest settled records and every pending entry", () => {
+  const root = makeRepo();
+  const sha = (i: number) => i.toString(16).padStart(40, "0");
+  const pending = "f".repeat(40);
+  addPostReview(root, { commit: pending, role: "improve", summary: "still waiting" });
+  // 105 settled records, alternating rejected and fixed: both kinds count toward the cap, and
+  // the first five (sha(0)..sha(4)) are the oldest, so they are the ones pruned.
+  for (let i = 0; i < 105; i++) {
+    const base = { commit: sha(i), role: "improve", summary: "settled" };
+    settlePostReview(root, sha(i), i % 2 === 0 ? { ...base, rejected: ["no"] } : { ...base, fixed: sha(1000 + i) });
+  }
+  const kept = readPostReviews(root).map((e) => e.commit);
+  const expectedSettled = Array.from({ length: POST_REVIEW_SETTLED_KEEP }, (_, k) => sha(105 - POST_REVIEW_SETTLED_KEEP + k));
+  assert.deepEqual(kept, [pending, ...expectedSettled], "the pending entry stays and only the newest 100 settled records remain, in order");
 });

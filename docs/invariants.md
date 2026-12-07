@@ -5435,6 +5435,21 @@ between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-drai
 **Pinned by.** `test/post-merge-review.test.ts` — "a fix whose rebase onto a main that moved
 mid-precheck breaks the build is withheld (BUGS.md 2026-11-23)".
 
+### INV-BT11: the post-merge queue keeps its newest 100 settled records and every pending entry
+
+**Guarantee.** Each write of post-review.json keeps every pending entry and at most
+POST_REVIEW_SETTLED_KEEP (100) settled records — `rejected` or `fixed` — the newest by file order, which
+is recency because a settle or an add re-appends its entry. The older settled records leave the
+file on that write. A commit whose record was pruned is never re-reviewed from the queue, since a
+settled record is never re-selected; `tumwater reviews --requeue-dropped` only re-adds commits the
+log names as dropped, and a dropped commit was pending, not settled.
+
+**Binds.** `src/review/post-merge-review.ts` (`pruneSettledPostReviews`, `writePostReviews`,
+`POST_REVIEW_SETTLED_KEEP`).
+
+**Pinned by.** `test/post-merge-review.test.ts` — "the post-merge queue keeps the newest settled
+records and every pending entry".
+
 ## Observer run ledgers: a failed ledger write never fails a run
 
 ### INV-BW1: a failed qa-coverage.json write warns and the run keeps its outcome

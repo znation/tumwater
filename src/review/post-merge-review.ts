@@ -210,8 +210,30 @@ export function readPostReviews(root: string): PostReview[] {
   );
 }
 
+/** How many settled records (`rejected` or `fixed`) the queue keeps. Pending entries are never
+ * pruned; only the oldest settled ones leave the file on each write. */
+export const POST_REVIEW_SETTLED_KEEP = 100;
+
+/** `entries` without the oldest settled records beyond POST_REVIEW_SETTLED_KEEP. File order is
+ * recency: a settle or an add re-appends its entry, so the last settled ones are the newest. */
+function pruneSettledPostReviews(entries: PostReview[]): PostReview[] {
+  let settledSeen = 0;
+  const kept: PostReview[] = [];
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i]!;
+    if (e.rejected === undefined && e.fixed === undefined) {
+      kept.push(e);
+      continue;
+    }
+    if (++settledSeen <= POST_REVIEW_SETTLED_KEEP) kept.push(e);
+  }
+  return kept.reverse();
+}
+
 function writePostReviews(root: string, pending: PostReview[]): void {
-  tryOrWarn(root, TUMWATER_SOURCE, "write post-review.json", () => writeJsonAtomic(postReviewPath(root), { pending }));
+  tryOrWarn(root, TUMWATER_SOURCE, "write post-review.json", () =>
+    writeJsonAtomic(postReviewPath(root), { pending: pruneSettledPostReviews(pending) }),
+  );
 }
 
 /** Queue the merged commit for its review. Never throws: a failed write warns and leaves the file
