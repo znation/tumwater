@@ -40,6 +40,7 @@ import {
 } from "../src/acp/acp-updates.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
+import { todayStamp } from "../src/budget/budget.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -316,6 +317,36 @@ test("defaultTeamFacts reads the config's baseBranch, the cap and the questions"
   assert.ok(facts.spend !== null && facts.spend.capUsd >= 0);
   assert.equal(facts.rolesRunning, null);
   assert.equal(facts.openQuestionCount, 0);
+});
+
+test("defaultTeamFacts reads a configured baseBranch, today's spend, the running roles and the questions", () => {
+  // Populated fixtures for the four arms the "{}"-config test leaves out: the config's
+  // baseBranch wins over the checkout's branch; the spend is the runner's day window against
+  // the configured cap; the roles come from the running orchestrator's info file; the
+  // questions from QUESTIONS.md's ## Open section.
+  const dir = tmpdir("acp-open-facts-");
+  fs.writeFileSync(
+    path.join(dir, "tumwater.json"),
+    JSON.stringify({ baseBranch: "develop", maxDailyCostUsd: 10, roles: { qa: { enabled: true } } }) + "\n",
+  );
+  fs.mkdirSync(path.join(dir, ".tumwater", "state"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, ".tumwater", "state", "qa.json"),
+    JSON.stringify({ dayStamp: todayStamp(), dayCostUsd: 1.25 }) + "\n",
+  );
+  fs.writeFileSync(
+    path.join(dir, ".tumwater", "state", "orchestrator.json"),
+    JSON.stringify({ roles: ["qa", "coverage"] }) + "\n",
+  );
+  fs.writeFileSync(
+    path.join(dir, "QUESTIONS.md"),
+    "# Questions\n\n## Open\n\n### Should the greeting state a stale spend?\n\n### Or drop it?\n",
+  );
+  const facts = defaultTeamFacts(dir, { branch: "trunk", state: "running" });
+  assert.equal(facts.mergeBranch, "develop", "baseBranch wins over the checkout's own branch");
+  assert.deepEqual(facts.spend, { spentUsd: 1.25, capUsd: 10 });
+  assert.equal(facts.rolesRunning, 2, "the info file's role list length while the team runs");
+  assert.equal(facts.openQuestionCount, 2);
 });
 
 test("the update builders pin the wire shapes the later parts share", () => {
