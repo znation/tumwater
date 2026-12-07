@@ -14,7 +14,7 @@ import { collapseWhitespace, errorFirstLine, trimTrailingBlankLines } from "../t
 import { formatDate } from "../text/datetime.js";
 import { parseEntryDetails } from "./backlog-md.js";
 import { appendBugEntryLocked } from "./backlog-write.js";
-import { primaryOffBaseBranchReason } from "./backlog-archive.js";
+import { dirtyBacklogFilesReason, primaryOffBaseBranchReason } from "./backlog-archive.js";
 import { actionableEntryRanges } from "./backlog-index-data.js";
 import { withoutBugfixWaitNotes } from "./backlog-eligibility.js";
 
@@ -151,11 +151,8 @@ export function recordRecurrence(md: string, heading: string, test: string, date
 async function filingPreflight(root: string): Promise<FilingPreflight> {
   const offBase = await primaryOffBaseBranchReason(root);
   if (offBase !== null) return { status: "skipped", reason: offBase };
-  const status = await gitTry(root, "status", "--porcelain", "--", "BUGS.md");
-  if (status === null) return { status: "skipped", reason: "could not read git status" };
-  if (status.trim() !== "" && !status.startsWith("??")) {
-    return { status: "skipped", reason: "BUGS.md has uncommitted changes" };
-  }
+  const dirty = await dirtyBacklogFilesReason(root, ["BUGS.md"], { ignoreUntracked: true });
+  if (dirty !== null) return { status: "skipped", reason: dirty };
   const file = path.join(root, "BUGS.md");
   let before: string | null;
   try {

@@ -31,7 +31,7 @@ import { formatDate } from "../text/datetime.js";
 import { ageInDays, openBugEntries } from "./backlog.js";
 import { finishedArchiveOf, parseEntryDetails, type BacklogEntry } from "./backlog-md.js";
 import { actionableEntryRanges } from "./backlog-index-data.js";
-import { archiveFinishedText, primaryOffBaseBranchReason } from "./backlog-archive.js";
+import { archiveFinishedText, dirtyBacklogFilesReason, primaryOffBaseBranchReason } from "./backlog-archive.js";
 import { bugfixWaitDate, entryHoldAgainst } from "./backlog-eligibility.js";
 import { BUGFIX_WAIT_QUIET_DAYS } from "../roles/role-guidance.js";
 
@@ -161,12 +161,8 @@ export async function closeQuietBugWaitsOnMain(
         const offBase = await primaryOffBaseBranchReason(root);
         if (offBase !== null) return { status: "skipped", reason: offBase };
         const files = [spec.file, spec.archive];
-        const status = await gitTry(root, "status", "--porcelain", "--", ...files);
-        if (status === null) return { status: "skipped", reason: "could not read git status" };
-        const dirty = status.split("\n").filter((l) => l.length > 3 && !l.startsWith("??")).map((l) => l.slice(3));
-        if (dirty.length > 0) {
-          return { status: "skipped", reason: `${dirty.join(", ")} ${dirty.length > 1 ? "have" : "has"} uncommitted changes` };
-        }
+        const dirty = await dirtyBacklogFilesReason(root, files, { ignoreUntracked: true });
+        if (dirty !== null) return { status: "skipped", reason: dirty };
         let bugsMd: string | null;
         let archiveMd: string | null;
         try {

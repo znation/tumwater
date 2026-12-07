@@ -436,6 +436,31 @@ export async function primaryOffBaseBranchReason(root: string): Promise<string |
   return null;
 }
 
+/** The reason a main-side backlog write must skip because the listed files are not clean, else
+ * null: the git status unreadable ("could not read git status"), or at least one listed file
+ * carrying uncommitted tracked edits ("X has" / "X, Y have uncommitted changes").
+ * `ignoreUntracked` reads an untracked-only copy of a file as clean — the filing preflight
+ * (backlog-file-bugs.ts) and the quiet-waits close (backlog-bug-waits.ts) pass it because those
+ * writes may create their file for the first time; the bulk archive does not, because it treats an
+ * untracked copy of any listed file as dirty. Guard callers: `fileBugsOnMain`,
+ * `closeQuietBugWaitsOnMain`, and `finishedArchivePreconditions` (and its read-only twin
+ * previewArchiveOnMain) below, each paired with primaryOffBaseBranchReason above. */
+export async function dirtyBacklogFilesReason(
+  root: string,
+  files: string[],
+  opts: { ignoreUntracked?: boolean } = {},
+): Promise<string | null> {
+  const status = await gitTry(root, "status", "--porcelain", "--", ...files);
+  if (status === null) return "could not read git status";
+  const dirty = status
+    .split("\n")
+    .filter((l) => l.length > 3 && (opts.ignoreUntracked === true || !l.startsWith("??")))
+    .map((l) => l.slice(3));
+  if (dirty.length > 0)
+    return `${dirty.join(", ")} ${dirty.length > 1 ? "have" : "has"} uncommitted changes`;
+  return null;
+}
+
 /** The reason a bulk archive must skip before planning — the primary checkout off the base
  * branch, the finished files' git status unreadable, or any of them dirty — else null.
  * archiveFinishedOnMain and its read-only twin previewArchiveOnMain both guard on this, so a dry
@@ -443,14 +468,7 @@ export async function primaryOffBaseBranchReason(root: string): Promise<string |
 async function finishedArchivePreconditions(root: string): Promise<string | null> {
   const offBase = await primaryOffBaseBranchReason(root);
   if (offBase !== null) return offBase;
-  const files = FINISHED_ARCHIVES.flatMap((a) => [a.file, a.archive]);
-  const status = await gitTry(root, "status", "--porcelain", "--", ...files);
-  if (status === null) return "could not read git status";
-  const dirty = status.split("\n").filter((l) => l.length > 3).map((l) => l.slice(3));
-  if (dirty.length > 0) {
-    return `${dirty.join(", ")} ${dirty.length > 1 ? "have" : "has"} uncommitted changes`;
-  }
-  return null;
+  return dirtyBacklogFilesReason(root, FINISHED_ARCHIVES.flatMap((a) => [a.file, a.archive]));
 }
 
 /** The file-level summary of a planned bulk move: each live file, its archive, and the headings
