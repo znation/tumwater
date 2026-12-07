@@ -311,8 +311,8 @@ export async function refSha(root: string, ref: string): Promise<string | null> 
  * object (tree, blob). The one home of the `rev-parse --verify <ref>^{commit}` probe the
  * operator's land and revert refusals, the issue mirror's fixedIn record, the review requeue's
  * drop resolution, and build-info's release-tag read each hand-wrote. (refSha stays the
- * ref-only read: it settles plain ref names from the loose/packed ref files without a spawn and
- * cannot settle a commit expression.) */
+ * ref-only read: its fast path answers plain ref names from the loose/packed ref files without
+ * a spawn, and it never peels — an annotated tag reads back as its tag object, not its commit.) */
 export async function resolveCommitSha(root: string, ref: string): Promise<string | null> {
   return gitTry(root, "rev-parse", "--verify", ref + "^{commit}");
 }
