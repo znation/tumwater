@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { currentBranch, repoToplevel } from "../git/git.js";
 import { PACKAGE_JSON, packageVersion } from "../version.js";
+import { errorMessage } from "../text/text.js";
 import {
   INVALID_PARAMS_CODE,
   startRpcServer,
@@ -316,7 +317,7 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           try {
             replyText = await runAcpCommand(trimmed, ctx, controls);
           } catch (err) {
-            replyText = err instanceof Error ? err.message : String(err);
+            replyText = errorMessage(err);
           }
           syncFromContext(session, ctx);
           if (session.initialized && session.toplevel !== null) attachFeed(session, session.toplevel);

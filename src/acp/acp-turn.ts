@@ -24,7 +24,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import type { HarnessEvent } from "../events/events.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { shortSha } from "../text/format.js";
-import { textOr } from "../text/text.js";
+import { errorMessage, textOr } from "../text/text.js";
 import { PROBLEM_RESULTS } from "./acp-feed.js";
 import { startRunStream, type RunStream } from "./acp-run-stream.js";
 import { agentMessageChunk, toolCall, toolCallUpdate } from "./acp-updates.js";
@@ -232,7 +232,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   try {
     submitRolePromptAndWake(deps.root, role, deps.text, undefined, undefined, idOut);
   } catch (err) {
-    deps.send(agentMessageChunk(err instanceof Error ? err.message : String(err)));
+    deps.send(agentMessageChunk(errorMessage(err)));
     finish("end_turn");
     return { done, cancel, isOwnEvent, stop: () => {} };
   }
