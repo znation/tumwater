@@ -182,6 +182,17 @@ test("stop() rejects a pending request instead of leaving it unsettled", async (
   await drain();
 });
 
+test("a request sent after the stream ended rejects at once instead of hanging", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  toAgent.end();
+  await drain(); // The end has landed: no answer can ever arrive now.
+  await assert.rejects(server.sendRequest("late", {}), /stopped/);
+  server.stop();
+  await assert.rejects(server.sendRequest("later", {}), /stopped/);
+});
+
 test("an answer for an id we never sent is dropped and the real answer still settles", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();

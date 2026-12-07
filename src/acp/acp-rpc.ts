@@ -228,6 +228,11 @@ export function startRpcServer(
     sendRequest(method, params) {
       const id = `agent-${++agentRequestId}`;
       return new Promise((resolve, reject) => {
+        // Once stopped, no answer can land and failPending has already run: reject now.
+        if (stopped) {
+          reject(new Error("acp: the transport stopped before the request was sent"));
+          return;
+        }
         pending.set(id, { resolve, reject });
         writeLine({ jsonrpc: "2.0", id, method, params });
       });
