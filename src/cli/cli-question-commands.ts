@@ -20,7 +20,7 @@ import { typoSuffix } from "../text/suggest.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { wakeQuestionAsker } from "../operator/operator-intent.js";
-import { answeredQuestionAt, answeredQuestionCount, answeredQuestionList, answeredQuestionPayload, openQuestionAt, openQuestionList, questionListPayload, renderShownQuestion, type AnswerOutcome, UNCLOSED_FENCE_MESSAGE, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
+import { answerRefusalMessage, answeredQuestionAt, answeredQuestionCount, answeredQuestionList, answeredQuestionPayload, openQuestionAt, openQuestionList, questionListPayload, renderShownQuestion, type AnswerOutcome, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
 import { parseRoleListFlag } from "./cli-args.js";
 import { knownRoleIdsCached } from "../config/config.js";
 import { bodyStructureProblem, normalizeEntryBody } from "../backlog/backlog-write.js";
@@ -39,15 +39,10 @@ export function answerQuestion(root: string, n: number, rawDecision: string): { 
   return answeredOrFail(n, tryAnswerQuestion(root, n, rawDecision));
 }
 
-/** Map a non-answered outcome to the CLI's `fail` wording; shared by both CLI entry points. */
+/** Map a non-answered outcome to the CLI's `fail` wording via the shared refusal sentence
+ * (answerRefusalMessage, also what paseo control answers with); shared by both CLI entry points. */
 function answeredOrFail(n: number, outcome: AnswerOutcome): { title: string; decision: string } {
-  if (outcome.status === "missing") {
-    const range = validPositionRange(outcome.open);
-    fail(`no question at position ${n} (${outcome.open} open)${range}`);
-  }
-  if (outcome.status === "fenced") fail(UNCLOSED_FENCE_MESSAGE);
-  if (outcome.status === "moved") fail(`question ${n} is now "${outcome.title}" — the list changed while you edited; nothing changed`);
-  if (outcome.status !== "answered") fail(`no question at position ${n}`);
+  if (outcome.status !== "answered") fail(answerRefusalMessage(n, outcome));
   return { title: outcome.title, decision: outcome.decision };
 }
 

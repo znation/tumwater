@@ -7,7 +7,7 @@
  * exits the process, so a refusal comes back as `ok: false` with its wording as data. */
 
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
-import { tryAnswerQuestion, UNCLOSED_FENCE_MESSAGE } from "../backlog/backlog-question-answer.js";
+import { answerRefusalMessage, tryAnswerQuestion } from "../backlog/backlog-question-answer.js";
 import { loadConfig } from "../config/config.js";
 import {
   markerApplyNote,
@@ -18,7 +18,7 @@ import {
 } from "../operator/operator-intent.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { pausedRoles, pauseTeam, resumeTeam } from "../team/team-state.js";
-import { agree, teamResumePhrase, validPositionRange } from "../text/phrases.js";
+import { agree, teamResumePhrase } from "../text/phrases.js";
 import { errorMessage } from "../text/text.js";
 
 /** The actions `tumwater paseo control --action <a>` runs. */
@@ -126,24 +126,15 @@ function stopResult(root: string): PaseoControlResult {
 /** `answer`: record the decision on the nth open question, commit QUESTIONS.md the way
  * `tumwater questions answer` and ACP's `/answer` do, and wake the asking role — the CLI's
  * confirmation plus the wake sentence. A missing, fenced or moved question answers
- * `ok: false` with answeredOrFail's wording as data, never a throw. */
+ * `ok: false` with the shared answerRefusalMessage sentence as data, never a throw. */
 async function answerResult(
   root: string,
   n: number,
   rawDecision: string,
 ): Promise<PaseoControlResult> {
   const outcome = tryAnswerQuestion(root, n, rawDecision);
-  if (outcome.status === "missing")
-    return {
-      ok: false,
-      message: `no question at position ${n} (${outcome.open} open)${validPositionRange(outcome.open)}`,
-    };
-  if (outcome.status === "fenced") return { ok: false, message: UNCLOSED_FENCE_MESSAGE };
-  if (outcome.status === "moved")
-    return {
-      ok: false,
-      message: `question ${n} is now "${outcome.title}" — the list changed while you edited; nothing changed`,
-    };
+  if (outcome.status !== "answered")
+    return { ok: false, message: answerRefusalMessage(n, outcome) };
   await commitOperatorBacklogEdit(
     root,
     "QUESTIONS.md",

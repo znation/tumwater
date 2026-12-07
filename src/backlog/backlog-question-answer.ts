@@ -23,6 +23,7 @@ import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { numberedList } from "../text/markdown.js";
 import { topAndHidden } from "../collections.js";
+import { validPositionRange } from "../text/phrases.js";
 import { roleInScope } from "../roles/runner-ids.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
 /** Cap on a question's one-line body preview, so one very long first line cannot dominate
@@ -343,6 +344,24 @@ export type AnswerOutcome =
  * unclosed fence in QUESTIONS.md's `## Open`. */
 export const UNCLOSED_FENCE_MESSAGE =
   "QUESTIONS.md's ## Open section holds an unclosed code fence — every reader quotes the rest of the file as that entry's body, so answering would corrupt the file; close or remove the fence and re-run";
+
+/** The refusal sentence each `AnswerOutcome` renders when the caller gets no confirmation:
+ * `tumwater questions answer` fails with it (exit 1) and `tumwater paseo control --action answer`
+ * returns it as `ok: false`'s message, so both surfaces say the same thing about a missing,
+ * fenced or moved question. The `answered` arm is unreachable for a real refusal — it carries
+ * the same defensive sentence the CLI's `answeredOrFail` kept for the closed union. */
+export function answerRefusalMessage(n: number, outcome: AnswerOutcome): string {
+  switch (outcome.status) {
+    case "missing":
+      return `no question at position ${n} (${outcome.open} open)${validPositionRange(outcome.open)}`;
+    case "fenced":
+      return UNCLOSED_FENCE_MESSAGE;
+    case "moved":
+      return `question ${n} is now "${outcome.title}" — the list changed while you edited; nothing changed`;
+    case "answered":
+      return `no question at position ${n}`;
+  }
+}
 
 /** The non-exiting answer core, for callers (the dashboard server) that must not end the process:
  * runs the whole read-modify-write under the cross-process primary-worktree lock (paths.ts), shared
