@@ -307,6 +307,23 @@ test("session/prompt concatenates only text blocks: images skip, a textless bloc
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
 });
 
+test("session/prompt skips null blocks: a null block is not a text block and adds nothing", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  // Null is an object to typeof, so the block filter needs its explicit null guard: the
+  // nulls are skipped and "/hel" + "p" still joins to "/help".
+  const result = await client.request("session/prompt", { sessionId, prompt: [
+    null,
+    { type: "text", text: "/hel" },
+    null,
+    { type: "text", text: "p" },
+  ] }) as { stopReason: string };
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(await chunkText(client, 1), HELP_TEXT);
+});
+
 test("session/cancel sent as a request answers null at once", async () => {
   // Fact 4: Paseo stops a process that does not answer its cancel — the request shape must
   // settle, even for a session id no turn is open on.
