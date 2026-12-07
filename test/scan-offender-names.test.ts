@@ -36,6 +36,9 @@ test("a policy scan names its offender as a failing test, not only its aggregate
   fs.writeFileSync(path.join(srcDir, "a.ts"), "// " + "y".repeat(200) + "\nconst ok = 1;\n");
   fs.copyFileSync(path.join(REPO_ROOT, "dist", "test", "comment-width.test.js"), path.join(testDir, "comment-width.test.js"));
   fs.copyFileSync(path.join(REPO_ROOT, "dist", "test", "helpers", "repo-root.js"), path.join(helpers, "repo-root.js"));
+  // The scan imports its shared tree-walk helper too (test/helpers/ts-files.ts); the scratch tree
+  // must carry it or the copied scan fails to load and reports an absolute-path failure name.
+  fs.copyFileSync(path.join(REPO_ROOT, "dist", "test", "helpers", "ts-files.js"), path.join(helpers, "ts-files.js"));
   // The scan imports the machine-readable offender helper from src/build/policy-offenders.js; the
   // scratch tree must carry it too, or the copied scan fails to load (BUGS.md 2026-11-08).
   fs.copyFileSync(path.join(REPO_ROOT, "dist", "src", "build", "policy-offenders.js"), path.join(buildDir, "policy-offenders.js"));

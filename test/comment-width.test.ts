@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tsFilesUnder } from "./helpers/ts-files.js";
 import { policyOffenderLine } from "../src/build/policy-offenders.js";
 
 // Comments in this tree wrap at 100 columns; code lines have no limit. This test makes that
@@ -15,15 +16,6 @@ import { policyOffenderLine } from "../src/build/policy-offenders.js";
 const MAX_COMMENT_COLUMNS = 100;
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
-function tsFiles(root: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    const full = path.join(root, entry.name);
-    if (entry.isDirectory()) out.push(...tsFiles(full));
-    else if (entry.isFile() && (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx"))) out.push(full);
-  }
-  return out;
-}
 
 // A line is a comment line when its trimmed text starts with `//`, or when it lies inside a
 // block comment. Block comments are tracked with one flag per file: a line whose trimmed text
@@ -73,7 +65,7 @@ test(POLICY_TITLE, () => {
   const root = repoRoot(TEST_DIR);
   const offenders: string[] = [];
   for (const rootName of ["src", "test"]) {
-    for (const file of tsFiles(path.join(root, rootName))) {
+    for (const file of tsFilesUnder(path.join(root, rootName))) {
       offenders.push(...offendersInFile(root, file));
     }
   }

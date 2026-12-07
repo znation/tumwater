@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tsFilesUnder } from "./helpers/ts-files.js";
 import { policyOffenderLine } from "../src/build/policy-offenders.js";
 
 // A deterministic unused-export check: tsconfig's noUnusedLocals does not cover exports, so an
@@ -23,16 +24,6 @@ const ALLOWED = new Set<string>([]);
 // (`* ...`, `/* ...`) are skipped the same way.
 const DECLARATION =
   /^\s*export\s+(?:async\s+function|function|const|let|class|interface|type|enum)\s+([A-Za-z0-9_$]+)/;
-
-function tsFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...tsFiles(full));
-    else if (entry.isFile() && (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx"))) out.push(full);
-  }
-  return out;
-}
 
 function declarations(text: string): string[] {
   const names: string[] = [];
@@ -83,7 +74,7 @@ test("declarations reads an async function declaration like a plain one", () => 
 });
 
 test(POLICY_TITLE, () => {
-  const files = SCAN_ROOTS.flatMap((root) => (fs.existsSync(root) ? tsFiles(root) : []));
+  const files = SCAN_ROOTS.flatMap((root) => (fs.existsSync(root) ? tsFilesUnder(root) : []));
   assert.ok(files.length > 0, "the scan found TypeScript files under src/, test/, scripts/");
   const texts = new Map(files.map((file) => [file, fs.readFileSync(file, "utf8")]));
   const users = filesUsingWord(texts.values());

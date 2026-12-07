@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tsFilesUnder } from "./helpers/ts-files.js";
 
 /** The pointer guard behind PLANS.md's citation convention: a comment in `src/` or `test/` that
  * cites a PLANS.md entry must cite one the file — or PLANS-DONE.md, where finished plans are
@@ -116,15 +117,6 @@ function loweredEntries(entries: readonly string[]): string[] {
   return lowered;
 }
 
-function tsFiles(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...tsFiles(full));
-    else if (entry.name.endsWith(".ts")) out.push(full);
-  }
-  return out;
-}
 
 /** Every entry PLANS.md still records: its own, and the finished ones archived in PLANS-DONE.md
  * (plans/backlog-archive.md), which keeps them under the same `## Done` heading. */
@@ -194,7 +186,7 @@ test("the banner, quoted, and bare-parenthetical shapes are all read", () => {
 
 test("every PLANS.md citation in a src/ or test/ comment names an entry PLANS.md still records", () => {
   const stale: string[] = [];
-  for (const file of [...tsFiles(path.join(ROOT, "src")), ...tsFiles(path.join(ROOT, "test"))]) {
+  for (const file of [...tsFilesUnder(path.join(ROOT, "src")), ...tsFilesUnder(path.join(ROOT, "test"))]) {
     const source = fs.readFileSync(file, "utf8");
     for (const { line, label } of danglingCitations(source, ENTRIES)) {
       stale.push(`${path.relative(ROOT, file)}:${line} — PLANS.md "${label}"`);

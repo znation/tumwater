@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tsFilesUnder } from "./helpers/ts-files.js";
 
 // Comments cite plans by quoted title, by quoted title (the file name, then the title in
 // double quotes). This test fails when such a citation matches no heading or one-line Done
@@ -18,15 +19,6 @@ function normalize(text: string): string {
   return text.replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-function walk(dir: string): string[] {
-  const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walk(full));
-    else if (/\.tsx?$/.test(entry.name)) out.push(full);
-  }
-  return out;
-}
 
 test("every quoted PLANS.md title cited in a src/ or test/ comment names a record", () => {
   const plans = ["PLANS.md", "PLANS-DONE.md"]
@@ -45,7 +37,7 @@ test("every quoted PLANS.md title cited in a src/ or test/ comment names a recor
   for (const dir of ["src", "test"]) {
     const base = path.join(ROOT, dir);
     if (!fs.existsSync(base)) continue;
-    for (const file of walk(base)) {
+    for (const file of tsFilesUnder(base)) {
       const lines = fs.readFileSync(file, "utf8").split("\n");
       let i = 0;
       while (i < lines.length) {
