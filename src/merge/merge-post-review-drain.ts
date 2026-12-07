@@ -368,6 +368,41 @@ async function syncReviewerFixPin(ctx: MergePipelineContext, entry: PostReview, 
   });
 }
 
+/** The rejection record BOTH deterministic gates that hold a reviewer's fix off main share —
+ * `precheckReviewerFix`'s pinned pre-check and `checkMergedTreeAfterRebase`'s merged-tree check:
+ * record the rejection for the authoring role (the reviewer's finding rides beside the gate's
+ * `reasons`, so a role is never handed a rejection naming only a lint line on a commit it can no
+ * longer revise), save the runner state, and log the `review_rejected` event whose `head` stays
+ * the reviewed commit — the one on main a reader can act on — while the sha that actually failed
+ * rides as `withheldFix`, the discriminator every observer reads (event-read.ts
+ * eventWithheldFix). Counted as an ordinary author rejection, the event made the digest print its
+ * never-re-reviewed footer over a review that is still open and re-runs (INV-BT8), and spent the
+ * doctor's post-merge churn warn on lint in reviewer-authored bytes (BUGS.md 2026-11-22). Returns
+ * the gate's `rejected` verdict; each caller's own settle (or deferral of it) is its business. */
+function recordWithheldFixRejection(
+  ctx: MergePipelineContext,
+  state: RunnerState,
+  entry: PostReview,
+  finding: string[],
+  reasons: string[],
+  withheldFix: string,
+  why: string,
+): { decision: "rejected"; detail: string } {
+  recordReview(state, "reject", [...finding, ...reasons], withheldFix);
+  saveRunnerStateBestEffort(ctx.root, state);
+  logEventBestEffort(ctx.root, {
+    source: entry.role,
+    type: "review_rejected",
+    head: entry.commit,
+    reasons,
+    ...(finding.length > 0 ? { finding } : {}),
+    withheldFix,
+    afterMerge: true,
+  });
+  warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} ${why} and was withheld: ${firstReason(reasons)}`);
+  return { decision: "rejected", detail: firstReason(reasons) };
+}
+
 /** The deterministic pre-check that withholds a reviewer's fix before main moves. A reviewer's
  * fix is reviewer-authored bytes main has never checked: since part 4l/3 mergeToMain is a bare
  * rebase and fast-forward with no check of its own, the fix tree runs through the same
@@ -400,43 +435,14 @@ async function precheckReviewerFix(ctx: MergePipelineContext, entry: PostReview,
     state,
     fix,
     async (reasons) => {
-      // The gate's shared reject path (review.ts's reject), shaped to the fix's bookkeeping:
-      // record the rejection for the role's next runs, name the fix commit in a review_rejected
-      // event, and keep the reviewed entry OPEN with the pre-check as the review's
-      // failure. Settling
-      // it `rejected` here was the bug (BUGS.md 2026-11-21): a settled entry is terminal, so a fix
-      // one mechanical rewrap would repair became the review's last word, and the reviewer's
-      // finding — the only thing worth acting on — was overwritten by the lint failure's text. The
-      // finding rides the entry (`finding`) so the next attempt, `tumwater reviews`, and the filing
-      // at the limit all name it. The author's rejection record carries the finding alongside the
-      // pre-check reason, so a role is never handed a rejection naming only a lint line on a commit
-      // it can no longer revise. Its `fixed` stays unset — no repair landed on main — so the entry
-      // reads as a failing review, not as a landed fix (PostReview.fixed names the fix commit that
-      // merged). The broken fix commit stays pinned at the review-fix ref so the withheld commit
-      // remains reachable for a reader.
-      recordReview(state, "reject", [...finding, ...reasons], fix);
-      saveRunnerStateBestEffort(ctx.root, state);
-      // The withholding is not a verdict on the author's commit, so the event must not read as
-      // one: `head` stays the reviewed commit (the one on main a reader can act on), the withheld
-      // sha rides as `withheldFix` — the discriminator every observer reads (event-read.ts
-      // eventWithheldFix) — and the reviewer's `finding` rides beside the pre-check's
-      // `reasons`, so
-      // the digest can name what the reviewer found instead of only the lint line that held its
-      // repair back. Counted as an author rejection, this event made the digest print its never-
-      // re-reviewed footer over a review that is still open and re-runs (INV-BT8), and spent the
-      // doctor's post-merge churn warn on lint in reviewer-authored bytes (BUGS.md 2026-11-22).
-      logEventBestEffort(ctx.root, {
-        source: entry.role,
-        type: "review_rejected",
-        head: entry.commit,
-        reasons,
-        ...(finding.length > 0 ? { finding } : {}),
-        withheldFix: fix,
-        afterMerge: true,
-      });
-      warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its pre-check and was withheld: ${firstReason(reasons)}`);
+      // The shared withheld-rejection record (see recordWithheldFixRejection), then the settle
+      // that keeps the entry OPEN with the pre-check as the review's failure: settling it
+      // `rejected` here was the bug (BUGS.md 2026-11-21) — a settled entry is terminal, so a fix
+      // one mechanical rewrap would repair became the review's last word. The broken fix commit
+      // stays pinned at the review-fix ref so the withheld commit remains reachable for a reader.
+      const outcome = recordWithheldFixRejection(ctx, state, entry, finding, reasons, fix, "failed its pre-check");
       await settleWithheldReviewerFix(ctx, entry, finding, reasons);
-      return { decision: "rejected" as const, detail: firstReason(reasons) };
+      return outcome;
     },
   );
   // `verifiedHead` (a passing check) and `knownMainFailures` (main's own failures, not the
@@ -625,27 +631,13 @@ async function checkMergedTreeAfterRebase(
     author.state,
     mergedHead,
     async (reasons) => {
-      // The shared reject shape, identical to the pinned pre-check's: the rejection is recorded
-      // for the authoring role, the reviewed commit stays the event's `head` with the withheld
-      // sha as `withheldFix` (INV-BT8), and the entry stays OPEN with its finding kept. Here
-      // `withheldFix` names the MERGED head — the tree that actually failed — not the pinned fix.
+      // The same withheld-rejection record as the pinned pre-check's, with `withheldFix` naming
+      // the MERGED head — the tree that actually failed — not the pinned fix. The entry's settle
+      // is deferred to mergeReviewerFix, after tryMerge's merge lock is released: a drop-limit
+      // settle files a BUGS.md entry, and fileBugsOnMain takes that lock.
       held.withheld = "rejected";
       held.reasons = reasons;
-      recordReview(author.state, "reject", [...finding, ...reasons], mergedHead);
-      saveRunnerStateBestEffort(ctx.root, author.state);
-      logEventBestEffort(ctx.root, {
-        source: entry.role,
-        type: "review_rejected",
-        head: entry.commit,
-        reasons,
-        ...(finding.length > 0 ? { finding } : {}),
-        withheldFix: mergedHead,
-        afterMerge: true,
-      });
-      warnEventBestEffort(ctx.root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its merged-tree check on the rebased tree and was withheld: ${firstReason(reasons)}`);
-      // The entry's settle is deferred to mergeReviewerFix, after tryMerge's merge lock is
-      // released: a drop-limit settle files a BUGS.md entry, and fileBugsOnMain takes that lock.
-      return { decision: "rejected" as const, detail: firstReason(reasons) };
+      return recordWithheldFixRejection(ctx, author.state, entry, finding, reasons, mergedHead, "failed its merged-tree check on the rebased tree");
     },
   );
   // A green check (or one excused as main's own failure) lands the rebased tree. A `rejected`
