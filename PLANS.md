@@ -461,6 +461,8 @@ local coding agent would, between part 5a/10's `in_progress` card and its final 
 
 ### Paseo ACP, part 6/10: team controls from Paseo — the mode picker runs, pauses and stops the team, and `/init`, `/status`, `/start`, `/stop`, `/pause`, `/resume`, `/wake` and `/abort` work as slash commands (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4b/10 landed; touches src/acp/acp-commands.ts src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts)
 
+**Needs review 2026-12-07 by feature: too large for one run** — the entry lands a whole new module (src/acp/acp-commands.ts: command table, available_commands_update availability, CLI-parser argument handling, nine command handlers over injected cores), a cross-module lift of cmdStop's signal path into a non-exiting stopTeamNow (operator-intent.ts + cli-operator-commands.ts, existing stop tests must stay green), session/set_mode with all three mode mappings, the /init flow (--adopt/--copy plus post-init session re-arm), a rewiring of session/prompt in acp-server.ts that changes the behavior existing test/acp-server.test.ts asserts (NOT_SUPPORTED_TEXT / HELP_TEXT), and a new test file over ~10 acceptance criteria — well beyond one run's budget. Suggest splitting, e.g. (a) stopTeamNow lift + mode picker wiring, (b) the command table with status/start/stop/pause/resume/wake/abort, (c) /init and the availability updates.
+
 **Goal.** Everything the dashboard's controls do, from the phone (D7 "team controls", D12), plus
 initializing a checkout from an uninitialized session (D10).
 
