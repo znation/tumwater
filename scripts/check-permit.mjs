@@ -24,12 +24,21 @@ if (cmd === undefined) {
 const root = findTeamRoot(process.cwd());
 let slot = null;
 if (root !== null) {
-  const cap = liveConfig(root).maxConcurrentChecks;
-  slot = await acquireCheckSlot(root, cap);
-  if (slot === null) {
-    process.stderr.write(
-      `tumwater: no free check slot (cap ${cap}) — running the suite unpermitted after waiting.\n`,
-    );
+  // The header's promise: any way the ledger fails — a config read that throws, a parent dir
+  // that cannot be created, a slot claim that raises — degrades to running unpermitted with a
+  // one-line warning. The suite must still run; the ledger is a throttle, not a gate.
+  try {
+    const cap = liveConfig(root).maxConcurrentChecks;
+    slot = await acquireCheckSlot(root, cap);
+    if (slot === null) {
+      process.stderr.write(
+        `tumwater: no free check slot (cap ${cap}) — running the suite unpermitted after waiting.\n`,
+      );
+    }
+  } catch (err) {
+    slot = null;
+    const reason = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`tumwater: check-slot ledger unavailable (${reason}) — running the suite unpermitted.\n`);
   }
 }
 

@@ -154,3 +154,27 @@ test("check-permit.mjs exits 1 with a failed-to-start warning when the wrapped c
   assert.equal(status, 1);
   assert.match(stderr, /failed to start tumwater-nonexistent-binary-for-test/);
 });
+
+// A ledger whose parent dir cannot be created (an unwritable .tumwater/state) must degrade to
+// running the suite unpermitted with a one-line warning — the script's header contract: the
+// ledger is a throttle, never a gate on the suite. Skipped as root, where chmod cannot deny.
+test("check-permit.mjs runs the suite unpermitted with a warning when the slot ledger cannot be created", {
+  timeout: 30_000,
+  skip: typeof process.getuid === "function" && process.getuid() === 0,
+}, () => {
+  const root = teamRoot();
+  const state = path.join(root, ".tumwater", "state");
+  fs.chmodSync(state, 0o555);
+  try {
+    const script = path.resolve("scripts/check-permit.mjs");
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [script, process.execPath, "-e", ""],
+      { cwd: root, encoding: "utf8", timeout: 20_000 },
+    );
+    assert.equal(status, 0, "the wrapped suite ran despite the unavailable ledger");
+    assert.match(stderr, /check-slot ledger unavailable .*running the suite unpermitted/);
+  } finally {
+    fs.chmodSync(state, 0o755);
+  }
+});
