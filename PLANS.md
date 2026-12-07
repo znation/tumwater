@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo ACP, part 2/10: `tumwater start --detach` launches the team in the background with its output in a log file, a repository-wide team lease closes the self-redeploy and second-checkout gaps, and `teamLiveness` reads running, restarting, elsewhere or down (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts test/team-liveness.test.ts)
 
+**Needs review 2026-12-06 by feature: too large for one run**
+
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and must
 not mistake a team in the middle of a self-redeploy, or a team running in another checkout of the
 same repository, for no team (D9: any checkout may run the team, one team per repository). Today
