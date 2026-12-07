@@ -13,7 +13,7 @@ import { configuredInstances, runnerEnabled } from "../roles/runner-ids.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { artifactPhrase, previewRetire } from "../operator/operator-retire.js";
 import { EDITABLE_CONFIG_KEYS } from "../config/config-editable-keys.js";
-import { BRIEF_TEXT_MAX_CHARS, readBrief } from "../brief/brief.js";
+import { BRIEF_TEXT_MAX_CHARS, NO_BRIEF_MESSAGE, readBrief } from "../brief/brief.js";
 import { PRINCIPLES_MAX_CHARS } from "../prompt/principles.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import path from "node:path";
@@ -130,7 +130,7 @@ export function handlePrinciples(res: http.ServerResponse, root: string): void {
  * `tumwater brief --json` prints), or 404 when no brief carries a prompt block. */
 export function handleBrief(res: http.ServerResponse, root: string): void {
   const brief = readBrief(root);
-  if (brief === null) return sendJson(res, 404, { error: "no project brief with a prompt block found — run `tumwater init` first" });
+  if (brief === null) return sendJson(res, 404, { error: NO_BRIEF_MESSAGE });
   sendJson(res, 200, { file: brief.file, prompt: brief.prompt, chars: brief.prompt.length, maxChars: BRIEF_TEXT_MAX_CHARS });
 }
 /** Handle GET /api/prompt-show?role=<id>&file=<name>: one queued prompt's full text — the

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BRIEF_TEXT_MAX_CHARS, PROMPT_END, PROMPT_START, briefPath, replaceBriefText } from "./brief.js";
+import { BRIEF_TEXT_MAX_CHARS, NO_BRIEF_MESSAGE, PROMPT_END, PROMPT_START, briefPath, replaceBriefText } from "./brief.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
 import { writeTextAtomic } from "../files/files.js";
@@ -14,8 +14,6 @@ type BriefEditOutcome =
   | { ok: false; error: string }
   | { ok: true; file: string; changed: boolean; committed: boolean };
 
-const NO_BRIEF = "no project brief with a prompt block found — run `tumwater init` first";
-
 /** Replace the brief text with `text` under the checks init applies (non-empty, at most
  * BRIEF_TEXT_MAX_CHARS, no prompt marker), write it under the primary-worktree lock, and
  * commit that one file on main. The one writer behind `tumwater brief --file` and the
@@ -28,7 +26,7 @@ export async function editBriefText(root: string, text: string): Promise<BriefEd
   if (prompt.includes(PROMPT_START) || prompt.includes(PROMPT_END))
     return { ok: false, error: `the new brief ${BRIEF_MARKER_REFUSAL}` };
   const file = briefPath(root);
-  if (file === null) return { ok: false, error: NO_BRIEF };
+  if (file === null) return { ok: false, error: NO_BRIEF_MESSAGE };
   const name = path.basename(file);
   const changed = withPrimaryWorktreeLock(root, (): boolean | string => {
     const current = fs.readFileSync(file, "utf8");

@@ -265,6 +265,12 @@ function extractPrompt(text: string): string | null {
   return truncateWithNote(prompt, BRIEF_TEXT_MAX_CHARS, "brief");
 }
 
+/** The operator's refusal when readBrief resolves null (no candidate file carries a prompt
+ * block). One literal so `tumwater brief`, the Settings/Brief card's 404, and brief-edit's
+ * error cannot drift; every reader lists here: cli-brief-command.ts, gui-admin-endpoints.ts,
+ * brief-edit.ts. */
+export const NO_BRIEF_MESSAGE = "no project brief with a prompt block found — run `tumwater init` first";
+
 /** The resolved brief as one value: the owning file's basename (briefFile) and its extracted
  * brief text (readBriefText) from a SINGLE firstBriefText scan. Run prompt assembly
  * asks for both on every run, and briefFile + readBriefText each re-ran the candidate
