@@ -200,6 +200,24 @@ export function validateRoleLesson(text: string): string | null {
   return null;
 }
 
+/** Remove every leading copy of a rendered lesson label — an optional `- ` followed by
+ * `L<digits> (YYYY-MM-DD): ` — so a role that pipes back the line the prompt showed it (or an
+ * earlier amendment that kept a label) stores text, not nested labels. Text that does not start
+ * with that shape, and a label in the middle of the text, is left unchanged. Pure, so the
+ * stripping is testable without a file; applied by addRoleLesson, replaceRoleLesson (before
+ * validation, so the per-lesson byte cap measures the stripped text), and writeRoleLessons (so a
+ * store with old labels heals on its next write of any kind). */
+export function stripLessonLabel(text: string): string {
+  const label = /^(?:- )?L\d{1,9} \(\d{4}-\d{2}-\d{2}\): /;
+  let stripped = text;
+  for (;;) {
+    const m = label.exec(stripped);
+    if (!m) break;
+    stripped = stripped.slice(m[0].length);
+  }
+  return stripped === text ? text : stripped.trim();
+}
+
 /** The usage line the whole-store refusals append, worded exactly as `lesson list` prints it,
  * so the refusal and the listing cannot disagree on the wording. */
 function lessonsUsageLine(lessons: readonly RoleLesson[], nextId: number): string {
@@ -226,7 +244,15 @@ function lessonsTooBig(bytes: number, usageLine: string): string {
  * replace do not re-check it. Callers validate the per-lesson text (validateRoleLesson); the
  * file-size bound is this writer's. */
 export function writeRoleLessons(lessonsPath: string, nextId: number, lessons: RoleLesson[]): void {
-  const rendered = renderRoleLessons(nextId, lessons);
+  // Heal pasted labels on every write: strip each lesson's leading label copies before the
+  // render and the whole-file byte check, so a store full of stale labels frees its bytes.
+  // A lesson whose text would be empty after stripping keeps its text — a heal never deletes a
+  // lesson.
+  const healed = lessons.map((l) => {
+    const stripped = stripLessonLabel(l.text);
+    return stripped === "" ? l : { ...l, text: stripped };
+  });
+  const rendered = renderRoleLessons(nextId, healed);
   if (Buffer.byteLength(rendered, "utf8") > ROLE_LESSONS_MAX_BYTES) {
     throw new Error(lessonsTooBig(Buffer.byteLength(rendered, "utf8"), lessonsUsageLine(lessons, nextId)));
   }
@@ -280,10 +306,11 @@ export function addRoleLesson(lessonsPath: string, text: string, date: string): 
   if (lessons.length >= ROLE_LESSONS_MAX_COUNT) {
     throw new Error(`lessons full (${lessons.length}/${ROLE_LESSONS_MAX_COUNT}): retire or replace one first — ${lessonsUsageLine(lessons, nextId)}`);
   }
-  const error = validateRoleLesson(text);
+  const stripped = stripLessonLabel(text);
+  const error = validateRoleLesson(stripped);
   if (error) throw new Error(error);
   const id = `L${nextId}`;
-  const after = [...lessons, { id, date, text }];
+  const after = [...lessons, { id, date, text: stripped }];
   writeRoleLessons(lessonsPath, nextId + 1, after);
   return id;
 }
@@ -296,10 +323,11 @@ export function replaceRoleLesson(lessonsPath: string, id: string, text: string,
   if (i === -1) {
     throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
   }
-  const error = validateRoleLesson(text);
+  const stripped = stripLessonLabel(text);
+  const error = validateRoleLesson(stripped);
   if (error) throw new Error(error);
   const next = [...lessons];
-  next[i] = { id, date, text };
+  next[i] = { id, date, text: stripped };
   writeRoleLessons(lessonsPath, nextId, next);
 }
 

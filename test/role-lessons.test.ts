@@ -28,6 +28,7 @@ import {
   writeRoleLessons,
   clearRoleLessons,
   roleLessonUsage,
+  stripLessonLabel,
 } from "../src/roles/role-notes-write.js";
 
 test("roleLessonUsage reports the count the add cap refuses at, and counts the marker line", () => {
@@ -364,6 +365,85 @@ test("readRoleLessons never follows a symlink at the path (reads the empty store
   // And the store is left untouched: the symlink still names the outside file, which is intact.
   assert.equal(fs.lstatSync(file).isSymbolicLink(), true, "the symlink is left in place");
   assert.match(fs.readFileSync(outside, "utf8"), /outside store lesson/);
+});
+
+test("stripLessonLabel removes every leading copy of a rendered label and leaves other text alone", () => {
+  assert.equal(stripLessonLabel("L5 (2026-12-01): keep X"), "keep X");
+  assert.equal(stripLessonLabel("- L5 (2026-12-01): keep X"), "keep X");
+  assert.equal(stripLessonLabel("L5 (2026-12-03): L5 (2026-12-01): keep X"), "keep X");
+  // Text that does not start with the label shape, and a label in the middle of the text,
+  // are left unchanged.
+  assert.equal(stripLessonLabel("L5 is wrong because Y"), "L5 is wrong because Y");
+  assert.equal(
+    stripLessonLabel("keep the L2 (2026-11-01): note in the middle"),
+    "keep the L2 (2026-11-01): note in the middle",
+  );
+});
+
+test("addRoleLesson and replaceRoleLesson store pasted-label text with the label stripped", () => {
+  const file = lessonsFile();
+  addRoleLesson(file, "L9 (2026-11-30): new text", "2026-12-07");
+  // The label is dropped, and the lesson takes the store's next id (L1) — the pasted L9 is not
+  // an id the store honours.
+  assert.equal(fs.readFileSync(file, "utf8"), "<!-- next: L2 -->\n- L1 (2026-12-07): new text\n");
+  replaceRoleLesson(file, "L1", "L1 (2026-11-30): new text", "2026-12-07");
+  assert.equal(fs.readFileSync(file, "utf8"), "<!-- next: L2 -->\n- L1 (2026-12-07): new text\n");
+});
+
+test("add or replace with only a label is refused as an empty lesson and the file is unchanged", () => {
+  const file = lessonsFile();
+  addRoleLesson(file, "real lesson", "2026-12-07");
+  const before = fs.readFileSync(file, "utf8");
+  assert.throws(() => addRoleLesson(file, "L3 (2026-12-01): ", "2026-12-07"), /must not be empty/);
+  assert.throws(() => replaceRoleLesson(file, "L1", "- L1 (2026-12-01): ", "2026-12-07"), /must not be empty/);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+});
+
+test("a read does not heal pasted labels, but the next write of any kind does", () => {
+  const file = lessonsFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    "<!-- next: L4 -->\n- L2 (2026-12-03): L2 (2026-12-01): old\n- L3 (2026-12-04): keep me\n",
+  );
+  // A read never rewrites the file: the nested label is still in the parsed text.
+  assert.equal(readRoleLessons(file).lessons[0]!.text, "L2 (2026-12-01): old");
+  // Retiring a different id writes the store, healing the label — the healed line keeps L2's
+  // id and outer date, the next-id marker is untouched, and the other lesson is unchanged.
+  retireRoleLesson(file, "L3");
+  assert.equal(fs.readFileSync(file, "utf8"), "<!-- next: L4 -->\n- L2 (2026-12-03): old\n");
+});
+
+test("a replace that fits only once the store's old labels are stripped is accepted", () => {
+  const file = lessonsFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // A 12-lesson store at exactly 2040 bytes, three of whose lessons carry a pasted label of 17
+  // bytes each ("L3 (2026-11-01): " = 3 + 12 + 2). Worked out from the file format contract:
+  // the marker line (20 bytes), one lesson line each — prefix 19 or 20 bytes per id width plus
+  // the text plus a newline — totalling 2040.
+  const d = "2026-11-13";
+  const lines: string[] = [];
+  for (let n = 1; n <= 12; n++) {
+    const prefix = `- L${n} (${d}): `;
+    const text =
+      n === 3 || n === 6 || n === 12
+        ? `L${n} (2026-11-01): ${"a".repeat(130)}`
+        : n <= 9
+          ? "a".repeat(149)
+          : "a".repeat(n === 10 ? 146 : 147);
+    lines.push(prefix + text);
+  }
+  const before = `<!-- next: L13 -->\n${lines.join("\n")}\n`;
+  assert.equal(Buffer.byteLength(before, "utf8"), 2040, "the fixture is the 2040-byte store the plan names");
+  fs.writeFileSync(file, before);
+  // A replace that adds 30 bytes would take the file to 2070 — past the 2048 cap — but the three
+  // stale labels (51 bytes) go on the write, so the replacement is accepted.
+  replaceRoleLesson(file, "L1", "a".repeat(179), "2026-12-07");
+  const after = fs.readFileSync(file, "utf8");
+  assert.ok(Buffer.byteLength(after, "utf8") <= 2048);
+  assert.match(after, /- L1 \(2026-12-07\): a{179}\n/);
+  assert.match(after, /- L3 \(2026-11-13\): a{130}\n/, "the nested label healed");
+  assert.equal(after.split("\n")[0], "<!-- next: L13 -->");
 });
 
 test("replace and retire name a near-miss lesson id with a did-you-mean hint", () => {

@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### A lesson piped to `tumwater-notes lesson add`/`replace` with its rendered `L<n> (YYYY-MM-DD): ` label in front is stored without that label, and the next write of a store drops the labels earlier writes kept, so a lesson's line no longer reads `- L5 (2026-12-03): L5 (2026-12-01): …` (planned 2026-12-07 by the plan role — done 2026-12-07 by the feature role)
+
+**Goal.** A run sees its lessons as `- L<n> (YYYY-MM-DD): <text>` lines (`roleLessonLine`,
+src/roles/role-notes-write.ts) and, when it amends one with `tumwater-notes lesson replace L<n>`,
+it often pipes back the line it was shown. `validateRoleLesson` accepts that text, so the stored
+text keeps the old label: the store then renders `- L5 (2026-12-03): L5 (2026-12-01): …`. On
+2026-12-07, 41 stored lessons across at least 10 roles' stores under `.tumwater/state/notes/lessons/`
+began with such a label (grep `^- L[0-9]+ \([0-9-]+\): -? ?L[0-9]+ \(`). Each label is about 18
+bytes of a 2048-byte store and repeats a date the line already carries in its stamp, and a store
+that is full by bytes refuses the next lesson.
+
+**Approach.**
+- src/roles/role-notes-write.ts: add an exported pure `stripLessonLabel(text: string): string`.
+  It removes every leading copy of an optional `- ` followed by `L<digits> (YYYY-MM-DD): `, so a
+  label pasted twice goes too, then trims. It leaves text unchanged when it does not start with
+  that shape, for example `L5 is wrong because…` or a label in the middle of the text.
+- `addRoleLesson` and `replaceRoleLesson` pass the incoming text through `stripLessonLabel`
+  before `validateRoleLesson`. A text that is only a label is then empty and gets the existing
+  empty-lesson refusal, and the per-lesson byte cap measures the stripped text.
+- `writeRoleLessons`, the one write path that add, replace, retire and clear all use, maps every
+  lesson's text through `stripLessonLabel` before rendering and before the whole-file byte check.
+  A store with old labels therefore heals on its next write of any kind. It keeps each lesson's
+  id and its outer date; the inner label's date is dropped. A lesson whose text would be empty
+  after stripping keeps its text, so a heal never deletes a lesson.
+- `parseRoleLessons` and the read paths are unchanged: a read never rewrites the file.
+
+**Files.** src/roles/role-notes-write.ts; test/role-lessons.test.ts; test/notes-cli.test.ts (one
+end-to-end case through the real `lesson replace` command).
+
+**Acceptance criteria.**
+- `stripLessonLabel` returns `"keep X"` for `"L5 (2026-12-01): keep X"`,
+  `"- L5 (2026-12-01): keep X"` and `"L5 (2026-12-03): L5 (2026-12-01): keep X"`. It returns
+  `"L5 is wrong because Y"` unchanged, and leaves a mid-text `L2 (2026-11-01): ` in place.
+- `replaceRoleLesson(path, "L1", "L1 (2026-11-30): new text", "2026-12-07")` stores the line
+  `- L1 (2026-12-07): new text`. `addRoleLesson` with `"L9 (2026-11-30): new text"` stores the
+  text `new text` under the store's next id, not L9.
+- add or replace with only a label (`"L3 (2026-12-01): "`) is refused with the empty-lesson
+  error, and the file is unchanged.
+- A store file written by hand with `- L2 (2026-12-03): L2 (2026-12-01): old` reads back with
+  that text unchanged (a read does not heal). After `retireRoleLesson` of another id, the file
+  holds `- L2 (2026-12-03): old`. The next-id marker and the other lessons' ids and dates stay the
+  same.
+- A replace that fits only once the store's old labels are stripped is accepted. Its error-free
+  write leaves a file at most 2048 bytes. For example, a 12-lesson store at 2040 bytes, three of
+  whose lessons carry labels, takes a replace that adds 30 bytes.
+- `tumwater-notes lesson replace L1` with `- L1 (2026-12-01): piped text` on stdin exits 0, prints
+  `L1 replaced`, and a following `lesson list` shows `- L1 (<today>): piped text (10 bytes)`.
+- The existing test/role-lessons.test.ts and test/notes-cli.test.ts cases pass unchanged.
+
+**Do not.** Change the stored line format, the caps, `parseRoleLessons`, the prompt wording, or
+the role notes (`validateRoleNote`) path; add a CLI flag or a doctor row; or rewrite any store
+on read.
+
 ### Paseo ACP, part 6a/10: the mode picker runs, pauses and stops the team from Paseo — `session/set_mode` maps each mode to the dashboard's own core, over a non-exiting `stopTeamNow` that `tumwater stop` also uses (retired 2026-12-07 by the plan role)
 
 **Retired 2026-12-07 by the plan role: the deliverable already landed — commit 212945645 carries `stopTeamNow` (src/operator/operator-intent.ts), `cmdStop` over it (src/cli/cli-operator-commands.ts), `session/set_mode` with the three mode mappings via `applyAcpMode` (src/acp/acp-commands.ts, src/acp/acp-server.ts) including the "the team is stopped; pick running to start it" refusal, and the stopped/running/resumed/paused tests plus the server-level set_mode tests in test/acp-commands.test.ts. Flagged by the feature role's plan-defect note (d85cc45b3); verified at main's tip in this worktree.**

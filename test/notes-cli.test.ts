@@ -398,6 +398,20 @@ test("lesson replace keeps the id and takes today's date; the file is rewritten"
   assert.equal(text.split("\n")[0], "<!-- next: L2 -->", "replace does not advance the next id");
 });
 
+test("lesson replace given the rendered lesson line on stdin stores the text with the label stripped", () => {
+  const { notesPath, lessonsPath } = lessonNotesPath();
+  run(["lesson", "add"], notesPath, "original\n"); // L1
+  // The role pipes back the line the prompt showed it; the label is a rendered form, not text.
+  const res = run(["lesson", "replace", "L1"], notesPath, "- L1 (2026-12-01): piped text\n");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "L1 replaced\n");
+  const list = run(["lesson", "list"], notesPath);
+  assert.equal(list.status, 0, list.stderr);
+  // "piped text" is 10 UTF-8 bytes; the date is today's, whatever day the suite runs on.
+  assert.match(list.stdout, new RegExp(`- L1 \\(\\d{4}-\\d{2}-\\d{2}\\): piped text \\(10 bytes\\)`), list.stdout);
+  assert.equal(lessonsText(lessonsPath)!.split("\n")[0], "<!-- next: L2 -->", "replace does not advance the next id");
+});
+
 test("lesson list prints the stored lessons in order; an empty store prints nothing", () => {
   const { notesPath } = lessonNotesPath();
   assert.equal(run(["lesson", "list"], notesPath).stdout, "", "an empty store prints nothing");
