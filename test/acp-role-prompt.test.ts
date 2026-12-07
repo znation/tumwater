@@ -200,6 +200,19 @@ test("/prompt <role> <text> queues the prompt for that role, not the director's"
   assert.deepEqual(queuedRolePrompts(repo, "director"), []);
 });
 
+test("/prompt with a wider gap between role and text keeps the body whole", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  const result = await client.request("session/prompt", {
+    sessionId,
+    prompt: [{ type: "text", text: "/prompt  feature fix the widget" }],
+  }) as { stopReason: string };
+  assert.equal(result.stopReason, "end_turn");
+  // The body starts at the role word, whatever the gap: no first character of it is eaten.
+  assert.deepEqual(queuedRolePrompts(repo, "feature"), ["fix the widget"]);
+});
+
 test("/prompt with an unknown role answers the suggestion wording and queues nothing", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();

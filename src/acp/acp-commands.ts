@@ -482,7 +482,9 @@ export function parsePromptCommand(text: string): PromptCommandTarget | null {
   if (!/^\/prompt(\s|$)/.test(trimmed)) return null;
   const words = trimmed.split(/\s+/);
   const roleWord = words[1] ?? "";
-  const consumed = `/prompt${roleWord === "" ? "" : ` ${roleWord}`}`.length;
+  // The offset of the body: `/prompt`, the whitespace that gap actually is (a fixed
+  // one-space guess would eat the body's first character on a wider gap), then the role word.
+  const consumed = /^\/prompt\s*/.exec(trimmed)![0].length + roleWord.length;
   return { roleWord, body: trimmed.slice(consumed).trim() };
 }
 
