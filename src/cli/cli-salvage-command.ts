@@ -13,7 +13,7 @@ import { parseGrepFlag, requirePositionFlag, scanPositionArgs } from "./cli-args
 import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
-import { salvagePatchStat, applySalvagePatchForOperator, checkSalvagePatchForOperator } from "../git/slot-salvage.js";
+import { salvagePatchStat, applySalvagePatchForOperator, checkSalvagePatchForOperator, salvageNotAppliedMessage, SALVAGE_APPLY_NEEDS_CHECKOUT } from "../git/slot-salvage.js";
 import { isGitRepo } from "../git/git.js";
 import {
   collectSalvagePatches,
@@ -227,7 +227,7 @@ async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
   rejectUnknownArgs("salvage", rest, [JSON_FLAG]);
   const position = requirePositionFlag("salvage", "--apply", scanned);
   refuseTeamWorkspace(root);
-  if (!(await isGitRepo(root))) fail("salvage --apply needs a git checkout (run it from the checkout the patch should apply to)");
+  if (!(await isGitRepo(root))) fail(SALVAGE_APPLY_NEEDS_CHECKOUT);
   const at = salvagePatchAt(collectSalvagePatches(root), position);
   if ("message" in at)
     fail(at.message!);
@@ -239,20 +239,12 @@ async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
       sayJson({ dryRun: true, position, file: patch.file, applies });
       return;
     }
-    if (!applies) {
-      fail(
-        `salvaged workspace patch ${patch.file} does not apply cleanly to this checkout — no files were changed (run tumwater salvage --show ${position} to print it for a manual apply)`,
-      );
-    }
+    if (!applies) fail(salvageNotAppliedMessage(patch.file, position));
     say(`would apply salvaged workspace patch ${position}: ${patch.file} — applies cleanly to this checkout; nothing was written`);
     return;
   }
   const applied = await applySalvagePatchForOperator(root, patch.file);
-  if (!applied) {
-    fail(
-      `salvaged workspace patch ${patch.file} does not apply cleanly to this checkout — no files were changed (run tumwater salvage --show ${position} to print it for a manual apply)`,
-    );
-  }
+  if (!applied) fail(salvageNotAppliedMessage(patch.file, position));
   if (json) {
     sayJson({ applied: { position, file: patch.file } });
   } else {

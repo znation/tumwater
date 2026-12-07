@@ -297,6 +297,19 @@ export async function applySalvagePatchForOperator(root: string, file: string): 
   return (await gitTryStarted(root, "apply", path.join(salvageDir(root), file))) !== null;
 }
 
+/** The refusal wording for a patch the operator asked to apply that does not fit the
+ * current tree: it names the patch, says nothing was written, and points at `--show`.
+ * Two callers share it so they cannot drift: `tumwater salvage --apply`
+ * (cli-salvage-command.ts, in both its dry-run and real branches) and the dashboard's
+ * apply endpoint (gui-salvage-commands.ts). */
+export function salvageNotAppliedMessage(file: string, position: number): string {
+  return `salvaged workspace patch ${file} does not apply cleanly to this checkout — no files were changed (run tumwater salvage --show ${position} to print it for a manual apply)`;
+}
+
+/** The refusal wording for a salvage apply run outside a git checkout — the same two
+ * callers as salvageNotAppliedMessage (cli-salvage-command.ts, gui-salvage-commands.ts). */
+export const SALVAGE_APPLY_NEEDS_CHECKOUT = "salvage --apply needs a git checkout (run it from the checkout the patch should apply to)";
+
 /** The paths one file's section of a patch touches (`git apply --numstat -z`: a rename names its
  * new path), without decoding git's quoting by hand. */
 async function sectionPaths(dir: string, file: string): Promise<string[]> {

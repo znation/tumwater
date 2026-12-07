@@ -15,7 +15,7 @@
  * not apply a real patch into a checkout or delete a real patch file.
  */
 import { isGitRepo } from "../git/git.js";
-import { applySalvagePatchForOperator, salvagePatchStat } from "../git/slot-salvage.js";
+import { applySalvagePatchForOperator, salvagePatchStat, salvageNotAppliedMessage, SALVAGE_APPLY_NEEDS_CHECKOUT } from "../git/slot-salvage.js";
 import {
   collectSalvagePatches,
   dropSalvagePatch,
@@ -158,7 +158,7 @@ export async function handleSalvageApply(
   if (!(await isGitRepo(root))) {
     sendJson(res, 409, {
       ok: false,
-      message: "salvage --apply needs a git checkout (run it from the checkout the patch should apply to)",
+      message: SALVAGE_APPLY_NEEDS_CHECKOUT,
     });
     return;
   }
@@ -166,7 +166,7 @@ export async function handleSalvageApply(
   if (!applied) {
     sendJson(res, 200, {
       ok: false,
-      message: `salvaged workspace patch ${patch.file} does not apply cleanly to this checkout — no files were changed (run tumwater salvage --show ${position} to print it for a manual apply)`,
+      message: salvageNotAppliedMessage(patch.file, position),
     });
     return;
   }
