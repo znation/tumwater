@@ -47,6 +47,7 @@
     "smoke:opencode": "node scripts/smoke-opencode.mjs",
     "smoke:codex": "node scripts/smoke-codex.mjs",
     "smoke:paseo": "node scripts/smoke-paseo.mjs",
+    "paseo-plugin:check": "node scripts/paseo-plugin-check.mjs",
     "tumwater": "node scripts/tumwater.mjs"
   },
   "devDependencies": {

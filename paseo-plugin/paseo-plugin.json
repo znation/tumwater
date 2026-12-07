@@ -1,0 +1,9 @@
+{
+  "id": "tumwater",
+  "name": "Tumwater",
+  "description": "Run a tumwater team as a Paseo agent: provider registration, status, cards and notifications from the `tumwater paseo` contract.",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.18.2"
+  }
+}

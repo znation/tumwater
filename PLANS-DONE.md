@@ -5,6 +5,57 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 2/13: the `paseo-plugin/` package registers Tumwater as a Paseo provider with its version check and a contract handshake, and the suite checks its files without the Paseo SDK (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup" and "Building it in this repository"; requires Paseo plugin part 1a/13 landed; touches paseo-plugin/paseo-plugin.json paseo-plugin/package.json paseo-plugin/package-lock.json paseo-plugin/tsconfig.json paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/tumwater-cli.ts paseo-plugin/server/provider.ts paseo-plugin/shared/contract.ts paseo-plugin/assets/provider.svg scripts/paseo-plugin-check.mjs package.json eslint.config.js test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** P2, P3, P6: a separate package, `tumwater-paseo`, that installing in Paseo turns into the
+Tumwater provider — no hand edit of `~/.paseo/config.json` — with its icon and an installation
+section, and that refuses cleanly when tumwater is missing or speaks another contract.
+
+**Approach.**
+- `paseo-plugin/` from `paseo plugin init` (Paseo 0.18.2): `paseo-plugin.json` `{ "id":
+  "tumwater", "name": "Tumwater", "description", "requirements": { "paseo": ">=0.18.2" },
+  "media": [] }`; `package.json` `name` `tumwater-paseo`, `version` `0.1.0`, `description`,
+  `license` MIT, `repository { type: git, url: git+https://github.com/znation/tumwater.git,
+  directory: paseo-plugin }`, the scaffold's `files` (plus `assets/`), `scripts.typecheck`, and
+  exactly the scaffold's devDependencies (`@getpaseo/plugin` 0.18.2, `@tanstack/react-query`,
+  `@types/react`, `react`, `react-native`, `typescript`, `zod`), no dependencies; its lock; the
+  scaffold's tsconfig. Remove the scaffold's greeting files.
+- `shared/contract.ts`: `TUMWATER_CONTRACT = 1`. `server/tumwater-cli.ts`: the one helper that runs
+  `tumwater paseo <cmd> --contract 1 …` with the SDK's `execCommand` (an argv array, never a
+  shell string), parses stdout as JSON, and returns `{ ok: true, value }` or `{ ok: false,
+  message }` for a missing binary, a non-zero exit (the JSON `message` when there is one) or bad
+  JSON. Relative imports carry `.js`.
+- `server/provider.ts`: `{ ...runAcpProvider({ id: "tumwater", label: "Tumwater", description,
+  icon: "assets/provider.svg", command: ["tumwater", "acp"] }), installation }` with `installUrl`
+  and `updateUrl` → the README's Install section on GitHub, `inspect` → `tumwater --version`,
+  `checkForUpdates` → `npm view tumwater version --json` (`unknown` when npm fails); no `update`.
+  `index.server.ts` registers it, then runs the handshake (`status` with no `--cwd`); on failure it
+  logs one line naming the reason and what to update, and registers nothing else (later parts gate
+  their registrations on the handshake). `index.client.tsx` registers nothing yet.
+- `assets/provider.svg`: a simple neutral mark per Paseo's SVG icon rules (no scripts, no external
+  references), in tumwater's teal accent; nothing that reads as another product's logo.
+- Root: `npm run paseo-plugin:check` → `scripts/paseo-plugin-check.mjs` (`npm ci --ignore-scripts
+  --prefix paseo-plugin` when `paseo-plugin/node_modules` is missing or older than its lock, then
+  the plugin's `typecheck`, then the cross-platform audit of plans/paseo-plugin.md);
+  eslint.config.js ignores `paseo-plugin/**`; PRINCIPLES.md's Budgets already records P6.
+- test/paseo-plugin.test.ts (no SDK): manifest `id` and `requirements.paseo`; `files` covers every
+  entry, `client/`, `server/`, `shared/` and `assets/`; no code module outside `client/`,
+  `server/`, `shared/` and the two entries; server files import no `client/`, `react` or
+  `react-native`; client files import no `server/` or `node:`; the DOM audit; `TUMWATER_CONTRACT`
+  equals `PASEO_CONTRACT`; no `package.json` `dependencies`.
+
+**Acceptance criteria.**
+- `npm run paseo-plugin:check` passes in the role's worktree (it installs the plugin's dev
+  dependencies on first use), and its audit fails on a planted `document.title` in a client file
+  (shown in the test or by a scratch run reported in the summary).
+- test/paseo-plugin.test.ts passes and fails, in its own fixture cases, on a client file importing
+  `node:fs`, a server file importing `react`, a module at the package root, and a contract mismatch.
+- `npm test` is unchanged in scope: tsconfig.json still includes only `src` and `test`.
+- Hand step HP1 in plans/paseo-plugin.md is the operator's live check once this part lands.
+
+As built: the plugin tsconfig adds "DOM" to the scaffold's `lib` list — it carries no
+`console` for the handshake's failure log; the rest is as the entry describes.
+
 ### Paseo plugin, part 1b/13: `tumwater paseo control` runs the pause, resume, wake, stop and answer actions over the contract and answers `{ contract, ok, message }` JSON (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13; requires Paseo plugin part 1a/13 landed; design in plans/paseo-plugin.md "The contract: `tumwater paseo`"; touches src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-control.test.ts test/cli-paseo.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** The actions half of P3 of plans/paseo-plugin.md: the pause, resume, wake, stop and

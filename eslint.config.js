@@ -58,7 +58,7 @@ import tseslint from "typescript-eslint";
 const narrowedTsconfig = process.env.TUMWATER_LINT_TSCONFIG;
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", ".tumwater/**", ".claude/**"] },
+  { ignores: ["dist/**", "node_modules/**", ".tumwater/**", ".claude/**", "paseo-plugin/**"] },
   {
     files: ["src/**/*.ts", "test/**/*.ts"],
     languageOptions: {
