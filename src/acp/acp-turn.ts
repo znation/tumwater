@@ -11,7 +11,11 @@
  * into the open turn; the matching `run_end`, a re-queue, a cancel and the peer stream's end
  * each stop it, so nothing after those reaches the session. The feed's `isOwnTurn` skip keeps
  * the between-prompt feed from repeating the cards this session's open turn is already
- * showing. */
+ * showing. Part 8 turns the same lifecycle against any role (`/prompt <role> <text>`): the
+ * queue, the cards and the wording name the role, and the turn's images (ACP `image` blocks,
+ * already converted to `PromptImageInput`) ride the submit — refused with the inbox's own
+ * wording (the problem or the guide's refusal) before anything queues, the reroute notice
+ * passed on after. */
 
 import { eventsLogPath } from "../paths.js";
 import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
@@ -21,6 +25,8 @@ import { queuedFiles } from "../inbox/inbox.js";
 import { cancelQueuedPrompt } from "../inbox/inbox-cancel.js";
 import { submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
+import { promptImagesProblem, type PromptImageInput } from "../inbox/inbox-attachments.js";
+import { imagePromptGuidance } from "../inbox/inbox-submit.js";
 import type { HarnessEvent } from "../events/events.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { shortSha } from "../text/format.js";
@@ -47,6 +53,10 @@ interface PromptTurnDeps {
   root: string;
   text: string;
   send: (update: Record<string, unknown>) => void;
+  /** The role whose queue takes the prompt (part 8's `/prompt`); defaults to the director. */
+  role?: string;
+  /** The prompt's images (part 8), already in the inbox's input shape. */
+  images?: PromptImageInput[];
   /** The team's liveness state at submit; defaults to the product's teamLiveness read. */
   readLiveness?: () => { state: string };
   /** The event-log follow's poll interval in ms (tests shrink it). */
@@ -75,7 +85,11 @@ export interface PromptTurn {
  * refusal (the shared length cap, an image problem) sends the core's own wording and ends the
  * turn without queueing anything. */
 export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
-  const role = DIRECTOR_ROLE;
+  const role = deps.role ?? DIRECTOR_ROLE;
+  // The card and message wording: the director is "the director", a role is itself (the design
+  // table's "Queued for the director · position N", generalized).
+  const roleWord = role === DIRECTOR_ROLE ? "the director" : role;
+  const images = deps.images !== undefined && deps.images.length > 0 ? deps.images : undefined;
   let stopReason: TurnStopReason | null = null;
   let resolveDone: ((result: { stopReason: TurnStopReason }) => void) | null = null;
   const done = new Promise<{ stopReason: TurnStopReason }>((resolve) => { resolveDone = resolve; });
@@ -91,6 +105,13 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   let stream: RunStream | null = null;
 
   const cardId = (): string => `turn:${promptId ?? "submit"}`;
+
+  /** The reply a refusal answers with: the core's own wording, then the turn ends with
+   * nothing queued. */
+  const refuse = (message: string): void => {
+    deps.send(agentMessageChunk(message));
+    finish("end_turn");
+  };
 
   const finish = (reason: TurnStopReason): void => {
     if (stopReason !== null) return; // The turn answers exactly once.
@@ -167,14 +188,14 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
         deps.send(toolCallUpdate({
           toolCallId: cardId(),
           status: "pending",
-          title: `Queued for the director — re-queued${reason}`,
+          title: `Queued for ${roleWord} — re-queued${reason}`,
         }));
         return;
       }
       case "prompt_discarded": {
         if (id !== promptId) return;
         const reason = ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`;
-        deps.send(agentMessageChunk(`the director discarded your prompt${reason}`));
+        deps.send(agentMessageChunk(`${roleWord} discarded your prompt${reason}`));
         finish("end_turn");
         return;
       }
@@ -206,7 +227,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
       finish("cancelled");
       return;
     }
-    deps.send(agentMessageChunk("the run continues; /abort director stops it"));
+    deps.send(agentMessageChunk(`the run continues; /abort ${role} stops it`));
     finish("cancelled");
   };
 
@@ -230,14 +251,32 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
     );
   };
 
-  // The submit: the core enqueues into the director's own queue (length-capped) and wakes it;
-  // a refusal throws the core's wording before anything is queued.
+  // The image gate (part 8, the CLI's `runPromptImageGate` twin): the inbox's own problem
+  // wording first, then the guide's refusal — a blind role with no reroute queues nothing —
+  // and the reroute notice, which the surface shows instead of refusing (the CLI says it on
+  // the way in; here it rides just after the queued card).
+  let imageNotice: string | undefined;
+  if (images !== undefined) {
+    const problem = promptImagesProblem(images);
+    if (problem !== null) {
+      refuse(problem);
+      return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
+    }
+    const guidance = imagePromptGuidance(deps.root, role);
+    if (guidance.refusal !== undefined) {
+      refuse(guidance.refusal);
+      return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
+    }
+    imageNotice = guidance.notice;
+  }
+
+  // The submit: the core enqueues into the role's queue (length-capped) and wakes it; a
+  // refusal throws the core's wording before anything is queued.
   const idOut: { promptId?: string } = {};
   try {
-    submitRolePromptAndWake(deps.root, role, deps.text, undefined, undefined, idOut);
+    submitRolePromptAndWake(deps.root, role, deps.text, images, undefined, idOut);
   } catch (err) {
-    deps.send(agentMessageChunk(errorMessage(err)));
-    finish("end_turn");
+    refuse(errorMessage(err));
     return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
   }
   promptId = idOut.promptId ?? null;
@@ -247,8 +286,11 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   deps.send(toolCall({
     toolCallId: cardId(),
     status: "pending",
-    title: `Queued for the director · position ${position}`,
+    title: `Queued for ${roleWord} · position ${position}`,
   }));
+  // The reroute notice, after the card: the prompt is queued, and the message says where its
+  // run will read it.
+  if (imageNotice !== undefined) deps.send(agentMessageChunk(imageNotice));
 
   // Team down: the prompt stays queued (the wake marker rides to the next start), but nothing
   // will read it now — say so and end the turn at once.

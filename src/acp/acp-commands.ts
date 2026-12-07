@@ -145,6 +145,7 @@ const COMMANDS: readonly AcpCommand[] = [
   { name: "resume", inputHint: "[<role>]", description: "resume the team or one role" },
   { name: "wake", inputHint: "<role…> | all", description: "wake roles now" },
   { name: "abort", inputHint: "<role>", description: "abort that role's current run" },
+  { name: "prompt", inputHint: "<role> <text>", description: "queue a prompt for one role" },
 ];
 
 /** The session context a command runs against: the checkout's root and whether it is
@@ -383,6 +384,32 @@ const initHandler: CommandHandler = async (rest, ctx, deps) => {
   return initTail(ctx, deps);
 };
 
+/** The `/prompt` target (part 8): the role word and the prompt body a `/prompt <role> <text>`
+ * prompt carries, or null when the text is not a `/prompt`. The server takes a complete, valid
+ * target into a prompt turn; anything else (a missing role or body, an unavailable session) falls
+ * through to `runAcpCommand`, whose `prompt` handler answers the shape error and whose offer
+ * check answers the unavailable one. */
+interface PromptCommandTarget {
+  roleWord: string;
+  body: string;
+}
+
+export function parsePromptCommand(text: string): PromptCommandTarget | null {
+  const trimmed = text.trim();
+  if (!/^\/prompt(\s|$)/.test(trimmed)) return null;
+  const words = trimmed.split(/\s+/);
+  const roleWord = words[1] ?? "";
+  const consumed = `/prompt${roleWord === "" ? "" : ` ${roleWord}`}`.length;
+  return { roleWord, body: trimmed.slice(consumed).trim() };
+}
+
+/** Resolves a `/prompt` role word with the CLI's own resolver — an unknown id throws with the
+ * "unknown role" wording (valid ids plus the typo suggestion), so the server answers it and
+ * queues nothing. */
+export function resolveAcpPromptRole(root: string, word: string, deps: TeamControlDeps): Promise<string> {
+  return resolveRoleWord(root, word, deps);
+}
+
 const HANDLERS: Record<string, CommandHandler> = {
   help: async (_rest, ctx, deps) => helpText(ctx, deps),
   status: statusHandler,
@@ -393,6 +420,10 @@ const HANDLERS: Record<string, CommandHandler> = {
   resume: resumeHandler,
   wake: wakeHandler,
   abort: abortHandler,
+  // A complete `/prompt <role> <text>` in an offered session never reaches here — the server
+  // takes it into a prompt turn first — so this arm answers only the shape error (and the
+  // offer check above answers the unavailable one).
+  prompt: async () => { throw new Error("prompt takes a role and text"); },
 };
 
 /** Runs one `/name <args>` prompt: the handler's single reply, or the wording of a bad

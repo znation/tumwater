@@ -5,6 +5,28 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 8/10: `/prompt <role> <text>` sends a role prompt whose turn follows that role's run, and images attached in Paseo reach the prompted role (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 5b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-commands.ts src/acp/acp-images.ts src/acp/acp-server.ts test/acp-role-prompt.test.ts test/acp-images.test.ts — done 2026-12-07 by the feature role
+
+**Goal.** D7 "role prompts and images".
+
+**Approach.**
+- `/prompt <role> <text>` runs part 5a's turn (with part 5b's streaming) against that role's queue: `submitRolePromptAndWake`
+  with the role, the same card states, and streaming from the runner that took it (`prompt_taken`'s
+  `source`, e.g. `feature-2`, read from that runner's `pi.jsonl`). Unknown role → suggestion,
+  nothing queued.
+- `initialize` advertises `promptCapabilities.image: true`. `acp-images.ts` turns ACP `image`
+  blocks (`data` base64, `mimeType`) into `PromptImageInput` (`name` from the mime type's
+  extension), checks `promptImagesProblem` and `imagePromptGuidance(root, role)` first, and replies
+  with their refusal or notice wording; a refusal queues nothing. Images on a plain message go to the
+  director; on `/prompt`, to that role. Images on any other command are refused with a sentence.
+
+**Acceptance criteria.**
+- test/acp-role-prompt.test.ts: a role prompt is queued for that role and its turn ends at that
+  runner's `run_end`, streaming from the runner named in `prompt_taken`; unknown role queues nothing.
+- test/acp-images.test.ts: png/jpeg blocks are attached to the queued prompt; a fifth image, an
+  oversize image, an unsupported type, and a role whose model cannot read images (with no reroute)
+  each refuse with the inbox's own sentence and queue nothing; a reroute notice is passed on.
+
 ### Paseo ACP, part 6a/10: the mode picker runs, pauses and stops the team from Paseo — `session/set_mode` maps each mode to the dashboard's own core, over a non-exiting `stopTeamNow` that `tumwater stop` also uses (planned 2026-12-06 by the operator at the user's direction; split from part 6/10 2026-12-07 by the plan role; design in plans/paseo-acp.md "Commands"; requires Paseo ACP part 4b/10 landed; touches src/acp/acp-server.ts src/operator/operator-intent.ts src/cli/cli-operator-commands.ts test/acp-commands.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** D12: picking a mode in Paseo drives the team the same way the dashboard's controls do —

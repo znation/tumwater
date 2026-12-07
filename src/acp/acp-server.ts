@@ -11,7 +11,9 @@
  * `session/cancel` withdraws the prompt before the take or reports the live run after. An
  * advertising `session.resume` capability: after Paseo recycles an idle process, `session/resume`
  * reloads the saved state (src/acp/acp-session-state.ts) and opens with one catch-up message for
- * the gap (src/acp/acp-catch-up.ts) without ever starting a team. */
+ * the gap (src/acp/acp-catch-up.ts) without ever starting a team. Part 8: `/prompt <role> <text>`
+ * opens the same turn against that role's queue, and `image` blocks (src/acp/acp-images.ts)
+ * ride a plain message to the director or a `/prompt` to its role — other commands refuse them. */
 
 import path from "node:path";
 import crypto from "node:crypto";
@@ -45,8 +47,11 @@ import {
 } from "./acp-updates.js";
 import {
   applyAcpMode,
+  availableCommandNames,
   availableCommands,
   defaultTeamControlDeps,
+  parsePromptCommand,
+  resolveAcpPromptRole,
   runAcpCommand,
   type CommandContext,
   type TeamControlDeps,
@@ -60,6 +65,8 @@ import {
   type SessionStateStore,
 } from "./acp-session-state.js";
 import { buildCatchUp } from "./acp-catch-up.js";
+import { imageDataBlocks, imageDataToInputs } from "./acp-images.js";
+import type { PromptImageInput } from "../inbox/inbox-attachments.js";
 import { promptPreview } from "../inbox/inbox.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 
@@ -74,13 +81,14 @@ export function agentInfo(): { name: string; version: string } {
 
 /** The capabilities the agent advertises in its `initialize` result: no session loading, the
  * `session.resume` capability (plans/paseo-acp.md part 9, fact 10 — what lets Paseo reconnect a
- * recycled process with `session/resume` instead of opening a new session), and no
- * image/audio/embedded-context prompt capabilities — a text-in, text-out agent. */
+ * recycled process with `session/resume` instead of opening a new session), and image prompt
+ * attachments (part 8: ACP `image` blocks ride the prompt into the inbox's image pipeline);
+ * audio and embedded context stay out. */
 export function agentCapabilities(): Record<string, unknown> {
   return {
     loadSession: false,
     sessionCapabilities: { resume: {} },
-    promptCapabilities: { image: false, audio: false, embeddedContext: false },
+    promptCapabilities: { image: true, audio: false, embeddedContext: false },
   };
 }
 
@@ -155,8 +163,8 @@ function connectedWhere(session: AcpSession): string {
     : `${session.project} (${session.branch})`;
 }
 
-/** The text blocks of a session/prompt, concatenated: part 1 reads text only (images and
- * embedded context are refused by the capabilities it advertises). */
+/** The text blocks of a session/prompt, concatenated; the `image` blocks ride beside it as the
+ * inbox's image input (part 8, src/acp/acp-images.ts). */
 function promptText(prompt: unknown): string {
   if (!Array.isArray(prompt)) return "";
   return prompt
@@ -230,6 +238,53 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       // advances the persisted cursor, so the process Paseo recycles later resumes from here.
       onCursor: session.state === undefined ? undefined : (cursor) => session.state?.saveCursor(cursor),
     });
+  };
+
+  /** The sentence an `image` block on a command that takes no attachments gets: images ride a
+   * plain message (the director's queue) or a `/prompt <role> <text>` turn (part 8). */
+  const IMAGES_ON_COMMAND_REPLY =
+    "images attach to a plain message or `/prompt <role> <text>` — this command takes text only";
+
+  /** Opens a prompt turn (parts 5a/8) for one text-with-images prompt to `role`'s queue: the
+   * yield window a `session/cancel` in the pipe parks in, the session's turn slot, the reattach
+   * pending record (part 9, under the prompt's own role), and the stop-on-answer. */
+  const startSessionTurn = async (
+    session: AcpSession,
+    role: string,
+    text: string,
+    images?: PromptImageInput[],
+  ): Promise<{ stopReason: string }> => {
+    // Yield one loop pass so a session/cancel already in the peer's pipe is read before the
+    // turn exists; a cancel in the window answers `cancelled` without queueing.
+    inPrompt.add(session.sessionId);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    inPrompt.delete(session.sessionId);
+    if (pendingCancels.delete(session.sessionId)) return { stopReason: "cancelled" };
+    const turn = startPromptTurn({
+      root: session.toplevel ?? session.cwd,
+      role,
+      text,
+      images,
+      send: (update) => {
+        server.sendNotification("session/update", { sessionId: session.sessionId, update });
+      },
+    });
+    session.turn = turn;
+    // Part 9: record the pending prompt so the next process can report its fate; the record
+    // leaves when the turn answers.
+    const pendingId = turn.promptId();
+    if (pendingId !== null) {
+      session.state?.addPending({ promptId: pendingId, role, preview: promptPreview(text) });
+    }
+    // The turn stays on the session after it answers: the feed's skip hook keeps saying
+    // nothing about the run this turn showed, and the next prompt replaces it.
+    try {
+      const result = await turn.done;
+      if (pendingId !== null) session.state?.removePending(pendingId);
+      return result;
+    } finally {
+      turn.stop();
+    }
   };
 
   const handleRequest = async (method: string, params: unknown): Promise<unknown> => {
@@ -397,12 +452,47 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         if (session === undefined)
           throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
         const text = promptText(args.prompt);
+        // The attached images (part 8): data-carrying `image` blocks, in the inbox's input
+        // shape. They ride a plain message to the director or a `/prompt` to its role.
+        const attachments = imageDataToInputs(imageDataBlocks(args.prompt));
         const trimmed = text.trim();
         if (trimmed.startsWith("/")) {
           // Part 6: a slash command runs its core and replies once; a bad argument answers
           // with the CLI's own wording, and a command that moves availability (e.g. /start,
           // /init) re-answers `available_commands_update` right after the reply.
           const ctx = commandContext(session);
+          // Part 8: a complete, offered `/prompt <role> <text>` opens a prompt turn against
+          // that role's queue instead of a one-line reply; the images (if any) ride it. An
+          // image on any other command — or on an incomplete `/prompt` — is refused with the
+          // one sentence; everything else falls through to runAcpCommand, whose offer check
+          // and shape error answer the partial `/prompt`.
+          const target = parsePromptCommand(trimmed);
+          const promptTurn = target !== null && target.roleWord !== "" && target.body !== "" &&
+            availableCommandNames(ctx, controls).includes("prompt") ? target : null;
+          if (attachments.length > 0 && promptTurn === null) {
+            server.sendNotification("session/update", {
+              sessionId: session.sessionId,
+              update: agentMessageChunk(IMAGES_ON_COMMAND_REPLY),
+            });
+            return { stopReason: "end_turn" };
+          }
+          if (promptTurn !== null) {
+            // An unknown role answers with the CLI's suggestion wording and queues nothing.
+            let role: string;
+            try {
+              role = await resolveAcpPromptRole(ctx.root, promptTurn.roleWord, controls);
+            } catch (err) {
+              server.sendNotification("session/update", {
+                sessionId: session.sessionId,
+                update: agentMessageChunk(errorMessage(err)),
+              });
+              return { stopReason: "end_turn" };
+            }
+            return startSessionTurn(
+              session, role, promptTurn.body,
+              attachments.length > 0 ? attachments : undefined,
+            );
+          }
           const before = availableCommands(ctx, controls).map((c) => c.name).join(",");
           let replyText: string;
           try {
@@ -433,41 +523,10 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           });
           return { stopReason: "end_turn" };
         }
-        // Yield one loop pass so a session/cancel already in the peer's pipe is read before
-        // the turn exists; a cancel in the window answers `cancelled` without queueing.
-        inPrompt.add(session.sessionId);
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        inPrompt.delete(session.sessionId);
-        if (pendingCancels.delete(session.sessionId)) return { stopReason: "cancelled" };
-        // Plain text in an initialized session is a director prompt (part 5a): the turn
-        // submits it, follows the event log, and answers when the run does. Part 5b hangs the
-        // run's streaming off the hooks; an empty set keeps today's no-op seams.
-        const turn = startPromptTurn({
-          root: session.toplevel ?? session.cwd,
-          text,
-          send: (update) => {
-            server.sendNotification("session/update", {
-              sessionId: session.sessionId,
-              update,
-            });
-          },
-        });
-        session.turn = turn;
-        // Part 9: record the pending prompt so the next process can report its fate; the
-        // record leaves when the turn answers.
-        const pendingId = turn.promptId();
-        if (pendingId !== null) {
-          session.state?.addPending({ promptId: pendingId, role: DIRECTOR_ROLE, preview: promptPreview(text) });
-        }
-        // The turn stays on the session after it answers: the feed's skip hook keeps saying
-        // nothing about the run this turn showed, and the next prompt replaces it.
-        try {
-          const result = await turn.done;
-          if (pendingId !== null) session.state?.removePending(pendingId);
-          return result;
-        } finally {
-          turn.stop();
-        }
+        // Plain text in an initialized session is a director prompt (part 5a) whose images,
+        // if any, ride to the director's queue (part 8); the turn submits it, follows the
+        // event log, and answers when the run does.
+        return startSessionTurn(session, DIRECTOR_ROLE, text, attachments.length > 0 ? attachments : undefined);
       }
       case "session/cancel": {
         // The plan calls cancel a notification; a client may still send it as a request, so

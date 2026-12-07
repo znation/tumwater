@@ -89,7 +89,7 @@ function initializedRepo(branch = "main"): string {
   return repo;
 }
 
-test("initialize answers protocol version 1 with the part 1 capabilities", async () => {
+test("initialize answers protocol version 1 with the capabilities the parts advertise", async () => {
   const { client } = serverRig();
   const result = await client.request("initialize", { protocolVersion: 1 }) as {
     protocolVersion: number;
@@ -100,7 +100,7 @@ test("initialize answers protocol version 1 with the part 1 capabilities", async
   assert.deepEqual(result.agentCapabilities, {
     loadSession: false,
     sessionCapabilities: { resume: {} },
-    promptCapabilities: { image: false, audio: false, embeddedContext: false },
+    promptCapabilities: { image: true, audio: false, embeddedContext: false },
   });
   assert.equal(result.agentInfo.name, "tumwater");
   assert.equal(result.agentInfo.version, "0.0.0-test");
@@ -396,25 +396,33 @@ test("session/prompt on an unknown session answers -32602 naming the id", async 
   }
 });
 
-test("session/prompt concatenates only text blocks: images skip, a textless block adds nothing", async () => {
+test("session/prompt concatenates only text blocks: a textless block adds nothing, and an image block on a command is refused", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
-  // "/hel" + "" + "p" is "/help": the image block is filtered, the textless text block
-  // contributes the empty string, and the join makes the trimmed command whole.
+  // "/hel" + "" + "p" is "/help": the textless text block contributes the empty string,
+  // and the join makes the trimmed command whole.
   const result = await client.request("session/prompt", { sessionId, prompt: [
-    { type: "image", data: "aGk=" },
     { type: "text", text: "/hel" },
     { type: "text" },
     { type: "text", text: "p" },
   ] }) as { stopReason: string };
   assert.equal(result.stopReason, "end_turn");
   assert.match(await chunkText(client, 1), /^Commands:/);
-  // A prompt whose blocks carry no text at all reads as empty and gets the one-line refusal.
+  // Part 8: an attached image on a command that takes no attachments is refused with the one
+  // sentence — the command never runs.
+  const withImage = await client.request("session/prompt", { sessionId, prompt: [
+    { type: "image", data: "aGk=", mimeType: "image/png" },
+    { type: "text", text: "/help" },
+  ] }) as { stopReason: string };
+  assert.equal(withImage.stopReason, "end_turn");
+  assert.match(await chunkText(client, 2), /^images attach to a plain message or `\/prompt <role> <text>`/);
+  // A prompt whose blocks carry no text and no image data reads as empty and gets the
+  // one-line refusal (the dataless image stub is not an attachment).
   const empty = await client.request("session/prompt", { sessionId, prompt: [{ type: "image" }] }) as { stopReason: string };
   assert.equal(empty.stopReason, "end_turn");
-  assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
+  assert.equal(await chunkText(client, 3), NOT_SUPPORTED_TEXT);
 });
 
 test("session/prompt skips null blocks: a null block is not a text block and adds nothing", async () => {
