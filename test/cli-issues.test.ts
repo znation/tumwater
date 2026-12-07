@@ -905,3 +905,16 @@ test("issues --scan refuses a disabled mirror, no GitHub remote, -f/--follow and
   assert.equal(shown.code, 1);
   assert.ok(shown.stderr.includes('tumwater issues takes no arguments (got "--scan")'), shown.stderr);
 });
+
+test("issues --scan fails a corrupt tumwater.json with the parse error, before any scan", async () => {
+  // requireReadyRepo only checks that tumwater.json exists, so a hand-corrupted file reaches the
+  // scan block's loadConfigSafe guard: the refusal carries the parser's own wording (config.ts's
+  // "<basename> is not valid JSON: <reason>") and no ledger appears — the guard fires before the
+  // scan runs, so even a missing gh writes nothing here.
+  const repo = await issuesRepo("issues scan corrupt config test");
+  fs.writeFileSync(path.join(repo, "tumwater.json"), "{not json");
+  const r = await cli(repo, "issues", "--scan");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /tumwater\.json is not valid JSON/);
+  assert.ok(!fs.existsSync(githubIssuesPath(repo)), "the parse guard fires before the scan runs");
+});
