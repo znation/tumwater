@@ -13,7 +13,7 @@ const SUMMARY_JSON_KEYS = "{ roles, total }";
 export const HELP = `tumwater — a development team you steer, running on pi, Claude Code, OpenCode or Codex
 
 Usage:
-  tumwater init <prompt...> [--json]   Initialize this repo (--file <prompt.md>, --adopt: brief in
+  tumwater init <prompt...> [--file <path>] [--adopt] [--branch <name>] [--template <id>] [--list-templates] [--dry-run] [--json]   Initialize this repo (--file <prompt.md>, --adopt: brief in
                                    TUMWATER.md, --branch <name> seeds a new repo only,
                                    --template <id> seeds a starter brief+backlog (--list-templates
                                    lists them), --dry-run: write nothing; a brief whose own text
@@ -25,7 +25,7 @@ Usage:
                                    created, leftAlone, committed, bootstrap — in place of the
                                    prose report, and --list-templates --json prints the
                                    template catalog as a templates array)
-  tumwater start [--branch <name>] [--once] [--json] [--for <duration>] [--role <id>[,<id>...]] [--gui [--port <n>]]
+  tumwater start [--branch <name>] [--once] [--json] [--for <duration>] [--role <id>[,<id>...]] [--gui [--port <n>] [--all-interfaces] [--token <secret>]]
                                    Start the team: every enabled role runs in turn (headless;
                                    Ctrl+C finishes current work, then stops);
                                    --once does one round of runs, finishes the
@@ -859,13 +859,13 @@ Usage:
                                    --role and --grep; it refuses --json);
                                    (--json prints the {prompts} array as
                                    machine-readable data)
-  tumwater prompt --show <n>       Print the Nth inbox message in full, as --list numbers
+  tumwater prompt --show <n> [--role <id>] [--json]       Print the Nth inbox message in full, as --list numbers
                                    them — read-only, so a long steering message needs no
                                    editor; --role <id> disambiguates like --cancel;
                                    --json prints the message as data, with its role,
                                    position, queue file, queued time and not-before
                                    deferral
-  tumwater prompt --cancel <n> [--json]     Remove the Nth inbox message as --list shows them; when
+  tumwater prompt --cancel <n> [--role <id>] [--json]     Remove the Nth inbox message as --list shows them; when
                                    several roles show that N, name one with --role <id>;
                                    --json prints one { position, role, status, preview }
                                    acknowledgement object instead of the prose reply (status
@@ -873,20 +873,20 @@ Usage:
                                    what the text reply shows, absent for \`gone\`; a list-wide
                                    ambiguity or miss still fails without JSON, as the prose
                                    line)
-  tumwater prompt --top <n> [--json]        Move the Nth inbox message as --list shows them to the
+  tumwater prompt --top <n> [--role <id>] [--json]        Move the Nth inbox message as --list shows them to the
                                    head of its role's inbox, so it dequeues next; a pending
                                    --at deferral still holds until its time; --role <id>
                                    disambiguates like --cancel; --json prints one { position,
                                    role, status, preview } acknowledgement object (status
                                    \`topped\` or \`gone\`; preview is what the text reply shows)
-  tumwater prompt --bottom <n> [--json]     Move the Nth inbox message as --list shows them to the
+  tumwater prompt --bottom <n> [--role <id>] [--json]     Move the Nth inbox message as --list shows them to the
                                    back of its role's inbox, so it dequeues after every other
                                    queued message; a pending --at deferral still holds until its
                                    time; --role <id> disambiguates like --cancel; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`bottomed\` or \`gone\`; preview is what the text reply
                                    shows)
-  tumwater prompt --edit <n> <text...> [--attach <path>] [--at <duration>] [--json]
+  tumwater prompt --edit <n> <text...> [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Replace the Nth inbox message's text in place (position,
                                    age in the inbox, and a pending --at deferral are kept, as
                                    shown by --list); --at <duration> replaces that deferral
@@ -897,7 +897,7 @@ Usage:
                                    { position, role, status, preview } acknowledgement object
                                    (status \`edited\` or \`gone\`; preview is what the text reply
                                    shows), with notBefore when --at was given
-  tumwater prompt --edit <n> --file <path> [--attach <path>] [--at <duration>] [--json]
+  tumwater prompt --edit <n> --file <path> [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Replace the Nth inbox message's text with the file's
                                    contents ("-" reads stdin), kept line for line; position,
                                    age, and a pending --at deferral are kept, --at <duration>
@@ -905,7 +905,7 @@ Usage:
                                    and --role <id> disambiguates like --edit; --json prints one
                                    { position, role, status, preview } acknowledgement object
                                    (status \`edited\` or \`gone\`)
-  tumwater prompt --edit <n> [--attach <path>] [--at <duration>] [--json]
+  tumwater prompt --edit <n> [--attach <path>] [--at <duration>] [--role <id>] [--json]
                                    Open the Nth inbox message in $VISUAL/$EDITOR and save it
                                    as the text form would; an unchanged buffer writes
                                    nothing (unless --at is given: then the deferral is set or

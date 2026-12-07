@@ -84,6 +84,22 @@ test("multi-form commands yield every usage form in their topic", () => {
   assert.match(prompt, /prompt --edit <n> <text\.\.\.> \[--attach <path>\] \[--at <duration>\]/);
   assert.match(prompt, /prompt --edit <n> --file <path> \[--attach <path>\] \[--at <duration>\]/);
   assert.match(prompt, /prompt --edit <n> \[--attach <path>\] \[--at <duration>\]/);
+  // The usage-line sweep: every prompt mode that accepts --role or --json names them on its
+  // usage line — the parser takes --role in every mode (PromptArgs) and --json in every mode,
+  // and each stanza's prose documents them, so the usage line must not hide them.
+  assert.match(prompt, /prompt --show <n> \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --cancel <n> \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --top <n> \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --bottom <n> \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --edit <n> <text\.\.\.> \[--attach <path>\] \[--at <duration>\] \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --edit <n> --file <path> \[--attach <path>\] \[--at <duration>\] \[--role <id>\] \[--json\]/);
+  assert.match(prompt, /prompt --edit <n> \[--attach <path>\] \[--at <duration>\] \[--role <id>\] \[--json\]/);
+  // The same sweep's two other findings: init names its whole flag vocabulary and start names
+  // the dashboard flags --gui forwards, so neither usage line hides a flag its prose documents.
+  const init = helpTopic("init")!;
+  assert.match(init, /tumwater init <prompt\.\.\.> \[--file <path>\] \[--adopt\] \[--branch <name>\] \[--template <id>\] \[--list-templates\] \[--dry-run\] \[--json\]/);
+  const start = helpTopic("start")!;
+  assert.match(start, /\[--gui \[--port <n>\] \[--all-interfaces\] \[--token <secret>\]\]/);
   // logs accepts -f and its --follow alias (cli.ts's [-f, --follow] spec), so both usage
   // forms name both spellings.
   const logs = helpTopic("logs")!;
