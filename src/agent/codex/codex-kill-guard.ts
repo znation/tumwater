@@ -12,7 +12,7 @@
  * the command's text. */
 
 import { fileURLToPath } from "node:url";
-import { HOOK_TIMEOUT_SECONDS, nodeFallbackExec } from "../write-guard.js";
+import { guardToolPayload, HOOK_TIMEOUT_SECONDS, nodeFallbackExec } from "../write-guard.js";
 import { patternKillRefusal } from "../kill-guard.js";
 
 /** The tool a codex PreToolUse hook sees for shell calls; anything else is not this hook's
@@ -25,13 +25,13 @@ const HOOK_MATCHER = "^Bash$";
 /** The refusal for one codex PreToolUse payload (the hook's stdin, parsed), or null to let the
  * command run. Only a `Bash` tool's `tool_input.command` is read; anything else — an
  * `apply_patch` payload, a non-Bash tool, a missing or malformed field, a broken payload —
- * passes, the same fail-open shape as the write guard's hook. */
+ * passes, the same fail-open shape as the write guard's hook. The payload read is
+ * guardToolPayload's (src/agent/write-guard.ts). */
 export function codexKillRefusal(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const { tool_name: tool, tool_input: input } = payload as Record<string, unknown>;
-  if (tool !== BASH) return null;
-  if (typeof input !== "object" || input === null) return null;
-  return patternKillRefusal((input as Record<string, unknown>).command);
+  const parsed = guardToolPayload(payload);
+  if (parsed === null) return null;
+  if (parsed.tool !== BASH) return null;
+  return patternKillRefusal(parsed.input.command);
 }
 
 /** The codex kill guard's definition: the PreToolUse hook on `Bash` that runs the compiled

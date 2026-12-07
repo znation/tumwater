@@ -208,7 +208,8 @@ export function runGuardHook(computeRefusal: (payload: unknown) => string | null
  * `tool_name`, or a missing/non-object `tool_input` — reads as null, so each refusal's
  * "let the call run" case stays one `=== null` check. Readers: claudeKillRefusal
  * (src/agent/claude/claude-kill-guard.ts), claudeWriteRefusal
- * (src/agent/claude/claude-write-guard.ts), codexWriteRefusal
+ * (src/agent/claude/claude-write-guard.ts), codexKillRefusal
+ * (src/agent/codex/codex-kill-guard.ts), codexWriteRefusal
  * (src/agent/codex/codex-write-guard.ts). */
 export function guardToolPayload(payload: unknown): { tool: string; input: Record<string, unknown>; cwd: string | null } | null {
   if (typeof payload !== "object" || payload === null) return null;
