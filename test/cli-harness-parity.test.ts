@@ -197,9 +197,10 @@ test("the harness switch routes as the plan's guards say: env, PATH, --edit, fol
 
 test("a supervised marker in the test process's env forces every call to spawn", () => {
   // The spawn path strips SUPERVISED_ENV from the child's env (hermeticity); the in-process
-  // path reads the test process's own env, so a marker the orchestrator set — every real run
-  // of the suite carries one — would leak into runCli. The guard reads the live marker, so a
-  // suite run under tumwater keeps the in-process path off entirely, not just for `run`.
+  // path reads the test process's own env, so a marker present there — a hand-run of this file
+  // in a supervised shell; the project's suite runner strips it via suiteEnv, but a direct
+  // `node --test` does not — would leak into runCli. The guard reads the live marker, so a
+  // supervised test process keeps the in-process path off entirely, not just for `run`.
   const backup = process.env[SUPERVISED_ENV];
   const switchBackup = process.env.TUMWATER_TEST_CLI;
   delete process.env.TUMWATER_TEST_CLI; // read the guard with the switch off: the marker alone decides
