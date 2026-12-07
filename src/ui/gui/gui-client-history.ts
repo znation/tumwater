@@ -627,6 +627,11 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // none. Pure — the view's render paints what this returns.
   function summaryTableHtml(header, entries) {
     const cell = (r, key, fmt) => "<td class='num'>" + esc(fmt ? fmt(r[key]) : r[key]) + "</td>";
+    // One shape for every optional value the summary carries: a dash for a missing one, else
+    // the formatter applied to the number. The percent cells add their base's guard, so they
+    // keep their own shape.
+    const dashIfNull = (n, fmt) => (n === undefined || n === null ? "—" : fmt(Number(n)));
+    const pctOfPrompt = (n, r) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%");
     const showEst = entries.some((e) => (e.row.notionalCostUsd ?? 0) > 0);
     const rowsHtml = entries.map((e) => { const r = e.row; return (
       "<tr" + (e.total ? " class='hist-total'" : "") + ">" +
@@ -634,22 +639,22 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
       cell(r, "runs") +
       cell(r, "changes") +
       cell(r, "none") +
-      cell(r, "cutOffRuns", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) +
-      cell(r, "selfCheckRevertedRuns", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) +
+      cell(r, "cutOffRuns", (n) => dashIfNull(n, String)) +
+      cell(r, "selfCheckRevertedRuns", (n) => dashIfNull(n, String)) +
       cell(r, "refused") +
       cell(r, "problems") +
       cell(r, "tokens", (n) => fmtTokens(Number(n))) +
-      cell(r, "promptTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) +
-      cell(r, "preEditPromptTokens", (n) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%")) +
-      cell(r, "cacheReadTokens", (n) => (n === undefined || n === null || r.promptTokens === undefined || r.promptTokens === null ? "—" : Math.round((100 * Number(n)) / Number(r.promptTokens)) + "%")) +
-      cell(r, "peakContextTokens", (n) => (n === undefined || n === null ? "—" : fmtTokens(Number(n)))) +
-      cell(r, "compactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) +
-      cell(r, "checkpointCompactions", (n) => (n === undefined || n === null ? "—" : String(Number(n)))) +
+      cell(r, "promptTokens", (n) => dashIfNull(n, fmtTokens)) +
+      cell(r, "preEditPromptTokens", (n) => pctOfPrompt(n, r)) +
+      cell(r, "cacheReadTokens", (n) => pctOfPrompt(n, r)) +
+      cell(r, "peakContextTokens", (n) => dashIfNull(n, fmtTokens)) +
+      cell(r, "compactions", (n) => dashIfNull(n, String)) +
+      cell(r, "checkpointCompactions", (n) => dashIfNull(n, String)) +
       cell(r, "costUsd", (n) => fmtUsd(Number(n))) +
-      (showEst ? "<td class='num'>" + (r.notionalCostUsd === undefined || r.notionalCostUsd === null ? "—" : esc(fmtUsd(Number(r.notionalCostUsd)))) + "</td>" : "") +
+      (showEst ? "<td class='num'>" + esc(dashIfNull(r.notionalCostUsd, fmtUsd)) + "</td>" : "") +
       "<td class='num'>" + durCell(r.durationMs) + "</td>" +
       "<td class='num'>" + durCell(r.medianDurationMs) + "</td>" +
-      "<td>" + esc(r.lastChangeTs === null || r.lastChangeTs === undefined ? "—" : fmtAgo(Number(r.lastChangeTs))) + "</td></tr>"); }).join("");
+      "<td>" + esc(dashIfNull(r.lastChangeTs, fmtAgo)) + "</td></tr>"); }).join("");
     return "<div class='table-wrap'><table class='table history'><thead><tr><th>" + esc(header) + "</th>" +
       "<th class='num'>Runs</th>" +
       "<th class='num'>Merged</th>" +
