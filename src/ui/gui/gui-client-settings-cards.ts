@@ -306,7 +306,7 @@ export const GUI_CLIENT_SETTINGS_CARDS_JS = String.raw`  // settings-cards:start
       const d = await postJson(path, body);
       showFlash(news ? news(d) : (d.ok ? "" : "error: ") + d.message);
     } catch (err) {
-      showFlash("error: " + clientErrorMessage(err));
+      flashError(err);
     }
     await refetch();
   }
@@ -650,7 +650,7 @@ export const GUI_CLIENT_SETTINGS_CARDS_JS = String.raw`  // settings-cards:start
       const d = await postJson("/api/brief", { prompt: form.querySelector("textarea").value });
       showFlash(!d.changed ? "Brief unchanged" : d.committed ? "Brief saved (committed to main)" : "Brief saved");
     } catch (err) {
-      showFlash("error: " + clientErrorMessage(err));
+      flashError(err);
     }
   }
   // settings-cards:end`;

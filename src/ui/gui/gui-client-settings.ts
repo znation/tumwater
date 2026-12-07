@@ -15,10 +15,11 @@
  * view live in gui-client-settings-cards.ts; buildSettingsView below builds every card's
  * skeleton, and boot's tab-open calls both halves' fetchers. */
 export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
-  // One home for turning a thrown value into the message a flash shows: the fetch/parse/post
+  // One home for turning a thrown value into the message a panel body shows: the fetch/parse/post
   // helpers throw the server's JSON-decoded value, which for the server's own errors is an
-  // {error} object (its message on the .message field) — the three Save/Clear/Brief catch
-  // blocks that flash the outcome share this coercion so the wording cannot drift.
+  // {error} object (its message on the .message field) — the rowViewClick catches that fill a
+  // row's error panel share this coercion so the wording cannot drift between the two cards.
+  // The flash bar's error line goes through the core's flashError instead.
   function clientErrorMessage(err) {
     return errMessage(err, String(err));
   }
@@ -173,7 +174,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       else showFlash(d && d.oldValue === null ? "Saved " + key + " (was unset)" : "Saved " + key);
       await fetchConfigDiff();
     } catch (err) {
-      showFlash("error: " + clientErrorMessage(err));
+      flashError(err);
     }
   }
   // The row's Clear button: retract the key through /api/config-unset, then refetch so the
@@ -187,7 +188,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       showFlash(d && d.oldValue !== undefined ? "Unset " + key + " (was " + JSON.stringify(d.oldValue) + ")" : "Nothing to unset for " + key + " — it was already the default");
       await fetchSettings();
     } catch (err) {
-      showFlash("error: " + clientErrorMessage(err));
+      flashError(err);
     }
   }
   // The Notify row's Send test button: POST /api/notify-test runs the saved hook once, the same
@@ -198,7 +199,7 @@ export const GUI_CLIENT_SETTINGS_JS = String.raw`  // settings-view:start
       const d = await postJson("/api/notify-test", {});
       showFlash((d.passed ? "" : "error: ") + d.message);
     } catch (err) {
-      showFlash("error: " + clientErrorMessage(err));
+      flashError(err);
     }
   }
   // settings-view:end`;

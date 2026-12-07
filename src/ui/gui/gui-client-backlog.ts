@@ -408,7 +408,7 @@ export const GUI_CLIENT_BACKLOG_JS = String.raw`
           beginQueuedEdit(edit.dataset.role, edit.dataset.file, (d && d.text) || "");
         }
       } catch (err) {
-        showFlash("error: " + errMessage(err, String(err)));
+        flashError(err);
       }
       return;
     }

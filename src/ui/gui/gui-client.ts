@@ -119,7 +119,7 @@ const CORE_JS = String.raw`  const esc = (s) => String(s).replace(/[&<>"']/g, (c
     try {
       d = await postJson(path, body);
     } catch (err) {
-      showFlash("error: " + errMessage(err, String(err)));
+      flashError(err);
       return;
     }
     showFlash(typeof okMsg === "function" ? okMsg(d) : okMsg);
@@ -350,10 +350,15 @@ const DOM_JS = String.raw`  const ICONS = ${JSON.stringify(ICON_PATHS)};
   // The one error-message read every fetch/parse catch shares: a thrown Error's message when
   // it has one (the server's JSON body, or the client's own throws, put it there), else the
   // caller's fallback. Single-homed here in the core before every splice so the catch blocks
-  // cannot drift the ternary's shape; settings' clientErrorMessage feeds it String(err) as the
-  // fallback.
+  // cannot drift the ternary's shape.
   function errMessage(err, fallback) {
     return err && err.message ? err.message : fallback;
+  }
+  // The one error-line flash: "error: " plus errMessage's coercion of the thrown value, with
+  // String(err) as the fallback so a non-Error throw still names itself. Every catch that shows
+  // a failure in the flash bar goes through here, so the prefix and the coercion cannot drift.
+  function flashError(err) {
+    showFlash("error: " + errMessage(err, String(err)));
   }
   // err-message:end
   // The standard "this view could not load" panel: a title plus the server's error message,

@@ -306,7 +306,7 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
       showFlash(await sendPrompt(target, text, images));
     } catch (err) {
       // The prompt was not accepted: keep the text and the images so they can be fixed and resent.
-      showFlash("error: " + errMessage(err, String(err)));
+      flashError(err);
       return;
     } finally {
       sending = false;
