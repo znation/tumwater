@@ -3,9 +3,9 @@
  * revert control, plus the pinned Newest-failure card that opens any role's newest failing
  * run. It keeps the drill-down's own state — one open card at a time keyed "role#run", with
  * each key's cache entry — and reads the table's view state through the same concatenated
- * script (gui-client.ts joins both modules). Spliced into gui-client.ts's script before the
- * history table, reaching its helpers (esc, getJson, renderHistory, the formatters) through
- * that concatenation. */
+ * script (gui-client.ts joins both modules). Spliced into gui-client.ts's script after the
+ * history table's module, reaching its helpers (esc, getJson, renderHistory, the formatters)
+ * through that concatenation. */
 export const GUI_CLIENT_HISTORY_DETAIL_JS = String.raw`
   // history-detail:start
   // Run drill-down state: one open card at a time, keyed "role#run", with each key's cache
