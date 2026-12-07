@@ -78,6 +78,37 @@ interface OpenRun {
   cardId: string;
 }
 
+/** The message for a team state change, budget cap hit or new open question — the `quiet`
+ * level's events, which every level shows — or undefined for any other event. */
+function stateChangeText(ev: HarnessEvent): string | undefined {
+  switch (ev.type) {
+    case "team_paused":
+      return `${teamPausePhrase()}${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`;
+    case "team_resumed":
+      return teamResumePhrase();
+    case "role_paused":
+      return rolePausePhrase(textOr(ev.role, "?"));
+    case "role_resumed":
+      return roleResumePhrase(textOr(ev.role, "?"));
+    case "orchestrator_start":
+      return `team started${ev.pid === undefined ? "" : ` (pid ${String(ev.pid)})`}`;
+    case "orchestrator_stop":
+      // `cause: restart` reads as "restarted onto a new build", the wording the dashboard
+      // and the failure digest share (orchestratorStopPhrase).
+      return orchestratorStopPhrase(ev.cause);
+    case "supervisor_exit":
+      return `team down — supervisor exited${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`;
+    case "budget_paused":
+      return "budget cap reached — roles stop starting runs";
+    case "budget_fallback":
+      return "budget cap reached — roles continue on a cost-free fallback";
+    case "question_posted":
+      return `new open question: ${textOr(ev.question)}`;
+    default:
+      return undefined;
+  }
+}
+
 /** Starts the activity feed for one session. The follow begins at the log's end — events
  * written before open are never replayed — and every event the level admits becomes updates
  * through `deps.send`. Returns the switch surface `session/set_config_option` drives. */
@@ -127,45 +158,11 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     const type = ev.type;
     // A mode-relevant event re-reads the team immediately; the poll timer catches the rest.
     if (MODE_EVENTS.has(type)) checkMode();
-    if (level === "quiet") {
-      switch (type) {
-        case "team_paused":
-          count(message(`${teamPausePhrase()}${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`));
-          break;
-        case "team_resumed":
-          count(message(teamResumePhrase()));
-          break;
-        case "role_paused":
-          count(message(rolePausePhrase(textOr(ev.role, "?"))));
-          break;
-        case "role_resumed":
-          count(message(roleResumePhrase(textOr(ev.role, "?"))));
-          break;
-        case "orchestrator_start":
-          count(message(`team started${ev.pid === undefined ? "" : ` (pid ${String(ev.pid)})`}`));
-          break;
-        case "orchestrator_stop":
-          // `cause: restart` reads as "restarted onto a new build", the wording the dashboard
-          // and the failure digest share (orchestratorStopPhrase).
-          count(message(orchestratorStopPhrase(ev.cause)));
-          break;
-        case "supervisor_exit":
-          count(message(`team down — supervisor exited${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`));
-          break;
-        case "budget_paused":
-          count(message("budget cap reached — roles stop starting runs"));
-          break;
-        case "budget_fallback":
-          count(message("budget cap reached — roles continue on a cost-free fallback"));
-          break;
-        case "question_posted":
-          count(message(`new open question: ${textOr(ev.question)}`));
-          break;
-        default:
-          break;
-      }
-      return folded;
-    }
+    // Team state, budget caps and new questions show at every level: each level adds to the
+    // one below it (plans/paseo-acp.md "The activity feed").
+    const state = stateChangeText(ev);
+    if (state !== undefined) count(message(state));
+    if (level === "quiet") return folded;
     switch (type) {
       case "merged": {
         const sha = typeof ev.commit === "string" ? ev.commit : "?";

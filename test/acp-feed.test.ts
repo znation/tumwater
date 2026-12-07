@@ -160,6 +160,23 @@ test("merges level (the default) cards each merge, problem run ends and director
   rig.client.close();
 });
 
+test("merges and all levels still show the quiet level's team state and questions", async () => {
+  const rig = await feedRig();
+  appendEvents(rig, [
+    { type: "role_paused", role: "feature" },
+    { type: "question_posted", question: "Which store?" },
+  ]);
+  const notes = await feedNotifications(rig, 2);
+  assert.equal(text(notes[0]!), "role feature paused — it starts no new runs");
+  assert.equal(text(notes[1]!), "new open question: Which store?");
+  await rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "feed", value: "all" });
+  appendEvents(rig, [{ type: "role_resumed", role: "feature" }]);
+  const after = await feedNotifications(rig, 3);
+  assert.equal(text(after[2]!), "role feature resumed — it runs again");
+  await expectNoMoreFeed(rig);
+  rig.client.close();
+});
+
 test("all level opens a run card at run_start and updates it in place at run_end", async () => {
   const rig = await feedRig();
   await rig.client.request("session/set_config_option", {
