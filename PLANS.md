@@ -309,6 +309,39 @@ outside `npm test` that catches a Paseo or protocol regression.
 - `npm run smoke:paseo` passes on the operator's machine (hand step H3 in plans/paseo-acp.md is the
   phone walk-through).
 
+### The `prompt --show` usage line names its `--json` flag, and a sweep holds every mode usage line to the flags its stanza documents (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series and the pending `tumwater issues --scan` entry — it edits only the `prompt` stanza's usage line in src/cli/cli-help-text.ts, which none of them touch, plus the help test; touches src/cli/cli-help-text.ts test/help.test.ts)
+
+**Goal.** Operator-facing agents script steering from `tumwater help` and `tumwater help prompt`,
+and the usage line is the machine-readable contract (README: "Every command and flag is in
+docs/cli.md; `tumwater help` prints the same list"). `tumwater prompt --show <n>` already supports
+`--json`: `showPromptArgs` in `src/cli/cli-command-args.ts` claims the `--json` token for the show
+mode, `runPromptShow`'s json branch in `src/inbox/prompt-commands.ts` prints the `QueuedListRow`
+(the same shape `--list --json`'s `{prompts}` array carries), `test/cli-prompt-show.test.ts` pins
+the flag's output, and both the stanza prose and docs/cli.md document it — yet the usage line
+`tumwater prompt --show <n>` omits `[--json]`, so `tumwater help prompt` hides a flag the docs
+promise. A spot check of the `--show` family found the omission nowhere else: the
+`plan/bug/questions/reviews/quarantine --show` usage lines all carry `[--json]`.
+
+**Approach.** Add `[--json]` to the `prompt --show` usage line in `src/cli/cli-help-text.ts`. Then
+sweep every mode usage line in the file against the flags its own stanza prose documents — extract
+flags from stanza text the way the completion script does (`/----[a-z][a-z-]*/g` over the stanza,
+as `src/cli/cli-completion.ts` builds its flag set) — and fix each omission found in the same
+change. Shell completion needs no change: it derives the flag list from the stanza text, so
+`--json` already completes for `prompt --show`. docs/cli.md already documents `--json` for
+`prompt --show` (verified); touch it only if the sweep finds a doc-side gap of the same kind.
+
+**Files touched.** `src/cli/cli-help-text.ts` (the usage lines), `test/help.test.ts` (the pin).
+
+**Acceptance criteria.**
+- `tumwater help` and `tumwater help prompt` print the line
+  `tumwater prompt --show <n> [--json]`, still describing the payload (role, position, queue file,
+  queued time, not-before deferral).
+- `test/help.test.ts` gains an assertion, beside the existing prompt usage assertions, matching
+  `/prompt --show <n> \[--json\]/` in the `prompt` topic.
+- The sweep finds no remaining usage line that omits a flag its stanza prose documents; each fix
+  found is a usage-line bracket only, with no behavior change — `tumwater prompt --show 1 --json`
+  keeps printing the same `QueuedListRow` JSON `test/cli-prompt-show.test.ts` already pins.
+
 ### `tumwater issues --scan` runs one mirror scan on demand — the operator's GitHub read now instead of waiting for the team's hourly clock, so a stopped team's mirror is never frozen and an issue filed a minute ago is visible at once (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series (src/acp/, src/cli/cli-start.ts, src/cli/cli-start-supervisor.ts, src/process/supervisor.ts, src/paths.ts, src/team/team-liveness.ts) and of the two pending retirements: it names none of their files except src/cli/cli-flag-specs.ts, src/cli/cli-help-text.ts and docs/cli.md, which the ACP parts edit in their own `acp`/`start` stanzas, flag rows and table rows, while this entry edits only the `issues` stanza, flag and row; touches src/cli/cli-flag-specs.ts src/cli/cli-query-commands.ts src/cli/cli-help-text.ts docs/cli.md docs/invariants.md test/cli-issues.test.ts test/help.test.ts test/completion.test.ts)
 
 **Goal.** The mirror's only refresh path is the orchestrator's poll (`pollGithubIssues`, called from
