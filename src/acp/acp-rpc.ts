@@ -21,8 +21,9 @@ export const MAX_LINE_BYTES = 32 * 1024 * 1024;
 
 /** The JSON-RPC 2.0 standard error codes the transport answers with: a malformed line is a
  * parse error, an unknown method is method-not-found, a request with bad params is
- * invalid-params, and a handler failure answers internal-error — the handler throws them as
- * `RpcError`s so the transport answers with the thrown code. */
+ * invalid-params, and any other handler failure answers internal-error — the handler throws
+ * method-not-found and invalid-params as `RpcError`s so the transport answers with the thrown
+ * code, while the transport itself answers parse errors. */
 export const PARSE_ERROR_CODE = -32700;
 export const METHOD_NOT_FOUND_CODE = -32601;
 export const INVALID_PARAMS_CODE = -32602;

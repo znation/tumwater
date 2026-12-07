@@ -128,7 +128,8 @@ export interface TeamLiveness {
 
 /** Reads one checkout's team liveness: `running` when this checkout's orchestrator.json names a
  * live pid, `restarting`/`elsewhere` when a live lease names this checkout or another one, else
- * `down`. Non-throwing: unreadable or absent files read as absent. */
+ * `down`, which carries no `root`, `branch` or `pid`. Non-throwing: unreadable or absent files
+ * read as absent. */
 export function teamLiveness(root: string): TeamLiveness {
   const info = readOrchestratorInfo(root);
   if (info !== null && orchestratorAlive(root, info))
