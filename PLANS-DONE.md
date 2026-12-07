@@ -5,6 +5,47 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pattern-kill guard beyond pi, part 2/2: every codex run carries the guard as a trusted PreToolUse hook on Bash, with one trust lookup per hook definition (planned 2026-12-06 by the plan role; requires Pattern-kill guard beyond pi part 1/2 landed; touches src/agent/codex/codex-kill-guard.ts src/agent/codex/codex-kill-guard-hook.ts src/agent/codex/codex-write-guard.ts src/agent/codex/codex-hook-trust.ts src/agent/codex/codex-backend.ts docs/invariants.md docs/backends.md test/codex-kill-guard.test.ts test/codex-write-guard.test.ts — done 2026-12-06 by the feature role)
+
+**Goal.** Codex reports shell calls as `Bash` (plans/codex-write-guard.md finding 6) and runs a
+session-flag hook only when it is trusted by a hash codex itself reports; today its only hooked
+tool is `apply_patch`, so a codex run can pattern-kill unguarded. This part gives the codex
+backend the same Bash kill guard the claude half carries, through the trust machinery that
+already exists.
+
+**Approach.** A new src/agent/codex/codex-kill-guard.ts defines the second PreToolUse definition
+(matcher `^Bash$`, command running the compiled codex-kill-guard-hook.js, whose payload reads
+`tool_name` "Bash" and `tool_input.command` through `patternKillRefusal`, printed through
+`runGuardHook`). The session-flag layer must carry ONE `hooks.PreToolUse` value whose inline array
+holds both the `apply_patch` and the `Bash` groups — codex is last-wins on the same key (the
+reserved-prefix comment in codex-args.ts), so the two groups cannot ride two `-c` values:
+`codexHookArg` in codex-write-guard.ts gains a definitions list (defaulting to today's single
+definition), and `codexHookTrustArg` gains a trusts list emitting one
+`hooks.state={key={trusted_hash=…},…}` table. codex-hook-trust.ts's `hooks/list` lookup already
+matches on the definition's exact `command`, so it resolves per definition; codex-backend.ts's
+prepare resolves a trust for each definition (the existing per-(home, definition) cache carries
+both entries) and the invocation passes the hook and trust values together or neither, never
+`--dangerously-bypass-hook-trust` — INV-CW6's discipline extended to both definitions. A failed
+lookup leaves the run unguarded with the existing warning. OpenCode is deliberately not in this
+series: its permission `evaluate` hook is verified only for file-write actions, and whether it
+fires for shell commands needs a live check the offline suite cannot pin — a later plan can add it.
+
+**Files touched.** src/agent/codex/codex-kill-guard.ts (new), src/agent/codex/codex-kill-guard-hook.ts (new), src/agent/codex/codex-write-guard.ts, src/agent/codex/codex-hook-trust.ts, src/agent/codex/codex-backend.ts, docs/invariants.md, docs/backends.md, test/codex-kill-guard.test.ts (new), test/codex-write-guard.test.ts, test/fakes/fake-codex.ts, test/codex-run.test.ts — the two test files the entry did not name: the fake's app-server now lists every installed hook definition (one per `command=` in the `-c` value, keyed by position) so the batch lookup resolves both, and codex-run's argv pins now check the two-group hook value and the two-entry trust table.
+
+**Acceptance criteria.**
+- A codex run's argv carries one `-c` `hooks.PreToolUse` value whose inline array holds both the
+  `apply_patch` and `Bash` matcher groups, and one `-c` `hooks.state` value trusting both
+  definitions — pinned by tests beside codex-write-guard.test.ts's.
+- A PreToolUse payload for Bash whose command is `pkill -f npm` is denied with exactly
+  PATTERN_KILL_REFUSAL; an `apply_patch` payload and any non-Bash payload print nothing from the
+  kill hook, and a payload too broken to read fails open.
+- The trust lookup resolves both hooks from a `hooks/list` reply whose commands match the two
+  definitions, caches per codex version and definition as today, and a timeout, a miss, or a
+  flooded reply leaves no child behind and neither `-c` value in the argv.
+- docs/invariants.md gains a section pinning the codex half citing its tests and stating the
+  together-or-neither rule covers both definitions; test/invariants-doc.test.ts passes.
+  docs/backends.md's codex section names the guard.
+
 ### Pattern-kill guard beyond pi, part 1/2: the pattern-kill rule moves to a shared module and every claude run carries it as a PreToolUse hook on Bash (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series — it touches the agent backends, the pi kill-guard extension and docs only; touches src/agent/kill-guard.ts src/pi-extension/kill-guard.ts src/agent/claude/claude-kill-guard.ts src/agent/claude/claude-kill-guard-hook.ts src/agent/claude/claude-args.ts docs/invariants.md docs/backends.md test/kill-guard.test.ts test/claude-kill-guard.test.ts) — done 2026-12-06 by the feature role
 
 **Goal.** The no-pattern-kill rule (KILL_BY_PID_RULE, src/prompt/prompt.ts) has a tool-layer net on

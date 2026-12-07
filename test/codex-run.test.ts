@@ -79,8 +79,9 @@ function prepareRunSpec(dir: string, opts: { bin: string }): AgentRunSpec {
 
 test("two codex runs started together share one app-server (prepare single-flight)", async () => {
   // The async `prepare` step (plans/codex-write-guard.md "Trust (parts 4–5)"): resolves the
-  // guard's trust by spawning `app-server`, single-flighted per (home, definition), so two
-  // concurrent runs start one `app-server`, and a third after the fact starts none.
+  // guards' trust by spawning `app-server`, one batch lookup single-flighted per home (it
+  // installs every definition), so two concurrent runs start one `app-server`, and a third
+  // after the fact starts none.
   const dir = tmpdir();
   fs.mkdirSync(path.join(dir, ".tumwater"), { recursive: true });
   const fake = fakeCodexAppServer();
@@ -168,13 +169,22 @@ test("a fresh and a resumed run carry the write guard's hook and trust, and neve
     assert.equal(argv.length, 2);
     for (const block of argv) {
       const args = argLines(block);
-      assert.equal(args.filter((a) => a.startsWith("hooks.PreToolUse=[")).length, 1, "the hook -c is present");
+      const hookArgs = args.filter((a) => a.startsWith("hooks.PreToolUse=["));
+      assert.equal(hookArgs.length, 1, "the hook -c is present");
+      assert.ok(hookArgs[0]!.includes('matcher="^apply_patch$"'), "the write guard's group rides the one hook value");
+      assert.ok(hookArgs[0]!.includes('matcher="^Bash$"'), "the kill guard's group rides the one hook value");
+      const stateArgs = args.filter((a) =>
+        a.startsWith('hooks.state={"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="sha256:'),
+      );
+      assert.equal(stateArgs.length, 1, "the trust -c rides beside the hook with the fake's key and a sha256: hash");
       assert.equal(
-        args.filter((a) =>
-          a.startsWith('hooks.state={"/<session-flags>/config.toml:pre_tool_use:0:0"={trusted_hash="sha256:'),
-        ).length,
-        1,
-        "the trust -c rides beside the hook with the fake's key and a sha256: hash",
+        stateArgs[0]!.split("trusted_hash=").length - 1,
+        2,
+        "both definitions are trusted in the one hooks.state value",
+      );
+      assert.ok(
+        stateArgs[0]!.includes('pre_tool_use:1:0'),
+        "the kill guard's second-position key rides the same table",
       );
       assert.ok(!args.includes("--dangerously-bypass-hook-trust"), "no argv ever bypasses hook trust");
     }
@@ -206,10 +216,10 @@ test("pi, claude and opencode backends have no prepare, so they start no app-ser
 });
 
 test("a hanging app-server resolves off after the bound and warns once across three runs", async () => {
-  // A trust lookup that hangs turns the write guard off: prepare never throws (both concurrent
+  // A trust lookup that hangs turns the guards off: prepare never throws (both concurrent
   // runs still start after the bounded wait), the off state and the warning are recorded once
-  // per process per (home, definition), and a third run reads the recorded off state without
-  // starting another app-server or warning again.
+  // per process per home (the batch failure records every definition off), and a third run
+  // reads the recorded off state without starting another app-server or warning again.
   const dir = tmpdir();
   fs.mkdirSync(path.join(dir, ".tumwater"), { recursive: true });
   const eventsFile = path.join(dir, ".tumwater", "log", "events.jsonl");

@@ -36,8 +36,14 @@ import type {
 import { resumableSession } from "../session-ledger.js";
 import { codexArgs, codexEffort } from "./codex-args.js";
 import { codexEnv } from "./codex-env.js";
-import { codexHookTrust } from "./codex-hook-trust.js";
-import { codexHookArg, codexHookTrustArg, codexWriteGuardDefinition } from "./codex-write-guard.js";
+import { codexHookTrusts } from "./codex-hook-trust.js";
+import {
+  codexHookArg,
+  codexHookTrustArg,
+  codexWriteGuardDefinition,
+  type CodexHookDefinition,
+} from "./codex-write-guard.js";
+import { codexKillGuardDefinition } from "./codex-kill-guard.js";
 import { THREAD_ID_RE, findRollout, readRolloutLines } from "./codex-rollout.js";
 import { codexTranslator, type CodexStreamTranslator } from "./codex-stream.js";
 
@@ -62,28 +68,38 @@ export function setCodexTrustLookupTimeoutMs(ms: number): void {
   codexTrustLookupTimeoutMs = ms;
 }
 
-/** One resolved write-guard trust for a (home, definition) key, held for `invocation` to read
- * synchronously (part 6/9 installs the trusted hook; nothing reads it yet — part 5/9 only
- * warms it). `off` records a lookup failure and its reason, `trust` a resolved key and hash. */
+/** One resolved guard trust for a (home, definition) key, held for `invocation` to read
+ * synchronously (part 6/9 installs the trusted hooks; the kill guard's part adds the second
+ * definition to the same cache). `off` records a lookup failure and its reason, `trust` a
+ * resolved key and hash. */
 type CodexWriteGuardTrust = { kind: "trust"; trust: { key: string; hash: string } } | { kind: "off"; reason: string };
+
+/** The PreToolUse definitions every codex run installs, in order: the write guard's
+ * `apply_patch` hook first (its trust key is the first position), then the kill guard's `Bash`
+ * hook. One home for both `invocation` and `prepare`, so the set the trust probe installs and
+ * the set the run carries can never drift apart. */
+function codexGuardDefinitions(): CodexHookDefinition[] {
+  return [codexWriteGuardDefinition(), codexKillGuardDefinition()];
+}
 
 /** The write-guard trust `prepare` has resolved, keyed by home and hook definition, so one
  * process looks each up at most once and a run's invocation never spawns `app-server` again. */
 const writeGuardTrust = new Map<string, CodexWriteGuardTrust>();
-/** One in-flight resolution per (home, definition) key, so concurrent runs share a single
- * `app-server` instead of starting one each (plans/codex-write-guard.md "Trust (parts 4–5)"). */
+/** One in-flight batch resolution per home, so concurrent runs share a single `app-server`
+ * instead of starting one each (plans/codex-write-guard.md "Trust (parts 4–5)"; the batch
+ * resolves every definition in one start). */
 const writeGuardInFlight = new Map<string, Promise<void>>();
-/** The (home, definition) keys whose `off` warning has already been logged, so a failed lookup
- * warns once per process instead of once per run. */
+/** The homes whose `off` warning has already been logged, so a failed batch lookup warns once
+ * per process per home instead of once per definition. */
 const writeGuardWarned = new Set<string>();
 
-/** Warn once per process per (home, definition) that the write guard is off. The warning rides
- * the best-effort event feed on the run's root, skipped when there is no root (a hand run's
- * prepared look-up must not mint a `.tumwater`). A `trust` result logs nothing. */
-function warnGuardOffOnce(key: string, root: string | undefined, state: CodexWriteGuardTrust): void {
+/** Warn once per process per home that the guards are off. The warning rides the best-effort
+ * event feed on the run's root, skipped when there is no root (a hand run's prepared look-up
+ * must not mint a `.tumwater`). A `trust` result logs nothing. */
+function warnGuardOffOnce(home: string, root: string | undefined, state: CodexWriteGuardTrust): void {
   if (state.kind !== "off") return;
-  if (writeGuardWarned.has(key)) return;
-  writeGuardWarned.add(key);
+  if (writeGuardWarned.has(home)) return;
+  writeGuardWarned.add(home);
   if (root !== undefined) {
     warnEventBestEffort(root, TUMWATER_SOURCE, `codex write guard off: ${state.reason}`);
   }
@@ -161,18 +177,27 @@ export const codexBackend: AgentBackend = {
       home === undefined ? new Map<string, CodexCatalogEntry>() : readCodexCatalog(home);
     const effort =
       thinking === undefined ? undefined : codexEffort(thinking, catalog.get(run.config.model ?? "")?.levels);
-    // The write guard's trust (part 6/9): `prepare` resolved it under this run's env and
-    // home and stored it keyed by (home, definition), so `invocation` reads it synchronously.
-    // With trust it rides the hook and its trust entry as two `-c` values (after the
-    // harness's own keys, before `-m`); with `off` or no state it passes neither, since an
-    // untrusted hook would be skipped silently anyway. tumwater never passes
-    // `--dangerously-bypass-hook-trust` (findings 1 and 4).
-    const definition = codexWriteGuardDefinition();
-    const trust = writeGuardTrust.get(writeGuardKey(home, definition));
-    const guardArgs =
-      trust?.kind === "trust"
-        ? ["-c", codexHookArg(definition), "-c", codexHookTrustArg(trust.trust)]
-        : undefined;
+    // The guards' trust (part 6/9 and the kill guard's part): `prepare` resolved it under this
+    // run's env and home and stored the definitions' entries keyed by (home, definition), so
+    // `invocation` reads them synchronously. ALL definitions trusted or NONE: the hook `-c`
+    // value carries every definition as one array and the trust `-c` value every entry as one
+    // table (codex is last-wins on the same key), so one definition whose lookup failed leaves
+    // the run carrying neither, since an untrusted hook would be skipped silently anyway.
+    // tumwater never passes `--dangerously-bypass-hook-trust` (findings 1 and 4).
+    const definitions = codexGuardDefinitions();
+    const trustArgs: { key: string; hash: string }[] = [];
+    let allTrusted = true;
+    for (const definition of definitions) {
+      const state = writeGuardTrust.get(writeGuardKey(home, definition));
+      if (state?.kind !== "trust") {
+        allTrusted = false;
+        break;
+      }
+      trustArgs.push(state.trust);
+    }
+    const guardArgs = allTrusted
+      ? ["-c", codexHookArg(definitions), "-c", codexHookTrustArg(trustArgs)]
+      : undefined;
     const { args, stdin } = codexArgs({
       model: run.config.model ?? "",
       ...(effort !== undefined ? { effort } : {}),
@@ -187,50 +212,52 @@ export const codexBackend: AgentBackend = {
   },
 
   async prepare(run: AgentRunSpec): Promise<void> {
-    // Resolve the write guard's trust under the same env and home invocation will use (the
+    // Resolve the guards' trust under the same env and home invocation will use (the
     // run's CODEX_HOME, plans/codex-write-guard.md "Trust (parts 4–5)"), so the trust an
-    // invocation later reads was looked up under the run's own config. It never throws a run
-    // away: a failed lookup records `off` (and warns once) and the run continues without the
-    // guard's trust.
+    // invocation later reads was looked up under the run's own config. One batch lookup
+    // resolves every definition — the probe installs the whole set, so one `app-server` start
+    // answers every hook — and the entries are single-flighted per home. It never throws a run
+    // away: a failed lookup records `off` for every definition (and warns once per home) and
+    // the run continues unguarded.
     const root = nearestTumwaterRoot(run.sessionDir);
     const base = backendRunEnv(run);
     const home = codexHome(resolvedBackendConfig(run.config, "codex"), root);
     const env = codexEnv(base, { home });
-    const definition = codexWriteGuardDefinition();
-    const key = writeGuardKey(home, definition);
-    // Single-flight per (home, definition): a run whose key is being resolved (or already
-    // resolved) shares the one in-flight lookup, so concurrent runs start one `app-server`.
-    const settled = writeGuardTrust.get(key);
-    if (settled !== undefined) {
-      warnGuardOffOnce(key, root, settled);
+    const definitions = codexGuardDefinitions();
+    const keys = definitions.map((definition) => writeGuardKey(home, definition));
+    if (keys.every((key) => writeGuardTrust.has(key))) {
+      for (const key of keys) warnGuardOffOnce(home, root, writeGuardTrust.get(key)!);
       return;
     }
-    const inFlight = writeGuardInFlight.get(key);
-    if (inFlight !== undefined) {
-      await inFlight;
-      const after = writeGuardTrust.get(key);
-      if (after !== undefined) warnGuardOffOnce(key, root, after);
-      return;
+    // Single-flight per home: a run whose batch is being resolved (or partially resolved) shares
+    // the one in-flight lookup, so concurrent runs start one `app-server`.
+    let promise = writeGuardInFlight.get(home);
+    if (promise === undefined) {
+      promise = (async (): Promise<void> => {
+        try {
+          const trusts = await codexHookTrusts(root, {
+            bin: run.agentBin,
+            env,
+            cwd: run.cwd,
+            definitions,
+            timeoutMs: codexTrustLookupTimeoutMs,
+          });
+          keys.forEach((key, i) => writeGuardTrust.set(key, { kind: "trust", trust: trusts[i]! }));
+        } catch (error) {
+          const reason = errorMessage(error);
+          for (const key of keys) {
+            if (!writeGuardTrust.has(key)) writeGuardTrust.set(key, { kind: "off", reason });
+          }
+        }
+      })();
+      writeGuardInFlight.set(home, promise);
     }
-    const promise = (async (): Promise<void> => {
-      try {
-        const trust = await codexHookTrust(root, {
-          bin: run.agentBin,
-          env,
-          cwd: run.cwd,
-          definition,
-          timeoutMs: codexTrustLookupTimeoutMs,
-        });
-        writeGuardTrust.set(key, { kind: "trust", trust });
-      } catch (error) {
-        writeGuardTrust.set(key, { kind: "off", reason: errorMessage(error) });
-      }
-    })();
-    writeGuardInFlight.set(key, promise);
     await promise;
-    writeGuardInFlight.delete(key);
-    const state = writeGuardTrust.get(key);
-    if (state !== undefined) warnGuardOffOnce(key, root, state);
+    if (writeGuardInFlight.get(home) === promise) writeGuardInFlight.delete(home);
+    for (const key of keys) {
+      const state = writeGuardTrust.get(key);
+      if (state !== undefined) warnGuardOffOnce(home, root, state);
+    }
   },
 
   translator() {

@@ -12,7 +12,7 @@
  * request and needs no login (an empty `CODEX_HOME` is enough — finding 3). Part 5/9 wires it
  * into a run before the codex adapter's synchronous invocation. */
 import { spawn } from "node:child_process";
-import { codexHookArg } from "./codex-write-guard.js";
+import { codexHookArg, type CodexHookDefinition } from "./codex-write-guard.js";
 import { readJsonFile, writeJsonAtomic } from "../../files/json-files.js";
 import { captureCappedOutput, releaseChildHandles, signalTree } from "../../process/process.js";
 import { codexHookTrustPath } from "../../paths.js";
@@ -37,6 +37,21 @@ interface CodexHookLookupOptions {
   env: NodeJS.ProcessEnv;
   cwd: string;
   definition: { matcher: string; command: string; timeout: number };
+  /** Wall-clock bound for the whole lookup; the group is killed at it. Defaults to 15 s. */
+  timeoutMs?: number;
+}
+
+/** Everything the batch lookup needs: as above, but for the whole set of hook definitions the
+ * run's argv will install (codex-backend.ts passes the write guard's and the kill guard's). The
+ * probe installs the SAME set, so the `hooks/list` keys codex reports are the position keys the
+ * run's `hooks.state` value matches — a probe that installed only one definition would report
+ * the wrong position for a hook that rides second in the run. */
+interface CodexHookTrustsOptions {
+  bin: string;
+  env: NodeJS.ProcessEnv;
+  cwd: string;
+  /** The installed definition set, in the order the run's `hooks.PreToolUse` value lists them. */
+  definitions: CodexHookDefinition[];
   /** Wall-clock bound for the whole lookup; the group is killed at it. Defaults to 15 s. */
   timeoutMs?: number;
 }
@@ -130,19 +145,24 @@ function describeError(error: unknown): string {
  * and the lookup rejects naming the cap rather than waiting out its deadline. */
 export const TRUST_PROBE_MAX_OUTPUT_BYTES = 1024 * 1024;
 
-/** Ask codex for the guard hook's trust. Spawns `<bin> -c <codexHookArg(definition)>
- * app-server` in `cwd` under `env`, in its own process group, sends the JSON-RPC sequence
- * above over stdio, and resolves with the trust from the first matching `hooks/list` hook.
+/** Ask codex for the trust of every definition in one set. Spawns `<bin> -c
+ * <codexHookArg(definitions)> app-server` in `cwd` under `env`, in its own process group, sends
+ * the JSON-RPC sequence above over stdio, and resolves with one trust per definition, in the
+ * definitions' order — the first hook in the reply whose `source` is `sessionFlags`,
+ * `eventName` `preToolUse` and `command` exactly that definition's, taking its `key` and
+ * `currentHash` as reported.
  *
- * It rejects on a timeout (`timeoutMs`), on the child exiting before the reply, on a JSON-RPC
- * `error`, on stdout passing `TRUST_PROBE_MAX_OUTPUT_BYTES` before the reply, and on codex
- * listing no session-flag PreToolUse hook with this command. The child's process group is
- * SIGKILLed whether the lookup settles by success, failure, or timeout, so no `app-server`
- * outlives the call. */
-export function lookupCodexHookTrust(opts: CodexHookLookupOptions): Promise<CodexHookTrust> {
+ * It rejects unless EVERY definition matches: a partial set would leave one hook untrusted and
+ * silently skipped at run time, so the run carries neither guard (together-or-neither,
+ * INV-CW6). It rejects on a timeout (`timeoutMs`), on the child exiting before the reply, on a
+ * JSON-RPC `error`, on stdout passing `TRUST_PROBE_MAX_OUTPUT_BYTES` before the reply, and on
+ * codex listing no session-flag PreToolUse hook with a definition's command. The child's
+ * process group is SIGKILLed whether the lookup settles by success, failure, or timeout, so no
+ * `app-server` outlives the call. */
+function lookupCodexHookTrusts(opts: CodexHookTrustsOptions): Promise<CodexHookTrust[]> {
   const timeoutMs = opts.timeoutMs ?? 15_000;
-  return new Promise<CodexHookTrust>((resolve, reject) => {
-    const child = spawn(opts.bin, ["-c", codexHookArg(opts.definition), "app-server"], {
+  return new Promise<CodexHookTrust[]>((resolve, reject) => {
+    const child = spawn(opts.bin, ["-c", codexHookArg(opts.definitions), "app-server"], {
       cwd: opts.cwd,
       env: opts.env,
       detached: true,
@@ -150,14 +170,14 @@ export function lookupCodexHookTrust(opts: CodexHookLookupOptions): Promise<Code
     });
     let settled = false;
     let buffer = "";
-    const finish = (err: Error | null, trust?: CodexHookTrust) => {
+    const finish = (err: Error | null, trusts?: CodexHookTrust[]) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signalTree(child, "SIGKILL");
       releaseChildHandles(child);
       if (err !== null) reject(err);
-      else resolve(trust!);
+      else resolve(trusts!);
     };
     const timer = setTimeout(() => {
       finish(new Error(`codex hook trust lookup timed out after ${timeoutMs} ms`));
@@ -177,9 +197,12 @@ export function lookupCodexHookTrust(opts: CodexHookLookupOptions): Promise<Code
         return;
       }
       if (m.id !== 2) return;
-      const trust = findTrust(m.result, opts.definition);
-      if (trust !== null) finish(null, trust);
-      else finish(new Error("codex listed no session-flag PreToolUse hook with this command"));
+      const trusts = opts.definitions.map((definition) => findTrust(m.result, definition));
+      if (trusts.some((trust) => trust === null)) {
+        finish(new Error("codex listed no session-flag PreToolUse hook with this command"));
+        return;
+      }
+      finish(null, trusts as CodexHookTrust[]);
     };
     child.stdout?.setEncoding("utf8");
     let stdoutBytes = 0;
@@ -220,6 +243,13 @@ export function lookupCodexHookTrust(opts: CodexHookLookupOptions): Promise<Code
       }
     }
   });
+}
+
+/** The trust of ONE definition, via the batch lookup with that definition alone — the shape
+ * test/codex-hook-trust.test.ts and the doctor's check use; a run resolves its whole definition
+ * set through `codexHookTrusts` so one app-server start answers every hook. */
+export function lookupCodexHookTrust(opts: CodexHookLookupOptions): Promise<CodexHookTrust> {
+  return lookupCodexHookTrusts({ ...opts, definitions: [opts.definition] }).then((trusts) => trusts[0]!);
 }
 
 /** The trimmed output of `<bin> --version`, or "" when the probe fails or prints nothing. It
@@ -268,14 +298,16 @@ function isTrust(value: unknown): value is { key: string; hash: string } {
   );
 }
 
-/** Resolve the guard hook's trust, cached per codex version and hook definition in
+/** Resolve every guard hook's trust, cached per codex version and hook definition in
  * `.tumwater/state/codex-hook-trust.json` so a run's argv never spawns `app-server` again.
- * Returns the trust, rejecting on a failed lookup.
+ * Returns one trust per definition, in the definitions' order, rejecting on a failed lookup.
  *
  * The cache key is the trimmed `<bin> --version` output plus `JSON.stringify(definition)`, so
  * a changed codex version, a changed hook command, or a changed `timeout` (which changes the
- * hash, finding 3) each re-look-up; each entry is `{key, hash, checkedAt}`. A hit resolves
- * without spawning `app-server`; a miss looks up and writes the entry atomically.
+ * hash, finding 3) each re-look-up; each entry is `{key, hash, checkedAt}`. When EVERY entry
+ * hits, no `app-server` starts; otherwise one lookup resolves the whole set and its entries are
+ * written atomically together. (A partial hit set still looks up once: the probe installs the
+ * whole definition set, so the reply answers every definition anyway.)
  *
  * A probe that failed or ran past its slice reports `""`, and such a probe-less run neither
  * reads nor writes the cache: an entry keyed without a version is a hit for EVERY later
@@ -287,12 +319,12 @@ function isTrust(value: unknown): value is { key: string; hash: string } {
  * `root` undefined (a hand run with no `.tumwater` root) looks up and caches nothing and never
  * creates a `.tumwater` directory — a hand run once minted a phantom `$TMPDIR/.tumwater` and
  * reddened every suite on the host (plans/codex-write-guard.md "Visibility"). */
-export async function codexHookTrust(
+export async function codexHookTrusts(
   root: string | undefined,
-  opts: CodexHookLookupOptions,
-): Promise<CodexHookTrust> {
+  opts: CodexHookTrustsOptions,
+): Promise<CodexHookTrust[]> {
   const timeoutMs = opts.timeoutMs ?? 15_000;
-  if (root === undefined) return lookupCodexHookTrust(opts);
+  if (root === undefined) return lookupCodexHookTrusts(opts);
   const file = codexHookTrustPath(root);
   // The version probe and the app-server lookup share one deadline (timeoutMs): a failed
   // lookup — a hung binary, an app-server that never answers — never delays a run past the
@@ -302,24 +334,39 @@ export async function codexHookTrust(
   // stays within the one deadline.
   const deadline = Date.now() + timeoutMs;
   const version = await codexVersion(opts.bin, opts.env, opts.cwd, Math.floor(timeoutMs / 3));
-  const cacheKey = `${version}${JSON.stringify(opts.definition)}`;
+  const cacheKeys = opts.definitions.map((definition) => `${version}${JSON.stringify(definition)}`);
   // A probe that reported nothing keys an entry every other probe-less run would match, so
   // that run bypasses the cache in both directions (see the doc comment above).
   const cacheable = version !== "";
   const cache = cacheable ? readJsonFile<Record<string, unknown>>(file) : undefined;
-  const hit = cache?.[cacheKey];
-  if (isTrust(hit)) return { key: hit.key, hash: hit.hash };
-  const trust = await lookupCodexHookTrust({
+  const hits = cacheable ? cacheKeys.map((cacheKey) => cache?.[cacheKey]) : [];
+  if (hits.length === opts.definitions.length && hits.every(isTrust)) {
+    return hits.map((hit) => ({ key: hit.key, hash: hit.hash }));
+  }
+  const trusts = await lookupCodexHookTrusts({
     ...opts,
     timeoutMs: Math.max(1, deadline - Date.now()),
   });
-  if (!cacheable) return trust;
+  if (!cacheable) return trusts;
   const next = { ...(cache ?? {}) };
-  next[cacheKey] = { key: trust.key, hash: trust.hash, checkedAt: Date.now() };
+  trusts.forEach((trust, i) => {
+    next[cacheKeys[i]!] = { key: trust.key, hash: trust.hash, checkedAt: Date.now() };
+  });
   try {
     writeJsonAtomic(file, next);
   } catch {
     // A cache write failure must never fail the lookup whose result it is only persisting.
   }
-  return trust;
+  return trusts;
+}
+
+/** The trust of ONE definition, cached as `codexHookTrusts` caches a set of one — the shape
+ * the standalone trust tests and the doctor's check use; a run resolves its whole definition
+ * set through `codexHookTrusts` so one app-server start answers every hook. */
+export async function codexHookTrust(
+  root: string | undefined,
+  opts: CodexHookLookupOptions,
+): Promise<CodexHookTrust> {
+  const [trust] = await codexHookTrusts(root, { ...opts, definitions: [opts.definition] });
+  return trust!;
 }

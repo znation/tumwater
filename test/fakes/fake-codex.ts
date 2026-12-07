@@ -45,11 +45,13 @@ const DEFAULT_ROLLOUT = [
 
 /** The node script that serves the trust lookup's `app-server`: answers `--version`, and for
  * `-c … app-server` reads the JSON-RPC lines and answers `initialize` with `{}` and
- * `hooks/list` with one sessionFlags preToolUse hook whose `command` is parsed from the `-c`
- * argument and whose `currentHash` is `sha256:` of it (plans/codex-write-guard.md "Trust
- * (parts 4–5)"). Each app-server start appends to `callsFile`; `hang` leaves it alive (writing
- * its pid to `pidFile`) for the timeout test; `mismatch` lists the hook under a `user` source
- * so the session-flag match fails. Shared by the run replay and the standalone server fake. */
+ * `hooks/list` with one sessionFlags preToolUse hook per `command=` occurrence in the `-c`
+ * argument (the write guard's and the kill guard's definitions ride one `hooks.PreToolUse`
+ * array), each keyed `pre_tool_use:<i>:0` by its position and hashed as `sha256:` of its
+ * command (plans/codex-write-guard.md "Trust (parts 4–5)"). Each app-server start appends to
+ * `callsFile`; `hang` leaves it alive (writing its pid to `pidFile`) for the timeout test;
+ * `mismatch` lists the hooks under a `user` source so the session-flag match fails. Shared by
+ * the run replay and the standalone server fake. */
 function appServerJs(opts: {
   callsFile: string;
   pidFile: string;
@@ -102,10 +104,12 @@ function appServerJs(opts: {
     "if (FLOOD) { for (let i = 0; i < FLOOD; i += 4096) fs.writeSync(1, 'y'.repeat(Math.min(4096, FLOOD - i))); setTimeout(function () {}, 60000); }",
     "if (HANG) { setTimeout(function () {}, 60000); }",
     'const toml = args[1] ?? "";',
-    "const command = parseCommand(toml);",
-    'const key = "/<session-flags>/config.toml:pre_tool_use:0:0";',
-    'const currentHash = "sha256:" + crypto.createHash("sha256").update(command).digest("hex");',
-    "const hook = { source: SOURCE, eventName: \"preToolUse\", command: command, key: key, currentHash: currentHash };",
+    "const commands = parseCommands(toml);",
+    "const hooks = commands.map(function (command, i) {",
+    "  return { source: SOURCE, eventName: \"preToolUse\", command: command,",
+    '    key: "/<session-flags>/config.toml:pre_tool_use:" + i + ":0",',
+    '    currentHash: "sha256:" + crypto.createHash("sha256").update(command).digest("hex") };',
+    "});",
     'process.stdin.setEncoding("utf8");',
     'let buf = "";',
     'process.stdin.on("data", function (chunk) {',
@@ -128,33 +132,43 @@ function appServerJs(opts: {
     '        } else if (RESULT_DATA !== null) {',
     '          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: RESULT_DATA }) + "\\n");',
     '        } else {',
-    '          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { data: [{ hooks: [hook] }] } }) + "\\n");',
+    '          process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { data: [{ hooks: hooks }] } }) + "\\n");',
     '        }',
     "      }",
     "    }",
     '    nl = buf.indexOf("\\n");',
     "  }",
     "});",
-    "function parseCommand(toml) {",
-    '  const idx = toml.indexOf("command=");',
-    '  if (idx < 0) return "";',
-    '  const open = toml.indexOf(\'"\', idx);',
-    '  if (open < 0) return "";',
+    "function parseCommands(toml) {",
+    "  const out = [];",
+    "  let at = 0;",
+    "  for (;;) {",
+    '    const idx = toml.indexOf("command=", at);',
+    "    if (idx < 0) return out;",
+    "    const parsed = parseCommandAt(toml, idx + 8);",
+    "    if (parsed === null) return out;",
+    "    out.push(parsed.value);",
+    "    at = parsed.next;",
+    "  }",
+    "}",
+    "function parseCommandAt(toml, from) {",
+    "  const open = toml.indexOf(String.fromCharCode(34), from);",
+    "  if (open < 0) return null;",
     '  let out = "";',
     "  let i = open + 1;",
     "  while (i < toml.length) {",
     "    const c = toml[i];",
-    '    if (c === \'"\') return out;',
+    "    if (c === String.fromCharCode(34)) return { value: out, next: i + 1 };",
     '    if (c === "\\\\") {',
     "      const n = toml[i + 1];",
     '      if (n === "\\\\") { out += "\\\\"; i += 2; continue; }',
-    '      if (n === \'"\') { out += \'"\'; i += 2; continue; }',
+    "      if (n === String.fromCharCode(34)) { out += String.fromCharCode(34); i += 2; continue; }",
     '      if (n === "u") { out += String.fromCodePoint(parseInt(toml.slice(i + 2, i + 6), 16)); i += 6; continue; }',
     "      out += n; i += 2; continue;",
     "    }",
     "    out += c; i += 1;",
     "  }",
-    "  return out;",
+    "  return null;",
     "}",
   ].join("\n");
 }

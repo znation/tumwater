@@ -79,10 +79,10 @@ test("the hook codex runs denies a stray apply_patch with the refusal as its rea
 test("codexHookArg and codexHookTrustArg produce exact TOML strings (part 3/9)", () => {
   const def = { matcher: "^apply_patch$", command: "n='node'; exec node ./write-guard-hook.js", timeout: 30 };
   assert.equal(
-    codexHookArg(def),
+    codexHookArg([def]),
     'hooks.PreToolUse=[{matcher="^apply_patch$",hooks=[{type="command",command="n=\'node\'; exec node ./write-guard-hook.js",timeout=30}]}]',
   );
-  assert.equal(codexHookTrustArg({ key: "c0de.x", hash: "abc123" }), 'hooks.state={"c0de.x"={trusted_hash="abc123"}}');
+  assert.equal(codexHookTrustArg([{ key: "c0de.x", hash: "abc123" }]), 'hooks.state={"c0de.x"={trusted_hash="abc123"}}');
 });
 
 test("tomlString escapes backslash, quote and control characters (part 3/9)", () => {

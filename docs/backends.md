@@ -371,9 +371,17 @@ the home's `sessions/` size.
 OpenCode runs carry: a PreToolUse hook passed with `-c` refuses an `apply_patch` that lands under
 the team root but outside the run's worktree. The hook is trusted through the same session-flag
 layer, keyed by a hash of its definition that Codex itself reports, cached in
-`codex-hook-trust.json`. Shell writes are not `apply_patch` and stay unchecked, as on every
-backend; only `apply_patch` is guarded. tumwater never passes `--dangerously-bypass-hook-trust`,
-which would run the target repo's own `.codex` hooks unreviewed.
+`codex-hook-trust.json`.
+
+**The kill guard.** Every codex run also carries the kill guard claude carries: a second trusted
+PreToolUse group on `Bash` refuses a command that kills processes by pattern — `pkill`/`killall`
+and `ps`/`pgrep` output fed into `kill` — with the rule shared in `src/agent/kill-guard.ts`.
+Both definitions ride ONE `hooks.PreToolUse` `-c` value (Codex is last-wins on the same key, so
+two `-c` values would replace, not add), and one batch trust lookup resolves both from Codex's
+own `hooks/list`; a lookup that fails for either definition leaves the run carrying neither.
+Shell writes other than pattern kills stay unchecked, as on every backend. tumwater never passes
+`--dangerously-bypass-hook-trust`, which would run the target repo's own `.codex` hooks
+unreviewed.
 
 See [plans/codex-backend.md](../plans/codex-backend.md) for the series' full design.
 

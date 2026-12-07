@@ -39,6 +39,15 @@ export function codexWriteRefusal(payload: unknown): string | null {
 /** The matcher the PreToolUse hook is registered with; codex sends only `apply_patch` here. */
 const HOOK_MATCHER = "^apply_patch$";
 
+/** One PreToolUse hook definition: the matcher codex filters tool calls by, the shell command
+ * that runs the hook, and its timeout in seconds. Shared by the write guard's and the kill
+ * guard's definitions (codex-kill-guard.ts). */
+export interface CodexHookDefinition {
+  matcher: string;
+  command: string;
+  timeout: number;
+}
+
 /** `s` as a TOML basic string, escaping `\`, `"` and every control character (U+0000–U+001F
  * and DEL), so a nodeBin or hook path with any of them still round-trips through a `-c` value. */
 export function tomlString(s: string): string {
@@ -67,21 +76,27 @@ export function codexWriteGuardDefinition(nodeBin: string = process.execPath): {
   return { matcher: HOOK_MATCHER, command, timeout: HOOK_TIMEOUT_SECONDS };
 }
 
-/** The `-c` value that installs `definition` as the session's PreToolUse hook, in codex's
- * `hooks.PreToolUse=[{matcher=…,hooks=[{type="command",command=…,timeout=…}]}]` inline-table
- * shape (finding 1). */
-export function codexHookArg(definition: {
-  matcher: string;
-  command: string;
-  timeout: number;
-}): string {
-  return `hooks.PreToolUse=[{matcher=${tomlString(definition.matcher)},hooks=[{type="command",command=${tomlString(definition.command)},timeout=${definition.timeout}}]}]`;
+/** The `-c` value that installs `definitions` as the session's PreToolUse hooks, in codex's
+ * `hooks.PreToolUse=[{matcher=…,hooks=[{type="command",command=…,timeout=…}]},…]` inline-table
+ * shape (finding 1). ALL definitions ride this ONE value: codex is last-wins on the same config
+ * key (codex-args.ts's reserved-prefix comment), so a second `-c hooks.PreToolUse=…` would
+ * replace the first group instead of adding to it. */
+export function codexHookArg(definitions: CodexHookDefinition[]): string {
+  const groups = definitions.map(
+    (definition) =>
+      `{matcher=${tomlString(definition.matcher)},hooks=[{type="command",command=${tomlString(definition.command)},timeout=${definition.timeout}}]}`,
+  );
+  return `hooks.PreToolUse=[${groups.join(",")}]`;
 }
 
-/** The `-c` value that trusts the hook identified by `trust.key` at `trust.hash`, in the
- * inline-table spelling `hooks.state={<key>={trusted_hash=<hash>}}`. The dotted
+/** The `-c` value that trusts every hook identified by a `trust.key` at its `trust.hash`, in the
+ * inline-table spelling `hooks.state={<key>={trusted_hash=<hash>},…}`. ALL trusts ride this ONE
+ * value for the same last-wins reason as codexHookArg. The dotted
  * `hooks.state."<key>".trusted_hash=` spelling is ignored by codex because the key contains
  * dots (finding 2). */
-export function codexHookTrustArg(trust: { key: string; hash: string }): string {
-  return `hooks.state={${tomlString(trust.key)}={trusted_hash=${tomlString(trust.hash)}}}`;
+export function codexHookTrustArg(trusts: { key: string; hash: string }[]): string {
+  const entries = trusts.map(
+    (trust) => `${tomlString(trust.key)}={trusted_hash=${tomlString(trust.hash)}}`,
+  );
+  return `hooks.state={${entries.join(",")}}`;
 }
