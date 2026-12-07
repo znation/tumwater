@@ -62,6 +62,16 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
   }
   // report-tip:end
 
+  // The " · N% cached · M% pre-edit" tail of the prompt-tokens tile: a share prints only when
+  // its counter is positive and the prompt total is positive (the shares already clamp to the
+  // prompt total above), so an all-zero reading leaves the tile with no tail.
+  function promptShareNote(prompt, cache, preEdit) {
+    const shares = [];
+    if (prompt > 0 && cache > 0) shares.push(Math.min(100, Math.round((100 * cache) / prompt)) + "% cached");
+    if (prompt > 0 && preEdit > 0) shares.push(Math.min(100, Math.round((100 * preEdit) / prompt)) + "% pre-edit");
+    return shares.length ? " · " + shares.join(" · ") : undefined;
+  }
+
   // The totals above the charts, each with its average per day of the window.
   function reportSummary(data) {
     const t = data.totals;
@@ -100,12 +110,7 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
         t.runs > 0 ? " · " + Math.min(100, Math.round((100 * failed) / t.runs)) + "% of runs" : undefined),
       tile("Output tokens", "bars", fmtTokens(t.tokensOut), perDay(t.tokensOut, (v) => fmtTokens(Math.round(v)))),
       tile("Prompt tokens", "bars", fmtTokens(prompt), perDay(prompt, (v) => fmtTokens(Math.round(v))),
-        (() => {
-          const shares = [];
-          if (prompt > 0 && cache > 0) shares.push(Math.min(100, Math.round((100 * cache) / prompt)) + "% cached");
-          if (prompt > 0 && preEdit > 0) shares.push(Math.min(100, Math.round((100 * preEdit) / prompt)) + "% pre-edit");
-          return shares.length ? " · " + shares.join(" · ") : undefined;
-        })()),
+        promptShareNote(prompt, cache, preEdit)),
       tile("Spent", "dollar", fmtUsd(t.costUsd), perDay(t.costUsd, fmtUsd),
         t.notionalCostUsd > 0 ? " · " + fmtUsd(t.notionalCostUsd) + " estimated" : undefined),
     ].join("");

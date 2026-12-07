@@ -176,6 +176,20 @@ export function pushCostAndNotionalLines(
   if (notional.length > 0) lines.push(rankedRoleLine(labels.notional, notional, usd));
 }
 
+/** The " (N% cached · M% before first edit)" caveat appended to the prompt-token cell: each
+ * share is clipped to the prompt total so a miscounted sub-count cannot print above 100%, and
+ * a zero or absent counter prints nothing (zero-means-absent). Only meaningful when the caller
+ * has already confirmed a positive `promptTokens`. */
+function promptTokenCaveat(t: ReportTotals): string {
+  const promptTokens = t.promptTokens ?? 0;
+  const parts: string[] = [];
+  if (t.cacheReadTokens && t.cacheReadTokens > 0)
+    parts.push(`${wholePercent(Math.min(t.cacheReadTokens, promptTokens), promptTokens)}% cached`);
+  if (t.preEditPromptTokens && t.preEditPromptTokens > 0)
+    parts.push(`${wholePercent(Math.min(t.preEditPromptTokens, promptTokens), promptTokens)}% before first edit`);
+  return parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+}
+
 /** The "**Totals:** …" line both renders print — one home so field order, units, and the ·
  * separators cannot drift between the day report and the --since window. `tail` carries the
  * cells only one shape has: the day report's features/bugs counts and the filing counts
@@ -184,16 +198,7 @@ export function pushCostAndNotionalLines(
 function totalsLine(t: ReportTotals, tail = ""): string {
   const promptCell =
     t.promptTokens && t.promptTokens > 0
-      ? ` · ${compactTokens(t.promptTokens)} prompt tokens${
-          (() => {
-            const parts: string[] = [];
-            if (t.cacheReadTokens && t.cacheReadTokens > 0)
-              parts.push(`${wholePercent(Math.min(t.cacheReadTokens, t.promptTokens), t.promptTokens)}% cached`);
-            if (t.preEditPromptTokens && t.preEditPromptTokens > 0)
-              parts.push(`${wholePercent(Math.min(t.preEditPromptTokens, t.promptTokens), t.promptTokens)}% before first edit`);
-            return parts.length > 0 ? ` (${parts.join(" · ")})` : "";
-          })()
-        }`
+      ? ` · ${compactTokens(t.promptTokens)} prompt tokens${promptTokenCaveat(t)}`
       : "";
   const failedCell = (t.failedRuns ?? 0) > 0 ? ` · ${plural(t.failedRuns!, "failed run")}` : "";
   return `**Totals:** ${compactTokens(t.tokensOut)} output tokens${promptCell} · ${t.runs} runs${failedCell} · ${t.commits} commits · ${usd(t.costUsd)}${tail}`;
