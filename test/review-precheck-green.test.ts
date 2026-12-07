@@ -117,8 +117,17 @@ const FIXED_ON_MAIN_TOOL =
 
 /** The base commit has `x-broken.txt` (check fails X) and the change branches from it; main then
  * removes it and the watch records the tip green. `alsoY` makes the change fail Y too. */
-async function fixedOnMainFixture(alsoY: boolean): Promise<{ root: string; wt: string }> {
+async function fixedOnMainFixture(
+  alsoY: boolean,
+  poisonSeed = false,
+): Promise<{ root: string; wt: string }> {
   const root = makeRepo();
+  if (poisonSeed) {
+    // The sibling poison test's contamination: a checkedAt green cached at the seed SHA every
+    // repo in this process shares, fresh enough to anchor fullCheckPlan's hourly skip.
+    const seed = sh(root, "git", "rev-list", "--max-parents=0", "HEAD").trim();
+    baselineCache.set(seed, { status: "green", sha: seed, checkedAt: Date.now() });
+  }
   fs.mkdirSync(path.join(root, "node_modules", ".bin"), { recursive: true });
   writeScript(path.join(root, "node_modules", ".bin", "buildcheck-tool"), FIXED_ON_MAIN_TOOL);
   fs.writeFileSync(path.join(root, "package.json"), projManifest({ build: "buildcheck-tool" }));
@@ -150,6 +159,30 @@ test("a gate failure beyond the base's red failures is still rejected on a green
     assert.match(String(eventsOfType(root, "review_rejected")[0]?.reasons), /Y/);
     assert.ok(!warningMessages(root).some((m) => m.includes("already failed")));
   });
+});
+
+// The gate-failure flake's twin of the policy poison test below: the same shared-seed-SHA
+// poison silenced this fixture's polls before the fullIntervalMinutes 0 fix. The discriminating
+// shape is the change whose ONLY offender is its red base's (alsoY false): it goes on to review
+// only the base's red verdict was recorded — a poisoned anchor that silences the base poll makes
+// the gate reject it as the change's own failure instead.
+test(
+  "a fixed-on-main fixture's watch polls record their verdicts under a poisoned shared seed SHA",
+  async () => {
+  const { root, wt } = await fixedOnMainFixture(false, true);
+  const seed = sh(root, "git", "rev-list", "--max-parents=0", "HEAD").trim();
+  try {
+    await withApprovePi(async () => {
+      const { result } = await reviewGate(root, wt);
+      assert.equal(result.decision, "approved");
+      assert.ok(
+        warningMessages(root).some((m) => m.includes("already failed") && m.includes("X")),
+        "the stale-base warning names the base's failing check",
+      );
+    });
+  } finally {
+    baselineCache.delete(seed);
+  }
 });
 
 // BUGS.md part 2/2: a policy scan names each offender as its own failing test (`violation

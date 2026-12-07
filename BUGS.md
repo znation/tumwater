@@ -30,14 +30,6 @@ a repeat nameless failure asks the gate command at main's tip fresh, not its cac
 
 `test/cli-issues-follow.test.ts`, `test/cli-quarantine-follow.test.ts`, `test/cli-reviews-follow.test.ts` and `test/history-follow.test.ts` each drive their follow with real sleeps and end with a whole-capture equality settle window (`assert.equal(cap.out(), before, "nothing printed after the follow ended")` across a real `sleep`). A late-flushed `node --test` stdout frame landing inside that window fails the equality — the mechanism that flaked `salvage -f repaints the kept list …` (2026-12-07, quarantined then fixed by migrating that file to the mock-clock `runFollowedView` driver in `test/fixtures/follow-fixtures.ts`). Reproduce with the same probe shape used for the salvage fix: inject a foreign `process.stdout.write` into the window; the equality fails. Fix: migrate each file to `runFollowedView` (or its bespoke mock-clock shape where the drive needs mid-follow steps), deleting the wall-clock helper. The hazard was confirmed by probe, not by an observed failure in these files.
 
-### `a gate failure beyond the base's red failures is still rejected on a green main` failed, then passed on the same tree (quarantined by tumwater 2026-12-07)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-a gate failure beyond the base's red failures is still rejected on a green main
-~~~~
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

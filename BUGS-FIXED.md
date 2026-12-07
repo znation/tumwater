@@ -5,6 +5,22 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a gate failure beyond the base's red failures is still rejected on a green main` failed, then passed on the same tree (quarantined by tumwater 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+Root cause: the shared mechanism the sibling policy-offender flake (fixed by bc339286d) named — a
+checkedAt green verdict cached at makeRepo's shared seed commit SHA anchored `fullCheckPlan`'s
+hourly skip and silenced this fixture's watch polls, so the base's red verdict went unrecorded and
+the gate's attribution flipped between runs. bc339286d moved this fixture to `watchPollConfig`
+(`fullIntervalMinutes: 0`) but left the entry open and added no poison regression pin for this
+fixture. This run adds one: `fixedOnMainFixture` takes `poisonSeed`, and a new test drives the
+discriminating shape — a change whose only offender is its red base's goes on to review only if
+the base's red verdict was recorded. Mutation-checked: with the fixture's polls reverted to
+`defaultConfig()`, the new test failed (rejected vs approved); restored, it passes.
+
+**Validation gap:** no-repro — the flake never reproduced deterministically (the whole file ran
+green on repeat); the instability's mechanism was confirmed by mutation, poisoning the shared seed
+SHA and reverting the fixture's poll config, and the covering suite re-ran after the fix.
+
 ### `salvage -f repaints the kept list until its parent exits, then prints nothing` failed, then passed on the same tree (quarantined by tumwater 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
