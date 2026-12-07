@@ -254,14 +254,17 @@ function rewordedTwin(
 export function refiledFixedBugFinding(head: string, base: string, archive: string): string | undefined {
   const keyed = (md: string, section: string) =>
     parseEntryDetails(md, section).map((e) => ({ ...e, key: finishedKey(e.title, FIXED_DATE_RE) }));
-  const held = [...keyed(archive, "Fixed"), ...keyed(head, "Fixed")];
+  const archiveFixed = keyed(archive, "Fixed");
+  const held = [...archiveFixed, ...keyed(head, "Fixed")];
   if (held.length === 0) return undefined;
+  // The entries this change added over the merge-base: both arms below scan the same list, so the
+  // base parse and its key set happen once.
   const openWas = new Set(keyed(base, "Open").map((e) => e.key));
-  for (const e of keyed(head, "Open")) {
-    if (openWas.has(e.key)) continue;
+  const newOpen = keyed(head, "Open").filter((e) => !openWas.has(e.key));
+  for (const e of newOpen) {
     const hit = held.find((h) => h.key === e.key);
     if (hit === undefined) continue;
-    const where = keyed(archive, "Fixed").some((a) => a.key === e.key) ? "BUGS-FIXED.md" : "BUGS.md's `## Fixed`";
+    const where = archiveFixed.some((a) => a.key === e.key) ? "BUGS-FIXED.md" : "BUGS.md's `## Fixed`";
     return (
       `this change adds BUGS.md "## Open" entry "${truncate(e.title, 160)}", but that bug is already ` +
       `closed: ${where} holds "${truncate(hit.title, 160)}" — delete this copy, or fold what it adds into ` +
@@ -273,9 +276,7 @@ export function refiledFixedBugFinding(head: string, base: string, archive: stri
   // names the records share instead of the words they use. Worded as a suspicion, because unlike
   // the exact match this is a heuristic — an author may genuinely mean a different defect at the
   // same site — and a stage finding is a fix-up turn's prompt, never a merge refusal.
-  const openWasKeys = new Set(keyed(base, "Open").map((e) => e.key));
-  for (const e of keyed(head, "Open")) {
-    if (openWasKeys.has(e.key)) continue;
+  for (const e of newOpen) {
     const twin = rewordedTwin(e, held);
     if (twin === undefined) continue;
     return (

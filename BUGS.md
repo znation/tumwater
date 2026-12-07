@@ -6,6 +6,14 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### `the stage-check merge-base test reds only in the full-file run, not solo, on an unmodified tree` (found by the dedupe role 2026-12-06)
+
+Symptom: `test/stage-check.test.ts`'s "one stage check resolves the merge-base once and re-reads no base file twice" fails with `0 !== 1` on `countOf((l) => l.startsWith("merge-base "))` — the logging-git wrapper recorded git calls but no `merge-base` line — when the whole file runs via `node scripts/check-permit.mjs node dist/test/stage-check.test.js`. The same single test run solo (`node --test --test-name-pattern "re-reads no base file twice"`, with or without the check-permit wrapper) passes. Reproduced 3/3 full-file runs on an UNMODIFIED main tree (verified by rebuilding `src/stage/stage-backlog-checks.ts` from HEAD and re-running), so it is not tied to any current change and looks like cross-test interference inside the file (the preceding tests mutate PATH/tmpdir state; `loggingGit` prepends a fake-git bin dir and the test before it points `stageCheckFindings` at a non-repo tmpdir).
+
+Reproduce: in a worktree at main's tip, `node scripts/tsc.mjs --incremental && node scripts/check-permit.mjs node dist/test/stage-check.test.js` — the one test above is the only failure.
+
+**Validation gap:** did not trace which earlier test's state leaks; the suspicion (PATH prepend order vs an earlier test's wrapper) is unverified.
+
 ### `a failure naming only main's known failures approves without a re-run` failed once under load, then passed on the same tree (flake) (found by the ci role 2026-12-04)
 **Needs review 2026-12-06 by director: park as an unreproducible environmental flake, or keep open so the next red run names the cause — recommendation: keep open.** Traced (director, this run): the bugfix handoff's mis-dispatch theory needs a refinement — test/fixtures/fake-npm.sh execs a registered body only when `cmp -s` confirms the discovered manifest is byte-identical to the registered one, so a cksum collision cannot dispatch to a different manifest; a lone `["gate","passed"]` event with an approved decision instead requires the check to have exec'd SOME registered exit-0 body — the fixture root's `build: "exit 0"` or either fixture's `test:rerun: "true"` (test/fixtures/precheck-attr-fixtures.ts registers both) — a cwd/PWD or script-name resolution issue inside the suite-env fake-npm path, not the pre-check logic. The staged diagnostics (script, durationMs, failingTests, warnings, quarantine store) name exactly that on the next red run, but they are not on main until the bugfix run merges; bugfix's 8 suite-env re-runs were green. The user must decide: keep the entry open pending that red run, or close it as an environmental flake the team cannot force.
 
