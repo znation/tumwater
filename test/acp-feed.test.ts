@@ -72,8 +72,9 @@ async function feedRig(): Promise<FeedRig> {
     sessionId: string;
     configOptions?: { id: string; currentValue: string }[];
   };
-  // Consume the open's two updates (title, greeting) so feed assertions count from zero.
-  while (client.notifications.length < 2) await client.nextNotification("session/update");
+  // Consume the open's three updates (title, greeting, command table) so feed assertions count
+  // from zero.
+  while (client.notifications.length < 3) await client.nextNotification("session/update");
   return { client, root, eventsFile, baseline: client.notifications.length, sessionId: result.sessionId };
 }
 
@@ -239,10 +240,12 @@ test("the tail starts at the log's end — history written before open is not re
   });
   const client = acpClientOver(toAgent, fromAgent);
   const result = (await client.request("session/new", { cwd: root })) as { sessionId: string };
-  while (client.notifications.length < 2) await client.nextNotification("session/update");
+  // Consume the open's three updates (title, greeting, command table) so the assertion counts
+  // only feed updates past the open.
+  while (client.notifications.length < 3) await client.nextNotification("session/update");
   // Let several poll cycles pass: the two pre-open events must never surface.
   await new Promise((resolve) => setTimeout(resolve, 120));
-  assert.equal(client.notifications.length, 2, "no feed updates for pre-open history");
+  assert.equal(client.notifications.length, 3, "no feed updates for pre-open history");
   client.close();
   assert.ok(result.sessionId);
 });
