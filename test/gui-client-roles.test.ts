@@ -365,3 +365,42 @@ test("roleTableRows shows a no-match row for an unmatched needle and an empty-te
   assert.equal(empty.length, 1);
   assert.match(empty[0]?.cells[0] ?? "", /No roles are enabled in tumwater.json/);
 });
+
+test("editSlot holds one open draft per slot: start seeds and repaints, roleIs matches only its own role, stop repaints, close clears silently", () => {
+  const paints: number[] = [];
+  interface Slot {
+    get(): { role: string; text: string } | null;
+    roleIs(role: string): boolean;
+    start(fields: { role: string; text: string }): void;
+    stop(): void;
+    close(): void;
+  }
+  // The row-actions region's only top-level free variable is rerender; the factory is the real
+  // one from the served script, not a test stand-in.
+  const { editSlot } = clientScope<{ editSlot(repaint: () => void): Slot }>(
+    ["format", "row-actions"], ["editSlot"],
+    { rerender: () => {} });
+  const slot = editSlot(() => paints.push(paints.length));
+  // Nothing open: no draft, no role matches.
+  assert.equal(slot.get(), null);
+  assert.equal(slot.roleIs("clean"), false);
+  assert.equal(paints.length, 0);
+  // start seeds the draft and repaints once.
+  slot.start({ role: "clean", text: "note" });
+  assert.deepEqual(slot.get(), { role: "clean", text: "note" });
+  assert.equal(slot.roleIs("clean"), true);
+  assert.equal(slot.roleIs("docs"), false, "a draft on one role does not open another's editor");
+  assert.equal(paints.length, 1, "start repaints");
+  // close clears without repainting (the save handlers and drawer close rely on the repaint
+  // that follows elsewhere).
+  slot.close();
+  assert.equal(slot.get(), null);
+  assert.equal(slot.roleIs("clean"), false);
+  assert.equal(paints.length, 1, "close does not repaint");
+  // stop clears and repaints (the discard path).
+  slot.start({ role: "docs", text: "x" });
+  slot.stop();
+  assert.equal(slot.get(), null);
+  assert.equal(slot.roleIs("docs"), false);
+  assert.equal(paints.length, 3, "start and stop each repaint");
+});
