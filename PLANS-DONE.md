@@ -47,6 +47,10 @@ guard's verified finding), so the deny decision reaches the model as the tool's 
   section pins the claude Bash hook citing its tests; test/invariants-doc.test.ts passes.
   docs/backends.md's claude section names the kill guard beside the write guard.
 
+### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (retired 2026-12-06 by the plan role)
+
+**Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in this file (part 2b/10, done 2026-12-06 by the feature role), and `startTeamDetached` is exported from src/cli/cli-start.ts, the `--detach` flag is specced in src/cli/cli-flag-specs.ts, documented in docs/cli.md, and pinned by test/start-detach.test.ts. This Planned heading was a stale duplicate left behind by the merge.**
+
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/paths.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts) — done 2026-12-06 by the feature role
 
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
