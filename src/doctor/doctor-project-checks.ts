@@ -636,7 +636,8 @@ const MAIN_RULE_FAILURE_WINDOW_MS = DAY_MS;
 const MAIN_RULE_FAILURE_MARKER = "fails the diff rules";
 
 /** The `warning` events whose message contains `marker` — the read both marker-driven
- * project rows (checkMainDiffRules and checkDroppedPostMergeReviews) ask for, so their
+ * project rows (markerRowOutcome, serving checkMainDiffRules and
+ * checkDroppedPostMergeReviews) ask for, so their
  * filter predicate cannot drift: a warning whose message is absent (an older event) is
  * never a hit, and the marker match is a plain substring like the watch's wording.
  * `e.type === "warning"` gates on the literal type, mirroring the warn shape warnEvent
@@ -644,6 +645,25 @@ const MAIN_RULE_FAILURE_MARKER = "fails the diff rules";
  * for the events this returns. */
 function warningEventsWithMarker(events: readonly HarnessEvent[], marker: string): HarnessEvent[] {
   return events.filter((e) => e.type === "warning" && typeof e.message === "string" && e.message.includes(marker));
+}
+
+/** The skeleton both marker-driven trailing-day doctor rows share (checkMainDiffRules and
+ * checkDroppedPostMergeReviews): read the window's events, collect the warning events whose
+ * message contains `marker`, answer `emptyMsg` when none fired, else hand the hit count and
+ * the most recent hit's message (the last in the window order, how each writer appends) to
+ * `row` and warn with its text. Each row's own wording stays at its call site; only the
+ * read-and-count shape is shared. ok/warn only — neither row ever fails a scripted pre-flight. */
+function markerRowOutcome(
+  root: string,
+  windowMs: number,
+  marker: string,
+  emptyMsg: string,
+  row: (count: number, latestMessage: string) => string,
+): CheckOutcome {
+  const { events } = readEventsSince(root, windowMs);
+  const hits = warningEventsWithMarker(events, marker);
+  if (hits.length === 0) return okOutcome(emptyMsg);
+  return warnOutcome(row(hits.length, String(hits[hits.length - 1]!.message)));
 }
 
 /** The doctor's `main diff rules` row: a `warning` the main watch logged when the review gate's
@@ -654,14 +674,15 @@ function warningEventsWithMarker(events: readonly HarnessEvent[], marker: string
  * the watch already writes, so the row cannot drift from the watch's wording; the most recent
  * hit names the tip and the rule. ok/warn only — it never fails a scripted pre-flight. */
 export function checkMainDiffRules(root: string): CheckOutcome {
-  const { events } = readEventsSince(root, MAIN_RULE_FAILURE_WINDOW_MS);
-  const hits = warningEventsWithMarker(events, MAIN_RULE_FAILURE_MARKER);
-  if (hits.length === 0) return okOutcome("no diff-rule failure on main in the last day");
-  const latest = hits[hits.length - 1]!;
-  return warnOutcome(
-    `${plural(hits.length, "diff-rule failure on main", "diff-rule failures on main")} in the last day — most recently ${String(
-      latest.message,
-    )} — the gate approved a diff the watch's rules reject; repair the tip or revert it with \`tumwater revert <sha>\``,
+  return markerRowOutcome(
+    root,
+    MAIN_RULE_FAILURE_WINDOW_MS,
+    MAIN_RULE_FAILURE_MARKER,
+    "no diff-rule failure on main in the last day",
+    (count, latest) =>
+      `${plural(count, "diff-rule failure on main", "diff-rule failures on main")} in the last day — `
+      + `most recently ${latest} — the gate approved a diff the watch's rules reject; `
+      + "repair the tip or revert it with `tumwater revert <sha>`",
   );
 }
 
@@ -688,11 +709,13 @@ const DROPPED_REVIEW_WINDOW_MS = DAY_MS;
  * from the drain's wording; the most recent hit names the commit. ok/warn only — an
  * unreviewed commit is operator signal, not a broken environment. */
 export function checkDroppedPostMergeReviews(root: string): CheckOutcome {
-  const { events } = readEventsSince(root, DROPPED_REVIEW_WINDOW_MS);
-  const hits = warningEventsWithMarker(events, DROPPED_REVIEW_MARKER);
-  if (hits.length === 0) return okOutcome("no post-merge review was dropped in the last day");
-  const latest = hits[hits.length - 1]!;
-  return warnOutcome(
-    `${plural(hits.length, "post-merge review was dropped", "post-merge reviews were dropped")} in the last day — the dropped review is gone and its commit stays unreviewed; most recently ${String(latest.message)}`,
+  return markerRowOutcome(
+    root,
+    DROPPED_REVIEW_WINDOW_MS,
+    DROPPED_REVIEW_MARKER,
+    "no post-merge review was dropped in the last day",
+    (count, latest) =>
+      `${plural(count, "post-merge review was dropped", "post-merge reviews were dropped")} in the last day — `
+      + `the dropped review is gone and its commit stays unreviewed; most recently ${latest}`,
   );
 }
