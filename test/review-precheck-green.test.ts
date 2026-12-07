@@ -101,6 +101,17 @@ test("a repeat nameless failure asks the gate command at main's tip fresh, not i
 
 // A branch behind a fix: its base was red with X (the watch recorded it), main's tip is green now.
 
+/** The watch-poll config this file's fixtures use: `fullIntervalMinutes: 0` restores one full
+ * run per new code head, so no poll is ever suspended. The baseline cache is process-wide and
+ * keyed by SHA, and makeRepo's seed commit SHA is shared by every repo in the process — a
+ * verdict an earlier test cached at that seed (a red opener's bisect runs the check there)
+ * becomes fullCheckPlan's anchor, and a fresh green anchor suspends the fixture's full check,
+ * leaving the fixture's base and tip verdicts unrecorded (the quarantined 2026-12-07 flake). */
+const watchPollConfig = () => ({
+  ...defaultConfig(),
+  check: { ...(defaultConfig().check ?? { command: "" }), fullIntervalMinutes: 0 },
+});
+
 const FIXED_ON_MAIN_TOOL =
   "#!/bin/sh\nout=0\n[ -f x-broken.txt ] && { echo '✖ X (1ms)'; out=1; }\n[ -f y.txt ] && { echo '✖ Y (1ms)'; out=1; }\nexit $out\n";
 
@@ -116,7 +127,7 @@ async function fixedOnMainFixture(alsoY: boolean): Promise<{ root: string; wt: s
   sh(root, "git", "commit", "-m", "main breaks X");
   uniqueMain(root);
   const watch = createMainWatch(root, "main");
-  watch.poll(mainSha(root), false, defaultConfig());
+  watch.poll(mainSha(root), false, watchPollConfig());
   await watch.idle();
   const wt = await ensureWorktree(root, ROLE, "main");
   fs.writeFileSync(path.join(wt, "package.json"), projManifest({ build: "buildcheck-tool" }));
@@ -125,7 +136,7 @@ async function fixedOnMainFixture(alsoY: boolean): Promise<{ root: string; wt: s
   commitIn(wt, "wip change");
   sh(root, "git", "rm", "x-broken.txt");
   sh(root, "git", "commit", "-m", "main fixes X");
-  watch.poll(mainSha(root), false, defaultConfig());
+  watch.poll(mainSha(root), false, watchPollConfig());
   await watch.idle();
   assert.deepEqual(knownMainFailures(root), [], "the newest verdict is green");
   return { root, wt };
@@ -156,8 +167,14 @@ const POLICY_BASE_FIXED_TOOL =
 /** A repo whose base is red on the comment-width scan at src/a.ts:10 and whose main has since
  * fixed it. `newOffender` adds the change's own offender at src/b.ts:20; `oldVerdict` seeds the
  * base verdict with only the aggregate title, as a saved verdict from before de1abd5b7 has. */
-async function policyStaleBaseFixture(opts: { newOffender: boolean; oldVerdict?: string }): Promise<{ root: string; wt: string }> {
+async function policyStaleBaseFixture(opts: { newOffender: boolean; oldVerdict?: string; poisonSeed?: boolean }): Promise<{ root: string; wt: string }> {
   const root = makeRepo();
+  if (opts.poisonSeed) {
+    // Simulate the contamination the flake suffered: a checkedAt green cached at the seed SHA
+    // every repo in this process shares, fresh enough to anchor fullCheckPlan's hourly skip.
+    const seed = sh(root, "git", "rev-list", "--max-parents=0", "HEAD").trim();
+    baselineCache.set(seed, { status: "green", sha: seed, checkedAt: Date.now() });
+  }
   fs.mkdirSync(path.join(root, "node_modules", ".bin"), { recursive: true });
   writeScript(path.join(root, "node_modules", ".bin", "buildcheck-tool"), POLICY_BASE_FIXED_TOOL);
   fs.writeFileSync(path.join(root, "package.json"), projManifest({ build: "buildcheck-tool" }));
@@ -169,7 +186,7 @@ async function policyStaleBaseFixture(opts: { newOffender: boolean; oldVerdict?:
   if (opts.oldVerdict !== undefined) {
     baselineCache.set(base, { status: "red", sha: base, failingTests: [opts.oldVerdict] });
   } else {
-    watch.poll(base, false, defaultConfig());
+    watch.poll(base, false, watchPollConfig());
     await watch.idle();
   }
   const wt = await ensureWorktree(root, ROLE, "main");
@@ -179,7 +196,7 @@ async function policyStaleBaseFixture(opts: { newOffender: boolean; oldVerdict?:
   commitIn(wt, "wip change");
   sh(root, "git", "rm", "a-break.txt");
   sh(root, "git", "commit", "-m", "main fixes its wide comment");
-  watch.poll(mainSha(root), false, defaultConfig());
+  watch.poll(mainSha(root), false, watchPollConfig());
   await watch.idle();
   assert.deepEqual(knownMainFailures(root), [], "the newest verdict is green");
   return { root, wt };
@@ -219,4 +236,29 @@ test("a base verdict saved before offender names keeps the name-only stale-base 
       "the old verdict's names, not the change's unlisted offender subtest, are the stale-base failures",
     );
   });
+});
+
+// BUGS.md 2026-12-07 (quarantined flake): the fixture's watch polls must record their verdicts
+// even when the process-wide baseline cache already holds a verdict at the repo's shared seed
+// commit SHA — makeRepo copies one template, so every repo in a test process shares that SHA,
+// and a checkedAt green cached there (another test's red-opener bisect) used to anchor
+// fullCheckPlan's hourly skip and silence both polls. The fixture now polls with
+// fullIntervalMinutes 0; this test pins that a poisoned seed anchor cannot do it.
+test("a policy fixture's watch polls record their verdicts under a poisoned shared seed SHA", async () => {
+  const { root, wt } = await policyStaleBaseFixture({ newOffender: false, poisonSeed: true });
+  const seed = sh(root, "git", "rev-list", "--max-parents=0", "HEAD").trim();
+  try {
+    await withApprovePi(async () => {
+      const { result } = await reviewGate(root, wt);
+      assert.equal(result.decision, "approved");
+      assert.ok(
+        warningMessages(root).some((m) => m.includes("already failed") && m.includes(POLICY_TITLE)),
+        "the stale-base warning names the aggregate scan the base failed",
+      );
+    });
+  } finally {
+    // The seed SHA is shared by every repo this process makes: drop the poison so a later
+    // test in this file cannot inherit it.
+    baselineCache.delete(seed);
+  }
 });

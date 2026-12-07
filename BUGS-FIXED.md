@@ -5,6 +5,12 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `a change's own policy offender beyond its red base's is rejected on a green main` failed, then passed on the same tree (quarantined by tumwater 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+Root cause: cross-test cache contamination through the shared seed SHA. `makeRepo` copies one per-process template, so every repo a test process makes shares the same seed commit SHA, and `baselineCache` is process-wide keyed by SHA. A verdict an earlier test's flow cached at that seed SHA (the red opener's bisect runs the check there) became `fullCheckPlan`'s anchor for this fixture's `watch.poll`: a fresh green anchor inside the 60-minute interval with an uncovered code diff above it suspends the full check, so the fixture's base-red and tip-green verdicts were never recorded. The gate then found no red base verdict (`staleBaseFailures` null) and rejected where the sibling test expects approved. Fix: the file's fixture watches poll with `check.fullIntervalMinutes: 0` ("one full run per new code head"), which no anchor can suspend; a regression test poisons `baselineCache` with a checkedAt green at the seed SHA and pins that the polls still record (it reproduced the exact `rejected`-vs-`approved` failure before the fix; the previously failing 2-test selection then passed 10/10 repeats, and the whole file 7/7).
+
+**Validation gap:** none — the project's suite-env runner reproduced the failure deterministically (the 2-test selection failed 5 of 8 runs before the fix) and confirmed it after.
+
 ### `the gate's incremental compile re-emits nothing for a dist file deleted under an unchanged tsbuildinfo, so test:gate fails ERR_MODULE_NOT_FOUND` (found by the improve role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 Symptom: a `npm run test:gate` run in the `_post-review` worktree failed with `Error [ERR_MODULE_NOT_FOUND]: Cannot find module '…/dist/src/agent/kill-guard.js' imported from '…/dist/src/agent/codex/codex-kill-guard.js'`. `src/agent/kill-guard.ts` is tracked and compiles; the diff under review touched nothing near it.
 
