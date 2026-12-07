@@ -383,6 +383,26 @@ test("session/cancel sent as a request answers null at once", async () => {
   assert.equal(result, null);
 });
 
+test("session/cancel with null or missing params still answers null and the notification stays silent", async (t) => {
+  // The transport passes wire params through untouched: a peer may send `"params": null` or
+  // no params at all. Both must read as the empty argument default, not crash on `null` — a
+  // cancel request answering internal-error is what fact 4 says Paseo refuses to wait on, and
+  // a cancel notification throwing lands on stderr instead of being silently ignored.
+  const consoleError = t.mock.method(console, "error", () => {});
+  const { client } = serverRig();
+  assert.equal(await client.request("session/cancel", null), null);
+  // No params key at all: the helper's `params: undefined` drops out of the JSON frame.
+  assert.equal(await client.request("session/cancel", undefined), null);
+  client.notify("session/cancel", null);
+  client.notify("session/cancel", undefined);
+  await drain();
+  assert.deepEqual(client.errors, []);
+  assert.equal(consoleError.mock.callCount(), 0);
+  // The server is still whole after all four frames.
+  const init = await client.request("initialize", {}) as { protocolVersion: number };
+  assert.equal(init.protocolVersion, PROTOCOL_VERSION);
+});
+
 test("the initialized notification is accepted silently and the server keeps answering", async (t) => {
   // "Silently" must mean no stderr report: a notify that throws is caught by the transport
   // and printed via console.error, never written to the wire — so only the console mock can
