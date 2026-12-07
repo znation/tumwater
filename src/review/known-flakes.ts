@@ -230,17 +230,16 @@ export function quarantineTests(root: string, tests: readonly string[] | undefin
       const text = typeof tail === "string" ? tail : (tail ?? []).join("\n");
       for (const test of new Set(tests)) {
         const have = entries.find((e) => e.test === test);
-        if (have) {
-          have.lastSeen = now;
-          have.count += 1;
-          if (have.bug !== "") {
-            have.recurred = true;
-            if (text) have.tail = text;
-          }
-        } else {
+        if (!have) {
           entries.push({ test, firstSeen: now, lastSeen: now, count: 1, bug: "", ...(text ? { tail: text } : {}) });
           added.push(test);
+          continue;
         }
+        have.lastSeen = now;
+        have.count += 1;
+        if (have.bug === "") continue;
+        have.recurred = true;
+        if (text) have.tail = text;
       }
       saveQuarantine(root, entries);
     }),
