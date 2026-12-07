@@ -83,11 +83,19 @@ test("logs --start-log -f follows appended lines and ends with its parent", asyn
     assert.equal(done, false, "still following while the parent is alive");
     parent = 1;
     await until(() => done);
-    const before = cap.out();
+    // Assert the view's own contract — the file's lines never print after the follow
+    // ended — not exact equality of the whole capture: node --test reports over stdout,
+    // and the runner's own frames can land in the window (the exit-capture hazard).
     fs.appendFileSync(file, "after the end\n");
     await sleep(700);
-    assert.equal(cap.out(), before, "nothing printed after the follow ended");
+    assert.ok(!cap.out().includes("after the end"), "the file's lines never print after the follow ended");
   } finally {
+    // A red assert must not leave the follow's poll alive: the watch's timer keeps the
+    // event loop — and so node --test — alive until the suite's ceiling kills the run.
+    // parent = 1 ends the watch on its next poll; the bounded wait lets it resolve
+    // before the capture is restored, so no late view line escapes to the real stdout.
+    parent = 1;
+    for (let i = 0; i < 100 && !done; i++) await sleep(10);
     cap.restore();
   }
 });
@@ -114,6 +122,8 @@ test("logs --start-log -f with no start log begins anyway and prints once the fi
     parent = 1;
     await until(() => done);
   } finally {
+    parent = 1; // Same failure-path cleanup as the tests above: end the follow on a red assert.
+    for (let i = 0; i < 100 && !done; i++) await sleep(10);
     cap.restore();
   }
 });
@@ -140,6 +150,31 @@ test("logs --start-log -f holds back a torn trailing line and prints it once, wh
     parent = 1;
     await until(() => done);
   } finally {
+    parent = 1; // Same failure-path cleanup as the tests above: end the follow on a red assert.
+    for (let i = 0; i < 100 && !done; i++) await sleep(10);
     cap.restore();
   }
+});
+
+test("logs --start-log -f follow resolves once its fake parent dies, even after a red assert", async () => {
+  // Regression for the suite hang (user-reported 2026-12-07): a red assert inside a follow
+  // test left the follow's poll alive and the test process never exited. The follow tests'
+  // finally blocks now end the follow; this pins the guarantee that cleanup relies on: the
+  // in-flight follow resolves on its own once the fake parent is gone, so the cleanup cannot
+  // itself hang. Without the watch honoring a live ppid change, done stays false below.
+  const repo = repoWithStartLog(["booted"]);
+  const cap = captureStdout();
+  let parent = 4242;
+  let done = false;
+  try {
+    void cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent, intervalMs: 10 }).then(() => (done = true));
+    assert.throws(() => {
+      throw new Error("a red mid-test assertion");
+    }, /a red mid-test assertion/);
+  } finally {
+    parent = 1;
+    for (let i = 0; i < 100 && !done; i++) await sleep(10);
+    cap.restore();
+  }
+  assert.ok(done, "the in-flight follow resolved once the fake parent died");
 });

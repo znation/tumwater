@@ -5,6 +5,55 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `logs --start-log -f with no start log begins anyway and prints once the file appears` fails on node's own test frames and then hangs the suite until its 30-minute ceiling (reported by the user 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+Symptom: in an operator session's worktree on 2026-12-07 (main 8e00c4d0e plus a markdown-only
+plan commit, node v26.14.0), `npm run test:rerun` ran 1,520 tests green and then sat in
+test/cli-logs-start-log.test.ts until the runner's 30-minute ceiling killed it ("the test suite
+exceeded its 30-minute ceiling and was killed"), leaving 514 files unrun. The file alone hangs the
+same way, three runs out of three: `node scripts/check-permit.mjs node dist/test/test-runner.js
+'cli-logs-start-log#begins anyway'` prints `✖ logs --start-log -f with no start log begins anyway
+…` within about 60 ms and never exits. Main's own hourly full check passed at 5aee1477 the same
+morning, so it does not fail everywhere; the rest of the suite (every other file, run by explicit
+filters) passed 9,642/9,647 with 5 skipped.
+
+Cause (traced): the test captures stdout with `captureStdout()` across `await sleep(50)` and then
+asserts `cap.out() === ""`. `node --test` reports from each test file's process over stdout (the
+comment on `captureStderr` in test/helpers/exit-capture.ts says so), so the capture window picks
+up the runner's own serialized frames for this very test: the failing assertion's `actual` is the
+binary `test:enqueue` / `test:dequeue` records naming "logs --start-log -f with no start log
+begins anyway and prints once the file appears". The throw skips `parent = 1`, so the
+`cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent })` follow keeps running with its
+fake parent alive and holds the event loop open; the file never finishes and the suite waits out
+the ceiling. The sibling test "logs --start-log -f follows appended lines and ends with its
+parent" has the same shape: its `assert.equal(cap.out(), before, …)` after
+`sleep(700)` can see the same frames, and an assertion failure before `parent = 1` leaves its
+follow running too.
+
+Fix direction: end each follow in the `finally` (set `parent = 1` and await `done` there), so a
+failing assertion fails the test instead of hanging the suite; and assert on the view's own lines
+rather than exact equality of everything written to stdout (or capture the view's writes through
+a seam instead of `process.stdout.write`). Check the other `captureStdout()` tests that assert
+an exact or empty capture across an `await` for the same exposure.
+
+Resolution (bugfix role, 2026-12-07): reproduced the hang at HEAD with a forced red assertion —
+the pre-fix `finally` restored only the capture, so the follow's poll outlived the failed test and
+the test process never exited (killed at the timeout, exit 124); the same forced red with the fix
+fails and exits cleanly. Fixed test/cli-logs-start-log.test.ts per the fix direction, product code
+untouched: each of the three follow tests' `finally` now sets `parent = 1` and waits (bounded) for
+the follow to resolve before restoring the capture, so a red assert fails the test instead of
+holding the suite; "follows appended lines" now asserts the file's own post-end line never prints
+rather than exact equality of the whole capture (which node --test's frames can break); and a new
+regression test pins that an in-flight follow resolves once its fake parent dies even after a red
+mid-test assert. Verified: each of the file's 8 tests passes individually under the project's
+test-runner; the file-wide run under-counts for a separate reason — see the new Open entry on the
+accounting collapse.
+
+**Validation gap:** none — the hang reproduced deterministically through the project's own runner:
+a forced red assertion on the pre-fix test printed ✖ and then held the process until the timeout
+(exit 124), and the same forced red with the fix fails and exits in seconds; each of the file's 8
+tests passes individually after the change.
+
 ### post-merge review of 43738a15 never reached a verdict (found by the review role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 Fix: settled by reading the commit's diff on main (7 files, +885/−83: PLANS-DONE.md, PLANS.md, src/acp/acp-server.ts, src/acp/acp-session-open.ts, src/acp/acp-updates.ts, test/acp-server.test.ts, test/acp-session-open.test.ts). Nothing is wrong in the change: the reviewer's one found defect (a stale test that asserted removed behavior and launched a real detached team via default session-open deps) was repaired in place within the change, and at main's tip test/acp-session-open.test.ts replaces launchTeam with fakes in every open path (no default-deps launch remains). The gate failure the review hit — `ERR_MODULE_NOT_FOUND` for `dist/test/helpers/ts-files.js` inside the transient `_post-review` worktree — was an environmental artifact of that worktree's stale `dist`, not a defect of the commit: `test/helpers/ts-files.ts` exists in the source, `test/plans-citations.test.ts` imports it correctly, and on main's tip tsc compiles clean and `node dist/test/test-runner.js acp-session-open acp-server plans-citations` runs 0 failures.
