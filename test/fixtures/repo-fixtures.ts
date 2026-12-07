@@ -520,3 +520,14 @@ export function teamWorkspace(): { root: string; slot: string } {
   makeRepo(slot);
   return { root, slot };
 }
+
+/** A repo whose BUGS.md is `bugs`, committed, with `.tumwater/` (the locks' and quarantine's
+ * parent) kept out of git status. Shared by the bug-waits and main-watch-quarantine suites. */
+export function repoWithBugs(bugs: string): string {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", bugs, "seed bugs");
+  fs.mkdirSync(path.join(root, ".tumwater"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
+  fs.appendFileSync(path.join(root, ".git", "info", "exclude"), ".tumwater/\n");
+  return root;
+}

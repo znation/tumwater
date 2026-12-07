@@ -11,28 +11,8 @@ import { settleQuarantine, startQuarantineHousekeeping } from "../src/baseline/m
 import { newMainWatchState } from "../src/baseline/main-watch-state.js";
 import { loadQuarantine, markQuarantineFiled, quarantineTests } from "../src/review/known-flakes.js";
 import { warningMessages } from "./fixtures/log-fixtures.js";
-import { makeRepo, seedCommit, sh } from "./fixtures/repo-fixtures.js";
-
-/** A BUGS.md with one quarantine entry for `test`, its body ending with `notes`. */
-function bugsWith(test: string, notes: string): string {
-  return (
-    `# Bugs\n\n## Open\n\n### \`${test}\` failed, then passed on the same tree (quarantined by tumwater 2026-10-24)\n\n` +
-    `The check failed on this test and then passed on a re-run of the same tree.\n\n` +
-    `**Progress 2026-10-24 by bugfix:** not reproduced.\n\n${notes}\n\n` +
-    `### Another bug (found by qa 2026-11-01)\n\nStill open.\n\n## Fixed\n`
-  );
-}
-
-/** A repo whose BUGS.md is `bugs`, committed, with `.tumwater/` (the locks' and quarantine's
- * parent) kept out of git status. */
-function repoWithBugs(bugs: string): string {
-  const root = makeRepo();
-  seedCommit(root, "BUGS.md", bugs, "seed bugs");
-  fs.mkdirSync(path.join(root, ".tumwater"), { recursive: true });
-  fs.mkdirSync(path.join(root, ".git", "info"), { recursive: true });
-  fs.appendFileSync(path.join(root, ".git", "info", "exclude"), ".tumwater/\n");
-  return root;
-}
+import { sh, repoWithBugs } from "./fixtures/repo-fixtures.js";
+import { bugsWith } from "./fixtures/backlog-fixtures.js";
 
 const DAYS_AGO = "2026-01-01";
 
