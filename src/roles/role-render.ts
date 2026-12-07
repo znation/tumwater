@@ -8,6 +8,7 @@ import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
+import { capHoldPhrase } from "./role-view-cap.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "./role-notes-write.js";
 import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
 
@@ -450,7 +451,7 @@ function spendLine(p: RoleViewPayload): string[] {
 function dailyCapLine(p: RoleViewPayload): string[] {
   if (!p.dailyCap) return [];
   const dc = p.dailyCap;
-  let cap = `- Daily cap: ${usd(dc.spentUsd)} of ${usd(dc.capUsd)} spent today (${dc.over ? "holding now — no new runs until local midnight" : "not holding"})`;
+  let cap = `- Daily cap: ${usd(dc.spentUsd)} of ${usd(dc.capUsd)} spent today (${capHoldPhrase(dc.over)})`;
   if (dc.roleIds.length > 1) cap += ` · shared by ${dc.roleIds.join(", ")}`;
   if (p.dailyCapHitAt !== undefined) cap += ` · ~cap at ${clockHm(p.dailyCapHitAt)}`;
   return [cap];

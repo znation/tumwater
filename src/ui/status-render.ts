@@ -13,6 +13,7 @@ import { idleClaimText, isActivePhase, promptCell, roleRowCells, onErrorStreak, 
 import { runProgress } from "./run-progress-model.js";
 import { eventTypeLabel } from "../events/event-labels.js";
 import { roleLabel } from "../roles/role-labels.js";
+import { capHoldPhrase } from "../roles/role-view-cap.js";
 import { yieldMultiplierFor, yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { phaseTone, resultTone, type Tone } from "./tone.js";
 import { teamAlerts } from "./team-alerts.js";
@@ -612,7 +613,7 @@ function renderStatusSpans(
   // taking a column. Absent (byte-identical table) on a team with no user-defined roles.
   if (snap.roleCaps) {
     for (const cap of snap.roleCaps) {
-      const holding = cap.over ? "holding now — no new runs until local midnight" : "not holding";
+      const holding = capHoldPhrase(cap.over);
       let text = `daily cap (${roleLabel(cap.base)}): ${usd(cap.spentUsd)} of ${usd(cap.capUsd)} spent today (${holding})`;
       if (cap.roleIds.length > 1) text += ` · shared by ${cap.roleIds.join(", ")}`;
       if (cap.capHitAt !== null) text += ` · ~cap at ${clockHm(cap.capHitAt)}`;

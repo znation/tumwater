@@ -1,4 +1,5 @@
 import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../../config/config-schema.js";
+import { CAP_HOLDING_PHRASE, CAP_NOT_HOLDING_PHRASE } from "../../roles/role-view-cap.js";
 
 /** The dashboard role drawer's Configuration section, browser-side: what the role runs on and
  * carries, with the editors' open/closed rows, built from the same /api/role payload the CLI's
@@ -243,7 +244,7 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       const dc = view.dailyCap && typeof view.dailyCap === "object" ? view.dailyCap : null;
       const editing = capEdit.roleIs(role);
       const capBody = dc
-        ? fmtUsd(num(dc.spentUsd)) + " of " + fmtUsd(num(dc.capUsd)) + " spent today (" + (dc.over ? "holding now — no new runs until local midnight" : "not holding") + ")" +
+        ? fmtUsd(num(dc.spentUsd)) + " of " + fmtUsd(num(dc.capUsd)) + " spent today (" + (dc.over ? "${CAP_HOLDING_PHRASE}" : "${CAP_NOT_HOLDING_PHRASE}") + ")" +
           (Array.isArray(dc.roleIds) && dc.roleIds.length > 1 ? " · shared by " + dc.roleIds.join(", ") : "") +
           (typeof view.dailyCapHitAt === "number" ? " · ~cap at " + clockHm(view.dailyCapHitAt) : "")
         : "no cap";

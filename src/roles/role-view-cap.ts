@@ -12,6 +12,20 @@ import { roleCapVerdicts } from "../gates/role-cap-gates.js";
 import { projectCapHit } from "../budget/budget.js";
 import { DIRECTOR_ROLE } from "./roles.js";
 
+/** The status wording for whether a role's daily cap holds it right now: an over-cap role reads
+ * the holding phrase, everyone else "not holding". One home for the wording so the status
+ * table's footnote (status-render.ts), the role view's Daily cap line (role-render.ts), and the
+ * dashboard's role drawer (gui-client-drawer-config.ts — browser code, which takes the two
+ * strings through String.raw interpolation) cannot drift apart. */
+export const CAP_HOLDING_PHRASE = "holding now — no new runs until local midnight";
+export const CAP_NOT_HOLDING_PHRASE = "not holding";
+
+/** The parenthetical of a daily-cap line: the role is holding (over cap) or not (see
+ * CAP_HOLDING_PHRASE / CAP_NOT_HOLDING_PHRASE above). */
+export function capHoldPhrase(over: boolean): string {
+  return over ? CAP_HOLDING_PHRASE : CAP_NOT_HOLDING_PHRASE;
+}
+
 /** The per-role daily cap — "what is this role's cap and where is it hit?": the per-role
  * daily cap and its forecast hit instant, answered by the verdict the scheduler's gate shares
  * (roleCapVerdicts) over the base role's instances (the extra sibling loadRunnerState reads
