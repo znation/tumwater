@@ -113,7 +113,7 @@ export function claudeArgs(opts: ClaudeArgOptions): { args: string[]; stdin: str
     "Bash,Read,Edit,Write,Glob,Grep",
     "--setting-sources",
     "project",
-    // The write guard's PreToolUse hook (claude-write-guard.ts).
+    // The write guard's and the kill guard's PreToolUse hooks (claude-write-guard.ts).
     "--settings",
     writeGuardSettings(opts.cwd),
     "--strict-mcp-config",

@@ -234,6 +234,16 @@ claude tool call is judged stalled by the buffered-command wall-clock threshold 
 minutes, twice `toolCallStallSeconds` — instead of the silence window pi uses; a long claude
 verify run therefore raises no false alarm.
 
+**The tool guards.** Every claude run's `--settings` carries two PreToolUse hook groups (hooks run
+under `--permission-mode bypassPermissions` too, and a hook's `deny` decision reaches the model as
+the tool's error): the write guard's `Edit|Write` group refuses a write under the team root but
+outside the run's worktree (the rule in `src/agent/write-guard.ts`), and the kill guard's `Bash`
+group refuses a command that kills processes by pattern — `pkill`/`killall` and `ps`/`pgrep` output
+fed into `kill` — with the shared rule in `src/agent/kill-guard.ts`, the same net pi's
+kill-guard extension carries (`src/pi-extension/kill-guard.ts`). The rules are read-only over the
+payload's text, so they fail open: a broken hook lets the call through rather than stopping every
+edit or command of a run.
+
 See [plans/agent-backends.md](../plans/agent-backends.md) for the series' full design.
 
 ## OpenCode (`backend: "opencode"`)

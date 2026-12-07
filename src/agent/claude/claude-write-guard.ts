@@ -1,6 +1,8 @@
 /** claude's half of the write guard (src/agent/write-guard.ts holds the rule): a PreToolUse hook on
  * the file-writing tools, passed to each run through `--settings`, refuses a write under the team
- * root but outside the run's worktree.
+ * root but outside the run's worktree. The same `--settings` value carries claude's half of the
+ * kill guard beside it (claude-kill-guard.ts): a second PreToolUse group on the Bash tool that
+ * refuses a pattern kill.
  *
  * Hooks run under `--permission-mode bypassPermissions` too, and a hook's `deny` decision blocks
  * the call and hands its reason to the model (checked live with claude 2.1.295 on 2026-10-23).
@@ -23,12 +25,16 @@ const WRITE_TOOLS = ["Edit", "Write"] as const;
  * hook path resolves from this module, so a staged build (.tumwater/build/<sha>) runs its own
  * copy. */
 export function writeGuardSettings(cwd: string, nodeBin: string = process.execPath): string {
-  const hook = fileURLToPath(new URL("./claude-write-guard-hook.js", import.meta.url));
-  const command = nodeFallbackExec(nodeBin, hook, cwd);
+  const writeHook = fileURLToPath(new URL("./claude-write-guard-hook.js", import.meta.url));
+  const killHook = fileURLToPath(new URL("./claude-kill-guard-hook.js", import.meta.url));
   return JSON.stringify({
     hooks: {
       PreToolUse: [
-        { matcher: WRITE_TOOLS.join("|"), hooks: [{ type: "command", command, timeout: HOOK_TIMEOUT_SECONDS }] },
+        {
+          matcher: WRITE_TOOLS.join("|"),
+          hooks: [{ type: "command", command: nodeFallbackExec(nodeBin, writeHook, cwd), timeout: HOOK_TIMEOUT_SECONDS }],
+        },
+        { matcher: "Bash", hooks: [{ type: "command", command: nodeFallbackExec(nodeBin, killHook), timeout: HOOK_TIMEOUT_SECONDS }] },
       ],
     },
   });

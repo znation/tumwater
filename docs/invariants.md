@@ -5952,9 +5952,17 @@ instead of skipping its re-review".
 
 **Guarantee.** The bundled `kill-guard` pi extension (loaded on every pi run) blocks a `bash` `tool_call` whose command `patternKillRefusal` refuses, returning the refusal as the tool's error. It refuses `pkill`/`killall` spelled as a command word (behind a command-boundary so a line that only mentions them passes), and a command that reads the process table (`ps`/`pgrep`) and feeds it into `kill`, whether through `xargs … kill` or a `$(ps|pgrep)` substitution next to a `kill`. A specific-PID kill like `kill $!` and a command that only reads or mentions the table pass, as does a non-string command, a missing input, or any non-`bash` tool. It fails open like the write guard: an unexpected failure lets the call through rather than stopping every bash command of the run, and the run's prompt rule (KILL_BY_PID_RULE) and its process-group sweep stay as the backstops.
 
-**Binds.** `src/pi-extension/kill-guard.ts` (`patternKillRefusal`, `guardKillToolCall`, the default export) and `src/pi/pi-args.ts` (`bundledExtensionPaths`).
+**Binds.** `src/agent/kill-guard.ts` (`patternKillRefusal`, `PATTERN_KILL_REFUSAL` — the rule, shared with claude) and the pi adapter `src/pi-extension/kill-guard.ts` (`guardKillToolCall`, the default export), loaded by `src/pi/pi-args.ts` (`bundledExtensionPaths`).
 
 **Pinned by.** `test/kill-guard.test.ts` — "pkill and killall used as a command word are refused", "ps or pgrep output fed into kill is refused", "commands that only read or mention the process table pass", "non-bash tools and malformed calls pass (fail-open)" and "the extension registers the guard as the tool_call handler"; `test/pi-args.test.ts` — "piArgs loads the context-shake extension right after bounded-output" and "piArgs no longer loads the role-notes extension (notes ride tumwater-notes)".
+
+### INV-KG2: a claude run's Bash tool refuses pattern kills through a PreToolUse hook beside the write guard's
+
+**Guarantee.** Every claude run's `--settings` value is one JSON object whose `hooks.PreToolUse` array holds the unchanged "Edit|Write" write-guard group and a "Bash" group that runs the compiled claude-kill-guard-hook.js with this process's node (`nodeFallbackExec`, HOOK_TIMEOUT_SECONDS). The hook reads the payload (`tool_name` "Bash", `tool_input.command` through `patternKillRefusal`) and prints a `deny` decision with exactly PATTERN_KILL_REFUSAL as its `permissionDecisionReason` when the command is a pattern kill. A specific-PID kill like `kill $! 123`, a bare `ps aux` read, any non-Bash tool, and a payload too broken to read print nothing — the call runs — the same fail-open shape as the write guard's hook.
+
+**Binds.** `src/agent/kill-guard.ts` (the rule), `src/agent/claude/claude-kill-guard.ts` (the payload reader), `src/agent/claude/claude-kill-guard-hook.ts` (the hook entry point), `src/agent/claude/claude-write-guard.ts` (the two `PreToolUse` groups in the `--settings` value) and `src/agent/claude/claude-args.ts` (the `--settings` flag).
+
+**Pinned by.** `test/claude-kill-guard.test.ts` — "a claude run's --settings carries the write guard's group and a Bash kill-guard group", "a Bash payload that pattern-kills is denied with the refusal as its reason" and "the kill-guard refusal reads only a Bash tool's command".
 
 ## Run deadline progress grace: a fired deadline grants at most one short grace, and a run reaches that branch at most once
 

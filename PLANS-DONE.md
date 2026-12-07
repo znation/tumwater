@@ -5,6 +5,48 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pattern-kill guard beyond pi, part 1/2: the pattern-kill rule moves to a shared module and every claude run carries it as a PreToolUse hook on Bash (planned 2026-12-06 by the plan role; independent of the waiting Paseo ACP series — it touches the agent backends, the pi kill-guard extension and docs only; touches src/agent/kill-guard.ts src/pi-extension/kill-guard.ts src/agent/claude/claude-kill-guard.ts src/agent/claude/claude-kill-guard-hook.ts src/agent/claude/claude-args.ts docs/invariants.md docs/backends.md test/kill-guard.test.ts test/claude-kill-guard.test.ts) — done 2026-12-06 by the feature role
+
+**Goal.** The no-pattern-kill rule (KILL_BY_PID_RULE, src/prompt/prompt.ts) has a tool-layer net on
+pi only (INV-KG1): a claude run can still answer a timed-out check with `pkill -f test-runner` and
+take down the team's own in-flight checks — the exact incident the kill guard was built for
+(src/pi-extension/kill-guard.ts's header records the 2026-10-28 `ps aux | grep test-runner | xargs
+kill` case). The write guard already reaches every backend from one shared rule
+(src/agent/write-guard.ts); the kill guard gets the same shape, starting with claude.
+
+**Approach.** Move `patternKillRefusal` and `PATTERN_KILL_REFUSAL` from
+src/pi-extension/kill-guard.ts into a new src/agent/kill-guard.ts (the rule alone, no pi types);
+src/pi-extension/kill-guard.ts keeps `guardKillToolCall` and the default export and imports the
+rule, so pi's behavior and test/kill-guard.test.ts are unchanged (the pi-extension write guard
+already imports its rule from src/agent/write-guard.ts — the same staging precedent). For claude: a
+new src/agent/claude/claude-kill-guard.ts computes the refusal from a PreToolUse payload
+(`tool_name` "Bash", `tool_input.command` through `patternKillRefusal`), and a new
+claude-kill-guard-hook.ts entry point runs it through the existing `runGuardHook`
+(src/agent/write-guard.ts) — no worktree argument, the rule reads only the command.
+claude-args.ts's single `--settings` value becomes one JSON object whose `hooks.PreToolUse` array
+holds two groups: the existing "Edit|Write" write-guard group unchanged, and a new "Bash" group
+running the compiled claude-kill-guard-hook.js with this process's node (`nodeFallbackExec`,
+HOOK_TIMEOUT_SECONDS), built beside the write guard's group in claude-write-guard.ts. Claude allows
+the Bash tool (claude-args.ts's `--tools`), and hooks run under bypassPermissions too (the write
+guard's verified finding), so the deny decision reaches the model as the tool's error.
+
+**Files touched.** src/agent/kill-guard.ts (new), src/pi-extension/kill-guard.ts, src/agent/claude/claude-kill-guard.ts (new), src/agent/claude/claude-kill-guard-hook.ts (new), src/agent/claude/claude-write-guard.ts, src/agent/claude/claude-args.ts, docs/invariants.md, docs/backends.md, test/claude-kill-guard.test.ts (new) — test/kill-guard.test.ts needed no change: the pi extension re-exports the rule, so it passes as written.
+
+**Acceptance criteria.**
+- A claude run's `--settings` value parses as one object whose `hooks.PreToolUse` array holds the
+  unchanged "Edit|Write" group and a "Bash" group whose command runs the compiled
+  claude-kill-guard-hook.js — pinned by a test reading claude-args's output.
+- A PreToolUse payload for Bash whose command is `pkill -f "dist/test/test-runner.js"` is denied
+  with exactly PATTERN_KILL_REFUSAL as the `permissionDecisionReason`; `kill $! 123`, a bare
+  `ps aux` read, and any non-Bash tool print nothing, and a payload too broken to read fails open
+  (no denial), as the write guard's hook does today.
+- `patternKillRefusal` and `PATTERN_KILL_REFUSAL` are defined in src/agent/kill-guard.ts and
+  imported by src/pi-extension/kill-guard.ts; test/kill-guard.test.ts passes with no behavior
+  change to the pi extension.
+- docs/invariants.md: INV-KG1's Binds names src/agent/kill-guard.ts and the pi adapter, and a new
+  section pins the claude Bash hook citing its tests; test/invariants-doc.test.ts passes.
+  docs/backends.md's claude section names the kill guard beside the write guard.
+
 ### Paseo ACP, part 2b/10: `tumwater start --detach` launches the team in the background with its output in a log file (planned 2026-12-06 by the operator at the user's direction; split from part 2/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 2a/10 landed; touches src/cli/cli-start.ts src/paths.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts) — done 2026-12-06 by the feature role
 
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and a
