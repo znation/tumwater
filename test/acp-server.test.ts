@@ -3,8 +3,9 @@
  * cancel ending an open turn, the error frames, and one spawned session whose every stdout
  * line is JSON-RPC. The checkout shapes use real temp git repositories — the resolver, the
  * branch reader and the config probe are the product's own — except the non-git shape, which
- * only needs the real probe to fail, and the empty-branch probe, which overrides the branch
- * reader through serverRig to return "" (no real git checkout can report that). */
+ * only needs the real probe to fail, and the empty- and no-branch probes, which override the
+ * branch reader through serverRig to return "" or null (no real git checkout reports "", and
+ * the null answer stands in for a branch the reader cannot name). */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -173,6 +174,26 @@ test("session/new with an empty branch shows the project name without parenthese
   assert.match(result.sessionId, /^tw-test-\d+$/);
   const text = await chunkText(client, 0);
   // The message shows the project name (basename of repo) without a parenthesized branch.
+  const projectName = path.basename(repo);
+  assert.equal(
+    text,
+    `Tumwater ACP is connected to ${projectName}. The checkout is not initialized — run ` +
+      "`tumwater init` there for now. /help lists what works now."
+  );
+});
+
+test("session/new with no branch name shows the project name without parentheses", async () => {
+  // connectedWhere's `branch === null` arm: a git checkout whose branch reader cannot name a
+  // branch (currentBranch answers null) shows just the project name — never "(null)".
+  const repo = tmpdir();
+  const { client } = serverRig({
+    resolveToplevel: async () => repo,
+    readBranch: async () => null,
+    hasConfig: () => false,
+  });
+  const result = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  assert.match(result.sessionId, /^tw-test-\d+$/);
+  const text = await chunkText(client, 0);
   const projectName = path.basename(repo);
   assert.equal(
     text,
