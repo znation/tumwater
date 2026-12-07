@@ -20,6 +20,7 @@ import { writeClaudeAccount } from "../src/agent/claude/claude-account.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
+import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { piListedModelsPath } from "../src/paths.js";
 import { readPiListedModels } from "../src/pi/pi-listed-models.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
@@ -35,10 +36,8 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
 
 /** A models.json with one unpriced (free) model and one paid model, for the fallback check. */
 function writeModels(): string {
-  const dir = tmpdir("doctor-models-");
-  const file = path.join(dir, "models.json");
-  fs.writeFileSync(
-    file,
+  return writeModelsFile(
+    tmpdir("doctor-models-"),
     JSON.stringify({
       providers: {
         local: { models: [{ id: "free-model" }] },
@@ -46,7 +45,6 @@ function writeModels(): string {
       },
     }),
   );
-  return file;
 }
 
 test("checkFallbackModel reports the cap behavior and verifies a free fallback pair", () => {
@@ -723,9 +721,8 @@ test("piProviderAuth settles at its deadline and caps runaway output", { timeout
 
 /** A models.json whose `local` provider points at `baseUrl`, plus a priced `paid` one. */
 function writeChainModels(baseUrl: string): string {
-  const file = path.join(tmpdir("doctor-chain-"), "models.json");
-  fs.writeFileSync(
-    file,
+  return writeModelsFile(
+    tmpdir("doctor-chain-"),
     JSON.stringify({
       providers: {
         local: { baseUrl, models: [{ id: "free-model" }] },
@@ -733,7 +730,6 @@ function writeChainModels(baseUrl: string): string {
       },
     }),
   );
-  return file;
 }
 
 test("checkFallbackChain reads ok 'none configured' without a fallback", async () => {

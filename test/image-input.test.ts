@@ -1,7 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import { registerAgentBackend } from "../src/agent/agent-backend.js";
 import { piBackend } from "../src/pi/pi-backend.js";
 import { claudeBackend } from "../src/agent/claude/claude-backend.js";
@@ -11,6 +9,7 @@ import { readPiProviders } from "../src/pi/pi-models.js";
 import type { PiListedModels } from "../src/pi/pi-listed-models.js";
 import { imageReroute, imageRerouteTarget, rerouteSeamConfig, seamImageInput } from "../src/agent/image-input.js";
 import { tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
+import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { readyRepo } from "./fixtures/doctor-fixtures.js";
 
 // Unit coverage for the image-input capability resolver (src/agent/image-input.ts, part 1/5):
@@ -28,10 +27,8 @@ registerAgentBackend(claudeBackend);
 /** A models.json with text-only and vision models, all unpriced (free) so the fallback regime
  * can use them, plus pairs missing from it for the null case. */
 function writeModels(): string {
-  const dir = tmpdir("image-input-models-");
-  const file = path.join(dir, "models.json");
-  fs.writeFileSync(
-    file,
+  return writeModelsFile(
+    tmpdir("image-input-models-"),
     JSON.stringify({
       providers: {
         local: {
@@ -47,7 +44,6 @@ function writeModels(): string {
       },
     }),
   );
-  return file;
 }
 
 /** A full, validated TumwaterConfig (defaults overlaid) carrying just the model/fallback/roles

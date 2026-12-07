@@ -8,6 +8,7 @@ import type { OpencodeCatalogCache } from "../src/agent/opencode/opencode-catalo
 import { writeOpencodeCache } from "../src/agent/opencode/opencode-catalog.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { tmpdir, writeConfig, writeMalformedJson } from "./fixtures/repo-fixtures.js";
+import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { codexModelsPath } from "../src/agent/codex/codex-catalog.js";
 
 /** A models.json shaped like the one on a local-model machine: an unpriced model (no cost
@@ -29,11 +30,7 @@ const MODELS_JSON = JSON.stringify({
 });
 
 function writeModels(content = MODELS_JSON): string {
-  const dir = tmpdir("pi-models-");
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, "models.json");
-  if (content !== undefined) fs.writeFileSync(file, content);
-  return file;
+  return writeModelsFile(tmpdir("pi-models-"), content);
 }
 
 /** A config with every role and the reviewer pointed at one provider/model. */

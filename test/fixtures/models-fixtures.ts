@@ -67,8 +67,9 @@ export function writeOpencodeCache(root: string): OpencodeCatalogCache {
 }
 
 /** Stage `content` as `<dir>/models.json` (creating `dir`) and return the file's path — the
- * write step budget-gates.test.ts, gate-polls.test.ts, and gate-event-best-effort.test.ts
- * each hand-rolled before. */
+ * write step budget-gates.test.ts, gate-polls.test.ts, gate-event-best-effort.test.ts, and the
+ * local models.json writers of doctor-model-checks.test.ts, image-input.test.ts and
+ * pi-models.test.ts each hand-rolled before. */
 export function writeModelsFile(dir: string, content: string): string {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "models.json");
