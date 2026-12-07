@@ -20,11 +20,11 @@ import { movePromptImages, stripVanishedImageReferences } from "./inbox-attachme
 /** Outcome of movePromptToTop: `topped` carries the moved prompt's one-line preview (via
  * promptPreview, like the enqueue/cancel/edit siblings), or `gone` when the role dequeued it
  * between listing and rename (a concurrent pop is a normal race, not an error). */
-export type TopOutcome = { status: "topped"; preview: string } | { status: "gone" };
+type TopOutcome = { status: "topped"; preview: string } | { status: "gone" };
 
 /** Outcome of movePromptToBottom: `bottomed` carries the moved prompt's preview, or `gone` when
  * the role dequeued it between listing and rename, the same race policy as TopOutcome. */
-export type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" };
+type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" };
 
 /** Outcome of topQueuedFile: TopOutcome's `topped`/`gone`, or `already_first` when the named
  * file is already the queue head — a no-op, never a write, so the first row's absent button
