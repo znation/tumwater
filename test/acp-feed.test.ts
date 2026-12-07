@@ -1,0 +1,317 @@
+/** Part 4b's activity feed (src/acp/acp-feed.ts) over the in-process ACP server: each `feed`
+ * level shows exactly the events it lists, a run's card updates in place, a rotation mid-tail
+ * loses nothing, the burst cap folds the excess into one message, a pause marker written by
+ * another process answers a `current_mode_update`, and `session/set_config_option` switches the
+ * level live. Events are appended to a fixture `events.jsonl` under a temp root; the team reads
+ * are injected (a running liveness, the real pause-marker reader), so no team runs. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PassThrough } from "node:stream";
+import fs from "node:fs";
+import path from "node:path";
+import { runAcpServer } from "../src/acp/acp-server.js";
+import { isTeamPaused } from "../src/team/team-state.js";
+import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+import type { TeamFacts } from "../src/acp/acp-session-open.js";
+
+const FACTS: TeamFacts = {
+  mergeBranch: null,
+  spend: null,
+  rolesRunning: null,
+  supervisorPid: 4242,
+  openQuestionCount: 0,
+};
+
+interface FeedRig {
+  client: AcpClient;
+  root: string;
+  eventsFile: string;
+  /** The number of session/update notifications seen before the rig was built. */
+  baseline: number;
+  sessionId: string;
+}
+
+interface UpdateNote {
+  sessionId: string;
+  update: { sessionUpdate?: string; title?: string; content?: { text?: string }; toolCallId?: string; status?: string; currentModeId?: string };
+}
+
+/** A server over one temp checkout with an event log, the team reads injected: liveness always
+ * running (so open attaches), the pause marker read from the real file. */
+async function feedRig(): Promise<FeedRig> {
+  const root = tmpdir("acp-feed-");
+  fs.mkdirSync(path.join(root, ".tumwater", "log"), { recursive: true });
+  const eventsFile = path.join(root, ".tumwater", "log", "events.jsonl");
+  fs.writeFileSync(eventsFile, "");
+  fs.writeFileSync(path.join(root, "tumwater.json"), "{}\n");
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => "tw-feed-1",
+    resolveToplevel: async () => root,
+    hasConfig: () => true,
+    readBranch: async () => "main",
+    feedIntervalMs: 20,
+    sessionOpen: {
+      readLiveness: () => ({ state: "running", root, pid: 4242 }),
+      launchTeam: async () => {
+        throw new Error("the team is running; nothing to launch");
+      },
+      readPaused: isTeamPaused,
+      readDefaultBranch: () => null,
+      readTeamFacts: () => FACTS,
+    },
+  });
+  const client = acpClientOver(toAgent, fromAgent);
+  const result = (await client.request("session/new", { cwd: root })) as {
+    sessionId: string;
+    configOptions?: { id: string; currentValue: string }[];
+  };
+  // Consume the open's two updates (title, greeting) so feed assertions count from zero.
+  while (client.notifications.length < 2) await client.nextNotification("session/update");
+  return { client, root, eventsFile, baseline: client.notifications.length, sessionId: result.sessionId };
+}
+
+/** Appends events (one JSON object per line) to the fixture log. */
+function appendEvents(rig: FeedRig, events: Record<string, unknown>[]): void {
+  const lines = events.map((e) => JSON.stringify({ ts: 1_700_000_000_000, source: "tumwater", ...e }));
+  fs.appendFileSync(rig.eventsFile, `${lines.join("\n")}\n`);
+}
+
+/** Waits until the rig has seen at least `count` feed notifications past its baseline. */
+async function feedNotifications(rig: FeedRig, count: number, timeoutMs = 3000): Promise<UpdateNote[]> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const seen = rig.client.notifications.slice(rig.baseline).map((n) => n.params as UpdateNote);
+    if (seen.length >= count) return seen;
+    if (Date.now() > deadline) {
+      assert.fail(`timed out waiting for ${count} feed updates; saw ${seen.length}: ${JSON.stringify(seen)}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+/** Fails if any further feed notification arrives within the window (for "shows exactly"
+ * checks). */
+async function expectNoMoreFeed(rig: FeedRig, timeoutMs = 120): Promise<void> {
+  const before = rig.client.notifications.length;
+  await new Promise((resolve) => setTimeout(resolve, timeoutMs));
+  assert.equal(
+    rig.client.notifications.length,
+    before,
+    `unexpected extra updates: ${JSON.stringify(rig.client.notifications.slice(before))}`,
+  );
+}
+
+const text = (note: UpdateNote): string => note.update.content?.text ?? "";
+
+test("quiet level shows team state, budget caps and questions — not merges or runs", async () => {
+  const rig = await feedRig();
+  const set = await rig.client.request("session/set_config_option", {
+    sessionId: rig.sessionId,
+    optionId: "feed",
+    value: "quiet",
+  }) as { configOptions?: { id: string; currentValue: string }[] };
+  assert.equal(set.configOptions?.[0]?.currentValue, "quiet", "the answer carries the updated options");
+
+  appendEvents(rig, [
+    { type: "team_paused", reason: "lunch" },
+    { type: "merged", commit: "abc123def456", summary: "ship it" },
+    { type: "run_start", source: "feature", run: 9 },
+    { type: "question_posted", question: "Which store?" },
+  ]);
+  const notes = await feedNotifications(rig, 2);
+  assert.match(text(notes[0]!), /team paused — roles start no new runs: lunch/);
+  assert.match(text(notes[1]!), /new open question: Which store\?/);
+  assert.ok(
+    !notes.some((n) => n.update.sessionUpdate === "tool_call"),
+    "quiet shows no cards for merges or runs",
+  );
+  await expectNoMoreFeed(rig);
+  rig.client.close();
+});
+
+test("merges level (the default) cards each merge, problem run ends and director runs", async () => {
+  const rig = await feedRig();
+  appendEvents(rig, [
+    { type: "merged", commit: "abc123def456", summary: "ship it" },
+    { type: "run_end", source: "feature", run: 3, result: "error", error: "boom" },
+    { type: "run_end", source: "director", run: 7, result: "changed", summary: "done" },
+    { type: "run_end", source: "feature", run: 4, result: "no_change" },
+    { type: "run_end", source: "feature", run: 5, result: "rejected", summary: "no" },
+  ]);
+  const notes = await feedNotifications(rig, 4);
+  const cards = notes.filter((n) => n.update.sessionUpdate === "tool_call");
+  assert.equal(cards.length, 4, "no_change run ends are not shown at merges level");
+  assert.equal(cards[0]!.update.status, "completed");
+  assert.match(cards[0]!.update.title ?? "", /merged abc123de: ship it/);
+  assert.equal(cards[1]!.update.status, "failed");
+  assert.match(cards[1]!.update.title ?? "", /run #3 error — boom/);
+  assert.equal(cards[2]!.update.status, "completed");
+  assert.match(cards[2]!.update.title ?? "", /director run #7 merged — done/);
+  assert.equal(cards[3]!.update.status, "failed");
+  assert.match(cards[3]!.update.title ?? "", /run #5 rejected in review — no/);
+  await expectNoMoreFeed(rig);
+  rig.client.close();
+});
+
+test("all level opens a run card at run_start and updates it in place at run_end", async () => {
+  const rig = await feedRig();
+  await rig.client.request("session/set_config_option", {
+    sessionId: rig.sessionId,
+    optionId: "feed",
+    value: "all",
+  });
+  appendEvents(rig, [
+    { type: "run_start", source: "feature", run: 9, ts: 1_700_000_000_111 },
+    { type: "run_end", source: "feature", run: 9, result: "changed", summary: "ok" },
+    { type: "run_start", source: "bugfix", run: 2, ts: 1_700_000_000_222 },
+    { type: "run_end", source: "bugfix", run: 2, result: "error", error: "bad" },
+  ]);
+  const notes = await feedNotifications(rig, 4);
+  const opens = notes.filter((n) => n.update.sessionUpdate === "tool_call");
+  const updates = notes.filter((n) => n.update.sessionUpdate === "tool_call_update");
+  assert.equal(opens.length, 2);
+  assert.equal(updates.length, 2);
+  assert.equal(opens[0]!.update.status, "in_progress");
+  assert.equal(opens[0]!.update.toolCallId, "run:feature#9@1700000000111");
+  assert.equal(updates[0]!.update.toolCallId, "run:feature#9@1700000000111", "the card updates in place");
+  assert.equal(updates[0]!.update.status, "completed");
+  assert.match(updates[0]!.update.title ?? "", /run #9 merged — ok/);
+  assert.equal(updates[1]!.update.status, "failed");
+  assert.match(updates[1]!.update.title ?? "", /run #2 error — bad/);
+  await expectNoMoreFeed(rig);
+  rig.client.close();
+});
+
+test("the tail starts at the log's end — history written before open is not replayed", async () => {
+  const root = tmpdir("acp-feed-");
+  fs.mkdirSync(path.join(root, ".tumwater", "log"), { recursive: true });
+  const eventsFile = path.join(root, ".tumwater", "log", "events.jsonl");
+  fs.writeFileSync(
+    eventsFile,
+    `${JSON.stringify({ ts: 1, source: "tumwater", type: "merged", commit: "old1", summary: "old" })}\n` +
+      `${JSON.stringify({ ts: 2, source: "tumwater", type: "team_paused" })}\n`,
+  );
+  fs.writeFileSync(path.join(root, "tumwater.json"), "{}\n");
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => "tw-feed-1",
+    resolveToplevel: async () => root,
+    hasConfig: () => true,
+    readBranch: async () => "main",
+    feedIntervalMs: 20,
+    sessionOpen: {
+      readLiveness: () => ({ state: "running", root, pid: 4242 }),
+      launchTeam: async () => {
+        throw new Error("nothing to launch");
+      },
+      readPaused: isTeamPaused,
+      readDefaultBranch: () => null,
+      readTeamFacts: () => FACTS,
+    },
+  });
+  const client = acpClientOver(toAgent, fromAgent);
+  const result = (await client.request("session/new", { cwd: root })) as { sessionId: string };
+  while (client.notifications.length < 2) await client.nextNotification("session/update");
+  // Let several poll cycles pass: the two pre-open events must never surface.
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(client.notifications.length, 2, "no feed updates for pre-open history");
+  client.close();
+  assert.ok(result.sessionId);
+});
+
+test("a rotation mid-tail loses nothing: the unread tail is drained from the archive", async () => {
+  const rig = await feedRig();
+  // Write one event, then rotate before the next poll: the rename leaves it in events.jsonl.1,
+  // and the follow must drain it there before reading the fresh log.
+  fs.appendFileSync(rig.eventsFile, `${JSON.stringify({ ts: 1, source: "tumwater", type: "merged", commit: "aaa111", summary: "first" })}\n`);
+  fs.renameSync(rig.eventsFile, `${rig.eventsFile}.1`);
+  fs.writeFileSync(rig.eventsFile, "");
+  fs.appendFileSync(rig.eventsFile, `${JSON.stringify({ ts: 2, source: "tumwater", type: "merged", commit: "bbb222", summary: "second" })}\n`);
+  const notes = await feedNotifications(rig, 2);
+  const titles = notes.map((n) => n.update.title ?? text(n));
+  assert.ok(titles.some((t) => t.includes("first")), `the drained tail event is missing: ${JSON.stringify(titles)}`);
+  assert.ok(titles.some((t) => t.includes("second")), `the post-rotation event is missing: ${JSON.stringify(titles)}`);
+  rig.client.close();
+});
+
+test("the burst cap folds the excess into one 'N more events — /status' message", async () => {
+  const rig = await feedRig();
+  const events = Array.from({ length: 25 }, (_, i) => ({
+    type: "merged",
+    commit: `sha${String(i).padStart(4, "0")}`,
+    summary: `change ${i}`,
+  }));
+  appendEvents(rig, events);
+  const notes = await feedNotifications(rig, 21);
+  const cards = notes.filter((n) => n.update.sessionUpdate === "tool_call");
+  assert.equal(cards.length, 20, "at most 20 cards ride the burst");
+  const folds = notes.filter((n) => n.update.sessionUpdate === "agent_message_chunk");
+  assert.equal(folds.length, 1);
+  assert.match(text(folds[0]!), /5 more events — \/status/);
+  await expectNoMoreFeed(rig);
+  rig.client.close();
+});
+
+test("a pause marker written by another process sends current_mode_update", async () => {
+  const rig = await feedRig();
+  fs.writeFileSync(path.join(rig.root, ".tumwater", "paused.json"), JSON.stringify({ at: Date.now() }));
+  const notes = await feedNotifications(rig, 1);
+  assert.equal(notes[0]!.update.sessionUpdate, "current_mode_update");
+  assert.equal(notes[0]!.update.currentModeId, "paused");
+  rig.client.close();
+});
+
+test("session/set_config_option switches the level live and refuses bad input", async () => {
+  const rig = await feedRig();
+  // Default level is merges: a merge shows.
+  appendEvents(rig, [{ type: "merged", commit: "ccc333", summary: "one" }]);
+  await feedNotifications(rig, 1);
+  // Switch to quiet: merges go quiet, team state still shows.
+  await rig.client.request("session/set_config_option", {
+    sessionId: rig.sessionId,
+    optionId: "feed",
+    value: "quiet",
+  });
+  const mark = rig.client.notifications.length;
+  appendEvents(rig, [
+    { type: "merged", commit: "ddd444", summary: "two" },
+    { type: "team_resumed" },
+  ]);
+  const deadline = Date.now() + 3000;
+  while (rig.client.notifications.length <= mark && Date.now() <= deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  const after = rig.client.notifications.slice(mark).map((n) => n.params as UpdateNote);
+  assert.ok(after.length >= 1, "the team_resumed message arrived");
+  assert.equal(text(after[after.length - 1]!), "team resumed — roles run again");
+  assert.ok(
+    !after.some((n) => n.update.sessionUpdate === "tool_call"),
+    "the merged event after the switch is not shown",
+  );
+  await expectNoMoreFeed(rig);
+  // Bad inputs are refused.
+  await assert.rejects(
+    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "feed", value: "loud" }),
+    /unknown feed level/,
+  );
+  await assert.rejects(
+    rig.client.request("session/set_config_option", { sessionId: rig.sessionId, optionId: "nope", value: "quiet" }),
+    /unknown config option/,
+  );
+  await assert.rejects(
+    rig.client.request("session/set_config_option", { sessionId: "tw-nope", optionId: "feed", value: "quiet" }),
+    /unknown session/,
+  );
+  rig.client.close();
+});

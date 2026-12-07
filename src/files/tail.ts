@@ -280,6 +280,10 @@ export function followFile(
   offset: number,
   onLines: (lines: string[]) => void,
   intervalMs = 500,
+  /** Unref the poll timer so the follow alone never keeps the process alive — for watchers
+   * (the ACP activity feed) whose lifetime is owned by something else, like the peer's stdin.
+   * Default false: a CLI follow is the process's reason to stay up. */
+  unref = false,
 ): () => void {
   let stopped = false;
   // The dev/ino pair of the file the current `offset` was measured against — null until the
@@ -317,6 +321,7 @@ export function followFile(
   };
   poll(); // Deliver what is already past `offset`.
   const timer = setInterval(poll, intervalMs);
+  if (unref) timer.unref();
   return () => {
     if (!stopped) {
       stopped = true;

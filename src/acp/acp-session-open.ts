@@ -54,15 +54,16 @@ export interface ConfigOption {
   options: { value: string; name: string; description: string }[];
 }
 
-/** The `feed` select option: the activity level part 4b's feed reads. `merges` is the default. */
-export function feedConfigOptions(): ConfigOption[] {
+/** The `feed` select option: the activity level part 4b's feed reads. `merges` is the default;
+ * part 4b's level switch answers `session/set_config_option` with the list at the new value. */
+export function feedConfigOptions(currentValue = "merges"): ConfigOption[] {
   return [
     {
       id: "feed",
       name: "Activity feed",
       description: "how much of the team's activity the session shows between prompts",
       type: "select",
-      currentValue: "merges",
+      currentValue,
       options: [
         { value: "quiet", name: "Quiet", description: "team state changes only" },
         { value: "merges", name: "Merges", description: "state changes, merges and director runs" },

@@ -9,33 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 4b/10: an open session shows the team's activity between prompts at a `feed` level the user picks, from team state changes to per-run cards (planned 2026-12-06 by the operator at the user's direction; split from part 4/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "The activity feed"; requires Paseo ACP part 4a/10 landed; touches src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-feed.test.ts)
-
-**Goal.** From the moment the session opens, the team's merges, failures and state changes show up
-in the Paseo timeline as they happen, whether or not a prompt is in flight, at a level the user
-picks.
-
-**Approach.**
-- `acp-feed.ts`: tails `events.jsonl` from its end at open (`readEventsTailWithEnd` +
-  `followFile`, which handles rotation) and maps events to updates by level per plans/paseo-acp.md
-  "The activity feed": team state (`team_paused`/`resumed`, `role_paused`/`resumed`,
-  `orchestrator_start`/`stop` with `cause: restart` as "restarted onto a new build",
-  `supervisor_exit`), budget cap hit, new open questions; at `merges`, `merged` and problem
-  `run_end`s and director runs as compact cards; at `all`, every run as one card keyed
-  `run:<source>#<run>@<run_start ts>` that goes `in_progress` → `completed`/`failed`. A burst cap
-  (20 cards per 10 s, then one "N more events — /status" message). A liveness or pause-marker change,
-  whoever made it, sends `current_mode_update` through part 4a's builders. The feed attaches to
-  the server at session open and switches through part 4a's `configOptions` and mode vocabulary.
-- `session/set_config_option` for `feed` switches level and answers the updated options.
-
-**Acceptance criteria.**
-- test/acp-feed.test.ts (in-process server, events appended to a fixture `events.jsonl`): each
-  level shows exactly the events listed; a run's card updates in place; rotation mid-tail loses
-  nothing; the burst cap folds the excess into one message; a pause marker written by another
-  process sends `current_mode_update`; `session/set_config_option` changes the level live.
-- **Do not** replay history — the tail starts at the end of `events.jsonl` at open — and do not
-  queue prompts or run commands here.
-
 ### Paseo ACP, part 5/10: a message typed in Paseo becomes a director prompt whose turn stays open while it is queued and while the director's run that reads it works, streams that run, and ends with its result (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "The prompt turn"; requires Paseo ACP part 3/10 and part 4b/10 landed; touches src/acp/acp-turn.ts src/acp/acp-run-stream.ts src/acp/acp-server.ts src/acp/acp-feed.ts test/acp-turn.test.ts test/acp-run-stream.test.ts)
 
 **Goal.** D3 and D11: chatting with the Tumwater agent prompts the director, and Paseo's "agent

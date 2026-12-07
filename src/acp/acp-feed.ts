@@ -1,0 +1,267 @@
+/** The between-prompt activity feed (plans/paseo-acp.md "The activity feed", part 4b): the
+ * team's events, as they land in `.tumwater/log/events.jsonl`, become `session/update` payloads
+ * at the level the session's `feed` config option picks — `quiet` (team state changes, budget
+ * cap hits, new questions), `merges` (plus each merge, each problem run end and each director
+ * run as compact cards), `all` (plus every run as one card that opens `in_progress` at
+ * `run_start` and closes at `run_end`). The follow seeds at the log's end at open — history is
+ * never replayed — and rides src/files/tail.ts's followFile, which drains a rotation's unread
+ * tail so a rotated log loses nothing. A burst cap (20 updates per 10 s) folds the excess into
+ * one "N more events — /status" message, and a mode-relevant event re-reads the team's liveness
+ * and pause marker so a change made by any process answers a `current_mode_update`. */
+
+import { eventsLogPath } from "../paths.js";
+import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
+import { followFile } from "../files/tail.js";
+import { teamLiveness } from "../team/team-liveness.js";
+import { isTeamPaused } from "../team/team-state.js";
+import type { HarnessEvent } from "../events/events.js";
+import { shortSha } from "../text/format.js";
+import { textOr } from "../text/text.js";
+import {
+  orchestratorStopPhrase,
+  rolePausePhrase,
+  roleResumePhrase,
+  teamPausePhrase,
+  teamResumePhrase,
+} from "../text/phrases.js";
+import { eventTypeLabel } from "../events/event-labels.js";
+import { currentModeId } from "./acp-session-open.js";
+import { agentMessageChunk, currentModeUpdate, toolCall, toolCallUpdate } from "./acp-updates.js";
+
+/** The `feed` option's levels, quietest first. */
+type FeedLevel = "quiet" | "merges" | "all";
+
+/** The levels the `feed` select option offers. */
+const FEED_LEVELS: readonly FeedLevel[] = ["quiet", "merges", "all"];
+
+/** True when `value` is one of the feed levels. */
+export function isFeedLevel(value: unknown): value is FeedLevel {
+  return typeof value === "string" && (FEED_LEVELS as readonly string[]).includes(value);
+}
+
+/** The burst cap: at most this many feed updates per window, then one folded message. */
+const FEED_BURST_MAX = 20;
+/** The burst window in ms. */
+const FEED_BURST_WINDOW_MS = 10_000;
+
+/** The run_end results that read as a problem (the merges level cards them; the `all` level
+ * fails the run's card on them). */
+const PROBLEM_RESULTS = new Set(["error", "rejected", "review_error", "merge_conflict", "merge_blocked"]);
+
+/** The events whose occurrence can move the mode picker (liveness or the pause marker). */
+const MODE_EVENTS = new Set(["team_paused", "team_resumed", "orchestrator_start", "orchestrator_stop", "supervisor_exit"]);
+
+/** The injected reads and sink the feed needs; the server supplies the team reads from the
+ * same session-open deps, so the tests drive every outcome without a team or a clock. */
+interface FeedDeps {
+  /** The checkout root whose event log is followed. */
+  root: string;
+  /** One `session/update` payload to send. */
+  send: (update: Record<string, unknown>) => void;
+  /** The team's current mode id (liveness + pause marker); defaults to the product's reads. */
+  readMode?: () => string;
+  /** The follow's poll interval in ms (tests shrink it). */
+  intervalMs?: number;
+  /** The clock for the burst window (tests freeze it). */
+  now?: () => number;
+}
+
+/** A running activity feed: switch its level, stop following. */
+export interface ActivityFeed {
+  setLevel(level: FeedLevel): void;
+  getLevel(): FeedLevel;
+  stop(): void;
+}
+
+/** One open run's card, keyed `source#run` until its `run_end` closes it. */
+interface OpenRun {
+  cardId: string;
+}
+
+/** Starts the activity feed for one session. The follow begins at the log's end — events
+ * written before open are never replayed — and every event the level admits becomes updates
+ * through `deps.send`. Returns the switch surface `session/set_config_option` drives. */
+export function startActivityFeed(deps: FeedDeps): ActivityFeed {
+  let level: FeedLevel = "merges";
+  const now = deps.now ?? (() => Date.now());
+  const readMode = deps.readMode ?? (() => currentModeId(teamLiveness(deps.root), isTeamPaused(deps.root)));
+  let lastMode = readMode();
+  const openRuns = new Map<string, OpenRun>();
+  /** Send timestamps inside the burst window. */
+  let sent: number[] = [];
+
+  const emit = (update: Record<string, unknown>, counts: boolean): boolean => {
+    if (!counts) {
+      deps.send(update);
+      return true;
+    }
+    const t = now();
+    sent = sent.filter((at) => t - at < FEED_BURST_WINDOW_MS);
+    if (sent.length >= FEED_BURST_MAX) return false;
+    sent.push(t);
+    deps.send(update);
+    return true;
+  };
+
+  const message = (text: string): boolean => emit(agentMessageChunk(text), true);
+
+  const runCardId = (ev: HarnessEvent, ts: number): string =>
+    `run:${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}@${ts}`;
+
+  /** The run_end line's words: the result label plus its explaining payload, the same shape
+   * the event feed prints (`run #N merged — summary` / `— error`). */
+  const runEndText = (ev: HarnessEvent): string => {
+    const result = typeof ev.result === "string" ? ev.result : undefined;
+    const label = result === undefined ? "?" : eventTypeLabel(result);
+    const extra = ev.summary !== undefined ? ` — ${textOr(ev.summary)}` : ev.error !== undefined ? ` — ${textOr(ev.error)}` : "";
+    return `run #${ev.run === undefined ? "?" : String(ev.run)} ${label}${extra}`;
+  };
+
+  /** Maps one event to the updates its level admits. Returns the number of updates the burst
+   * cap folded away, so the batch can answer one "N more events — /status" message. */
+  const handleEvent = (ev: HarnessEvent): number => {
+    let folded = 0;
+    const count = (ok: boolean): void => {
+      if (!ok) folded++;
+    };
+    const type = ev.type;
+    // A mode-relevant event re-reads the team immediately; the poll timer catches the rest.
+    if (MODE_EVENTS.has(type)) checkMode();
+    if (level === "quiet") {
+      switch (type) {
+        case "team_paused":
+          count(message(`${teamPausePhrase()}${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`));
+          break;
+        case "team_resumed":
+          count(message(teamResumePhrase()));
+          break;
+        case "role_paused":
+          count(message(rolePausePhrase(textOr(ev.role, "?"))));
+          break;
+        case "role_resumed":
+          count(message(roleResumePhrase(textOr(ev.role, "?"))));
+          break;
+        case "orchestrator_start":
+          count(message(`team started${ev.pid === undefined ? "" : ` (pid ${String(ev.pid)})`}`));
+          break;
+        case "orchestrator_stop":
+          // `cause: restart` reads as "restarted onto a new build", the wording the dashboard
+          // and the failure digest share (orchestratorStopPhrase).
+          count(message(orchestratorStopPhrase(ev.cause)));
+          break;
+        case "supervisor_exit":
+          count(message(`team down — supervisor exited${ev.reason === undefined ? "" : `: ${textOr(ev.reason)}`}`));
+          break;
+        case "budget_paused":
+          count(message("budget cap reached — roles stop starting runs"));
+          break;
+        case "budget_fallback":
+          count(message("budget cap reached — roles continue on a cost-free fallback"));
+          break;
+        case "question_posted":
+          count(message(`new open question: ${textOr(ev.question)}`));
+          break;
+        default:
+          break;
+      }
+      return folded;
+    }
+    switch (type) {
+      case "merged": {
+        const sha = typeof ev.commit === "string" ? ev.commit : "?";
+        count(emit(toolCall({
+          toolCallId: `merge:${sha}@${ev.ts}`,
+          status: "completed",
+          title: `merged ${shortSha(sha)}${ev.summary === undefined ? "" : `: ${textOr(ev.summary)}`}`,
+        }), true));
+        break;
+      }
+      case "run_start": {
+        if (level !== "all") break;
+        const cardId = runCardId(ev, ev.ts);
+        openRuns.set(`${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}`, { cardId });
+        count(emit(toolCall({
+          toolCallId: cardId,
+          status: "in_progress",
+          title: `run #${ev.run === undefined ? "?" : String(ev.run)} ${textOr(ev.source, "?")}`,
+        }), true));
+        break;
+      }
+      case "run_end": {
+        const result = typeof ev.result === "string" ? ev.result : undefined;
+        const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+        if (level === "all") {
+          const key = `${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}`;
+          const open = openRuns.get(key);
+          openRuns.delete(key);
+          const cardId = open?.cardId ?? runCardId(ev, ev.ts);
+          count(emit(toolCallUpdate({
+            toolCallId: cardId,
+            status: problem ? "failed" : "completed",
+            title: runEndText(ev),
+          }), true));
+          break;
+        }
+        // merges level: problem run ends and director runs are compact cards; other runs
+        // stay quiet.
+        const isDirector = ev.source === "director";
+        if (!problem && !isDirector) break;
+        count(emit(toolCall({
+          toolCallId: runCardId(ev, ev.ts),
+          status: problem ? "failed" : "completed",
+          title: isDirector ? `director ${runEndText(ev)}` : runEndText(ev),
+        }), true));
+        break;
+      }
+      default:
+        break;
+    }
+    return folded;
+  };
+
+  const onLines = (lines: string[]): void => {
+    let folded = 0;
+    for (const line of lines) {
+      const ev = parseEventLine(line);
+      if (ev !== null) folded += handleEvent(ev);
+    }
+    if (folded > 0) {
+      // The fold message itself is exempt from the cap — it IS the cap's answer.
+      emit(agentMessageChunk(`${folded} more events — /status`), false);
+    }
+  };
+
+  /** Re-read the mode and answer a `current_mode_update` when it moved — whoever moved it:
+   * the event batch checks on mode-relevant events, and the poll below catches a pause marker
+   * or lease written by a process that logs no event. */
+  const checkMode = (): void => {
+    const mode = readMode();
+    if (mode !== lastMode) {
+      lastMode = mode;
+      emit(currentModeUpdate(mode), false);
+    }
+  };
+
+  const file = eventsLogPath(deps.root);
+  // Seed at the log's end at open: no history replay. A missing log seeds 0 and followFile
+  // tolerates the file appearing later.
+  const { coveredEnd } = readEventsTailWithEnd(deps.root, 1);
+  // Both timers are unref'd: the feed is watched by the session's peer stream, and a follow
+  // must never be the reason a process (or a test run) stays alive on its own.
+  const stopFollow = followFile(file, coveredEnd, onLines, deps.intervalMs ?? 500, true);
+  const modeTimer = setInterval(checkMode, deps.intervalMs ?? 500);
+  modeTimer.unref();
+
+  return {
+    setLevel(next: FeedLevel): void {
+      level = next;
+    },
+    getLevel(): FeedLevel {
+      return level;
+    },
+    stop(): void {
+      stopFollow();
+      clearInterval(modeTimer);
+    },
+  };
+}

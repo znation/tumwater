@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo ACP, part 4b/10: an open session shows the team's activity between prompts at a `feed` level the user picks, from team state changes to per-run cards (planned 2026-12-06 by the operator at the user's direction; split from part 4/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "The activity feed"; requires Paseo ACP part 4a/10 landed; touches src/acp/acp-server.ts src/acp/acp-feed.ts src/acp/acp-session-open.ts src/files/tail.ts test/acp-feed.test.ts test/acp-server.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** From the moment the session opens, the team's merges, failures and state changes show up
+in the Paseo timeline as they happen, whether or not a prompt is in flight, at a level the user
+picks.
+
+**Approach.**
+- `acp-feed.ts`: tails `events.jsonl` from its end at open (`readEventsTailWithEnd` +
+  `followFile`, which handles rotation) and maps events to updates by level per plans/paseo-acp.md
+  "The activity feed": team state (`team_paused`/`resumed`, `role_paused`/`resumed`,
+  `orchestrator_start`/`stop` with `cause: restart` as "restarted onto a new build",
+  `supervisor_exit`), budget cap hit, new open questions; at `merges`, `merged` and problem
+  `run_end`s and director runs as compact cards; at `all`, every run as one card keyed
+  `run:<source>#<run>@<run_start ts>` that goes `in_progress` → `completed`/`failed`. A burst cap
+  (20 cards per 10 s, then one "N more events — /status" message). A liveness or pause-marker change,
+  whoever made it, sends `current_mode_update` through part 4a's builders. The feed attaches to
+  the server at session open and switches through part 4a's `configOptions` and mode vocabulary.
+- `session/set_config_option` for `feed` switches level and answers the updated options.
+
+**Acceptance criteria.**
+- test/acp-feed.test.ts (in-process server, events appended to a fixture `events.jsonl`): each
+  level shows exactly the events listed; a run's card updates in place; rotation mid-tail loses
+  nothing; the burst cap folds the excess into one message; a pause marker written by another
+  process sends `current_mode_update`; `session/set_config_option` changes the level live.
+- **Do not** replay history — the tail starts at the end of `events.jsonl` at open — and do not
+  queue prompts or run commands here.
+
 ### Paseo ACP, part 4a/10: opening a Tumwater session in Paseo attaches to the checkout's team, starts one, or refuses when the repository's team runs in another checkout, and the opened session announces its modes, title, and the team's today (planned 2026-12-06 by the operator at the user's direction; split from part 4/10 2026-12-06 by the plan role; design in plans/paseo-acp.md "Opening a session"; requires Paseo ACP part 1/10 and part 2b/10 landed; touches src/acp/acp-server.ts src/acp/acp-session-open.ts src/acp/acp-updates.ts test/acp-session-open.test.ts) — done 2026-12-06 by the feature role
 
 **Goal.** One Paseo agent is the whole team (D2): opening it starts the team when none runs in the

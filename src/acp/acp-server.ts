@@ -22,10 +22,13 @@ import {
 } from "./acp-rpc.js";
 import {
   defaultSessionOpenDeps,
+  feedConfigOptions,
+  currentModeId,
   openTeamSession,
   type SessionOpenDeps,
 } from "./acp-session-open.js";
-import { agentMessageChunk } from "./acp-updates.js";
+import { startActivityFeed, isFeedLevel, type ActivityFeed } from "./acp-feed.js";
+import { agentMessageChunk, configOptionUpdate } from "./acp-updates.js";
 
 /** The ACP protocol version the agent answers `initialize` with (ACP v1). */
 export const PROTOCOL_VERSION = 1;
@@ -56,6 +59,9 @@ interface AcpSession {
   initialized: boolean;
   project: string;
   branch: string | null;
+  /** The between-prompt activity feed (part 4b); set once the session opens on an initialized
+   * checkout, and switched by `session/set_config_option`. */
+  feed?: ActivityFeed;
 }
 
 interface AcpServerOptions {
@@ -76,6 +82,8 @@ interface AcpServerOptions {
   /** The session-open reads (part 4a); defaults to the product's own team reads, tests inject
    * fakes per key. */
   sessionOpen?: Partial<SessionOpenDeps>;
+  /** The activity feed's poll interval in ms (part 4b); tests shrink it. */
+  feedIntervalMs?: number;
 }
 
 /** The /help listing: what works in part 1, and what the later parts add. */
@@ -195,6 +203,17 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           branch,
         });
         sessions.set(session.sessionId, session);
+        // Part 4b: the activity feed attaches at open and tails the event log from its end —
+        // no history replay. The mode reads ride the same injected session-open deps, so a
+        // pause marker or lease written by any process answers a current_mode_update.
+        session.feed = startActivityFeed({
+          root: toplevel,
+          send: (update) => {
+            server.sendNotification("session/update", { sessionId: session.sessionId, update });
+          },
+          readMode: () => currentModeId(sessionOpen.readLiveness(toplevel), sessionOpen.readPaused(toplevel)),
+          intervalMs: options.feedIntervalMs,
+        });
         // Same ordering as above: the response writes first, then the title update and the
         // one greeting, both after it, in send order.
         sendUpdatesAfterResponse(session.sessionId, opened.updates);
@@ -203,6 +222,21 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
           modes: opened.modes,
           configOptions: opened.configOptions,
         };
+      }
+      case "session/set_config_option": {
+        const sessionId = args.sessionId;
+        const session = typeof sessionId === "string" ? sessions.get(sessionId) : undefined;
+        if (session === undefined)
+          throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+        if (session.feed === undefined)
+          throw new RpcError(INVALID_PARAMS_CODE, "this session has no config options");
+        if (args.optionId !== "feed")
+          throw new RpcError(INVALID_PARAMS_CODE, `unknown config option: ${String(args.optionId)}`);
+        if (!isFeedLevel(args.value))
+          throw new RpcError(INVALID_PARAMS_CODE, `unknown feed level: ${String(args.value)}`);
+        session.feed.setLevel(args.value);
+        // The answer carries the updated options at the new level (plans/paseo-acp.md part 4b).
+        return configOptionUpdate(feedConfigOptions(args.value));
       }
       case "session/prompt": {
         const sessionId = args.sessionId;
@@ -267,5 +301,12 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
       }
     },
   });
+  // The peer's stream ending ends the process's reason to keep following: stop every feed so
+  // its poll timers do not outlive the session (an in-process test would otherwise hang).
+  const stopFeeds = (): void => {
+    for (const s of sessions.values()) s.feed?.stop();
+  };
+  options.input.once("end", stopFeeds);
+  options.input.once("close", stopFeeds);
   return server;
 }
