@@ -1,6 +1,6 @@
 import type { BacklogEntry } from "./backlog-md.js";
 import { ageInDays, entryMatches, filingDate } from "./backlog.js";
-import { questionAsker, questionFilingDate } from "./backlog-question-answer.js";
+import { questionDataRow, questionFilingDate } from "./backlog-question-answer.js";
 import { groupBlockedSeries, partsLabel } from "./backlog-index-data.js";
 import { holdMark, inProgressMark, type EntryHold } from "./backlog-eligibility.js";
 
@@ -239,7 +239,7 @@ export function positionBacklog(view: BacklogView, now: number = Date.now()): Ba
     return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
   };
   const questionRow = (e: BacklogEntry, position: number, stamp: string | null): PositionedEntry => {
-    const base: PositionedEntry = { position, title: e.title, body: e.body, askedBy: questionAsker(e.title) };
+    const base: PositionedEntry = { ...questionDataRow(e, position) };
     if (stamp === null) return base;
     return { ...base, since: stamp, ageDays: ageInDays(stamp, now) };
   };

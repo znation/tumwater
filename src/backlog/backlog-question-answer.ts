@@ -61,6 +61,23 @@ export function questionAsker(title: string): string | null {
   return m === null ? null : (m[1] as string);
 }
 
+/** One question's data row as the `--json` payloads carry it: its 1-based position (the number
+ * `questions answer` consumes), its verbatim heading and body, and the role that asked it
+ * (`questionAsker`), or null when the heading has no asker clause. */
+interface QuestionDataRow {
+  position: number;
+  title: string;
+  body: string;
+  askedBy: string | null;
+}
+
+/** The shared `QuestionDataRow` projection: readers are questionListPayload (adds since/ageDays
+ * when the heading is dated), answeredQuestionAt and answeredQuestionPayload (add answeredOn),
+ * and backlog-render.ts's positionBacklog question rows (which carry no hold/inProgress keys). */
+export function questionDataRow(entry: { title: string; body: string }, position: number): QuestionDataRow {
+  return { position, title: entry.title, body: entry.body, askedBy: questionAsker(entry.title) };
+}
+
 
 /** Whether a question entry passes a role scope: the asker named in its heading's `(asked by …)`
  * clause is in scope (a base id takes its instances). A heading with no asker clause is
@@ -130,17 +147,12 @@ export function renderShownQuestion(q: { title: string; body: string }): string 
  * exit-0 case, never prose): each entry's 1-based position (the number `answer` consumes),
  * its verbatim heading text, and its full body. */
 export function questionListPayload(root: string, pattern?: string, roles?: readonly string[]): {
-  questions: { position: number; title: string; body: string; askedBy: string | null; since?: string; ageDays?: number }[];
+  questions: (QuestionDataRow & { since?: string; ageDays?: number })[];
 } {
   const entries = openQuestionEntries(root);
   return {
     questions: filterOpen(entries, roles, pattern).map(({ entry, position }) => {
-      const sent: { position: number; title: string; body: string; askedBy: string | null; since?: string; ageDays?: number } = {
-        position,
-        title: entry.title,
-        body: entry.body,
-        askedBy: questionAsker(entry.title),
-      };
+      const sent: QuestionDataRow & { since?: string; ageDays?: number } = { ...questionDataRow(entry, position) };
       const since = questionFilingDate(entry.title);
       if (since !== null) {
         sent.since = since;
@@ -216,11 +228,11 @@ export function answeredQuestionList(root: string, count: number, pattern?: stri
 export function answeredQuestionAt(
   root: string,
   n: number,
-): { position: number; title: string; body: string; askedBy: string | null; answeredOn: string | null } | null {
+): (QuestionDataRow & { answeredOn: string | null }) | null {
   const e = answeredQuestionEntries(root).reverse()[n - 1];
   return e === undefined
     ? null
-    : { position: n, title: e.title, body: e.body, askedBy: questionAsker(e.title), answeredOn: answerDate(e.body) };
+    : { ...questionDataRow(e, n), answeredOn: answerDate(e.body) };
 }
 
 /** How many answered questions QUESTIONS.md holds. */
@@ -234,10 +246,10 @@ export function answeredQuestionPayload(
   count: number,
   pattern?: string,
   roles?: readonly string[],
-): { questions: { position: number; title: string; body: string; askedBy: string | null; answeredOn: string | null }[]; older: number } {
+): { questions: (QuestionDataRow & { answeredOn: string | null })[]; older: number } {
   const { entries, older } = answeredQuestionsNewestFirst(root, count, pattern, roles);
   return {
-    questions: entries.map((e) => ({ position: e.position, title: e.title, body: e.body, askedBy: questionAsker(e.title), answeredOn: answerDate(e.body) })),
+    questions: entries.map((e) => ({ ...questionDataRow(e, e.position), answeredOn: answerDate(e.body) })),
     older,
   };
 }
