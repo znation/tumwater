@@ -230,6 +230,11 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
    * at thread start and when a tracked tool completes (its result goes back to the model), and
    * closed by the next agent_message's content or by a tool call starting (its message_end). */
   let awaitingAnswer = false;
+  /** Open a model request's window: the request has gone out and no reply has answered it yet. */
+  const openReplyWindow = (out: string[]): void => {
+    awaitingAnswer = true;
+    out.push(replyStartLine());
+  };
   /** The last non-reconnecting top-level `error` message, held as the fallback text for a
    * following `turn.failed` whose own message is absent (design §5). */
   let pendingFailureText: string | undefined;
@@ -296,8 +301,7 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
     );
     out.push(JSON.stringify({ type: "agent_start" }));
     // The run's first request goes out with the thread.
-    awaitingAnswer = true;
-    out.push(replyStartLine());
+    openReplyWindow(out);
     return out;
   };
   /** The `turn.completed` arm: folds the usage block and abandons the open calls. */
@@ -420,10 +424,7 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
         }),
       );
       // The result goes back to the model here and the next request follows: the wait opens now.
-      if (tracked) {
-        awaitingAnswer = true;
-        out.push(replyStartLine());
-      }
+      if (tracked) openReplyWindow(out);
     }
     return out;
   };
@@ -440,10 +441,7 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
         if (openCalls.delete(callId)) tracked = true;
         out.push(JSON.stringify({ type: "tool_execution_end", toolCallId: callId, isError }));
       }
-      if (tracked) {
-        awaitingAnswer = true;
-        out.push(replyStartLine());
-      }
+      if (tracked) openReplyWindow(out);
       return out;
     }
     const content: Json[] = changes.map((c, i) => ({
