@@ -508,6 +508,8 @@ test("answeredQuestionSummaries is the compact newest-first list, with an empty 
     { title: "C", decision: "" },
     { title: "B", decision: "Answered 2026-10-02 by operator: db" },
   ]);
+  // A zero count shows nothing, never the whole archive (slice(-0) is slice(0)).
+  assert.deepEqual(answeredQuestionSummaries(root, 0), []);
   seed(root, "# Questions\n\n## Open\n\n## Answered\n");
   assert.deepEqual(answeredQuestionSummaries(root, 5), []);
 });

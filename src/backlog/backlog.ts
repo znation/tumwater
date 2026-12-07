@@ -68,6 +68,9 @@ function sectionEntriesTail(
 ): BacklogEntry[] {
   const file = path.join(root, fileName);
   const n = Math.max(0, tail);
+  // A zero (or negative, clamped) count shows no rows — and `slice(-0)` would be `slice(0)`,
+  // the whole section, so the degenerate case returns before the cache read.
+  if (n === 0) return [];
   return (
     cachedTextByStat(
       sectionCache,
