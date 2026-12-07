@@ -85,7 +85,7 @@ function composerEls() {
 /** Everything the composer blob reaches beyond its own helpers: the DOM, the team view state
  * it inherits from the concatenation, and the server. `failRead` makes the FileReader stand-in
  * error, to drive the unreadable-attachment path. */
-function composerScope(opts: { activeView?: string; innerWidth?: number; failRead?: boolean; storage?: Map<string, string>; storageThrow?: boolean } = {}) {
+function composerScope(opts: { activeView?: string; innerWidth?: number; failRead?: boolean; storage?: Map<string, string>; storageThrow?: boolean; throwValue?: unknown } = {}) {
   const { el, input, form, images, fire } = composerEls();
   const storage = (opts.storage as Map<string, string> | undefined) ?? new Map();
   const posts: Array<{ path: string; body: unknown }> = [];
@@ -139,6 +139,7 @@ function composerScope(opts: { activeView?: string; innerWidth?: number; failRea
     async (path: string, body: unknown) => {
       if (gate) { const g = gate; gate = null; await g; }
       posts.push({ path, body });
+      if (opts.throwValue !== undefined) throw opts.throwValue;
       if (fail) throw new Error(path + " failed: HTTP 400 — the prompt is 5000 chars");
       return { ok: true };
     },
@@ -384,6 +385,18 @@ test("the composer's submit queues for the director or one role through the CLI'
   await s.flush();
   assert.deepEqual(s.posts.at(-1), { path: "/api/prompt", body: { text: "too long" } });
   assert.equal(input.value, "");
+});
+
+test("a send whose post throws a non-Error flashes the thrown text, never undefined", async () => {
+  const s = composerScope({ throwValue: "weird failure" });
+  const input = s.input();
+  input.value = "try again";
+  await s.fire(s.form(), "submit", SUBMIT);
+  await s.flush();
+  // The sendPrompt catch reads the flash through errMessage with String(err) as the fallback,
+  // so a thrown non-Error (or an Error with no message) still names itself.
+  assert.equal(s.flashes.at(-1), "error: weird failure");
+  assert.equal(input.value, "try again", "the draft survives a refusal");
 });
 
 test("a submit while one is already in flight is ignored, and pending images ride along as base64", async () => {

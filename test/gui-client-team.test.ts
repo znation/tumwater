@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientScope, iconStub, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
+import { clientRegion, clientScope, ESC_LINE, iconStub, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { GUI_CLIENT_FEED_JS } from "../src/ui/gui/gui-client-feed.js";
 import { GUI_PAGE } from "../src/ui/gui/gui-page.js";
@@ -202,6 +202,32 @@ test("the queued row's delegated handler carries the edit arms", () => {
   assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-top"/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /button\.rowaction\[data-action='promptbottom'\]/);
   assert.match(GUI_CLIENT_BACKLOG_JS, /"\/api\/prompt-bottom"/);
+});
+
+test("the queued row's Edit fetch catch flashes a non-Error throw's text, never undefined", async () => {
+  // The backlog panel's delegated click handler, driven for real: the Edit arm's getJson throws
+  // a non-Error, and the catch reads the flash through errMessage with String(err) as the
+  // fallback — so a thrown non-Error still names itself instead of "error: undefined". The whole
+  // GUI_CLIENT_BACKLOG_JS blob runs (the click registrations sit past the marked region's end,
+  // so clientScope's extract would never see them), with stand-ins for what the blob reaches.
+  const flashes: string[] = [];
+  // The registered handler is async; type it so awaiting the fired listener is a thenable.
+  const captured: { fn?: (ev: unknown) => Promise<void> } = {};
+  class ElementStub {}
+  const els: Record<string, { value?: string; checked?: boolean; addEventListener: (type: string, fn: (ev: unknown) => void) => void }> = {};
+  const $ = (id: string) => (els[id] ||= { addEventListener: (_type: string, fn: (ev: unknown) => void) => { if (id === "backlog") captured.fn = fn as (ev: unknown) => Promise<void>; } });
+  const code = [ESC_LINE, clientRegion("click-delegate"), clientRegion("err-message"), GUI_CLIENT_BACKLOG_JS, "return {};"].join("\n");
+  const run = new Function("$", "Element", "recall", "getJson", "showFlash", code) as (
+    $: unknown, Element: unknown, recall: unknown, getJson: unknown, showFlash: unknown) => Record<string, never>;
+  run($, ElementStub, () => null, async () => { throw "server said boom"; }, (m: string) => { flashes.push(m); });
+  assert.ok(captured.fn, "the backlog panel registered its click listener");
+  const target = new ElementStub();
+  Object.assign(target, {
+    closest: (sel: string) =>
+      sel === "button.rowaction[data-action='promptedit']" ? { dataset: { role: "qa", file: "q.md" } } : null,
+  });
+  await captured.fn?.({ target });
+  assert.equal(flashes.at(-1), "error: server said boom");
 });
 
 test("the other backlog tabs render unchanged alongside the queued age", () => {
