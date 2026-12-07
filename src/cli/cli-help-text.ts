@@ -1012,6 +1012,10 @@ Usage:
   tumwater completion --config-keys  Print the keys config get/set/unset complete (this repo's role keys; the catalog's when tumwater.json is unreadable)
   tumwater completion --config-value <key>  Print what config set <key> <value> completes for a discrete-valued key (boolean/backend/model/thinking); nothing for a free-form value
   tumwater completion --models     Print the model selectors history --model completes (those the recent runs started on; nothing when the log is unreadable)
+  tumwater acp                    Speak the Agent Client Protocol (ACP) on stdin/stdout so Paseo
+                                   can open this repo's team as an agent. Takes no flags and
+                                   needs no ready repo — it opens any checkout, initialized or
+                                   not, and answers /help inside the session
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

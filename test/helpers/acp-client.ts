@@ -1,0 +1,192 @@
+/** A scripted ACP client for the acp tests: send a request, await its response by id, collect
+ * notifications. Usable over in-process streams (the test feeds a `startRpcServer`/
+ * `runAcpServer` pair directly) and over a spawned `tumwater acp` (spawnAcpClient wires the
+ * child's stdio to the same machinery). Lines that do not parse as JSON are recorded on
+ * `parseErrors` instead of thrown, so a spawn test can assert its peer wrote nothing but
+ * JSON-RPC to stdout. */
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { createInterface } from "node:readline";
+import { CLI } from "./cli-harness.js";
+
+interface Notification {
+  method: string;
+  params: unknown;
+}
+
+/** One error frame the peer wrote (a parse error carries a null id). */
+interface ErrorFrame {
+  id: string | number | null;
+  code: number;
+  message: string;
+}
+
+interface Pending {
+  resolve: (value: unknown) => void;
+  reject: (err: Error) => void;
+}
+
+export interface AcpClient {
+  /** Sends one request and settles with its result (or rejects with its error message). */
+  request(method: string, params?: unknown): Promise<unknown>;
+  /** Sends one notification (no response expected, by definition). */
+  notify(method: string, params?: unknown): void;
+  /** Writes one raw line to the agent — malformed lines included — without waiting. */
+  writeRaw(line: string): void;
+  /** The next notification (optionally of one method), arriving after any earlier ones. */
+  nextNotification(method?: string): Promise<Notification>;
+  /** The next error frame the peer wrote, whatever its id (a raw write's -32700 included). */
+  nextError(): Promise<ErrorFrame>;
+  /** The notifications seen so far, in arrival order. */
+  readonly notifications: Notification[];
+  /** The error frames seen so far, in arrival order. */
+  readonly errors: ErrorFrame[];
+  /** Stdout lines that did not parse as JSON, in arrival order. */
+  readonly parseErrors: string[];
+  /** Ends the agent's stdin (in-process: ends the input stream; spawned: ends the child's). */
+  close(): void;
+}
+
+interface SpawnedAcpClient extends AcpClient {
+  child: ChildProcess;
+  /** Resolves with the child's exit code (null when it died on a signal). */
+  exited(): Promise<number | null>;
+}
+
+/** Reads one peer side (the agent's output, or the test side for the agent's own requests). */
+function readPeer(
+  stream: NodeJS.ReadableStream,
+  onMessage: (message: Record<string, unknown>, line: string) => void,
+  onBadLine: (line: string) => void,
+): void {
+  const rl = createInterface({ input: stream });
+  rl.on("line", (line: string) => {
+    if (line.trim() === "") return;
+    let message: unknown;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      onBadLine(line);
+      return;
+    }
+    if (typeof message !== "object" || message === null) {
+      onBadLine(line);
+      return;
+    }
+    onMessage(message as Record<string, unknown>, line);
+  });
+}
+
+/** An AcpClient over one stream pair: `agentInput` is what the agent reads, `agentOutput` what
+ * it writes. */
+export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: NodeJS.ReadableStream): AcpClient {
+  const pending = new Map<string | number, Pending>();
+  const notifications: Notification[] = [];
+  const errors: ErrorFrame[] = [];
+  const parseErrors: string[] = [];
+  const waiters: Array<{ method?: string; resolve: (n: Notification) => void }> = [];
+  const errorWaiters: Array<(e: ErrorFrame) => void> = [];
+  let cursor = 0; // The first notification nextNotification() has not yet served.
+  let nextId = 1;
+
+  readPeer(agentOutput, (message) => {
+    const id = message.id;
+    if (message.method === undefined && (typeof id === "string" || typeof id === "number" || id === null)) {
+      const error = message.error;
+      if (error !== undefined && typeof error === "object") {
+        const { code, message: text } = error as { code?: number; message?: string };
+        const frame: ErrorFrame = { id: typeof id === "string" || typeof id === "number" ? id : null, code: code ?? -1, message: text ?? "" };
+        errors.push(frame);
+        const waiter = errorWaiters.shift();
+        if (waiter !== undefined) waiter(frame);
+      }
+      if (id === null) return;
+      const entry = pending.get(id);
+      if (entry === undefined) return;
+      pending.delete(id);
+      if (error !== undefined) {
+        const { message: text } = error as { message?: string };
+        entry.reject(new Error(text ?? "peer error"));
+      } else {
+        entry.resolve(message.result);
+      }
+      return;
+    }
+    if (typeof message.method === "string" && message.id === undefined) {
+      const notification: Notification = { method: message.method, params: message.params };
+      notifications.push(notification);
+      const at = notifications.length - 1;
+      const w = waiters.findIndex((waiter) => waiter.method === undefined || waiter.method === notification.method);
+      if (w !== -1) {
+        cursor = Math.max(cursor, at + 1);
+        waiters.splice(w, 1)[0]!.resolve(notification);
+      }
+    }
+  }, (line) => {
+    parseErrors.push(line);
+  });
+
+  const write = (message: Record<string, unknown>): void => {
+    agentInput.write(`${JSON.stringify(message)}\n`);
+  };
+
+  return {
+    request(method, params) {
+      const id = nextId++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        write({ jsonrpc: "2.0", id, method, params });
+      });
+    },
+    notify(method, params) {
+      write({ jsonrpc: "2.0", method, params });
+    },
+    writeRaw(line) {
+      agentInput.write(`${line}\n`);
+    },
+    nextNotification(method) {
+      const at = notifications.findIndex((n, i) => i >= cursor && (method === undefined || n.method === method));
+      if (at !== -1) {
+        cursor = at + 1;
+        return Promise.resolve(notifications[at]!);
+      }
+      return new Promise((resolve) => {
+        waiters.push({ method, resolve });
+      });
+    },
+    nextError() {
+      const found = errors[errors.length - 1];
+      if (found !== undefined) return Promise.resolve(found);
+      return new Promise((resolve) => {
+        errorWaiters.push(resolve);
+      });
+    },
+    notifications,
+    errors,
+    parseErrors,
+    close() {
+      agentInput.end();
+    },
+  };
+}
+
+/** Spawns `tumwater acp` in `cwd` and returns a client wired to its stdio. */
+export function spawnAcpClient(cwd: string, extraEnv?: NodeJS.ProcessEnv): SpawnedAcpClient {
+  const child = spawn(process.execPath, [CLI, "acp"], {
+    cwd,
+    env: { ...process.env, ...extraEnv },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const client = acpClientOver(child.stdin!, child.stdout!);
+  let exitPromise: Promise<number | null> | undefined;
+  return {
+    ...client,
+    child,
+    exited() {
+      exitPromise ??= new Promise((resolve) => {
+        child.once("exit", (code) => resolve(code));
+      });
+      return exitPromise;
+    },
+  };
+}

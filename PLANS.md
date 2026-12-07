@@ -9,61 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo ACP, part 1/10: `tumwater acp` speaks ACP v1 on stdin/stdout — the JSON-RPC transport, a stdout guard, `initialize`, `session/new` in any checkout with an init hint for an uninitialized one, `/help` and cancel (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md; touches src/acp/acp-rpc.ts src/acp/acp-server.ts src/acp/acp-command.ts src/cli.ts src/cli/cli-help-text.ts src/cli/cli-flag-specs.ts docs/cli.md DEVELOPMENT.md test/acp-rpc.test.ts test/acp-server.test.ts test/helpers/acp-client.ts)
-
-**Goal.** The skeleton every later part builds on: a `tumwater acp` command that Paseo can spawn as
-an ACP agent (plans/paseo-acp.md, "How Paseo drives an ACP agent"). After this part, a Paseo agent
-configured with `"command": ["tumwater", "acp"]` opens in any checkout, answers `/help`, and says
-when the checkout is not initialized yet. It does not touch the team yet.
-
-**Approach.**
-- New `src/acp/` directory, added to DEVELOPMENT.md's layout list in one line ("the `tumwater acp`
-  command: an Agent Client Protocol endpoint that Paseo spawns; it steers the team through the same
-  files the dashboard uses").
-- `acp-rpc.ts`: newline-delimited JSON-RPC 2.0 over a Readable/Writable pair. Requests, responses,
-  notifications and errors; a malformed line answers `-32700` and the reader keeps going; an
-  unknown method answers `-32601`; ids are echoed exactly. No dependency: hand-rolled, like the
-  backend stream parsers. Requests the agent sends (none yet) get their own id space.
-- `acp-server.ts`: the method table over that transport, taking injected streams, a clock and the
-  repo resolver, so tests drive it in-process. `initialize` answers protocol version 1 with
-  `agentCapabilities` `{ loadSession: false, promptCapabilities: { image: false, audio: false,
-  embeddedContext: false } }`, `agentInfo` `{ name: "tumwater", version }` and no auth methods.
-  `session/new {cwd}` resolves `cwd` to its git toplevel — a linked worktree (a Paseo worktree
-  workspace) exactly like the main checkout (plans/paseo-acp.md D9) — answers a fresh
-  `tw-<random hex>` session id, and sends one `agent_message_chunk` notification *after* the
-  response: "Tumwater ACP is connected to <project> (<branch>). The team controls arrive in later
-  releases; /help lists what works now." (this message is also hand step H1's between-turn render
-  check). A directory that is not a git repository, or a toplevel with no `tumwater.json`, still
-  opens; its message says the checkout is not initialized and to run `tumwater init` there for now
-  (`/init` in the session arrives in part 6 — D10). Keep the initialized state on the session for
-  later parts.
-  `session/prompt` answers `/help` (the command list, here only `/help`) and any other text with a
-  one-line "not yet supported" reply, each as an `agent_message_chunk`, then `{stopReason:
-  "end_turn"}`. `session/cancel` (a notification) makes the in-flight prompt, if any, answer
-  `{stopReason: "cancelled"}` at once.
-- `acp-command.ts`: `cmdAcp` installs the stdout guard first (replace `process.stdout.write` so only
-  the transport's writer reaches fd 1; anything else is redirected to stderr), then runs the server
-  on `process.stdin`/`process.stdout`. stdin end or an EPIPE on stdout exits 0. Takes no flags
-  (`--help` only).
-- Register `acp` in `COMMAND_HANDLERS` (lazy import), add its HELP stanza and its docs/cli.md row
-  ("speak the Agent Client Protocol on stdin/stdout for Paseo; see docs/paseo.md" — the doc itself
-  lands in part 10, so link plans/paseo-acp.md until then).
-- test/helpers/acp-client.ts: a scripted client (send request, await response by id, collect
-  notifications) usable over in-process streams and over a spawned `tumwater acp`.
-
-**Acceptance criteria.**
-- In-process tests: `initialize` → version 1 and the capabilities above; `session/new` on an
-  initialized repo, and on a linked worktree of it, answers a session id and then exactly one agent
-  message naming the checkout's branch; on an uninitialized checkout and on a non-git directory it
-  opens with the not-initialized message; `/help` and other text end `end_turn`; a cancel during a prompt ends it `cancelled`; a
-  malformed line gets `-32700` and the next valid request still answers; an unknown method gets
-  `-32601`.
-- One spawned test: a scripted session against `node dist/src/cli.js acp` where every stdout line
-  parses as JSON-RPC (a core that `say()`s must not break this — the test triggers one stray
-  stdout write through a seam), and closing stdin exits 0 within 2 s.
-- `tumwater help acp` prints the stanza; test/cli-doc.test.ts passes with the new row.
-- **Do not** start, attach to or read the team, add `session/load`, modes or config options here.
-
 ### Paseo ACP, part 2/10: `tumwater start --detach` launches the team in the background with its output in a log file, a repository-wide team lease closes the self-redeploy and second-checkout gaps, and `teamLiveness` reads running, restarting, elsewhere or down (planned 2026-12-06 by the operator at the user's direction; design in plans/paseo-acp.md "Facts about tumwater" and "Opening a session"; touches src/cli/cli-start.ts src/cli/cli-start-supervisor.ts src/process/supervisor.ts src/paths.ts src/team/team-liveness.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/start-detach.test.ts test/team-liveness.test.ts)
 
 **Goal.** `tumwater acp` must start a team that outlives it (plans/paseo-acp.md D4/D5), and must

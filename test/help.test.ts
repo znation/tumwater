@@ -7,6 +7,7 @@ const ALL_COMMANDS = [
   "init",
   "start",
   "gui",
+  "acp",
   "status",
   "report",
   "doctor",

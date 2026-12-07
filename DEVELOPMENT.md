@@ -297,6 +297,10 @@ Give any new spawn site that starts npm, pi or other title-setting Node programs
   holds its launch pass (admitting due roles to their runs), and `config-live.ts` the live
   reload of tumwater.json (it starts runners for newly enabled roles, so it lives here, not in
   the config layer that the runner depends on).
+- `src/acp/`: the `tumwater acp` command — an Agent Client Protocol endpoint that Paseo spawns;
+  it steers the team through the same files the dashboard uses (`acp-rpc.ts` the newline-delimited
+  JSON-RPC transport, `acp-server.ts` the method table, `acp-command.ts` the stdout guard and the
+  stdio wiring).
 - `src/agent/`: the backend-neutral agent runner (`agent-run.ts` — the spawn, the
   `tumwater_run` marker, watchdogs, abort, stderr capture, and the live feed), its post-run
   settlement (`agent-settle.ts` — spawn-error result, exit orphan sweep, and close-time

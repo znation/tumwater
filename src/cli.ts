@@ -537,6 +537,11 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
   start: startCaseRow,
   run: startCaseRow,
   gui: (root, _command, args) => cmdGuiCase(root, args),
+  acp: async (_root, _command, args) => {
+    // No ready-repo gate: acp opens any checkout, initialized or not (plans/paseo-acp.md D9/D10).
+    rejectUnknownArgs("acp", args, []);
+    await (await import("./acp/acp-command.js")).cmdAcp();
+  },
   status: async (root, _command, args) => {
     await (await import("./cli/cli-query-commands.js")).cmdStatus(root, args);
   },
