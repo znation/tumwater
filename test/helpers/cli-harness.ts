@@ -78,12 +78,31 @@ export function inProcessEligible(env: NodeJS.ProcessEnv, args: string[]): boole
   const command = args[0];
   if (command === undefined || !IN_PROCESS_COMMANDS.has(command)) return false;
   if (args.includes("--edit")) return false; // the --edit forms launch $VISUAL/$EDITOR
+  if (answerOpensEditor(args)) return false; // bare `questions answer <n>` launches it too
   if (hasFollowFlag(args)) return false; // a follow form never resolves: it repaints forever
   // A `--file -` reads stdin (fd 0) and memoizes the read for the process: a second in-process
   // call would answer from the first call's prompt, so that form spawns.
   const fileIndex = args.indexOf("--file");
   if (fileIndex >= 0 && args[fileIndex + 1] === "-") return false;
   return true;
+}
+
+/** Whether `questions answer`'s argv is the bare editor form: the subcommand, the question's
+ * number, and no decision words and no `--file`. This is the only command in the allowlist that
+ * opens $VISUAL/$EDITOR without an `--edit` flag, and the in-process path answers from the test
+ * process's own env — where the developer's editor leaks in and hangs the suite for the editor
+ * timeout instead of reporting "no editor" (main-red 2026-12-06). The spawn path already deletes
+ * VISUAL/EDITOR unless the call's own env override names them. */
+function answerOpensEditor(args: string[]): boolean {
+  if (args[0] !== "questions") return false;
+  let i = 1;
+  while (i < args.length && args[i]!.startsWith("-")) i += 1; // `--json` may precede the subcommand
+  if (args[i] !== "answer") return false;
+  if (args.includes("--file")) return false;
+  // Tokens that are not flags after the subcommand: the question's number, and any decision
+  // words. A single-dash decision word reads as a flag here, which spends one call on a spawn —
+  // the safe side of this guard.
+  return args.slice(i + 1).filter((arg) => !arg.startsWith("-")).length === 1;
 }
 
 /** Run one command in-process through src/cli.ts's runCli, assembling the CliResult from the
