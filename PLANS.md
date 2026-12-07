@@ -352,39 +352,6 @@ before the commit.
 pinned-row floor, and a row whose Default cell starts with a backtick-quoted literal followed by
 prose (none exist at top level today) is skipped, not mis-parsed.
 
-### The tracked tumwater.example.json is pinned to pass the current `validateConfig` — a test reads the repo's own template and asserts `exampleConfigProblem` reports no problem and `seedConfig` seeds it over the defaults, so a schema rename or removed key cannot silently rot the template every fresh clone seeds from (planned 2026-12-07 by the plan role; anchors src/config/config-example.ts `exampleConfigProblem`, `seedConfig`, src/config/config-validation.ts `validateConfig`; test-only, touches test/config.test.ts)
-
-**Goal.** The existing tests drive `exampleConfigProblem`/`seedConfig` only over temp-dir fixtures
-(test/config.test.ts, test/doctor-checks.test.ts) — nothing in the suite checks the repo's own
-tracked template. Rename or retire a config key in config-schema.ts/config-validation.ts and the
-tracked template rots: `seedConfig` quietly falls back to bare defaults on every fresh clone, the
-operator's roles/intervals baseline is lost, and the only signal is a doctor line in someone else's
-checkout. test/post-merge-review.test.ts already sets the precedent of reading the tracked template
-from `process.cwd()`.
-
-**Approach.** One test in test/config.test.ts, next to the template tests near `seedConfig`:
-read the repo's own `tumwater.example.json` (`path.join(process.cwd(), "tumwater.example.json")`,
-as post-merge-review.test.ts does) and assert (1) `exampleConfigProblem(process.cwd())` is `null`,
-and (2) `seedConfig(process.cwd())` carries the template's opt-ins over the defaults — e.g.
-`roles.selfcheck.enabled === true` (verified today: `defaultConfig()` resolves `selfcheck` to
-`enabled: false`; the template's `roles` block opts it in) and `mergeBatchMax === 3` (the
-template's own value). Expected values are read from the template file's content, not computed
-from the code under test.
-
-**Files touched.** test/config.test.ts only.
-
-**Acceptance criteria.**
-- After the build, `node dist/test/test-runner.js config` passes on this tree: the new test's two
-assertions hold against today's template (verified with the current build: `exampleConfigProblem`
-returns `null` and the seeded config shows `selfcheck.enabled: true` and `mergeBatchMax: 3`).
-- Renaming or removing a key the template sets (e.g. `mergeBatchMax` in
-src/config/config-schema.ts's allow-list) fails the test with `exampleConfigProblem`'s message
-naming `tumwater.example.json` and the unknown key — verified with a throwaway probe, reverted
-before the commit.
-- No src change and no docs/invariants.md edit: the test pins the tracked template against the
-existing `validateConfig` gate, changing no guarantee INV-Q4/Q5 bind.
-
-
 ### The Default column of every top-level row of docs/config.md's "Every setting" table states the value `defaultConfig()` actually resolves — a docs-parity test parses each backtick-quoted default cell and deep-compares it against the resolved default, so a retuned default cannot leave the reference stale (planned 2026-12-07 by the plan role; anchors src/config/config.ts `defaultConfig`, test/config-doc.test.ts `settingRows`, src/config/config-schema.ts `TOP_LEVEL_KEYS`; touches test/config-doc.test.ts, and docs/config.md only where a cell disagrees)
 
 **Goal.** test/config-doc.test.ts pins the table's key order against `TOP_LEVEL_KEYS`, but the

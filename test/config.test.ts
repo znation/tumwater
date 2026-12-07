@@ -822,6 +822,26 @@ test("exampleConfigProblem names a broken template and stays null on a usable on
   assert.match(exampleConfigProblem(nonObject) ?? "", /tumwater\.example\.json must be a JSON object/);
 });
 
+test("the tracked tumwater.example.json validates and seeds its own opt-ins over the defaults", () => {
+  // The repo's own template, read from process.cwd() as post-merge-review.test.ts does: a
+  // rename or removal in config-schema.ts's allow-list must fail here, not silently rot the
+  // template every fresh clone seeds from.
+  assert.equal(exampleConfigProblem(process.cwd()), null);
+
+  // Expected values come from the template file's content, not from the code under test.
+  const template = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "tumwater.example.json"), "utf8"),
+  ) as { mergeBatchMax: number; roles: { selfcheck: { enabled: boolean } } };
+  const seeded = seedConfig(process.cwd());
+  const seededRoles = seeded.roles as Record<string, { enabled: boolean }>;
+  assert.equal(seeded.mergeBatchMax, template.mergeBatchMax);
+  assert.equal(seededRoles.selfcheck?.enabled, template.roles.selfcheck.enabled);
+  // defaultConfig() resolves selfcheck to enabled: false (opt-in), so the assertion above
+  // only holds when the template actually seeded over the defaults.
+  const baseRoles = defaultConfig().roles as Record<string, { enabled: boolean }>;
+  assert.equal(baseRoles.selfcheck?.enabled, false);
+});
+
 test("exampleDrift names template keys the local config lacks, and nothing else", () => {
   const root = tmpdir();
   fs.writeFileSync(

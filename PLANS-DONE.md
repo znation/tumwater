@@ -5,6 +5,8 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The tracked tumwater.example.json is pinned to pass the current `validateConfig` — a test reads the repo's own template and asserts `exampleConfigProblem` reports no problem and `seedConfig` seeds it over the defaults, so a schema rename or removed key cannot silently rot the template every fresh clone seeds from (planned 2026-12-07 by the plan role; anchors src/config/config-example.ts `exampleConfigProblem`, `seedConfig`, src/config/config-validation.ts `validateConfig`; test-only, touches test/config.test.ts) — done 2026-12-07 by the feature role
+
 ### Paseo plugin, part 1a/13: `tumwater paseo status` answers versioned JSON for the Paseo plugin — each checkout's team state, badges, usage and dashboard address (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13 which was too large for one run; design in plans/paseo-plugin.md "The contract: `tumwater paseo`" and "Status at a glance"; touches src/paseo/paseo-contract.ts src/paseo/paseo-status.ts src/cli/cli-paseo.ts src/cli.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-status.test.ts test/cli-paseo.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** P1 and the status half of P3 of plans/paseo-plugin.md: the plugin decides nothing, so
