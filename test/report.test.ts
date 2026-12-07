@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { collectReport } from "../src/report/report-data.js";
-import type { ReportData } from "../src/report/report-types.js";
+import type { ReportData, SinceReport } from "../src/report/report-types.js";
 import { renderReportMarkdown, promptTokensLine } from "../src/report/report-render.js";
 import { renderSinceReportMarkdown } from "../src/report/report-since-render.js";
 import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
@@ -15,6 +15,48 @@ import { runCli } from "./helpers/cli-harness.js";
 // CLI surface over them. The CLI entry point and its --json payloads live in
 // report-cli.test.ts and the --role and --until scoping in report-scope.test.ts, split off so
 // each file fits the gate's 30 s budget.
+
+/** The zero-value `SinceReport` the renderSinceReportMarkdown fixtures below start from: each
+ * test spreads it and overrides only the fields it pins, so a new required SinceReport field
+ * gets its zero here once (the return type refuses to compile without it). The optional
+ * prompt/notional role maps stay absent unless a test names them — their presence changes the
+ * render — so they never ride the base. */
+function zeroSinceReport(overrides: Partial<SinceReport>): SinceReport {
+  return {
+    sinceMs: HOUR,
+    fromIso: new Date(ago(HOUR)).toISOString(),
+    mainRedMs: 0,
+    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
+    runsByRole: {},
+    costByRole: {},
+    rejectionsByRole: {},
+    postMergeRejectionsByRole: {},
+    revisionsByRole: {},
+    refusalsByRole: {},
+    failedRunsByRole: {},
+    failedRunsByModel: {},
+    imageReroutesByRole: {},
+    compactionsByRole: {},
+    checkpointCompactionsByRole: {},
+    tokensByRole: {},
+    commitsByRole: {},
+    mergedByRole: {},
+    mergeFailedByRole: {},
+    mergeFailedByReason: {},
+    costByProvider: {},
+    notionalByProvider: {},
+    runsByModel: {},
+    tokensByModel: {},
+    costByModel: {},
+    cutOffRunsByModel: {},
+    selfCheckRevertedRunsByModel: {},
+    compactionsByModel: {},
+    checkpointCompactionsByModel: {},
+    notionalByModel: {},
+    coversFullWindow: true,
+    ...overrides,
+  };
+}
 
 test("renderReportMarkdown pins the header, totals, table shape, and role line", () => {
   const from = "2026-09-08";
@@ -732,39 +774,7 @@ test("tumwater report prints the Markdown report and validates --days", async ()
 });
 
 test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and zero window", () => {
-  const zero = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
-    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
-    runsByRole: {},
-    costByRole: {},
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  const zero = renderSinceReportMarkdown(zeroSinceReport({}));
   assert.match(zero, /^# tumwater usage report/);
   assert.match(zero, /window: last 1h \(since /);
   assert.match(zero, /\*\*Totals:\*\* 0 output tokens · 0 runs · 0 commits · \$0\.00/);
@@ -774,10 +784,9 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
   assert.match(zero, /\*\*Cost by role:\*\* -/);
   assert.ok(!zero.includes("rotated"));
 
-  const data = renderSinceReportMarkdown({
+  const data = renderSinceReportMarkdown(zeroSinceReport({
     sinceMs: 90 * 60_000,
     fromIso: new Date(ago(90 * 60_000)).toISOString(),
-    mainRedMs: 0,
     totals: { tokensOut: 1500, runs: 5, commits: 1, costUsd: 0.75, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
     // Equal totals rank by name asc; a zero-cost role is omitted from the cost line.
     runsByRole: { bugfix: 2, feature: 2, clean: 1 },
@@ -785,31 +794,10 @@ test("renderSinceReportMarkdown pins the header, totals voice, role ranking, and
     rejectionsByRole: { feature: 1, clean: 1 },
     postMergeRejectionsByRole: { feature: 1 },
     revisionsByRole: { feature: 1 },
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
     // clean carries the most tokens but $0 spend — it must appear on the tokens line (its
     // own ranked data) while the cost line omits it, proving the lines differ.
     tokensByRole: { clean: 12000, feature: 5000, bugfix: 800 },
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   assert.match(data, /window: last 90m \(since /);
   assert.match(data, /\*\*Totals:\*\* 1500 output tokens · 5 runs · 1 commits · \$0\.75/);
   assert.match(data, /\*\*Runs by role:\*\* bugfix — 2 · feature — 2 · clean — 1/);
@@ -835,42 +823,13 @@ test("promptTokensLine keeps cache-only cells and clamps a pre-edit reading to 1
 });
 
 test("renderSinceReportMarkdown prints the Prompt tokens by role line with the cache-read share", () => {
-  const since = renderSinceReportMarkdown({
+  const since = renderSinceReportMarkdown(zeroSinceReport({
     sinceMs: 90 * 60_000,
     fromIso: new Date(ago(90 * 60_000)).toISOString(),
-    mainRedMs: 0,
-    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
-    runsByRole: {},
-    costByRole: {},
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
     promptTokensByRole: { feature: 12000, bugfix: 5000 },
     cacheReadTokensByRole: { feature: 9600 },
     preEditPromptTokensByRole: { feature: 3600 },
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   const lines = since.split("\n");
   assert.match(since, /\*\*Prompt tokens by role:\*\* feature — 12\.0k \(80% cached · 30% before first edit\) · bugfix — 5000/);
   const tokensIdx = lines.findIndex((l) => l.startsWith("**Tokens by role:"));
@@ -880,191 +839,53 @@ test("renderSinceReportMarkdown prints the Prompt tokens by role line with the c
 });
 
 test("renderSinceReportMarkdown shows the merge line under Totals only when merge ran", () => {
-  const zero = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
-    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
-    runsByRole: {},
-    costByRole: {},
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  const zero = renderSinceReportMarkdown(zeroSinceReport({}));
   assert.ok(!zero.includes("merge runs"), "zero merge runs omit the line entirely");
 
-  const data = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
+  const data = renderSinceReportMarkdown(zeroSinceReport({
     totals: { tokensOut: 1000, runs: 2, commits: 0, costUsd: 0.5, mergeRuns: 1, mergeTokens: 900, mergeCostUsd: 0.4 },
     runsByRole: { feature: 2 },
     costByRole: { feature: 0.1 },
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
     tokensByRole: { feature: 900 },
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   assert.match(data, /of which merge runs: 1 runs · 900 tokens · \$0\.40 \(reviewer \+ conflict resolution\)/);
 });
 
 test("renderSinceReportMarkdown shows (N failed) on the merge line when a merge failed", () => {
-  const data = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
+  const data = renderSinceReportMarkdown(zeroSinceReport({
     totals: { tokensOut: 1000, runs: 2, commits: 0, costUsd: 0.5, mergeRuns: 2, mergeFailed: 1, mergeTokens: 1200, mergeCostUsd: 0.5 },
     runsByRole: { feature: 2 },
     costByRole: { feature: 0.1 },
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
     tokensByRole: { feature: 900 },
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   assert.match(data, /of which merge runs: 2 runs \(1 failed\) · 1200 tokens · \$0\.50 \(reviewer \+ conflict resolution\)/);
 });
 
 test("renderSinceReportMarkdown prints Commits by role and Estimated by role matching the day render", () => {
-  const data = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
+  const data = renderSinceReportMarkdown(zeroSinceReport({
     totals: { tokensOut: 1500, runs: 5, commits: 4, costUsd: 0.75, notionalCostUsd: 0.9, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
     runsByRole: { feature: 5 },
     costByRole: { feature: 0.75 },
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
     revisionsByRole: { feature: 3 },
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
     tokensByRole: { feature: 1500 },
     // The same ranking (count desc / spend desc, then name asc) and `usd` formatting the
     // day render applies to its Commits/Estimated by role lines — window and day speak one shape.
     commitsByRole: { feature: 3, clean: 1 },
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
     notionalByRole: { feature: 0.4, plan: 0.5 },
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   assert.match(data, /\*\*Commits by role:\*\* feature — 3 · clean — 1/);
   assert.match(data, /\*\*Estimated by role:\*\* plan — \$0\.50 · feature — \$0\.40/);
 });
 
 test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit matching the day render", () => {
-  const data = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
+  const data = renderSinceReportMarkdown(zeroSinceReport({
     totals: { tokensOut: 1500, runs: 5, commits: 5, costUsd: 1.8, notionalCostUsd: 0.9, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
     runsByRole: { feature: 5 },
-    costByRole: { feature: 0.2, "feature-2": 0.1, clean: 0.9, plan: 0.9 },
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
     // costByRole is keyed by role id, so feature-2 joins feature; commitsByRole already base-keyed.
+    costByRole: { feature: 0.2, "feature-2": 0.1, clean: 0.9, plan: 0.9 },
     commitsByRole: { feature: 2, clean: 3 },
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
     notionalByRole: { feature: 0.4, plan: 0.5 },
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   // The day render's exact wording and ranking: merged roles by cost per commit desc then name
   // asc, the spend-only `plan` idle last; the notional twin comes directly after Estimated by role.
   assert.match(data, /\*\*Cost per commit:\*\* clean — \$0\.30 \(3\) · feature — \$0\.15 \(2\) · plan — \$0\.90, no commits/);
@@ -1075,39 +896,7 @@ test("renderSinceReportMarkdown prints Cost per commit and Estimated per commit 
 });
 
 test("renderSinceReportMarkdown renders an empty window's Commits by role and omits Estimated by role", () => {
-  const zero = renderSinceReportMarkdown({
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    mainRedMs: 0,
-    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
-    runsByRole: {},
-    costByRole: {},
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  const zero = renderSinceReportMarkdown(zeroSinceReport({}));
   // The now-required commitsByRole renders "-" when empty; a window with no notional spend
   // carries no Estimated by role line at all — the same conditional omission the day render uses.
   assert.match(zero, /\*\*Commits by role:\*\* -/);
@@ -1117,39 +906,7 @@ test("renderSinceReportMarkdown renders an empty window's Commits by role and om
 });
 
 test("renderSinceReportMarkdown prints Main red wall-clock for a positive window total and omits it at zero", () => {
-  const shape = {
-    sinceMs: HOUR,
-    fromIso: new Date(ago(HOUR)).toISOString(),
-    totals: { tokensOut: 0, runs: 0, commits: 0, costUsd: 0, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0 },
-    runsByRole: {},
-    costByRole: {},
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
-    tokensByRole: {},
-    commitsByRole: {},
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-    mainRedMs: 0,
-  };
+  const shape = zeroSinceReport({});
   assert.ok(!renderSinceReportMarkdown({ ...shape, mainRedMs: 0 }).includes("**Main red:"), "zero omits the line");
   assert.match(renderSinceReportMarkdown({ ...shape, mainRedMs: 63 * 60_000 }), /^\*\*Main red:\*\* 63m$/m);
   // Main red by test rides the same window, team-only: a positive ranking prints, and an
@@ -1876,41 +1633,17 @@ test("renderReportMarkdown names prompt tokens and the cache-read share on the T
 });
 
 test("renderSinceReportMarkdown names the prompt cell on its Totals line", () => {
-  const since = renderSinceReportMarkdown({
+  const since = renderSinceReportMarkdown(zeroSinceReport({
     sinceMs: 90 * 60_000,
     fromIso: new Date(ago(90 * 60_000)).toISOString(),
-    mainRedMs: 0,
     totals: { tokensOut: 1500, runs: 5, commits: 1, costUsd: 0.75, mergeRuns: 0, mergeTokens: 0, mergeCostUsd: 0, promptTokens: 12000, cacheReadTokens: 9000 },
     runsByRole: { feature: 5 },
     costByRole: { feature: 0.75 },
-    rejectionsByRole: {},
-    postMergeRejectionsByRole: {},
-    revisionsByRole: {},
-    refusalsByRole: {},
-    failedRunsByRole: {},
-    failedRunsByModel: {},
-    imageReroutesByRole: {},
-    compactionsByRole: {},
-    checkpointCompactionsByRole: {},
     tokensByRole: { feature: 1500 },
     promptTokensByRole: { feature: 12000 },
     cacheReadTokensByRole: { feature: 9000 },
     commitsByRole: { feature: 1 },
-    mergedByRole: {},
-    mergeFailedByRole: {},
-    mergeFailedByReason: {},
-    costByProvider: {},
-    notionalByProvider: {},
-    runsByModel: {},
-    tokensByModel: {},
-    costByModel: {},
-    cutOffRunsByModel: {},
-    selfCheckRevertedRunsByModel: {},
-    compactionsByModel: {},
-    checkpointCompactionsByModel: {},
-    notionalByModel: {},
-    coversFullWindow: true,
-  });
+  }));
   assert.match(since, /\*\*Totals:\*\* 1500 output tokens · 12\.0k prompt tokens \(75% cached\) · 5 runs · 1 commits · \$0\.75/);
 });
 
