@@ -15,6 +15,14 @@ export interface ModelSelector {
   thinking?: string;
 }
 
+/** The no-legacy-provider base of a selector: the text before the first `/` is the provider and
+ * the rest is the id; a `/`-free bare pattern carries no provider key at all (rule 3). */
+function baseSelector(rest: string): ModelSelector {
+  const slash = rest.indexOf("/");
+  if (slash === -1) return { model: rest };
+  return { provider: rest.slice(0, slash), model: rest.slice(slash + 1) };
+}
+
 /** Parse one selector string. Rules:
  * 1. A trailing `:x` is a thinking level only when `x` is in THINKING_LEVELS, so
  *    `…:together` (a provider pin) survives on the id while `…:together:low` strips to
@@ -25,6 +33,7 @@ export interface ModelSelector {
  * 3. Otherwise the text before the first `/` is the provider and the rest is the id; a string
  *    with no `/` is a bare model pattern with no provider.
  */
+
 export function parseModelSelector(s: string, legacyProvider?: string): ModelSelector {
   let rest = s;
   let thinking: string | undefined;
@@ -36,14 +45,7 @@ export function parseModelSelector(s: string, legacyProvider?: string): ModelSel
       thinking = tail;
     }
   }
-  const base =
-    legacyProvider !== undefined
-      ? { provider: legacyProvider, model: rest }
-      : (() => {
-          const slash = rest.indexOf("/");
-          if (slash === -1) return { model: rest };
-          return { provider: rest.slice(0, slash), model: rest.slice(slash + 1) };
-        })();
+  const base = legacyProvider !== undefined ? { provider: legacyProvider, model: rest } : baseSelector(rest);
   return thinking ? { ...base, thinking } : base;
 }
 

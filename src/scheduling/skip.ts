@@ -49,6 +49,19 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
   // The role's OWN queue decides inbox due-ness: the director counts its historical
   // inbox, every other role its per-role queue (tumwater prompt --role <id>) — so a
   // queued prompt makes its role due by itself, no wake marker needed (isEligible).
+  // A runner re-queues its own unfulfilled prompt at the end of a recovery run
+  // (requeueUnfulfilled); left ungated that re-queue re-fires the inbox arm back to back at
+  // the ~2 s poll cadence (BUGS.md hot loops: the director's on 2026-11-19, a work role's
+  // relief_wait spin on 2026-11-23). True when the queue holds only work this runner enqueued
+  // for itself — every deliverable prompt stamped at or before the run that just ended — so
+  // that inbox is due on the min-run-interval clock instead. A prompt an operator submitted
+  // since (stamped after lastRunEndedAt) reads false and runs immediately, as before. Cheap:
+  // no new file reads, only the enqueue stamps in the filenames and the pass's stat cache.
+  const allDeliverablesPredateLastRun = (): boolean => {
+    const t = runner.state.lastRunEndedAt;
+    if (!t) return false;
+    return deliverablePromptStamps(root, runner.role, Date.now()).every((stamp) => stamp <= t);
+  };
   const eligibility = isEligible(runner, now, mainHead, inboxCount, {
     once: once.active,
     planBacklogOpen: !planBacklogFull,
@@ -60,21 +73,8 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
         (runner.state.mergeConflicts?.count ?? 0) >= MERGE_CONFLICT_LIMIT &&
         runner.state.conflictHandback === undefined
       ),
-    // A runner re-queues its own unfulfilled prompt at the end of a recovery run
-    // (requeueUnfulfilled); left ungated that re-queue re-fires the inbox arm back to back at
-    // the ~2 s poll cadence (BUGS.md hot loops: the director's on 2026-11-19, a work role's
-    // relief_wait spin on 2026-11-23). True when the queue holds only work this runner enqueued
-    // for itself — every deliverable prompt stamped at or before the run that just ended — so
-    // that inbox is due on the min-run-interval clock instead. A prompt an operator submitted
-    // since (stamped after lastRunEndedAt) reads false and runs immediately, as before. Cheap:
-    // no new file reads, only the enqueue stamps in the filenames and the pass's stat cache.
-    inboxSelfRequeued:
-      inboxCount > 0 &&
-      (() => {
-        const t = runner.state.lastRunEndedAt;
-        if (!t) return false;
-        return deliverablePromptStamps(root, runner.role, Date.now()).every((stamp) => stamp <= t);
-      })(),
+    // The self-requeue gate: see allDeliverablesPredateLastRun above.
+    inboxSelfRequeued: inboxCount > 0 && allDeliverablesPredateLastRun(),
     // The director's own change still drains: its pin is the sha its queued run stashed
     // (queuedSummary), so a run now is the promptless recovery run that can only end
     // `skipped`. A pin the stash does not name (a crashed run's, or one whose merge failed)

@@ -40,6 +40,18 @@ import {
 } from "./config-write-core.js";
 import { exponentRefusal } from "./config-write-exponent.js";
 
+/** True when the config file at `root` lacks the legacy top-level `key` (`provider` /
+ * `fallbackModel`). The read is fresh — bypasses the stat cache on purpose. A broken file reads
+ * as present (false): writeConfigMutation fails it with its own message. */
+function legacyKeyAbsent(root: string, key: string): boolean {
+  try {
+    const c = loadConfig(root);
+    return (c as unknown as Record<string, unknown>)[key] === undefined;
+  } catch {
+    return false;
+  }
+}
+
 /** Drop `field` from the `backends.<backend>` entry of the config `next`, dropping the whole
  * backend entry when it empties. The one home of the "remove a nested backend field, drop the
  * backend when empty" step the legacy `agentBin`/`piArgs` collapse uses. */
@@ -253,14 +265,7 @@ export function setConfigKey(
     // that already has one keeps the old meaning), but `config set` never adds them to a
     // config that lacks them — the new-form writers emit `model` and `fallback` only.
     if (key === "provider" || key === "fallbackModel") {
-      const absent = (() => {
-        try {
-          const c = loadConfig(root); // fresh — bypasses the stat cache on purpose
-          return (c as unknown as Record<string, unknown>)[key] === undefined;
-        } catch {
-          return false; // a broken file fails in writeConfigMutation with its own message
-        }
-      })();
+      const absent = legacyKeyAbsent(root, key);
       if (absent)
         return fail(`config set ${key}: this config has no ${key}, and a writer never adds legacy ${key} — set \`${key === "provider" ? "model" : "fallback"}\` instead`);
     }

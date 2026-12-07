@@ -244,18 +244,22 @@ export function writeRoleLessons(lessonsPath: string, nextId: number, lessons: R
  * unreadable regular file (EACCES, which readTextIfExists rethrows, so a permission-denied
  * store is surfaced, not read as empty and cleared from a mistaken read). */
 export function readRoleLessons(lessonsPath: string): { nextId: number; lessons: RoleLesson[] } {
-  const st = (() => {
-    try {
-      return fs.lstatSync(lessonsPath);
-    } catch (err) {
-      if (errCode(err) === "ENOENT") return null;
-      throw err;
-    }
-  })();
+  const st = lstatOrNull(lessonsPath);
   if (st !== null && !st.isFile()) return { nextId: 1, lessons: [] }; // not a regular file: never followed
   const text = readTextIfExists(lessonsPath);
   if (text === null) return { nextId: 1, lessons: [] };
   return parseRoleLessonsText(text);
+}
+
+/** lstat of the lessons file, or null when it does not exist. Any other error propagates — an
+ * unreadable file must not read as an empty store. */
+function lstatOrNull(p: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(p);
+  } catch (err) {
+    if (errCode(err) === "ENOENT") return null;
+    throw err;
+  }
 }
 
 /** Parse a lessons file's text, or the empty store for an empty string — the text sibling of

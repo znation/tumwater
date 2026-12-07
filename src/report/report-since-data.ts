@@ -68,15 +68,9 @@ export function collectReportSince(
   const sinceTotals: ReportTotals = {
     ...sinceScopedTotals(acc, bases),
     ...(bases === undefined
-      ? (() => {
-          const held = gateHeldMs(raw.events, cutoff, end);
-          return Object.keys(held).length > 0 ? { heldByGateMs: held } : {};
-        })()
+      ? nonemptyObj<ReportTotals>("heldByGateMs", gateHeldMs(raw.events, cutoff, end))
       : {}),
-    ...(() => {
-      const held = scopedByRole(roleCapHeldMs(raw.events, cutoff, end), bases);
-      return Object.keys(held).length > 0 ? { heldByRoleCapMs: held } : {};
-    })(),
+    ...nonemptyObj<ReportTotals>("heldByRoleCapMs", scopedByRole(roleCapHeldMs(raw.events, cutoff, end), bases)),
   };
   return {
     ...slice,
@@ -167,36 +161,35 @@ function sinceScopedTotals(
           ...(preEdit > 0 ? { preEditPromptTokens: Math.min(preEdit, prompt) } : {}),
         }
       : {};
-  return bases === undefined
-    ? {
-        tokensOut: acc.tokensOut + (acc.mergeTokens ?? 0),
-        runs: acc.runs ?? 0,
-        commits: acc.commits,
-        costUsd: acc.costUsd + (acc.mergeCostUsd ?? 0),
-        ...(acc.notionalCostUsd > 0 ? { notionalCostUsd: acc.notionalCostUsd } : {}),
-        ...nonemptyObj<ReportTotals>("notionalByBackend", acc.notionalByBackend),
-        mergeRuns: acc.mergeRuns ?? 0,
-        mergeTokens: acc.mergeTokens ?? 0,
-        mergeCostUsd: acc.mergeCostUsd ?? 0,
-        ...((acc.mergeFailed ?? 0) > 0 ? { mergeFailed: acc.mergeFailed } : {}),
-        ...promptCell,
-        ...(failed > 0 ? { failedRuns: failed } : {}),
-      }
-    : (() => {
-        // The role's own notional spend, from its run_end events; the merge slot's
-        // notional is team-wide and stays out like its cost.
-        const notional = roleSum(acc.notionalByRole, bases);
-        return {
-          tokensOut: roleSum(acc.tokensByRole, bases),
-          runs: roleSum(acc.runsByRole, bases),
-          commits: roleSum(acc.commitsByRole, bases),
-          costUsd: roleSum(acc.costByRole, bases),
-          ...(notional > 0 ? { notionalCostUsd: notional } : {}),
-          ...zeroMergeCounts(),
-          ...promptCell,
-          ...(failed > 0 ? { failedRuns: failed } : {}),
-        };
-      })();
+  if (bases !== undefined) {
+    // The role's own notional spend, from its run_end events; the merge slot's
+    // notional is team-wide and stays out like its cost.
+    const notional = roleSum(acc.notionalByRole, bases);
+    return {
+      tokensOut: roleSum(acc.tokensByRole, bases),
+      runs: roleSum(acc.runsByRole, bases),
+      commits: roleSum(acc.commitsByRole, bases),
+      costUsd: roleSum(acc.costByRole, bases),
+      ...(notional > 0 ? { notionalCostUsd: notional } : {}),
+      ...zeroMergeCounts(),
+      ...promptCell,
+      ...(failed > 0 ? { failedRuns: failed } : {}),
+    };
+  }
+  return {
+    tokensOut: acc.tokensOut + (acc.mergeTokens ?? 0),
+    runs: acc.runs ?? 0,
+    commits: acc.commits,
+    costUsd: acc.costUsd + (acc.mergeCostUsd ?? 0),
+    ...(acc.notionalCostUsd > 0 ? { notionalCostUsd: acc.notionalCostUsd } : {}),
+    ...nonemptyObj<ReportTotals>("notionalByBackend", acc.notionalByBackend),
+    mergeRuns: acc.mergeRuns ?? 0,
+    mergeTokens: acc.mergeTokens ?? 0,
+    mergeCostUsd: acc.mergeCostUsd ?? 0,
+    ...((acc.mergeFailed ?? 0) > 0 ? { mergeFailed: acc.mergeFailed } : {}),
+    ...promptCell,
+    ...(failed > 0 ? { failedRuns: failed } : {}),
+  };
 }
 
 /** Flatten a per-day main-red record map (day → label → count) into one flat label→count map,

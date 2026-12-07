@@ -289,12 +289,9 @@ export function checkBuildCheck(
   // facts a reader cannot get from detectBuildCheck alone. The after-merge roles are not named
   // here — they live under `review`, which this slice does not hold, and the `review` row in
   // docs/config.md documents them.
-  const lockPhrase = (() => {
-    const mc = mergeCommandOf(config ?? undefined);
-    return mc !== undefined
-      ? `merge lock runs ${mc}, full check after merging`
-      : "full check in the merge lock";
-  })();
+  const mc = mergeCommandOf(config ?? undefined);
+  const lockPhrase =
+    mc !== undefined ? `merge lock runs ${mc}, full check after merging` : "full check in the merge lock";
   const phrase = checkDurationPhrase(readEventsSince(root, DAY_MS).events);
   const withTiming = (detail: string) =>
     okOutcome(`${detail} · ${lockPhrase}${phrase ? ` · ${phrase}` : ""}`);
