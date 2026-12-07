@@ -20,7 +20,7 @@ import { secondsUntilUnixStamp } from "../../text/datetime.js";
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
 import type { TumwaterKind } from "../../pi/pi-stream-types.js";
 import type { StreamTranslator } from "../agent-backend.js";
-import { SERVER_TRANSIENT_STATUS, QUOTA_LIMIT_TEXT, recordWarningOnce } from "../backend-traits.js";
+import { SERVER_TRANSIENT_STATUS, QUOTA_LIMIT_TEXT, recordWarningOnce, replyDeltaLine, replyStartLine } from "../backend-traits.js";
 
 type Json = Record<string, unknown>;
 
@@ -226,6 +226,10 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
    * The value is the item type, so the abandonment close can name a command vs an edit. */
   const openCalls = new Map<string, string>();
   let warnedAbandoned = false;
+  /** True while a model request's window is open and no reply content has answered it: opened
+   * at thread start and when a tracked tool completes (its result goes back to the model), and
+   * closed by the next agent_message's content or by a tool call starting (its message_end). */
+  let awaitingAnswer = false;
   /** The last non-reconnecting top-level `error` message, held as the fallback text for a
    * following `turn.failed` whose own message is absent (design §5). */
   let pendingFailureText: string | undefined;
@@ -291,6 +295,9 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
       }),
     );
     out.push(JSON.stringify({ type: "agent_start" }));
+    // The run's first request goes out with the thread.
+    awaitingAnswer = true;
+    out.push(replyStartLine());
     return out;
   };
   /** The `turn.completed` arm: folds the usage block and abandons the open calls. */
@@ -380,6 +387,8 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
       const id = typeof item.id === "string" ? item.id : `cmd-${openCalls.size}`;
       openCalls.set(id, "command_execution");
       const inner = innerCommand(command);
+      // The tool call's message_end below answers the request, closing any open window.
+      awaitingAnswer = false;
       out.push(
         JSON.stringify({
           type: "message_end",
@@ -399,7 +408,7 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
       );
     } else {
       const id = typeof item.id === "string" ? item.id : "";
-      openCalls.delete(id);
+      const tracked = openCalls.delete(id);
       const aggregated = typeof item.aggregated_output === "string" ? item.aggregated_output : "";
       const exitCode = nonNegativeNumber(item.exit_code, undefined);
       out.push(
@@ -410,6 +419,11 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
           result: boundText(aggregated, bashLimit),
         }),
       );
+      // The result goes back to the model here and the next request follows: the wait opens now.
+      if (tracked) {
+        awaitingAnswer = true;
+        out.push(replyStartLine());
+      }
     }
     return out;
   };
@@ -420,10 +434,15 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
     const out: string[] = [];
     if (!started) {
       const isError = typeof item.status === "string" && item.status !== "completed";
+      let tracked = false;
       for (let i = 0; i < changes.length; i++) {
         const callId = `${id}-${i}`;
-        openCalls.delete(callId);
+        if (openCalls.delete(callId)) tracked = true;
         out.push(JSON.stringify({ type: "tool_execution_end", toolCallId: callId, isError }));
+      }
+      if (tracked) {
+        awaitingAnswer = true;
+        out.push(replyStartLine());
       }
       return out;
     }
@@ -437,6 +456,8 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
       },
     }));
     if (content.length === 0) return out; // no changes to mirror, nothing else to emit
+    // The tool call's message_end below answers the request, closing any open window.
+    awaitingAnswer = false;
     out.push(JSON.stringify({ type: "message_end", message: { role: "assistant", content } }));
     for (let i = 0; i < content.length; i++) {
       const callId = `${id}-${i}`;
@@ -461,12 +482,14 @@ export function codexTranslator(opts: { contextWindow?: unknown; cwd?: string } 
   /** The `agent_message` arm: the model's reply as one canonical `message_end`. */
   const handleAgentMessageItem = (item: Json): string[] => {
     const text = typeof item.text === "string" ? item.text : "";
-    return [
-      JSON.stringify({
-        type: "message_end",
-        message: { role: "assistant", content: [{ type: "text", text }] },
-      }),
-    ];
+    const out: string[] = [];
+    // The first content of an open window answers its request: the content-bearing update.
+    if (awaitingAnswer && text.trim() !== "") {
+      awaitingAnswer = false;
+      out.push(replyDeltaLine(text));
+    }
+    out.push(JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text }] } }));
+    return out;
   };
 
   const translate = (line: string): string[] => {

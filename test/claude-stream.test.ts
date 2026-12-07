@@ -19,7 +19,7 @@ import {
   claudeToolUse,
   claudeUnknown,
 } from "./fixtures/claude-events.js";
-import { foldTranslated, lineTypes } from "./helpers/stream-fold.js";
+import { foldTranslated, lineTypes, parsedLines } from "./helpers/stream-fold.js";
 
 /** Translate native lines, then fold the canonical ones through the parser (no finalize:
  * the claude tests assert on streams as translated, not on a killed-stream flush). */
@@ -335,9 +335,9 @@ test("a killed run's unclosed assistant message flushes at stream end", () => {
   // raw log — the very turn a timed-out review's transcript needs (BUGS.md 2026-10-09).
   const translator = claudeTranslator();
   assert.deepEqual(
-    translator.translate(claudeAssistant({ id: "msg-1", blocks: [claudeText("still working")], usage: { output: 3 } })),
-    [],
-    "the split-block message stays pending until it closes",
+    lineTypes(translator.translate(claudeAssistant({ id: "msg-1", blocks: [claudeText("still working")], usage: { output: 3 } }))),
+    ["message_update"],
+    "the split-block message stays pending until it closes (its first event answers the request)",
   );
   const flushed = finalize(translator);
   assert.equal(flushed.filter((l) => JSON.parse(l).type === "message_end").length, 1, "finalize emits the pending message_end");
@@ -361,4 +361,51 @@ test("thinking_tokens estimates and tool_progress heartbeats are known events an
   ];
   for (const line of lines) assert.deepEqual(translator.translate(line), []);
   assert.ok(!translator.warnings().some((w) => w.startsWith("agent_unknown_event") || w.includes("thinking_tokens") || w.includes("tool_progress")), "no unknown-event warning");
+});
+
+test("a tool round-trip reopens the unanswered window at the tool results and answers it on the next message", () => {
+  // The run's request opens at init and its first answer is the tool call's update. The tool
+  // results go back to claude at the user event, so the next request's window opens there, with
+  // the model id the assistant messages named, and the next message's first content answers it.
+  const { canonical } = fold([
+    claudeInit({ model: "claude-x" }),
+    claudeAssistant({ id: "msg-1", blocks: [claudeToolUse("t1", "Bash", { command: "ls" })], model: "claude-x" }),
+    claudeToolResult("t1"),
+    claudeAssistant({ id: "msg-2", blocks: [claudeText("done")], model: "claude-x" }),
+  ]);
+  assert.deepEqual(lineTypes(canonical), [
+    "session",
+    "agent_start",
+    "message_start",
+    "message_update",
+    "tool_execution_start",
+    "message_end",
+    "tool_execution_end",
+    "message_start",
+    "message_update",
+  ]);
+  const records = parsedLines(canonical);
+  assert.equal((records[2]?.message as { model?: string }).model, "claude-x", "the init's window names the model");
+  assert.equal((records[7]?.message as { model?: string }).model, "claude-x", "the resumed window names the model");
+  const delta = (records[8]?.assistantMessageEvent as { delta: string }).delta;
+  assert.equal(delta, "done", "the answer's update carries the first block's text");
+});
+
+test("a stream ending after the tool result leaves the resumed window open with no closing update or end", () => {
+  const { parser, canonical } = fold([
+    claudeInit(),
+    claudeAssistant({ id: "msg-1", blocks: [claudeToolUse("t1", "Read", { file_path: "a.ts" })] }),
+    claudeToolResult("t1"),
+  ]);
+  assert.equal(lineTypes(canonical).at(-1), "message_start", "the last line opens the window");
+  assert.ok(parser.pendingReply !== undefined, "the parser holds the unanswered request");
+  assert.equal(parser.pendingReply?.attempts, 1);
+});
+
+test("a message_end with stopReason error does not close an open window", () => {
+  // A failed result emits a stopReason "error" message_end. The parser keeps the request open
+  // on a failed end, because the retry that follows is the same unanswered request.
+  const { parser, canonical } = fold([claudeInit(), claudeResult({ isError: true, text: "overloaded" })]);
+  assert.ok(lineTypes(canonical).includes("message_end"), "the failed result emits its message_end");
+  assert.ok(parser.pendingReply !== undefined, "the init window is still open after the failed end");
 });

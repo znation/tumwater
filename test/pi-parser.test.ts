@@ -11,8 +11,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PiStreamParser } from "../src/pi/pi-stream.js";
+import { claudeTranslator } from "../src/agent/claude/claude-stream.js";
 import { REFUSED_SENTINEL } from "../src/verdict/reply-contract.js";
 import { assistantLine, errorLine, thinkingOnlyLine } from "./fixtures/pi-events.js";
+import { claudeAssistant, claudeInit, claudeText, claudeToolResult, claudeToolUse } from "./fixtures/claude-events.js";
 
 test("parser keeps the last non-empty assistant text and sums usage", () => {
   const parser = new PiStreamParser();
@@ -1036,4 +1038,40 @@ test("a run_usage carrying only outputTokens (claude) still replaces just the ou
   );
   parser.feed(JSON.stringify({ type: "run_usage", outputTokens: 7 }) + "\n");
   assert.equal(parser.outputTokens, 7, "the claude-style run_usage replaces the output sum");
+});
+
+test("the claude translator's canonical lines open and answer the unanswered window through the parser", () => {
+  // A non-pi backend's reply window reaches the parser's pendingReply (plans/model-check.md's
+  // per-backend boundaries): init opens the first request, the tool call answers it, the tool
+  // results reopen it, and the next message's first content answers that one.
+  let answered = 0;
+  const parser = new PiStreamParser(undefined, {}, () => (answered += 1));
+  const translator = claudeTranslator();
+  // A closure, so the reads below are not narrowed by asserts comparing the field to undefined.
+  const open = () => parser.pendingReply;
+  const feed = (native: string): void => {
+    for (const line of translator.translate(native)) parser.feed(line + "\n");
+  };
+
+  feed(claudeInit({ model: "claude-x" }));
+  assert.equal(open()?.attempts, 1, "init opens the first request");
+  assert.equal(open()?.target, "claude-x", "the window names the model");
+  assert.equal(answered, 0);
+
+  feed(claudeAssistant({ id: "msg-1", blocks: [claudeToolUse("t1", "Bash", { command: "ls" })], model: "claude-x" }));
+  assert.equal(open(), undefined, "the tool call's update answers the first request");
+  assert.equal(answered, 1);
+
+  feed(claudeToolResult("t1"));
+  assert.equal(open()?.attempts, 1, "the tool results open the next request");
+  assert.equal(open()?.target, "claude-x");
+
+  // A content-free update does not close the window.
+  parser.feed(JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta: "" } }) + "\n");
+  assert.ok(open() !== undefined, "a content-free update leaves the request open");
+  assert.equal(answered, 1);
+
+  feed(claudeAssistant({ id: "msg-2", blocks: [claudeText("done")], model: "claude-x" }));
+  assert.equal(open(), undefined);
+  assert.equal(answered, 2, "onAnswered fires once per answered request");
 });

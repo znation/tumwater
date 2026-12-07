@@ -121,9 +121,10 @@ each of them in seconds.
   through pi with that same opening, so it reproduces that hang. A hang keyed on something only
   role prompts carry would pass the probe. The waiting run then keeps waiting, and its pair is
   re-checked every 10 minutes while the wait lasts.
-- The mid-run wait is pi-only: the claude, opencode and codex translators emit no
-  `message_start`, so on those backends only a run that ends before any reply re-checks its
-  pair.
+- The mid-run wait runs on every backend: each translator opens the unanswered window where its
+  wire shows a request going out (claude after its tool results and at start, opencode per
+  `step_start`, codex at thread start and when a tracked tool completes) and closes it on the
+  first reply content, so tool-execution time never counts as wait.
 - Merge and review runs report no unanswered wait. A reviewer pair that stops answering is
   re-checked only through the role-run shapes.
 - Probe cost is not charged to any role's daily window. A probe costs a few hundred tokens.

@@ -142,3 +142,22 @@ export function recordWarningOnce(seen: Set<string>, warnings: Set<string>, kind
   seen.add(kind);
   warnings.add(kind);
 }
+
+/** The canonical `message_start` a native translator emits where its backend's wire shows a
+ * model request going out (claude after its tool results, opencode per step, codex at thread
+ * start and after a tracked tool completes). `PiStreamParser` opens the unanswered-request
+ * window on it (foldPendingReply, src/pi/pi-event-line.ts). `model` is the resolved id when the
+ * translator knows it; the window's target is empty without one. The role is the first key so
+ * the progress reader's compact-prefix check recognizes it. */
+export function replyStartLine(model?: string): string {
+  return JSON.stringify({
+    type: "message_start",
+    message: { role: "assistant", ...(model !== undefined ? { model } : {}) },
+  });
+}
+
+/** The canonical content-bearing `message_update`: the model has begun answering. `delta` must
+ * be non-blank, because messageUpdateHasContent reads only a non-blank delta as an answer. */
+export function replyDeltaLine(delta: string): string {
+  return JSON.stringify({ type: "message_update", assistantMessageEvent: { type: "text_delta", delta } });
+}

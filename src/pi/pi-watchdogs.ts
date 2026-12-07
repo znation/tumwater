@@ -17,8 +17,8 @@ interface PiWatchdogDeps {
   progressCount(): number;
   /** The currently open tool calls, read live at each check. */
   openToolCalls(): OpenToolCall[];
-  /** The model request still waiting on its answer, read live at each check (pi alone opens
-   * one: the other backends' translators emit no `message_start`). Absent means none tracked. */
+  /** The model request still waiting on its answer, read live at each check (every backend's
+   * translator opens one at its wire's request boundaries). Absent means none tracked. */
   pendingReply?(): PendingReply | undefined;
   runTimeoutMs: number;
   quietMs: number;

@@ -21,7 +21,7 @@ import { canonicalUsageBlock, isJsonObject, nonNegativeNumber, objectOrEmpty, op
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
 import type { TumwaterKind } from "../../pi/pi-stream-types.js";
 import type { StreamTranslator } from "../agent-backend.js";
-import { SERVER_TRANSIENT_STATUS, recordWarningOnce, transientProseKind } from "../backend-traits.js";
+import { SERVER_TRANSIENT_STATUS, recordWarningOnce, replyDeltaLine, replyStartLine, transientProseKind } from "../backend-traits.js";
 
 type Json = Record<string, unknown>;
 
@@ -186,6 +186,13 @@ function classifyResult(result: Json): ClaudeErrorClassification {
   );
 }
 
+/** The content-bearing delta of a message's first block: its text or thinking, or a non-blank
+ * stand-in when the block carries neither (a tool call, or a block with no text). */
+function firstDelta(block: Json | undefined): string {
+  const text = block?.type === "thinking" ? block.thinking : block?.text;
+  return typeof text === "string" && text.trim() !== "" ? text : "(model answering)";
+}
+
 /** Build a fresh per-run claude translator. */
 export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStreamTranslator {
   /** The split-block assistant message being folded: claude emits one event per content
@@ -199,6 +206,9 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
   let sawActivity = false;
   const seen = new Set<string>();
   const warnings = new Set<string>();
+  /** The model id the run resolved to, from `system/init` or the latest assistant message; a
+   * request's `message_start` carries it so the unanswered wait can name its target. */
+  let resolvedModel: string | undefined;
 
   /** Emit the pending assistant message (if any) as ONE canonical `message_end`. Tool calls
    * open separately, the moment their `tool_use` block is folded (see `startToolCall`): claude
@@ -242,8 +252,11 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
       const out: string[] = [];
       const cwd = optionalString(event.cwd);
       const id = optionalString(event.session_id);
+      resolvedModel = optionalString(event.model) ?? resolvedModel;
       out.push(JSON.stringify({ type: "session", ...(cwd !== undefined ? { cwd } : {}), ...(id !== undefined ? { id } : {}) }));
       out.push(JSON.stringify({ type: "agent_start" }));
+      // The run's first request goes out with the session's start.
+      out.push(replyStartLine(resolvedModel));
       const billing = billingOf(optionalString(event.apiKeySource), opts.thirdPartyProvider === true);
       if (billing) out.push(JSON.stringify({ type: "billing", billing }));
       return out;
@@ -281,6 +294,12 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
     sawActivity = true;
     const message = objectOrEmpty(event.message);
     const id = optionalString(message.id) ?? `anon-${anonymous++}`;
+    resolvedModel = optionalString(message.model) ?? resolvedModel;
+    const blocks = Array.isArray(message.content) ? message.content : [];
+    const content = blocks.flatMap((raw) => {
+      const block = isJsonObject(raw) ? canonicalBlock(raw) : undefined;
+      return block ? [block] : [];
+    });
     // A new id flushes the open message; a continuing one flushes nothing. Either way the
     // fresh or open pending then folds this event's content, usage, and stop reason the
     // same way — that shared fold is why both branches live on one path.
@@ -288,12 +307,11 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
     if (pending?.id !== id) {
       out = flush();
       pending = { id, content: [], usage: canonicalUsage(isJsonObject(message.usage) ? message.usage : undefined) };
+      // The first event of a new message is the model answering its request: the content-bearing
+      // update that closes the unanswered wait (plans/model-check.md).
+      out.push(replyDeltaLine(firstDelta(content[0])));
     }
-    const blocks = Array.isArray(message.content) ? message.content : [];
-    for (const raw of blocks) {
-      if (!isJsonObject(raw)) continue;
-      const block = canonicalBlock(raw);
-      if (!block) continue;
+    for (const block of content) {
       pending.content.push(block);
       if (block.type === "toolCall") out.push(startToolCall(block));
     }
@@ -309,8 +327,10 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
     const out = flush();
     const message = objectOrEmpty(event.message);
     const blocks = Array.isArray(message.content) ? message.content : [];
+    let returnedResults = false;
     for (const raw of blocks) {
       if (!isJsonObject(raw) || raw.type !== "tool_result") continue;
+      returnedResults = true;
       out.push(
         JSON.stringify({
           type: "tool_execution_end",
@@ -319,6 +339,9 @@ export function claudeTranslator(opts: ClaudeTranslatorOptions = {}): ClaudeStre
         }),
       );
     }
+    // claude hands its tool results back here and sends the next request from this point, so the
+    // unanswered wait opens here, not while the tool runs.
+    if (returnedResults) out.push(replyStartLine(resolvedModel));
     return out;
   };
 

@@ -14,7 +14,7 @@ import {
   opencodeRateLimit,
   opencodeServerError,
 } from "./fixtures/opencode-events.js";
-import { foldTranslated, lineTypes } from "./helpers/stream-fold.js";
+import { foldTranslated, lineTypes, parsedLines } from "./helpers/stream-fold.js";
 
 /** Translate native lines, flush the translator's pending line (finalize), and fold the
  * canonical ones through the parser. */
@@ -23,7 +23,12 @@ const fold = (lines: string[]): { parser: PiStreamParser; translator: OpencodeSt
 
 test("edit-run.jsonl: session, agent_start, three message_ends each with its tool execution, and the final text flushed", () => {
   const { canonical } = fold(opencodeCaptures.editRun);
-  const seq = lineTypes(canonical);
+  // The reply-window lines are pinned by the window tests below, so this one reads the message and
+  // tool sequence without them, and checks the window lines by count: one per step_start.
+  const all = lineTypes(canonical);
+  const seq = all.filter((t) => t !== "message_start" && t !== "message_update");
+  const stepStarts = opencodeCaptures.editRun.filter((l) => (JSON.parse(l) as { type?: string }).type === "step_start").length;
+  assert.equal(all.filter((t) => t === "message_start").length, stepStarts, "each step_start opens one request window");
   assert.deepEqual(seq.slice(0, 2), ["session", "agent_start"], "the run announces itself once");
   // The streamed part is three (message_end + tool_execution_start + tool_execution_end) triples.
   assert.deepEqual(
@@ -275,4 +280,26 @@ test("finalize() flushes a cut-off mid-step buffer as a message_end without usag
   assert.equal(message.usage, undefined, "a cut-off step carries no usage");
   assert.equal(parser.turns, 1);
   assert.equal(parser.outputTokens, 0);
+});
+
+test("a step_start opens the unanswered window and its first non-blank text answers it once", () => {
+  // Each step_start is one request's stream; the first non-blank text part is the model's answer.
+  // The blank part before it is not an answer, and the later part is not a second one.
+  const { canonical } = fold([
+    JSON.stringify({ sessionID: "ses_1", type: "step_start", part: { type: "step-start" } }),
+    JSON.stringify({ sessionID: "ses_1", type: "text", part: { type: "text", text: "" } }),
+    JSON.stringify({ sessionID: "ses_1", type: "text", part: { type: "text", text: "hello" } }),
+    JSON.stringify({ sessionID: "ses_1", type: "text", part: { type: "text", text: "again" } }),
+  ]);
+  assert.deepEqual(lineTypes(canonical), ["session", "agent_start", "message_start", "message_update", "message_end"]);
+  const update = parsedLines(canonical)[3];
+  assert.equal((update?.assistantMessageEvent as { delta: string }).delta, "hello");
+});
+
+test("a stream ending after step_start leaves the window open", () => {
+  const { parser, canonical } = foldTranslated(opencodeTranslator({ cwd: "/work" }), [
+    JSON.stringify({ sessionID: "ses_1", type: "step_start", part: { type: "step-start" } }),
+  ]);
+  assert.equal(lineTypes(canonical).at(-1), "message_start");
+  assert.ok(parser.pendingReply !== undefined, "the request is still unanswered");
 });

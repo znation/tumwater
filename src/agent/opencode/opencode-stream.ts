@@ -17,7 +17,7 @@
  * never passed, so no `reasoning` event appears; the mapping below still recognizes one so a
  * future `--thinking` run degrades gracefully. */
 
-import { recordWarningOnce, transientProseKind, QUOTA_LIMIT_TEXT } from "../backend-traits.js";
+import { QUOTA_LIMIT_TEXT, recordWarningOnce, replyDeltaLine, replyStartLine, transientProseKind } from "../backend-traits.js";
 import { canonicalUsageBlock, isJsonObject, nonNegativeNumber, objectOrEmpty, parseJsonObject } from "../../files/json-object.js";
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
 import type { TumwaterKind } from "../../pi/pi-stream-types.js";
@@ -160,6 +160,9 @@ export function opencodeTranslator(opts: { cwd?: string } = {}): OpencodeStreamT
   let step:
     | { content: Json[]; calls: { id: string; name: string; args: Json; isError: boolean }[]; usage?: Json }
     | undefined;
+  /** True from a step's start until its first non-blank text or reasoning part answers the
+   * model request it opened (the unanswered-wait window, plans/model-check.md). */
+  let awaitingAnswer = false;
   const seen = new Set<string>();
   const warnings = new Set<string>();
   let sawFreeTier = false;
@@ -174,6 +177,7 @@ export function opencodeTranslator(opts: { cwd?: string } = {}): OpencodeStreamT
     const s = step;
     if (!s) return [];
     step = undefined;
+    awaitingAnswer = false;
     const message: Json = { role: "assistant", content: s.content };
     if (withUsage) message.usage = s.usage;
     const out = [JSON.stringify({ type: "message_end", message })];
@@ -207,9 +211,18 @@ export function opencodeTranslator(opts: { cwd?: string } = {}): OpencodeStreamT
     return out;
   };
 
+  /** Each step_start is one request's stream: it opens the unanswered window. */
   const handleStepStart = (): string[] => {
     step = { content: [], calls: [] };
-    return [];
+    awaitingAnswer = true;
+    return [replyStartLine()];
+  };
+
+  /** The first non-blank part of an open step answers its request: one content-bearing update. */
+  const answerLines = (text: unknown): string[] => {
+    if (!awaitingAnswer || typeof text !== "string" || text.trim() === "") return [];
+    awaitingAnswer = false;
+    return [replyDeltaLine(text)];
   };
 
   const handleText = (event: Json): string[] => {
@@ -217,15 +230,16 @@ export function opencodeTranslator(opts: { cwd?: string } = {}): OpencodeStreamT
     // edit-run.jsonl's final `text` lands after its last `step_finish`, so a block dropped
     // for want of a buffer would lose the run's last turn.
     step ??= { content: [], calls: [] };
-    step.content.push({ type: "text", text: objectOrEmpty(event.part).text ?? "" });
-    return [];
+    const text = objectOrEmpty(event.part).text ?? "";
+    step.content.push({ type: "text", text });
+    return answerLines(text);
   };
 
   const handleReasoning = (event: Json): string[] => {
     step ??= { content: [], calls: [] };
     const thinking = objectOrEmpty(event.part).text ?? "";
     step.content.push({ type: "thinking", thinking: typeof thinking === "string" ? thinking : "" });
-    return [];
+    return answerLines(thinking);
   };
 
   const handleToolUse = (event: Json): string[] => {

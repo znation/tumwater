@@ -5,6 +5,77 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The claude, opencode and codex translators emit canonical `message_start`/`message_update` lines at their wire's request boundaries, so the unanswered-model-request signal — the stall warning, the model-check mid-run wait and the dashboard's live wait flag — works on every backend, not only pi (planned 2026-12-07 by the plan role; independent of the waiting ACP parts 5/10 and 6/10 and of the provider-hold report entry — it names none of their src/acp/, src/gui/gui-backlog-commands.ts or src/report/ files and shares no touched file with either; touches src/agent/claude/claude-stream.ts src/agent/codex/codex-stream.ts src/agent/opencode/opencode-stream.ts src/pi/pi-watchdogs.ts plans/model-check.md docs/config.md src/agent/backend-traits.ts test/claude-stream.test.ts test/opencode-stream.test.ts test/codex-stream.test.ts test/pi-parser.test.ts test/fixtures/claude-events.ts test/progress.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** The `PendingReply` fold (`foldPendingReply`, src/pi/pi-event-line.ts) only ever sees a
+`message_start` from pi itself: the claude, opencode and codex translators emit canonical
+`message_end` lines but no `message_start` or `message_update`, so `PiStreamParser.pendingReply`
+stays undefined on those backends. Three consumers therefore go silent there — the watchdog's
+`model request unanswered` warning (src/pi/pi-watchdogs.ts's `pendingReply` dep and
+`onUnansweredReply`), the model-check mid-run wait (plans/model-check.md's "The mid-run wait is
+pi-only" bullet), and the dashboards' live unanswered flag (src/ui/progress-data.ts) — while the
+run-end pair (`endedBeforeAnyReply` via `producedAssistantContent`) already works everywhere. The
+fix is translator-side only: the parser folds the translators' canonical lines for every backend
+(src/agent/agent-spawn.ts builds one `PiStreamParser` per run), so each translator emitting the
+two canonical lines at the moments its backend's wire shows a request going out and the model
+starting to answer lights all three consumers up, with no watchdog, gate or runner change.
+
+**Approach.** The shared contract stays as is: `message_start` (assistant role) opens a window,
+a content-bearing `message_update` — a non-blank `assistantMessageEvent.delta`, what
+`messageUpdateHasContent` reads — or a non-failed assistant `message_end` closes it. A window
+left open when the run settles is already cleared by the settle path (`onUnansweredReply` false),
+so nothing needs a dangling-window guard. Per backend, the boundary that opens the window is the
+point the backend hands its previous results back and sends the next request, so tool-execution
+time never counts as unanswered wait:
+
+- claude (`claudeTranslator`): emit `message_start` in the `handleUser` arm after the
+tool-result lines — claude returns the results there, and the next request goes out from there —
+and at `agent_start` in the `handleSystem` `init` arm for the first request. Emit one
+content-bearing `message_update` on the first assistant event of a new `message.id` in
+`handleAssistant` (the delta is that block's text or thinking, or a non-blank stand-in when the
+first block carries neither). When the translator knows the resolved model id, carry it as
+`message.model`; omitting it leaves the target empty and the default stall threshold applies.
+- opencode (`opencodeTranslator`): `handleStepStart` emits `message_start` — each `step_start` is
+one request's stream — and `handleText`/`handleReasoning` emit the content-bearing
+`message_update` on the first non-blank part while a window is open. The gap between a
+`step_finish` and the next `step_start` (tool run, results handed back) sits outside any window.
+- codex (`codexTranslator`): emit `message_start` when a tracked tool item (`command_execution` or
+`file_change`, the `openCalls` map) completes — its result is handed back and the next request
+goes out — and at `agent_start` in the `thread.started` arm for the first request; emit the
+content-bearing `message_update` on the next `agent_message` item's first content. A command that
+never completes opens no window, so a hung tool is the stalled-tool-call path's business, not
+this signal's.
+
+Docs and comments in the same commit: plans/model-check.md's "The mid-run wait is pi-only" bullet
+becomes the per-backend boundary statement; docs/config.md's `toolCallStallSeconds` row drops its
+"(pi)" qualifier on the model-request clause; src/pi/pi-watchdogs.ts's `pendingReply` dep comment
+no longer says the other backends' translators emit no `message_start`.
+
+**Acceptance criteria.**
+- test/claude-stream.test.ts: a wire run of an assistant `tool_use` message, a `user`
+tool-result event, and a next assistant message emits one `message_start` directly after the
+tool-result line and one content-bearing `message_update` on the first assistant event of the new
+`message.id`; a stream ending after the tool-result leaves the `message_start` with no closing
+update or end; a `message_end` with `stopReason: "error"` does not close an open window.
+- test/opencode-stream.test.ts: a `step_start` emits `message_start`; the first non-blank text
+part emits one content-bearing `message_update`, later parts emit none; a stream ending after
+`step_start` leaves the window open.
+- test/codex-stream.test.ts: a completed `command_execution` item emits `message_start`; the next
+`agent_message` item's first content emits one content-bearing `message_update`; a command item
+that never completes emits no `message_start`.
+- test/pi-parser.test.ts: feeding the claude translator's emitted lines through
+`PiStreamParser` opens `pendingReply` (since, attempts) and fires `onAnswered` once at the
+content-bearing update; a content-free `message_update` before it does not close the window.
+- The warning wording, the thresholds (`toolCallStallSeconds`, `unansweredStallSeconds`),
+`foldPendingReply`, `PiStreamParser`, src/pi/pi-watchdogs.ts's timers, the model-check gate
+(a run is handed back only when its pair failed its check, src/model-check/model-check-gate.ts's
+`this.failed(pair)` guard), every event shape, and the run-end pair path are unchanged.
+
+**Do not.** Change `foldPendingReply`, the parser, the watchdog timers, the model-check gate or
+any runner wiring; add a config key, CLI flag, endpoint or event field; emit `message_start`
+anywhere on pi's own path; or edit docs/invariants.md (INV-A9 pins the quiet watch's awake-time
+semantics, which this does not change).
+
 ### `tumwater report` prices the provider-failure holds in a `**Held by provider holds:**` line beside the gate and role-cap lines, and `--json`'s totals carry `heldByProviderMs`, so a storm day's held wall-clock is attributed per provider instead of vanishing (planned 2026-12-07 by the plan role; independent of the waiting Paseo ACP parts 5/10–10/10 — it names none of their src/acp/, src/cli/cli-start.ts, src/cli/cli-start-supervisor.ts, src/operator/, src/backlog/, src/gui/gui-backlog-commands.ts files, and the only file the series shares with it is docs/cli.md, at the `report` row while part 10/10 edits the `acp` row, so whichever lands second rebases on a different row; it changes no guarantee docs/invariants.md pins — `grep -n 'heldByGate\|Held by gates\|heldByRoleCap\|report-holds' docs/invariants.md` prints only INV-A5's markdown-table cite of src/report/report-render.ts, no INV binds the held lines or report-holds.ts — so no invariants.md edit; touches src/report/report-holds.ts src/report/report-fold.ts src/report/report-types.ts src/report/report-data.ts src/report/report-since-data.ts src/report/report-render.ts src/ui/gui/gui-client-report.ts src/cli/cli-help-text.ts docs/cli.md test/report-holds.test.ts test/report-data.test.ts test/report-scope.test.ts test/gui-client-report.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** `tumwater report` already names the window's held wall-clock by the four team-wide gates

@@ -304,3 +304,35 @@ test("turnCompletedUsage() reports the stream's own figure", () => {
   translator.flagUsagePartial();
   assert.ok(translator.warnings().includes("codex_usage_partial"), "flagUsagePartial adds the warning");
 });
+
+test("a completed command opens the unanswered window and the next agent message's first content answers it", () => {
+  // thread.started opens the first request; the command's start closes it (the tool call's
+  // message_end) and its completion hands the result back, opening the next one. The reply's
+  // first content answers that request once.
+  const command = "/bin/zsh -lc 'ls'";
+  const { canonical } = fold([
+    JSON.stringify({ type: "thread.started", thread_id: "t1" }),
+    codexItem("started", { id: "c1", type: "command_execution", command }),
+    codexItem("completed", { id: "c1", type: "command_execution", command, aggregated_output: "", exit_code: 0, status: "completed" }),
+    codexItem("completed", { id: "m1", type: "agent_message", text: "done" }),
+  ]);
+  assert.deepEqual(lineTypes(canonical), [
+    "session",
+    "agent_start",
+    "message_start",
+    "message_end",
+    "tool_execution_start",
+    "tool_execution_end",
+    "message_start",
+    "message_update",
+    "message_end",
+  ]);
+  assert.equal((parsedLines(canonical)[7]?.assistantMessageEvent as { delta: string }).delta, "done");
+});
+
+test("a command that never completes opens no window", () => {
+  // Without thread.started there is no first request either, so only the command's lines appear.
+  const command = "/bin/zsh -lc 'sleep 999'";
+  const { canonical } = fold([codexItem("started", { id: "c2", type: "command_execution", command })]);
+  assert.ok(!lineTypes(canonical).includes("message_start"), "an open command opens no request window");
+});

@@ -17,7 +17,7 @@ export const claudeToolUse = (id: string, name: string, input: Record<string, un
 
 /** A `system/init` line: the run's cwd, session id and how it was authenticated. */
 export function claudeInit(
-  opts: { cwd?: string; sessionId?: string; apiKeySource?: string | null } = {},
+  opts: { cwd?: string; sessionId?: string; apiKeySource?: string | null; model?: string } = {},
 ): string {
   return JSON.stringify({
     type: "system",
@@ -25,6 +25,7 @@ export function claudeInit(
     cwd: opts.cwd ?? "/work",
     session_id: opts.sessionId ?? "sess-1",
     ...(opts.apiKeySource !== undefined ? { apiKeySource: opts.apiKeySource } : {}),
+    ...(opts.model !== undefined ? { model: opts.model } : {}),
   });
 }
 
@@ -35,12 +36,14 @@ export function claudeAssistant(opts: {
   blocks: Record<string, unknown>[];
   usage?: { input?: number; cacheRead?: number; cacheWrite?: number; output?: number };
   stopReason?: string | null;
+  model?: string;
 }): string {
   return JSON.stringify({
     type: "assistant",
     message: {
       id: opts.id ?? "msg-1",
       role: "assistant",
+      ...(opts.model !== undefined ? { model: opts.model } : {}),
       content: opts.blocks,
       usage: {
         input_tokens: opts.usage?.input ?? 0,

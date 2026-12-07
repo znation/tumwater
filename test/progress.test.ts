@@ -589,9 +589,12 @@ test("a claude call is flagged at the buffered threshold and carries the marker'
   const file = piLogPath(root, "clean");
   // The start line comes from the real translator, so the flag is exercised on the canonical
   // event claude actually produces while a tool runs, not a hand-written one.
-  const canonicalStart = claudeTranslator().translate(
-    claudeAssistant({ blocks: [claudeToolUse("t1", "Bash", { command: "sleep 999" })], stopReason: "tool_use" }),
-  );
+  // The translator also opens the model's answer window (a message_update) on the same message;
+  // only the open call is the line this test reads.
+  const toolUse = claudeAssistant({ blocks: [claudeToolUse("t1", "Bash", { command: "sleep 999" })], stopReason: "tool_use" });
+  const canonicalStart = claudeTranslator()
+    .translate(toolUse)
+    .filter((line) => JSON.parse(line).type === "tool_execution_start");
   assert.equal(canonicalStart.length, 1, "the translator emits the open call at the tool_use block");
   writeLogLines(file, [
     JSON.stringify({ type: "tumwater_run", kind: "author", agent: "claude" }),
