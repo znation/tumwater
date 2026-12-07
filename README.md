@@ -101,6 +101,7 @@ tumwater start                  # start the team (Ctrl+C to stop)
 tumwater start --gui            # ... and serve the browser dashboard at http://127.0.0.1:7180
 tumwater start --for 2h         # run for a bounded window, then finish current work, summarize, and exit
 tumwater start --once           # one round of runs for cron/CI; exits 3 if a run failed
+tumwater start --detach         # launch the team in the background: the terminal exits once the team is up, output appends to .tumwater/log/start.log, `tumwater stop` stops it
 ```
 
 A fresh or empty project is seeded with `"bootstrap": {"untilPlansDone": 5}`, which holds the
