@@ -92,7 +92,10 @@ export function enqueueRolePrompt(
  * this build writes does; a re-queued copy carries its first file's id), else the file's own
  * stem (a file an older build queued, whose id is the name it was born with). `text` is the
  * queue file's raw text (markers included); `file` may be null when the text came from a peek
- * with no recorded file, which reads as a null id. */
+ * with no recorded file, which reads as a null id — the overload for a non-null `file` types the
+ * return as string, so a call site with a file address never carries a null id or a cast. */
+export function promptIdFor(text: string, file: string): string;
+export function promptIdFor(text: string, file: string | null): string | null;
 export function promptIdFor(text: string, file: string | null): string | null {
   const marked = promptIdFromText(text);
   if (marked !== null) return marked;
@@ -443,8 +446,7 @@ export function dequeueRolePromptEntry(root: string, role: string): { text: stri
   if (!oldest) return null;
   const raw = takeQueuedFile(oldest);
   if (raw === null) return null;
-  // promptIdFor never reads null here: the file address is the stem fallback.
-  return { text: stripPromptIdMarker(raw), file: oldest, promptId: promptIdFor(raw, oldest) as string };
+  return { text: stripPromptIdMarker(raw), file: oldest, promptId: promptIdFor(raw, oldest) };
 }
 
 /** Remove and return the oldest prompt queued for one role; see dequeueRolePromptEntry. */

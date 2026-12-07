@@ -87,7 +87,7 @@ function moveFileToStem<T extends "topped" | "bottomed">(
     }
     throw err;
   }
-  logEventBestEffort(root, { source: role, type, ...(promptId !== null ? { promptId } : {}), preview: promptPreview(carried) });
+  logEventBestEffort(root, { source: role, type, promptId, preview: promptPreview(carried) });
   return { status, preview: promptPreview(carried) };
 }
 

@@ -38,7 +38,7 @@ function takeCancelledPrompt(root: string, role: string, file: string): CancelOu
   // following "my prompt" sees where it went — read before the take in cancelQueuedPrompt's
   // search; here the text is already in hand and the file is the address it came from.
   const promptId = promptIdFor(text, file);
-  logEventBestEffort(root, { source: role, type: "prompt_cancelled", ...(promptId !== null ? { promptId } : {}), preview: promptPreview(text) });
+  logEventBestEffort(root, { source: role, type: "prompt_cancelled", promptId, preview: promptPreview(text) });
   // The outcome reports the content shape: the id marker is plumbing, not text the caller shows.
   return { status: "cancelled", text: stripPromptIdMarker(text) };
 }
