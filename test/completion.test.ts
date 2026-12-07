@@ -52,6 +52,8 @@ test("completionSpec over the real help", () => {
   assert.ok(spec.flags.reviews?.includes("--follow"), "reviews offers --follow");
   assert.ok(spec.flags.issues?.includes("--follow"), "issues offers --follow");
   for (const f of ["--open", "--closed", "--lost", "--scan"]) assert.ok(spec.flags.issues?.includes(f), `issues offers ${f}`);
+  // logs --start-log: the detached team's raw start log view completes like every other logs flag.
+  assert.ok(spec.flags.logs?.includes("--start-log"), "logs offers --start-log");
   assert.deepEqual(spec.subcommands.issues, [], "issues takes no subcommand");
   for (const c of ["gui", "version", "role"]) assert.deepEqual(spec.subcommands[c], [], c);
   for (const c of spec.commands) assert.ok(spec.flags[c]?.includes("--help"), c);
@@ -72,6 +74,7 @@ test("the bash script parses and completes commands, subcommands, and flags", as
   assert.ok((await complete(script, ["tumwater", "con"], 1)).includes("config"));
   assert.deepEqual(await complete(script, ["tumwater", "config", "u"], 2), ["unset"]);
   assert.deepEqual(await complete(script, ["tumwater", "report", "--fa"], 2), ["--failures"]);
+  assert.deepEqual(await complete(script, ["tumwater", "logs", "--start"], 2), ["--start-log"]);
   assert.deepEqual(await complete(script, ["tumwater", "completion", "z"], 2), ["zsh"]);
 });
 
