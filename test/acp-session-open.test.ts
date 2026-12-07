@@ -375,3 +375,62 @@ test("the greeting's merge fallback and the open shapes stay typed", async () =>
   assert.deepEqual(opened.configOptions, options);
   assert.equal(opened.updates.length, 2);
 });
+
+test("the greeting states an absent failure reason and an unreadable log honestly", () => {
+  // TeamFacts' contract: nulls mean "no honest figure to state" — the same for the failed
+  // launch's own evidence: no recorded reason says so plainly, and an unreadable start log
+  // does not fabricate a tail.
+  const text = teamMessage({ state: "down" }, { status: "failed", log: "/fixture/start.log" }, FACTS);
+  assert.match(text, /^The team did not start: no reason recorded\.$/m);
+  assert.match(text, /^Start log \(last lines\):$/m);
+  assert.match(text, /^\(the start log could not be read\)$/m);
+  assert.match(text, /^Run `tumwater start --detach` to try again\.$/m);
+  assert.doesNotMatch(text, /Today's spend/, "the failed-launch message carries no figures past the questions");
+});
+
+test("the greeting names a supervisor pid only when one exists, from either source", () => {
+  // Every arm of the pid fallback: the launch outcome's pid, the facts' supervisorPid, then
+  // the liveness reading's pid — and silence when none exists (an absent pid is not "pid
+  // undefined" in prose).
+  const startedNoPid = teamMessage(
+    { state: "running" },
+    { status: "started", log: "/fixture/start.log" },
+    FACTS,
+  );
+  assert.match(startedNoPid, /^Started the Tumwater team in the background; it merges into trunk\.$/m);
+
+  // facts.supervisorPid is null: the liveness reading's pid answers, not the "" fallback.
+  const attachFromLiveness = teamMessage(
+    { state: "running", pid: 4321 },
+    null,
+    { ...FACTS, supervisorPid: null },
+  );
+  assert.match(attachFromLiveness, /^Attached to the Tumwater team \(supervisor pid 4321\); it merges into trunk\.$/m);
+
+  // Both sources silent: no pid text at all.
+  const attachNoPid = teamMessage({ state: "running" }, null, { ...FACTS, supervisorPid: null });
+  assert.match(attachNoPid, /^Attached to the Tumwater team; it merges into trunk\.$/m);
+
+  const restartNoPid = teamMessage({ state: "restarting" }, null, FACTS);
+  assert.match(restartNoPid, /^The Tumwater team is restarting onto a new build; it merges into trunk\.$/m);
+});
+
+test("the greeting drops a line whose figure is absent and words a no-cap spend plainly", () => {
+  // factsLines/spendLine's contract: a null figure drops its line; a zero cap is stated as
+  // "no daily cap set", not as "of the $0.00 daily cap".
+  const noSpendNoRoles = teamMessage(
+    { state: "running" },
+    null,
+    { ...FACTS, spend: null, rolesRunning: null },
+  );
+  assert.doesNotMatch(noSpendNoRoles, /Today's spend/);
+  assert.doesNotMatch(noSpendNoRoles, /Roles:/);
+  assert.match(noSpendNoRoles, /^Open questions: 2\.$/m);
+
+  const noCap = teamMessage(
+    { state: "running" },
+    null,
+    { ...FACTS, spend: { spentUsd: 0.25, capUsd: 0 } },
+  );
+  assert.match(noCap, /^Today's spend: \$0\.25 \(no daily cap set\)\.$/m);
+});
