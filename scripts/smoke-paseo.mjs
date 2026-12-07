@@ -263,6 +263,12 @@ try {
   if (!(err instanceof SmokeFailure)) console.error(err);
 } finally {
   if (child !== undefined && child.exitCode === null) child.kill();
+  // session/new starts the team detached, and the design keeps it running when the acp child
+  // dies — a failure before the /stop step would otherwise leave a live team pointed at the
+  // checkout about to be deleted, still free to call the real model. Stop it here so a failed
+  // smoke leaks nothing; a no-op when no team ever started (the result is deliberately ignored).
+  if (child !== undefined)
+    spawnSync(process.execPath, [CLI, "stop"], { cwd: REPO, timeout: 60_000 });
   fs.rmSync(ROOT, { recursive: true, force: true });
 }
 process.exit(exitCode);
