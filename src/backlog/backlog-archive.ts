@@ -454,7 +454,7 @@ export async function dirtyBacklogFilesReason(
   if (status === null) return "could not read git status";
   const dirty = status
     .split("\n")
-    .filter((l) => l.length > 3 && (opts.ignoreUntracked === true || !l.startsWith("??")))
+    .filter((l) => l.length > 3 && !(opts.ignoreUntracked === true && l.startsWith("??")))
     .map((l) => l.slice(3));
   if (dirty.length > 0)
     return `${dirty.join(", ")} ${dirty.length > 1 ? "have" : "has"} uncommitted changes`;

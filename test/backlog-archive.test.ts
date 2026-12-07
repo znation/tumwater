@@ -8,6 +8,7 @@ import {
   archiveFinishedText,
   archiveNewFinishedEntries,
   archiveTemplate,
+  dirtyBacklogFilesReason,
   liveFinishedHistory,
   previewArchiveOnMain,
 } from "../src/backlog/backlog-archive.js";
@@ -20,7 +21,7 @@ import { resolveBacklogInsertConflicts, resolveInsertOnlyText } from "../src/mer
 import { falseFixReason } from "../src/verdict/fix-claim.js";
 import { backlogStructureReason, strandedPlanEntries } from "../src/backlog/backlog-structure.js";
 import { checkLiveFinished } from "../src/doctor/doctor-backlog-plans.js";
-import { makeRepo, seedCommit, sh, initializedRepo } from "./fixtures/repo-fixtures.js";
+import { makeRepo, seedCommit, sh, initializedRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { errnoError, failRenameSyncOn, patchFsMethod } from "./helpers/fs-faults.js";
 
@@ -886,4 +887,46 @@ test("archiveAtTeamStart warns on a dirty finished file without throwing and wri
   assert.equal(warns.length, 1);
   assert.match(String(warns[0]?.message), /BUGS\.md has uncommitted changes/);
   assert.match(String(warns[0]?.message), /fix that, then run `tumwater archive`/);
+});
+
+test("dirtyBacklogFilesReason names dirty tracked files has/have, counts an untracked copy by default and reads it clean with ignoreUntracked, and fails soft when git status is unreadable", async () => {
+  const root = makeRepo();
+  seedCommit(root, "BUGS.md", "# Bugs\n", "seed bugs");
+  seedCommit(root, "PLANS.md", "# Plans\n", "seed plans");
+  assert.equal(await dirtyBacklogFilesReason(root, ["BUGS.md", "PLANS.md"]), null, "a clean tree names nothing");
+  fs.appendFileSync(path.join(root, "BUGS.md"), "\nstray\n");
+  assert.equal(await dirtyBacklogFilesReason(root, ["BUGS.md", "PLANS.md"]), "BUGS.md has uncommitted changes", "one dirty tracked file reads as has");
+  fs.appendFileSync(path.join(root, "PLANS.md"), "\nstray\n");
+  assert.equal(
+    await dirtyBacklogFilesReason(root, ["BUGS.md", "PLANS.md"]),
+    "BUGS.md, PLANS.md have uncommitted changes",
+    "two dirty tracked files join with have",
+  );
+  sh(root, "git", "checkout", "--", "BUGS.md", "PLANS.md");
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), "# Done plans\n");
+  assert.equal(
+    await dirtyBacklogFilesReason(root, ["PLANS-DONE.md"]),
+    "PLANS-DONE.md has uncommitted changes",
+    "the bulk archive counts an untracked copy of a listed file as dirty",
+  );
+  assert.equal(
+    await dirtyBacklogFilesReason(root, ["PLANS-DONE.md"], { ignoreUntracked: true }),
+    null,
+    "filing and close read an untracked-only copy of a file as clean",
+  );
+  const plain = tmpdir("tumwater-dirty-reason-");
+  assert.equal(await dirtyBacklogFilesReason(plain, ["BUGS.md"]), "could not read git status", "an unreadable git status fails soft");
+});
+
+test("archiveFinishedOnMain refuses an untracked finished file, naming it — the bulk archive does not pass ignoreUntracked", async () => {
+  const root = makeRepo();
+  seedCommit(root, "PLANS.md", plans("### D1 (planned 2026-10-02, done 2026-10-03)\n\nOne.\n"), "seed plans");
+  seedCommit(root, "BUGS.md", "# Bugs\n\n## Open\n\n_None yet._\n\n## Fixed\n\n### B1 (found 2026-10-01; fixed 2026-10-02)\n\nFix.\n", "seed bugs");
+  ignoreInRepo(root, ".tumwater/");
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), "# Done plans\n\nstray untracked copy\n");
+  const refused = await archiveFinishedOnMain(root);
+  assert.equal(refused.status, "skipped");
+  assert.match(refused.status === "skipped" ? refused.reason : "", /PLANS-DONE\.md has uncommitted changes/);
+  assert.equal(fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8"), "# Done plans\n\nstray untracked copy\n", "the refusal leaves the untracked copy untouched");
+  assert.match(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), /## Done\n\n### D1/, "the live file keeps its entry");
 });
