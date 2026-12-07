@@ -17,6 +17,7 @@ import { bootstrapBadge, buildBadge, budgetBadge, diskBadge, mergeBadge, mainChe
 import { isActivePhase, promptCell, roleRowCells, onErrorStreak } from "./status-model.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
 import { teamAlerts } from "./team-alerts.js";
+import { teamLiveness } from "../team/team-liveness.js";
 import { configForStatus } from "../status/status-polls.js";
 import { readPostReviews } from "../review/post-merge-review.js";
 import { getOrphanAlert, orphanAlertVisible } from "./alert-feeds.js";
@@ -612,11 +613,14 @@ function backlogFields(
  * teamAlerts, phrased once for the dashboard's alert banners and the `tumwater status`
  * attention lines. */
 function alertFields(root: string, snap: StatusSnapshot, questions: ReturnType<typeof openQuestions>, roles: ReturnType<typeof roleRows>, now: number) {
+  // The team lease reading beside the snapshot read: when this checkout shows nothing, the
+  // stopped banner says where the team is instead of advice `tumwater start` then refuses.
+  const liveness = teamLiveness(root);
   return {
     // What needs the operator (team-alerts.ts's teamAlerts): the dashboard's alert banners and
     // the `tumwater status` attention lines, phrased once.
     alerts: teamAlerts(snap, questions, roles, now, refusedEntries(root), orphanAlertVisible(root, getOrphanAlert(root), now),
-      { snap, config: configForStatus(root), root }),
+      { snap, config: configForStatus(root), root }, liveness),
   };
 }
 

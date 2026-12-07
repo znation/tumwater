@@ -112,7 +112,7 @@ export function releaseTeamLease(root: string, supervisorPid: number): void {
  * between generations and orchestrator.json is gone), else `"down"`. Non-throwing. */
 type TeamLivenessState = "running" | "restarting" | "elsewhere" | "down";
 
-interface TeamLiveness {
+export interface TeamLiveness {
   state: TeamLivenessState;
   /** The checkout the team runs in (the lease's root outside this checkout). */
   root?: string;

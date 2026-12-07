@@ -21,6 +21,7 @@ import type { OrphanAlert } from "./status-payload.js";
 import type { RefusedEntry } from "../backlog/backlog-eligibility.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import type { AlertRole, TeamAlert } from "./team-alert-shared.js";
+import type { TeamLiveness } from "../team/team-liveness.js";
 import { buildGithubScanAlerts, buildStatusAlerts } from "./team-alert-status.js";
 import { buildBacklogAlerts } from "./team-alert-backlog.js";
 import { buildStandingAlerts } from "./team-alert-standings.js";
@@ -70,13 +71,14 @@ export function teamAlerts(
   refused: readonly RefusedEntry[] = [],
   orphans: OrphanAlert | null = null,
   standings: StandingAlertInputs | null = null,
+  liveness: TeamLiveness | null = null,
 ): TeamAlert[] {
   const out: TeamAlert[] = [];
   out.push(...buildStatusAlerts({ snap, roles }));
   if (standings) out.push(...buildStandingAlerts(standings));
   out.push(...buildBacklogAlerts({ questions, refused }));
   out.push(...buildGithubScanAlerts({ snap, now }));
-  out.push(...buildTailAlerts({ snap, orphans }));
+  out.push(...buildTailAlerts({ snap, orphans, liveness }));
 
   return out;
 }
