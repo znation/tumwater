@@ -200,6 +200,58 @@ test("a multi-byte character split across two chunks is decoded intact", async (
   assert.deepEqual(requests, [{ method: "say", params: { text: "h\u00e9llo" } }]);
 });
 
+test("a line that is valid JSON but not an object answers -32700 with a null id", async () => {
+  const { client } = rig();
+  for (const raw of ["42", "null", "[1]"]) {
+    client.writeRaw(raw);
+    const bad = await client.nextError();
+    assert.equal(bad.code, PARSE_ERROR_CODE);
+    assert.equal(bad.id, null);
+  }
+  const good = await client.request("say", "still here"); // The reader keeps going.
+  assert.deepEqual(good, { echo: "still here" });
+});
+
+test("stop() closes the reader: a request after it is neither answered nor dispatched", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const requests: string[] = [];
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  const server = startRpcServer(toAgent, fromAgent, {
+    request(method) { requests.push(method); return "ok"; },
+    notify() {},
+  });
+  const ping = `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: {} })}\n`;
+  toAgent.write(ping);
+  await drain();
+  assert.deepEqual(requests, ["ping"]);
+  const answered = lines.join("");
+  server.stop();
+  toAgent.write(ping);
+  await drain();
+  assert.deepEqual(requests, ["ping"]); // The handler never saw the second one.
+  assert.equal(lines.join(""), answered); // And nothing new was written to the peer.
+});
+
+test("a write that throws synchronously is swallowed — the server survives a dead writer", async (t: TestContext) => {
+  const toAgent = new PassThrough();
+  const output = new PassThrough();
+  t.mock.method(output, "write", () => {
+    throw Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+  });
+  const requests: string[] = [];
+  const server = startRpcServer(toAgent, output, {
+    request(method) { requests.push(method); return "ok"; },
+    notify() {},
+  });
+  assert.doesNotThrow(() => server.sendNotification("ping", {})); // The answer write is dead but swallowed.
+  await drain();
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "ping", params: {} })}\n`);
+  await drain();
+  assert.deepEqual(requests, ["ping"]); // Requests still dispatch; only the answers die.
+});
+
 test("the agent's own requests carry their own id space and settle on the reply", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();
