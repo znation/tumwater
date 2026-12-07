@@ -3344,11 +3344,12 @@ failing queueFileNameProblem, touching nothing".
 
 ### INV-AH3: the dashboard answers a bad name with the guard's reason as a 400, before any read
 
-**Guarantee.** `rejectBadQueueFileName` sends `queueFileNameProblem`'s reason as the shared 400 and
-tells the handler to stop. On 2026-10-20 it is called once in `src/gui/gui-admin-endpoints.ts` and three
-times in `src/gui/gui-prompt-commands.ts`.
+**Guarantee.** `requireQueueFileName` sends `queueFileNameProblem`'s reason as the shared 400 and
+returns null, so the handler stops; on a pass it returns the validated name, never a cast of the
+unvalidated input. It is called twice in `src/gui/gui-admin-endpoints.ts` and once in
+`src/gui/gui-prompt-commands.ts`.
 
-**Binds.** `src/gui/gui-args.ts` (`rejectBadQueueFileName`).
+**Binds.** `src/gui/gui-args.ts` (`requireQueueFileName`).
 
 **Pinned by.** `test/gui-server-api.test.ts` — "gui /api/prompt-cancel removes one queued prompt by
 file, answers gone on a race".

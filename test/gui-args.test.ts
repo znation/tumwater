@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   configuredRoleIds,
   rejectBadRole,
-  rejectBadQueueFileName,
+  requireQueueFileName,
   intQuery,
   windowDays,
   requirePromptText,
@@ -222,24 +222,25 @@ test("requirePausedFlag returns an explicit boolean and rejects everything else"
   );
 });
 
-// rejectBadQueueFileName is the file-addressed twin of rejectBadRole: the three guarded
-// endpoints share it, so its accept/refuse contract and 400 wording have one home to pin.
-test("rejectBadQueueFileName accepts a plain .md basename and lets the request through", () => {
+// requireQueueFileName is the file-addressed twin of rejectBadRole: the guarded endpoints
+// share it, so its validated-value-or-null contract and 400 wording have one home to pin.
+test("requireQueueFileName returns the validated plain .md basename", () => {
   const { res, captured } = fakeRes();
-  assert.equal(rejectBadQueueFileName(res, "1700000000000-1-100.md"), false);
+  assert.equal(requireQueueFileName(res, "1700000000000-1-100.md"), "1700000000000-1-100.md");
   assert.equal(captured.status, undefined);
   assert.equal(captured.body, "");
 });
 
-test("rejectBadQueueFileName refuses each unsafe shape with the shared 400", () => {
+test("requireQueueFileName refuses each unsafe shape with the shared 400 and no value", () => {
   for (const [name, phrase] of [
     ["../secret.md", "plain queue-file basename"],
     ["sub/dir.md", "plain queue-file basename"],
     ["prompt.txt", "inbox message's .md file"],
     [undefined, "file required"],
+    [100, "file required"],
   ] as const) {
     const { res, captured } = fakeRes();
-    assert.equal(rejectBadQueueFileName(res, name), true);
+    assert.equal(requireQueueFileName(res, name), null);
     assert.equal(captured.status, 400);
     assert.ok(
       captured.body.includes(phrase),

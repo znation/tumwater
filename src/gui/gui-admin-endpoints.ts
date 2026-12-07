@@ -19,7 +19,7 @@ import { readRegularTextOrNull } from "../files/files.js";
 import path from "node:path";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
 import { listWideScope, queuedListRows } from "../inbox/inbox.js";
-import { rejectBadQueueFileName, rejectBadRole } from "./gui-args.js";
+import { requireQueueFileName, rejectBadRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { okGone, sendJson } from "./gui-http-body.js";
 import type http from "node:http";
@@ -30,7 +30,7 @@ import type http from "node:http";
  * marker and the `[image attached: …]` reference block are stripped, both plumbing the edit
  * carries over unchanged. The role is optional (absent reads the director's queue) and
  * validates exactly like /api/transcript; a file name failing the shared
- * rejectBadQueueFileName guard is a user-input error answered 400 with nothing read. A
+ * requireQueueFileName guard is a user-input error answered 400 with nothing read. A
  * vanished file answers 200 { ok: true, status: "gone" } — the role already dequeued
  * it, which is data for the UI, not a server fault. Reads one file directly, so it works
  * whether or not the team is running. */
@@ -38,9 +38,9 @@ export function handlePromptText(q: URLSearchParams, res: http.ServerResponse, r
   const roleParam = q.get("role");
   if (roleParam !== null && rejectBadRole(root, res, roleParam)) return;
   const role = roleParam ?? DIRECTOR_ROLE;
-  const file = q.get("file");
-  if (rejectBadQueueFileName(res, file)) return;
-  const text = readQueuedPromptBody(root, role, file as string);
+  const file = requireQueueFileName(res, q.get("file"));
+  if (file === null) return;
+  const text = readQueuedPromptBody(root, role, file);
   if (text === null) {
     okGone(res);
     return;
@@ -144,8 +144,8 @@ export function handlePromptShow(q: URLSearchParams, res: http.ServerResponse, r
   const roleParam = q.get("role");
   if (roleParam !== null && rejectBadRole(root, res, roleParam)) return;
   const role = roleParam ?? DIRECTOR_ROLE;
-  const file = q.get("file");
-  if (rejectBadQueueFileName(res, file)) return;
+  const file = requireQueueFileName(res, q.get("file"));
+  if (file === null) return;
   const row = queuedListRows(root, role, listWideScope(root)).find((r) => r.file === file);
   if (!row) {
     okGone(res);

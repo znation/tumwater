@@ -16,7 +16,7 @@ import { bottomQueuedFile, topQueuedFile, type FileBottomOutcome, type FileTopOu
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
-import { rejectBadQueueFileName, rejectBadRole, requirePromptText } from "./gui-args.js";
+import { requireQueueFileName, rejectBadRole, requirePromptText } from "./gui-args.js";
 import { badRequest, OK_GONE, sendJson } from "./gui-http-body.js";
 import { errorMessage, gotSuffix, joinParts } from "../text/text.js";
 import { readPostBody, readRoleBody } from "./gui-endpoint-common.js";
@@ -167,15 +167,16 @@ function promptFileTarget(
 ): { role: string; file: string } | null {
   if (body.role !== undefined && rejectBadRole(root, res, body.role)) return null;
   const role = body.role === undefined ? DIRECTOR_ROLE : (body.role as string);
-  if (rejectBadQueueFileName(res, body.file)) return null;
-  return { role, file: body.file as string };
+  const file = requireQueueFileName(res, body.file);
+  if (file === null) return null;
+  return { role, file };
 }
 
 /** Handle POST /api/prompt-cancel: retract one queued prompt addressed by its queue file —
  * the dashboard's per-row cancel affordance, the file-addressed twin of the CLI's
  * position-addressed `prompt --cancel`. The role is optional (absent cancels from the
  * director's queue) and validates exactly like /api/transcript; a file name failing the
- * shared rejectBadQueueFileName guard is a user-input error answered 400 with
+ * shared requireQueueFileName guard is a user-input error answered 400 with
  * nothing touched on disk. A vanished file answers 200 { status: "gone" } — the role already
  * dequeued the prompt, which is data for the flash line, not a server fault. Same body
  * discipline as /api/prompt (readJsonObject → 400 malformed/non-object, 413 oversized). */
@@ -214,7 +215,7 @@ function editNotBefore(deferral: PromptDeferralEdit | undefined): { notBefore?: 
 /** Handle POST /api/prompt-edit: rewrite one queued prompt addressed by its queue file — the
  * dashboard's per-row edit affordance, the file-addressed twin of the CLI's position-addressed
  * `prompt --edit`. The role is optional (absent edits the director's queue) and validates
- * exactly like /api/prompt-cancel; a file name failing the shared rejectBadQueueFileName
+ * exactly like /api/prompt-cancel; a file name failing the shared requireQueueFileName
  * guard is a user-input error answered 400 with nothing touched on disk. Text
  * and images validate through the same checkedPromptFields /api/prompt and /api/prompt-role
  * use; editQueuedFile throws for a bad name or an over-cap text — both user-input errors
@@ -261,7 +262,7 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
  * addressed by its queue file — the dashboard's per-row Move to top affordance, the
  * file-addressed twin of the CLI's position-addressed `prompt --top`. The role is optional
  * (absent moves in the director's queue) and validates exactly like /api/prompt-cancel; a
- * file name failing the shared rejectBadQueueFileName guard is a user-input error answered
+ * file name failing the shared requireQueueFileName guard is a user-input error answered
  * 400 with nothing touched on disk. A vanished file answers 200 { status: "gone" } and the
  * queue head answers 200 { status: "already_first" } — both data for the flash line, not
  * server faults, so a stale poll can never reorder the wrong prompt. Same body discipline

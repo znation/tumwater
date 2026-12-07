@@ -87,15 +87,21 @@ export function roleListQuery(q: URLSearchParams, res: http.ServerResponse, root
 }
 
 /** Validate one request's file-addressed queue name (a queued prompt's basename) through
- * inbox-cancel.ts's queueFileNameProblem, sending its reason as the shared 400 and reporting
- * whether the request should stop — the file twin of rejectBadRole above. The three
- * file-addressed endpoints (/api/prompt-text, /api/prompt-cancel, /api/prompt-edit) share it
- * so their validation and 400 wording cannot drift. */
-export function rejectBadQueueFileName(res: http.ServerResponse, name: unknown): boolean {
+ * inbox-cancel.ts's queueFileNameProblem: return the validated name, or null once the reason
+ * has been sent as the shared 400 — the file twin of rejectBadRole above, and the same
+ * validated-value-or-null shape requireSha and intQuery use, so a caller never casts the
+ * name after the check. The file-addressed endpoints (/api/prompt-text, /api/prompt-cancel,
+ * /api/prompt-edit) share it so their validation and 400 wording cannot drift. */
+export function requireQueueFileName(res: http.ServerResponse, name: unknown): string | null {
   const problem = queueFileNameProblem(name);
-  if (problem === null) return false;
-  badRequest(res, problem);
-  return true;
+  if (problem !== null) {
+    badRequest(res, problem);
+    return null;
+  }
+  // queueFileNameProblem's null answer already proves `name` a string (its first check is
+  // `typeof name !== "string"`), but TypeScript cannot see that through the checker, so the
+  // narrowing re-derives it rather than casting the unvalidated parameter.
+  return typeof name === "string" ? name : null;
 }
 
 /** Pull a required `sha` commit id out of a POST body by the rule the History revert, the
