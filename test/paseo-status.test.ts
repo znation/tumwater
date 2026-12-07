@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { buildStatusRow, collectStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
-import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
+import { tmpdir, initializedRepo, gitInit } from "./fixtures/repo-fixtures.js";
 import { writeOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
 import { writeJsonAtomic } from "../src/files/json-files.js";
 import { teamLeasePath, pausedPath } from "../src/paths.js";
@@ -119,6 +119,20 @@ test("collectStatusRow: none without tumwater.json, down when the team is stoppe
   // The toplevel comes back canonicalized (macOS `/var` → `/private/var`), so compare realpaths.
   assert.equal(downRow.toplevel, fs.realpathSync(repo));
   assert.equal(downRow.branch, "main");
+});
+
+test("collectStatusRow: a git toplevel with no tumwater.json answers uninitialized", async () => {
+  // A git repo, but never `tumwater init`'d: the row says the checkout is uninitialized and
+  // reads nothing else (no branch, no budget, no badges).
+  const repo = tmpdir("paseo-uninit-");
+  gitInit(repo);
+  const row = await collectStatusRow(repo, NOW);
+  assert.equal(row.state, "uninitialized");
+  assert.equal(row.toplevel, fs.realpathSync(repo));
+  assert.equal(row.branch, null);
+  assert.deepEqual(row.badges, []);
+  assert.equal(row.usage.balances.length, 1); // the shape stands; the figures are all zero
+  assert.equal(row.usage.balances[0]!.limit, 0);
 });
 
 test("collectStatusRow: a fake running orchestrator answers running", async () => {

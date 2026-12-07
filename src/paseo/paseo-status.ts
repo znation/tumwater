@@ -281,7 +281,7 @@ export async function collectStatusRow(cwd: string, now = new Date()): Promise<P
     cwd,
     toplevel,
     state: liveness.state,
-    liveness: teamLiveness(toplevel),
+    liveness,
     branch,
     paused: snap.paused,
     questions: snap.questions,
