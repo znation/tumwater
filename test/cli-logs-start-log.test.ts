@@ -109,9 +109,14 @@ test("logs --start-log -f with no start log begins anyway and prints once the fi
   try {
     void cmdLogs(repo, ["--start-log", "-f"], { ppid: () => parent, intervalMs: 10 }).then(() => (done = true));
     await sleep(50);
-    // node --test reports to its parent over stdout, so the capture can hold runner bytes: pin
-    // the missing-note's absence, not an empty capture.
-    assert.ok(!cap.out().includes("no start log — the team has not been started"), "the missing-note never prints under -f — the view just waits");
+    // The contract is the note's ABSENCE, not an empty capture: node --test's own serialized
+    // report traffic can flush into this window (the exit-capture.ts hazard), and the note's
+    // whole sentence is the pin — a short fragment would also match this test's own name inside
+    // that traffic.
+    assert.ok(
+      !cap.out().includes("no start log — the team has not been started with --detach in this checkout"),
+      "the missing-note never prints under -f — the view just waits",
+    );
     ensureParentDir(file);
     fs.writeFileSync(file, "late boot line\n");
     const until = async (cond: () => boolean) => {
