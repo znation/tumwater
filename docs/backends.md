@@ -83,7 +83,7 @@ priced at zero, or a subscription-billed claude/codex account not spending into 
 switch cannot spend past the cap: an unknown id, a priced model, a billed account, or a missing
 definitions/catalog file is refused and the team pauses instead. `teamModelsFree()` applies the
 same free-ness rule to decide the budget badge, which reads
-`· budget: $10.02/$10 today · fallback: <model> (cost n/a)` while the fallback is carrying the
+`· budget: $10.02/$10 today · over-cap model: <model> (cost n/a)` while the fallback is carrying the
 team.
 
 ### Notes for local fallbacks
