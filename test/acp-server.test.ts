@@ -217,6 +217,18 @@ test("session/prompt: /help lists the commands and any other text gets the one-l
   assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
 });
 
+test("session/prompt with a plain string instead of a block array reads as empty text and gets the refusal", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  // A string is not the block array promptText concatenates: it reads as empty text, so even
+  // a "/help" string gets the one-line refusal rather than the command list.
+  const result = await client.request("session/prompt", { sessionId, prompt: "/help" }) as { stopReason: string };
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(await chunkText(client, 1), NOT_SUPPORTED_TEXT);
+});
+
 test("a session/cancel that lands during the prompt ends the turn cancelled", async () => {
   const repo = initializedRepo();
   const { client } = serverRig();
