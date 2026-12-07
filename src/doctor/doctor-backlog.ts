@@ -99,6 +99,35 @@ export function quoteHeading(title: string): string {
   return `"${truncate(title, FIX_CLAIM_HEADING_MAX)}"`;
 }
 
+/** One stale backlog entry a stale-wait row lists: the `--list` position when the file is
+ * numbered (bugs, plans), the heading, and how many whole days it has waited. */
+interface WaitedEntry {
+  position?: number;
+  title: string;
+  days: number;
+}
+
+/** The stale-wait doctor rows — checkStaleQuestions, checkStaleBugs, checkStalePlans — each say
+ * the same sentence once a stale list exists: `LABEL [#N] "Title" has waited D d for
+ * WAITED_FOR(and N more: [#N ]"Title", …) — advice`. This is the one place that sentence is
+ * spelled; the rows supply the all-clear message, the `LABEL` (e.g. "BUGS.md bug"), the
+ * waited-for purpose (e.g. "a fix"), and the advice callback (which names the next step and may
+ * cite the first entry's position). Positioned entries prefix `#N` in both the head and the
+ * andMore extras; unpositioned ones (questions) quote the heading alone. */
+export function staleWaitOutcome(
+  stale: readonly WaitedEntry[],
+  okWhenNone: string,
+  label: string,
+  waitedFor: string,
+  advice: (first: WaitedEntry) => string,
+): CheckOutcome {
+  const [first, ...rest] = stale;
+  if (!first) return okOutcome(okWhenNone);
+  const more = andMore(rest, (e) => `${e.position !== undefined ? `#${e.position} ` : ""}${quoteHeading(e.title)}`);
+  return warnOutcome(`${label} ${first.position !== undefined ? `#${first.position} ` : ""}${quoteHeading(first.title)} ` +
+      `has waited ${first.days} d for ${waitedFor}${more} — ${advice(first)}`);
+}
+
 /** Read one backlog file for a check, or the failure message explaining why it could not be
  * read (text.ts's errorMessage). Callers shape the failure themselves — a returned warn for a
  * single-file check, an "(unreadable)" list entry for the multi-file heading sweep. */

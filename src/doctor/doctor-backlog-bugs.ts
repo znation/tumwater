@@ -1,4 +1,4 @@
-import { andMore, quoteHeading, readBacklogChecked, REFUSAL_NOTE_MAX, STALE_QUESTION_DAYS, STALE_BUG_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
+import { andMore, quoteHeading, readBacklogChecked, staleWaitOutcome, REFUSAL_NOTE_MAX, STALE_QUESTION_DAYS, STALE_BUG_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
 import { truncate } from "../text/text.js";
 import { plural, agree } from "../text/phrases.js";
 import { ageInDays, filingDate, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
@@ -42,11 +42,10 @@ export function checkStaleQuestions(root: string): CheckOutcome {
     const days = ageInDays(stamp);
     return days >= STALE_QUESTION_DAYS ? [{ title: q.title, days }] : [];
   });
-  const [first, ...rest] = stale;
-  if (!first) return okOutcome("no open question has waited more than 7 days for an answer");
-  const more = andMore(rest, (q) => quoteHeading(q.title));
-  return warnOutcome(`QUESTIONS.md question ${quoteHeading(first.title)} has waited ${first.days} d for an answer${more} — ` +
-      `a question that waits too long for a human answer is worth your attention`);
+  return staleWaitOutcome(stale,
+      "no open question has waited more than 7 days for an answer",
+      "QUESTIONS.md question", "an answer",
+      () => `a question that waits too long for a human answer is worth your attention`);
 }
 
 /** Stale bugs — unrefused, unheld open BUGS.md bugs whose `(found by … YYYY-MM-DD)` or
@@ -65,11 +64,11 @@ export function checkStaleBugs(root: string): CheckOutcome {
     const days = ageInDays(stamp);
     return days >= STALE_BUG_DAYS ? [{ position: index + 1, title: entry.title, days }] : [];
   });
-  const [first, ...rest] = stale;
-  if (!first) return okOutcome("no open bug free for the bugfix role has waited more than 3 days for a fix");
-  const more = andMore(rest, (b) => `#${b.position} ${quoteHeading(b.title)}`);
-  return warnOutcome(`BUGS.md bug #${first.position} ${quoteHeading(first.title)} has waited ${first.days} d for a fix${more} — ` +
-      `no role is fixing it: check that the bugfix role is enabled and not failing, or retract it with \`tumwater bug --cancel ${first.position}\``);
+  return staleWaitOutcome(stale,
+      "no open bug free for the bugfix role has waited more than 3 days for a fix",
+      "BUGS.md bug", "a fix",
+      (first) => `no role is fixing it: check that the bugfix role is enabled and not failing, ` +
+          `or retract it with \`tumwater bug --cancel ${first.position}\``);
 }
 
 /** Held bugs — BUGS.md `## Open` has entries but every one is held (a Needs-review or Refused

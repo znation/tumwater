@@ -1,4 +1,4 @@
-import { andMore, quoteHeading, readDoc, readBacklogChecked, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
+import { andMore, quoteHeading, readDoc, readBacklogChecked, staleWaitOutcome, REFUSAL_NOTE_MAX, STALE_PLAN_DAYS, fixedRecordsToCheck } from "./doctor-backlog.js";
 import { agree } from "../text/phrases.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { VALIDATION_GAP_TAGS } from "../roles/role-guidance.js";
@@ -388,10 +388,9 @@ export function checkStalePlans(root: string): CheckOutcome {
     const days = ageInDays(stamp);
     return days >= STALE_PLAN_DAYS ? [{ position: index + 1, title: entry.title, days }] : [];
   });
-  const [first, ...rest] = stale;
-  if (!first) return okOutcome("no planned plan free for the feature role has waited more than 14 days for a run");
-  const more = andMore(rest, (p) => `#${p.position} ${quoteHeading(p.title)}`);
-  return warnOutcome(`PLANS.md plan #${first.position} ${quoteHeading(first.title)} has waited ${first.days} d for a run${more} — ` +
-      `check that the feature role is enabled and not failing, move it up with \`tumwater plan --top ${first.position}\`, ` +
-      `or retract it with \`tumwater plan --cancel ${first.position}\``);
+  return staleWaitOutcome(stale,
+      "no planned plan free for the feature role has waited more than 14 days for a run",
+      "PLANS.md plan", "a run",
+      (first) => `check that the feature role is enabled and not failing, move it up with ` +
+          `\`tumwater plan --top ${first.position}\`, or retract it with \`tumwater plan --cancel ${first.position}\``);
 }
