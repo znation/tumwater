@@ -14,27 +14,16 @@ import {
   opencodeRateLimit,
   opencodeServerError,
 } from "./fixtures/opencode-events.js";
+import { foldTranslated, lineTypes } from "./helpers/stream-fold.js";
 
-/** Translate native lines (then a finalize), and fold the canonical ones through the parser. */
-function fold(lines: string[]): {
-  parser: PiStreamParser;
-  translator: OpencodeStreamTranslator;
-  canonical: string[];
-} {
-  const translator = opencodeTranslator({ cwd: "/work" });
-  const parser = new PiStreamParser();
-  const canonical: string[] = [];
-  for (const line of lines) canonical.push(...translator.translate(line));
-  canonical.push(...translator.finalize());
-  for (const line of canonical) parser.feed(line + "\n");
-  return { parser, translator, canonical };
-}
-
-const types = (lines: string[]): string[] => lines.map((line) => (JSON.parse(line) as { type: string }).type);
+/** Translate native lines, flush the translator's pending line (finalize), and fold the
+ * canonical ones through the parser. */
+const fold = (lines: string[]): { parser: PiStreamParser; translator: OpencodeStreamTranslator; canonical: string[] } =>
+  foldTranslated(opencodeTranslator({ cwd: "/work" }), lines, { finalize: true });
 
 test("edit-run.jsonl: session, agent_start, three message_ends each with its tool execution, and the final text flushed", () => {
   const { canonical } = fold(opencodeCaptures.editRun);
-  const seq = types(canonical);
+  const seq = lineTypes(canonical);
   assert.deepEqual(seq.slice(0, 2), ["session", "agent_start"], "the run announces itself once");
   // The streamed part is three (message_end + tool_execution_start + tool_execution_end) triples.
   assert.deepEqual(
@@ -68,7 +57,7 @@ test("edit-run.jsonl folds to finalText DONE, then opencodeExportLines forces th
   // The export overrides the summed streamed step tokens (the stream dropped the last step).
   const beforePeak = parser.peakContextTokens;
   const exportJson = JSON.parse(opencodeCaptures.editRunExport);
-  assert.deepEqual(types(opencodeExportLines(exportJson)), ["run_cost", "run_usage"], "run_cost then run_usage");
+  assert.deepEqual(lineTypes(opencodeExportLines(exportJson)), ["run_cost", "run_usage"], "run_cost then run_usage");
   for (const line of opencodeExportLines(exportJson)) parser.feed(line + "\n");
   assert.equal(parser.outputTokens, 433, "export output");
   assert.equal(parser.promptTokens, 3223 + 7680, "export input + cacheRead");
@@ -96,7 +85,7 @@ test("a missing or non-object info.tokens makes opencodeExportLines return [] fo
 
 test("parallel-tools.jsonl: one message_end with two toolCalls, then two tool executions", () => {
   const { canonical } = fold(opencodeCaptures.parallelTools);
-  const seq = types(canonical);
+  const seq = lineTypes(canonical);
   const firstMessage = seq.indexOf("message_end");
   assert.deepEqual(
     seq.slice(firstMessage, firstMessage + 5),
@@ -180,7 +169,7 @@ test("unknown-model, unavailable-variant and malformed-session-id fold to config
   // alone emits no session or agent_start; the other two carry a real session id and announce it.
   const preSession = fold(opencodeCaptures.malformedSessionId);
   assert.equal(
-    types(preSession.canonical).every((t) => t === "message_end"),
+    lineTypes(preSession.canonical).every((t) => t === "message_end"),
     true,
     "no session or agent_start before one exists",
   );
@@ -276,7 +265,7 @@ test("finalize() flushes a cut-off mid-step buffer as a message_end without usag
     parser.feed(line + "\n");
   const flushed = translator.finalize();
   for (const line of flushed) parser.feed(line + "\n");
-  assert.deepEqual(types(flushed), ["message_end"], "one flushed message_end");
+  assert.deepEqual(lineTypes(flushed), ["message_end"], "one flushed message_end");
   const message = JSON.parse(flushed[0]!).message as { role: string; content: { text: string }[]; usage?: unknown };
   assert.deepEqual(
     message.content.map((c) => c.text),

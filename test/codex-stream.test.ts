@@ -20,28 +20,17 @@ import {
   codexUsageNotIncluded,
   codexUsedUpWindow,
 } from "./fixtures/codex-events.js";
+import { foldTranslated, lineTypes, parsedLines } from "./helpers/stream-fold.js";
 
-/** Translate native lines, then fold the canonical ones through the parser. */
-function fold(lines: string[]): {
-  parser: PiStreamParser;
-  translator: CodexStreamTranslator;
-  canonical: string[];
-} {
-  const translator = codexTranslator();
-  const parser = new PiStreamParser();
-  const canonical: string[] = [];
-  for (const line of lines) canonical.push(...translator.translate(line));
-  for (const line of canonical) parser.feed(line + "\n");
-  return { parser, translator, canonical };
-}
-
-const parsed = (lines: string[]): Array<Record<string, unknown>> => lines.map((l) => JSON.parse(l) as Record<string, unknown>);
-const types = (lines: string[]): string[] => parsed(lines).map((e) => e.type as string);
+/** Translate native lines, then fold the canonical ones through the parser (no finalize:
+ * the codex tests assert on streams as translated, not on a killed-stream flush). */
+const fold = (lines: string[]): { parser: PiStreamParser; translator: CodexStreamTranslator; canonical: string[] } =>
+  foldTranslated(codexTranslator(), lines);
 
 /** The message_end lines, keyed by toolCall name ("" for a text-only message). */
 function toolCalls(lines: string[]): Map<string, Array<Record<string, unknown>>> {
   const byName = new Map<string, Array<Record<string, unknown>>>();
-  for (const e of parsed(lines)) {
+  for (const e of parsedLines(lines)) {
     if (e.type !== "message_end") continue;
     const content = (e.message as Record<string, unknown>).content as Array<Record<string, unknown>> | undefined;
     for (const block of content ?? []) {
@@ -56,25 +45,25 @@ function toolCalls(lines: string[]): Map<string, Array<Record<string, unknown>>>
 
 test("edit-run.jsonl yields a session, an agent start, an edit and a bash tool call", () => {
   const { parser, canonical } = fold(codexCaptures.editRun);
-  const t = types(canonical);
+  const t = lineTypes(canonical);
   assert.ok(t.includes("session"), "a thread.started becomes a session");
   assert.ok(t.includes("agent_start"), "and an agent start");
   const calls = toolCalls(canonical);
   const edits = calls.get("edit") ?? [];
   assert.equal(edits.length, 1, "one edit call");
   assert.deepEqual(edits[0]!.arguments, { path: "/work/repo/a.txt", kind: "update" }, "the edit names the changed path and kind");
-  assert.ok(types(canonical).includes("tool_execution_start"), "the edit opens a call");
-  const editStart = parsed(canonical).find((e) => e.type === "tool_execution_start" && e.toolName === "edit")!;
+  assert.ok(lineTypes(canonical).includes("tool_execution_start"), "the edit opens a call");
+  const editStart = parsedLines(canonical).find((e) => e.type === "tool_execution_start" && e.toolName === "edit")!;
   assert.equal(editStart.toolCallId, "item_1-0", "the edit call is keyed by its item");
-  const editEnd = parsed(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_1-0")!;
+  const editEnd = parsedLines(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_1-0")!;
   assert.equal(editEnd.isError, false, "a completed file_change is not an error");
 
   const bashes = calls.get("bash") ?? [];
   assert.equal(bashes.length, 1, "one bash call");
   assert.equal((bashes[0]!.arguments as Record<string, unknown>).command, "cat a.txt && git status --short", "the wrapper and quoting are removed");
-  const bashStart = parsed(canonical).find((e) => e.type === "tool_execution_start" && e.toolName === "bash")!;
+  const bashStart = parsedLines(canonical).find((e) => e.type === "tool_execution_start" && e.toolName === "bash")!;
   assert.equal(bashStart.toolCallId, "item_2", "the bash call is keyed by its item");
-  const bashEnd = parsed(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_2")!;
+  const bashEnd = parsedLines(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_2")!;
   assert.equal(bashEnd.isError, false, "exit code 0 is not an error");
   assert.equal(bashEnd.result, "HELLO\n M a.txt\n?? done.txt\n", "the aggregated output rides the end");
 
@@ -85,7 +74,7 @@ test("edit-run.jsonl yields a session, an agent start, an edit and a bash tool c
 test("the session carries the factory's cwd and a clean run warns nothing abandoned", () => {
   const translator = codexTranslator({ cwd: "/work/repo" });
   const out = [...translator.translate(codexCaptures.editRun[0]!)]; // thread.started
-  const session = parsed(out).find((e) => e.type === "session")!;
+  const session = parsedLines(out).find((e) => e.type === "session")!;
   assert.equal(session.id, "01a15c9d-6762-7931-814e-a3e6e64c1b51");
   assert.equal(session.cwd, "/work/repo", "the session carries the factory's cwd");
 
@@ -97,7 +86,7 @@ test("the session carries the factory's cwd and a clean run warns nothing abando
 test("oversized-output.jsonl and a genuinely oversized result are capped at the bash limit", () => {
   // The capture's own output is already cut to ~4,000 chars (finding 18), so it passes through.
   const { canonical } = fold(codexCaptures.oversizedOutput);
-  const end = parsed(canonical).find((e) => e.type === "tool_execution_end")!;
+  const end = parsedLines(canonical).find((e) => e.type === "tool_execution_end")!;
   const result = end.result as string;
   assert.ok(result.length <= 16_000, "the aggregated output is at most the bash cap plus the marker");
   assert.ok(result.startsWith("1\n"), "the first line survives");
@@ -112,7 +101,7 @@ test("oversized-output.jsonl and a genuinely oversized result are capped at the 
       JSON.stringify({ type: "item.completed", item: { id: "c0", type: "command_execution", command: "cat big.txt", aggregated_output: huge, exit_code: 0, status: "completed" } }),
     ),
   ];
-  const bigEnd = parsed(out).find((e) => e.type === "tool_execution_end")!.result as string;
+  const bigEnd = parsedLines(out).find((e) => e.type === "tool_execution_end")!.result as string;
   assert.ok(bigEnd.length <= 16_000, "a megabyte is bounded to the bash cap");
   assert.ok(bigEnd.includes("truncated"), "the marker names the cut");
   assert.ok(bigEnd.endsWith("ZZZ\n"), "the real last line survives the bound");
@@ -120,7 +109,7 @@ test("oversized-output.jsonl and a genuinely oversized result are capped at the 
 
 test("abandoned-command.jsonl closes the open sleep as an error and warns once", () => {
   const { translator, canonical } = fold(codexCaptures.abandonedCommand);
-  const ends = parsed(canonical).filter((e) => e.type === "tool_execution_end");
+  const ends = parsedLines(canonical).filter((e) => e.type === "tool_execution_end");
   assert.equal(ends.length, 1, "one tool end for the abandoned command");
   assert.equal(ends[0]!.toolCallId, "item_0");
   assert.equal(ends[0]!.isError, true, "the abandoned command is closed as an error");
@@ -131,7 +120,7 @@ test("abandoned-command.jsonl closes the open sleep as an error and warns once",
 
 test("long-command.jsonl closes the run-long call with exit code 0", () => {
   const { canonical } = fold(codexCaptures.longCommand);
-  const end = parsed(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_0")!;
+  const end = parsedLines(canonical).find((e) => e.type === "tool_execution_end" && e.toolCallId === "item_0")!;
   assert.equal(end.isError, false, "the ten-minute command's completed item is not an error");
   assert.equal(end.result, '', "an empty aggregated output stays empty");
 });
@@ -154,7 +143,7 @@ test("unknown-model.jsonl classifies as configError", () => {
 test("not-logged-in.jsonl classifies as configError with a reconnect event per retry", () => {
   const { parser, canonical } = fold(codexCaptures.notLoggedIn);
   assert.equal(parser.configError, true, "the 401 is a permanent config error");
-  const reconnects = types(canonical).filter((t) => t === "auto_retry_start");
+  const reconnects = lineTypes(canonical).filter((t) => t === "auto_retry_start");
   // The capture holds nine "Reconnecting... n/5" top-level error lines (four over WebSocket,
   // five over HTTPS after the transport fallback); each becomes one canonical auto_retry_start.
   assert.equal(reconnects.length, 9, "one auto_retry_start per reconnect line");
@@ -183,7 +172,7 @@ test("the plain-text Codex quota wall (no inner JSON) classifies as a transient 
   assert.equal(parser.transientBackend, false, "it is not a backend/server failure");
   // The held top-level error text rides the message_end as the error, so an operator sees the
   // real cause in the run's errorMessage rather than a bare "no verdict".
-  const end = parsed(canonical).find((e) => e.type === "message_end")!;
+  const end = parsedLines(canonical).find((e) => e.type === "message_end")!;
   assert.equal((end.message as Record<string, unknown>).stopReason, "error");
   assert.equal(
     (end.message as Record<string, unknown>).errorMessage,

@@ -19,22 +19,12 @@ import {
   claudeToolUse,
   claudeUnknown,
 } from "./fixtures/claude-events.js";
+import { foldTranslated, lineTypes } from "./helpers/stream-fold.js";
 
-/** Translate native lines, then fold the canonical ones through the parser. */
-function fold(lines: string[]): {
-  parser: PiStreamParser;
-  translator: ClaudeStreamTranslator;
-  canonical: string[];
-} {
-  const translator = claudeTranslator();
-  const parser = new PiStreamParser();
-  const canonical: string[] = [];
-  for (const line of lines) canonical.push(...translator.translate(line));
-  for (const line of canonical) parser.feed(line + "\n");
-  return { parser, translator, canonical };
-}
-
-const types = (lines: string[]): string[] => lines.map((line) => (JSON.parse(line) as { type: string }).type);
+/** Translate native lines, then fold the canonical ones through the parser (no finalize:
+ * the claude tests assert on streams as translated, not on a killed-stream flush). */
+const fold = (lines: string[]): { parser: PiStreamParser; translator: ClaudeStreamTranslator; canonical: string[] } =>
+  foldTranslated(claudeTranslator(), lines);
 
 test("split-block assistant events fold to one message_end with usage counted once", () => {
   const usage = { input: 10, cacheRead: 90, output: 5 };
@@ -278,7 +268,7 @@ test("retries and compaction translate to the canonical events the transcript re
     claudeApiRetry({ attempt: 2, maxRetries: 5, errorStatus: 503, error: "overloaded" }),
     claudeCompactBoundary(),
   ]);
-  assert.deepEqual(types(canonical), ["auto_retry_start", "compaction_start", "compaction_end"]);
+  assert.deepEqual(lineTypes(canonical), ["auto_retry_start", "compaction_start", "compaction_end"]);
   assert.equal(parser.compacted, true);
   assert.equal(parser.compactions, 1, "a claude compact_boundary counts as one completed compaction");
   assert.equal(
