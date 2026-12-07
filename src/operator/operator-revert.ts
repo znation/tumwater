@@ -1,7 +1,7 @@
 import { loadConfigSafe } from "../config/config.js";
 import { withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
 import { currentBranch, headOf, isMergedInto, targetBranch } from "../git/git.js";
-import { GitError, commitOnlyArgs, gitTry, runGit } from "../git/git-run.js";
+import { GitError, commitOnlyArgs, gitTry, gitTryOrEmpty, runGit } from "../git/git-run.js";
 import { stampedRole, stampedSubject } from "../run/commit-message.js";
 import { shortSha } from "../text/format.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
@@ -34,7 +34,7 @@ async function revertCommitIn(
   // unrelated change of another path staged after the clean check. `--no-renames` keeps a rename's
   // two halves as separate path lines: the default name-only collapses a detected rename to its
   // destination, which would commit only half and leave the other half staged with a dirty tree.
-  const pathsSpec = ((await gitTry(wt, "diff", "--cached", "--name-only", "--no-renames")) ?? "")
+  const pathsSpec = (await gitTryOrEmpty(wt, "diff", "--cached", "--name-only", "--no-renames"))
     .split("\n")
     .filter((p) => p.length > 0);
   if ((await gitTry(wt, ...(await commitOnlyArgs(wt, message, pathsSpec)))) === null) {

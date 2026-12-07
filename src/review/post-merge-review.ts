@@ -11,7 +11,7 @@ import type { SubscriptionAccount } from "../agent/subscription-account.js";
 import type { OpencodeCatalogCache } from "../agent/opencode/opencode-catalog.js";
 import { logEventBestEffort, TUMWATER_SOURCE, tryOrWarn } from "../events/events.js";
 import { isJsonObject } from "../files/json-object.js";
-import { git, gitCouldNotStart, gitTry } from "../git/git-run.js";
+import { git, gitCouldNotStart, gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { commitAll, deleteRef, setRef } from "../git/git.js";
 import { ensureDetachedWorktree } from "../git/worktree.js";
 import { useWorktree } from "../git/worktree-use.js";
@@ -328,7 +328,7 @@ async function applyReviewFix(
   // one (Forward never back 2/6). The answered plan is deliberately NOT held here: it was
   // already archived to PLANS-DONE.md when its implementation landed, so it is no longer
   // under `## Planned` and there is nothing left to hold or re-pick.
-  const reviewedMessage = (await gitTry(root, "log", "-1", "--format=%B", entry.commit)) ?? "";
+  const reviewedMessage = await gitTryOrEmpty(root, "log", "-1", "--format=%B", entry.commit);
   const nextRound = (revisionRoundOf(reviewedMessage) ?? 0) + 1;
   if (nextRound >= REVISION_BACKSTOP) {
     await deleteRef(root, fixRef); // the chain stops here; nothing to land

@@ -2,7 +2,7 @@ import { errCode } from "../errno.js";
 import { isDirectory } from "../files/files.js";
 import fs from "node:fs";
 import path from "node:path";
-import { GIT_TIMEOUT_MS, commitAuthorArgs, committerIdentArgs, execGitBounded, git, gitCouldNotStart, gitTry } from "./git-run.js";
+import { GIT_TIMEOUT_MS, commitAuthorArgs, committerIdentArgs, execGitBounded, git, gitCouldNotStart, gitTry, gitTryOrEmpty } from "./git-run.js";
 
 /** A valid object id (SHA-1 or SHA-256). */
 function isSha(s: string): boolean {
@@ -370,7 +370,7 @@ export async function changeBaseRev(
  * revision, or the revision is gone) — the base-side read the backlog gates pair with
  * changeBaseRev, where a missing base file reads as empty. */
 export async function fileContentAt(cwd: string, rev: string, file: string): Promise<string> {
-  return (await gitTry(cwd, "show", `${rev}:${file}`)) ?? "";
+  return gitTryOrEmpty(cwd, "show", `${rev}:${file}`);
 }
 
 /** The non-empty lines of a completed git command's stdout — the shape every
@@ -517,12 +517,12 @@ export async function commitMessage(cwd: string, sha: string): Promise<string | 
  * non-throwing sibling of `commitMessage` and the one home of the `log -1 --format=%s`
  * read, so the path that names a commit in a message (the post-merge reviewer naming the
  * fix it landed, src/merge/merge-post-review-drain.ts) cannot drift on its git spelling
- * or its trim. Its call is through gitTry, so an unreadable repo yields a "" subject, never a
- * throw; it treats that as an honest degradation, not an error. (Distinct from
+ * or its trim. Its call is through gitTryOrEmpty, so an unreadable repo yields a "" subject,
+ * never a throw; it treats that as an honest degradation, not an error. (Distinct from
  * commit-message.ts's commitSubject, which parses a subject out of a message string instead of
  * reading one commit from git.) */
 export async function subjectOfCommit(cwd: string, ref: string): Promise<string> {
-  return ((await gitTry(cwd, "log", "-1", "--format=%s", ref)) ?? "").trim();
+  return (await gitTryOrEmpty(cwd, "log", "-1", "--format=%s", ref)).trim();
 }
 
 /** The number of commits in a `A..B` range: `git rev-list --count <range>` parsed as an

@@ -3,7 +3,7 @@ import path from "node:path";
 import { saveConfig } from "../config/config.js";
 import { seedConfig } from "../config/config-example.js";
 import { ensureDir, findOnPath, readTextIfExists, writeTextAtomic } from "../files/files.js";
-import { GIT_MISSING_MESSAGE, commitAuthorArgs, committerIdentArgs, git, gitCouldNotStart, gitTry } from "../git/git-run.js";
+import { GIT_MISSING_MESSAGE, commitAuthorArgs, committerIdentArgs, git, gitCouldNotStart, gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { hasCommits, isGitRepo } from "../git/git.js";
 import {
   BRIEF_TEXT_MAX_CHARS,
@@ -85,7 +85,7 @@ function isScaffoldingPath(rel: string): boolean {
  * untracked side). */
 async function isFreshProject(root: string, withCommits: boolean): Promise<boolean> {
   if (!withCommits) return true;
-  const listed = ((await gitTry(root, "ls-files", "--cached", "--others", "--exclude-standard")) ?? "")
+  const listed = (await gitTryOrEmpty(root, "ls-files", "--cached", "--others", "--exclude-standard"))
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");

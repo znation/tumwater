@@ -9,7 +9,7 @@
 
 import { knownRoleIdsCached, loadConfigSafe } from "../config/config.js";
 import { aheadOfMain, branchExists, countCommitsInRange, currentBranch, targetBranch } from "../git/git.js";
-import { gitTry } from "../git/git-run.js";
+import { gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { aheadOfMainDiff, aheadOfMainFiles, changedFiles, DIFF_MAX_BYTES } from "../git/git-diff.js";
 import { compareCodeUnits } from "../collections.js";
 import { isAbsolute } from "node:path";
@@ -221,7 +221,7 @@ async function roleChangeDiff(
   return commitCount === 0
     ? ""
     : stat
-      ? ((await gitTry(wt, "diff", "--stat", `${mainBranch}...HEAD`, ...spec)) ?? "")
+      ? gitTryOrEmpty(wt, "diff", "--stat", `${mainBranch}...HEAD`, ...spec)
       : aheadOfMainDiff(wt, mainBranch, DIFF_MAX_BYTES, spec).catch(() => "");
 }
 
@@ -239,7 +239,7 @@ async function roleChangeUncommitted(
     dirtyFiles.length === 0
       ? ""
       : stat
-        ? ((await gitTry(wt, "diff", "--stat", "HEAD", ...spec)) ?? "")
+        ? await gitTryOrEmpty(wt, "diff", "--stat", "HEAD", ...spec)
         : await cappedWorkingDiff(wt, spec);
   return { dirtyFiles, uncommittedDiff };
 }
@@ -286,9 +286,9 @@ function inPath(f: string, path: string | undefined): boolean {
  * edit the dirtyFiles list already counts); untracked paths have no diff content anywhere,
  * so they appear in the file list alone. */
 async function cappedWorkingDiff(wt: string, spec: string[] = []): Promise<string> {
-  const full = (await gitTry(wt, "diff", "HEAD", ...spec)) ?? "";
+  const full = await gitTryOrEmpty(wt, "diff", "HEAD", ...spec);
   if (full.length <= DIFF_MAX_BYTES) return full;
-  const stat = (await gitTry(wt, "diff", "--stat", "HEAD", ...spec)) ?? "";
+  const stat = await gitTryOrEmpty(wt, "diff", "--stat", "HEAD", ...spec);
   return (
     `[uncommitted diff truncated: the full diff is ${full.length} bytes; showing --stat]\n\n` + stat
   );

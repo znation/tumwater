@@ -11,7 +11,7 @@
  * not-yet-created path is correct as written. The gate does not run any of them. */
 
 import { changeBaseRev } from "../git/git.js";
-import { gitTry } from "../git/git-run.js";
+import { gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { pathTokens } from "../text/text.js";
 import {
   MAX_STALE_HITS,
@@ -81,7 +81,7 @@ export async function gitLevelFindings(
     const base = baseRev ?? (await changeBaseRev(wt, mainBranch));
     const entries = parseNameStatus(await gitTry(wt, "diff", "--cached", "-M", "--name-status", base));
     const findings = await staleReferenceFindings(wt, entries);
-    const diff = (await gitTry(wt, "diff", "--cached", "-U0", base)) ?? "";
+    const diff = await gitTryOrEmpty(wt, "diff", "--cached", "-U0", base);
     findings.push(...(await missingPathFindings(wt, diff, entries)));
     findings.push(...newlineFindings(diff));
     findings.push(...garbledWordingFindings(diff));

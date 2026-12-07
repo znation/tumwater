@@ -4,7 +4,7 @@ import { baselineCheckLogger, withMainTipWorktree } from "./main-red.js";
 import { onlyQuarantined, quarantineTests } from "../review/known-flakes.js";
 import { setKnownFailures, setKnownOffenders, setSpell, spellFor } from "./main-known-failures.js";
 import { CHECK_TIER } from "../concurrency/check-permit.js";
-import { git, gitTry } from "../git/git-run.js";
+import { git, gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { gitLines } from "../git/git.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
@@ -118,7 +118,7 @@ export async function runBaselineCheck(root: string, wt: string, config: Tumwate
  * previous and new watched heads, or 1 when there is no previous head. */
 export async function countCovered(wt: string, previous: string | undefined, sha: string): Promise<number> {
   if (previous === undefined) return 1;
-  const counted = Number(((await gitTry(wt, "rev-list", "--first-parent", "--count", `${previous}..${sha}`)) ?? "").trim());
+  const counted = Number((await gitTryOrEmpty(wt, "rev-list", "--first-parent", "--count", `${previous}..${sha}`)).trim());
   return Number.isFinite(counted) && counted > 0 ? counted : 1;
 }
 

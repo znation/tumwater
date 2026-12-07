@@ -334,6 +334,14 @@ export async function gitTry(cwd: string, ...args: string[]): Promise<string | n
   }
 }
 
+/** gitTry for the many calls that read a failed run as empty output rather than null —
+ * a diff, a message body, a file listing: `""` flows through the callers' split/trim/length
+ * paths as "nothing there". Callers that must tell failure from empty output (a missing
+ * ref, a nonzero exit check) keep gitTry. */
+export async function gitTryOrEmpty(cwd: string, ...args: string[]): Promise<string> {
+  return (await gitTry(cwd, ...args)) ?? "";
+}
+
 /** gitTry for a call whose failure is itself an answer the caller acts on (no merge-base, a
  * cherry-pick that stopped), when acting on it drops work: null only when git ran and failed,
  * and a throw when git could not start (gitCouldNotStart), which answers nothing. */

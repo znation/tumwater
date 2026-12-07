@@ -1,5 +1,5 @@
 import { baselineCache } from "./main-baseline.js";
-import { gitTry } from "../git/git-run.js";
+import { gitTryOrEmpty } from "../git/git-run.js";
 import { refShaFromFiles } from "../git/git.js";
 import { warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { errorMessage } from "../text/text.js";
@@ -90,5 +90,5 @@ export function warnCouldNotCheck(root: string, state: MainWatchState, mainHead:
 export async function headOf(wt: string): Promise<string> {
   const fromFiles = refShaFromFiles(wt, "HEAD");
   if (fromFiles !== undefined) return fromFiles;
-  return ((await gitTry(wt, "rev-parse", "HEAD")) ?? "").trim();
+  return (await gitTryOrEmpty(wt, "rev-parse", "HEAD")).trim();
 }
