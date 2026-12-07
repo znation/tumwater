@@ -122,6 +122,19 @@ function drawerEnv(opts: { status?: object | null; responses?: Record<string, un
     abortConfirming: () => false,
     disableConfirming: () => false,
     confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+    // The real editSlot factory lives in the roles splice, which this scope does not load, so a
+    // working stand-in: one open draft per slot, start/stop repainting through the repaint it is
+    // handed (the drawer's repaintDrawerRole), close clearing silently.
+    editSlot: (repaint: () => void) => {
+      let draft: { role: string } | null = null;
+      return {
+        get: () => draft,
+        roleIs: (role: string) => Boolean(draft?.role === role),
+        start(fields: { role: string }) { draft = fields; repaint(); },
+        stop() { draft = null; repaint(); },
+        close() { draft = null; },
+      };
+    },
     rolePauseMenuOpen: () => false,
     ROLE_PAUSE_CHOICES: [[3600, "1h"]],
     roleWakeMenuOpen: () => false,

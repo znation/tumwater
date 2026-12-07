@@ -26,6 +26,23 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
       },
     };
   }
+  // A role-keyed open-edit slot, the confirmSlot shape's editing twin: one open draft per slot.
+  // start(fields) seeds it (any { role, ...fields } record) and repaints, stop() closes it and
+  // repaints, close() clears it silently (drawer close and save handlers), roleIs(role) answers
+  // whether the slot's draft is open on a role, and get() reads the seeded draft (or null).
+  // Defined here (the earliest consumer splice, beside confirmSlot) so the drawer's seven inline
+  // editors — note, cap, instructions, quiet hours, interval, instances, model — share one
+  // open/close instead of seven copies of "let xEditing = null" + start + stop.
+  function editSlot(repaint) {
+    let draft = null; // any { role, ...fields } record, or null
+    return {
+      get: () => draft,
+      roleIs: (role) => Boolean(draft && draft.role === role),
+      start(fields) { draft = fields; repaint(); },
+      stop() { draft = null; repaint(); },
+      close() { draft = null; },
+    };
+  }
   // The abort slot: keyed by role, so arming is per role — a second click on the same role's
   // abort fires, while a first click on another role's abort re-arms instead of posting.
   const confirmAbortSlot = confirmSlot(rerender);

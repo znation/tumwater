@@ -62,13 +62,13 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     const wasRole = openRoleId();
     drawer = null;
     entryEditing = null;
-    noteEditing = null;
-    capEditing = null;
-    instructionsEditing = null;
-    quietEditing = null;
-    intervalEditing = null;
-    instancesEditing = null;
-    modelEditing = null;
+    noteEdit.close();
+    capEdit.close();
+    instructionsEdit.close();
+    quietEdit.close();
+    intervalEdit.close();
+    instancesEdit.close();
+    modelEdit.close();
     disarmNoteClear();
     if (wasRole && (location.hash.startsWith("#role/") || location.hash.startsWith("#loop/"))) history.replaceState(null, "", "#" + activeView); // vocabulary-ok: legacy dashboard hash, still routed
     drawerRuns = null;
@@ -380,12 +380,12 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
         ? { state: ciParity.state, covered: ciParity.covered, lastRunAt: ciParity.lastRunAt }
         : null;
       const canEdit = r.role !== "director";
-      const editing = canEdit && noteEditing && noteEditing.role === r.role;
+      const editing = canEdit && noteEdit.roleIs(r.role);
       const buttons = !canEdit ? "" : "<span style='margin-left:auto'><button type='button' class='btn btn-sm' data-act='note-edit' data-arg='" + esc(r.role) + "'>Edit</button>" +
         (note ? " <button type='button' class='btn btn-sm btn-danger' data-act='note-clear' data-arg='" + esc(r.role) + "'>" + (noteClearArmed(r.role) ? "Click again to clear" : "Clear") + "</button>" : "") + "</span>";
       const noteBody = editing
-        ? "<textarea id='noteedittext' rows='12' class='mono' style='width:100%'>" + esc(noteEditing.text) + "</textarea>" +
-          "<div class='settings-key' id='note-usage'>" + noteUsageText(noteEditing.text) + "</div>" +
+        ? "<textarea id='noteedittext' rows='12' class='mono' style='width:100%'>" + esc(noteEdit.get().text) + "</textarea>" +
+          "<div class='settings-key' id='note-usage'>" + noteUsageText(noteEdit.get().text) + "</div>" +
           "<div><button type='button' class='btn btn-sm btn-primary' data-act='note-save' data-arg='" + esc(r.role) + "'>Save</button> " +
           "<button type='button' class='btn btn-sm' data-act='note-discard' data-arg='" + esc(r.role) + "'>Discard</button></div>"
         : note ? "<pre class='mono'>" + esc(note) + "</pre>" + (editing ? "" : (noteBytes !== null ? "<p class='muted' style='font-size:13px'>Note: " + noteBytes + " of " + ROLE_NOTES_MAX_BYTES + " bytes</p>" : "") + (noteAgeLine ? "<p class='muted' style='font-size:13px'>Last saved " + noteAgeLine + "</p>" : "")) : "<p class='muted'>No notes yet.</p>";
@@ -464,13 +464,16 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
   // An open notes edit holds the draft's starting text, not the live payload, so a poll
   // refetch neither wipes the textarea nor changes the painted panel string. Clear waits for a
   // confirming click like entry cancel: the first click arms it for 5 s, the second posts.
-  let noteEditing = null; // { role, text }
-  let capEditing = null; // { role, value }
-  let instructionsEditing = null; // { role, text }
-  let quietEditing = null; // { role, window }
-  let intervalEditing = null; // { role, value } — value is the seeded override (number) or "" when none
-  let instancesEditing = null; // { role, value } — value is the seeded count (number) or "" when none
-  let modelEditing = null; // { role, provider, model, thinking, backend } — the seeded raw overrides ("" when unset)
+  // The seven inline editors are open-edit slots from the shared editSlot factory (defined in
+  // the roles splice, beside confirmSlot): one open draft per slot, seeded with role + fields,
+  // so they share one open/close/repaint. Each draft's seeded fields are named beside it.
+  const noteEdit = editSlot(repaintDrawerRole); // { role, text }
+  const capEdit = editSlot(repaintDrawerRole); // { role, value }
+  const instructionsEdit = editSlot(repaintDrawerRole); // { role, text }
+  const quietEdit = editSlot(repaintDrawerRole); // { role, window }
+  const intervalEdit = editSlot(repaintDrawerRole); // { role, value } — value is the seeded override (number) or "" when none
+  const instancesEdit = editSlot(repaintDrawerRole); // { role, value } — value is the seeded count (number) or "" when none
+  const modelEdit = editSlot(repaintDrawerRole); // { role, provider, model, thinking, backend } — the seeded raw overrides ("" when unset)
   function repaintDrawerRole() { if (lastStatus) renderRoleDrawer(lastStatus); }
   // The notes clear and the backlog entry cancel each build a two-click confirm slot from
   // the shared confirmSlot factory (defined in the roles splice, an earlier one), so the arm,
@@ -499,20 +502,20 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
     const retire = !canEdit || !m ? "" : " <button type='button' class='btn btn-sm btn-danger' data-act='lesson-retire' data-arg='" + esc(key) + "'>" + (lessonRetireArmed(key) ? "Click again to retire" : "Retire") + "</button>";
     return "<div class='mono' style='display:flex;align-items:center;gap:8px'><span style='flex:1;white-space:pre-wrap'>" + esc(line) + "</span>" + retire + "</div>";
   }
-  function startNoteEdit(role, text) { noteEditing = { role, text }; disarmNoteClear(); repaintDrawerRole(); }
-  function stopNoteEdit() { noteEditing = null; repaintDrawerRole(); }
-  function startCapEdit(role, capUsd) { capEditing = { role, value: num(capUsd) }; repaintDrawerRole(); }
-  function stopCapEdit() { capEditing = null; repaintDrawerRole(); }
-  function startInstructionsEdit(role, text) { instructionsEditing = { role, text: String(text ?? "") }; repaintDrawerRole(); }
-  function stopInstructionsEdit() { instructionsEditing = null; repaintDrawerRole(); }
-  function startIntervalEdit(role, value) { intervalEditing = { role, value: value === "" || value == null ? "" : Number(value) }; repaintDrawerRole(); }
-  function stopIntervalEdit() { intervalEditing = null; repaintDrawerRole(); }
-  function startInstancesEdit(role, value) { instancesEditing = { role, value: value === "" || value == null ? "" : Number(value) }; repaintDrawerRole(); }
-  function stopInstancesEdit() { instancesEditing = null; repaintDrawerRole(); }
-  function startModelEdit(role, seed) { modelEditing = { role, provider: String((seed && seed.provider) ?? ""), model: String((seed && seed.model) ?? ""), thinking: String((seed && seed.thinking) ?? ""), backend: String((seed && seed.backend) ?? "") }; repaintDrawerRole(); }
-  function stopModelEdit() { modelEditing = null; repaintDrawerRole(); }
-  function startQuietEdit(role, window) { quietEditing = { role, window: String(window ?? "") }; repaintDrawerRole(); }
-  function stopQuietEdit() { quietEditing = null; repaintDrawerRole(); }
+  function startNoteEdit(role, text) { disarmNoteClear(); noteEdit.start({ role, text }); }
+  function stopNoteEdit() { noteEdit.stop(); }
+  function startCapEdit(role, capUsd) { capEdit.start({ role, value: num(capUsd) }); }
+  function stopCapEdit() { capEdit.stop(); }
+  function startInstructionsEdit(role, text) { instructionsEdit.start({ role, text: String(text ?? "") }); }
+  function stopInstructionsEdit() { instructionsEdit.stop(); }
+  function startIntervalEdit(role, value) { intervalEdit.start({ role, value: value === "" || value == null ? "" : Number(value) }); }
+  function stopIntervalEdit() { intervalEdit.stop(); }
+  function startInstancesEdit(role, value) { instancesEdit.start({ role, value: value === "" || value == null ? "" : Number(value) }); }
+  function stopInstancesEdit() { instancesEdit.stop(); }
+  function startModelEdit(role, seed) { modelEdit.start({ role, provider: String((seed && seed.provider) ?? ""), model: String((seed && seed.model) ?? ""), thinking: String((seed && seed.thinking) ?? ""), backend: String((seed && seed.backend) ?? "") }); }
+  function stopModelEdit() { modelEdit.stop(); }
+  function startQuietEdit(role, window) { quietEdit.start({ role, window: String(window ?? "") }); }
+  function stopQuietEdit() { quietEdit.stop(); }
   // The notes fetch shares loadDrawerSection; closing the drawer clears drawerRole, so
   // reopening refetches.
   function loadDrawerRole(role) {

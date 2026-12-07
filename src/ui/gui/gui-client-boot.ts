@@ -343,7 +343,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
         if (!noteClearArmed(arg)) { armNoteClear(arg); return; }
         disarmNoteClear();
       }
-      postAction("/api/role-notes", { role: arg, text }, settingDone(() => { noteEditing = null; }, "Notes updated"));
+      postAction("/api/role-notes", { role: arg, text }, settingDone(() => { noteEdit.close(); }, "Notes updated"));
     } else if (act === "lesson-clear") {
       if (!lessonsClearArmed(arg)) { armLessonsClear(arg); return; }
       disarmLessonsClear();
@@ -370,7 +370,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       const value = capFieldValue(input);
       if (value === undefined) return;
       postAction("/api/role-cap", { role: arg, maxDailyCostUsd: value }, (d) => {
-        capEditing = null;
+        capEdit.close();
         loadDrawerRole(arg);
         if (d && d.unchanged) return "Daily cap unchanged";
         return value > 0 ? "Daily cap set to " + fmtCap(value) : "Daily cap removed";
@@ -392,7 +392,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       );
       if (typed === undefined) return;
       const value = typed === "" ? null : Number(typed);
-      postAction("/api/role-interval", { role: arg, minRunIntervalSeconds: value }, settingDone(() => { intervalEditing = null; }, "Min run interval updated"));
+      postAction("/api/role-interval", { role: arg, minRunIntervalSeconds: value }, settingDone(() => { intervalEdit.close(); }, "Min run interval updated"));
     } else if (act === "instances-edit") {
       startInstancesEdit(arg, drawerRole?.view?.instances ?? "");
     } else if (act === "instances-discard") {
@@ -412,7 +412,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       );
       if (typed === undefined) return;
       const value = typed === "" ? null : Number(typed);
-      postAction("/api/role-instances", { role: arg, instances: value }, settingDone(() => { instancesEditing = null; }, "Instances updated"));
+      postAction("/api/role-instances", { role: arg, instances: value }, settingDone(() => { instancesEdit.close(); }, "Instances updated"));
     } else if (act === "instructions-edit") {
       startInstructionsEdit(arg, drawerRole?.view?.instructions ?? "");
     } else if (act === "instructions-discard") {
@@ -420,7 +420,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
     } else if (act === "instructions-save") {
       const box = $("instructionsedittext");
       const text = box ? box.value : "";
-      postAction("/api/role-instructions", { role: arg, text }, settingDone(() => { instructionsEditing = null; }, "Instructions updated"));
+      postAction("/api/role-instructions", { role: arg, text }, settingDone(() => { instructionsEdit.close(); }, "Instructions updated"));
     } else if (act === "quiet-edit") {
       startQuietEdit(arg, drawerRole?.view?.quietHours?.find((w) => w && w.scope === "role")?.window ?? "");
     } else if (act === "quiet-discard") {
@@ -431,7 +431,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       // A text input has no badInput guard; an empty value reaches the server's clear branch,
       // and a malformed window is refused by checkQuietHours, flashed through postAction's
       // error path.
-      postAction("/api/role-quiet-hours", { role: arg, window }, settingDone(() => { quietEditing = null; }, "Quiet hours updated"));
+      postAction("/api/role-quiet-hours", { role: arg, window }, settingDone(() => { quietEdit.close(); }, "Quiet hours updated"));
     } else if (act === "model-edit") {
       startModelEdit(arg, { provider: drawerRole?.view?.providerOverride ?? "", model: drawerRole?.view?.modelOverride ?? "", thinking: drawerRole?.view?.thinkingOverride ?? "", backend: drawerRole?.view?.backendOverride ?? "" });
     } else if (act === "model-discard") {
@@ -448,7 +448,7 @@ export const GUI_CLIENT_BOOT_JS = String.raw`  // One tail for the "…written t
       const model = modelBox ? modelBox.value.trim() : "";
       const thinking = thinkingBox ? thinkingBox.value.trim() : "";
       const backend = backendBox ? backendBox.value.trim() : "";
-      postAction("/api/role-model", { role: arg, provider, model, thinking, backend }, settingDone(() => { modelEditing = null; }, "Model overrides updated"));
+      postAction("/api/role-model", { role: arg, provider, model, thinking, backend }, settingDone(() => { modelEdit.close(); }, "Model overrides updated"));
     } else if (act === "mention") {
       const { file, index } = entryRef(arg);
       const title = entryTitleAt(file, index);

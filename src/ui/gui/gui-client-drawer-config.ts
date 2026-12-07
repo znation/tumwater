@@ -108,12 +108,12 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     if (typeof view.thinkingOverride === "string" && view.thinkingOverride !== "") rawTriple.push("thinking: " + view.thinkingOverride);
     if (typeof view.backendOverride === "string" && view.backendOverride !== "") rawTriple.push("backend: " + view.backendOverride);
     const modelBody = rawTriple.length ? rawTriple.join(" · ") : "no overrides";
-    const editModel = modelEditing && modelEditing.role === role;
+    const editModel = modelEdit.roleIs(role);
     const modelControl = editModel
-      ? "<input id='modeleditprovider' type='text' placeholder='provider' value='" + esc(modelEditing.provider) + "'>" +
-        "<input id='modeleditmodel' type='text' placeholder='model' value='" + esc(modelEditing.model) + "'>" +
-        "<input id='modeleditthinking' type='text' placeholder='thinking' value='" + esc(modelEditing.thinking) + "'>" +
-        "<input id='modeleditbackend' type='text' placeholder='backend' value='" + esc(modelEditing.backend) + "'>" +
+      ? "<input id='modeleditprovider' type='text' placeholder='provider' value='" + esc(modelEdit.get().provider) + "'>" +
+        "<input id='modeleditmodel' type='text' placeholder='model' value='" + esc(modelEdit.get().model) + "'>" +
+        "<input id='modeleditthinking' type='text' placeholder='thinking' value='" + esc(modelEdit.get().thinking) + "'>" +
+        "<input id='modeleditbackend' type='text' placeholder='backend' value='" + esc(modelEdit.get().backend) + "'>" +
         saveDiscard("model")
       : editButton("model-edit", rawTriple.length ? "Edit" : "Set model");
     rows.push(editableRow("Model overrides", modelBody, modelBody, modelControl));
@@ -146,10 +146,10 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     // replace the sentence, mirroring the daily-cap editor's markup; a role with no override
     // still seeds an empty input, so an empty buffer on Save clears.
     if (typeof view.minRunIntervalSeconds === "number") {
-      const editing = intervalEditing && intervalEditing.role === role;
+      const editing = intervalEdit.roleIs(role);
       const intervalBody = String(view.minRunIntervalSeconds) + "s" +
         (typeof view.minRunIntervalOverride === "number" ? " (override)" : " (team default)");
-      const seed = intervalEditing ? intervalEditing.value : null;
+      const seed = intervalEdit.get() ? intervalEdit.get().value : null;
       const intervalControl = editing
         ? "<input id='intervaleditinput' type='number' min='0' step='1' value='" + (seed === "" || seed == null ? "" : String(seed)) + "' placeholder='team default'>" +
           saveDiscard("interval")
@@ -173,8 +173,8 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       const hasInstances = typeof view.instances === "number";
       const instCount = hasInstances ? view.instances : DEFAULT_INSTANCES;
       const instBody = String(instCount) + (hasInstances ? " (set)" : " (default)");
-      const editingInst = instancesEditing && instancesEditing.role === role;
-      const seed = instancesEditing ? instancesEditing.value : null;
+      const editingInst = instancesEdit.roleIs(role);
+      const seed = instancesEdit.get() ? instancesEdit.get().value : null;
       const instControl = editingInst
         ? "<input id='instanceseditinput' type='number' min='1' max='8' step='1' value='" + (seed === "" || seed == null ? "" : String(seed)) + "' placeholder='default " + DEFAULT_INSTANCES + "'>" +
           saveDiscard("instances")
@@ -193,10 +193,10 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
       const ownState = own && own.inWindow
         ? "holding now — quiet until " + (ownEnd ? ownEnd.trim() : "")
         : "not holding now";
-      const editQuiet = quietEditing && quietEditing.role === role;
+      const editQuiet = quietEdit.roleIs(role);
       const quietBody = ownWindow !== "" ? ownWindow + " (own window; " + ownState + ")" : "no own window";
       const quietControl = editQuiet
-        ? "<input id='quieteditinput' type='text' placeholder='23:00-07:00' value='" + esc(quietEditing.window) + "'>" +
+        ? "<input id='quieteditinput' type='text' placeholder='23:00-07:00' value='" + esc(quietEdit.get().window) + "'>" +
           saveDiscard("quiet")
         : editButton("quiet-edit", ownWindow !== "" ? "Edit" : "Set quiet hours");
       rows.push(editableRow("Quiet hours", quietBody, quietBody, quietControl));
@@ -241,14 +241,14 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     // none) and Save/Discard replace the sentence, mirroring the notes editor's markup.
     if (role !== "director") {
       const dc = view.dailyCap && typeof view.dailyCap === "object" ? view.dailyCap : null;
-      const editing = capEditing && capEditing.role === role;
+      const editing = capEdit.roleIs(role);
       const capBody = dc
         ? fmtUsd(num(dc.spentUsd)) + " of " + fmtUsd(num(dc.capUsd)) + " spent today (" + (dc.over ? "holding now — no new runs until local midnight" : "not holding") + ")" +
           (Array.isArray(dc.roleIds) && dc.roleIds.length > 1 ? " · shared by " + dc.roleIds.join(", ") : "") +
           (typeof view.dailyCapHitAt === "number" ? " · ~cap at " + clockHm(view.dailyCapHitAt) : "")
         : "no cap";
       const capControl = editing
-        ? "<input id='capeditinput' type='number' min='0' step='0.01' value='" + (capEditing.value ? String(capEditing.value) : "") + "' placeholder='no cap'>" +
+        ? "<input id='capeditinput' type='number' min='0' step='0.01' value='" + (capEdit.get().value ? String(capEdit.get().value) : "") + "' placeholder='no cap'>" +
           saveDiscard("cap")
         : editButton("cap-edit", dc ? "Edit cap" : "Set a cap");
       rows.push(editableRow("Daily cap", capBody, capBody, capControl));
@@ -261,12 +261,12 @@ export const GUI_CLIENT_DRAWER_CONFIG_JS = String.raw`
     // with the current text and Save/Discard replace the sentence, mirroring the notes
     // editor's markup; a role with no override still seeds an empty textarea, so an empty
     // buffer on Save clears.
-    const instEditing = instructionsEditing && instructionsEditing.role === role;
+    const instEditing = instructionsEdit.roleIs(role);
     const instText = typeof view.instructions === "string" ? view.instructions : "";
     const instBody = instText.trim() !== "" ? clamp(instText) : "No standing instructions.";
     const instControl = instEditing
-      ? "<textarea id='instructionsedittext' rows='10' class='mono' style='width:100%'>" + esc(instructionsEditing.text) + "</textarea>" +
-        "<div class='settings-key' id='instructions-usage'>" + instructionsUsageText(instructionsEditing.text) + "</div>" +
+      ? "<textarea id='instructionsedittext' rows='10' class='mono' style='width:100%'>" + esc(instructionsEdit.get().text) + "</textarea>" +
+        "<div class='settings-key' id='instructions-usage'>" + instructionsUsageText(instructionsEdit.get().text) + "</div>" +
         saveDiscard("instructions")
       : editButton("instructions-edit", "Edit");
     rows.push(editableRow("Instructions override", instBody, instText, instControl));

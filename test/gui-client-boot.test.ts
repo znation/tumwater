@@ -492,6 +492,7 @@ test("note-save posts the textarea, note-clear needs a second click, note-discar
       $: (id: string) => (id === "noteedittext" ? { value: "new\ntext" } : null),
       startNoteEdit: (r: string, t: string) => events.push(`edit ${r} ${t}`),
       stopNoteEdit: () => events.push("stop"),
+      noteEdit: { close: () => {} },
       noteClearArmed: () => armed,
       armNoteClear: () => { armed = true; },
       disarmNoteClear: () => { armed = false; },
@@ -518,7 +519,6 @@ test("cap-edit opens the cap editor, cap-save posts the parsed cap, cap-discard 
   const flashes: string[] = [];
   const events: string[] = [];
   const field = { value: "2", validity: { badInput: false } };
-  const capState: { current: unknown } = { current: null };
   const scope = clientScope<{ runAct(a: string, b: string): void }>(
     ["run-act"], ["runAct"],
     {
@@ -526,7 +526,7 @@ test("cap-edit opens the cap editor, cap-save posts the parsed cap, cap-discard 
       $: (id: string) => (id === "capeditinput" ? field : null),
       startCapEdit: (r: string, v: number) => events.push(`edit ${r} ${v}`),
       stopCapEdit: () => events.push("stop"),
-      capEditing: capState,
+      capEdit: { close: () => {} },
       showFlash: (m: string) => flashes.push(m),
       // The cap guard lives in the operator blob (shared-operator region), which this scope
       // does not load, so it stands in for it: a marker flash on a refused field, the number
@@ -594,7 +594,7 @@ test("instructions-edit opens the editor, instructions-save posts the textarea, 
       $: (id: string) => (id === "instructionsedittext" ? { value: "new text" } : null),
       startInstructionsEdit: (r: string, t: string) => events.push(`edit ${r} ${t}`),
       stopInstructionsEdit: () => events.push("stop"),
-      instructionsEditing: { current: null },
+      instructionsEdit: { close: () => {} },
       loadDrawerRole: (r: string) => events.push(`load ${r}`),
       postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
         posts.push([path, body]);
@@ -627,7 +627,7 @@ test("quiet-edit seeds the editor from the own window, quiet-save posts it, quie
       $: (id: string) => (id === "quieteditinput" ? { value: "20:00-06:00" } : null),
       startQuietEdit: (r: string, w: string) => events.push(`edit ${r} ${w}`),
       stopQuietEdit: () => events.push("stop"),
-      quietEditing: { current: null },
+      quietEdit: { close: () => {} },
       loadDrawerRole: (r: string) => events.push(`load ${r}`),
       postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
         posts.push([path, body]);
@@ -656,7 +656,6 @@ test("interval-edit opens the editor, interval-save posts the interval (empty in
   const flashes: string[] = [];
   const events: string[] = [];
   const field = { value: "300", validity: { badInput: false } };
-  const intervalState: { current: unknown } = { current: null };
   const scope = clientScope<{ runAct(a: string, b: string): void }>(
     ["run-act"], ["runAct"],
     {
@@ -664,7 +663,7 @@ test("interval-edit opens the editor, interval-save posts the interval (empty in
       $: (id: string) => (id === "intervaleditinput" ? field : null),
       startIntervalEdit: (r: string, v: number | string) => events.push(`edit ${r} ${v}`),
       stopIntervalEdit: () => events.push("stop"),
-      intervalEditing: intervalState,
+      intervalEdit: { close: () => {} },
       showFlash: (m: string) => flashes.push(m),
       loadDrawerRole: (r: string) => events.push(`load ${r}`),
       postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
@@ -716,7 +715,6 @@ test("instances-edit opens the editor, instances-save posts the count (empty inp
   const flashes: string[] = [];
   const events: string[] = [];
   const field = { value: "3", validity: { badInput: false } };
-  const instancesState: { current: unknown } = { current: null };
   const scope = clientScope<{ runAct(a: string, b: string): void }>(
     ["run-act"], ["runAct"],
     {
@@ -724,7 +722,7 @@ test("instances-edit opens the editor, instances-save posts the count (empty inp
       $: (id: string) => (id === "instanceseditinput" ? field : null),
       startInstancesEdit: (r: string, v: number | string) => events.push(`edit ${r} ${v}`),
       stopInstancesEdit: () => events.push("stop"),
-      instancesEditing: instancesState,
+      instancesEdit: { close: () => {} },
       showFlash: (m: string) => flashes.push(m),
       loadDrawerRole: (r: string) => events.push(`load ${r}`),
       postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
@@ -782,7 +780,7 @@ test("model-edit seeds the editor from the raw overrides, model-save posts the t
       $: (id: string) => ({ "modeleditprovider": { value: " claude " }, "modeleditmodel": { value: "claude-opus-5" }, "modeleditthinking": { value: "high" }, "modeleditbackend": { value: " claude " } }[id] || null),
       startModelEdit: (r: string, seed: object) => events.push(`edit ${r} ${JSON.stringify(seed)}`),
       stopModelEdit: () => events.push("stop"),
-      modelEditing: { current: null },
+      modelEdit: { close: () => {} },
       loadDrawerRole: (r: string) => events.push(`load ${r}`),
       postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
         posts.push([path, body]);
