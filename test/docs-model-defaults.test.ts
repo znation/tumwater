@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { routeModel } from "../src/config/config-model-selector.js";
+
+/** The README's "Default models by backend" tier table is pinned to what `routeModel`
+ * actually answers, so the table and the code cannot drift: if a backend tier default
+ * changes in src/config/config-model-selector.ts (or the table is edited), this test
+ * fails and names the backend, tier, README cell and the `routeModel` value. */
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const TIERS = ["small", "default", "strong"] as const;
+
+/** Extract the markdown table rows under the "**Default models by backend:**"
+ * paragraph: each row becomes { backend, cells: string[] } keyed by the three tiers. */
+function defaultTableRows(): { backend: string; cells: Record<string, string> }[] {
+  const lines = fs.readFileSync(path.join(ROOT, "README.md"), "utf8").split("\n");
+  const anchor = lines.findIndex((l) => l.startsWith("**Default models by backend:**"));
+  assert.ok(anchor >= 0, 'README.md must contain a "**Default models by backend:**" paragraph');
+  const header = lines.findIndex((l, i) => i > anchor && /^\|\s*backend\s*\|/.test(l));
+  assert.ok(header >= 0, "the Default-models table must follow its anchor paragraph");
+  const rows: { backend: string; cells: Record<string, string> }[] = [];
+  for (let i = header + 2; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (!line.trimStart().startsWith("|")) break;
+    const cells = line
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+    assert.equal(cells.length, 4, `table row ${line} must have backend + 3 tier cells`);
+    const backend = (/^`(\w+)`$/.exec((cells[0] ?? "")))?.[1];
+    assert.ok(backend !== undefined, `row backend cell must be a backticked id: ${cells[0]}`);
+    const tierCells: Record<string, string> = {};
+    TIERS.forEach((tier, j) => {
+      tierCells[tier] = cells[j + 1] ?? "";
+    });
+    rows.push({ backend, cells: tierCells });
+  }
+  return rows;
+}
+
+/** The backtick-quoted model id a table cell carries, or undefined for no id. */
+function cellModelId(cell: string): string | undefined {
+  return (/`([^`]+)`/.exec(cell))?.[1];
+}
+
+test("docs-model-defaults: README tier table matches routeModel for every backend row", () => {
+  const rows = defaultTableRows();
+  const backends = rows.map((r) => r.backend);
+  assert.deepEqual(backends, ["pi", "claude", "opencode", "codex"], "README table backend rows");
+
+  for (const { backend, cells } of rows) {
+    for (const tier of TIERS) {
+      const cell = cells[tier] ?? "";
+      const routed = routeModel(undefined, undefined, backend, tier).model;
+      if (backend === "pi" || backend === "opencode") {
+        assert.equal(
+          routed,
+          undefined,
+          `README says ${backend} supplies no tier default, but routeModel(undefined, undefined, "${backend}", "${tier}") answers ${JSON.stringify(routed)}`,
+        );
+        // A backticked model id is one token with no space (claude-haiku-5-5, gpt-6.2-sol);
+        // backticked prose like `pi default` mentions a command, not a model default.
+        for (const token of cell.matchAll(/`([^`]+)`/g)) {
+          const id = token[1] ?? "";
+          assert.ok(
+            id.includes(" "),
+            `README ${backend}/${tier} cell claims a model id \`${id}\`, but ${backend} supplies no tier defaults`,
+          );
+        }
+      } else {
+        assert.equal(
+          routed,
+          cellModelId(cell),
+          `README ${backend}/${tier} cell says \`${cell}\`, but routeModel(undefined, undefined, "${backend}", "${tier}") answers ${JSON.stringify(routed)}`,
+        );
+        assert.ok(
+          typeof routed === "string",
+          `${backend} must have a ${tier} tier default in the code to pin against`,
+        );
+      }
+    }
+  }
+});
