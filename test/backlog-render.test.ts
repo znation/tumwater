@@ -570,6 +570,8 @@ test("positionBacklog adds since/ageDays from each heading's filing stamp", () =
   assert.equal(out.bugs[0]!.ageDays, 68);
   assert.equal(out.questions[0]!.since, "2026-10-01");
   assert.equal(out.questions[0]!.ageDays, 62);
+  assert.equal(out.questions[0]!.askedBy, "director");
+  assert.equal(out.questions[1]!.askedBy, null);
   assert.equal("since" in out.questions[1]!, false);
   assert.equal(out.questions[0]!.askedBy, "director");
   assert.equal(out.questions[1]!.askedBy, null);
@@ -597,9 +599,11 @@ test("positionBacklog puts each plan/bug row's own hold and inProgress on the ro
   assert.equal(out.plans[1]!.inProgress, null);
   assert.equal(out.bugs[0]!.hold, null);
   assert.equal(out.bugs[0]!.inProgress, "bugfix-2");
-  // Question rows carry neither key, but always carry askedBy (null when no clause).
+  // Question rows carry askedBy; plan/bug rows carry neither key.
   assert.deepEqual(Object.keys(out.questions[0]!), ["position", "title", "body", "askedBy"]);
   assert.equal(out.questions[0]!.askedBy, null);
+  assert.equal("askedBy" in out.plans[0]!, false);
+  assert.equal("askedBy" in out.bugs[0]!, false);
   // A bare view yields nulls on each plan/bug row.
   const bare = positionBacklog({ plans: [e("A")], bugs: [e("B")], questions: [] });
   assert.equal(bare.plans[0]!.hold, null);

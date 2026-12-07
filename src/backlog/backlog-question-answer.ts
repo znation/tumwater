@@ -218,7 +218,9 @@ export function answeredQuestionAt(
   n: number,
 ): { position: number; title: string; body: string; askedBy: string | null; answeredOn: string | null } | null {
   const e = answeredQuestionEntries(root).reverse()[n - 1];
-  return e === undefined ? null : { position: n, title: e.title, body: e.body, askedBy: questionAsker(e.title), answeredOn: answerDate(e.body) };
+  return e === undefined
+    ? null
+    : { position: n, title: e.title, body: e.body, askedBy: questionAsker(e.title), answeredOn: answerDate(e.body) };
 }
 
 /** How many answered questions QUESTIONS.md holds. */

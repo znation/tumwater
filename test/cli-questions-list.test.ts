@@ -17,7 +17,7 @@ test("questions lists the open questions, in prose and as JSON", async () => {
   await initProject(repo, "cli questions list");
   fs.writeFileSync(
     path.join(repo, "QUESTIONS.md"),
-    "# q\n\n## Open\n\n### Cap the spend?\n\nbody\n\n## Answered\n\n_None._\n",
+    "# q\n\n## Open\n\n### Cap the spend?\n\nbody\n\n### Ship X? (asked by plan)\n\nship it\n\n## Answered\n\n_None._\n",
   );
 
   // The bare command is the list form every backlog-style command shares: the open questions
@@ -35,8 +35,14 @@ test("questions lists the open questions, in prose and as JSON", async () => {
   // position, its verbatim heading, and its body.
   const j = await cli(repo, "questions", "--json");
   assert.equal(j.code, 0);
-  const payload = JSON.parse(j.stdout) as { questions: { position: number; title: string; body: string; askedBy: string | null }[] };
-  assert.deepEqual(payload.questions, [{ position: 1, title: "Cap the spend?", body: "body", askedBy: null }]);
+  const payload = JSON.parse(j.stdout) as {
+    questions: { position: number; title: string; body: string; askedBy: string | null }[];
+  };
+  // Each row carries askedBy: the heading's `(asked by <role> …)` role id, or null without it.
+  assert.deepEqual(payload.questions, [
+    { position: 1, title: "Cap the spend?", body: "body", askedBy: null },
+    { position: 2, title: "Ship X? (asked by plan)", body: "ship it", askedBy: "plan" },
+  ]);
 
   // A repeated --json is refused, not silently consumed twice (the flag's own arity rule).
   const dup = await cli(repo, "questions", "--json", "--json");
@@ -172,8 +178,9 @@ test("questions --show prints one open question in full, in prose and as JSON", 
   for (const order of [["--show", "2", "--json"], ["--json", "--show", "2"]]) {
     const j = await cli(repo, "questions", ...order);
     assert.equal(j.code, 0);
-    const q = JSON.parse(j.stdout) as { position: number; title: string; body: string; since?: string; ageDays?: number };
+    const q = JSON.parse(j.stdout) as { position: number; title: string; body: string; askedBy: string | null; since?: string; ageDays?: number };
     assert.equal(q.position, 2);
+    assert.equal(q.askedBy, "plan");
     assert.equal(q.since, "2026-10-12");
     assert.equal(typeof q.ageDays, "number");
     assert.deepEqual(q, list.questions[1]);
@@ -200,17 +207,18 @@ test("questions --show <n> --answered prints one answered question in full", asy
   await initProject(repo, "cli questions show answered");
   fs.writeFileSync(
     path.join(repo, "QUESTIONS.md"),
-    "# q\n\n## Open\n\n### Open one\n\nshort\n\n## Answered\n\n### Old\n\nctx\n\n**Answered 2026-10-01 by operator:** a\n\n### New\n\nline a\nline b\n\n**Answered 2026-10-02 by operator:**\n\nkeep\nthis\n",
+    "# q\n\n## Open\n\n### Open one\n\nshort\n\n## Answered\n\n### Old\n\nctx\n\n**Answered 2026-10-01 by operator:** a\n\n### New (asked by bugfix, 2026-10-02)\n\nline a\nline b\n\n**Answered 2026-10-02 by operator:**\n\nkeep\nthis\n",
   );
   const r = await cli(repo, "questions", "--show", "1", "--answered");
   assert.equal(r.code, 0);
-  assert.equal(r.stdout.trimEnd(), "New\n\nline a\nline b\n\n**Answered 2026-10-02 by operator:**\n\nkeep\nthis");
+  assert.equal(r.stdout.trimEnd(), "New (asked by bugfix, 2026-10-02)\n\nline a\nline b\n\n**Answered 2026-10-02 by operator:**\n\nkeep\nthis");
   const old = await cli(repo, "questions", "--show", "2", "--answered");
   assert.equal(old.stdout.trimEnd(), "Old\n\nctx\n\n**Answered 2026-10-01 by operator:** a");
   const j = await cli(repo, "questions", "--answered", "--show", "1", "--json");
-  const q = JSON.parse(j.stdout) as { position: number; title: string; body: string; answeredOn: string };
+  const q = JSON.parse(j.stdout) as { position: number; title: string; body: string; askedBy: string | null; answeredOn: string };
   assert.equal(q.position, 1);
-  assert.equal(q.title, "New");
+  assert.equal(q.title, "New (asked by bugfix, 2026-10-02)");
+  assert.equal(q.askedBy, "bugfix");
   assert.match(q.body, /keep\nthis/);
   assert.equal(q.answeredOn, "2026-10-02");
   const past = await cli(repo, "questions", "--show", "3", "--answered");
@@ -297,10 +305,11 @@ test("questions --answered --role lists the role-matching answers with unfiltere
   assert.doesNotMatch(r.stdout, /^4\. A/m);
   assert.match(r.stdout, /\(1 older; -n <count> shows more\)/);
   const j = JSON.parse((await cli(repo, "questions", "--answered", "--role", "bugfix", "-n", "1", "--json")).stdout) as {
-    questions: { position: number; title: string }[];
+    questions: { position: number; title: string; askedBy: string | null }[];
     older: number;
   };
   assert.deepEqual(j.questions.map((q) => q.title), ["C (asked by bugfix, 2026-10-03)"]);
+  assert.equal(j.questions[0]?.askedBy, "bugfix", "the answered row carries its heading's asker");
   assert.equal(j.older, 1);
   const miss = await cli(repo, "questions", "--answered", "--role", "plan");
   assert.equal(miss.stdout, 'no answered questions for role "plan"\n');
