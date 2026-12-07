@@ -171,6 +171,33 @@ test("start --detach reports a failed launch on the --json and prose paths (both
   });
 });
 
+test("startTeamDetached rotates the start log past the 16 MB ceiling", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach rotation");
+  allRolesDisabled(repo);
+  const log = startLogPath(repo);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  // An oversized previous log with an identifiable first line, plus a stale archive: the rotate
+  // moves the old log to start.log.1, replacing whatever archive stood there (startTeamDetached's
+  // doc comment: the log moves aside "replacing the previous archive").
+  fs.writeFileSync(log, "OLD LOG BEFORE ROTATION\n");
+  fs.truncateSync(log, 17 * 1024 * 1024); // past the 16 * 1024 * 1024 ceiling (sparse)
+  fs.writeFileSync(`${log}.1`, "STALE ARCHIVE\n");
+  await withPi("exit 0", async () => {
+    const outcome: DetachedStartOutcome = await startTeamDetached(repo, []);
+    assert.equal(outcome.status, "failed", "the all-disabled child exits before the team runs");
+  });
+  // The oversized log moved to start.log.1 — the old first line survives, the stale archive
+  // does not.
+  const archive = fs.readFileSync(`${log}.1`, "utf8");
+  assert.ok(archive.startsWith("OLD LOG BEFORE ROTATION"), "the old log's bytes moved to start.log.1");
+  assert.ok(!archive.includes("STALE ARCHIVE"), "start.log.1 replaced the previous archive");
+  // A fresh log began: the launch header, and nothing of the old log's body.
+  const fresh = fs.readFileSync(log, "utf8");
+  assert.match(fresh, /--- .+ tumwater start --detach \(launcher pid \d+\) ---/, "a fresh log begins with the launch header");
+  assert.ok(!fresh.includes("OLD LOG BEFORE ROTATION"), "the new log holds no bytes of the rotated one");
+});
+
 test("start --detach in a linked worktree runs that worktree's team; the main checkout refuses elsewhere", async () => {
   const repo = makeRepo();
   await initProject(repo, "detach worktree main");
