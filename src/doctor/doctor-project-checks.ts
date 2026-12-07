@@ -27,6 +27,7 @@ import { DAY_MS, dayKey, humanAgo, humanSince } from "../text/datetime.js";
 import { errorMessage } from "../text/text.js";
 import { medianAndMax } from "../collections.js";
 import { formatGB, shortSha } from "../text/format.js";
+import { parseEventLine } from "../events/event-read.js";
 import { eventLogState, readEventsSince, type EventLogState } from "../events/event-window.js";
 import { EVENTS_KEEP, type HarnessEvent } from "../events/events.js";
 import { finiteNumber } from "../files/json-object.js";
@@ -181,9 +182,11 @@ function eventLogHistoryPhrase(root: string): string | undefined {
 }
 
 
-/** Parse the first complete line of an append-only JSONL `file`, or null when it is unreadable
- * or does not parse. Reads only the first chunk — the event log is up to 16 MB a generation,
- * and a doctor pre-flight should not slurp the oldest archive just to name its first day. */
+/** Parse the first complete line of an append-only JSONL `file` through parseEventLine, or null
+ * when it is unreadable, corrupt, or not an event object (the same skip-without-failing rule the
+ * rest of the event feed applies — a scalar line is no event, a legacy line normalizes). Reads
+ * only the first chunk — the event log is up to 16 MB a generation, and a doctor pre-flight
+ * should not slurp the oldest archive just to name its first day. */
 function firstEventLine(file: string): HarnessEvent | null {
   try {
     const fd = fs.openSync(file, "r");
@@ -192,11 +195,11 @@ function firstEventLine(file: string): HarnessEvent | null {
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       const line = buf.toString("utf8", 0, n).split("\n")[0] ?? "";
       if (!line) return null;
-      try {
-        return JSON.parse(line) as HarnessEvent;
-      } catch {
-        return null;
-      }
+      // Through parseEventLine, the one home of the skip-without-failing rule every other
+      // reader of events.jsonl applies: a scalar/array line is no event (a bare JSON.parse cast
+      // would hand one to the caller as if it were), and a legacy type name comes back under
+      // today's names exactly as every other generation's lines read.
+      return parseEventLine(line);
     } finally {
       fs.closeSync(fd);
     }

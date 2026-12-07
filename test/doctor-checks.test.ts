@@ -1043,6 +1043,31 @@ test("checkEventLog's ok detail names the oldest generation's first day and the 
   assert.equal(out.level, "ok");
   assert.match(out.detail, new RegExp(`history from ${dayKey(tsDaysAgo(7))}, 3 files`));
 });
+
+test("checkEventLog's history phrase reads an oldest generation written under a legacy event name", () => {
+  const root = makeRepo();
+  writeEvents(root, [{ ts: tsDaysAgo(1), loop: "feature", type: "run_end" }]); // retired-name-ok: legacy event field in a fixture
+  // The oldest generation's first line predates the type rename: the doctor's first-line read
+  // goes through parseEventLine like every other reader, so the legacy name still names a day.
+  writeLogLines(path.join(root, ".tumwater", "log", "events.jsonl.1"), [
+    JSON.stringify({ ts: tsDaysAgo(4), source: "feature", type: "tick_end" }), // vocabulary-ok: legacy event name read from old logs // retired-name-ok: legacy name
+  ]);
+  const out = checkEventLog(root);
+  assert.equal(out.level, "ok");
+  assert.match(out.detail, new RegExp(`history from ${dayKey(tsDaysAgo(4))}, 2 files`));
+});
+
+test("checkEventLog's history phrase reads no history from a first line that carries no timestamp", () => {
+  const root = makeRepo();
+  // A first line that parses as an event object but carries no usable timestamp names no
+  // history — the ok row stays readable rather than day-bucketing an unusable `ts`.
+  writeLogLines(path.join(root, ".tumwater", "log", "events.jsonl.1"), [
+    { source: "feature", type: "team_started" },
+  ]);
+  const out = checkEventLog(root);
+  assert.equal(out.level, "ok");
+  assert.doesNotMatch(out.detail, /history from/);
+});
 // checkEmptyRootFiles resolves git through the harness's own resolvedGitBin, so the fixtures
 // commit through the same resolution to stay honest about which binary the check will read.
 function commitVia(root: string, ...args: string[]): void {
