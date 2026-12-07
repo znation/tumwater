@@ -116,7 +116,9 @@ and `tumwater logs -f` check it, `tumwater brief --file <path>` replaces the bri
 under the team's merge lock, `tumwater revert <sha>` undoes one merged change on main,
 and `tumwater pause`, `resume`, `wake`, and `stop` control the roles. `tumwater doctor` audits the
 team, `tumwater report` shows usage and cost, and `tumwater issues` shows what the GitHub-issues
-mirror last saw and what tumwater did about each issue. `gui --all-interfaces` exposes the
+mirror last saw and what tumwater did about each issue. `tumwater acp` speaks the Agent Client
+Protocol so a Paseo agent can drive the team from its own clients (see
+[docs/cli.md](docs/cli.md)). `gui --all-interfaces` exposes the
 dashboard, and with it the director prompt, to your whole network,
 so pair it with `--token <secret>`.
 
