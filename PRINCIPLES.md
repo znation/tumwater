@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 550 src / ~141,600 lines; 706 test / ~224,000 lines.
-- **Module-size ceiling**: 35 src files exceed 600 lines, 13 exceed 700, 1 exceeds 800; the
+- **Code size**: 557 src / ~143,200 lines; 715 test / ~225,900 lines.
+- **Module-size ceiling**: 35 src files exceed 600 lines, 12 exceed 700, 1 exceeds 800; the
   largest is src/cli/cli-help-text.ts at 1059. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,6 +41,7 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-07 by the steward role from main's tip (code size, module-size ceiling,
-split count, and dependencies from package.json). The >700 band rose 11→13 and one file left the
->800 band (2→1); split count (289) and dependencies (0 runtime, 5 dev) unchanged._
+_Last measured 2026-12-07 by the steward role from main's tip f7bf21a6 (code size,
+module-size ceiling, split count, and dependencies from package.json). The >700 band dipped
+13→12 (cli-start.ts split into cli-start-detach.ts); split count (289) and dependencies
+(0 runtime, 5 dev) unchanged._
