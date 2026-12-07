@@ -12,7 +12,7 @@
  * claude-write-guard-hook.ts beside this file. */
 
 import { fileURLToPath } from "node:url";
-import { HOOK_TIMEOUT_SECONDS, nodeFallbackExec, strayWriteRefusal } from "../write-guard.js";
+import { guardToolPayload, HOOK_TIMEOUT_SECONDS, nodeFallbackExec, strayWriteRefusal } from "../write-guard.js";
 
 /** claude's file-writing tools a team run has: claude-args.ts's `--tools` allows only these two,
  * and `--tools` is a reserved flag, so no passthrough can add another. */
@@ -44,11 +44,9 @@ export function writeGuardSettings(cwd: string, nodeBin: string = process.execPa
  * null to let the call run. A relative path resolves from the payload's `cwd`, where claude's
  * tools would resolve it. */
 export function claudeWriteRefusal(payload: unknown, runDir: string): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const { tool_name: tool, tool_input: input, cwd } = payload as Record<string, unknown>;
-  if (typeof tool !== "string" || !(WRITE_TOOLS as readonly string[]).includes(tool)) return null;
-  if (typeof input !== "object" || input === null) return null;
-  const target = (input as Record<string, unknown>).file_path;
+  const parsed = guardToolPayload(payload);
+  if (parsed === null || !(WRITE_TOOLS as readonly string[]).includes(parsed.tool)) return null;
+  const target = parsed.input.file_path;
   if (typeof target !== "string" || target === "") return null;
-  return strayWriteRefusal(target, runDir, typeof cwd === "string" && cwd !== "" ? cwd : runDir);
+  return strayWriteRefusal(target, runDir, parsed.cwd ?? runDir);
 }

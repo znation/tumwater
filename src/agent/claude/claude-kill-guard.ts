@@ -7,15 +7,16 @@
  * error. The entry point is claude-kill-guard-hook.ts beside this file. */
 
 import { patternKillRefusal } from "../kill-guard.js";
+import { guardToolPayload } from "../write-guard.js";
 
 /** The refusal for one PreToolUse payload (claude's hook stdin, parsed), or null to let the call
  * run. Only a `Bash` tool's `tool_input.command` is read; anything else — a non-Bash tool, a
  * missing or malformed field, a broken payload — passes, the same fail-open shape as the write
- * guard's hook (claude-write-guard.ts). */
+ * guard's hook (claude-write-guard.ts). The payload read is guardToolPayload's
+ * (src/agent/write-guard.ts). */
 export function claudeKillRefusal(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const { tool_name: tool, tool_input: input } = payload as Record<string, unknown>;
-  if (tool !== "Bash") return null;
-  if (typeof input !== "object" || input === null) return null;
-  return patternKillRefusal((input as Record<string, unknown>).command);
+  const parsed = guardToolPayload(payload);
+  if (parsed === null) return null;
+  if (parsed.tool !== "Bash") return null;
+  return patternKillRefusal(parsed.input.command);
 }

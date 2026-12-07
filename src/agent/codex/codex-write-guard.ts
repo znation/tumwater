@@ -10,7 +10,7 @@
  * the patch run. */
 
 import { fileURLToPath } from "node:url";
-import { HOOK_TIMEOUT_SECONDS, nodeFallbackExec, strayWriteRefusal } from "../write-guard.js";
+import { guardToolPayload, HOOK_TIMEOUT_SECONDS, nodeFallbackExec, strayWriteRefusal } from "../write-guard.js";
 import { patchWritePaths } from "./codex-patch-paths.js";
 
 /** The tool a codex PreToolUse hook sees for file edits; anything else is not this hook's
@@ -24,15 +24,13 @@ const APPLY_PATCH = "apply_patch";
  * codex resolves it. A payload naming no `cwd`, or too broken to read, returns null and the patch
  * runs. */
 export function codexWriteRefusal(payload: unknown): string | null {
-  if (typeof payload !== "object" || payload === null) return null;
-  const { tool_name: tool, tool_input: input, cwd } = payload as Record<string, unknown>;
-  if (tool !== APPLY_PATCH) return null;
-  if (typeof cwd !== "string" || cwd === "") return null;
-  if (typeof input !== "object" || input === null) return null;
-  const command = (input as Record<string, unknown>).command;
+  const parsed = guardToolPayload(payload);
+  if (parsed === null) return null;
+  if (parsed.tool !== APPLY_PATCH || parsed.cwd === null) return null;
+  const command = parsed.input.command;
   if (typeof command !== "string") return null;
   for (const target of patchWritePaths(command)) {
-    const refusal = strayWriteRefusal(target, cwd);
+    const refusal = strayWriteRefusal(target, parsed.cwd);
     if (refusal !== null) return refusal;
   }
   return null;

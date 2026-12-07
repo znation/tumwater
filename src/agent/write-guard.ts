@@ -202,3 +202,18 @@ export function runGuardHook(computeRefusal: (payload: unknown) => string | null
   }
 }
 
+/** One PreToolUse hook payload (the hook's stdin, parsed) read into the fields every guard
+ * refusal shares: the `tool_name` string, the `tool_input` record, and `cwd` as a string or null
+ * when absent or empty. A payload too broken to read this way — not an object, a non-string
+ * `tool_name`, or a missing/non-object `tool_input` — reads as null, so each refusal's
+ * "let the call run" case stays one `=== null` check. Readers: claudeKillRefusal
+ * (src/agent/claude/claude-kill-guard.ts), claudeWriteRefusal
+ * (src/agent/claude/claude-write-guard.ts), codexWriteRefusal
+ * (src/agent/codex/codex-write-guard.ts). */
+export function guardToolPayload(payload: unknown): { tool: string; input: Record<string, unknown>; cwd: string | null } | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const { tool_name: tool, tool_input: input, cwd } = payload as Record<string, unknown>;
+  if (typeof tool !== "string" || typeof input !== "object" || input === null) return null;
+  return { tool, input: input as Record<string, unknown>, cwd: typeof cwd === "string" && cwd !== "" ? cwd : null };
+}
+
