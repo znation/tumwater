@@ -174,9 +174,9 @@ never has to wait a parked check out.
   reset to that run's commit, and released back. A role whose run is resumable keeps its workspace
   pinned so the resumed session runs in the same directory; a lease that waits 30 s or more
   logs a `slot_wait` event so `worktreeSlots` can be sized from real contention; `tumwater
-  doctor`'s "worktree pool" row sums the last 24 h of those waits and warns once they total 10
+  doctor`'s "workspaces" row sums the last 24 h of those waits and warns once they total 10
   minutes, naming the number to raise `worktreeSlots` above. A workspace pinned longer than a
-  day by a run that never resumed is the doctor's `worktree pool` row's stale-pin clause,
+  day by a run that never resumed is the doctor's `workspaces` row's stale-pin clause,
   cleared by resuming the role or retiring its leftovers. While every workspace is leased,
   `tumwater status`, the status header and the dashboard's team panel show `workspaces
   <leased>/<worktreeSlots>`, plus `, <n> waiting` when runs queue for one. Outside the pool sit the director's

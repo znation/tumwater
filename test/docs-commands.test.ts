@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
+import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 
-/** Every `tumwater <command>` the current docs quote is a command `tumwater help` lists, so a
- * rename cannot leave a stale command name in the docs. Tests only; no source change. */
+/** Every `tumwater <command>` the current docs quote is a command `tumwater help` lists, and
+ * every doctor check name the docs quote is a row `tumwater doctor` prints, so a rename cannot
+ * leave a stale name in the docs. Tests only; no source change. */
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const INLINE_RE = /`tumwater ([a-z][\w-]*)/g;
 const FENCED_RE = /^\s*(?:\$ )?tumwater ([a-z][\w-]*)/;
+/** A check name quoted right after `doctor`, `doctor's` or the split `doctor` + backtick +
+ * `'s` form docs/how-it-works.md uses: the possessive or a plain space, then the quoted name.
+ * A closing code-span backtick (`tumwater doctor` row) is never an anchor by itself. */
+const DOCTOR_RE = /doctor(?:`'s|'s)?[ \t]+[`"]([^`"]+)[`"]/g;
 
 function docFiles(): string[] {
   const docs = fs.readdirSync(`${ROOT}docs`).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
@@ -49,4 +55,34 @@ test("every command the docs quote is a command `tumwater help` lists", () => {
 test("the scan finds command mentions in README.md and docs/how-it-works.md", () => {
   assert.ok(mentions("README.md").length > 0);
   assert.ok(mentions("docs/how-it-works.md").length > 0);
+});
+
+/** `{ where, name }` for each doctor-check-name mention quoted in a doc: the quoted
+ * phrase directly after `doctor` or `doctor's` (glossary table rows skipped, so its rename
+ * table stays; fenced blocks and banner-tagged files skipped, as in the command scan). */
+function doctorMentions(rel: string): { where: string; name: string }[] {
+  const out: { where: string; name: string }[] = [];
+  let fenced = false;
+  fs.readFileSync(ROOT + rel, "utf8").split("\n").forEach((line, i) => {
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      return;
+    }
+    if (fenced) return;
+    if (rel === "docs/glossary.md" && line.startsWith("|")) return;
+    for (const m of line.matchAll(DOCTOR_RE)) {
+      const name = m[1];
+      if (name !== undefined) out.push({ where: `${rel}:${i + 1}`, name });
+    }
+  });
+  return out;
+}
+
+test("every doctor check name the docs quote is a row `tumwater doctor` prints", () => {
+  const known = new Set<string>(DOCTOR_CHECK_NAMES);
+  const stale = docFiles()
+    .flatMap(doctorMentions)
+    .filter((m) => !known.has(m.name))
+    .map((m) => `${m.where} ${m.name}`);
+  assert.deepEqual(stale, []);
 });
