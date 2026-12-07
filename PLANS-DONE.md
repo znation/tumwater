@@ -5,6 +5,10 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The dashboard Activity feed's Outcome picker keeps only `run_end` events in one history outcome class, the browser twin of the CLI's `logs --result`, so an operator watching failures in the browser can drop routine events without switching to a terminal filter (retired 2026-12-06 by the plan role)
+
+**Retired 2026-12-06 by the plan role: the deliverable already landed — the done twin is in PLANS-DONE.md (Outcome picker, done 2026-12-03 by the feature role, commit 49c36a164), and `FEED_OUTCOMES`/`feedOutcomeOf`/the `#feedoutcome` select, the `feed-outcome` recall and the tests are present in src/ui/gui/gui-client-feed.ts, src/ui/gui/gui-client-model.ts, src/ui/gui/gui-page.ts and test/gui-client-team.test.ts, with the docs clause in docs/how-it-works.md. This Planned heading was a duplicate left behind by the merge.**
+
 ### Test CPU, part 2/4: the test harness runs eligible CLI commands in-process, behind a parity guard and a child-mode switch (planned 2026-11-30 by the operator; requires Test CPU part 1/4 landed; touches test/helpers/cli-harness.ts test/cli-harness.test.ts test/cli-harness-parity.test.ts DEVELOPMENT.md) — done 2026-12-03 by the feature role
 
 **Goal.** Use part 1/4's `runCli` for the bulk of the suite's 2,159 CLI starts.
