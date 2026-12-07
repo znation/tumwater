@@ -142,6 +142,19 @@ function rejectSetAndClear(rest: string[], setFlag: string, clearFlag: string): 
     fail(`give ${clearFlag} or ${setFlag}, not both`);
 }
 
+/** The pre-write shape guard the numeric per-role holds (daily cap, min run interval,
+ * instances) share: refuse a spelling that is not a plain decimal but that JSON.parse would
+ * still read as a number (an exponent like "1e2" → 100) before it sails past both
+ * plainDecimalToJson (which only rewrites JSON-unparseable spellings like `05`) and the write
+ * path's own numeric check, silently writing the misread — the same silent misread the GUI
+ * Settings rows and cap drawer refuse. `shape` names the key's accepted spelling (the
+ * wording each message carries); hex, negative and non-numeric spellings fall through to the
+ * write path, whose validateConfig message names the key. Empty clears the key. */
+function rejectExponentSpelling(key: string, raw: string, shape: string): void {
+  if (isExponentSpelling(raw.trim()))
+    fail(`${key} must be ${shape}${gotSuffix(raw)}`);
+}
+
 /** The config-key write the per-role hold branches (quiet hours, daily cap, min run
  * interval, instances, and the model-override fields) share: with `clear`, or an empty
  * typed value, unset `key` under `base`; else set it. `serialize` shapes the value
@@ -494,17 +507,11 @@ function writeDailyCap(root: string, id: string, rest: string[], clearCap: boole
   const base = baseRoleOf(id);
   const cfgKey = `maxDailyCostUsdPerRole.${base}`;
   const cap = flagValue(rest, "--cap") ?? "";
-  // Shape, before the write: a spelling that is not a plain decimal but that JSON.parse
-  // would still read as a non-negative USD amount (an exponent like "1e2" → 100) would
-  // otherwise sail past both plainDecimalToJson (which only rewrites JSON-unparseable
-  // spellings like `05`) and checkDailyBudgetUsd's non-negative check and silently write
-  // the misread — the same silent misread the GUI cap
-  // drawer now reject. Every non-exponent spelling JSON reads as a non-negative USD is
-  // already a plain decimal, so the exponent form is exactly the silent-write set; hex,
-  // negative and non-numeric spellings fall through to the write path, whose
-  // validateConfig message names the key.
-  if (isExponentSpelling(cap.trim()))
-    fail(`${cfgKey} must be a plain dollar amount like 25, 12.50, or .5 — no +/-, exponent, or hex notation${gotSuffix(cap)}`);
+  rejectExponentSpelling(
+    cfgKey,
+    cap,
+    "a plain dollar amount like 25, 12.50, or .5 — no +/-, exponent, or hex notation",
+  );
   writeRoleConfigKey(root, base, clearCap, cap, cfgKey, "daily cap", (v) => plainDecimalToJson(v) ?? v, (v) => v, json);
 }
 
@@ -521,17 +528,11 @@ function writeMinRunInterval(root: string, id: string, rest: string[], clearInte
   const base = baseRoleOf(id);
   const cfgKey = `roles.${base}.minRunIntervalSeconds`;
   const secs = flagValue(rest, "--min-run-interval") ?? "";
-  // Shape, before the write: a spelling that is not a plain decimal but that JSON.parse
-  // would still read as a non-negative second count (an exponent like "1e2" → 100) would
-  // otherwise sail past both plainDecimalToJson (which only rewrites JSON-unparseable
-  // spellings like `05`) and validateConfig's non-negative check and silently write the
-  // misread — the same silent misread the GUI interval drawer
-  // now reject. Every non-exponent spelling JSON reads as a non-negative count is already a
-  // plain decimal, so the exponent form is exactly the silent-write set; hex, negative and
-  // non-numeric spellings fall through to the write path, whose validateConfig message
-  // names the key.
-  if (isExponentSpelling(secs.trim()))
-    fail(`${cfgKey} must be a plain second count like 300, 0.5, or .5 — no +/-, exponent, or hex notation${gotSuffix(secs)}`);
+  rejectExponentSpelling(
+    cfgKey,
+    secs,
+    "a plain second count like 300, 0.5, or .5 — no +/-, exponent, or hex notation",
+  );
   writeRoleConfigKey(root, base, clearInterval, secs, cfgKey, "min run interval", (v) => plainDecimalToJson(v) ?? v, (v) => `${v}s`, json);
 }
 
@@ -550,17 +551,7 @@ function writeInstances(root: string, id: string, rest: string[], clearInstances
   const base = baseRoleOf(id);
   const cfgKey = `roles.${base}.instances`;
   const n = flagValue(rest, "--instances") ?? "";
-  // Shape, before the write: a spelling that is not a plain integer but that JSON.parse
-  // would still read as a 1–8 count (an exponent like "2e0" → 2) would otherwise sail past
-  // both plainDecimalToJson and validateConfig's INSTANCE_COUNT integer check and silently
-  // write the misread — the same silent misread the cap and min-run-interval writes refuse.
-  // Every non-exponent spelling that JSON reads as an integer in range is already a plain
-  // integer, so the exponent form is exactly the silent-write set; every exponent — in range
-  // or out ("9e0" → 9 too) — is refused here, while fractional, hex, negative and plain
-  // out-of-range integer spellings fall through to the write path, whose validateConfig
-  // message names the key.
-  if (isExponentSpelling(n.trim()))
-    fail(`${cfgKey} must be a plain integer from 1 to 8 — no exponent notation${gotSuffix(n)}`);
+  rejectExponentSpelling(cfgKey, n, "a plain integer from 1 to 8 — no exponent notation");
   // An unset key resolves to DEFAULT_INSTANCES (3), so a request for 1 is a real change: it
   // writes the key. Only a key already holding 1 reaches setConfigKey's unchanged no-op; a
   // tumwater.json that fails to load is no basis for "already", so it falls through to the
