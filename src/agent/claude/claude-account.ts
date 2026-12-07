@@ -13,10 +13,10 @@
  * unreadable file reads as "no subscription". `resetsAt` is stored as epoch milliseconds (the
  * run parser reports unix seconds; the store converts once), so consumers compare it to
  * `Date.now()` directly. */
-import { spawnSync } from "node:child_process";
 import os from "node:os";
 import type { TumwaterConfig } from "../../config/config-schema.js";
 import { resolvedBackendConfig } from "../../config/config-views.js";
+import { ACCOUNT_PROBE_TIMEOUT_MS, boundedProbeSync } from "../../process/bounded-probe.js";
 
 import { parseJsonObject } from "../../files/json-object.js";
 import {
@@ -168,16 +168,6 @@ function probeAuthStatus(config: TumwaterConfig): ClaudeAuthStatus | null {
       ? { configDir: claudeConfigDir(process.env, os.homedir(), configDir) }
       : {}),
   });
-  try {
-    const result = spawnSync(resolved.bin, ["auth", "status"], {
-      env,
-      encoding: "utf8",
-      timeout: 10_000,
-      killSignal: "SIGKILL",
-    });
-    if (result.status !== 0 || typeof result.stdout !== "string") return null;
-    return parseClaudeAuthStatus(result.stdout);
-  } catch {
-    return null;
-  }
+  const stdout = boundedProbeSync(resolved.bin, ["auth", "status"], env, ACCOUNT_PROBE_TIMEOUT_MS);
+  return stdout === null ? null : parseClaudeAuthStatus(stdout);
 }

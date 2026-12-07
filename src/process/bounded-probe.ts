@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { captureCappedOutput, releaseChildHandles, signalTree } from "./process.js";
 
 /** One bounded probe of a short-lived CLI: spawn it, capture capped stdout, and settle with its
@@ -22,6 +22,37 @@ export const AUTH_CHECK_TIMEOUT_MS = 15_000;
  * real reply, so it is the tighter bound here. Over it the probe kills the child and reads as
  * unknown. */
 export const AUTH_CHECK_MAX_OUTPUT_BYTES = 1024 * 1024;
+
+/** How long a backend account-seed auth probe (`claude auth status`, `codex login status`) may
+ * take before it counts as unknown. Shorter than AUTH_CHECK_TIMEOUT_MS: the seed runs inside
+ * startup, where waiting out a wedged binary delays every gate behind it. */
+export const ACCOUNT_PROBE_TIMEOUT_MS = 10_000;
+
+/** One bounded synchronous probe of a resolved binary: `null` when the spawn threw, the child
+ * errored, exited nonzero, or the deadline passed — the synchronous sibling of boundedProbe for
+ * callers that cannot await (the account seeds in claude-account.ts and codex-account.ts,
+ * which run at startup inside synchronous gates). Returns the child's stdout, capped by Node's
+ * default maxBuffer, only on a zero exit within `timeoutMs`; the SIGKILL bound holds even for a
+ * child that traps SIGTERM. */
+export function boundedProbeSync(
+  bin: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+): string | null {
+  try {
+    const result = spawnSync(bin, args, {
+      env,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
+    });
+    if (result.status !== 0 || typeof result.stdout !== "string") return null;
+    return result.stdout;
+  } catch {
+    return null;
+  }
+}
 
 /** One bounded probe of a resolved binary: `null` when the spawn threw, the child errored,
  * the deadline passed, or stdout overran `maxOutputBytes` — every case the caller must read as

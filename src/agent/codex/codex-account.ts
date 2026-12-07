@@ -14,9 +14,9 @@
  * before the first run so the budget gate and the API-key refusal can act on it. The file is a
  * cache, never a source of truth: a run that reports billing overwrites it, and a missing or
  * unreadable file reads as "no subscription". */
-import { spawnSync } from "node:child_process";
 import type { TumwaterConfig } from "../../config/config-schema.js";
 import { resolvedBackendConfig } from "../../config/config-views.js";
+import { ACCOUNT_PROBE_TIMEOUT_MS, boundedProbeSync } from "../../process/bounded-probe.js";
 import {
   observeAccount,
   readAccount,
@@ -137,16 +137,6 @@ function probeLoginStatus(config: TumwaterConfig, root: string): CodexLoginStatu
   const resolved = codexBackend.resolveBin(config);
   const home = codexHome(resolvedBackendConfig(config, "codex"), root);
   const env = codexEnv(process.env, home !== undefined ? { home } : {});
-  try {
-    const result = spawnSync(resolved.bin, ["login", "status"], {
-      env,
-      encoding: "utf8",
-      timeout: 10_000,
-      killSignal: "SIGKILL",
-    });
-    if (result.status !== 0) return null;
-    return parseCodexLoginStatus(typeof result.stdout === "string" ? result.stdout : null);
-  } catch {
-    return null;
-  }
+  const stdout = boundedProbeSync(resolved.bin, ["login", "status"], env, ACCOUNT_PROBE_TIMEOUT_MS);
+  return parseCodexLoginStatus(stdout);
 }
