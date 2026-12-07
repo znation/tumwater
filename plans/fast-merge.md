@@ -81,7 +81,7 @@ Gate by gate, as of b21bca4dc (`check.gateCommand: "npm run test:gate"` in tumwa
    check) — run it after your change and fix what you broke" (src/prompt/prompt.ts ~147). It names
    the full check, never the gate command.
 3. **Verify, parallel.** The pin is rebased onto main, then `gateBuildPrecheck`
-   (src/review/review-precheck.ts) runs `npm run test:gate` (lint, `tsc --incremental`, affected
+   (src/review/review-precheck.ts) runs `npm run test:gate` (lint, full `tsc` emit, affected
    tests). A failure re-runs once; a second failure is excused only if the same headline flaked in
    the last 24 h, and that excuse still ends the attempt as `review_error` (BUGS.md, "An excused
    known-flaky gate failure ends the merge attempt as `review_error`…"). Then the reviewer runs,
