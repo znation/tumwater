@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { runAcpServer, PROTOCOL_VERSION, HELP_TEXT, NOT_SUPPORTED_TEXT } from "../src/acp/acp-server.js";
-import { METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.js";
+import { INVALID_PARAMS_CODE, METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.js";
 import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
@@ -167,6 +167,61 @@ test("an unknown method answers -32601", async () => {
   } catch (err) {
     assert.match((err as Error).message, /unknown method/);
   }
+});
+
+test("session/new without a usable cwd answers -32602, and the server keeps answering", async () => {
+  const { client } = serverRig();
+  for (const params of [{}, { cwd: "" }, { cwd: 42 }]) {
+    try {
+      await client.request("session/new", params);
+      assert.fail("session/new must not resolve without a cwd string");
+    } catch (err) {
+      assert.match((err as Error).message, /session\/new needs a cwd directory/);
+    }
+  }
+  const bad = await client.nextError();
+  assert.equal(bad.code, INVALID_PARAMS_CODE);
+  const init = await client.request("initialize", {}) as { protocolVersion: number };
+  assert.equal(init.protocolVersion, 1);
+});
+
+test("session/prompt on an unknown session answers -32602 naming the id", async () => {
+  const { client } = serverRig();
+  try {
+    await client.request("session/prompt", { sessionId: "tw-never", prompt: [] });
+    assert.fail("session/prompt must not resolve on an unknown session");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown session: tw-never/);
+  }
+  assert.equal((await client.nextError()).code, INVALID_PARAMS_CODE);
+  // A missing sessionId reaches the lookup through String(), so the refusal names "undefined".
+  try {
+    await client.request("session/prompt", {});
+    assert.fail("session/prompt must not resolve without a sessionId");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown session: undefined/);
+  }
+});
+
+test("session/prompt concatenates only text blocks: images skip, a textless block adds nothing", async () => {
+  const repo = initializedRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  await chunkText(client, 0);
+  // "/hel" + "" + "p" is "/help": the image block is filtered, the textless text block
+  // contributes the empty string, and the join makes the trimmed command whole.
+  const result = await client.request("session/prompt", { sessionId, prompt: [
+    { type: "image", data: "aGk=" },
+    { type: "text", text: "/hel" },
+    { type: "text" },
+    { type: "text", text: "p" },
+  ] }) as { stopReason: string };
+  assert.equal(result.stopReason, "end_turn");
+  assert.equal(await chunkText(client, 1), HELP_TEXT);
+  // A prompt whose blocks carry no text at all reads as empty and gets the one-line refusal.
+  const empty = await client.request("session/prompt", { sessionId, prompt: [{ type: "image" }] }) as { stopReason: string };
+  assert.equal(empty.stopReason, "end_turn");
+  assert.equal(await chunkText(client, 2), NOT_SUPPORTED_TEXT);
 });
 
 test("session/cancel sent as a request answers null at once", async () => {
