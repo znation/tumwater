@@ -31,6 +31,30 @@ interface PaseoAnswer {
   [key: string]: unknown;
 }
 
+/** A usage error document: the current contract plus the `usage` error shape, exit 2. */
+function usageAnswer(message: string): PaseoAnswer {
+  return { contract: PASEO_CONTRACT, error: "usage", message };
+}
+
+/** Parse the raw `--contract` value into a supported contract number, or the contract error
+ * document (asked null when the flag is missing or its value is not an integer). */
+function contractFromArg(
+  contractRaw: string | null,
+): { ok: true; contract: number } | { ok: false; answer: PaseoAnswer } {
+  if (contractRaw === null)
+    return { ok: false, answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(null) } };
+  const asked = Number(contractRaw);
+  if (!Number.isInteger(asked) || !SUPPORTED_PASEO_CONTRACTS.includes(asked))
+    return {
+      ok: false,
+      answer: {
+        contract: PASEO_CONTRACT,
+        ...contractErrorDocument(Number.isInteger(asked) ? asked : null),
+      },
+    };
+  return { ok: true, contract: asked };
+}
+
 /** Parse `--contract <n>` and the repeatable `--cwd <dir>` from the args after the subcommand.
  * Returns the parsed values, or the contract error document when `--contract` is missing,
  * non-numeric, or unsupported, or a usage error document for an unknown flag or a flag missing
@@ -46,39 +70,18 @@ function parsePaseoArgs(
     const arg = args[i] as string;
     if (arg === "--contract" || arg === "--cwd") {
       const value = args[i + 1];
-      if (value === undefined || value.startsWith("--")) {
-        return {
-          ok: false,
-          answer: {
-            contract: PASEO_CONTRACT,
-            error: "usage",
-            message: `${arg} needs a value`,
-          },
-        };
-      }
+      if (value === undefined || value.startsWith("--"))
+        return { ok: false, answer: usageAnswer(`${arg} needs a value`) };
       if (arg === "--contract") contractRaw = value;
       else cwds.push(value);
       i++;
     } else {
-      return {
-        ok: false,
-        answer: {
-          contract: PASEO_CONTRACT,
-          error: "usage",
-          message: `unknown argument: ${arg}`,
-        },
-      };
+      return { ok: false, answer: usageAnswer(`unknown argument: ${arg}`) };
     }
   }
-  if (contractRaw === null)
-    return { ok: false, answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(null) } };
-  const asked = Number(contractRaw);
-  if (!Number.isInteger(asked) || !SUPPORTED_PASEO_CONTRACTS.includes(asked))
-    return {
-      ok: false,
-      answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(Number.isInteger(asked) ? asked : null) },
-    };
-  return { ok: true, contract: asked, cwds };
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  return { ok: true, contract: contract.contract, cwds };
 }
 
 /** Build the answer document: the asked contract, this install's version, and one status row
@@ -115,7 +118,7 @@ function parseControlArgs(
   let decision: string | null = null;
   const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
     ok: false,
-    answer: { contract: PASEO_CONTRACT, error: "usage", message },
+    answer: usageAnswer(message),
   });
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] as string;
@@ -138,17 +141,8 @@ function parseControlArgs(
     else decision = value;
     i++;
   }
-  if (contractRaw === null)
-    return { ok: false, answer: { contract: PASEO_CONTRACT, ...contractErrorDocument(null) } };
-  const asked = Number(contractRaw);
-  if (!Number.isInteger(asked) || !SUPPORTED_PASEO_CONTRACTS.includes(asked))
-    return {
-      ok: false,
-      answer: {
-        contract: PASEO_CONTRACT,
-        ...contractErrorDocument(Number.isInteger(asked) ? asked : null),
-      },
-    };
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
   if (action === null) return usage("control needs --action");
   if (!isPaseoControlAction(action))
     return usage(`unknown --action: ${action} — try one of ${PASEO_CONTROL_ACTIONS.join(", ")}`);
@@ -164,7 +158,7 @@ function parseControlArgs(
   return {
     ok: true,
     parsed: {
-      contract: asked,
+      contract: contract.contract,
       cwd,
       action,
       question: question === null ? null : Number(question),
@@ -206,11 +200,11 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
     return;
   }
   if (subcommand !== "status") {
-    sayJsonLine({
-      contract: PASEO_CONTRACT,
-      error: "usage",
-      message: `unknown subcommand: ${subcommand ?? "(none)"} — try \`tumwater paseo status\``,
-    });
+    sayJsonLine(
+      usageAnswer(
+        `unknown subcommand: ${subcommand ?? "(none)"} — try \`tumwater paseo status\``,
+      ),
+    );
     process.exitCode = 2;
     return;
   }
