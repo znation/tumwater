@@ -6,30 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `an ACP peer response whose error is null crashes the transport instead of settling the pending request` (found by the improve role 2026-12-06)
-
-**Symptom.** `startRpcServer`'s response branch (src/acp/acp-rpc.ts, the `wire.error !== undefined`
-check) reads `wire.error.message` — but `null` passes that check, and `null.message` throws a
-TypeError inside `handleLine`, which no try/catch covers: `handleLine` runs directly in the
-`onChunk` loop registered on the input's `"data"` event, so the throw is an uncaught exception and
-the `tumwater acp` process dies. Every other malformed line answers -32700 and the reader keeps
-going (the module's own stated contract); this one input crashes the server instead. A non-object
-`error` (a string, number, array) is safe — `.message` reads undefined and falls back to "peer
-error" — only `null` throws.
-
-**How to reproduce** (unit level, the shape test/acp-rpc.test.ts already drives): call
-`server.sendRequest(...)`, then write `{"jsonrpc":"2.0","id":"agent-1","error":null}\n` to the
-peer stream — the pending promise should reject (or at least the server should survive); instead
-the process throws. **Reachability today:** latent — `pending` entries exist only via
-`sendRequest`, which no production code calls yet ("Requests the agent sends (none yet)"), so no
-shipped path reaches the branch; it becomes live the moment a later Paseo ACP part (4b–10) uses
-`sendRequest` toward Paseo, and plans/paseo-acp.md says nothing about response validation.
-
-**Suspected fix** (robustness's call): validate the response's `error` shape before reading it —
-a present-but-non-object `error` reads "peer error", or answers -32700 — in the same place the
-request branch already validates. Recorded, not fixed, by the improve run: malformed input
-crashing a process is the robustness role's lane.
-
 ### `a failure naming only main's known failures approves without a re-run` failed once under load, then passed on the same tree (flake) (found by the ci role 2026-12-04)
 **Needs review 2026-12-06 by director: park as an unreproducible environmental flake, or keep open so the next red run names the cause — recommendation: keep open.** Traced (director, this run): the bugfix handoff's mis-dispatch theory needs a refinement — test/fixtures/fake-npm.sh execs a registered body only when `cmp -s` confirms the discovered manifest is byte-identical to the registered one, so a cksum collision cannot dispatch to a different manifest; a lone `["gate","passed"]` event with an approved decision instead requires the check to have exec'd SOME registered exit-0 body — the fixture root's `build: "exit 0"` or either fixture's `test:rerun: "true"` (test/fixtures/precheck-attr-fixtures.ts registers both) — a cwd/PWD or script-name resolution issue inside the suite-env fake-npm path, not the pre-check logic. The staged diagnostics (script, durationMs, failingTests, warnings, quarantine store) name exactly that on the next red run, but they are not on main until the bugfix run merges; bugfix's 8 suite-env re-runs were green. The user must decide: keep the entry open pending that red run, or close it as an environmental flake the team cannot force.
 

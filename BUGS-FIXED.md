@@ -5,6 +5,39 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `an ACP peer response whose error is null crashes the transport instead of settling the pending request` (found by the improve role 2026-12-06) — fixed 2026-12-06 by the bugfix role
+
+**Symptom.** `startRpcServer`'s response branch (src/acp/acp-rpc.ts, the `wire.error !== undefined`
+check) reads `wire.error.message` — but `null` passes that check, and `null.message` throws a
+TypeError inside `handleLine`, which no try/catch covers: `handleLine` runs directly in the
+`onChunk` loop registered on the input's `"data"` event, so the throw is an uncaught exception and
+the `tumwater acp` process dies. Every other malformed line answers -32700 and the reader keeps
+going (the module's own stated contract); this one input crashes the server instead. A non-object
+`error` (a string, number, array) is safe — `.message` reads undefined and falls back to "peer
+error" — only `null` throws.
+
+**How to reproduce** (unit level, the shape test/acp-rpc.test.ts already drives): call
+`server.sendRequest(...)`, then write `{"jsonrpc":"2.0","id":"agent-1","error":null}\n` to the
+peer stream — the pending promise should reject (or at least the server should survive); instead
+the process throws. **Reachability today:** latent — `pending` entries exist only via
+`sendRequest`, which no production code calls yet ("Requests the agent sends (none yet)"), so no
+shipped path reaches the branch; it becomes live the moment a later Paseo ACP part (4b–10) uses
+`sendRequest` toward Paseo, and plans/paseo-acp.md says nothing about response validation.
+
+**Suspected fix** (robustness's call): validate the response's `error` shape before reading it —
+a present-but-non-object `error` reads "peer error", or answers -32700 — in the same place the
+request branch already validates. Recorded, not fixed, by the improve run: malformed input
+crashing a process is the robustness role's lane.
+
+**Fixed:** `handleLine` now validates the response's `error` shape before reading it — a null or
+non-object `error` settles the pending request with "peer error" and the reader keeps going; an
+object error still reads its `message` when it is a string. The new regression test in
+test/acp-rpc.test.ts writes an `error: null` response (and a string one), asserts each rejects
+with "peer error", and that a well-formed request after the malformed answer still settles — so
+the server is proven alive after the branch.
+
+**Validation gap:** none — the regression test reproduced the exact TypeError before the fix and passed after; no fake or real run was needed.
+
 ### `a twice-failed gate on a red main that names no test goes on to review` failed, then passed on the same tree (flake under load) (found by the ci role 2026-12-03) — fixed 2026-12-06 by the bugfix role
 
 Root cause (as the director traced it): `mainTipGateVerdict` never consulted the verdict cache, so when its fresh gate-command run at main's tip reached no verdict — a load-sensitive environmental skip (`timeout`, `killed`, `toolchain`, `no-npm`, `install`) or a throwing `_gate-main` checkout — it returned `unavailable`, and `namelessFailureResult` convicted the change on the safe default (`rejected`) even though the baseline cache held a red at that exact tip. The fix gives the nameless arm the same fallback the named arm has: `recordedRedEntry` (split out of `recordedRedAtTip`, whose complete-set requirement stays for the named subtraction) answers from the cache in the skip path and the throwing-checkout path, so a red main is no longer re-convicted by an environmental skip. A nameless recorded red counts here because a nameless failure has no tests to subtract; docs/invariants.md's INV-CY1 and INV-CZ1 record the arm.

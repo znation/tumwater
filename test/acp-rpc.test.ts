@@ -132,6 +132,31 @@ test("a peer error answer rejects the agent's request; a messageless one rejects
   await assert.rejects(second, /peer error/);
 });
 
+test("a null or non-object error settles the pending request as peer error and the server survives", async () => {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const seen: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { seen.push(chunk.toString("utf8")); });
+  const server = startRpcServer(toAgent, fromAgent, { request: () => null, notify: () => {} });
+  const first = server.sendRequest("one", {});
+  await drain();
+  const id = JSON.parse(seen.join("")).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id, error: null })}\n`);
+  await assert.rejects(first, /peer error/);
+  // The server is still alive: a well-formed request after the malformed answer settles.
+  const second = server.sendRequest("two", {});
+  await drain();
+  const id2 = JSON.parse(seen[seen.length - 1]!).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: id2, result: "ok" })}\n`);
+  assert.equal(await second, "ok");
+  // Non-object errors take the same "peer error" fallback, never a throw.
+  const third = server.sendRequest("three", {});
+  await drain();
+  const id3 = JSON.parse(seen[seen.length - 1]!).id as string;
+  toAgent.write(`${JSON.stringify({ jsonrpc: "2.0", id: id3, error: "plain string" })}\n`);
+  await assert.rejects(third, /peer error/);
+});
+
 test("an answer for an id we never sent is dropped and the real answer still settles", async () => {
   const toAgent = new PassThrough();
   const fromAgent = new PassThrough();

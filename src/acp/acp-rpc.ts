@@ -122,7 +122,13 @@ export function startRpcServer(
       if (entry === undefined) return; // A response for an id we never sent: drop it.
       pending.delete(wire.id!);
       if (wire.error !== undefined) {
-        entry.reject(new Error(wire.error.message ?? "peer error"));
+        // The wire does not pin the error shape: null or a non-object must still settle the
+        // pending request, never throw inside the reader and kill the transport.
+        const err = wire.error;
+        const peerMessage = typeof err === "object" && err !== null && typeof err.message === "string"
+          ? err.message
+          : undefined;
+        entry.reject(new Error(peerMessage ?? "peer error"));
       } else {
         entry.resolve(wire.result);
       }
