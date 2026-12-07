@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo plugin, part 1/13: `tumwater paseo status` and `tumwater paseo control` answer versioned JSON for the Paseo plugin — each checkout's team state, badges, usage and dashboard address, and the pause, resume, wake, stop and answer actions (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The contract: `tumwater paseo`" and "Status at a glance"; touches src/paseo/paseo-contract.ts src/paseo/paseo-status.ts src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-status.test.ts test/paseo-control.test.ts test/cli-paseo.test.ts)
 
+**Needs review 2026-12-07 by feature: too large for one run** — four new modules (paseo-contract, paseo-status, paseo-control, cli-paseo), dispatcher/flag-spec/help-text/docs wiring, and three new test files with detailed acceptance criteria; the exploring run spent its whole context reading the cores (pauseTeam/resumeTeam, requestWake, stopTeamNow, tryAnswerQuestion + wakeQuestionAsker, snapshot/teamLiveness, BUDGET_WARNING_FRACTION, repoToplevel, packageVersion) and wrote nothing. A implementing run should start by writing the modules against those cores directly, not re-explore.
+
 **Goal.** P1 and P3 of plans/paseo-plugin.md: the plugin decides nothing, so tumwater serves
 everything it shows as JSON under a contract both sides pin. This part opens the command family
 with the handshake, the per-checkout status the badges, usage meter and dashboard button read, and
