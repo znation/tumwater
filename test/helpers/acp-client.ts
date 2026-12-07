@@ -41,6 +41,10 @@ export interface AcpClient {
   readonly notifications: Notification[];
   /** The error frames seen so far, in arrival order. */
   readonly errors: ErrorFrame[];
+  /** Every settled frame the peer wrote, in arrival order: `"response"`, `"error"` or
+   * `"notification:<method>"` — so a test can assert frame ordering (a session/new's
+   * message must follow its response). */
+  readonly frameOrder: string[];
   /** Stdout lines that did not parse as JSON, in arrival order. */
   readonly parseErrors: string[];
   /** Ends the agent's stdin (in-process: ends the input stream; spawned: ends the child's). */
@@ -84,6 +88,7 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
   const notifications: Notification[] = [];
   const errors: ErrorFrame[] = [];
   const parseErrors: string[] = [];
+  const frameOrder: string[] = [];
   const waiters: Array<{ method?: string; resolve: (n: Notification) => void }> = [];
   const errorWaiters: Array<(e: ErrorFrame) => void> = [];
   let cursor = 0; // The first notification nextNotification() has not yet served.
@@ -94,6 +99,7 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
     if (message.method === undefined && (typeof id === "string" || typeof id === "number" || id === null)) {
       const error = message.error;
       if (error !== undefined && typeof error === "object") {
+        frameOrder.push("error");
         const { code, message: text } = error as { code?: number; message?: string };
         const frame: ErrorFrame = { id: typeof id === "string" || typeof id === "number" ? id : null, code: code ?? -1, message: text ?? "" };
         errors.push(frame);
@@ -101,6 +107,7 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
         if (waiter !== undefined) waiter(frame);
       }
       if (id === null) return;
+      frameOrder.push("response");
       const entry = pending.get(id);
       if (entry === undefined) return;
       pending.delete(id);
@@ -113,6 +120,7 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
       return;
     }
     if (typeof message.method === "string" && message.id === undefined) {
+      frameOrder.push(`notification:${message.method}`);
       const notification: Notification = { method: message.method, params: message.params };
       notifications.push(notification);
       const at = notifications.length - 1;
@@ -164,6 +172,7 @@ export function acpClientOver(agentInput: NodeJS.WritableStream, agentOutput: No
     notifications,
     errors,
     parseErrors,
+    frameOrder,
     close() {
       agentInput.end();
     },

@@ -160,12 +160,15 @@ export function runAcpServer(options: AcpServerOptions): RpcServer {
         const message = initialized ? connectedMessage(session) : notInitializedMessage(session);
         // The response goes out first; the message follows as a session/update the peer
         // translates into a timeline card (plans/paseo-acp.md fact 2 — between turns are
-        // shown). Yielding a macrotask here lands the notification after the transport has
-        // written the response (its write rides the await's microtask, which runs first).
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        server.sendNotification("session/update", {
-          sessionId: session.sessionId,
-          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: message } },
+        // shown). The handler returns first so the transport writes the response on the
+        // promise-resolution microtask; the setImmediate macrotask then sends the
+        // notification, which runs strictly after that write — awaiting here instead would
+        // hold the response until after the notification, reversing the order.
+        setImmediate(() => {
+          server.sendNotification("session/update", {
+            sessionId: session.sessionId,
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: message } },
+          });
         });
         return { sessionId: session.sessionId };
       }

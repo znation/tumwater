@@ -83,6 +83,8 @@ test("session/new on an initialized checkout answers a session id, then one conn
   const text = await chunkText(client, 0);
   assert.equal(text, `Tumwater ACP is connected to ${path.basename(repo)} (trunk). The team controls arrive in later releases; /help lists what works now.`);
   assert.equal(client.notifications.length, 1); // exactly one message
+  // The plan's order: the response lands first, the message follows as the next frame.
+  assert.deepEqual(client.frameOrder, ["response", "notification:session/update"]);
 });
 
 test("session/new on a linked worktree names the worktree's own branch", async () => {
