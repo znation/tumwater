@@ -109,6 +109,39 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
+### Correct the per-role daily cap's described behavior in docs/feature-per-role-spending.md and docs/implementation-per-role-spending.md — the pause event is `role_cap_paused` (with `role_cap_warning` at 80%), the hold lifts at local midnight or a live config edit that raises/removes the cap, never via `tumwater resume --role` — and pin both docs' event names in a test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series — no waiting or pending entry names these two docs; verified drift: both docs claim the cap pause logs a `role_paused` event and that an explicit `tumwater resume --role <id>` clears the hold early, but src/gates/role-cap-gates.ts emits `role_cap_paused` (in NOTIFY_EVENT_TYPES, src/events/event-notify.ts) and its doc states the verdict is stateless — no marker is written, "the lift is a config edit or midnight", and `resume --role` lifts only the operator's own pause marker (src/cli/cli-operator-commands.ts `resumeRole`); docs/how-it-works.md's "Spend and pausing" section already describes the shipped behavior correctly and is the wording model; touches docs/feature-per-role-spending.md docs/implementation-per-role-spending.md and a new test/docs-per-role-spending.test.ts)
+
+**Goal.** An operator reading the per-role-spending docs learns the truth: when a role's own
+spend reaches its `maxDailyCostUsdPerRole` cap, the role logs `role_cap_paused` (after a
+`role_cap_warning` at 80%), starts no new runs until local midnight or a live config edit
+raises or removes the cap — and `tumwater resume --role <id>` will NOT lift the hold, because
+the cap gate writes no pause marker.
+
+**Approach.**
+- docs/feature-per-role-spending.md: in the "Budget gates" bullet and the "Constraints and
+  notes" pause bullet, replace the `role_paused` claim with `role_cap_paused` (mentioning
+  `role_cap_warning` at 80% as the advance signal) and replace "an explicit `tumwater resume
+  --role <id>` also clears it early" with the shipped lift conditions (local midnight, or a
+  live config edit raising/removing the cap; `resume --role` lifts only an operator pause).
+- docs/implementation-per-role-spending.md: same correction in Stage 3 steps 2-3 — the event
+  name and the clearing path — keeping the doc's stage-plan shape.
+- New test/docs-per-role-spending.test.ts (node:test, following the standalone docs-pin shape
+  of test/docs-project-templates.test.ts): read both docs and assert (a) each names
+  `role_cap_paused` in backticks, (b) neither backtick-names `role_paused` (a whole-token
+  regex, so `role_cap_paused` does not match it), and (c) `role_cap_paused` is a member of
+  the imported NOTIFY_EVENT_TYPES, so the pin fails if the event is renamed or removed.
+  No source change.
+
+**Acceptance criteria.**
+- Both docs describe the cap pause as logging `role_cap_paused` (with the `role_cap_warning`
+  80% signal), lifted at local midnight or by a live config edit, and neither claims
+  `tumwater resume --role` clears the hold; the test fails if either doc reintroduces a
+  backticked `role_paused` claim or drops the `role_cap_paused` name.
+- The new test passes, and passes against a deliberately reintroduced `role_paused` mention
+  (one plausible regression: an editor restoring the old wording — the whole-token regex and
+  the NOTIFY_EVENT_TYPES membership check each catch one side of it).
+- No src/ file and no other doc changes; docs/how-it-works.md is untouched (already correct).
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
