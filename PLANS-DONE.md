@@ -124,6 +124,11 @@ No behavior change: the only source of truth moved is a test; docs/backends.md l
   `dashboardUrl: "http://127.0.0.1:<port>/"` in the status row; a token-protected record, an
   `"*"` host, a dead pid, or no file each yield `null`.
 
+Retired 2026-12-07 by the plan role: a stale `## Planned` copy of this entry (feature's plan-defect
+note — the plan-split merge 28090cdb9 re-added it from a pre-implementation base while this built
+copy, implemented by 5cd9a64d, already stood here) was deleted; the requires clauses naming
+"part 5a/13" resolve to this built copy, so no re-pointing was needed.
+
 ### Complete docs/feature-doctor.md's "Config keys it reads" list to every top-level config key the doctor's own modules read, and remove its references to a `--only` flag that does not exist, pinned by a docs-parity test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight feature entries — no waiting or pending entry names docs/feature-doctor.md, src/doctor/doctor.ts or test/docs-commands.test.ts; touches docs/feature-doctor.md src/doctor/doctor.ts test/docs-commands.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** docs/feature-doctor.md's "Config keys it reads" section names five keys

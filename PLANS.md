@@ -9,35 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 5a/13: the dashboard records its bound address in `.tumwater/state/gui.json` while it listens and removes it when it closes, and `tumwater paseo status` reports `dashboardUrl` only for a live loopback bind without a token (planned 2026-12-07 by the plan role, reworking the operator's part 5/13: the feature role returned its plan defect — the design does not match Paseo plugin SDK 0.18.2 — and the defect named this tumwater-side half sound; sibling 5b/13 builds the plugin surface on it; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1b/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts test/cli-gui.test.ts test/paseo-status.test.ts)
-
-**Needs review 2026-12-07 by feature: plan defect — the deliverable already exists on main**: commit 5cd9a64d implemented this entry (guiAddressPath in src/paths.ts, the bind-record write/removal in src/gui/gui-server.ts, readDashboardUrl in src/paseo/paseo-status.ts, and both acceptance tests in test/cli-gui.test.ts and test/paseo-status.test.ts) and already moved the entry to PLANS-DONE.md ("Paseo plugin, part 5a/13 …" under ## Done, stamped done 2026-12-07 by the feature role); the plan-split merge 28090cdb9 re-added this copy to ## Planned from a pre-implementation base, duplicating it. Nothing here is left to build — retire this duplicate.
-
-**Goal.** A running dashboard publishes its address where anything on the machine can read it, and
-`tumwater paseo status` turns that record into a `dashboardUrl` only when it is safe to share.
-
-**Approach.**
-- src/paths.ts: export `guiAddressPath(root)` → `.tumwater/state/gui.json`, beside the existing
-  state-path helpers.
-- src/gui/gui-server.ts `startGuiListener`: once the server listens, write `{ host: "127.0.0.1" | "*",
-  port, token: boolean, pid }` atomically (`host` is `"*"` for the all-interfaces bind, the
-  loopback address otherwise; `token` is whether a non-empty token gates the routes; `pid` is
-  `process.pid`, so a stale file is detectable); remove the file on the server's `close` (the
-  reload/self-exit paths all close the server). A bind error writes nothing.
-- src/paseo/paseo-status.ts: `collectStatusRow` reads the record and hands `buildStatusRow` a new
-  `dashboardUrl` fact (the builder stays pure over `PaseoStatusFacts`); the collector fills it only
-  when the file exists, `token` is false, `host` names loopback, and the recorded pid is alive
-  (`process.kill(pid, 0)`), and sets `http://127.0.0.1:<port>/` — otherwise `null` (today's
-  hard-coded `null`). Update the two doc comments that name "part 5/13" to name part 5a/13.
-
-**Acceptance criteria.**
-- test/cli-gui.test.ts (its `spawnGuiOnFreePort` helper): a spawned `tumwater gui` writes
-  `.tumwater/state/gui.json` carrying the port it actually bound and its pid, and killing the
-  process removes the file.
-- test/paseo-status.test.ts: a loopback, tokenless, live-pid record yields
-  `dashboardUrl: "http://127.0.0.1:<port>/"` in the status row; a token-protected record, an
-  `"*"` host, a dead pid, or no file each yield `null`.
-
 ### Paseo plugin, part 7/13: the plugin draws tumwater's cards in Paseo's timeline — merges, runs, the queued prompt, the review gate, team state — and a question card answers the question inline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo plugin part 2/13, part 5a/13, part 5b/13 and part 6/13 landed; touches paseo-plugin/server/provider.ts paseo-plugin/server/cards.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/shared/cards.ts paseo-plugin/client/cards.tsx test/paseo-plugin.test.ts)
 
 **Goal.** Cards that read like tumwater's dashboard instead of generic tool rows, and a question
