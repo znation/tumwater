@@ -293,32 +293,6 @@ kept landing in this one function.
 - No function in src/acp/ exceeds ~80 lines after the move, and `grep -rn handleRequest`
   over source, tests and docs finds no stale reference.
 
-### The doctor check count docs/feature-doctor.md claims matches `DOCTOR_CHECK_NAMES`, and a docs test pins the number (planned 2026-12-07 by the plan role; independent of the waiting series; touches docs/feature-doctor.md test/docs-commands.test.ts)
-
-**Goal.** docs/feature-doctor.md's opening line says `tumwater doctor` "runs ~80 named
-checks", but `DOCTOR_CHECK_NAMES` (src/doctor/doctor-check-names.ts) holds 85 names today,
-and nothing pins the count the doc claims: the existing docs-parity tests in
-test/docs-commands.test.ts pin each doctor row *name* the docs quote against
-`DOCTOR_CHECK_NAMES`, but the doc's own count drifted from the code unnoticed. Make the doc
-state the exact count and pin it to the code so it cannot drift again.
-
-**Approach.**
-- docs/feature-doctor.md: replace "runs ~80 named checks" with the exact count beside the
-  code it counts — e.g. "runs 85 named checks (one per `DOCTOR_CHECK_NAMES` entry)" — keeping
-  the sentence's existing deferral of the full list to `tumwater doctor --list-checks`.
-- test/docs-commands.test.ts: add a test that scans docs/feature-doctor.md for the count in
-  that sentence (the number immediately before "named checks") and asserts it equals
-  `DOCTOR_CHECK_NAMES.length`, following the file's existing doctor-name scan shape
-  (`doctorMentions`). If the unmerged docs/backends.md `binEnv` plan appends a test to this
-  file first, append below it; the merge is two independent appends.
-
-**Acceptance criteria.**
-- docs/feature-doctor.md's opening sentence names the exact doctor check count, and the new
-  test fails when the doc's number disagrees with `DOCTOR_CHECK_NAMES.length` — a wrong
-  number in the doc turns the test red, and adding a check to `DOCTOR_CHECK_NAMES` without
-  updating the doc turns it red too.
-- The project's check passes with the doc and the test as they stand.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.

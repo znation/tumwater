@@ -103,3 +103,14 @@ test("every registered backend's binEnv variable is named in the override docs",
     );
   }
 });
+
+test("docs/feature-doctor.md's claimed doctor check count equals DOCTOR_CHECK_NAMES.length", () => {
+  const doc = fs.readFileSync(ROOT + "docs/feature-doctor.md", "utf8");
+  const m = /runs (\d+) named checks/.exec(doc);
+  assert.ok(m !== null, "docs/feature-doctor.md no longer says \"runs N named checks\"");
+  assert.equal(
+    Number(m[1]),
+    DOCTOR_CHECK_NAMES.length,
+    `docs/feature-doctor.md claims ${m[1]} named checks but DOCTOR_CHECK_NAMES holds ${DOCTOR_CHECK_NAMES.length}`,
+  );
+});
