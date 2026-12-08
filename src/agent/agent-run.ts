@@ -144,10 +144,6 @@ export interface PiRunOptions {
    * native line (MAX_NATIVE_LINE_CHARS with no newline) is discarded, so the caller can surface
    * each in the event feed. A fully-mapped run reports none. */
   onAgentWarning?: (warning: string) => void;
-  /** Called once per tool call as it starts, with pi's tool name and raw args (see
-   * PiStreamParser) — the review gate collects its reviewer's calls through this to notice a
-   * full-suite re-run the harness's green pre-check made redundant. */
-  onToolCallStart?: (toolName: string, args: unknown) => void;
   /** The role notes this run may write through the `tumwater-notes` command on PATH,
    * exported to the child as TUMWATER_NOTES_PATH. Only authoring runs set it (RunnerPi.
    * runAuthoringPi); review, merge, and conflict-resolution runs leave it unset, so the

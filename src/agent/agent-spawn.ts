@@ -265,7 +265,7 @@ export function spawnPiRun(
     if (opts.label) marker.label = opts.label;
     rawLog.stream.write(JSON.stringify(marker) + "\n");
   }
-  const parser = new PiStreamParser(opts.onToolCallStart, {
+  const parser = new PiStreamParser({
     // The seam's effective image input (src/agent/image-input.ts): a text-only seam makes every
     // image read blind even when pi adds no note — the parser checks against its own note rule.
     imageInput: seamImageInput(opts.config, readPiProviders(piModelsPath())),

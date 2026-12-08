@@ -45,7 +45,7 @@ export interface CodexStreamTranslator extends StreamTranslator {
 }
 
 /** How codex wraps every shell command — the prefix to strip (with its quoting) so the
- * canonical `bash` call carries the model's own command, which suite-rerun detection matches. */
+ * canonical `bash` call carries the model's own command. */
 const SHELL_WRAPPER = /^\/(?:bin\/)?(?:zsh|bash) -lc '(.*)'$/s;
 
 /** A top-level `error` line that is Codex's own WebSocket/HTTPS reconnect ("Reconnecting...
@@ -57,8 +57,7 @@ const RECONNECT = /^Reconnecting\.\.\. (\d+)\/(\d+) /;
 const DROPPED_ITEM_TYPES = new Set(["todo_list", "web_search"]);
 
 /** Strip codex's `/bin/zsh -lc '<cmd>'` (or `bash -lc`) wrapper and its quoting, returning
- * the model's own command — the argument suite-rerun detection matches. Passes a command the
- * capture did not wrap through unchanged. */
+ * the model's own command. Passes a command the capture did not wrap through unchanged. */
 function innerCommand(command: string): string {
   const m = SHELL_WRAPPER.exec(command);
   return m ? m[1]! : command;

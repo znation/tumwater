@@ -112,7 +112,7 @@ test("oversized-output.jsonl: the bash call carries the canonical command seq 1 
     args: { command: string };
   };
   assert.equal(start.toolName, "bash");
-  assert.equal(start.args.command, "seq 1 200000", "suite-rerun detection reads the command");
+  assert.equal(start.args.command, "seq 1 200000", "the canonical call carries the raw command");
 });
 
 test("mcp-notes-end-of-run.jsonl: the role-notes tool follows the run's reads and bash calls", () => {

@@ -13,7 +13,6 @@ import { codexBackend, setCodexTrustLookupTimeoutMs } from "../src/agent/codex/c
 import { codexTranslator } from "../src/agent/codex/codex-stream.js";
 import { patchFsMethod } from "./helpers/fs-faults.js";
 import { defaultConfig } from "../src/config/config.js";
-import { suiteRerunWarning, type ToolCallStart } from "../src/review/suite-rerun.js";
 import type { PiRunOptions } from "../src/agent/agent-run.js";
 import { backendById, type AgentBackend, type AgentRunSpec } from "../src/agent/agent-backend.js";
 import { withCwd } from "./helpers/env.js";
@@ -335,31 +334,6 @@ test("a rollout reporting seven_day at 72% reads a 0.72 window and subscription 
     assert.equal(result.billing, "subscription");
     const sevenDay = result.rateWindows?.find((w) => w.type === "seven_day");
     assert.equal(sevenDay?.utilization, 0.72, "the seven_day window reads 72%");
-  });
-});
-
-test("a reviewer codex run that runs npm test is seen as a suite rerun", async () => {
-  const dir = tmpdir();
-  fs.mkdirSync(path.join(dir, ".tumwater"), { recursive: true });
-  // A canned reviewer stream: one command runs `npm test`, then the reviewer answers.
-  const rerunStream = [
-    '{"type":"thread.started","thread_id":"01a15c9d-6762-7931-814e-a3e6e64c1b51"}',
-    '{"type":"turn.started"}',
-    '{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"/bin/zsh -lc \'npm test\'","aggregated_output":"","exit_code":null,"status":"in_progress"}}',
-    '{"type":"item.completed","item":{"id":"item_0","type":"command_execution","command":"/bin/zsh -lc \'npm test\'","aggregated_output":"ok","exit_code":0,"status":"completed"}}',
-    '{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"DONE"}}',
-    '{"type":"turn.completed"}',
-  ];
-  await withCodexReplay(rerunStream, async () => {
-    const calls: ToolCallStart[] = [];
-    const result = await runAgent({
-      ...codexRun(dir),
-      kind: "gate",
-      onToolCallStart: (toolName, args) => calls.push({ toolName, args }),
-    });
-    assert.equal(result.ok, true, `${result.errorMessage}`);
-    assert.ok(calls.some((c) => c.toolName === "bash"), "the command reached the tool-call seam");
-    assert.ok(suiteRerunWarning(calls), "the reviewer's npm test reads as a suite rerun");
   });
 });
 

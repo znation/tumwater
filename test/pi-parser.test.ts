@@ -5,7 +5,7 @@
 // runPi lifecycle — stay in test/pi.test.ts.
 //
 // test/pi-stream.test.ts's edge-shape unit tests (blank-line tolerance, keepalive progress,
-// contentless turns, the onToolCallStart hook) merged in here on 2026-09-29: they tested the
+// contentless turns) merged in here on 2026-09-29: they tested the
 // same class at the same level, so the parser now has exactly one unit-test home beside
 // pi.test.ts's process-level runs.
 import test from "node:test";
@@ -732,25 +732,6 @@ test("an assistant message_end with no content array is handled as an empty, con
   assert.equal(parser.peakContextTokens, 7);
 });
 
-test("onToolCallStart observes each tool call once, at its start, with pi's name and raw args", () => {
-  const seen: Array<[string, unknown]> = [];
-  const parser = new PiStreamParser((toolName, args) => seen.push([toolName, args]));
-  const line = (event: Record<string, unknown>) => JSON.stringify(event) + "\n";
-  parser.feed(
-    line({ type: "tool_execution_start", toolCallId: "c1", toolName: "bash", args: { command: "npm test" } }) +
-      line({ type: "tool_execution_update", toolCallId: "c1", partialResult: { content: [{ type: "text", text: "ok" }] } }) +
-      line({ type: "tool_execution_end", toolCallId: "c1", result: {}, isError: false }) +
-      // pi omits toolName on some start events: the hook still fires, with an empty name.
-      line({ type: "tool_execution_start", toolCallId: "c2", args: { command: "ls" } }),
-  );
-  assert.deepEqual(seen, [
-    ["bash", { command: "npm test" }],
-    ["", { command: "ls" }],
-  ]);
-  // The hook only observes: the parser's own open-call tracking runs exactly as without it.
-  assert.deepEqual(parser.openToolCalls.map((c) => c.id), ["c2"]);
-});
-
 // The backend-failure classification (PLANS.md 2026-09-29): the non-429 provider-wide
 // failures — connection errors, request timeouts, 5xx status texts, model-load failures —
 // set transientBackend with the kind the team-wide hold groups storms by, while 429 texts
@@ -875,7 +856,7 @@ const NON_VISION_NOTE = "[Current model does not support images. The image will 
 
 test("a read carrying pi's non-vision note is a blind read, and the runner hook fires once", () => {
   const calls: string[] = [];
-  const parser = new PiStreamParser(undefined, { imageInput: true, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: true, onBlindRead: (p) => calls.push(p) });
   parser.feed(readStart("r1", "/x/shot.png") + "\n");
   parser.feed(
     readEnd("r1", [
@@ -891,7 +872,7 @@ test("a blind read is caught on a seam whose effective image input is false even
   const calls: string[] = [];
   // No pi note: pi thinks the model reads images, but the seam's effective input is false (a
   // claim the doctor's probe proved false) — still blind.
-  const parser = new PiStreamParser(undefined, { imageInput: false, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: false, onBlindRead: (p) => calls.push(p) });
   parser.feed(readStart("r1", "/x/shot.png") + "\n");
   parser.feed(readEnd("r1", [{ type: "text", text: "Read image file [png]" }, { type: "image", data: "aGk=", mimeType: "image/png" }]) + "\n");
   assert.deepEqual(parser.imageBlind, { path: "/x/shot.png" });
@@ -900,7 +881,7 @@ test("a blind read is caught on a seam whose effective image input is false even
 
 test("an image read with no note is NOT blind on a seam that reads images", () => {
   const calls: string[] = [];
-  const parser = new PiStreamParser(undefined, { imageInput: true, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: true, onBlindRead: (p) => calls.push(p) });
   parser.feed(readStart("r1", "/x/shot.png") + "\n");
   parser.feed(readEnd("r1", [{ type: "text", text: "Read image file [png]" }, { type: "image", data: "aGk=", mimeType: "image/png" }]) + "\n");
   assert.equal(parser.imageBlind, undefined);
@@ -911,7 +892,7 @@ test("an unknown seam (null) is blind only when pi's note appears", () => {
   const calls: string[] = [];
   // Unknown (a model missing from models.json): pi's own default adds the note, so a
   // note-less image read is not flagged — the note is the only signal for an unknown seam.
-  const parser = new PiStreamParser(undefined, { imageInput: null, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: null, onBlindRead: (p) => calls.push(p) });
   parser.feed(readStart("r1", "/x/shot.png") + "\n");
   parser.feed(readEnd("r1", [{ type: "text", text: "Read image file [png]" }, { type: "image", data: "aGk=", mimeType: "image/png" }]) + "\n");
   assert.equal(parser.imageBlind, undefined);
@@ -920,7 +901,7 @@ test("an unknown seam (null) is blind only when pi's note appears", () => {
 
 test("a processing-failure note ([Image omitted…]) is not a blind read", () => {
   const calls: string[] = [];
-  const parser = new PiStreamParser(undefined, { imageInput: true, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: true, onBlindRead: (p) => calls.push(p) });
   // pi could not convert the image — a processing failure, not a capability gap, so it is
   // not blind (a non-vision seam's read would ALSO carry its own note and be flagged).
   parser.feed(readStart("r1", "/x/shot.png") + "\n");
@@ -930,7 +911,7 @@ test("a processing-failure note ([Image omitted…]) is not a blind read", () =>
 });
 
 test("a plain text read (no image) is not a blind read", () => {
-  const parser = new PiStreamParser(undefined, { imageInput: false });
+  const parser = new PiStreamParser({ imageInput: false });
   parser.feed(readStart("r1", "/x/code.ts") + "\n");
   parser.feed(readEnd("r1", [{ type: "text", text: "export const x = 1;" }]) + "\n");
   assert.equal(parser.imageBlind, undefined);
@@ -938,7 +919,7 @@ test("a plain text read (no image) is not a blind read", () => {
 
 test("concurrent reads attribute each end to its own start by toolCallId", () => {
   const calls: string[] = [];
-  const parser = new PiStreamParser(undefined, { imageInput: true, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: true, onBlindRead: (p) => calls.push(p) });
   // A non-image read (r1) ends after an image read (r2) starts: each result blames its own
   // path, out of completion order.
   parser.feed(readStart("r1", "/a/code.ts") + "\n");
@@ -951,7 +932,7 @@ test("concurrent reads attribute each end to its own start by toolCallId", () =>
 
 test("the first blind read wins; a later one does not re-fire the hook", () => {
   const calls: string[] = [];
-  const parser = new PiStreamParser(undefined, { imageInput: true, onBlindRead: (p) => calls.push(p) });
+  const parser = new PiStreamParser({ imageInput: true, onBlindRead: (p) => calls.push(p) });
   parser.feed(readStart("r1", "/a.png") + "\n");
   parser.feed(readEnd("r1", [{ type: "text", text: `Read image file [png]\n${NON_VISION_NOTE}` }]) + "\n");
   parser.feed(readStart("r2", "/b.png") + "\n");
@@ -1005,7 +986,7 @@ test("parser fires onAnswered once per open request that is answered (busy-vs-de
     });
   const countAnswered = () => {
     const box = { count: 0 };
-    const parser = new PiStreamParser(undefined, {}, () => (box.count += 1));
+    const parser = new PiStreamParser({}, () => (box.count += 1));
     return { parser, count: () => box.count };
   };
 
@@ -1058,7 +1039,7 @@ test("the claude translator's canonical lines open and answer the unanswered win
   // per-backend boundaries): init opens the first request, the tool call answers it, the tool
   // results reopen it, and the next message's first content answers that one.
   let answered = 0;
-  const parser = new PiStreamParser(undefined, {}, () => (answered += 1));
+  const parser = new PiStreamParser({}, () => (answered += 1));
   const translator = claudeTranslator();
   // A closure, so the reads below are not narrowed by asserts comparing the field to undefined.
   const open = () => parser.pendingReply;

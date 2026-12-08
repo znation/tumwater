@@ -349,12 +349,7 @@ export class PiStreamParser {
   private readonly readPaths = new Map<string, string>();
   private buffer = "";
 
-  /** `onToolCallStart` observes every tool call as it starts, with pi's tool name ("" when pi
-   * omitted it) and raw args — a hook for a caller that audits what a run did (the review
-   * gate's suite-rerun tripwire, src/review/suite-rerun.ts) without the parser storing every
-   * call of every run. */
   constructor(
-    private readonly onToolCallStart?: (toolName: string, args: unknown) => void,
     private readonly image: {
       /** The seam's effective image input (plans/image-input.md "Detecting a blind read"): a
        * text-only seam makes every image read blind even when pi adds no note, while `null`
@@ -689,7 +684,6 @@ export class PiStreamParser {
         describeToolCall(event.toolName ?? "", event.args) || "tool",
         command,
       );
-      if (event.type === "tool_execution_start") this.onToolCallStart?.(event.toolName ?? "", event.args);
       // The blind-read detector (plans/image-input.md "Detecting a blind read"): remember
       // each read call's path from its start, and on its end decide whether the image it
       // returned was one the model cannot see — so the runner can kill an authoring run
