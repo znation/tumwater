@@ -14,6 +14,11 @@ import { fileURLToPath } from "node:url";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
 import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
+import {
+  ATTACHMENT_SEARCH_MAX_ITEMS,
+  searchAttachments,
+  type SearchAttachmentItem,
+} from "../paseo-plugin/server/attachments.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -212,6 +217,72 @@ function statusRowDriftProblems(root: string): string[] {
   return problems;
 }
 
+/** The top-level keys the item schema in `shared/attachments.ts` declares, read as text under
+ * the file's pinned convention (one key per line, two spaces of indent). Null when missing. */
+function searchItemSchemaKeys(root: string): string[] | null {
+  const file = path.join(root, "shared", "attachments.ts");
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, "utf8");
+  const start = text.indexOf("export const searchItemSchema = z.object({");
+  if (start === -1) return null;
+  const end = text.indexOf("\n})", start);
+  if (end === -1) return null;
+  return [...text.slice(start, end).matchAll(/^ {2}(\w+):/gmu)].map((m) => m[1] ?? "").sort();
+}
+
+/** The fields src/paseo/paseo-search.ts's `SearchItem` declares, read as text — the plugin's
+ * item schema and the CLI's search answer must not drift. */
+function emittedSearchItemKeys(): string[] {
+  const text = fs.readFileSync(path.join(ROOT, "src", "paseo", "paseo-search.ts"), "utf8");
+  const start = text.indexOf("interface SearchItem {");
+  if (start === -1) return [];
+  const end = text.indexOf("\n}", start);
+  if (end === -1) return [];
+  return [...text.slice(start, end).matchAll(/^ {2}(\w+):/gmu)].map((m) => m[1] ?? "").sort();
+}
+
+/** Schema-vs-answer key drift for the attachment item schema. */
+function searchItemDriftProblems(root: string): string[] {
+  const schemaKeys = searchItemSchemaKeys(root);
+  if (schemaKeys === null) return [];
+  const emitted = emittedSearchItemKeys();
+  const problems: string[] = [];
+  for (const key of schemaKeys)
+    if (!emitted.includes(key)) problems.push(`searchItemSchema declares ${key}, which src/paseo does not emit`);
+  for (const key of emitted)
+    if (!schemaKeys.includes(key)) problems.push(`src/paseo emits ${key}, which searchItemSchema does not declare`);
+  return problems;
+}
+
+/** The attachment-source wiring problems: the client registers the descriptor, the descriptor
+ * is id `tumwater` and its search names `tumwater.search`, and the server handles that RPC. */
+function attachmentWiringProblems(root: string): string[] {
+  const problems: string[] = [];
+  const client = fs.readFileSync(path.join(root, "index.client.tsx"), "utf8");
+  if (!client.includes("addAttachmentSource(attachmentSourceDescriptor)"))
+    problems.push("index.client.tsx does not register the attachment source descriptor");
+  const shared = fs.readFileSync(path.join(root, "shared", "attachments.ts"), "utf8");
+  if (!shared.includes('id: "tumwater"')) problems.push("the attachment source's id is not tumwater");
+  if (!shared.includes('name: "tumwater.search"')) problems.push("the search RPC is not named tumwater.search");
+  const server = fs.readFileSync(path.join(root, "index.server.ts"), "utf8");
+  if (!server.includes("server.handle(tumwaterSearchContract"))
+    problems.push("index.server.ts does not handle the tumwater.search contract");
+  return problems;
+}
+
+/** One well-formed search item with the given id. */
+function searchItem(id: string): SearchAttachmentItem {
+  return { id, identifier: id, title: id, subtitle: "", url: "file:///repo", text: "body", resourceType: "run" };
+}
+
+/** A successful search answer of `count` items numbered from `prefix`. */
+function searchAnswer(prefix: string, count: number): { ok: true; value: unknown } {
+  return {
+    ok: true,
+    value: { contract: 1, items: Array.from({ length: count }, (_, i) => searchItem(`${prefix}${i}`)) },
+  };
+}
+
 /** Build a minimal plugin root for a fixture case; every checker tolerates missing files. */
 function fixtureRoot(files: Record<string, string>): string {
   const dir = tmpdir("paseo-plugin-fixture-");
@@ -260,6 +331,79 @@ test("the plugin's contract is the contract src/paseo answers", () => {
 
 test("the status RPC row schema's keys equal the keys src/paseo emits", () => {
   assert.deepEqual(statusRowDriftProblems(PLUGIN), []);
+});
+
+test("the attachment item schema's keys equal the fields src/paseo's SearchItem declares", () => {
+  assert.deepEqual(searchItemDriftProblems(PLUGIN), []);
+});
+
+test("the plugin registers the tumwater attachment source and handles its search RPC", () => {
+  assert.deepEqual(attachmentWiringProblems(PLUGIN), []);
+});
+
+test("an attachment source without id tumwater fails the wiring check", () => {
+  const root = fixtureRoot({
+    "index.client.tsx": "client.addAttachmentSource(attachmentSourceDescriptor);\n",
+    "shared/attachments.ts": 'export const d = { id: "other", search: { name: "tumwater.search" } };\n',
+    "index.server.ts": "server.handle(tumwaterSearchContract, handler);\n",
+  });
+  const problems = attachmentWiringProblems(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /id is not tumwater/);
+});
+
+test("the search handler merges every checkout's items under the ten-item cap", async () => {
+  const asked: string[][] = [];
+  const result = await searchAttachments({ query: "bugfix 812" }, {
+    run: async (args) => {
+      asked.push([...args]);
+      return args[5] === "/repo-a" ? searchAnswer("a", 6) : searchAnswer("b", 6);
+    },
+    cwds: () => ["/repo-a", "/repo-b"],
+  });
+  assert.equal(result.items.length, ATTACHMENT_SEARCH_MAX_ITEMS);
+  assert.equal(result.items[0]?.id, "a0");
+  assert.equal(result.items[9]?.id, "b3");
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[0], ["paseo", "search", "--query", "bugfix 812", "--cwd", "/repo-a"]);
+});
+
+test("a checkout whose search fails contributes no items and the search still answers", async () => {
+  const result = await searchAttachments({ query: "question 3" }, {
+    run: async (args) =>
+      args[5] === "/repo-a" ? { ok: false, message: "search failed" } : searchAnswer("ok", 3),
+    cwds: () => ["/repo-a", "/repo-b"],
+  });
+  assert.deepEqual(
+    result.items.map((item) => item.id),
+    ["ok0", "ok1", "ok2"],
+  );
+});
+
+test("the search handler drops malformed answers and items without a throw", async () => {
+  const result = await searchAttachments({ query: "q" }, {
+    run: async (args) => {
+      if (args[5] === "/bad-shape") return { ok: true, value: { contract: 1, items: "nope" } };
+      if (args[5] === "/bad-item") return { ok: true, value: { contract: 1, items: [{ id: "x", text: "t" }] } };
+      return searchAnswer("good", 2);
+    },
+    cwds: () => ["/bad-shape", "/bad-item", "/good"],
+  });
+  assert.deepEqual(
+    result.items.map((item) => item.id),
+    ["good0", "good1"],
+  );
+});
+
+test("a schema key src/paseo does not emit, or one it misses, fails the attachment drift check", () => {
+  const root = fixtureRoot({
+    "shared/attachments.ts":
+      "export const searchItemSchema = z.object({\n  id: z.string(),\n  spend: z.number(),\n})\n",
+  });
+  const problems = searchItemDriftProblems(root);
+  assert.equal(problems.length, 1 + (emittedSearchItemKeys().length - 1));
+  assert.ok(problems.some((p) => p === "searchItemSchema declares spend, which src/paseo does not emit"));
+  assert.ok(problems.some((p) => p === "src/paseo emits title, which searchItemSchema does not declare"));
 });
 
 test("the plugin's agent tool names equal PASEO_AGENT_TOOLS", () => {

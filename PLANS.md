@@ -122,31 +122,6 @@ not only part 9/10's catch-up summary.
 - `npm run paseo-plugin:check` passes. HP2 checks an append to a closed agent minutes after the
   handle was taken.
 
-### Paseo plugin, part 11b/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search — the plugin's attachment source over `tumwater paseo search` (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 11a/13 landed; sibling 11a/13 is its prerequisite; touches paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-plugin.test.ts)
-
-**Goal.** "Why did bugfix run 812 fail?" asked of any agent with that run attached, from the phone
-as well as the desk.
-
-**Approach.**
-- `paseo-plugin/shared/attachments.ts`: the `tumwater.search` RPC contract and the attachment
-  source descriptor — `addAttachmentSource({ id: "tumwater", title: "Tumwater", icon,
-  pickerTitle, searchPlaceholder, search })` per the 0.18.2 client registrations listed in
-  plans/paseo-plugin.md "Paseo facts" item 8.
-- `paseo-plugin/server/attachments.ts`: the server handler runs `tumwater paseo search`
-  (through `runTumwaterPaseo` in paseo-plugin/server/tumwater-cli.ts) over every remembered
-  checkout in `createCheckoutRegistry` (paseo-plugin/server/checkouts.ts) and merges the items
-  under the 10-item cap; a checkout whose search fails is skipped, never fails the whole search.
-- Wiring in `paseo-plugin/index.server.ts` (register the RPC handler and the attachment source)
-  and `paseo-plugin/index.client.tsx` (the source's search calls the RPC), following how parts
-  3b and 10 registered their server/client pieces.
-
-**Acceptance criteria.**
-- test/paseo-plugin.test.ts: the plugin registers an attachment source with id `tumwater`; the
-  `tumwater.search` handler with a stubbed CLI over two remembered checkouts returns the merged
-  items in one payload capped at 10; a checkout whose `search` exits nonzero contributes no items
-  and the search still answers.
-- `npm run paseo-plugin:check` passes.
-
 ### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5a/13, part 5b/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the

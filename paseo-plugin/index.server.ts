@@ -15,6 +15,8 @@ import { agentOpenDecorations } from "./server/agent-tools.js";
 import { fetchStatusRows } from "./server/status.js";
 import { createUsageSource } from "./server/usage.js";
 import { createCheckoutRegistry, type CheckoutEnv } from "./server/checkouts.js";
+import { searchAttachments } from "./server/attachments.js";
+import { tumwaterSearchContract } from "./shared/attachments.js";
 import { spawnTumwaterWatch } from "./server/watchers.js";
 import { defaultCheckoutsFile, loadCheckoutsDocument } from "./shared/settings.js";
 import { tumwaterStatusContract } from "./shared/status.js";
@@ -111,6 +113,14 @@ async function handshake(
     }
     return { rows: answer.rows };
   });
+  // The attachment source's search (part 11b/13) gates on the same handshake: without a working
+  // CLI every search would answer the same failure.
+  server.handle(tumwaterSearchContract, (input) =>
+    searchAttachments(input, {
+      run: runTumwaterPaseo,
+      cwds: () => loadCheckoutsDocument(defaultCheckoutsFile()).checkouts.map((c) => c.cwd),
+    }),
+  );
   server.registerUsageSource(
     createUsageSource({
       loadCheckouts: () => loadCheckoutsDocument(defaultCheckoutsFile()),

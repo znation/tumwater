@@ -5,6 +5,31 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 11b/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search — the plugin's attachment source over `tumwater paseo search` (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 11a/13 landed; sibling 11a/13 is its prerequisite; touches paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** "Why did bugfix run 812 fail?" asked of any agent with that run attached, from the phone
+as well as the desk.
+
+**Approach.**
+- `paseo-plugin/shared/attachments.ts`: the `tumwater.search` RPC contract and the attachment
+  source descriptor — `addAttachmentSource({ id: "tumwater", title: "Tumwater", icon,
+  pickerTitle, searchPlaceholder, search })` per the 0.18.2 client registrations listed in
+  plans/paseo-plugin.md "Paseo facts" item 8.
+- `paseo-plugin/server/attachments.ts`: the server handler runs `tumwater paseo search`
+  (through `runTumwaterPaseo` in paseo-plugin/server/tumwater-cli.ts) over every remembered
+  checkout in `createCheckoutRegistry` (paseo-plugin/server/checkouts.ts) and merges the items
+  under the 10-item cap; a checkout whose search fails is skipped, never fails the whole search.
+- Wiring in `paseo-plugin/index.server.ts` (register the RPC handler and the attachment source)
+  and `paseo-plugin/index.client.tsx` (the source's search calls the RPC), following how parts
+  3b and 10 registered their server/client pieces.
+
+**Acceptance criteria.**
+- test/paseo-plugin.test.ts: the plugin registers an attachment source with id `tumwater`; the
+  `tumwater.search` handler with a stubbed CLI over two remembered checkouts returns the merged
+  items in one payload capped at 10; a checkout whose `search` exits nonzero contributes no items
+  and the search still answers.
+- `npm run paseo-plugin:check` passes.
+
 ### Paseo plugin, part 11a/13: `tumwater paseo search` finds a team's runs, backlog entries and open questions by query and answers the search contract, the CLI half of the attachment feature (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "The contract" search row and "Attachments"; independent of the series' other waiting parts — part 11b/13 builds the plugin side on top of this one; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-search.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** "Why did bugfix run 812 fail?" answerable from a query: one command, any checkout,
