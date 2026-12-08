@@ -18,7 +18,9 @@ import { createCheckoutRegistry, type CheckoutEnv } from "./server/checkouts.js"
 import { searchAttachments } from "./server/attachments.js";
 import { tumwaterSearchContract } from "./shared/attachments.js";
 import { spawnTumwaterWatch } from "./server/watchers.js";
+import { runTeamControl } from "./server/control.js";
 import { defaultCheckoutsFile, loadCheckoutsDocument } from "./shared/settings.js";
+import { tumwaterControlContract } from "./shared/control.js";
 import { tumwaterStatusContract } from "./shared/status.js";
 
 export default function contribute(server: PluginServerContext): () => void {
@@ -113,6 +115,11 @@ async function handshake(
     }
     return { rows: answer.rows };
   });
+  // The team panel's controls (part 5b/13) gate on the same handshake: without a working CLI
+  // every action would answer the same failure.
+  server.handle(tumwaterControlContract, (input) =>
+    runTeamControl(input.action, input.cwd, runTumwaterPaseo),
+  );
   // The attachment source's search (part 11b/13) gates on the same handshake: without a working
   // CLI every search would answer the same failure.
   server.handle(tumwaterSearchContract, (input) =>

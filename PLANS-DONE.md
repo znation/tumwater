@@ -5,6 +5,47 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 5b/13: a Paseo workspace panel "Tumwater team" pauses, resumes, wakes, stops and test-notifies the workspace's team with toast feedback, and its dashboard button opens the recorded dashboard URL in the workspace browser tab; one Command Center item opens the panel (planned 2026-12-07 by the plan role, reworking the operator's part 5/13 whose plan defect named three SDK 0.18.2 mismatches — verified against the installed SDK: `PluginCommandCenterItemContribution` has no visible/disabled field and `onSelect` is a plain callback with no toast access (`dist/client/contracts.d.ts`, `dist/client/ui.d.ts` — toasts exist only as the `useToast()` React hook), and `PluginHeaderButtonContribution` needs a concrete workspaceId while `navigation.openBrowser` lives on `PluginNavigableHostProps`, which `PluginPanelProps` extends — so the controls move to a workspace panel, a React surface where the status query, `useToast`, the Modal confirmation and `openBrowser` all exist; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 5a/13 landed; sibling 5a/13 is its prerequisite; touches paseo-plugin/shared/control.ts paseo-plugin/server/control.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/client/team-panel.tsx test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** The team's controls from anywhere in Paseo (Cmd+K opens the panel), every action's
+result readable, and the dashboard one click away on desktop.
+
+**Approach.**
+- paseo-plugin/shared/control.ts: `tumwaterControlContract = defineRpc({ name: "tumwater.control",
+  input: z.object({ cwd: z.string(), action: z.enum(["pause", "resume", "wake", "stop",
+  "test-notify"]) }), output: z.object({ ok: z.boolean(), message: z.string() }) })`.
+- paseo-plugin/server/control.ts: a handler shaped like server/status-rows.ts's
+  `parseStatusAnswer` — runs `runTumwaterPaseo(["control", "--contract", "1", "--cwd", cwd,
+  "--action", action])`, or `["test-notify", ...]` for the `test-notify` action, and parses the
+  CLI's `{ contract, ok, message }` answer into the contract's output (a CLI failure maps to
+  `ok: false` with the CLI's message). index.server.ts registers it with
+  `server.handle(tumwaterControlContract, ...)` beside the status handler.
+- paseo-plugin/client/team-panel.tsx: the `addWorkspacePanel` component (id `tumwater-team`),
+  reading the workspace via `useWorkspace(props.workspaceId)` and the status row through
+  `useRpc(tumwaterStatusContract)` + React Query on the 10 s cadence client/badges.tsx already
+  uses. State `none` renders one "no team on this checkout" line — gating lives in the component,
+  which the SDK's always-visible Command Center items cannot do. Otherwise rows for Pause team,
+  Resume team, Wake all roles, Stop team (a `Modal` confirmation first) and Send a test
+  notification: each invokes `tumwater.control` and shows the reply's `message` through
+  `useToast()`. An "Open dashboard" row renders only when `props.navigation?.openBrowser` exists
+  and the row's `dashboardUrl` is set, and calls `openBrowser({ url, workspaceId:
+  props.workspaceId })`.
+- paseo-plugin/index.client.tsx: registers the panel and one workspace-context Command Center item
+  "Tumwater team" whose `onSelect` calls `context.openPanel("tumwater-team")`.
+
+**Acceptance criteria.**
+- test/paseo-plugin.test.ts gains a drift check, in the style of the existing PASEO_AGENT_TOOLS
+  names check: the control contract's action list equals `PASEO_CONTROL_ACTIONS` plus
+  `"test-notify"` read from src/paseo, so a CLI action rename fails the suite; the whole file
+  passes.
+- `npm run paseo-plugin:check` passes (client code stays within the DOM audit — no `onClick=`,
+  `className=`, `document.`/`window.`).
+- In a live Paseo on desktop: Cmd+K shows "Tumwater team"; opening the panel on a workspace with a
+  running team and pressing Pause shows the CLI's message as a toast and the row's badges go
+  paused on the next refetch; on a workspace with no team the panel shows the `none` line; with a
+  tokenless loopback dashboard running (part 5a/13), "Open dashboard" appears and opens the URL in
+  a workspace browser tab.
+
 ### Pin docs/backends.md's per-backend tier-default model claims to `routeModel`: the claude and codex sections' concrete default ids are compared against the code's `BACKEND_DEFAULT_MODELS`, per tier, so the docs cannot drift from a defaults edit (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight entries — no waiting or pending entry names docs/backends.md or test/docs-model-defaults.test.ts; `grep -rn "backends.md" test/docs-model-defaults.test.ts` prints 0 today, and test/docs-commands.test.ts's only backends.md reads are the binEnv-naming and doctor-check-name scans; touches docs/backends.md test/docs-model-defaults.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** The README's "Default models by backend" table is pinned to what `routeModel` answers (test/docs-model-defaults.test.ts, landed 2026-12-07), but docs/backends.md — the doc a user reads before picking a backend — states the same facts as prose in its claude and codex sections and nothing pins it: today it says "Each tier has a claude default — Opus 5.5 strong, Haiku 5.5 default, Haiku 5.5 small" and "each tier runs Codex's model for that tier: `gpt-6.2-sol` strong, `gpt-6-luna` default and small", both true against src/config/config-model-selector.ts's `BACKEND_DEFAULT_MODELS` today, and both free to drift when a tier default changes. A defaults edit should fail a test that names the section, the tier, the doc's id and the code's.

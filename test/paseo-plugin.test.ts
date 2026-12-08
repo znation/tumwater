@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
 import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
+import { PASEO_CONTROL_ACTIONS } from "../src/paseo/paseo-control.js";
+import { TEST_NOTIFY_SENT, runTeamControl } from "../paseo-plugin/server/control.js";
 import {
   ATTACHMENT_SEARCH_MAX_ITEMS,
   searchAttachments,
@@ -270,6 +272,48 @@ function attachmentWiringProblems(root: string): string[] {
   return problems;
 }
 
+/** The action list `shared/control.ts` declares, read as text under the file's pinned convention
+ * (one action per line, two spaces of indent). Null when the file or the list is missing. */
+function controlActionList(root: string): string[] | null {
+  const file = path.join(root, "shared", "control.ts");
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, "utf8");
+  const start = text.indexOf("export const TEAM_CONTROL_ACTIONS = [");
+  if (start === -1) return null;
+  const end = text.indexOf("] as const", start);
+  if (end === -1) return null;
+  return [...text.slice(start, end).matchAll(/^ {2}"([a-z-]+)",$/gmu)].map((m) => m[1] ?? "");
+}
+
+/** Action-list drift (part 5b/13): the panel's actions must equal the CLI's control actions
+ * minus `"answer"` — the question cards' own control, not a panel row — plus `"test-notify"`,
+ * the panel's own subcommand. A CLI action rename fails this the way a tool rename fails the
+ * names check below. */
+function controlActionDriftProblems(root: string): string[] {
+  const found = controlActionList(root);
+  if (found === null) return [];
+  const expected = [...PASEO_CONTROL_ACTIONS.filter((action) => action !== "answer"), "test-notify"];
+  const matches = found.length === expected.length && found.every((action, i) => action === expected[i]);
+  return matches ? [] : [`the control contract's actions are [${found.join(", ")}] — expected [${expected.join(", ")}]`];
+}
+
+/** The team panel's wiring problems: the server handles the control contract, and the client
+ * registers the `tumwater-team` workspace panel and a Command Center item that opens it. */
+function teamPanelWiringProblems(root: string): string[] {
+  const problems: string[] = [];
+  const server = fs.readFileSync(path.join(root, "index.server.ts"), "utf8");
+  if (!server.includes("server.handle(tumwaterControlContract"))
+    problems.push("index.server.ts does not handle the tumwater.control contract");
+  const client = fs.readFileSync(path.join(root, "index.client.tsx"), "utf8");
+  if (!client.includes('TEAM_PANEL_ID = "tumwater-team"') || !client.includes("addWorkspacePanel("))
+    problems.push("index.client.tsx does not register the tumwater-team workspace panel");
+  if (!client.includes("addCommandCenterItem("))
+    problems.push("index.client.tsx does not register the Command Center item");
+  if (!client.includes("openPanel(TEAM_PANEL_ID)"))
+    problems.push("the Command Center item does not open the team panel");
+  return problems;
+}
+
 /** One well-formed search item with the given id. */
 function searchItem(id: string): SearchAttachmentItem {
   return { id, identifier: id, title: id, subtitle: "", url: "file:///repo", text: "body", resourceType: "run" };
@@ -404,6 +448,68 @@ test("a schema key src/paseo does not emit, or one it misses, fails the attachme
   assert.equal(problems.length, 1 + (emittedSearchItemKeys().length - 1));
   assert.ok(problems.some((p) => p === "searchItemSchema declares spend, which src/paseo does not emit"));
   assert.ok(problems.some((p) => p === "src/paseo emits title, which searchItemSchema does not declare"));
+});
+
+test("the control contract's actions equal PASEO_CONTROL_ACTIONS plus test-notify", () => {
+  assert.deepEqual(controlActionDriftProblems(PLUGIN), []);
+});
+
+test("a control action the CLI does not run fails the drift check", () => {
+  const root = fixtureRoot({
+    "shared/control.ts":
+      'export const TEAM_CONTROL_ACTIONS = [\n  "pause",\n  "resume",\n  "halt",\n  "stop",\n  "test-notify",\n] as const;\n',
+  });
+  const problems = controlActionDriftProblems(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /\[pause, resume, halt, stop, test-notify\]/);
+});
+
+test("the plugin registers the team panel, its Command Center item and the control RPC", () => {
+  assert.deepEqual(teamPanelWiringProblems(PLUGIN), []);
+});
+
+test("the control call runs `paseo control` and keeps the CLI's message", async () => {
+  const asked: string[][] = [];
+  const answer = await runTeamControl("pause", "/repo", async (args) => {
+    asked.push([...args]);
+    return { ok: true, value: { contract: 1, ok: true, message: "team paused — roles start no new runs" } };
+  });
+  assert.deepEqual(asked[0], ["paseo", "control", "--cwd", "/repo", "--action", "pause"]);
+  assert.deepEqual(answer, { ok: true, message: "team paused — roles start no new runs" });
+});
+
+test("test-notify runs its own subcommand and the answer carries the panel's sentence", async () => {
+  const asked: string[][] = [];
+  const answer = await runTeamControl("test-notify", "/repo", async (args) => {
+    asked.push([...args]);
+    return { ok: true, value: { contract: 1, ok: true, ts: "2026-12-07T00:00:00.000Z" } };
+  });
+  assert.deepEqual(asked[0], ["paseo", "test-notify", "--cwd", "/repo"]);
+  assert.deepEqual(answer, { ok: true, message: TEST_NOTIFY_SENT });
+});
+
+test("a failed control call maps to ok false with the CLI's message", async () => {
+  const answer = await runTeamControl("stop", "/repo", async () => ({
+    ok: false as const,
+    message: "the orchestrator exited before the stop signal arrived — nothing is running",
+  }));
+  assert.equal(answer.ok, false);
+  assert.match(answer.message, /nothing is running/);
+});
+
+test("a refusal and a malformed answer come back as ok false without a throw", async () => {
+  const refused = await runTeamControl("stop", "/repo", async () => ({
+    ok: true as const,
+    value: { contract: 1, ok: false, message: "no team is running here" },
+  }));
+  assert.deepEqual(refused, { ok: false, message: "no team is running here" });
+  const malformed = await runTeamControl("pause", "/repo", async () => ({ ok: true as const, value: "nope" }));
+  assert.equal(malformed.ok, false);
+  const messageless = await runTeamControl("pause", "/repo", async () => ({
+    ok: true as const,
+    value: { contract: 1, ok: true },
+  }));
+  assert.equal(messageless.ok, false);
 });
 
 test("the plugin's agent tool names equal PASEO_AGENT_TOOLS", () => {
