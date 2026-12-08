@@ -2,7 +2,7 @@
   "name": "tumwater-paseo",
   "version": "0.1.0",
   "type": "module",
-  "description": "Register the tumwater team as a provider in Paseo",
+  "description": "Run a tumwater team as a Paseo agent: provider registration, status, cards and notifications.",
   "license": "MIT",
   "repository": {
     "type": "git",

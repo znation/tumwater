@@ -37,6 +37,32 @@ be the local checkout or a Paseo worktree workspace:
   config. Either list the file in Paseo's `.worktreeinclude` so it is copied into the worktree, or
   send `/init --copy` in the agent to copy the main checkout's `tumwater.json` in.
 
+## The Tumwater plugin
+
+The plugin builds on the provider entry above: it registers the same `tumwater` provider, so a
+message is a prompt and the slash commands work, and adds the team's surfaces to Paseo itself —
+
+- a badge on each team's workspace row: the team's state, open questions waiting;
+- a "Tumwater team" panel on the dashboard that pauses, resumes, wakes and stops the team;
+- a Usage card with the team's spend;
+- the team's activity appended to an agent's timeline while the agent is closed — the next open
+  catches up on what ran, merged, went wrong and got asked;
+- notifications when the team posts a question, crosses a budget limit, runs low on disk, or goes
+  down — mute the plugin's notifications in Paseo to silence them;
+- context and four tools (status, open questions, file a bug, file a plan) for any other agent
+  opened on a team's repository.
+
+The daemon runs plugins only when its `config.json` sets `pluginsEnabled: true`, and a plugin is
+trusted, unsandboxed code inside the daemon. Install it from the registry, or from a checkout of
+this repository with `paseo plugin install` naming its `paseo-plugin/` directory. When the plugin
+is installed, remove the hand-written `agents.providers.tumwater` entry from `~/.paseo/config.json`
+above — both register the same provider id, and the entry is the older way.
+
+At start the plugin runs `tumwater paseo status --contract 1` as a handshake. When tumwater is not
+on the daemon's PATH, too old to have the `paseo` command, or not answering contract 1, it logs
+the reason and names what to update; the provider stays registered and its installation section
+points at the fix, and the badges, panel and hooks stay off until the next reload.
+
 ## What opening an agent does
 
 Opening a Tumwater agent on a workspace opens a session against that checkout's team:

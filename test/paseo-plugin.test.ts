@@ -95,6 +95,25 @@ function packageProblems(root: string): string[] {
   return problems;
 }
 
+/** OVERVIEW.md — the registry listing: it exists, `files` covers it, and it carries none of the
+ * install commands the registry validator rejects. */
+function overviewProblems(root: string): string[] {
+  const problems: string[] = [];
+  const file = path.join(root, "OVERVIEW.md");
+  if (!fs.existsSync(file)) {
+    problems.push("OVERVIEW.md is missing");
+    return problems;
+  }
+  const pkg = readJson(path.join(root, "package.json"));
+  const files = Array.isArray(pkg["files"]) ? (pkg["files"] as string[]) : [];
+  if (!files.includes("OVERVIEW.md")) problems.push("package.json files does not cover OVERVIEW.md");
+  const text = fs.readFileSync(file, "utf8").toLowerCase();
+  for (const banned of ["paseo plugin add", "npm install", "npm i "]) {
+    if (text.includes(banned)) problems.push(`OVERVIEW.md contains ${JSON.stringify(banned)}`);
+  }
+  return problems;
+}
+
 /** No code module at the package root outside the two entry modules. */
 function strayModuleProblems(root: string): string[] {
   const problems: string[] = [];
@@ -433,6 +452,29 @@ test("the plugin manifest pins its id and Paseo floor", () => {
 
 test("the plugin package has no runtime dependencies and files covers every entry", () => {
   assert.deepEqual(packageProblems(PLUGIN), []);
+});
+
+test("OVERVIEW.md exists, is in files, and carries no install commands", () => {
+  assert.deepEqual(overviewProblems(PLUGIN), []);
+});
+
+test("an OVERVIEW.md quoting an install command fails the listing check", () => {
+  const root = fixtureRoot({
+    "OVERVIEW.md": "Install with npm install -g tumwater, run npm i for deps, or paseo plugin add owner/slug.",
+    "package.json": JSON.stringify({ name: "tumwater-paseo", files: ["OVERVIEW.md"] }),
+  });
+  assert.deepEqual(overviewProblems(root), [
+    "OVERVIEW.md contains \"paseo plugin add\"",
+    "OVERVIEW.md contains \"npm install\"",
+    "OVERVIEW.md contains \"npm i \"",
+  ]);
+});
+
+test("a missing OVERVIEW.md or one files does not cover fails the listing check", () => {
+  const missing = fixtureRoot({ "package.json": JSON.stringify({ files: [] }) });
+  assert.deepEqual(overviewProblems(missing), ["OVERVIEW.md is missing"]);
+  const uncovered = fixtureRoot({ "OVERVIEW.md": "Runs a tumwater team.", "package.json": JSON.stringify({ files: [] }) });
+  assert.deepEqual(overviewProblems(uncovered), ["package.json files does not cover OVERVIEW.md"]);
 });
 
 test("no code module sits at the plugin package root outside the two entries", () => {

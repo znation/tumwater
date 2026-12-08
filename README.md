@@ -78,7 +78,9 @@ The loop in one line: start the team, open your agent in the repo, tell it to ru
 
 Paseo is a fourth way to steer: with one provider entry in `~/.paseo/config.json`, Paseo runs the
 team and streams its activity to the desktop, the phone app or the web over the Agent Client
-Protocol — [docs/paseo.md](docs/paseo.md) covers the setup and what an agent can do.
+Protocol — [docs/paseo.md](docs/paseo.md) covers the setup and what an agent can do. The
+Paseo plugin (`paseo-plugin/`) goes further — team badges, a dashboard panel, usage and
+notifications — [docs/paseo.md](docs/paseo.md#the-tumwater-plugin) covers that too.
 
 Running hands-off works (`tumwater start --for 2h`, `tumwater start --once`) — it is how you try a
 project or run a scheduled round — but a backlog you wrote is where tumwater does its best work.
