@@ -22,6 +22,8 @@ import {
   type TeamControlDeps,
 } from "../src/acp/acp-commands.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
+import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
+import { dieMidWrite } from "./helpers/fs-faults.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
 import { acpClientOver } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -356,6 +358,32 @@ test("session/new offers the initialized command list without /start while the t
   const names = ((frame!.params as { update: { availableCommands: { name: string }[] } }).update.availableCommands)
     .map((c) => c.name);
   assert.deepEqual(names, ["help", "status", "stop", "pause", "resume", "wake", "abort", "prompt", "plan", "bug", "questions", "answer"]);
+});
+
+test("the default copyMainConfig copies byte-identically and a mid-copy kill leaves no truncated config", async () => {
+  const repo = tmpdir();
+  git(repo, "init", "-b", "main");
+  const body = '{ "project": "acp-copy", "ünïcode": true }\n';
+  fs.writeFileSync(path.join(repo, "tumwater.json"), body);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-m", "seed");
+  const wt = path.join(tmpdir("acp-copy-wt-"), "wt");
+  git(repo, "worktree", "add", wt, "-b", "acp-copy");
+  const copy = defaultTeamControlDeps().copyMainConfig;
+  await copy(wt);
+  assert.deepEqual(fs.readFileSync(path.join(wt, "tumwater.json")), Buffer.from(body));
+
+  // The process dies partway through the copy's write: the copy must answer the failure with
+  // the target left absent-or-old, never a truncated config a later run would keep forever.
+  fs.rmSync(path.join(wt, "tumwater.json"));
+  const undo = dieMidWrite();
+  try {
+    await assert.rejects(() => copy(wt), /killed mid-write/);
+    assert.equal(fs.existsSync(path.join(wt, "tumwater.json")), false);
+    assert.deepEqual(fs.readdirSync(wt).filter((f) => f.startsWith("tumwater.json.tmp-")), []);
+  } finally {
+    undo();
+  }
 });
 
 test("session/set_mode stopped answers the new mode and signs the team down", async () => {

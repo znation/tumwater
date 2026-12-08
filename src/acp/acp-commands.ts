@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../git/git-run.js";
+import { writeBytesAtomic } from "../files/files.js";
 import { parseDurationFlag, parseRoleFlag, failOverDurationCap } from "../cli/cli-args.js";
 import {
   PAUSE_FOR_MAX_MS,
@@ -125,7 +126,10 @@ export function defaultTeamControlDeps(): TeamControlDeps {
     copyMainConfig: async (root) => {
       const src = await defaultMainConfigPath(root);
       if (src === null) throw new Error("no main-checkout tumwater.json to copy");
-      fs.copyFileSync(src, path.join(root, "tumwater.json"));
+      // tmp+rename (writeBytesAtomic), like every other tumwater.json writer: a session killed
+      // mid-copy leaves the target absent or holding the old config, never a truncated file a
+      // later copy would refuse forever.
+      writeBytesAtomic(path.join(root, "tumwater.json"), fs.readFileSync(src));
     },
     fileBacklogEntry,
     readOpenQuestions: questionListPayload,
