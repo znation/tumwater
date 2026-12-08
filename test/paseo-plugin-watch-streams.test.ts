@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import {
+  MAX_WATCH_LINE_CHARS,
   watchArgs,
   wireWatchChild,
 } from "../paseo-plugin/server/watch-streams.js";
@@ -120,6 +121,40 @@ test("wireWatchChild forwards every stderr chunk verbatim — no trimming, no li
   child.stderr.emit("data", "second\nthird\n");
   assert.deepEqual(spawn.stderr, ["  first  ", "second\nthird\n"]);
   assert.deepEqual(spawn.lines, []);
+});
+
+test("wireWatchChild discards an over-cap newline-less line through the next newline", () => {
+  const child = fakeChild();
+  const spawn = recordingSpawn();
+  wireWatchChild(child, spawn);
+  // A child streaming bytes with no newline would otherwise grow the buffer without bound in
+  // the long-lived plugin server; over the cap the line is discarded and warned, not parsed.
+  child.stdout.emit("data", "x".repeat(MAX_WATCH_LINE_CHARS + 1));
+  assert.deepEqual(spawn.lines, []);
+  assert.equal(spawn.stderr.length, 1);
+  assert.match(spawn.stderr[0]!, /exceeded 16 MiB without a newline/);
+  // The overflow discards through the FIRST newline (the giant line's remainder tail), then
+  // resyncs: the line after it is delivered whole.
+  child.stdout.emit("data", "remainder-of-the-giant-line\n");
+  assert.deepEqual(spawn.lines, []);
+  child.stdout.emit("data", '{"kind":"cursor","ts":7}\n');
+  assert.deepEqual(spawn.lines, ['{"kind":"cursor","ts":7}']);
+});
+
+test("wireWatchChild keeps discarding across chunks while the giant line stays unterminated", () => {
+  const child = fakeChild();
+  const spawn = recordingSpawn();
+  wireWatchChild(child, spawn);
+  child.stdout.emit("data", "x".repeat(MAX_WATCH_LINE_CHARS + 1));
+  // Chunks that carry no newline keep discarding without another warning — one overflow warns
+  // once, not once per chunk.
+  child.stdout.emit("data", "y".repeat(1024));
+  child.stdout.emit("data", "\n");
+  assert.equal(spawn.stderr.length, 1);
+  assert.deepEqual(spawn.lines, []);
+  // After resync, a valid line parses normally.
+  child.stdout.emit("data", "one\n");
+  assert.deepEqual(spawn.lines, ["one"]);
 });
 
 test("wireWatchChild reports the exit code with the run time since wiring started", () => {

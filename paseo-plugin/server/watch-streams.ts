@@ -8,6 +8,16 @@
 import { TUMWATER_CONTRACT } from "../shared/contract.js";
 import type { WatchSpawn } from "./checkouts.js";
 
+/** The decoded characters one stdout line may accumulate before the wiring calls it a framing
+ * violation and discards it: the project's policy for every newline-delimited stream reader it
+ * hand-rolls (src/agent/agent-stream.ts's MAX_NATIVE_LINE_CHARS and src/acp/acp-rpc.ts's
+ * MAX_LINE_BYTES set the same 16 MiB). The watch child prints one small JSON value per line, so
+ * a line reaching this size is never a real event — but without the cap, a child streaming
+ * bytes with no newline grows the buffer until the plugin server dies. Over the cap the wiring
+ * warns on the spawn's stderr channel and discards through the next newline, so the lines after
+ * the violation are still delivered. */
+export const MAX_WATCH_LINE_CHARS = 16 * 1024 * 1024;
+
 /** The argv `spawnTumwaterWatch` starts the child with: the `paseo watch` subcommand, the
  * contract number every `tumwater paseo` command names, the checkout's directory, and the
  * resume stamp as `--since` when the record carries one. */
@@ -39,15 +49,35 @@ export interface WatchChildStreams {
 export function wireWatchChild(child: WatchChildStreams, spawn: WatchSpawn): void {
   const startedAt = Date.now();
   let buffered = "";
+  // True once a line passed MAX_WATCH_LINE_CHARS without a newline: the bytes that arrive next
+  // are the over-long line's remainder and are discarded through its first newline, resyncing
+  // on the line after it (the acp-rpc.ts overflow policy, applied to the watch child's stdout).
+  let overflow = false;
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk: string) => {
     buffered += chunk;
+    if (overflow) {
+      const newline = buffered.indexOf("\n");
+      if (newline < 0) {
+        buffered = ""; // Still the same over-long line: keep discarding.
+        return;
+      }
+      overflow = false;
+      buffered = buffered.slice(newline + 1);
+    }
     let newline = buffered.indexOf("\n");
     while (newline !== -1) {
       const line = buffered.slice(0, newline);
       buffered = buffered.slice(newline + 1);
       spawn.onLine(line);
       newline = buffered.indexOf("\n");
+    }
+    if (buffered.length > MAX_WATCH_LINE_CHARS) {
+      spawn.onStderr(
+        `watch output line exceeded ${MAX_WATCH_LINE_CHARS / (1024 * 1024)} MiB without a newline; discarded through the next newline\n`,
+      );
+      overflow = true;
+      buffered = "";
     }
   });
   child.stderr.setEncoding("utf8");
