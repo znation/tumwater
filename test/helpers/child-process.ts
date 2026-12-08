@@ -27,11 +27,17 @@ interface ChildHandle {
 }
 
 interface ReadyChild extends ChildHandle {
-  /** Resolves once `isReady()` first holds; rejects if it never does within `maxSpins`. */
+  /** Resolves once `isReady()` first holds; rejects if the child exits before it does (with the
+   * exit status and the stderr tail — a crashed inline script must not read as a bare miss, the
+   * rule spawnCli's waitFor follows, BUGS.md 2026-10-16), or if it never does within `maxSpins`. */
   ready: Promise<void>;
 }
 
 const SPIN_MS = 10;
+
+/** How much of a dead child's stderr the early-reject message keeps: the tail, where a crash's
+ * error names itself, and bounded so a chatty child cannot grow the closure. */
+const STDERR_TAIL_CAP = 2_000;
 
 /** Spawns `node -e <source>` and gives a handle whose `ready` resolves once `isReady()` holds. */
 export function spawnReadyChild(
@@ -41,10 +47,28 @@ export function spawnReadyChild(
   maxSpins = 500,
 ): ReadyChild {
   const child = spawn(process.execPath, ["-e", source], { env: exitWithOwnerEnv() });
-  child.stderr?.resume();
-  const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
+  // The data listener drains stderr (its old `resume()`'s job) and keeps the tail for the
+  // early-reject message below.
+  let stderrTail = "";
+  child.stderr?.on("data", (d) => {
+    stderrTail = (stderrTail + d.toString()).slice(-STDERR_TAIL_CAP);
+  });
+  let exitNote: string | undefined;
+  const exited = new Promise<void>((resolve) =>
+    child.on("exit", (code, signal) => {
+      exitNote = signal ? `signal ${signal}` : `code ${code}`;
+      resolve();
+    }),
+  );
   const ready = (async () => {
     for (let i = 0; !isReady(); i++) {
+      if (exitNote !== undefined) {
+        // One sleep so stderr still in flight lands in the tail before the message is built.
+        await sleep(SPIN_MS);
+        throw new Error(
+          `${missingMessage} — the child exited (${exitNote}) before reporting ready; stderr so far:\n${stderrTail}`,
+        );
+      }
       if (i > maxSpins) throw new Error(missingMessage);
       await sleep(SPIN_MS);
     }
