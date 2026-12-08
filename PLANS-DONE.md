@@ -5,6 +5,48 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Split runAcpServer's handleRequest switch into a per-method handler module (planned 2026-12-07 by the organize role, which measured the shape and held it too large for one run; touches src/acp/acp-server.ts, new src/acp/acp-server-handlers.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Give `tumwater acp`'s server a readable seam: today `runAcpServer`
+(src/acp/acp-server.ts:195-665) is one ~470-line closure factory, and inside it
+`handleRequest` (lines 324-612) is a ~290-line switch over the seven RPC methods with
+`session/prompt` alone at ~100 lines (lines 501-601). The handler bodies close over
+mutable state (`sessions`, `inPrompt`, `pendingCancels`), the resolved dependencies, and
+the `server`'s `sendNotification`, so no method is nameable or testable on its own, and
+every change to one method's behavior lands as an edit inside the same giant closure.
+The cost is concrete: recent feature work (Paseo plugin parts 6/10 and 12/13, PLANS-DONE.md)
+kept landing in this one function.
+
+**Approach.**
+- New `src/acp/acp-server-handlers.ts` exporting an `AcpServerCtx` interface — the
+  resolved dependencies (resolveToplevel, readBranch, hasConfig, newSessionId, version,
+  sessionOpen, controls), the mutable state (sessions, inPrompt, pendingCancels), and a
+  `send(sessionId, update)` path wrapping `server.sendNotification` — plus the seven
+  hoisted methods `handleInitialize`, `handleSessionNew`, `handleSessionResume`,
+  `handleSessionSetConfigOption`, `handleSessionSetMode`, `handleSessionPrompt`,
+  `handleSessionCancel`, each a module function taking `(ctx, args)` and returning the
+  same value or throwing the same `RpcError` as today's case.
+- Move the seven helper closures (sendUpdatesAfterResponse, commandContext, syncFromContext,
+  sessionCardSink, sessionConfigOptions, attachFeed, startSessionTurn; lines 215-323)
+  into the same module as module functions taking the ctx; wherever a body calls
+  `server.sendNotification` directly, route it through `ctx.send`.
+- `session/prompt`'s slash-command and attachment steps (the `/prompt <role>` resolution,
+  the image-on-command refusal, the availability re-announce) hoist into named helpers
+  beside `handleSessionPrompt`, keeping the case's own flow legible.
+- `src/acp/acp-server.ts` keeps the wiring (dependency resolution, the state maps, the transport) and re-exports `agentInfo`/`agentCapabilities`/`PROTOCOL_VERSION`/`NOT_SUPPORTED_TEXT`, which live in the handler module (the two modules never cycle; the re-export is how the tests' imports keep working),
+  and `runAcpServer` shrinks to wiring: resolve deps, build state and ctx, dispatch
+  `handleRequest`/`handleNotify` to the handler module, and return the server. Dependency
+  direction: acp-server.ts imports acp-server-handlers.ts, never the reverse (or the two
+  modules cycle).
+
+**Acceptance criteria.**
+- The project's check passes; every existing test/acp-*.test.ts passes unchanged — this is
+  a move, not a behavior change, and the tests drive the server over stdio.
+- test/exports.test.ts passes: acp-server-handlers.ts exports only what
+  acp-server.ts and the tests import.
+- No function in src/acp/ exceeds ~80 lines after the move, and `grep -rn handleRequest`
+  over source, tests and docs finds no stale reference.
+
 ### Paseo plugin, part 9/13: a new Paseo worktree of a repository whose `tumwater.json` is gitignored gets a copy of it from the checkout it was made from (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup"; requires Paseo plugin part 2/13 landed; touches src/paseo/paseo-worktree.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/worktree.ts test/paseo-worktree.test.ts — done 2026-12-07 by the feature role)
 
 **Goal.** ACP D10's `/init --copy` and the `.worktreeinclude` advice become unnecessary for

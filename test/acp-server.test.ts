@@ -1,4 +1,5 @@
-/** The ACP method table (src/acp/acp-server.ts) and the command's stdout guard: initialize's
+/** The ACP method table (src/acp/acp-server-handlers.ts, wired over the transport by
+ * src/acp/acp-server.ts) and the command's stdout guard: initialize's
  * capabilities, session/new across the four checkout shapes, /help and the one-line refusal,
  * cancel ending an open turn, the error frames, and one spawned session whose every stdout
  * line is JSON-RPC. The checkout shapes use real temp git repositories — the resolver, the
