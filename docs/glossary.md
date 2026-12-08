@@ -38,9 +38,9 @@ current one, so history, old logs and old scripts stay readable.
 | waiting: <reason> | A role is held by a condition, such as "waiting: low disk" or "waiting: maintenance allowance used". |
 | blocked | A backlog entry that cannot be picked: `[blocked: refused]`, `[blocked: needs review]`, `[blocked: waiting for a recurrence]` (a bug bugfix could not reproduce, waiting for its failure to come back), `[blocked: requires …]`. |
 | sleeping | A role is between runs ("sleeping — next check in 12m"). "Wake sleeping roles" ends the sleep. |
-| stalled | A run was stopped for producing nothing ("Stalled, resumed"). |
+| stalled | A run was stopped for producing nothing ("stalled, resumed"). |
 | paused | Only a pause you set. |
-| update available | A newer tumwater build exists ("Update available (3 commits behind)"); work continues while the restart waits. |
+| update available | A newer tumwater build exists ("update available (3 commits behind)"); work continues while the restart waits. |
 | update waiting | Main's code has moved past the running build, but no newer commit has passed main's check yet, so there is nothing to update to ("update waiting: main is 6 commits ahead"). The Main row says why. |
 | restart N | How many times tumwater has restarted onto an update. |
 | priority | Which kind of work a role does first, for example "Priority: work". |
@@ -52,7 +52,7 @@ current one, so history, old logs and old scripts stay readable.
 | workspace | A working copy where a role does its run (config key `worktreeSlots`). |
 | running N of M | How many runs are in progress out of the most allowed at once. |
 | waiting to start | A run is due but all workspaces or run slots are busy. |
-| finishing up | tumwater is finishing current work, then stopping. |
+| finishing up | tumwater is winding down: it "finishes current work, then stops". |
 | repeated-failure pause | A role stopped after too many failed runs in a row. |
 | stopped by you | A run you aborted. |
 | interrupted | A run cut short by a restart or a crash. |
