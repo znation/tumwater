@@ -5,6 +5,58 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/backends.md's usage-window display claims — the quoted `Claude 5h · 64% · resets in 4h 12m` badge fragment, the rejected-window `limited` wording, and the "window fragment alone replaces daily spend when every seam is free" rule — to what `budgetBadge` emits, in tests added to test/docs-budget-badge.test.ts (planned 2026-12-08 by the plan role; independent of the waiting README-prose plan and of the in-flight Paseo series — no planned, pending or done entry pins the docs/backends.md usage-window fragment; the role-view Billing line is already pinned by test/role-view.test.ts and `subscriptionWindows` presence by test/status-data-models.test.ts, so this covers the remaining display prose; anchors src/ui/badges.ts `budgetBadge`, `subscriptionWindowBadge`, `subscriptionWindowTone`; touches docs/backends.md test/docs-budget-badge.test.ts) — done 2026-12-08 by the feature role
+
+**Goal.** The Billing-and-spend prose in docs/backends.md quotes the status window fragment and
+states two display rules, and nothing ties them to the code that emits them — a badges.ts format
+edit can leave the doc quoting a fragment the status header no longer shows. docs/backends.md's
+`· budget: … (cost n/a)` fragment is already pinned (test/docs-budget-badge.test.ts); its window
+fragment is not.
+
+**Approach.** Verified against the code today (all agree; the doc is the thing to keep pinned):
+
+1. The doc quotes `Claude 5h · 64% · resets in 4h 12m` (line-wrapped inside the backticks). The
+   emitted fragment is `subscriptionWindowBadge`'s output: ` · ` + backend display label
+   (`backendDisplayName("claude")` = `Claude`) + `windowLabel("five_hour")` = `5h` +
+   `utilizationPct(0.64)` = `64` + `%` + `resets in 4h 12m` (`untilReset`).
+2. A rejected window with no utilization reading shows the status word `limited`
+   (`windowStatusWord`) and its reset, and nothing else — the display "only reports"; the tone is
+   red (`subscriptionWindowTone` returns `"red"` for `status: "rejected"`).
+3. With every seam free (`only = true`), `budgetBadge` returns the window fragment alone — "in
+   place of the daily spend when every seam is free"; beside it otherwise.
+
+Implementation, all in test/docs-budget-badge.test.ts (it already reads docs/backends.md and pins
+the budget fragment there):
+
+- A test that extracts the doc's backtick-quoted window fragment (the one containing
+  `resets in`), collapses the doc's line-wrap whitespace, and asserts `budgetBadge` emits it as a
+  substring for a fixture block `{ backend: "claude", label: "Claude", primary: { type:
+  "five_hour", status: "allowed", utilization: 0.64, resetsAt: now + 4h12m, observedAt: 0 } }`
+  with a priced non-free budget — building the fixture the way test/badges.test.ts already does,
+  with a fixed `now`.
+- A test for the rejected-window claim: the same badge for a `{ type: "five_hour",
+  status: "rejected" }` primary (no utilization) emits a fragment carrying `limited` and a reset
+  and no utilization figure, and `subscriptionWindowTone` for that block is `"red"`.
+- A test for the free-seam rule: `budgetBadge` with `only = true` and a window block returns
+  exactly the window fragment — it contains no `budget:` text — while `only = false` returns the
+  fragment beside the `· budget: …` text.
+
+No source change expected: docs/backends.md is corrected only where a claim disagrees with the
+code (none found today).
+
+**Files touched.** test/docs-budget-badge.test.ts (three added tests); docs/backends.md (only if
+a claim disagrees — none does today).
+
+**Acceptance criteria.**
+- The new tests pass on the current tree, and each fails on its plausible bug: a changed badge
+  format (e.g. utilization rounding or the separator) breaks the doc-fragment substring case;
+  a rejected window that stops showing `limited` or a non-red tone breaks the second case;
+  an `only = true` path that keeps the `· budget:` prefix breaks the third.
+- The doc's quoted fragment is compared to the emitted string, not restated: editing badges.ts's
+  window format without updating docs/backends.md fails the test with a message naming the doc
+  fragment and the emitted one.
+- The project's check is green.
+
 ### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5a/13, part 5b/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts) — done 2026-12-08 by the feature role
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the
