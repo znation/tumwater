@@ -48,6 +48,14 @@ function usageAnswer(message: string): PaseoAnswer {
   return { contract: PASEO_CONTRACT, error: "usage", message };
 }
 
+/** Print an error document as the invocation's one JSON line and set the exit code to 2 —
+ * the failure half of every `cmdPaseo` subcommand branch (parse failure, unknown
+ * subcommand). */
+function usageFailure(answer: PaseoAnswer): void {
+  sayJsonLine(answer);
+  process.exitCode = 2;
+}
+
 /** Parse the raw `--contract` value into a supported contract number, or the contract error
  * document (asked null when the flag is missing or its value is not a plain decimal integer —
  * the same `/^\d+$/` reading `--question` takes, so `0x1`, `1e0`, ` 1` and `+1` refuse instead
@@ -429,73 +437,45 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
   const [subcommand, ...rest] = args;
   if (subcommand === "search") {
     const parsed = parseSearchArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     sayJsonLine({ contract: parsed.contract, items: await searchItems(parsed.cwds, parsed.query) });
     return;
   }
   if (subcommand === "control") {
     const parsed = parseControlArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     sayJsonLine(await controlAnswer(parsed.parsed));
     return;
   }
   if (subcommand === "context") {
     const parsed = parseContextArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     const systemPrompt = await paseoContext(parsed.cwd, parsed.provider);
     sayJsonLine({ contract: parsed.contract, systemPrompt });
     return;
   }
   if (subcommand === "tool") {
     const parsed = parseToolArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     sayJsonLine(await toolAnswer(parsed));
     return;
   }
   if (subcommand === "worktree-created") {
     const parsed = parseWorktreeCreatedArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     const result = await copyTumwaterConfigToWorktree(parsed.source, parsed.worktree);
     sayJsonLine({ contract: parsed.contract, ...result });
     return;
   }
   if (subcommand === "watch") {
     const parsed = parseWatchArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     await watchAnswer(parsed);
     return;
   }
   if (subcommand === "test-notify") {
     const parsed = parseTestNotifyArgs(rest);
-    if (!parsed.ok) {
-      sayJsonLine(parsed.answer);
-      process.exitCode = 2;
-      return;
-    }
+    if (!parsed.ok) return usageFailure(parsed.answer);
     const nogit = await notGitAnswer(parsed.cwd);
     if (nogit !== null) {
       sayJsonLine(nogit);
@@ -507,19 +487,13 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
     return;
   }
   if (subcommand !== "status") {
-    sayJsonLine(
+    return usageFailure(
       usageAnswer(
         `unknown subcommand: ${subcommand ?? "(none)"} — try \`tumwater paseo status\``,
       ),
     );
-    process.exitCode = 2;
-    return;
   }
   const parsed = parsePaseoArgs(rest);
-  if (!parsed.ok) {
-    sayJsonLine(parsed.answer);
-    process.exitCode = 2;
-    return;
-  }
+  if (!parsed.ok) return usageFailure(parsed.answer);
   sayJsonLine(await statusAnswer(parsed.contract, parsed.cwds));
 }
