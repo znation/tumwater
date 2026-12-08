@@ -211,6 +211,70 @@ test("a second --cwd on control exits 2 with the exactly-one usage error", async
   assert.equal(JSON.parse(res.stdout).message, "control takes exactly one --cwd");
 });
 
+// The shared parsePaseoFlags rejects a repeated non-repeatable flag for every subcommand;
+// before it existed, a repeated flag's last value silently won. These pin the rejection.
+test("a repeated --contract on status exits 2 with the exactly-one usage error", async () => {
+  // The second value is an unsupported contract: the duplicate error must win, proving the
+  // parser rejects the repetition rather than parsing to the last value.
+  const res = await cli(tmpdir("paseo-twomct-"), "paseo", "status", "--contract", "1", "--contract", "2");
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "status takes exactly one --contract");
+});
+
+test("a repeated --action on control exits 2 with the exactly-one usage error", async () => {
+  const res = await cli(
+    tmpdir("paseo-ctl-twoact-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    tmpdir("paseo-ctl-twoact-cwd-"),
+    "--action",
+    "pause",
+    "--action",
+    "resume",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "control takes exactly one --action");
+});
+
+test("a repeated --question on control exits 2 with the at-most-one usage error", async () => {
+  const res = await cli(
+    tmpdir("paseo-ctl-twoq-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    tmpdir("paseo-ctl-twoq-cwd-"),
+    "--action",
+    "pause",
+    "--question",
+    "1",
+    "--question",
+    "2",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "control takes at most one --question");
+});
+
+test("a repeated --query on search exits 2 with the exactly-one usage error", async () => {
+  const res = await cli(
+    tmpdir("paseo-search-twoq-"),
+    "paseo",
+    "search",
+    "--contract",
+    "1",
+    "--query",
+    "x",
+    "--query",
+    "y",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "search takes exactly one --query");
+});
+
 test("a control action with no --cwd exits 2 with the needs-cwd usage error", async () => {
   const res = await cli(
     tmpdir("paseo-ctl-nocwd-"),
