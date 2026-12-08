@@ -6,6 +6,12 @@ import { collapseWhitespace } from "../text/text.js";
 import { stripEntryStamp, type BacklogEntry } from "./backlog-md.js";
 import { isRetiredTitle } from "./backlog.js";
 
+/** The widest `start/of–to/of` range a heading's requires clause may expand to. A plan series
+ * has at most a few dozen parts, so any wider span is a typo or a corrupt stamp; bounding it is
+ * what keeps the expansion loop finite — past 2^53 `p++` does not even increment, so an unbounded
+ * span hangs every reader of the heading (see refsFromMatch). */
+const MAX_RANGE_PARTS = 1000;
+
 /** A `series, part i/n` pair: the series name, the part token (`5`, or `2a` for the historical
  * lettered sub-plans) and the total. One shape for both an entry's own series (seriesPart) and
  * a prerequisite ref (requiredParts), so matching them is a field compare. */
@@ -27,7 +33,9 @@ function parseRef(chunk: string, fallbackSeries: string | null): { refs: PartRef
   if (m === null) return { refs: [], named: null };
   const { named, series } = resolveRefSeries(m[1], fallbackSeries);
   const of = Number(m[3]);
-  if (series === null || !Number.isInteger(of) || of < 1) return { refs: [], named };
+  // Safe-integer, not merely integer: a corrupt heading's `1e20` total would render as
+  // `1e+20` in the blocked-by wording every surface prints, so it reads as no ref instead.
+  if (series === null || !Number.isSafeInteger(of) || of < 1) return { refs: [], named };
   return { refs: refsFromMatch(series, of, m[2]!, m[4] ?? null), named };
 }
 
@@ -49,7 +57,12 @@ function refsFromMatch(series: string, of: number, startText: string, toText: st
   // A range is numeric on both ends (the lettered parts never range); expand it inclusively.
   const from = Number(start);
   const to = Number(toText);
-  if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) return [];
+  // Both ends must be safe integers and the span must stay under MAX_RANGE_PARTS: a heading is
+  // hand-written, so a corrupt or mistyped range (a digit run past Number's precision, where
+  // `p++` stops incrementing, or merely a huge legal span) reads as no refs — the same degrade
+  // an unparseable clause takes — instead of looping the expansion toward a hang.
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < from) return [];
+  if (to - from + 1 > MAX_RANGE_PARTS) return [];
   const parts: PartRef[] = [];
   for (let p = from; p <= to; p++) parts.push({ series, part: String(p), of });
   return parts;

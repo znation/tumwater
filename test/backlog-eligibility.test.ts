@@ -75,6 +75,30 @@ test("requiredParts reads the trailing parenthetical, expands ranges, and resolv
   ]);
 });
 
+test("requiredParts reads a corrupt or oversized requires range as no refs, not an unbounded expansion", () => {
+  // A digit run past Number's precision is not a safe integer: it reads as no ref, the same
+  // degrade an unparseable clause takes, instead of expanding a loop that never ends.
+  const corrupt = "Worktree pool, part 4/5: x (planned 2026-12-08 by operator; requires parts 1/5–99999999999999999999/5 landed)";
+  assert.deepEqual(requiredParts(corrupt), []);
+  // Both ends corrupt, equal: pre-fix `p++` cannot increment past 2^53, so the loop never ends.
+  const same = "Worktree pool, part 4/5: x (planned 2026-12-08 by operator; requires parts 99999999999999999999/5–99999999999999999999/5 landed)";
+  assert.deepEqual(requiredParts(same), []);
+  // A corrupt `of` total reads as no ref too — it could never match a real part's identity.
+  assert.deepEqual(
+    requiredParts("Worktree pool, part 4/5: x (planned 2026-12-08 by operator; requires part 1/99999999999999999999 landed)"),
+    [],
+  );
+  // A legal-but-huge span over the bound reads as no refs as well.
+  const huge = "Worktree pool, part 4/5: x (planned 2026-12-08 by operator; requires parts 1/5–100000/5 landed)";
+  assert.deepEqual(requiredParts(huge), []);
+  // The bound itself still expands: a span of exactly the max reads every part.
+  const atBound = "Worktree pool, part 4/5: x (planned 2026-12-08 by operator; requires parts 1/5–1000/5 landed)";
+  const refs = requiredParts(atBound);
+  assert.equal(refs.length, 1000);
+  assert.deepEqual(refs[0], { series: "Worktree pool", part: "1", of: 5 });
+  assert.deepEqual(refs[999], { series: "Worktree pool", part: "1000", of: 5 });
+});
+
 test("requiredParts keeps the parts keyword out of a named series and bare refs inherit the clause's last named series", () => {
   // `<Series> parts a/n and b/n`: the keyword stays out of the series and the bare b/n inherits
   // the named series, not the entry's own.

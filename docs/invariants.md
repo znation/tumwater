@@ -1139,7 +1139,11 @@ The parse treats the keyword `parts`/`part` as belonging to neither a named seri
 and a bare ref (e.g. `3/4` in `reviewer-as-role parts 1/4 and 3/4`) inherits the series the clause
 last named, falling back to the entry's own series only when the clause names none — so a ref never
 carries the keyword in its series name and never resolves to the entry's own series when the clause
-names another.
+names another. A range whose ends are not safe integers, or whose span exceeds MAX_RANGE_PARTS
+(1000 parts), reads as no refs — the same degrade an unparseable clause takes — so a corrupt or
+mistyped heading never expands an unbounded loop (past 2^53 `p++` does not increment, which would
+hang every reader of the heading), and a ref whose `of` total is not a safe integer reads as no
+ref rather than rendering as `1e+20`.
 
 **Binds.** `src/backlog/backlog-parts.ts` (`requiredParts`, `prerequisitesMerged`,
 `planDependencyProblems`), `src/backlog/backlog-eligibility.ts` (`entryHoldAgainst`), `src/stage/stage-backlog-checks.ts` and
@@ -1147,6 +1151,7 @@ names another.
 
 **Pinned by.** `test/backlog-eligibility.test.ts` — "requiredParts reads the trailing
 parenthetical, expands ranges, and resolves bare refs to the own series", "requiredParts reads a
+corrupt or oversized requires range as no refs, not an unbounded expansion", "requiredParts reads a
 requires clause that a later appended stamp group no longer shadows", "requiredParts keeps the
 parts keyword out of a named series and bare refs inherit the clause's last named series", "a body mentioning
 'requires' never blocks — only the heading's clause does", "entryHold blocks a wrapped heading while
