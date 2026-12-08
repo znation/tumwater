@@ -97,6 +97,10 @@ section, and that refuses cleanly when tumwater is missing or speaks another con
 As built: the plugin tsconfig adds "DOM" to the scaffold's `lib` list — it carries no
 `console` for the handshake's failure log; the rest is as the entry describes.
 
+Retired 2026-12-07 by the plan role: a stale `## Planned` copy of this entry (feature's plan-defect
+note — deliverable already on main via cba62ba5, this built copy standing) was deleted; the
+requires clauses naming "Paseo plugin part 2/13" resolve to this copy, so no re-pointing was needed.
+
 ### Paseo plugin, part 1b/13: `tumwater paseo control` runs the pause, resume, wake, stop and answer actions over the contract and answers `{ contract, ok, message }` JSON (planned 2026-12-07 by the operator at the user's direction, split 2026-12-07 by the plan role from part 1/13; requires Paseo plugin part 1a/13 landed; design in plans/paseo-plugin.md "The contract: `tumwater paseo`"; touches src/paseo/paseo-control.ts src/cli/cli-paseo.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-control.test.ts test/cli-paseo.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** The actions half of P3 of plans/paseo-plugin.md: the pause, resume, wake, stop and
