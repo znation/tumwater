@@ -100,9 +100,11 @@ export interface InitResult {
   /** Files init looked for and found already present, so left byte-identical. */
   leftAlone: string[];
   /** The seeded paths that went into the commit — `created` minus the untracked config
-   * (gitignored) and the empty starter directories; `committed` is `committedFiles.length > 0`. */
+   * (gitignored) and the empty starter directories. Non-empty on a dry run, where no commit
+   * ran, so it names what WOULD be committed. */
   committedFiles: string[];
-  /** Whether the seeded paths went into a commit (`committedFiles.length > 0`). */
+  /** Whether a commit actually ran: false on a dry run (and on a failed commit) even when
+   * `committedFiles` is non-empty; true implies `committedFiles.length > 0`, never the reverse. */
   committed: boolean;
   /** True when the cwd was not a git repository and init created one (on a dry run: would). */
   repoInitialized: boolean;
