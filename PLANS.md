@@ -55,31 +55,3 @@ operator's hand steps are only the screenshots, the publish and the submission.
   pins the rule; the drift note's own check found no plan because none was ever needed.
 
 ## Done
-
-### Paseo plugin, part 10/13: Claude Code, Codex and other agents opened in Paseo on a team's repository are told the team is there and get tools to read its status and questions and to file bugs and plans (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Other agents in the same repository"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-context.ts src/paseo/paseo-tools.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/server/checkouts.ts paseo-plugin/server/agent-tools.ts paseo-plugin/index.server.ts test/paseo-context.test.ts test/paseo-tools.test.ts test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
-
-**Goal.** The operator's own agents stop colliding with the team (role branches, `refs/tumwater`,
-direct merges) and can hand it work, from any Paseo client.
-
-**Approach.**
-- New `src/paseo/paseo-context.ts` + `tumwater paseo context --contract <n> --cwd <dir> --provider
-  <id>`: `{ contract, systemPrompt }`, `null` for `none` or provider `tumwater`; the text is the
-  plan's few sentences, naming the team's branch and the `tumwater land` command. Reads only the
-  config and liveness (the hook has 30 s).
-- New `src/paseo/paseo-tools.ts` + `tumwater paseo tool <name> --contract <n> --cwd <dir> --input
-  <json>`: `tumwater_status`, `tumwater_questions` (read-only), `tumwater_file_bug` (`symptom`,
-  `details?`), `tumwater_file_plan` (`title`, `body`) over the cores `tumwater bug`/`tumwater plan`
-  use (the non-exiting ones), answering `{ contract, text, isError }`. `PASEO_AGENT_TOOLS` lists
-  the names.
-- Plugin `server/agent-tools.ts`: the four `defineAgentTool`s (zod inputs, descriptions written for
-  an agent) whose `execute` runs `tumwater paseo tool`; `server/checkouts.ts`'s `agent.open.before`
-  returns the request with `appendSystemPrompt` and `tools` added for a non-`tumwater`,
-  non-background agent whose checkout's state is not `none`, else `undefined`.
-
-**Acceptance criteria.**
-- test/paseo-context.test.ts: `none` and provider `tumwater` give `null`; an initialized checkout
-  gives a prompt naming its branch, `tumwater land`, and the tool names.
-- test/paseo-tools.test.ts: `tumwater_file_bug` and `tumwater_file_plan` add the entry exactly as
-  the CLI commands do (same file bytes for the same input); bad input JSON answers `isError: true`
-  with a sentence; `tumwater_questions` lists open questions and changes nothing.
-- test/paseo-plugin.test.ts: the plugin's tool names equal `PASEO_AGENT_TOOLS`.
