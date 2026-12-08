@@ -7,16 +7,26 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { buildTumwaterProvider } from "./server/provider.js";
 import { TUMWATER_INSTALL_URL } from "./server/provider.js";
+import { registerWorktreeCopyHook } from "./server/worktree.js";
 import { runTumwaterPaseo } from "./server/tumwater-cli.js";
 
 export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
-  void handshake();
-  return () => {};
+  const unregisters: Array<() => void> = [];
+  void handshake(server, unregisters);
+  return () => {
+    for (const unregister of unregisters) unregister();
+  };
 }
 
-async function handshake(): Promise<void> {
+/** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
+ * with no `--cwd`. On failure it logs one line naming the reason and what to update; on success
+ * the hooks gate their registration (today: the worktree config copy, server/worktree.ts). */
+async function handshake(server: PluginServerContext, unregisters: Array<() => void>): Promise<void> {
   const answer = await runTumwaterPaseo(["paseo", "status"]);
-  if (answer.ok) return;
-  console.error(`[tumwater] ${answer.message} — update tumwater from ${TUMWATER_INSTALL_URL}`);
+  if (!answer.ok) {
+    console.error(`[tumwater] ${answer.message} — update tumwater from ${TUMWATER_INSTALL_URL}`);
+    return;
+  }
+  unregisters.push(registerWorktreeCopyHook(server));
 }

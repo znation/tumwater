@@ -145,27 +145,6 @@ not only part 9/10's catch-up summary.
 - `npm run paseo-plugin:check` passes. HP2 checks an append to a closed agent minutes after the
   handle was taken.
 
-### Paseo plugin, part 9/13: a new Paseo worktree of a repository whose `tumwater.json` is gitignored gets a copy of it from the checkout it was made from (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup"; requires Paseo plugin part 2/13 landed; touches src/paseo/paseo-worktree.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/worktree.ts test/paseo-worktree.test.ts)
-
-**Goal.** ACP D10's `/init --copy` and the `.worktreeinclude` advice become unnecessary for
-worktrees Paseo creates once the plugin is installed.
-
-**Approach.**
-- New `src/paseo/paseo-worktree.ts` + `tumwater paseo worktree-created --contract <n> --source
-  <dir> --worktree <dir>`: copies `tumwater.json` from the source checkout's toplevel when the
-  source has one, the worktree has none, and `git check-ignore` says it is ignored in the
-  worktree; answers `{ contract, copied }` or `{ contract, copied: [], reason }` (`no-config`,
-  `exists`, `tracked`). Never overwrites.
-- Plugin `server/worktree.ts`: `addHook("worktree.create.after", …)` runs it with the payload's
-  `worktree.sourceCheckout` and `worktree.path`, logs a failure, and never throws (a failed copy
-  must not fail Paseo's worktree).
-
-**Acceptance criteria.**
-- test/paseo-worktree.test.ts with real git worktrees in a temp repository: an ignored config is
-  copied; a tracked one, an existing one and a source with none are each left alone with their
-  `reason`; the copy's bytes equal the source's.
-- `npm run paseo-plugin:check` passes.
-
 ### Paseo plugin, part 10/13: Claude Code, Codex and other agents opened in Paseo on a team's repository are told the team is there and get tools to read its status and questions and to file bugs and plans (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Other agents in the same repository"; requires Paseo plugin part 3/13 landed; touches src/paseo/paseo-context.ts src/paseo/paseo-tools.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/server/checkouts.ts paseo-plugin/server/agent-tools.ts paseo-plugin/index.server.ts test/paseo-context.test.ts test/paseo-tools.test.ts test/paseo-plugin.test.ts)
 
 **Goal.** The operator's own agents stop colliding with the team (role branches, `refs/tumwater`,

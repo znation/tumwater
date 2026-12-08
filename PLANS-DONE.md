@@ -5,6 +5,28 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 9/13: a new Paseo worktree of a repository whose `tumwater.json` is gitignored gets a copy of it from the checkout it was made from (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Setup"; requires Paseo plugin part 2/13 landed; touches src/paseo/paseo-worktree.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/worktree.ts test/paseo-worktree.test.ts — done 2026-12-07 by the feature role)
+
+**Goal.** ACP D10's `/init --copy` and the `.worktreeinclude` advice become unnecessary for
+worktrees Paseo creates once the plugin is installed.
+
+**Approach.**
+- New `src/paseo/paseo-worktree.ts` + `tumwater paseo worktree-created --contract <n> --source
+  <dir> --worktree <dir>`: copies `tumwater.json` from the source checkout's toplevel when the
+  source has one, the worktree has none, and `git check-ignore` says it is ignored in the
+  worktree; answers `{ contract, copied }` or `{ contract, copied: [], reason }` (`no-config`,
+  `exists`, `tracked`). Never overwrites.
+- Plugin `server/worktree.ts`: `addHook("worktree.create.after", …)` runs it with the payload's
+  `worktree.sourceCheckout` and `worktree.path`, logs a failure, and never throws (a failed copy
+  must not fail Paseo's worktree).
+
+**Acceptance criteria.**
+- test/paseo-worktree.test.ts with real git worktrees in a temp repository: an ignored config is
+  copied; a tracked one, an existing one and a source with none are each left alone with their
+  `reason`; the copy's bytes equal the source's.
+- `npm run paseo-plugin:check` passes.
+- (2026-12-07, as built) `src/cli/cli-flag-specs.ts` needed no change: `cli-paseo.ts` hand-parses the subcommand's flags (its header comment pins that), so the plan's copy of that file in the touches list never applied.
+
 ### CI's test job runs `npm run paseo-plugin:check`, so the plugin's own typecheck can no longer go red on main unnoticed (planned 2026-12-07 by the plan role; independent of the waiting Paseo plugin series — it touches only .github/workflows/ci.yml, test/packaging.test.ts, scripts/paseo-plugin-check.mjs and plans/paseo-plugin.md, no src/ or paseo-plugin/ code, and no entry in ## Planned names those files; design in plans/paseo-plugin.md "Building it in this repository") — done 2026-12-07 by the feature role
 
 **Goal.** The plugin's typecheck (`tsc` over `paseo-plugin/` against its own dev dependencies)

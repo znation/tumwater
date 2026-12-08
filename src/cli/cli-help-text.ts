@@ -1069,6 +1069,11 @@ Usage:
                                    document and exits 2; an action the checkout refuses (stop
                                    with no team, answer on a missing question) answers ok: false
                                    with its sentence
+  tumwater paseo worktree-created --contract <n> --source <dir> --worktree <dir>
+                         The Paseo plugin's worktree hook: copy an ignored tumwater.json from
+                         the source checkout into a new worktree — {contract, copied:
+                         ["tumwater.json"]}, or {contract, copied: [], reason} (no-config, exists,
+                         tracked) when left alone. Never overwrites
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

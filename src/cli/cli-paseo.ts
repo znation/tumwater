@@ -21,6 +21,7 @@ import {
   type PaseoControlAction,
 } from "../paseo/paseo-control.js";
 import { collectStatusRow, type PaseoStatusRow } from "../paseo/paseo-status.js";
+import { copyTumwaterConfigToWorktree } from "../paseo/paseo-worktree.js";
 import { repoToplevel } from "../git/git.js";
 import { sayJsonLine } from "../terminal.js";
 
@@ -183,6 +184,42 @@ async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
   return { contract: parsed.contract, ok: result.ok, message: result.message };
 }
 
+/** Parse `tumwater paseo worktree-created`'s flags: `--contract`, exactly one `--source` and
+ * exactly one `--worktree`, each needing a value. Returns the parsed values, or the contract
+ * error document (bad `--contract`) or a usage error document (any other flag problem). */
+function parseWorktreeCreatedArgs(
+  args: readonly string[],
+): { ok: true; contract: number; source: string; worktree: string } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let source: string | null = null;
+  let worktree: string | null = null;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg !== "--contract" && arg !== "--source" && arg !== "--worktree")
+      return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--source") {
+      if (source !== null) return usage("worktree-created takes exactly one --source");
+      source = value;
+    } else {
+      if (worktree !== null) return usage("worktree-created takes exactly one --worktree");
+      worktree = value;
+    }
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (source === null) return usage("worktree-created needs --source <dir>");
+  if (worktree === null) return usage("worktree-created needs --worktree <dir>");
+  return { ok: true, contract: contract.contract, source, worktree };
+}
+
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
@@ -196,6 +233,17 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
       return;
     }
     sayJsonLine(await controlAnswer(parsed.parsed));
+    return;
+  }
+  if (subcommand === "worktree-created") {
+    const parsed = parseWorktreeCreatedArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    const result = await copyTumwaterConfigToWorktree(parsed.source, parsed.worktree);
+    sayJsonLine({ contract: parsed.contract, ...result });
     return;
   }
   if (subcommand !== "status") {
