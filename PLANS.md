@@ -291,6 +291,81 @@ kept landing in this one function.
 - No function in src/acp/ exceeds ~80 lines after the move, and `grep -rn handleRequest`
   over source, tests and docs finds no stale reference.
 
+### docs/backends.md's Codex section names the backend binary override the code ships — `backends.codex.bin` and the one-run `TUMWATER_CODEX_BIN` — the way the Claude and OpenCode sections already do, and a docs test pins every registered backend's `binEnv` variable into the docs (planned 2026-12-07 by the plan role; touches docs/backends.md test/docs-commands.test.ts)
+
+**Goal.** A codex user reading docs/backends.md learns the same way the claude and opencode
+sections teach it: `backends.codex.bin` overrides the binary, `TUMWATER_CODEX_BIN` overrides it
+for one run, `backends.codex.args` appends extra argv — and a future backend that grows a
+`binEnv` cannot ship an undocumented override the way codex's did.
+
+**Approach.**
+- docs/backends.md, in the `## Codex (`backend: "codex"`)` section beside the configDir
+  paragraph: one sentence mirroring the claude section's line-132 shape — `backends.codex.bin`
+  overrides the binary (`TUMWATER_CODEX_BIN` overrides it for one run), and
+  `backends.codex.args` appends extra argv. Both keys are already valid config
+  (`CODEX_BACKEND_KEYS` in src/config/config-schema.ts is `BACKEND_KEYS` plus `configDir`, and
+  `BACKEND_KEYS` is `["bin", "args"]`), and both are honored at run time: `codexBackend.binEnv`
+  is `"TUMWATER_CODEX_BIN"` (src/agent/codex/codex-backend.ts) and `codexArgs` receives
+  `resolvedBackendConfig(run.config, "codex").args`.
+- test/docs-commands.test.ts: a new test that imports the four registered backends
+  (`piBackend`, `claudeBackend`, `opencodeBackend`, `codexBackend`), reads each one's `binEnv`,
+  and asserts every variable name appears in the concatenation of docs/backends.md and
+  docs/config.md — the two docs that carry the override vocabulary (pi's is documented in
+  config.md's `agentBin` row, the other three belong to backends.md). The test's expected values
+  come from the backends' own `binEnv` fields, not from literals, so the scan cannot pass on a
+  doc that stopped naming one.
+
+**Files touched.** docs/backends.md, test/docs-commands.test.ts.
+
+**Acceptance criteria.**
+- `grep TUMWATER_CODEX_BIN docs/backends.md` finds the new sentence in the Codex section.
+- The new test fails when a registered backend's `binEnv` variable is named in no doc (removing
+  the codex sentence reddens it) and passes with the sentence present; the existing
+  docs-commands tests (doctor check names, links) still pass.
+- No source change: this is a docs-and-test change only.
+
+### Split runAcpServer's handleRequest switch into a per-method handler module (planned 2026-12-07 by the organize role, which measured the shape and held it too large for one run; touches src/acp/acp-server.ts, new src/acp/acp-server-handlers.ts)
+
+**Goal.** Give `tumwater acp`'s server a readable seam: today `runAcpServer`
+(src/acp/acp-server.ts:195-665) is one ~470-line closure factory, and inside it
+`handleRequest` (lines 324-612) is a ~290-line switch over the seven RPC methods with
+`session/prompt` alone at ~100 lines (lines 501-601). The handler bodies close over
+mutable state (`sessions`, `inPrompt`, `pendingCancels`), the resolved dependencies, and
+the `server`'s `sendNotification`, so no method is nameable or testable on its own, and
+every change to one method's behavior lands as an edit inside the same giant closure.
+The cost is concrete: recent feature work (Paseo plugin parts 6/10 and 12/13, PLANS-DONE.md)
+kept landing in this one function.
+
+**Approach.**
+- New `src/acp/acp-server-handlers.ts` exporting an `AcpServerCtx` interface — the
+  resolved dependencies (resolveToplevel, readBranch, hasConfig, newSessionId, version,
+  sessionOpen, controls), the mutable state (sessions, inPrompt, pendingCancels), and a
+  `send(sessionId, update)` path wrapping `server.sendNotification` — plus the seven
+  hoisted methods `handleInitialize`, `handleSessionNew`, `handleSessionResume`,
+  `handleSessionSetConfigOption`, `handleSessionSetMode`, `handleSessionPrompt`,
+  `handleSessionCancel`, each a module function taking `(ctx, args)` and returning the
+  same value or throwing the same `RpcError` as today's case.
+- Move the seven helper closures (sendUpdatesAfterResponse, commandContext, syncFromContext,
+  sessionCardSink, sessionConfigOptions, attachFeed, startSessionTurn; lines 215-323)
+  into the same module as module functions taking the ctx; wherever a body calls
+  `server.sendNotification` directly, route it through `ctx.send`.
+- `session/prompt`'s slash-command and attachment steps (the `/prompt <role>` resolution,
+  the image-on-command refusal, the availability re-announce) hoist into named helpers
+  beside `handleSessionPrompt`, keeping the case's own flow legible.
+- `src/acp/acp-server.ts` keeps `agentInfo`/`agentCapabilities` and the module constants,
+  and `runAcpServer` shrinks to wiring: resolve deps, build state and ctx, dispatch
+  `handleRequest`/`handleNotify` to the handler module, and return the server. Dependency
+  direction: acp-server.ts imports acp-server-handlers.ts, never the reverse (or the two
+  modules cycle).
+
+**Acceptance criteria.**
+- The project's check passes; every existing test/acp-*.test.ts passes unchanged — this is
+  a move, not a behavior change, and the tests drive the server over stdio.
+- test/exports.test.ts passes: acp-server-handlers.ts exports only what
+  acp-server.ts and the tests import.
+- No function in src/acp/ exceeds ~80 lines after the move, and `grep -rn handleRequest`
+  over source, tests and docs finds no stale reference.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
