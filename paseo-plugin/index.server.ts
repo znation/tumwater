@@ -6,7 +6,11 @@
  * and spawns one `tumwater paseo watch` child per watchable one. Later parts (badges, usage —
  * plans/paseo-plugin.md "Series") gate their registrations on the same handshake. */
 
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginTimelineData } from "@getpaseo/plugin";
+// Server code imports no client module: the handle type is derived from the server context
+// instead of `@getpaseo/client`'s PaseoApi.
+type PaseoApi = PluginHandlerContext["paseo"];
 import { buildTumwaterProvider } from "./server/provider.js";
 import { TUMWATER_INSTALL_URL } from "./server/provider.js";
 import { registerWorktreeCopyHook } from "./server/worktree.js";
@@ -28,8 +32,10 @@ export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
   const unregisters: Array<() => void> = [];
   let disposed = false;
-  const registry = createCheckoutRegistry(buildCheckoutEnv(server));
-  void handshake(server, unregisters, () => disposed, registry);
+  // The most recent paseo handle from any hook or handler call; used by appendCard.
+  let paseoHandle: PaseoApi | undefined;
+  const registry = createCheckoutRegistry(buildCheckoutEnv(server, () => paseoHandle));
+  void handshake(server, unregisters, () => disposed, registry, (h) => { paseoHandle = h; });
   return () => {
     disposed = true;
     for (const unregister of unregisters) unregister();
@@ -39,7 +45,7 @@ export default function contribute(server: PluginServerContext): () => void {
 
 /** The checkout environment from the real SDK pieces: status through the CLI helper, children
  * through the spawn glue, notifications through the server's notification channel. */
-function buildCheckoutEnv(server: PluginServerContext): CheckoutEnv {
+function buildCheckoutEnv(server: PluginServerContext, getHandle: () => PaseoApi | undefined): CheckoutEnv {
   return {
     status: checkoutStatus,
     spawnWatch: spawnTumwaterWatch,
@@ -50,6 +56,18 @@ function buildCheckoutEnv(server: PluginServerContext): CheckoutEnv {
       const timer = setTimeout(fn, delayMs);
       timer.unref();
       return () => clearTimeout(timer);
+    },
+    appendCard: async (agentId, card) => {
+      const paseo = getHandle();
+      if (paseo === undefined) return;
+      const c = card as { id?: string; kind?: string; version?: number; data?: unknown };
+      await paseo.agents.ref(agentId).timeline.append({
+        type: "plugin",
+        id: c.id ?? agentId,
+        kind: c.kind ?? "tumwater-card",
+        version: c.version ?? 1,
+        data: (c.data ?? card) as PluginTimelineData,
+      });
     },
   };
 }
@@ -80,6 +98,7 @@ async function handshake(
   unregisters: Array<() => void>,
   disposed: () => boolean,
   registry: ReturnType<typeof createCheckoutRegistry>,
+  setHandle: (h: PaseoApi) => void,
 ): Promise<void> {
   const answer = await runTumwaterPaseo(["paseo", "status"]);
   if (!answer.ok) {
@@ -89,7 +108,8 @@ async function handshake(
   // The handshake spawns a subprocess, so dispose can run before this point: if it already
   // has, unregister at once instead of leaking a hook past the server's teardown.
   const register = (): Array<() => void> => {
-    const unopenedAgent = server.addHook("agent.open.before", async (payload) => {
+    const unopenedAgent = server.addHook("agent.open.before", async (payload, context) => {
+      setHandle(context.paseo);
       registry.handleAgentOpen(payload.request);
       // Part 10/13: another provider's foreground agent on a team checkout gets the team's
       // context appended and the four tumwater tools; every other open stays as it was.
@@ -97,10 +117,19 @@ async function handshake(
       if (decorations === undefined) return undefined;
       return { ...payload.request, ...decorations };
     });
-    const unopenedWorkspace = server.addHook("workspace.create.after", async (payload) => {
+    const closedAgent = server.addHook("agent.close.after", async (payload, context) => {
+      setHandle(context.paseo);
+      registry.handleAgentClose({
+        agentId: payload.agent.id,
+        cwd: payload.agent.cwd,
+        provider: payload.agent.provider,
+      });
+    });
+    const unopenedWorkspace = server.addHook("workspace.create.after", async (payload, context) => {
+      setHandle(context.paseo);
       registry.handleWorkspaceCreate(payload.workspace);
     });
-    return [unopenedAgent, unopenedWorkspace, registerWorktreeCopyHook(server)];
+    return [unopenedAgent, closedAgent, unopenedWorkspace, registerWorktreeCopyHook(server)];
   };
   if (disposed()) {
     for (const unregister of register()) unregister();
@@ -108,7 +137,8 @@ async function handshake(
   }
   // The status RPC and the usage source (part 4/13) gate on the same handshake: without a
   // working CLI they would answer with the same failure every poll.
-  server.handle(tumwaterStatusContract, async (input) => {
+  server.handle(tumwaterStatusContract, async (input, context) => {
+    setHandle(context.paseo);
     const answer = await fetchStatusRows(input.cwds);
     if (!answer.ok) {
       console.error(`[tumwater] status RPC: ${answer.message}`);
@@ -118,19 +148,22 @@ async function handshake(
   });
   // The team panel's controls (part 5b/13) gate on the same handshake: without a working CLI
   // every action would answer the same failure.
-  server.handle(tumwaterControlContract, (input) =>
-    runTeamControl(input.action, input.cwd, runTumwaterPaseo),
-  );
+  server.handle(tumwaterControlContract, (input, context) => {
+    setHandle(context.paseo);
+    return runTeamControl(input.action, input.cwd, runTumwaterPaseo);
+  });
   // The attachment source's search (part 11b/13) gates on the same handshake: without a working
   // CLI every search would answer the same failure.
-  server.handle(tumwaterSearchContract, (input) =>
-    searchAttachments(input, {
+  server.handle(tumwaterSearchContract, (input, context) => {
+    setHandle(context.paseo);
+    return searchAttachments(input, {
       run: runTumwaterPaseo,
       cwds: () => loadCheckoutsDocument(defaultCheckoutsFile()).checkouts.map((c) => c.cwd),
-    }),
-  );
+    });
+  });
   // The question card's Answer button (part 7/13) runs `tumwater paseo control --action answer`.
-  server.handle(tumwaterAnswerContract, async (input) => {
+  server.handle(tumwaterAnswerContract, async (input, context) => {
+    setHandle(context.paseo);
     const argv = [
       "paseo", "control", "--cwd", input.cwd, "--action", "answer",
       "--question", String(input.question), "--decision", input.decision,

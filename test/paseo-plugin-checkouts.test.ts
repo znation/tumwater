@@ -85,6 +85,7 @@ function fake(states: Map<string, string>): Fake {
         timer.cancelled = true;
       };
     },
+    appendCard: async () => undefined,
   });
   return { registry, spawns, notifications, logs, timers, stopped, states, file };
 }
@@ -230,6 +231,7 @@ test("a spawn that throws arms the restart backoff instead of abandoning the ses
         timer.cancelled = true;
       };
     },
+    appendCard: async () => undefined,
   });
   await registry.remember("/repo");
   assert.equal(attempts, 1);
@@ -310,6 +312,7 @@ test("start drops remembered none checkouts and watches running, restarting and 
         timer.cancelled = true;
       };
     },
+    appendCard: async () => undefined,
   });
   await registry.start();
   assert.deepEqual(

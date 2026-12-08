@@ -9,28 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 8/13: while Paseo has a Tumwater agent closed, the plugin keeps appending the team's merges, failed runs, state changes and new questions to that agent's timeline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The timeline while the agent is closed"; requires Paseo plugin part 3a/13, part 3b/13 and part 7/13 landed; touches src/paseo/paseo-watch.ts src/acp/acp-feed.ts src/acp/acp-cards.ts paseo-plugin/server/watchers.ts paseo-plugin/server/checkouts.ts paseo-plugin/index.server.ts test/paseo-watch.test.ts)
-
-**Goal.** Coming back to the Tumwater agent after an hour shows what happened as cards in place,
-not only part 9/10's catch-up summary.
-
-**Approach.**
-- `paseo watch` also emits `{ kind: "card", card }` lines for the `merges` feed level: the same
-  classification `startActivityFeed` uses (factor it so both call one function) and the same card
-  builders and ids as part 6/13.
-- Plugin: track each remembered Tumwater agent as live (its `agent.open.before`) or closed (its
-  `agent.close.after`); keep the `paseo` handle from the most recent hook or handler call; append
-  each `card` line to every closed Tumwater agent of that checkout with
-  `paseo.agents.ref(id).timeline.append({ type: "plugin", id, kind, version, data })`. With no
-  handle yet, skip appends (notifications still go out).
-
-**Acceptance criteria.**
-- test/paseo-watch.test.ts: a merge, a problem run end, a team pause and a posted question each
-  yield one `card` line whose card equals the card an ACP session with the cards flag sends for the
-  same event (same `id`, `kind`, `data`); a successful non-director run end yields none.
-- `npm run paseo-plugin:check` passes. HP2 checks an append to a closed agent minutes after the
-  handle was taken.
-
 ### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5a/13, part 5b/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the

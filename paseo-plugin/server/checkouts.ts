@@ -70,8 +70,8 @@ export interface CheckoutEnv {
   file: string;
   /** Run `fn` after `delayMs`, return its cancel — a test seam for the restart backoff. */
   schedule(fn: () => void, delayMs: number): () => void;
-  /** Card lines' sink, once part 8/13 wires it; today undefined and card lines are dropped. */
-  onCard?(record: CheckoutRecord, card: unknown): void;
+  /** Append a card to a closed agent's timeline via `paseo.agents.ref(id).timeline.append`. */
+  appendCard(agentId: string, card: unknown): Promise<void>;
 }
 
 /** What a hook knows about the checkout to remember. */
@@ -90,6 +90,13 @@ export interface AgentOpenFields {
   agentId: string;
 }
 
+/** The fields of Paseo's `agent.close.after` hook the registry reads. */
+export interface AgentCloseFields {
+  agentId: string;
+  cwd: string;
+  provider: string;
+}
+
 /** The fields of Paseo's `workspace.create.after` workspace the registry reads. */
 export interface WorkspaceFields {
   id: string;
@@ -102,6 +109,8 @@ export interface CheckoutRegistry {
   /** `agent.open.before`: remember the checkout fire-and-forget — the hook never awaits the
    * slow status call and returns undefined, so the open is unchanged. */
   handleAgentOpen(request: AgentOpenFields): void;
+  /** `agent.close.after`: mark the Tumwater agent as closed so cards append to its timeline. */
+  handleAgentClose(agent: AgentCloseFields): void;
   /** `workspace.create.after`: remember the new workspace's checkout. */
   handleWorkspaceCreate(workspace: WorkspaceFields): void;
   /** One checkout's state check and remember, serialized; resolves when the document and any
@@ -132,6 +141,9 @@ function errorMessage(error: unknown): string {
 export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
   let doc: CheckoutsDocument = loadCheckoutsDocument(env.file);
   const sessions = new Map<string, WatchSession>();
+  /** Tumwater agent ids whose runtime is live (set at agent.open.before, cleared at
+   * agent.close.after). Cards append only to agents NOT in this set. */
+  const liveAgents = new Set<string>();
   let queue: Promise<void> = Promise.resolve();
   /** Set by `stop()`: a late hook or restart must not respawn a child after cleanup. */
   let closed = false;
@@ -236,7 +248,13 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
         return;
       }
       case "card": {
-        env.onCard?.(record, line.card);
+        // Part 8/13: append the card to every closed Tumwater agent of this checkout.
+        const closedAgents = record.tumwaterAgentIds.filter((id) => !liveAgents.has(id));
+        for (const agentId of closedAgents) {
+          void env.appendCard(agentId, line.card).catch((error: unknown) => {
+            env.log(`could not append card to ${agentId}: ${errorMessage(error)}`);
+          });
+        }
         return;
       }
     }
@@ -295,10 +313,14 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
 
   return {
     handleAgentOpen(request: AgentOpenFields): void {
+      if (request.provider === "tumwater") liveAgents.add(request.agentId);
       void this.remember(request.cwd, {
         ...(request.workspaceId === null ? {} : { workspaceId: request.workspaceId }),
         ...(request.provider === "tumwater" ? { tumwaterAgentId: request.agentId } : {}),
       }).catch((error: unknown) => env.log(`could not remember ${request.cwd}: ${errorMessage(error)}`));
+    },
+    handleAgentClose(agent: AgentCloseFields): void {
+      if (agent.provider === "tumwater") liveAgents.delete(agent.agentId);
     },
     handleWorkspaceCreate(workspace: WorkspaceFields): void {
       void this.remember(workspace.cwd, { workspaceId: workspace.id }).catch((error: unknown) =>

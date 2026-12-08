@@ -134,6 +134,69 @@ export function stateChangeText(ev: HarnessEvent): string | undefined {
   }
 }
 
+/** Classify a single event into the cards the `merges` feed level produces (part 8/13). Returns
+ * an array of zero or more cards for the event at the "merges" level: team state changes as
+ * `tumwater-team`, new questions as `tumwater-question`, merges as `tumwater-merge`, problem run
+ * ends and director run ends as `tumwater-run`. The same function the ACP feed calls (factored
+ * out so both paths produce identical cards with identical ids) and `paseo watch` uses to emit
+ * `{ kind: "card", card }` lines for the plugin to append to closed agents (plans/paseo-plugin.md
+ * "The timeline while the agent is closed", part 8/13). */
+export function watchCardsForEvent(ev: HarnessEvent): TumwaterCard[] {
+  const cards: TumwaterCard[] = [];
+  const type = ev.type;
+  // Team state changes and new questions show at every level.
+  const state = stateChangeText(ev);
+  if (state !== undefined) {
+    const teamState = teamStateOf(ev);
+    if (teamState !== null) {
+      cards.push(teamCard({ id: `team:${type}@${ev.ts}`, state: teamState, sentence: state }));
+    } else if (type === "question_posted") {
+      const title = textOr(ev.question);
+      cards.push(questionCard({
+        id: `question:${typeof ev.position === "number" ? ev.position : 0}@${ev.ts}`,
+        number: typeof ev.position === "number" ? ev.position : 0,
+        title,
+        asker: questionAsker(title),
+        answered: false,
+      }));
+    }
+  }
+  // "merges" level: merges, problem run ends, director run ends.
+  switch (type) {
+    case "merged": {
+      const sha = typeof ev.commit === "string" ? ev.commit : "?";
+      cards.push(mergeCard({
+        sha,
+        role: eventRole(ev),
+        ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+        ts: ev.ts,
+      }));
+      break;
+    }
+    case "run_end": {
+      const result = typeof ev.result === "string" ? ev.result : undefined;
+      const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+      const isDirector = ev.source === "director";
+      if (!problem && !isDirector) break;
+      cards.push(runCard({
+        id: `run:${eventRole(ev)}#${eventRun(ev)}@${ev.ts}`,
+        source: eventRole(ev),
+        run: eventRun(ev),
+        state: problem ? "failed" : "completed",
+        ...(result !== undefined ? { result } : {}),
+        ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+        ...(typeof ev.costUsd === "number" ? { costUsd: ev.costUsd } : {}),
+        ...(typeof ev.durationMs === "number" ? { durationMs: ev.durationMs } : {}),
+        ...(ev.error !== undefined ? { error: textOr(ev.error) } : {}),
+      }));
+      break;
+    }
+    default:
+      break;
+  }
+  return cards;
+}
+
 /** Starts the activity feed for one session. The follow begins at the log's end — events
  * written before open are never replayed — and every event the level admits becomes updates
  * through `deps.send`. Returns the switch surface `session/set_config_option` drives. */

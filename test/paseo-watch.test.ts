@@ -28,6 +28,7 @@ import {
   isPaseoNotifyWorthy,
   paseoNotifyLine,
 } from "../src/paseo/paseo-notify-line.js";
+import { watchCardsForEvent } from "../src/acp/acp-feed.js";
 import { cli } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
 import { waitFor } from "./helpers/wait.js";
@@ -321,6 +322,90 @@ test("the cursor prints at most once a minute", async () => {
   } finally {
     assert.equal(await watch.end(), 0);
   }
+});
+
+// Part 8/13: card lines — a merge, a problem run end, a team pause and a posted question each
+// yield one card line whose card matches the card an ACP session with the cards flag sends for
+// the same event. A successful non-director run end yields none.
+
+test("the watcher emits card lines for merges, problem runs, team state changes and questions", async () => {
+  const root = await initializedRepo();
+  const watch = startWatch(root);
+  try {
+    // A merge event yields a merge card.
+    appendRawEvent(root, 1000, "merged", { commit: "abc123def", source: "feature", summary: "fix bug" });
+    await waitFor(() => watch.lines.filter((l) => l.kind === "card").length >= 1, "merge card");
+
+    // A problem run end yields a run card.
+    appendRawEvent(root, 2000, "run_end", { source: "bugfix", run: 3, result: "error", error: "crash" });
+    await waitFor(() => watch.lines.filter((l) => l.kind === "card").length >= 2, "problem run card");
+
+    // A team pause yields a team card.
+    appendRawEvent(root, 3000, "team_paused", { reason: "maintenance" });
+    await waitFor(() => watch.lines.filter((l) => l.kind === "card").length >= 3, "team card");
+
+    // A posted question yields a question card.
+    appendRawEvent(root, 4000, "question_posted", { question: "Should we rename?", position: 2 });
+    await waitFor(() => watch.lines.filter((l) => l.kind === "card").length >= 4, "question card");
+
+    // A successful non-director run end yields no card.
+    const beforeCount = watch.lines.filter((l) => l.kind === "card").length;
+    appendRawEvent(root, 5000, "run_end", { source: "feature", run: 7, result: "merged" });
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    assert.equal(watch.lines.filter((l) => l.kind === "card").length, beforeCount, "no card for successful non-director run");
+
+    // Verify each card matches the expected shape from watchCardsForEvent.
+    const cardLines = watch.lines.filter((l) => l.kind === "card");
+    assert.equal(cardLines.length, 4);
+
+    // Merge card
+    const mergeEv = { ts: 1000, source: "feature", type: "merged" as const, commit: "abc123def", summary: "fix bug" };
+    const expectedMerge = watchCardsForEvent(mergeEv);
+    assert.equal(expectedMerge.length, 1);
+    assert.deepEqual(cardLines[0]?.card, expectedMerge[0]);
+
+    // Problem run card
+    const problemEv = { ts: 2000, source: "bugfix", type: "run_end" as const, run: 3, result: "error", error: "crash" };
+    const expectedProblem = watchCardsForEvent(problemEv);
+    assert.equal(expectedProblem.length, 1);
+    assert.deepEqual(cardLines[1]?.card, expectedProblem[0]);
+
+    // Team card
+    const teamEv = { ts: 3000, source: "system", type: "team_paused" as const, reason: "maintenance" };
+    const expectedTeam = watchCardsForEvent(teamEv);
+    assert.equal(expectedTeam.length, 1);
+    assert.deepEqual(cardLines[2]?.card, expectedTeam[0]);
+
+    // Question card
+    const questionEv = { ts: 4000, source: "feature", type: "question_posted" as const, question: "Should we rename?", position: 2 };
+    const expectedQuestion = watchCardsForEvent(questionEv);
+    assert.equal(expectedQuestion.length, 1);
+    assert.deepEqual(cardLines[3]?.card, expectedQuestion[0]);
+
+    // Verify card ids match the expected format.
+    assert.equal((cardLines[0]?.card as { id: string }).id, "merge:abc123def@1000");
+    assert.equal((cardLines[0]?.card as { kind: string }).kind, "tumwater-merge");
+    assert.equal((cardLines[1]?.card as { kind: string }).kind, "tumwater-run");
+    assert.equal((cardLines[1]?.card as { data: { state: string } }).data.state, "failed");
+    assert.equal((cardLines[2]?.card as { kind: string }).kind, "tumwater-team");
+    assert.equal((cardLines[3]?.card as { kind: string }).kind, "tumwater-question");
+  } finally {
+    assert.equal(await watch.end(), 0);
+  }
+});
+
+test("watchCardsForEvent returns a director run_end card at the merges level", () => {
+  const ev = { ts: 5000, source: "director", type: "run_end" as const, run: 1, result: "merged", summary: "done" };
+  const cards = watchCardsForEvent(ev);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0]?.kind, "tumwater-run");
+  assert.equal((cards[0] as { data: { state: string } }).data.state, "completed");
+});
+
+test("watchCardsForEvent returns no card for a non-problem non-director run_end", () => {
+  const ev = { ts: 5000, source: "feature", type: "run_end" as const, run: 7, result: "merged" };
+  const cards = watchCardsForEvent(ev);
+  assert.equal(cards.length, 0);
 });
 
 // The spawn-path arms below are the plugin's parser surface: usage and contract refusals exit 2

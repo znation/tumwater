@@ -22,6 +22,7 @@ import { configPath, eventsLogPath } from "../paths.js";
 import { parseEventLine } from "../events/event-read.js";
 import { NOTIFY_MIN_GAP_MS, createNotifyGapGate, notifyBurstSuffix } from "../events/event-notify.js";
 import { followFile } from "../files/tail.js";
+import { watchCardsForEvent } from "../acp/acp-feed.js";
 import { paseoNotifyLine, projectOfToplevel, cutAtWord } from "./paseo-notify-line.js";
 
 /** The replay window `--since` reaches back at most: a cursor older than this starts at the
@@ -108,6 +109,8 @@ function replaySince(
   const from = Math.max(sinceMs, now() - PASEO_WATCH_REPLAY_MAX_MS);
   const project = projectOfToplevel(target.toplevel);
   const matches: ReplayMatch[] = [];
+  // Part 8/13: collect cards for all events in the window alongside the notify matches.
+  const replayCards: Array<Record<string, unknown>> = [];
   let newest: number | undefined;
   for (const raw of readLogLines(target.toplevel)) {
     const event = parseEventLine(raw);
@@ -116,9 +119,16 @@ function replaySince(
     if (event.ts < from) continue;
     const line = paseoNotifyLine(event, project, target.toplevel);
     if (line !== undefined) matches.push({ ts: event.ts, line });
+    // Part 8/13: card lines for every event in the window (not capped — cards are
+    // informational, not paged).
+    const cards = watchCardsForEvent(event);
+    for (const card of cards) {
+      replayCards.push({ kind: "card", card });
+    }
   }
   const printed = matches.slice(0, PASEO_WATCH_REPLAY_MAX_LINES);
   for (const match of printed) emit({ kind: "notify", ...match.line });
+  for (const line of replayCards) emit(line);
   const held = matches.length - printed.length;
   if (held > 0) emit({ kind: "summary", held });
   return newest;
@@ -182,6 +192,11 @@ export async function runPaseoWatch(
       newestTs = Math.max(newestTs ?? event.ts, event.ts);
       cursorIfDue();
       gate.offer(event.type, event);
+      // Part 8/13: emit card lines for the merges feed level's classification.
+      const cards = watchCardsForEvent(event);
+      for (const card of cards) {
+        emit({ kind: "card", card });
+      }
     }
   };
 
