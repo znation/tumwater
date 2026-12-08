@@ -10,9 +10,15 @@ alongside the built-in roles.
 - **Definition.** A custom role entry in config specifies exactly two keys, `name` and
   `task` (the schema rejects any other key on the entry):
   - `name` — unique identifier used everywhere roles are referenced (queues, reports,
-    dashboards, `--role` flags)
+    dashboards, `--role` flags). It must match `^[a-z0-9][a-z0-9_-]{0,31}$` — 1 to 32
+    characters, lowercase letters, digits, `_` or `-`, starting with a letter or digit —
+    because it becomes a worktree directory and a git ref. It must be unique within the
+    list and must not collide with any built-in role id.
   - `task` — the standing instruction (the loop's role-specific "find something to do, do
-    one thing" prompt)
+    one thing" prompt), at most 4096 characters, because it rides into every one of that
+    role's run prefills.
+  - The `customRoles` key itself is written by the director via the harness, never by a
+    hand edit of tumwater.json by any other role.
   - optional per-role settings — model, run interval, enabled — go in the usual `roles.<name>`
     section, exactly like a built-in (a custom role absent from `roles` stays enabled)
 - **Behavior.** Custom roles behave exactly like built-ins: persistent worktree and

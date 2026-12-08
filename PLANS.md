@@ -59,48 +59,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### docs/feature-custom-roles.md states the custom-role name and task limits an operator hits (the name regex, the 4096-char task cap, the uniqueness and collision rules, the director-only key), and a docs-parity test pins the doc to the config-schema constants (planned 2026-12-07 by the plan role; independent of the waiting Paseo series — no waiting, pending or done entry covers docs/feature-custom-roles.md's constraint text or a test/feature-custom-roles-doc.test.ts; touches docs/feature-custom-roles.md test/feature-custom-roles-doc.test.ts)
-
-**Goal.** An operator writing a `customRoles` entry today learns its rules only by hitting a
-validation error: the feature doc says the entry "specifies exactly two keys, `name` and
-`task`" but never states what a valid name looks like, how long a task may be, or who may
-write the key. The constants exist and are operator-visible constraints:
-`CUSTOM_NAME_RE` (/^[a-z0-9][a-z0-9_-]{0,31}$/, name becomes a worktree dir and git ref),
-`CUSTOM_TASK_MAX_CHARS` (4096), `CUSTOM_ROLE_KEYS` (["name", "task"]) and the collision rule
-(no collision with a catalog id, unique within the list) — all in
-src/config/config-schema.ts — and the schema comment on `CustomRole` records that only the
-director may write `customRoles`. Nothing tests the doc: no file under test/ names
-feature-custom-roles.
-
-**Approach.** Extend docs/feature-custom-roles.md's "Definition" bullet (and the
-"Constraints and notes" section where the collision rule already sits) with the four limits,
-quoted from the constants — the exact regex, the exact char cap, the exact key list — and one
-line noting `customRoles` is director/CLI-written, never the operator's own edit of
-tumwater.json. Then add test/feature-custom-roles-doc.test.ts following the doc-scan shapes
-already used for docs/feature-doctor.md in test/docs-commands.test.ts: read the doc, extract
-the values it quotes, and compare each against the exported constant from
-src/config/config-schema.ts. Test only; no source change. docs/implementation-custom-roles.md
-is left alone: it is the pre-implementation historical plan (its `customLoops`/`id`/`prompt`
-words predate the shipped schema), like the dated history docs the team leaves in place.
-
-**Files touched.** docs/feature-custom-roles.md, test/feature-custom-roles-doc.test.ts.
-
-**Acceptance criteria.**
-- The doc names the valid-name regex exactly as `CUSTOM_NAME_RE` holds it, the task cap as
-  the number `CUSTOM_TASK_MAX_CHARS` holds, the two permitted entry keys as `CUSTOM_ROLE_KEYS`
-  holds them, and states the uniqueness/no-collision-with-built-in-ids rule; an operator
-  reading the doc can write a schema-valid entry without provoking a validation error.
-- The doc says the `customRoles` key is written by the director (via the harness), not edited
-  by the operator in tumwater.json.
-- test/feature-custom-roles-doc.test.ts fails when the doc's quoted regex, cap number or key
-  list differs from the schema constants — e.g. changing `CUSTOM_TASK_MAX_CHARS` to any other
-  number without updating the doc turns the test red — and passes against the doc as merged.
-- The test also asserts every per-role key the doc's example uses (`model`,
-  `minRunIntervalSeconds`, `enabled`) is in `ROLE_ENTRY_KEYS` and `customRoles` is in
-  `TOP_LEVEL_KEYS`, so a renamed schema key reddens the test until the doc follows.
-- The project's checks pass; the doc's existing content outside the extended bullets is
-  unchanged.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
