@@ -106,13 +106,13 @@ function leftoverWorktreeDirs(root: string): string[] {
 
 /** The window of `slot_wait` events the pool row sums, and the total wait inside it that warns. */
 const SLOT_WAIT_CHECK_WINDOW_MS = DAY_MS;
-const SLOT_WAIT_WARN_TOTAL_MS = 10 * 60_000;
+export const SLOT_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 const PROVIDER_WAIT_CHECK_WINDOW_MS = DAY_MS;
-const PROVIDER_WAIT_WARN_TOTAL_MS = 10 * 60_000;
+export const PROVIDER_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 const CHECK_WAIT_CHECK_WINDOW_MS = DAY_MS;
-const CHECK_WAIT_WARN_TOTAL_MS = 10 * 60_000;
+export const CHECK_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 /** Fold a window's `*_wait` events into the three numbers every contention check reads: how
  * many waits there were (each event counts once), the total ms they waited, and the longest

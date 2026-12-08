@@ -18,6 +18,17 @@ import {
   ROLE_LESSONS_MAX_BYTES,
 } from "../src/roles/role-notes-write.js";
 import { FULL_INTERVAL_DEFAULT_MINUTES } from "../src/baseline/main-watch-full.js";
+import { BRIEF_TEXT_MAX_CHARS } from "../src/brief/brief.js";
+import { BUDGET_WARNING_FRACTION } from "../src/budget/budget.js";
+import { ERROR_STREAK_BREAKER } from "../src/run/run-apply.js";
+import { SLOT_WAIT_EVENT_MS } from "../src/git/worktree-pool.js";
+import { PROVIDER_WAIT_EVENT_MS } from "../src/orchestrator/orchestrator-launch.js";
+import { CHECK_WAIT_EVENT_MS } from "../src/build/build-check-events.js";
+import {
+  SLOT_WAIT_WARN_TOTAL_MS,
+  PROVIDER_WAIT_WARN_TOTAL_MS,
+  CHECK_WAIT_WARN_TOTAL_MS,
+} from "../src/doctor/doctor-contention-checks.js";
 
 /** docs/how-it-works.md's quoted numeric defaults — the guard that keeps the guide's figures
  * from going stale. Each test extracts the figure from the prose with a named regex and
@@ -175,5 +186,78 @@ test("dashboard daily-cap default (50) matches defaultConfig.maxDailyCostUsd", (
     "docs/how-it-works.md: `maxDailyCostUsd` (default $50; 0 disables)",
     /`maxDailyCostUsd` \(default \$(\d+); 0 disables\)/,
     defaultConfig().maxDailyCostUsd,
+  );
+});
+
+test("the brief-prompt cap (4096 characters) matches BRIEF_TEXT_MAX_CHARS", () => {
+  pinned(
+    "docs/how-it-works.md: The prompt is capped at 4096 characters",
+    /capped at (\d+) characters because it rides into every run/,
+    BRIEF_TEXT_MAX_CHARS,
+  );
+});
+
+test("the fixed 80% budget and per-role-cap warning threshold match BUDGET_WARNING_FRACTION", () => {
+  pinned(
+    "docs/how-it-works.md: spend crosses a fixed 80% of the cap",
+    /crosses a fixed (\d+)% of the cap/,
+    BUDGET_WARNING_FRACTION * 100,
+  );
+  pinned(
+    "docs/how-it-works.md: crosses the same fixed 80% while it is still running",
+    /same\s+fixed (\d+)% while it is still running/,
+    BUDGET_WARNING_FRACTION * 100,
+  );
+});
+
+test("the consecutive-failure pause (10) matches ERROR_STREAK_BREAKER", () => {
+  pinned(
+    "docs/how-it-works.md: after 10 consecutive failed runs a role is paused",
+    /after\s+(\d+) consecutive failed runs a role is paused/,
+    ERROR_STREAK_BREAKER,
+  );
+});
+
+test("the three 30 s wait-event thresholds match their constants", () => {
+  pinned(
+    "docs/how-it-works.md: a lease that waits 30 s or more logs a `slot_wait`",
+    /waits (\d+) s or more\s+logs a `slot_wait`/,
+    SLOT_WAIT_EVENT_MS / 1000,
+  );
+  pinned(
+    "docs/how-it-works.md: admission waits 30 s or more logs a `provider_wait`",
+    /admission waits\s+(\d+) s or more because the team is busy logs a `provider_wait`/,
+    PROVIDER_WAIT_EVENT_MS / 1000,
+  );
+  pinned(
+    "docs/how-it-works.md: permit wait reaches 30 s logs a `check_wait`",
+    /permit wait reaches (\d+) s logs a `check_wait`/,
+    CHECK_WAIT_EVENT_MS / 1000,
+  );
+});
+
+test("the three 10-minute doctor contention warn totals match their constants", () => {
+  pinned(
+    "docs/how-it-works.md: the workspaces row warns once they total 10 minutes",
+    /warns once they total (\d+)\s+minutes/,
+    SLOT_WAIT_WARN_TOTAL_MS / 60_000,
+  );
+  pinned(
+    "docs/how-it-works.md: the provider contention row warns at 10 minutes",
+    /row sums the last 24 h and warns at (\d+) minutes/,
+    PROVIDER_WAIT_WARN_TOTAL_MS / 60_000,
+  );
+  pinned(
+    "docs/how-it-works.md: the check contention row warns at 10 minutes",
+    /warns at\s+(\d+) minutes, naming `maxConcurrentChecks`/,
+    CHECK_WAIT_WARN_TOTAL_MS / 60_000,
+  );
+});
+
+test("the min-run clock (20 s by default) matches defaultConfig().minRunIntervalSeconds", () => {
+  pinned(
+    "docs/how-it-works.md: min-run clock (20 s by default)",
+    /min-run clock \((\d+) s\s+by default\)/,
+    defaultConfig().minRunIntervalSeconds,
   );
 });
