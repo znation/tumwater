@@ -11,6 +11,9 @@ import { TUMWATER_CONTRACT } from "../shared/contract.js";
 /** A parsed answer, or the sentence to show the user when there is none. */
 export type TumwaterAnswer = { ok: true; value: unknown } | { ok: false; message: string };
 
+/** Run `tumwater <args…> --contract <n>` and resolve its single JSON stdout value as a
+ * `TumwaterAnswer`. A missing binary, a non-zero exit, or output that is not JSON resolves as
+ * `{ ok: false, message }` — nothing here throws at the caller. */
 export async function runTumwaterPaseo(args: readonly string[]): Promise<TumwaterAnswer> {
   const argv = [...args, "--contract", String(TUMWATER_CONTRACT)];
   let stdout: string;

@@ -96,6 +96,8 @@ export interface WorkspaceFields {
   cwd: string;
 }
 
+/** What the registry offers the plugin wiring: the two hook entry points, the serialized
+ * `remember`, and the `start`/`stop` lifecycle — each member documents its contract. */
 export interface CheckoutRegistry {
   /** `agent.open.before`: remember the checkout fire-and-forget — the hook never awaits the
    * slow status call and returns undefined, so the open is unchanged. */
@@ -124,6 +126,9 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Build the registry over the injected environment: it loads the checkouts document up
+ * front, serializes remembers through one promise queue, and `start` re-checks every remembered
+ * checkout while `stop` drains the queue and stops every child. */
 export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
   let doc: CheckoutsDocument = loadCheckoutsDocument(env.file);
   const sessions = new Map<string, WatchSession>();

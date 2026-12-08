@@ -17,9 +17,13 @@ import { runTumwaterPaseo } from "./tumwater-cli.js";
 /** The README's Install section on GitHub — both installation links point here. */
 export const TUMWATER_INSTALL_URL = "https://github.com/znation/tumwater#install";
 
+/** The description the provider list shows for the Tumwater provider. */
 export const TUMWATER_PROVIDER_DESCRIPTION =
   "A tumwater team works this repository: one director steers, work roles implement, and tumwater merges what passes review.";
 
+/** Assemble the registration `index.server.ts` hands to Paseo: the ACP provider that runs
+ * `tumwater acp`, plus the installation section — both links point at the README's Install
+ * section, `inspect` and `checkForUpdates` below answer it. */
 export function buildTumwaterProvider(): ProviderRegistration {
   return {
     ...runAcpProvider({

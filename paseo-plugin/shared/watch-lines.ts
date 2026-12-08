@@ -28,6 +28,8 @@ export interface CardWatchLine {
   card: unknown;
 }
 
+/** The three line kinds `tumwater paseo watch` prints on stdout, one JSON value each; each
+ * member above documents what its kind carries. */
 export type WatchLine = NotifyWatchLine | CursorWatchLine | CardWatchLine;
 
 /** Parse one output line. A line that is not JSON, carries an unknown `kind`, or misses a

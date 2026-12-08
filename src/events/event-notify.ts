@@ -87,6 +87,10 @@ interface NotifyGapGate {
   flushAll(): void;
 }
 
+/** Build the per-type gap gate over the injected clock and scheduler: an event past the gap
+ * pages now and supersedes anything still held for the type; one in the gap holds and pages at
+ * gap end with the others' count. A type's clock moves only when `page` reports the page was
+ * dispatched, so an undelivered page is not credited as one. */
 export function createNotifyGapGate(options: NotifyGapGateOptions): NotifyGapGate {
   const lastSpawnAt = new Map<string, number>();
   const pending = new Map<string, { event: HarnessEvent; held: number; cancel: () => void }>();
