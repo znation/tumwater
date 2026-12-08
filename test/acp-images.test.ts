@@ -41,9 +41,10 @@ test("imageDataToInputs names each block from its mime type's extension", () => 
     { type: "image", data: b64("d"), mimeType: "image/webp" },
     { type: "image", data: b64("e"), mimeType: "image/tiff" }, // Unread: subtype kept.
     { type: "image", data: b64("f") }, // No mime: named "image" whole.
+    { type: "image", data: b64("g"), mimeType: "application/pdf" }, // Not an image mime: "image" whole.
   ]));
   assert.deepEqual(inputs.map((i) => i.name), [
-    "image.png", "image.jpg", "image.jpg", "image.webp", "image.tiff", "image",
+    "image.png", "image.jpg", "image.jpg", "image.webp", "image.tiff", "image", "image",
   ]);
   assert.equal(inputs[0]!.dataBase64, b64("a"));
 });

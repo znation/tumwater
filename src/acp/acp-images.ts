@@ -40,12 +40,17 @@ export function imageDataBlocks(prompt: unknown): PromptBlock[] {
 
 /** The file name one image block queues under: the mime's mapped name, or the subtype kept
  * as the extension for the inbox's unsupported-type wording to catch. A missing or malformed
- * mime types the block `image` whole, which the extension rule refuses by echoing the name. */
+ * mime types the block `image` whole, which the extension rule refuses by echoing the name —
+ * malformed includes a string that is not an `image/…` mime at all: slicing six characters
+ * off `application/pdf` would name the block `image.tionpdf`, nonsense the refusal would
+ * echo, so a non-image mime also falls back to the plain `image` name. */
 function imageNameFor(mimeType: unknown): string {
   if (typeof mimeType !== "string") return "image";
-  const mapped = MIME_NAMES.get(mimeType.toLowerCase());
+  const lowered = mimeType.toLowerCase();
+  const mapped = MIME_NAMES.get(lowered);
   if (mapped !== undefined) return mapped;
-  const subtype = mimeType.slice("image/".length).replace(/[^a-z0-9]/gi, "");
+  if (!lowered.startsWith("image/")) return "image";
+  const subtype = lowered.slice("image/".length).replace(/[^a-z0-9]/gi, "");
   return subtype === "" ? "image" : `image.${subtype}`;
 }
 
