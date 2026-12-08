@@ -59,6 +59,48 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
+### docs/config.md's `maxDailyCostUsdPerRole` and `quietHoursPerRole` rows omit the shipped director exemption and the role-key validation rule; state both in config.md and feature-per-role-spending.md, and a doc-scan test pins them (planned 2026-12-07 by the plan role; independent of the waiting Paseo series — no waiting, pending or done entry covers docs/config.md's two per-role-map rows or their director-exemption/validation claims; touches docs/config.md docs/feature-per-role-spending.md test/docs-config-per-role-gates.test.ts)
+
+**Goal.** An operator reading the config reference learns two things about the per-role
+maps only from the source: the director is exempt from both (src/gates/role-cap-gates.ts's
+per-runner skip and src/scheduling/quiet-hours.ts's held-roles helper exclude the director —
+both documented in docs/how-it-works.md but not in docs/config.md's own rows), and every key
+must name a known role — built-in or `customRoles` — because `checkPerRoleMap` in
+src/config/config-validation-roles.ts routes both sections through `checkKnownRoleId`, so a
+typo'd id fails validation naming the offending key and id instead of silently no-opping
+the cap or window (the behavior is already pinned in test/config-validation-limits.test.ts;
+the docs never say it). Today docs/config.md's `maxDailyCostUsdPerRole` row says only "0
+disable`s that role's cap and an absent role is uncapped", the `quietHoursPerRole` row
+says only the either-window rule, and docs/feature-per-role-spending.md's Budget gates
+bullet omits the director exemption.
+
+**Approach.** Extend the two rows in docs/config.md's key table: each names the director
+exemption and states that a key naming an unknown role fails config validation with an
+error quoting the key and id (a typo never silently disables the entry). Add one sentence
+to docs/feature-per-role-spending.md's per-role cap bullet recording the exemption.
+Then add test/docs-config-per-role-gates.test.ts in the doc-scan shape of
+test/docs-per-role-spending.test.ts: read docs/config.md, assert each of the two rows
+mentions the director exemption and the unknown-key validation rule, and assert the
+behavior the rows claim — `validateConfig` rejects `{ "maxDailyCostUsdPerRole": {
+"organiz": 1 } }` and `{ "quietHoursPerRole": { "organiz": "23:00-07:00" } }` with an
+error naming the offending key and id — so removing either the doc claim or the validation
+fails the test. Test and docs only; no source change.
+
+**Files touched.** docs/config.md, docs/feature-per-role-spending.md,
+test/docs-config-per-role-gates.test.ts.
+
+**Acceptance criteria.**
+- Both docs/config.md rows state that the director is exempt and that a key naming an
+  unknown role fails validation naming the key and id; an operator reading only the table
+  knows a typo'd role id is refused at config time and that the director never runs under a
+  per-role cap or window.
+- docs/feature-per-role-spending.md's per-role cap bullet says the director is exempt.
+- test/docs-config-per-role-gates.test.ts passes against the docs as merged, and fails
+  when either row drops the director or validation sentence, and also fails if
+  `checkPerRoleMap` stops rejecting unknown ids (the validateConfig assertions in the test
+  go red), so a doc claim without shipped behavior behind it cannot stand.
+- The project's checks pass; the rest of both docs is unchanged.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
