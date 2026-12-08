@@ -26,6 +26,18 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
+### `the reviewer's suite-rerun tripwire warns nothing — the module is dead and its docs claim live wiring` (found by the coverage role 2026-12-07)
+
+Symptom: a reviewer that re-runs the full suite on a verified tree (the 2026-09-23 behavior src/review/suite-rerun.ts exists to catch) emits no warning event, so the digest cannot count it — yet the module is 100% line-covered and its test file green, and four doc comments describe the wiring as live. Evidence: `grep -rn 'suiteRerunWarning\|runsFullSuite' src/` hits only src/review/suite-rerun.ts itself — zero callers. The `onToolCallStart` hook the module's docs name as the collection seam has zero src providers: declared in src/agent/agent-run.ts:150, forwarded at src/agent/agent-spawn.ts:268, consumed by src/pi/pi-stream.ts's parser — and nothing passes it. Stale claims: suite-rerun.ts's header ("review.ts feeds the reviewer's tool calls through suiteRerunWarning and logs a warning … so the digest can count it"), pi-stream.ts:354 ("the review gate's suite-rerun tripwire"), agent-run.ts:147-149 ("the review gate collects its reviewer's calls through this"), codex-stream.ts:48 and :60.
+
+Cause: the pre-merge reviewer's retirement was planned and executed — part 3l/3 deleted the tripwire's cases from test/review-precheck.test.ts (2026-10-24), and 919489e3e (2026-10-29) deleted src/review/review-run.ts, the only production caller (`const rerun = suiteRerunWarning(reviewerCalls); if (rerun) warnEventBestEffort(root, role, rerun);`). The cleanup left suite-rerun.ts, its tests, and the hook chain as orphans, and missed the comments naming the wiring.
+
+Fix — one of the two, the operator's backlog steers which:
+- **Retire the orphan** (follows the landed retirement): delete src/review/suite-rerun.ts and test/suite-rerun.test.ts; drop the unused `onToolCallStart` parameter from the PiStreamParser constructor (pi-stream.ts), agent-spawn.ts, and agent-run.ts's option (test/pi-parser.test.ts drives that hook directly and test/codex-run.test.ts asserts `suiteRerunWarning(calls)` near its line 362 — both move or go with it); sweep the four stale comments.
+- **Or re-wire it** if the digest should still count suite re-runs: plan the wiring — the reviewer-run seam (GateRunsPi, src/runner/runner-pi.ts) supplies `onToolCallStart`, and the review path logs the warning (review.ts already imports warnEventBestEffort) — with a pipeline-level test pinning the wiring, because unit tests over the module are exactly the assurance that let this die unnoticed.
+
+**Validation gap:** no-repro — nothing fails today; the finding is the absence, proven by the greps above and the deleted caller in 919489e3e's diff.
+
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
