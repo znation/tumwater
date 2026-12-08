@@ -134,6 +134,7 @@ direct merges) and can hand it work, from any Paseo client.
 - test/paseo-plugin.test.ts: the plugin's tool names equal `PASEO_AGENT_TOOLS`.
 
 ### Paseo plugin, part 11/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-search.test.ts)
+**Needs review 2026-12-07 by feature: too large for one run** — requires a new search subsystem (`src/paseo/paseo-search.ts` with event-log run matching, backlog entry search, transcript rendering, GitHub URL resolution), a new CLI subcommand with flag parsing, plugin attachment source (shared + server), wiring into both plugin entry points, and tests. 12+ files, a genuinely new subsystem.
 
 **Goal.** "Why did bugfix run 812 fail?" asked of any agent with that run attached, from the phone
 as well as the desk.
