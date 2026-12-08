@@ -59,8 +59,9 @@ interface OpencodeErrorClassification {
 };
 
 /** Is this the free tier's intermittent refusal (a provider failure, not a config error)?
- * Three refusals in a row move the tier to its fallback through the existing model-failure
- * episode. Typed `provider.auth` WITH status 403 — the free tier's own refusal — or the
+ * The refusal classifies as a transient backend failure, and the run's usage records the
+ * `opencode_free_tier_refused` warning once (warnings() adds it lazily). Typed
+ * `provider.auth` WITH status 403 — the free tier's own refusal — or the
  * text naming the free tier. A `provider.auth` with any other status (a 401 bad
  * credential) is not a refusal and falls through to the config-error row. */
 function freeTierClassification(type: string, status: unknown, message: string): OpencodeErrorClassification | undefined {

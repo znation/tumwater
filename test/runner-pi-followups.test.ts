@@ -109,7 +109,7 @@ test("requestSummary carries the role notes path, like the authoring run", async
 test("a follow-up that runs on a claude seam writes its native log under that seam's name", async () => {
   // PLANS.md "Mixed claude + pi fleets, part 2/4", gap 4: the follow-up (requestFollowUp)
   // must pass its effective config to runnerPiOpts, so a SUMMARY turn running on the claude
-  // fallback during a model-failure episode writes its native log (and computes its
+  // seam writes its native log (and computes its
   // authoring budget) under the claude seam, never the pi primary.
   const root = tmpdir();
   await withClaudeReplay(
@@ -119,7 +119,7 @@ test("a follow-up that runs on a claude seam writes its native log under that se
     ],
     async () => {
       // The role's own config is a PI seam; the follow-up we hand it runs on the claude seam
-      // (a model-failure fallback to the other backend). Resolving that seam through
+      // (a different backend than the role's pi primary). Resolving that seam through
       // configForRole gives a well-formed agent run config.
       const roleCfg = defaultConfig();
       roleCfg.backend = "pi";

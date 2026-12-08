@@ -71,7 +71,7 @@ interface SeamPair {
 
 /** Every model a seam can run, paired with its backend (plans/agent-backends.md "Config"): the
  * distinct pairs of the one seamsInUse list — every enabled role, the review gate, the
- * resolver, the director, and each tier's budget/model-failure fallback — so a claude or pi
+ * resolver, the director, and each tier's budget fallback — so a claude or pi
  * pair that exists only as a fallback is checked exactly like a primary one. Deduplicated by
  * backend/provider/model, so a model reached through several surfaces is checked once. */
 export function seamPairs(config: TumwaterConfig): SeamPair[] {
