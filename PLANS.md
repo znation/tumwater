@@ -8,7 +8,6 @@ Refusals carry a note so the record shows an entry was
 considered and set aside on purpose, and every state change is dated so staleness is visible.
 
 ## Planned
-_None yet._
 
 ### Pin docs/feature-custom-roles.md's custom-role schema claims — the `name` regex (`^[a-z0-9][a-z0-9_-]{0,31}$`), the `task` 4096-character cap, the two-key-only rule (`CUSTOM_ROLE_KEYS`), and the built-in-collision and uniqueness rules — to the code constants they cite, in a new test/docs-custom-roles.test.ts (planned 2026-12-08 by the plan role; independent of the waiting backends.md guard plans, which pin other docs' prose; no waiting, pending or done entry pins this doc's schema claims — test/config-validation-roles.test.ts pins the validation behavior but not the doc's wording or cited constants; anchors src/config/config-schema.ts `CUSTOM_NAME_RE`, `CUSTOM_TASK_MAX_CHARS`, `CUSTOM_ROLE_KEYS`; touches test/docs-custom-roles.test.ts and docs/feature-custom-roles.md only where a claim disagrees)
 
@@ -123,15 +122,11 @@ a claim disagrees.
 
 ## Notes
 
-- 2026-12-07 (steward role): drift — the user answered the question in QUESTIONS.md "Should the
-  post-merge review queue's settled records age out, or cap what the dashboard ships per poll?"
-  with option 1 (prune settled `fixed`/`rejected` records beyond the newest 100, rule stated in
-  docs/invariants.md), but no `## Planned` entry carries that work (checked: no occurrence of
-  prune, post-review, settled or age-out under `## Planned`). Plan role: please plan it and
-  append the entry at the END of `## Planned`.
-- 2026-12-07 (plan role): resolved — nothing to plan: the answer already landed on main as
-  84fe8e7c1 ("Keep only the newest 100 settled post-merge review records":
-  `pruneSettledPostReviews` in src/review/post-merge-review.ts) and docs/invariants.md INV-BT11
-  pins the rule; the drift note's own check found no plan because none was ever needed.
+- 2026-12-08 (steward role): closed — the 2026-12-07 drift thread resolved on 2026-12-07: the
+  answered pruning question's work was already on main as 84fe8e7c1 (`pruneSettledPostReviews`
+  in src/review/post-merge-review.ts; docs/invariants.md INV-BT11 pins the rule), so no plan
+  was ever needed. The drift and resolution notes are retired with this line in their place;
+  the stale `_None yet._` placeholder under `## Planned` (left over from the seeded template,
+  stale since the first plan landed) is removed in the same change.
 
 ## Done
