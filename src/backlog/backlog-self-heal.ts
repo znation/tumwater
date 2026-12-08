@@ -7,10 +7,9 @@ import { refusalNote, mergedPrerequisiteRanges } from "./backlog-eligibility.js"
 import { plannedPartKeys, prerequisitesMerged } from "./backlog-parts.js";
 import { tryReleaseEntry } from "./backlog-release.js";
 import { commitOperatorBacklogEdit } from "./backlog-commit.js";
-import fs from "node:fs";
 import path from "node:path";
 import { stampedSubject } from "../run/commit-message.js";
-import { writeTextAtomic } from "../files/files.js";
+import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 
 /** How often the running team re-scans for stale refusals. An opinionated default;
  * no config key. */
@@ -25,14 +24,6 @@ const KIND_FILE: Record<"plan" | "bug", "PLANS.md" | "BUGS.md"> = { plan: "PLANS
 interface ReleasedEntry {
   file: "PLANS.md" | "BUGS.md";
   title: string;
-}
-
-function readFileSafe(root: string, file: string): string | null {
-  try {
-    return fs.readFileSync(path.join(root, file), "utf8");
-  } catch {
-    return null;
-  }
 }
 
 /** Lift every `Refused …` note whose own text names a `part N/M` prerequisite that has since
@@ -69,11 +60,11 @@ export async function releaseStaleRefusals(
         released.push({ file, title: entry.title });
       }
       if (changed) {
-        const content = readFileSafe(root, file);
+        const content = readTextOrNull(path.join(root, file));
         const ok = await commitOperatorBacklogEdit(root, file, stampedSubject("operator", "Release stale refusals")); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
         // A commit that cannot land (no git, or off the base branch) restores the file; the
         // lift must survive regardless — the caller only cares that the lift is written.
-        if (!ok && content !== null && readFileSafe(root, file) !== content) {
+        if (!ok && content !== null && readTextOrNull(path.join(root, file)) !== content) {
           writeTextAtomic(path.join(root, file), content);
         }
       }

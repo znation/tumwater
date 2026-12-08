@@ -14,9 +14,8 @@ import { readGithubIssues } from "../github/github-issues-state.js";
 import { mirroredNumbersOf } from "../github/issue-mirrors.js";
 import { fenceTracker, headingTitle } from "./backlog-md.js";
 import { stampedSubject } from "../run/commit-message.js";
-import { writeTextAtomic } from "../files/files.js";
+import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
-import fs from "node:fs";
 import path from "node:path";
 
 /** One entry the pass noted: its backlog file and heading. */
@@ -56,14 +55,6 @@ function listedNumbersOf(line: string): number[] | null {
 function noteDateOf(line: string): string | null {
   const m = MIRROR_NOTE_RE.exec(line);
   return m === null ? null : (m[1] ?? null);
-}
-
-function readFileSafe(root: string, file: string): string | null {
-  try {
-    return fs.readFileSync(path.join(root, file), "utf8");
-  } catch {
-    return null;
-  }
 }
 
 /** One file's pass: insert or lift note lines on the open entries whose heading mirrors a lost
@@ -169,7 +160,7 @@ export async function noteUpstreamClosedMirrors(root: string): Promise<NotedEntr
       ["PLANS.md", "Planned", plannedPlanEntries(root)],
       ["BUGS.md", "Open", openBugEntries(root)],
     ] as const) {
-      const text = readFileSafe(root, file);
+      const text = readTextOrNull(path.join(root, file));
       if (text === null) continue;
       const result = noteFile(text, section, entries, closed, today);
       if (result === null) continue;
@@ -182,7 +173,7 @@ export async function noteUpstreamClosedMirrors(root: string): Promise<NotedEntr
       );
       // A commit that cannot land (no git, or off the base branch) restores the file, the same
       // guarantee releaseStaleRefusals keeps.
-      if (!ok && readFileSafe(root, file) !== result.text) {
+      if (!ok && readTextOrNull(path.join(root, file)) !== result.text) {
         writeTextAtomic(path.join(root, file), prior);
       }
       for (const title of result.titles) noted.push({ file, title });
