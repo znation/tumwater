@@ -6,6 +6,17 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### docs/cli.md says `logs --transcript` refuses `-f/--follow`, but the command follows and the doc's own usage line lists the flag (found by the qa role 2026-12-07)
+
+docs/cli.md's "Check state" row (line 62) describes `tumwater logs --transcript <id>` twice, contradicting itself: the usage synopsis right before the parenthetical lists `[-f/--follow]` ("`tumwater logs --transcript <id> [-f/--follow] [-n N] [--prompt] [--grep <text>] [--json]`"), while the parenthetical's closing clause states "it refuses `-f/--follow` and composes with `-n`, `--prompt` and `--grep`". The implementation supports follow: `cmdLogsTranscript` (src/cli/cli-log-commands.ts) prints the last `-n` window, then follows the role's pi log via `followUntilParentGone`, refusing `-f` only beside `--json`; and the tests pin the live behavior (test/cli-log-commands.test.ts: "logs --transcript -f follows a transcript created after startup…" and "logs --transcript -f ends once its parent is gone"). So the prose clause is the stale half — a first-time user reading it would never use a working watch mode.
+
+Repro (offline, built fresh at main tip c92db219):
+
+1. `mktemp -d` scratch, `git init -b main`, `tumwater init "brief"`, one deterministic round: `env -u TUMWATER_SUPERVISOR_PID -u TUMWATER_SUPERVISED TUMWATER_PI_BIN=<fake-pi shim printing a message_end> tumwater run --once` — one run_end per active role lands in the log.
+2. `tumwater logs --transcript director -f` → expected per the doc prose: a refusal; actual: it prints the transcript window and follows the pi log (verified to exit on its own once the starting shell died, the documented follow contract). `tumwater logs --transcript director -f --json` → refuses with "logs --transcript --json prints one document; -f/--follow repaints a live view — drop one of them" (exit 1), which is the only refusal the code makes.
+
+Fix: drop "it refuses `-f/--follow`" from that clause (and, if the intent was to document the `--json` rival, say it the way the `--start-log` clause does).
+
 ### `a failure naming only main's known failures approves without a re-run` failed once under load, then passed on the same tree (flake) (found by the ci role 2026-12-04)
 **Needs review 2026-12-06 by director: park as an unreproducible environmental flake, or keep open so the next red run names the cause — recommendation: keep open.** Traced (director, this run): the bugfix handoff's mis-dispatch theory needs a refinement — test/fixtures/fake-npm.sh execs a registered body only when `cmp -s` confirms the discovered manifest is byte-identical to the registered one, so a cksum collision cannot dispatch to a different manifest; a lone `["gate","passed"]` event with an approved decision instead requires the check to have exec'd SOME registered exit-0 body — the fixture root's `build: "exit 0"` or either fixture's `test:rerun: "true"` (test/fixtures/precheck-attr-fixtures.ts registers both) — a cwd/PWD or script-name resolution issue inside the suite-env fake-npm path, not the pre-check logic. The staged diagnostics (script, durationMs, failingTests, warnings, quarantine store) name exactly that on the next red run, but they are not on main until the bugfix run merges; bugfix's 8 suite-env re-runs were green. The user must decide: keep the entry open pending that red run, or close it as an environmental flake the team cannot force.
 
