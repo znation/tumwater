@@ -215,50 +215,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### Split runAcpServer's handleRequest switch into a per-method handler module (planned 2026-12-07 by the organize role, which measured the shape and held it too large for one run; touches src/acp/acp-server.ts, new src/acp/acp-server-handlers.ts)
-
-**Needs review 2026-12-07 by feature: plan defect — deliverable already exists on main.** Commit 0341cd509 (merged by the feature role) landed exactly this split: src/acp/acp-server-handlers.ts exports AcpServerCtx, the seven handle* methods and handleRequest/handleNotify; src/acp/acp-server.ts is 131 lines of wiring; the largest function across both files is agentCapabilities at 65 lines (under the ~80 criterion); grep for handleRequest finds only the new dispatch and its definition, no stale reference. The plan role should retire this entry.
-
-**Goal.** Give `tumwater acp`'s server a readable seam: today `runAcpServer`
-(src/acp/acp-server.ts:195-665) is one ~470-line closure factory, and inside it
-`handleRequest` (lines 324-612) is a ~290-line switch over the seven RPC methods with
-`session/prompt` alone at ~100 lines (lines 501-601). The handler bodies close over
-mutable state (`sessions`, `inPrompt`, `pendingCancels`), the resolved dependencies, and
-the `server`'s `sendNotification`, so no method is nameable or testable on its own, and
-every change to one method's behavior lands as an edit inside the same giant closure.
-The cost is concrete: recent feature work (Paseo plugin parts 6/10 and 12/13, PLANS-DONE.md)
-kept landing in this one function.
-
-**Approach.**
-- New `src/acp/acp-server-handlers.ts` exporting an `AcpServerCtx` interface — the
-  resolved dependencies (resolveToplevel, readBranch, hasConfig, newSessionId, version,
-  sessionOpen, controls), the mutable state (sessions, inPrompt, pendingCancels), and a
-  `send(sessionId, update)` path wrapping `server.sendNotification` — plus the seven
-  hoisted methods `handleInitialize`, `handleSessionNew`, `handleSessionResume`,
-  `handleSessionSetConfigOption`, `handleSessionSetMode`, `handleSessionPrompt`,
-  `handleSessionCancel`, each a module function taking `(ctx, args)` and returning the
-  same value or throwing the same `RpcError` as today's case.
-- Move the seven helper closures (sendUpdatesAfterResponse, commandContext, syncFromContext,
-  sessionCardSink, sessionConfigOptions, attachFeed, startSessionTurn; lines 215-323)
-  into the same module as module functions taking the ctx; wherever a body calls
-  `server.sendNotification` directly, route it through `ctx.send`.
-- `session/prompt`'s slash-command and attachment steps (the `/prompt <role>` resolution,
-  the image-on-command refusal, the availability re-announce) hoist into named helpers
-  beside `handleSessionPrompt`, keeping the case's own flow legible.
-- `src/acp/acp-server.ts` keeps `agentInfo`/`agentCapabilities` and the module constants,
-  and `runAcpServer` shrinks to wiring: resolve deps, build state and ctx, dispatch
-  `handleRequest`/`handleNotify` to the handler module, and return the server. Dependency
-  direction: acp-server.ts imports acp-server-handlers.ts, never the reverse (or the two
-  modules cycle).
-
-**Acceptance criteria.**
-- The project's check passes; every existing test/acp-*.test.ts passes unchanged — this is
-  a move, not a behavior change, and the tests drive the server over stdio.
-- test/exports.test.ts passes: acp-server-handlers.ts exports only what
-  acp-server.ts and the tests import.
-- No function in src/acp/ exceeds ~80 lines after the move, and `grep -rn handleRequest`
-  over source, tests and docs finds no stale reference.
-
 ### The numeric defaults docs/how-it-works.md quotes are pinned to the code constants they cite — a docs-parity test extracts each quoted figure from the prose and compares it against the exported constant, so a retuned timeout, cooldown or cap cannot leave the guide stale (planned 2026-12-07 by the plan role; anchors src/build/build-check-detect.ts `BUILD_CHECK_TIMEOUT_MS`, src/config/config-views.ts `REVIEW_TIMEOUT_S`/`FALLBACK_REVIEW_TIMEOUT_S`, src/config/config.ts `defaultConfig` (`diskHoldGB`), src/baseline/main-guardrails.ts `QUARANTINE_AGE_MS`/`QUARANTINE_WARN_COUNT`, src/review/known-flakes.ts `QUARANTINE_MAX`, src/budget/fallback-breaker.ts `FALLBACK_BREAKER_POLICY`, src/roles/role-notes-write.ts `ROLE_NOTES_MAX_BYTES`/`ROLE_LESSONS_MAX_COUNT`/`ROLE_LESSON_MAX_BYTES`/`ROLE_LESSONS_MAX_BYTES`, src/baseline/main-watch-full.ts `fullIntervalMs`; touches a new test/docs-how-it-works.test.ts and docs/how-it-works.md only where a quoted figure disagrees)
 
 **Goal.** docs/how-it-works.md quotes concrete figures in prose — `check.timeoutSeconds` (default 300),
