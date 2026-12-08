@@ -53,6 +53,17 @@ function isLevel(value: unknown): value is FeedLevel {
   return value === "quiet" || value === "merges" || value === "all";
 }
 
+/** True when a cursor field carries a byte offset or epoch-millisecond stamp the readers can
+ * actually use: a non-negative safe integer. A bare `typeof number` lets a hand-edited file
+ * plant negatives, fractions or `1e999` (which JSON reads as Infinity), and the reattach gap
+ * read compares against them directly (`ev.ts > cursor.ts`): a negative ts counts the team's
+ * whole history as the gap, an Infinity ts silently empties it, and a non-integer offset
+ * persists into the next process's state. The writer only ever stores real stamps, so the
+ * guard rejects nothing legitimate. */
+function isCursorStamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 /** The state a fresh session/open starts from. */
 export function initialState(cwd: string, cursor: AcpCursor, feed: FeedLevel): AcpSessionState {
   return { cwd, cursor, feed, pendingPrompts: [], updatedAt: 0 };
@@ -72,8 +83,8 @@ export function loadSessionState(root: string, sessionId: string): AcpSessionSta
   if (
     typeof raw.cwd !== "string" ||
     typeof cursor !== "object" || cursor === null ||
-    typeof (cursor as AcpCursor).offset !== "number" ||
-    typeof (cursor as AcpCursor).ts !== "number" ||
+    !isCursorStamp((cursor as AcpCursor).offset) ||
+    !isCursorStamp((cursor as AcpCursor).ts) ||
     !isLevel(raw.feed) ||
     !Array.isArray(pending) ||
     // Every pending entry must carry the three strings the reattach catch-up reads off it

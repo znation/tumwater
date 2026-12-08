@@ -305,6 +305,40 @@ test("a state file with a malformed pending prompt reads as an unknown session",
   assert.equal(loadSessionState(dir, sessionId)?.pendingPrompts.length, 1);
 });
 
+test("a state file whose cursor carries an unusable stamp reads as an unknown session", () => {
+  const dir = repo();
+  const sessionId = "tw-aabbccdd";
+  const file = acpSessionStatePath(dir, sessionId);
+  const base = { cwd: dir, feed: "merges", updatedAt: 0, pendingPrompts: [] };
+  const write = (cursor: unknown): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ ...base, cursor }));
+  };
+  // A negative ts would count the team's whole history as the reattach gap…
+  write({ offset: 0, ts: -1 });
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // …and a hand-written `1e999` (which JSON.parse reads as Infinity) would silently empty it.
+  // Written as raw text because JSON.stringify turns Infinity into null — the shape a hand edit,
+  // not the writer, produces.
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `{"cwd": ${JSON.stringify(dir)}, "cursor": {"offset": 0, "ts": 1e999},
+    "feed": "merges", "updatedAt": 0, "pendingPrompts": []}`);
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // A fractional or negative offset persists a cursor no follow can seed at.
+  write({ offset: 1.5, ts: 0 });
+  assert.equal(loadSessionState(dir, sessionId), null);
+  write({ offset: -1, ts: 0 });
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // Past Number.MAX_SAFE_INTEGER the stamp is not a millisecond count any reader can compare.
+  write({ offset: 0, ts: 2 ** 53 });
+  assert.equal(loadSessionState(dir, sessionId), null);
+  // The boundary values the writer actually produces still load untouched.
+  write({ offset: 0, ts: 0 });
+  assert.deepEqual(loadSessionState(dir, sessionId)?.cursor, { offset: 0, ts: 0 });
+  write({ offset: 4096, ts: 1733600000000 });
+  assert.deepEqual(loadSessionState(dir, sessionId)?.cursor, { offset: 4096, ts: 1733600000000 });
+});
+
 test("resume from a state file with a malformed pending prompt asks for a new agent", async () => {
   const dir = repo();
   const sessionId = "tw-aabbccdd";
