@@ -181,6 +181,32 @@ test("reexecSelf exits with the child's code; a null code or spawn error becomes
   }), 1, "a failed spawn exits 1");
 });
 
+test("reexecSelf names the spawn error on stderr before exiting 1", () => {
+  // A failed spawn (ENOENT, EACCES) used to end the dashboard on the bare code, so the
+  // operator got no reason. The error must be named on stderr before the exit.
+  const { spawnImpl, children } = fakeSpawn();
+  const realExit = process.exit;
+  const realWrite = process.stderr.write.bind(process.stderr);
+  const written: string[] = [];
+  let code = -1;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  process.exit = ((c?: number) => {
+    code = c ?? 0;
+    throw new ExitError(c ?? 0);
+  }) as typeof process.exit;
+  try {
+    reexecSelf(spawnImpl);
+    children[0]?.error?.(new Error("spawn ENOENT"));
+  } catch (err) {
+    if (!(err instanceof ExitError)) throw err;
+  } finally {
+    process.exit = realExit;
+    process.stderr.write = realWrite;
+  }
+  assert.equal(code, 1, "the failed spawn still exits 1");
+  assert.deepEqual(written, ["tumwater gui: failed to start the reloaded dashboard: spawn ENOENT\n"]);
+});
+
 test("reexecSelf respawns a sibling on the child's restart code — depth stays at two across reloads", () => {
   // BUGS.md 2026-09-30: the old shape spawned one child and exited with its code, so each
   // reload wrapped another idle wrapper onto the process chain. The supervisor shape: the

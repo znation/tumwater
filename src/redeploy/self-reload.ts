@@ -116,7 +116,12 @@ export function reexecSelf(spawnImpl: ReloadSpawn = spawn): void {
       if (code === RESTART_EXIT_CODE) supervise();
       else process.exit(code ?? 1);
     });
-    child.on("error", () => process.exit(1));
+    // A failed spawn (ENOENT, EACCES) ends the dashboard — but a bare exit code tells the
+    // operator nothing about why, so name the error on stderr before handing it back.
+    child.on("error", (err) => {
+      process.stderr.write(`tumwater gui: failed to start the reloaded dashboard: ${err.message}\n`);
+      process.exit(1);
+    });
   };
   supervise();
 }
