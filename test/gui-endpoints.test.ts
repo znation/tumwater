@@ -3034,7 +3034,7 @@ test("handleRoleLessons refuses a corrupted store with 400 and does not clear it
 });
 
 // The live server's dispatch arm for POST /api/role-lessons — the method+path match that turns
-// the drawer's Clear button (gui-client-boot.ts's postAction) into this handler. The unit tests
+// the drawer's Clear button (gui-client-run-act.ts's postAction) into this handler. The unit tests
 // above hand the body to the handler directly, so a renamed path or a dropped arm would leave
 // them all green while the button 404s.
 test("the live server routes POST /api/role-lessons to the handler and refuses other methods", async () => {

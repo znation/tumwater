@@ -72,7 +72,7 @@ test("a stale build renders the sidebar Build row's refresh icon as the restart 
     build: { sha: "a".repeat(40), stale: true, aheadCommits: 3 },
   });
   // The exact markup alertParts() emits for the build alert's restartable icon: the global
-  // [data-act='restart'] handler in gui-client-boot.ts dispatches it with no new wiring.
+  // [data-act='restart'] handler in gui-client-run-act.ts dispatches it with no new wiring.
   assert.match(panels.statuschips!,
     /<button type='button' class='alert-icon' data-act='restart' title='Restart onto the update now'><i:refresh><\/button>/,
     "the stale build's icon is the same restart button the alert carries");

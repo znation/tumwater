@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { clientScope } from "./helpers/gui-client-scope.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
 
-// The dashboard's view routing (src/ui/gui/gui-client-boot.ts's view-routing region): the
+// The dashboard's view routing (src/ui/gui/gui-client-boot.ts's view-routing region) and its
+// global action dispatcher (src/ui/gui/gui-client-run-act.ts's run-act region): the
 // #fragment-driven switchView/route pair the page's tabs, Back/Forward buttons, and
 // #role/<role> drawer links all run through. The pattern test/gui-client.test.ts uses:
 // clientScope runs the marked region with stand-ins for the DOM and the render helpers.
