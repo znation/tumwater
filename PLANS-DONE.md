@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 5a/13: the dashboard records its bound address in `.tumwater/state/gui.json` while it listens and removes it when it closes, and `tumwater paseo status` reports `dashboardUrl` only for a live loopback bind without a token (planned 2026-12-07 by the plan role, reworking the operator's part 5/13: the feature role returned its plan defect — the design does not match Paseo plugin SDK 0.18.2 — and the defect named this tumwater-side half sound; sibling 5b/13 builds the plugin surface on it; design in plans/paseo-plugin.md "Status at a glance"; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts test/cli-gui.test.ts test/paseo-status.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** A running dashboard publishes its address where anything on the machine can read it, and
+`tumwater paseo status` turns that record into a `dashboardUrl` only when it is safe to share.
+
+**Approach.**
+- src/paths.ts: export `guiAddressPath(root)` → `.tumwater/state/gui.json`, beside the existing
+  state-path helpers.
+- src/gui/gui-server.ts `startGuiListener`: once the server listens, write `{ host: "127.0.0.1" | "*",
+  port, token: boolean, pid }` atomically (`host` is `"*"` for the all-interfaces bind, the
+  loopback address otherwise; `token` is whether a non-empty token gates the routes; `pid` is
+  `process.pid`, so a stale file is detectable); remove the file on the server's `close` (the
+  reload/self-exit paths all close the server). A bind error writes nothing.
+- src/paseo/paseo-status.ts: `collectStatusRow` reads the record and hands `buildStatusRow` a new
+  `dashboardUrl` fact (the builder stays pure over `PaseoStatusFacts`); the collector fills it only
+  when the file exists, `token` is false, `host` names loopback, and the recorded pid is alive
+  (`process.kill(pid, 0)`), and sets `http://127.0.0.1:<port>/` — otherwise `null` (today's
+  hard-coded `null`). Update the two doc comments that name "part 5/13" to name part 5a/13.
+
+**Acceptance criteria.**
+- test/cli-gui.test.ts (its `spawnGuiOnFreePort` helper): a spawned `tumwater gui` writes
+  `.tumwater/state/gui.json` carrying the port it actually bound and its pid, and killing the
+  process removes the file.
+- test/paseo-status.test.ts: a loopback, tokenless, live-pid record yields
+  `dashboardUrl: "http://127.0.0.1:<port>/"` in the status row; a token-protected record, an
+  `"*"` host, a dead pid, or no file each yield `null`.
+
 ### Complete docs/feature-doctor.md's "Config keys it reads" list to every top-level config key the doctor's own modules read, and remove its references to a `--only` flag that does not exist, pinned by a docs-parity test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight feature entries — no waiting or pending entry names docs/feature-doctor.md, src/doctor/doctor.ts or test/docs-commands.test.ts; touches docs/feature-doctor.md src/doctor/doctor.ts test/docs-commands.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** docs/feature-doctor.md's "Config keys it reads" section names five keys

@@ -4,6 +4,7 @@
  * `tumwater gui` CLI entry (cmdGui) lives in gui/gui-command.ts, which imports startGui from
  * here, so the server and the command that boots it stay adjacent. */
 import http from "node:http";
+import fs from "node:fs";
 import {
   captureStartupBuild,
   createReloadWatch,
@@ -14,6 +15,8 @@ import {
 } from "../redeploy/self-reload.js";
 import { warnEvent, TUMWATER_SOURCE } from "../events/events.js";
 import { errorMessage } from "../text/text.js";
+import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
+import { guiAddressPath } from "../paths.js";
 import { sendJson } from "./gui-http-body.js";
 import {
   guiBindHost,
@@ -65,15 +68,45 @@ const GUI_REQUEST_TIMEOUT_MS = 60_000;
 const GUI_HEADERS_TIMEOUT_MS = 30_000;
 const GUI_KEEP_ALIVE_TIMEOUT_MS = 5_000;
 
+/** Publishes the dashboard's bind record (`.tumwater/state/gui.json`): the bound host ("*" for
+ * the all-interfaces bind, the loopback address otherwise), the port, whether a token gates the
+ * routes, and this process's pid — so a stale record (a SIGKILL'd dashboard) stays detectable.
+ * Best-effort: the record is a convenience for observers (`tumwater paseo status`), never part
+ * of serving, so a failed write takes neither the listen nor the dashboard down. */
+function writeGuiAddressRecord(root: string, host: string, port: number, hasToken: boolean): void {
+  try {
+    writeJsonAtomic(guiAddressPath(root), { host, port, token: hasToken, pid: process.pid });
+  } catch {
+    // The state directory may be unwritable; the dashboard serves either way.
+  }
+}
+
+/** Removes this process's bind record, and only it: the pid guard keeps a reloaded child's
+ * record (written under the child's own pid) from being deleted by the parent's late server
+ * close. Best-effort like the write — cleanup never fails the close. */
+export function removeGuiAddressRecord(root: string): void {
+  try {
+    const record = readJsonFile<{ pid?: unknown }>(guiAddressPath(root));
+    if (record?.pid !== process.pid) return;
+    fs.rmSync(guiAddressPath(root), { force: true });
+  } catch {
+    // The record is already gone or unreadable; there is nothing left to remove.
+  }
+}
+
 /** The listen contract: resolve once the server is listening, reject once on a bind error,
  * and replace the one-shot rejection listener with the post-listen recorder so a socket
  * error after the listen is visible in the event feed instead of a rejected settled
- * promise. One name answers "how does the server bind and resolve once listening?". */
+ * promise. A successful listen also publishes the bind record (writeGuiAddressRecord) and
+ * arms its removal on the server's close — the reload and self-exit paths all close the
+ * server, and a bind error writes nothing. One name answers "how does the server bind and
+ * resolve once listening?". */
 function startGuiListener(
   server: http.Server,
   port: number,
   allInterfaces: boolean,
   root: string,
+  hasToken: boolean,
 ): Promise<http.Server> {
   return new Promise((resolve, reject) => {
     const onListenError = (err: Error): void => reject(err);
@@ -85,6 +118,8 @@ function startGuiListener(
       // visible in the event feed instead of silently leaving a dead dashboard.
       server.removeListener("error", onListenError);
       server.on("error", (err) => recordServerError(root, err));
+      writeGuiAddressRecord(root, allInterfaces ? "*" : "127.0.0.1", port, hasToken);
+      server.once("close", () => removeGuiAddressRecord(root));
       resolve(server);
     };
     const host = guiBindHost(allInterfaces);
@@ -203,5 +238,5 @@ export function startGui(
     }
   });
   armGuiReloadWatches(root, startupBuild, server, watch);
-  return startGuiListener(server, port, allInterfaces, root);
+  return startGuiListener(server, port, allInterfaces, root, token !== "");
 }

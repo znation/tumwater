@@ -3,15 +3,17 @@
  * state needs — the status snapshot, the team liveness reading, and the init check — so the
  * badges, the spend tone and the usage report are tested directly, and the CLI file only
  * resolves paths and prints. Every row carries the team state, the badges tumwater computed,
- * the usage report the plugin's usage source reads, and (null until part 5a/13 records a bind)
- * the dashboard address. */
+ * the usage report the plugin's usage source reads, and the dashboard address — the URL of a
+ * live loopback bind without a token (the bind record gui-server.ts publishes), else null. */
 
 import fs from "node:fs";
 import type { SubscriptionWindowBlock } from "../agent/subscription-account.js";
 import { utilizationPct, windowLabel } from "../agent/subscription-account.js";
 import { budgetReached, budgetWarning } from "../budget/budget.js";
+import { readJsonFile } from "../files/json-files.js";
 import { currentBranch, repoToplevel } from "../git/git.js";
-import { configPath } from "../paths.js";
+import { configPath, guiAddressPath } from "../paths.js";
+import { pidAlive } from "../process/process.js";
 import { snapshot as readSnapshot } from "../status/status-data.js";
 import { teamLiveness, type TeamLiveness } from "../team/team-liveness.js";
 import { dayAt } from "../text/datetime.js";
@@ -73,7 +75,8 @@ export interface PaseoStatusRow {
   questions: number;
   mainRed: boolean;
   budget: { spentUsd: number; capUsd: number; resetsAt: number };
-  /** The dashboard's bound address; null until the part 5a/13 bind record exists. */
+  /** The dashboard's bound address for a live loopback bind without a token, else null
+   * (part 5a/13: the collector reads the bind record gui-server.ts publishes). */
   dashboardUrl: string | null;
   badges: PaseoBadge[];
   usage: PaseoUsage;
@@ -93,6 +96,10 @@ export interface PaseoStatusFacts {
   spentUsd: number;
   capUsd: number;
   subscriptionWindows: SubscriptionWindowBlock[];
+  /** The dashboard's bound address when it is safe to share — a loopback bind without a
+   * token whose recorded pid is alive (part 5a/13's collector verdict); absent or null
+   * otherwise, and the row reports null. */
+  dashboardUrl?: string | null;
   now: Date;
 }
 
@@ -231,7 +238,7 @@ export function buildStatusRow(facts: PaseoStatusFacts): PaseoStatusRow {
       capUsd: facts.capUsd,
       resetsAt: dayAt(-1, facts.now).getTime(),
     },
-    dashboardUrl: null,
+    dashboardUrl: facts.dashboardUrl ?? null,
     badges: badgesFor(facts),
     usage: usageFor(facts),
   };
@@ -267,6 +274,36 @@ function emptyFacts(
   };
 }
 
+/** The bind record gui-server.ts publishes while a dashboard listens (host "*" for the
+ * all-interfaces bind, the loopback address otherwise; token gates the routes; pid makes a
+ * stale record detectable). */
+interface GuiAddressRecord {
+  host?: unknown;
+  port?: unknown;
+  token?: unknown;
+  pid?: unknown;
+}
+
+/** The loopback hosts a bind record may name: the literal the server binds ("127.0.0.1")
+ * and the two spellings a hand-edited or foreign record might use for the same machine. */
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/** The dashboardUrl for a checkout, or null: the record only earns a URL when the bind is
+ * loopback (the URL is this machine's, not a network one), no token gates it (a token never
+ * goes in a URL), its port is a real port, and its recorded pid is still alive — a SIGKILL'd
+ * dashboard leaves the record behind, and pointing at its dead port would be a lie. Missing,
+ * torn or foreign-shaped records read as null, the same no-data policy as every state file. */
+function readDashboardUrl(toplevel: string): string | null {
+  const record = readJsonFile<GuiAddressRecord>(guiAddressPath(toplevel));
+  if (record === null) return null;
+  if (record.token !== false) return null;
+  if (typeof record.host !== "string" || !LOOPBACK_HOSTS.has(record.host)) return null;
+  if (typeof record.port !== "number" || !Number.isInteger(record.port) || record.port <= 0)
+    return null;
+  if (typeof record.pid !== "number" || !pidAlive(record.pid)) return null;
+  return `http://127.0.0.1:${record.port}/`;
+}
+
 /** Gather one checkout's facts and build its row: resolve the git toplevel (`none` when there
  * is none), check `tumwater.json` (`uninitialized` when it is missing), else read the status
  * snapshot, the team liveness and the current branch. */
@@ -289,6 +326,7 @@ export async function collectStatusRow(cwd: string, now = new Date()): Promise<P
     spentUsd: snap.budget.spentUsd,
     capUsd: snap.budget.capUsd,
     subscriptionWindows: snap.subscriptionWindows ?? [],
+    dashboardUrl: readDashboardUrl(toplevel),
     now,
   });
 }

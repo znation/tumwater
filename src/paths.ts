@@ -118,6 +118,13 @@ export function statePath(root: string, role: string): string {
   return path.join(tumwaterDir(root), "state", `${role}.json`);
 }
 
+/** The dashboard's bind record (.tumwater/state/gui.json; gui-server.ts): the bound host,
+ * port, token gate and pid a running `tumwater gui` publishes while it listens, removed on
+ * the server's close — the record `tumwater paseo status` turns into a dashboardUrl. */
+export function guiAddressPath(root: string): string {
+  return path.join(tumwaterDir(root), "state", "gui.json");
+}
+
 /** A backend's subscription account state (.tumwater/state/<backend>-account.json;
  * subscription-account.ts): the billing answer and newest subscription window readings,
  * written by the orchestrator only. */

@@ -3,7 +3,7 @@
  * line, not the socket. The LAN address filter and the --token wording live here because
  * only the CLI's banner and flag gate use them. */
 import os from "node:os";
-import { startGui } from "./gui-server.js";
+import { removeGuiAddressRecord, startGui } from "./gui-server.js";
 import { errCode } from "../errno.js";
 import { fail, say } from "../terminal.js";
 import { GUI_TOKEN_ENV, flagValue, parsePortFlag, tokenValueProblem } from "../cli/cli-args.js";
@@ -129,6 +129,22 @@ function printGuiBanner(
   }
 }
 
+/** Cleans the dashboard's bind record on Ctrl+C and kill: the record's removal on the
+ * server's close covers the graceful paths, but a signal's default disposition ends the
+ * process without ever closing the server, leaving the record behind. The handler removes
+ * the record, then restores the default disposition and re-raises the signal, so the process
+ * still dies by the signal itself (the exit the terminal and the harness see is unchanged).
+ * Registered only for the real serve path — the in-process seam tests never own signals. */
+function cleanGuiAddressOnSignals(root: string): void {
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      removeGuiAddressRecord(root);
+      process.removeAllListeners(signal);
+      process.kill(process.pid, signal);
+    });
+  }
+}
+
 /** The `tumwater gui` command: parse the --port/--all-interfaces/--token flags, start the
  * server, print the banner, and serve until Ctrl+C. Lives beside startGui (gui/gui-server.ts) so
  * the CLI's gui-specific policy (token validation, the listen-failure messages, the LAN
@@ -150,5 +166,6 @@ export async function cmdGui(root: string, args: string[], seams: GuiSeams = {})
   const token = adoptGuiToken(flagValue(args, "--token") ?? null, print);
   await startGuiOrExplain(start, root, port, allInterfaces, token);
   printGuiBanner(print, lan, port, allInterfaces, token);
+  if (seams.serve === undefined) cleanGuiAddressOnSignals(root);
   await serve(); // Serve until Ctrl+C.
 }

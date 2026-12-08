@@ -7,11 +7,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { buildStatusRow, collectStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
 import { tmpdir, initializedRepo, gitInit } from "./fixtures/repo-fixtures.js";
 import { writeOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
 import { writeJsonAtomic } from "../src/files/json-files.js";
-import { teamLeasePath, pausedPath } from "../src/paths.js";
+import { guiAddressPath, teamLeasePath, pausedPath } from "../src/paths.js";
 import { pauseTeam } from "../src/team/team-state.js";
 import { BUDGET_WARNING_FRACTION } from "../src/budget/budget.js";
 import { dayAt } from "../src/text/datetime.js";
@@ -102,6 +103,50 @@ test("an elsewhere row names the lease holder", () => {
     }),
   );
   assert.deepEqual(row.elsewhere, { checkout: "/other", branch: "dev" });
+});
+
+test("buildStatusRow passes the collector's dashboardUrl verdict through, null when absent", () => {
+  assert.equal(
+    buildStatusRow(facts({ dashboardUrl: "http://127.0.0.1:7180/" })).dashboardUrl,
+    "http://127.0.0.1:7180/",
+  );
+  assert.equal(buildStatusRow(facts({})).dashboardUrl, null);
+});
+
+test("collectStatusRow: dashboardUrl only for a live loopback tokenless bind", async () => {
+  const repo = await initializedRepo();
+  const recordPath = guiAddressPath(repo);
+  const record = (over: Record<string, unknown>) =>
+    writeJsonAtomic(recordPath, {
+      host: "127.0.0.1",
+      port: 7180,
+      token: false,
+      pid: process.pid,
+      ...over,
+    });
+
+  // No record: no URL.
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, null);
+
+  record({});
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, "http://127.0.0.1:7180/");
+
+  // A token gates the routes, and a token never goes in a URL.
+  record({ token: true });
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, null);
+
+  // The all-interfaces bind is network-facing, not this machine's URL.
+  record({ host: "*" });
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, null);
+
+  // A SIGKILL'd dashboard leaves its record behind: a dead pid is a dead port.
+  const deadPid = spawnSync(process.execPath, ["-e", ""]).pid;
+  record({ pid: deadPid });
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, null);
+
+  // A torn record reads the same way a missing one does: no data, never an error.
+  fs.writeFileSync(recordPath, "{not json");
+  assert.equal((await collectStatusRow(repo, NOW)).dashboardUrl, null);
 });
 
 test("collectStatusRow: none without tumwater.json, down when the team is stopped", async () => {

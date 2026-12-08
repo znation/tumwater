@@ -11,6 +11,7 @@ import { pidAlive } from "../src/process/process.js";
 import { enqueueMerge } from "../src/merge/merge-queue.js";
 import { cmdGui, lanAddresses, type GuiSeams } from "../src/gui/gui-command.js";
 import { GUI_TOKEN_ENV } from "../src/cli/cli-args.js";
+import { guiAddressPath } from "../src/paths.js";
 import { headSha, makeRepo, runningAsRoot, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { sleep, waitFor } from "./helpers/wait.js";
 import { SUPERVISED_ENV } from "../src/process/supervisor.js";
@@ -663,4 +664,29 @@ test("gui stops on Ctrl+C: SIGINT ends the serve loop instead of wedging the ter
   assert.equal(stopped.signal, "SIGINT");
   // The server is down with the process: the port must not keep answering.
   await assert.rejects(() => fetch(`http://127.0.0.1:${port}/`));
+});
+
+test("gui publishes its bind record in state/gui.json while it listens, removed when killed", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli gui address record");
+  const recordPath = guiAddressPath(repo);
+
+  const { gui, port } = await spawnGuiOnFreePort(
+    repo,
+    [],
+    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    "the banner",
+  );
+  // The listen writes the record before resolving, and the banner prints after the resolve:
+  // the record is already on disk, naming the port the child actually bound and its pid.
+  const record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  assert.equal(record.port, port);
+  assert.equal(record.pid, gui.child.pid);
+  assert.equal(record.host, "127.0.0.1");
+  assert.equal(record.token, false);
+
+  // kill() ends the process by signal; the command's signal cleanup removes the record, so a
+  // reader never mistakes the dead dashboard for a live one.
+  gui.kill();
+  await waitFor(() => !fs.existsSync(recordPath), "gui.json to be removed with the process", 15_000);
 });
