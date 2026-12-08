@@ -13,8 +13,10 @@ import { runTumwaterPaseo } from "./server/tumwater-cli.js";
 export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
   const unregisters: Array<() => void> = [];
-  void handshake(server, unregisters);
+  let disposed = false;
+  void handshake(server, unregisters, () => disposed);
   return () => {
+    disposed = true;
     for (const unregister of unregisters) unregister();
   };
 }
@@ -22,11 +24,19 @@ export default function contribute(server: PluginServerContext): () => void {
 /** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
  * with no `--cwd`. On failure it logs one line naming the reason and what to update; on success
  * the hooks gate their registration (today: the worktree config copy, server/worktree.ts). */
-async function handshake(server: PluginServerContext, unregisters: Array<() => void>): Promise<void> {
+async function handshake(
+  server: PluginServerContext,
+  unregisters: Array<() => void>,
+  disposed: () => boolean,
+): Promise<void> {
   const answer = await runTumwaterPaseo(["paseo", "status"]);
   if (!answer.ok) {
     console.error(`[tumwater] ${answer.message} — update tumwater from ${TUMWATER_INSTALL_URL}`);
     return;
   }
-  unregisters.push(registerWorktreeCopyHook(server));
+  // The handshake spawns a subprocess, so dispose can run before this point: if it already
+  // has, unregister at once instead of leaking a hook past the server's teardown.
+  const unregister = registerWorktreeCopyHook(server);
+  if (disposed()) unregister();
+  else unregisters.push(unregister);
 }
