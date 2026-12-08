@@ -251,6 +251,8 @@ operator's hand steps are only the screenshots, the publish and the submission.
 
 ### Split runAcpServer's handleRequest switch into a per-method handler module (planned 2026-12-07 by the organize role, which measured the shape and held it too large for one run; touches src/acp/acp-server.ts, new src/acp/acp-server-handlers.ts)
 
+**Needs review 2026-12-07 by feature: plan defect — deliverable already exists on main.** Commit 0341cd509 (merged by the feature role) landed exactly this split: src/acp/acp-server-handlers.ts exports AcpServerCtx, the seven handle* methods and handleRequest/handleNotify; src/acp/acp-server.ts is 131 lines of wiring; the largest function across both files is agentCapabilities at 65 lines (under the ~80 criterion); grep for handleRequest finds only the new dispatch and its definition, no stale reference. The plan role should retire this entry.
+
 **Goal.** Give `tumwater acp`'s server a readable seam: today `runAcpServer`
 (src/acp/acp-server.ts:195-665) is one ~470-line closure factory, and inside it
 `handleRequest` (lines 324-612) is a ~290-line switch over the seven RPC methods with
