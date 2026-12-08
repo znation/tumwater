@@ -3,7 +3,7 @@
  * state needs — the status snapshot, the team liveness reading, and the init check — so the
  * badges, the spend tone and the usage report are tested directly, and the CLI file only
  * resolves paths and prints. Every row carries the team state, the badges tumwater computed,
- * the usage report the plugin's usage source reads, and (null until part 5/13 records a bind)
+ * the usage report the plugin's usage source reads, and (null until part 5a/13 records a bind)
  * the dashboard address. */
 
 import fs from "node:fs";
@@ -73,7 +73,7 @@ export interface PaseoStatusRow {
   questions: number;
   mainRed: boolean;
   budget: { spentUsd: number; capUsd: number; resetsAt: number };
-  /** The dashboard's bound address; null until the part 5/13 bind record exists. */
+  /** The dashboard's bound address; null until the part 5a/13 bind record exists. */
   dashboardUrl: string | null;
   badges: PaseoBadge[];
   usage: PaseoUsage;

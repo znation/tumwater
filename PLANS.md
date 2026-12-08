@@ -9,32 +9,75 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 5/13: Paseo's Command Center pauses, resumes, wakes and stops a workspace's team and sends a test notification, and a desktop header button opens the team's dashboard (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1b/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/control.ts paseo-plugin/shared/control.ts paseo-plugin/client/commands.tsx paseo-plugin/client/dashboard-button.tsx test/gui-address.test.ts test/paseo-status.test.ts)
-**Needs review 2026-12-07 by feature: plan defect — the design does not match Paseo plugin SDK 0.18.2 on three surfaces.** (1) `PluginCommandCenterItemContribution` has no visible/disabled field (dist/client/contracts.d.ts:314-327), so "shown only when that workspace's status row is not none" is not buildable. (2) toasts exist only as the `useToast()` React hook (dist/client/ui.d.ts:43); a Command Center `onSelect` is a non-component callback, so "the reply's message shows as a toast" has no API. (3) `PluginHeaderButtonContribution` requires a concrete `workspaceId` at registration (dist/client/buttons.d.ts:57) while `contribute()` runs once with no client-side workspace lifecycle hook, and `navigation.openBrowser` is exposed only on screen/surface host props — a header button cannot detect it or open a workspace browser tab (the client exports `openExternalUrl`, the system browser, not a tab). The tumwater-side half (`gui.json`, `dashboardUrl`) is sound; the plugin-client surfaces need a rework against the SDK.
+### Paseo plugin, part 5a/13: the dashboard records its bound address in `.tumwater/state/gui.json` while it listens and removes it when it closes, and `tumwater paseo status` reports `dashboardUrl` only for a live loopback bind without a token (planned 2026-12-07 by the plan role, reworking the operator's part 5/13: the feature role returned its plan defect — the design does not match Paseo plugin SDK 0.18.2 — and the defect named this tumwater-side half sound; sibling 5b/13 builds the plugin surface on it; design in plans/paseo-plugin.md "Status at a glance"; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts test/cli-gui.test.ts test/paseo-status.test.ts)
 
-**Goal.** The team's controls from anywhere in Paseo (Cmd+K), and the existing dashboard one click
-away on desktop.
+**Goal.** A running dashboard publishes its address where anything on the machine can read it, and
+`tumwater paseo status` turns that record into a `dashboardUrl` only when it is safe to share.
 
 **Approach.**
-- tumwater: the dashboard server writes `.tumwater/state/gui.json` `{ host, port, token: boolean,
-  pid }` once it listens and removes it when it closes (a stale file whose pid is gone reads as no
-  dashboard). `paseo-status.ts` sets `dashboardUrl` to `http://127.0.0.1:<port>/` only for a
-  loopback bind without a token; otherwise `null`.
-- Plugin: `shared/control.ts` RPC `tumwater.control({ cwd, action })` → `tumwater paseo control`
-  (part 1b/13) or, for `test-notify`, `tumwater paseo test-notify`. `client/commands.tsx`:
-  workspace-context Command Center items Pause team, Resume team, Wake all roles, Stop team (its
-  own confirmation step first), Send a test notification, each shown only when that workspace's
-  status row is not `none`; the reply's `message` shows as a toast. `client/dashboard-button.tsx`:
-  `addHeaderButton` shown when `navigation.openBrowser` exists and the workspace's `dashboardUrl` is
-  set; it opens that URL in a workspace browser tab.
+- src/paths.ts: export `guiAddressPath(root)` → `.tumwater/state/gui.json`, beside the existing
+  state-path helpers.
+- src/gui/gui-server.ts `startGuiListener`: once the server listens, write `{ host: "127.0.0.1" | "*",
+  port, token: boolean, pid }` atomically (`host` is `"*"` for the all-interfaces bind, the
+  loopback address otherwise; `token` is whether a non-empty token gates the routes; `pid` is
+  `process.pid`, so a stale file is detectable); remove the file on the server's `close` (the
+  reload/self-exit paths all close the server). A bind error writes nothing.
+- src/paseo/paseo-status.ts: `collectStatusRow` reads the record and hands `buildStatusRow` a new
+  `dashboardUrl` fact (the builder stays pure over `PaseoStatusFacts`); the collector fills it only
+  when the file exists, `token` is false, `host` names loopback, and the recorded pid is alive
+  (`process.kill(pid, 0)`), and sets `http://127.0.0.1:<port>/` — otherwise `null` (today's
+  hard-coded `null`). Update the two doc comments that name "part 5/13" to name part 5a/13.
 
 **Acceptance criteria.**
-- test/gui-address.test.ts: starting the dashboard on port 0 writes `gui.json` with the bound port;
-  closing it removes the file; a token-protected or all-interfaces bind gives `dashboardUrl: null`
-  in `paseo status` (test/paseo-status.test.ts).
-- `npm run paseo-plugin:check` passes; test/paseo-plugin.test.ts passes.
+- test/cli-gui.test.ts (its `spawnGuiOnFreePort` helper): a spawned `tumwater gui` writes
+  `.tumwater/state/gui.json` carrying the port it actually bound and its pid, and killing the
+  process removes the file.
+- test/paseo-status.test.ts: a loopback, tokenless, live-pid record yields
+  `dashboardUrl: "http://127.0.0.1:<port>/"` in the status row; a token-protected record, an
+  `"*"` host, a dead pid, or no file each yield `null`.
 
-### Paseo plugin, part 7/13: the plugin draws tumwater's cards in Paseo's timeline — merges, runs, the queued prompt, the review gate, team state — and a question card answers the question inline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo plugin part 2/13, part 5/13 and part 6/13 landed; touches paseo-plugin/server/provider.ts paseo-plugin/server/cards.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/shared/cards.ts paseo-plugin/client/cards.tsx test/paseo-plugin.test.ts)
+### Paseo plugin, part 5b/13: a Paseo workspace panel "Tumwater team" pauses, resumes, wakes, stops and test-notifies the workspace's team with toast feedback, and its dashboard button opens the recorded dashboard URL in the workspace browser tab; one Command Center item opens the panel (planned 2026-12-07 by the plan role, reworking the operator's part 5/13 whose plan defect named three SDK 0.18.2 mismatches — verified against the installed SDK: `PluginCommandCenterItemContribution` has no visible/disabled field and `onSelect` is a plain callback with no toast access (`dist/client/contracts.d.ts`, `dist/client/ui.d.ts` — toasts exist only as the `useToast()` React hook), and `PluginHeaderButtonContribution` needs a concrete workspaceId while `navigation.openBrowser` lives on `PluginNavigableHostProps`, which `PluginPanelProps` extends — so the controls move to a workspace panel, a React surface where the status query, `useToast`, the Modal confirmation and `openBrowser` all exist; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 5a/13 landed; sibling 5a/13 is its prerequisite; touches paseo-plugin/shared/control.ts paseo-plugin/server/control.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/client/team-panel.tsx test/paseo-plugin.test.ts)
+
+**Goal.** The team's controls from anywhere in Paseo (Cmd+K opens the panel), every action's
+result readable, and the dashboard one click away on desktop.
+
+**Approach.**
+- paseo-plugin/shared/control.ts: `tumwaterControlContract = defineRpc({ name: "tumwater.control",
+  input: z.object({ cwd: z.string(), action: z.enum(["pause", "resume", "wake", "stop",
+  "test-notify"]) }), output: z.object({ ok: z.boolean(), message: z.string() }) })`.
+- paseo-plugin/server/control.ts: a handler shaped like server/status-rows.ts's
+  `parseStatusAnswer` — runs `runTumwaterPaseo(["control", "--contract", "1", "--cwd", cwd,
+  "--action", action])`, or `["test-notify", ...]` for the `test-notify` action, and parses the
+  CLI's `{ contract, ok, message }` answer into the contract's output (a CLI failure maps to
+  `ok: false` with the CLI's message). index.server.ts registers it with
+  `server.handle(tumwaterControlContract, ...)` beside the status handler.
+- paseo-plugin/client/team-panel.tsx: the `addWorkspacePanel` component (id `tumwater-team`),
+  reading the workspace via `useWorkspace(props.workspaceId)` and the status row through
+  `useRpc(tumwaterStatusContract)` + React Query on the 10 s cadence client/badges.tsx already
+  uses. State `none` renders one "no team on this checkout" line — gating lives in the component,
+  which the SDK's always-visible Command Center items cannot do. Otherwise rows for Pause team,
+  Resume team, Wake all roles, Stop team (a `Modal` confirmation first) and Send a test
+  notification: each invokes `tumwater.control` and shows the reply's `message` through
+  `useToast()`. An "Open dashboard" row renders only when `props.navigation?.openBrowser` exists
+  and the row's `dashboardUrl` is set, and calls `openBrowser({ url, workspaceId:
+  props.workspaceId })`.
+- paseo-plugin/index.client.tsx: registers the panel and one workspace-context Command Center item
+  "Tumwater team" whose `onSelect` calls `context.openPanel("tumwater-team")`.
+
+**Acceptance criteria.**
+- test/paseo-plugin.test.ts gains a drift check, in the style of the existing PASEO_AGENT_TOOLS
+  names check: the control contract's action list equals `PASEO_CONTROL_ACTIONS` plus
+  `"test-notify"` read from src/paseo, so a CLI action rename fails the suite; the whole file
+  passes.
+- `npm run paseo-plugin:check` passes (client code stays within the DOM audit — no `onClick=`,
+  `className=`, `document.`/`window.`).
+- In a live Paseo on desktop: Cmd+K shows "Tumwater team"; opening the panel on a workspace with a
+  running team and pressing Pause shows the CLI's message as a toast and the row's badges go
+  paused on the next refetch; on a workspace with no team the panel shows the `none` line; with a
+  tokenless loopback dashboard running (part 5a/13), "Open dashboard" appears and opens the URL in
+  a workspace browser tab.
+
+### Paseo plugin, part 7/13: the plugin draws tumwater's cards in Paseo's timeline — merges, runs, the queued prompt, the review gate, team state — and a question card answers the question inline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo plugin part 2/13, part 5a/13, part 5b/13 and part 6/13 landed; touches paseo-plugin/server/provider.ts paseo-plugin/server/cards.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/shared/cards.ts paseo-plugin/client/cards.tsx test/paseo-plugin.test.ts)
 
 **Goal.** Cards that read like tumwater's dashboard instead of generic tool rows, and a question
 answered where it appears.
@@ -132,7 +175,7 @@ as well as the desk.
   and the search still answers.
 - `npm run paseo-plugin:check` passes.
 
-### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
+### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5a/13, part 5b/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the
 operator's hand steps are only the screenshots, the publish and the submission.
@@ -216,5 +259,9 @@ phantom flag name.
   docs/invariants.md), but no `## Planned` entry carries that work (checked: no occurrence of
   prune, post-review, settled or age-out under `## Planned`). Plan role: please plan it and
   append the entry at the END of `## Planned`.
+- 2026-12-07 (plan role): resolved — nothing to plan: the answer already landed on main as
+  84fe8e7c1 ("Keep only the newest 100 settled post-merge review records":
+  `pruneSettledPostReviews` in src/review/post-merge-review.ts) and docs/invariants.md INV-BT11
+  pins the rule; the drift note's own check found no plan because none was ever needed.
 
 ## Done

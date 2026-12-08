@@ -275,14 +275,20 @@ remote, else a `file://` URL of the backlog file or run log.
   balance "Today's spend" (used, limit = the cap, resets at the local day's end, tone from the
   same 80% threshold as `budget_warning`) and, when the team runs claude jobs, the subscription
   window as a window.
-- **Command Center.** Workspace-context items Pause team, Resume team, Wake all roles, Stop team,
-  Send a test notification, each through the RPC `tumwater.control`; the reply's `message` is shown
-  as a toast. Stop asks for confirmation in the item's own flow.
-- **Open the dashboard.** A header button, shown on desktop (`navigation.openBrowser` defined) when
-  the workspace's `dashboardUrl` is set, opens it in a workspace browser tab. tumwater records the
-  dashboard's bound address in `.tumwater/state/gui.json` while it listens (removed on close), and
-  `status` reports `dashboardUrl` only for a loopback bind without a token (a token never goes in a
-  URL), on the host the daemon runs on.
+- **Team panel.** A workspace panel (part 5b/13, `addWorkspacePanel`, id `tumwater-team`): a React
+  surface where the SDK's capabilities actually meet the design — the status query, `useToast`
+  feedback for every action, a `Modal` confirmation for Stop, and `navigation.openBrowser` (on
+  `PluginNavigableHostProps`, which `PluginPanelProps` extends). Rows: Pause team, Resume team,
+  Wake all roles, Stop team, Send a test notification, each through the RPC `tumwater.control`
+  (which runs `tumwater paseo control` or `tumwater paseo test-notify`); a workspace with state
+  `none` shows one line instead, because Command Center items have no visibility gate. One
+  workspace-context Command Center item, "Tumwater team", opens the panel
+  (`context.openPanel`).
+- **Open the dashboard.** The panel's dashboard row, shown only when `navigation.openBrowser`
+  exists and the workspace's `dashboardUrl` is set, opens it in a workspace browser tab. tumwater
+  records the dashboard's bound address in `.tumwater/state/gui.json` while it listens (removed on
+  close; part 5a/13), and `status` reports `dashboardUrl` only for a loopback bind without a token
+  (a token never goes in a URL), on the host the daemon runs on.
 
 ### Setup
 
@@ -407,7 +413,8 @@ paseo-plugin/
 
 ## Series
 
-Thirteen parts, "Paseo plugin i/13" in PLANS.md. Parts 1–5 and 9–11 need none of the ACP series'
+Thirteen parts — two split into lettered subparts (5a/5b, 11a/11b) — "Paseo plugin i/13" in
+PLANS.md. Parts 1–5 and 9–11 need none of the ACP series'
 remaining parts; parts 6 and 12 change `src/acp/` and wait for the ACP series' last code parts;
 part 13 waits for ACP part 10/10's docs/paseo.md.
 
@@ -417,7 +424,8 @@ part 13 waits for ACP part 10/10's docs/paseo.md.
 | 2 | `paseo-plugin/` package, provider with installation, handshake, `paseo-plugin:check`, static test | 1 |
 | 3 | `watch` and `test-notify`; the plugin's checkout registry and phone notifications | 1, 2 |
 | 4 | Workspace badges and the Usage source | 1, 2, 3 |
-| 5 | Command Center actions and the dashboard button (`gui.json`, `dashboardUrl`) | 1, 2, 4 |
+| 5a | `gui.json` bind record; `dashboardUrl` in `tumwater paseo status` | 1, 2, 4 |
+| 5b | Team panel: control actions with toast feedback, dashboard button; a Command Center item opens the panel | 5a |
 | 6 | `tumwater acp` cards for a client that asks (`_tumwater/card`) | ACP 7/10, 8/10, 9/10 |
 | 7 | The plugin's card transformers and renderers, inline answer | 2, 5, 6 |
 | 8 | Watcher `card` lines appended to closed Tumwater agents | 3, 7 |
