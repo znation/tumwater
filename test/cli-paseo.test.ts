@@ -1,15 +1,16 @@
-/** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status` and `… control`:
- * stdout is exactly one JSON value, the handshake with no `--cwd`, one row per `--cwd` in
- * order, and exit code 2 with the contract error document for a missing or unsupported
- * `--contract`. The `paseo` command is not in the harness's in-process allowlist, so these
- * spawn the built CLI like every other spawn-path test. */
+/** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status`, `… control`,
+ * `… context` and `… tool`: stdout is exactly one JSON value, the handshake with no `--cwd`,
+ * one row per `--cwd` in order, and exit code 2 with the contract error document for a missing
+ * or unsupported `--contract`. The `paseo` command is not in the harness's in-process
+ * allowlist, so these spawn the built CLI like every other spawn-path test. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { cli } from "./helpers/cli-harness.js";
-import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
+import { tmpdir, initializedRepo, makeRepo } from "./fixtures/repo-fixtures.js";
 import { pausedPath } from "../src/paths.js";
+import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 
 test("status answers exactly one JSON value: the handshake with no --cwd", async () => {
   const res = await cli(tmpdir("paseo-handshake-"), "paseo", "status", "--contract", "1");
@@ -357,4 +358,182 @@ test("answer with a non-positive --question exits 2 naming the value", async () 
       `--question needs a positive question number (got "${question}")`,
     );
   }
+});
+
+test("context answers the provider's systemPrompt: the merge branch, tumwater land and the tools", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctx-"),
+    "paseo",
+    "context",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--provider",
+    "claude-code",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  const text = value.systemPrompt as string;
+  // buildContextText's first line, pinned structurally: the branch it names is the checkout's
+  // and the second line guards that same branch.
+  const first = /^A tumwater team works in this repository and merges its work into (.+)\.$/.exec(
+    text.split("\n")[0] as string,
+  );
+  assert.ok(first !== null, `first line should name the merge branch: ${text}`);
+  assert.ok(
+    text.includes(`never commit to them or merge into ${first![1]} directly`),
+    `second line should guard the named branch: ${text}`,
+  );
+  assert.ok(text.includes("tumwater land"), `prompt should name tumwater land: ${text}`);
+  for (const tool of PASEO_AGENT_TOOLS)
+    assert.ok(text.includes(tool), `prompt should name ${tool}: ${text}`);
+});
+
+test("context with the team's own provider answers a null systemPrompt", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctx-own-"),
+    "paseo",
+    "context",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--provider",
+    "tumwater",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.systemPrompt, null);
+});
+
+test("context on a checkout without tumwater.json answers a null systemPrompt", async () => {
+  const plain = makeRepo();
+  const res = await cli(
+    tmpdir("paseo-ctx-uninit-"),
+    "paseo",
+    "context",
+    "--contract",
+    "1",
+    "--cwd",
+    plain,
+    "--provider",
+    "claude-code",
+  );
+  assert.equal(res.code, 0);
+  assert.equal(JSON.parse(res.stdout).systemPrompt, null);
+});
+
+test("context with no --cwd exits 2 with the needs-cwd usage error", async () => {
+  const res = await cli(
+    tmpdir("paseo-ctx-nocwd-"),
+    "paseo",
+    "context",
+    "--contract",
+    "1",
+    "--provider",
+    "claude-code",
+  );
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "context needs --cwd <dir>");
+});
+
+test("context with no --provider exits 2 with the needs-provider usage error", async () => {
+  const res = await cli(tmpdir("paseo-ctx-noprov-"), "paseo", "context", "--contract", "1", "--cwd", tmpdir());
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "context needs --provider <id>");
+});
+
+test("tool with an unknown name exits 2 naming the four tools", async () => {
+  const res = await cli(tmpdir("paseo-tool-unknown-"), "paseo", "tool", "tumwater_nope", "--contract", "1");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, `unknown tool: tumwater_nope — try one of ${PASEO_AGENT_TOOLS.join(", ")}`);
+});
+
+test("tool tumwater_questions answers the none line on an initialized repo", async () => {
+  // initProject seeds QUESTIONS.md with an empty ## Open, so the contract's "there are none"
+  // line is the expected answer.
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-tool-q-"),
+    "paseo",
+    "tool",
+    "tumwater_questions",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.text, "No open questions.");
+  assert.equal(value.isError, false);
+});
+
+test("tool with --input that is not valid JSON answers isError with the parse sentence", async () => {
+  const res = await cli(
+    tmpdir("paseo-tool-badjson-"),
+    "paseo",
+    "tool",
+    "tumwater_file_bug",
+    "--contract",
+    "1",
+    "--cwd",
+    tmpdir(),
+    "--input",
+    "{not json",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.match(value.text as string, /^--input is not valid JSON: /);
+  assert.equal(value.isError, true);
+});
+
+test("tool in a directory with no git answers the not-a-checkout sentence with isError", async () => {
+  const plain = tmpdir("paseo-tool-nogit-");
+  const res = await cli(plain, "paseo", "tool", "tumwater_questions", "--contract", "1", "--cwd", plain);
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.text, `${plain} is not a git checkout`);
+  assert.equal(value.isError, true);
+});
+
+test("tool tumwater_file_bug with valid JSON but no symptom answers the field sentence", async () => {
+  // The --input parses and reaches runPaseoTool's own field check, so no entry is filed.
+  const root = makeRepo();
+  const res = await cli(
+    tmpdir("paseo-tool-nosymptom-"),
+    "paseo",
+    "tool",
+    "tumwater_file_bug",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--input",
+    "{}",
+  );
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.text, 'tumwater_file_bug needs a string "symptom" field');
+  assert.equal(value.isError, true);
+});
+
+test("tool with no --cwd exits 2 with the needs-cwd usage error", async () => {
+  const res = await cli(tmpdir("paseo-tool-nocwd-"), "paseo", "tool", "tumwater_questions", "--contract", "1");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "tool needs --cwd <dir>");
 });
