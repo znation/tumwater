@@ -11,6 +11,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ### Paseo plugin, part 5a/13: the dashboard records its bound address in `.tumwater/state/gui.json` while it listens and removes it when it closes, and `tumwater paseo status` reports `dashboardUrl` only for a live loopback bind without a token (planned 2026-12-07 by the plan role, reworking the operator's part 5/13: the feature role returned its plan defect — the design does not match Paseo plugin SDK 0.18.2 — and the defect named this tumwater-side half sound; sibling 5b/13 builds the plugin surface on it; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1b/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts test/cli-gui.test.ts test/paseo-status.test.ts)
 
+**Needs review 2026-12-07 by feature: plan defect — the deliverable already exists on main**: commit 5cd9a64d implemented this entry (guiAddressPath in src/paths.ts, the bind-record write/removal in src/gui/gui-server.ts, readDashboardUrl in src/paseo/paseo-status.ts, and both acceptance tests in test/cli-gui.test.ts and test/paseo-status.test.ts) and already moved the entry to PLANS-DONE.md ("Paseo plugin, part 5a/13 …" under ## Done, stamped done 2026-12-07 by the feature role); the plan-split merge 28090cdb9 re-added this copy to ## Planned from a pre-implementation base, duplicating it. Nothing here is left to build — retire this duplicate.
+
 **Goal.** A running dashboard publishes its address where anything on the machine can read it, and
 `tumwater paseo status` turns that record into a `dashboardUrl` only when it is safe to share.
 
