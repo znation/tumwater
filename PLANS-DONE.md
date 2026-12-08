@@ -5,6 +5,45 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/backends.md's per-run-cap and stalled-tool-call claims — the `--max-budget-usd` cap's config keys, the "twice `toolCallStallSeconds`, at least 10 minutes" buffered threshold, and the claude-always-buffered rule — to the code they cite, in a new test/docs-backends-guards.test.ts (planned 2026-12-08 by the plan role; independent of the waiting README-prose entry and of the pending docs/backends budget-badge plan, which pins other backends.md claims; no waiting, pending or done entry pins these two paragraphs; anchors src/pi/command-shape.ts `stallThresholdMs`, src/config/config.ts `defaultConfig` `toolCallStallSeconds`, src/config/config-schema.ts `TOP_LEVEL_KEYS`, src/agent/claude/claude-args.ts `claudeArgs`; touches test/docs-backends-guards.test.ts and docs/backends.md only where a claim disagrees) — done 2026-12-08 by the feature role
+
+**Goal.** docs/backends.md's "**Per-run cap.**" and "**Stalled tool calls.**" paragraphs state
+facts the code owns — the cap's config keys, its `--max-budget-usd` flag, the buffered stall
+threshold "at least 10 minutes, twice `toolCallStallSeconds`", and claude's every-call-buffered
+rule — and nothing pins the prose. The behavior is already tested (test/runner-pi-claude.test.ts
+pins the team/role/step cap and the subscription and director exemptions; test/run-resume.test.ts
+pins the "budget-capped" resume cause; test/command-shape.test.ts pins the threshold formulas),
+but a rename or a default change leaves the doc quoting a dead fact. All claims agree with the
+code today, so the doc half is a no-op and the deliverable is the pins.
+
+**Approach.** New test/docs-backends-guards.test.ts (node:test; follow test/docs-model-defaults.test.ts's
+read-and-locate pattern, anchoring each paragraph on its bold lead "**Per-run cap.**" and
+"**Stalled tool calls.**" in docs/backends.md). Two cases:
+- Per-run cap: every bare backticked identifier in the paragraph (`maxDailyCostUsd`,
+  `maxDailyCostUsdPerRole`) is a member of `TOP_LEVEL_KEYS` from src/config/config-schema.ts —
+  a config-key rename fails the case; and the paragraph's quoted flag `--max-budget-usd` is
+  present in `claudeArgs({ ... minimal opts, maxBudgetUsd: 1 }).args` from
+  src/agent/claude/claude-args.ts — a flag rename fails the case.
+- Stalled tool calls: the paragraph's numbers hold against the code — with
+  `defaultConfig().toolCallStallSeconds` (300) from src/config/config.ts, `stallThresholdMs`
+  from src/pi/command-shape.ts answers 600_000 for a claude open call at that default (twice the
+  default = 600_000, tying the 10-minute floor), and a claude call with a live (non-buffered)
+  command shape is still judged by the buffered threshold (claude never streams content), so the
+  "every open claude tool call" sentence stays true. If the default or the formula changes, the
+  case fails and the sentence must change with it.
+
+**Files touched.** test/docs-backends-guards.test.ts (new; the only file unless a claim
+disagrees), docs/backends.md (the two paragraphs, only where a claim disagrees).
+
+**Acceptance criteria.**
+- The new test passes on the current tree: both paragraphs' quoted keys, flag, and threshold
+  numbers equal what `TOP_LEVEL_KEYS`, `claudeArgs` and `stallThresholdMs` answer today.
+- Flipping any one cited fact fails its case with a message naming the paragraph and both
+  values: renaming `maxDailyCostUsdPerRole` in `TOP_LEVEL_KEYS` and its config field, changing
+  the flag string in claude-args.ts, or changing the `toolCallStallSeconds` default away from 300
+  (which breaks "twice ... = at least 10 minutes").
+- No source change unless a claim disagrees; the project's check is green.
+
 ### Pin the README's non-status factual claims — the dashboard port (7180), the Node floor (20.3), the issues-mirror scan interval ("hourly") and the `--once` failure exit code (3) — to the code they cite, in a new test/docs-readme-prose.test.ts (planned 2026-12-08 by the plan role; independent of the waiting Paseo series and of the pending docs/how-it-works figures plan — no waiting, pending or done entry pins these README prose claims; extends the landed docs-parity pattern from PLANS-DONE "The README status block's factual claims are pinned to the code"; anchors src/gui/gui-command.ts `cmdGui` port default, package.json `engines.node`, src/config/config.ts `defaultConfig` `githubIssues.scanIntervalMinutes`, src/process/supervisor.ts `ONCE_FAILED_EXIT_CODE`; touches src/gui/gui-command.ts test/docs-readme-prose.test.ts and README.md only where a claim disagrees) — done 2026-12-08 by the feature role
 
 **Goal.** The README status block and its model table are pinned (test/docs-readme-status.test.ts,
