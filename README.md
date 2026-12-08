@@ -141,7 +141,7 @@ same list, and `tumwater completion bash|zsh|fish` prints shell completion. Sett
 `tumwater.json` and edits apply live while the team runs; see [docs/config.md](docs/config.md).
 
 **Backends:** any OpenAI-compatible model pi can reach works, chosen by `model` in `tumwater.json`
-with a `fallback` that a failing role switches to. `backend` beside `model` picks who runs it:
+with a `fallback` the team switches to when `maxDailyCostUsd` is reached (the budget gate). `backend` beside `model` picks who runs it:
 `"backend": "claude"` runs a model id on Claude Code, `"backend": "opencode"` on the OpenCode CLI — its free
 DeepSeek tier needs no login or API key — and `"backend": "codex"` on the Codex CLI's ChatGPT subscription
 (no API key; its two usage windows behave like a claude subscription's). Requirements, the fallback, free-ness, and usage-window

@@ -194,45 +194,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### Retire the removed model-failure fallback from the user docs: the feature's two design docs go, how-it-works.md, backends.md and the README stop describing a failing role switching to the fallback on provider-class errors, and a docs guard keeps the removed vocabulary out (planned 2026-12-07 by the plan role; the per-role model-failure episode was removed from main on 2026-10-27 — the `model_fallback_*` event vocabulary in commit f1f9de677 and the runner machinery and `fallbacksByRole` report series before it, the Subtract series; `grep -rn 'model_fallback_started' src/` prints nothing today — yet the docs still describe it as live behavior; independent in file of every other `## Planned` entry; touches docs/how-it-works.md docs/backends.md README.md docs/feature-model-fallback.md docs/implementation-model-fallback.md test/docs-model-fallback-retired.test.ts)
-
-**Goal.** Every doc describes only the fallback that exists — the budget gate's free tier with
-priced capped steps and the failure breaker — and never a per-role health-triggered episode that
-the code no longer runs.
-
-**Approach.**
-- Delete `docs/feature-model-fallback.md` and `docs/implementation-model-fallback.md`: both
-  describe the removed per-role state machine (three consecutive provider-class failures → the
-  tier's resolved `fallback` → probe → `model_fallback_started`/`model_fallback_ended`), which no
-  longer exists. No other doc links to either file (`grep -rn 'model-fallback' docs/ README.md`
-  finds no link before this change).
-- `docs/how-it-works.md`: drop the "Model failure fallback is separate from the budget gate
-  above…" bullet (the one starting there and ending "…its start, and the tripping reason."). The
-  budget-gate bullets around it stay, including the pinned "a cool-down of 5 minutes doubling to
-  at most 30" sentence in the budget section — do not touch that sentence or the pinned figures
-  test/docs-how-it-works.test.ts reads.
-- `docs/backends.md`: rewrite the paragraph starting "`fallback` names the free model roles switch
-  to when the primary cannot carry the work" so it names only the cap trigger — delete the
-  "and while a role's tier primary keeps failing with provider-class errors (model failure
-  fallback, described in how-it-works.md)" clause and the "covers a primary that is down" claim.
-  The tier-map, list and step-object paragraphs below it are accurate and stay.
-- `README.md` **Backends** paragraph: replace "with a `fallback` that a failing role switches
-  to" with wording that names what the fallback is today — the free model (or capped paid steps)
-  the team switches to when `maxDailyCostUsd` is reached, pointing at docs/backends.md. The brief
-  block between the tumwater:prompt markers is not touched.
-- New `test/docs-model-fallback-retired.test.ts`: assert the two doc files are absent, and that
-  README.md and docs/*.md contain none of `Model failure fallback`, `model_fallback_started`,
-  `model_fallback_ended`, or `on fallback model (primary failing)` — the strings the retired
-  feature's prose carried, so reintroducing any of them fails the test naming the file and line.
-
-**Acceptance criteria.**
-- `grep -rn 'Model failure fallback\|model_fallback_started\|model_fallback_ended\|on fallback model' README.md docs/` prints nothing.
-- docs/feature-model-fallback.md and docs/implementation-model-fallback.md do not exist, and
-  test/docs-model-fallback-retired.test.ts fails if either is recreated or any of the four
-  phrases reappears in README.md or docs/*.md.
-- The docs tests pass with the change: docs-links.test.ts (no dead links out),
-  docs-how-it-works.test.ts (its pinned figures unaffected), and the project's check green.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.

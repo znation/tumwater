@@ -35,10 +35,8 @@ never disagree about where a model name came from. When every role runs that sam
 instead of on each row; the dashboard keeps showing it per row.
 
 `fallback` names the free model roles switch to when the primary cannot carry the work:
-once `maxDailyCostUsd` is spent (the budget gate), and while a role's tier primary keeps
-failing with provider-class errors (model failure fallback, described in
-[how-it-works.md](how-it-works.md)). The budgeted model does the day's paid work; the free one
-keeps the team alive afterwards and covers a primary that is down.
+once `maxDailyCostUsd` is spent (the budget gate). The budgeted model does the day's paid
+work; the free one keeps the team alive afterwards.
 
 When different model jobs want different models, `model` and `fallback` each take a map listing the
 tiers you have — a tier left out of `model` inherits `default`, and a tier left out of `fallback`

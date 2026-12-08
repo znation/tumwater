@@ -481,14 +481,6 @@ the watch's confirming re-run each add the failing tests that passed on the re-r
   for `tumwater start`, not for a `--once` round. The failed pair's dashboard banner offers a
   `Re-check now` button, which asks the running team to probe the failed pairs immediately
   instead of waiting out the back-off.
-- Model failure fallback is separate from the budget gate above, triggered by health rather
-  than spend: when one role's runs fail with provider-class errors (429s, and connection,
-  timeout, server, model-load, and stream-severed backend failures) three times in a row, its
-  next runs use its tier's resolved `fallback` pair while the primary is probed. Once the
-  5-minute cooldown elapses, the next run uses the primary as the probe — a real run, not a
-  separate canary request — and an answering probe returns the role to the primary. The episode
-  is per role and never moves the director; `tumwater status`, the dashboard, and
-  `tumwater role <id>` name the off-model pair, its start, and the tripping reason.
 - `quietHours` (default off; absent or empty) is a daily local-time window, `"HH:MM-HH:MM"`,
   during which roles start no new runs — a run due inside the window starts at window
   end, and a window may wrap midnight (`"23:00-07:00"`). The director is exempt, exactly as
