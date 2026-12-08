@@ -9,47 +9,73 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 3/13: the plugin follows each remembered team checkout and pushes a Paseo notification whenever the team needs a human, through `tumwater paseo watch` and a `test-notify` path that checks the whole route (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1a/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts test/paseo-watch.test.ts test/paseo-plugin.test.ts)
+### Paseo plugin, part 3a/13: `tumwater paseo watch` follows a checkout's events log and prints one JSON line per notify-worthy event, and `tumwater paseo test-notify` appends a test event, so the CLI side of the notify route can be checked end to end (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1a/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-watch.test.ts)
 
-**Needs review 2026-12-07 by feature: too large for one run** — spans two packages (CLI watch/test-notify subcommands, notify-line mapper plus a gap-helper refactor out of event-notify.ts whose existing notifier tests must keep passing, and three plugin-side modules on SDK APIs — spawnProcess, notifications.send, host-scoped settings, agent/workspace hooks — that need a network install of @getpaseo/plugin to type-check and verify), plus a new multi-scenario test file; the feature run of 2026-12-07 measured it at well over one run's work. Suggest splitting into run-sized parts (e.g. the CLI-side `tumwater paseo watch`/`test-notify` + notify-line mapper first, the plugin-side checkouts/watchers wiring after), keeping the hand-offs part 8 expects in `paseo-watch.ts`, `watchers.ts` and `checkouts.ts`.
-
-**Goal.** The plan's main gain: the phone hears about a posted question, a red main, the budget
-cap or the team going down even while Paseo has the Tumwater agent closed and no app is open.
+**Goal.** Everything the plugin-side part 3b/13 needs from the CLI: a per-checkout command that
+turns the events log into notify lines, plus a test event proving the path. A human at the CLI can
+run `tumwater paseo watch` directly and see exactly what Paseo would be told.
 
 **Approach.**
 - New `src/paseo/paseo-notify-line.ts`: a pure map from a `HarnessEvent` whose type is in
   `NOTIFY_EVENT_TYPES` (src/events/event-notify.ts), or `paseo_notify_test`, to `{ type, title,
   body, key }`: title `Tumwater · <project>: <what>` (≤ 160 chars), body the line `tumwater logs`
   renders for it (`formatEvent`), cut to 500 chars on a word boundary, key `<type>:<toplevel
-  hash>:<ts>`. Move the per-type gap (`NOTIFY_MIN_GAP_MS`, newest held event plus the count) into
-  a pure helper the orchestrator's notifier and this watcher both call, so the two cannot drift.
-- New `src/paseo/paseo-watch.ts` + `tumwater paseo watch --contract <n> --cwd <dir> [--since
-  <iso>]`: follows the checkout's events log with `followFile` from its end (or replays events
-  newer than `--since`, at most 24 h back and at most 20 lines, then one summary line naming the
-  rest), writes one JSON line per notify-worthy event and a `{ kind: "cursor", ts }` line at most
-  once a minute, and exits 0 on stdin EOF, SIGTERM, or the checkout's `tumwater.json` going away.
-  `tumwater paseo test-notify --contract <n> --cwd <dir>` appends one `paseo_notify_test` event.
-- Plugin: `shared/settings.ts` defines the host-scoped `checkouts` document (version 1, `{ cwd,
-  workspaceId?, tumwaterAgentIds, lastTs? }[]`, default `[]`). `server/checkouts.ts` adds a
-  checkout from `agent.open.before` (never awaiting anything slow, returning `undefined` so the
-  request is unchanged) and `workspace.create.after` when `tumwater paseo status` says its state is
-  not `none`, records Tumwater agent ids, and drops checkouts whose state turns `none`.
-  `server/watchers.ts` keeps one `spawnProcess` child per watched checkout (stdin piped), restarts
-  it 5 s → 5 min on repeated failure, records each `cursor` as `lastTs`, sends each `notify` line
-  with `server.notifications.send` (`open`: the checkout's latest Tumwater agent, else its
-  workspace), and stops every child in the plugin's cleanup with `terminateProcess`.
+  hash>:<ts>`. `paseo_notify_test` joins the HarnessEvent union but not `NOTIFY_EVENT_TYPES`, so
+  the orchestrator's notifier allowlist does not change.
+- Move the per-type gap (`NOTIFY_MIN_GAP_MS`, newest held event plus the count) out of
+  `newNotifier` (src/events/event-notify.ts) into a pure helper the orchestrator's notifier and
+  this watcher both call, so the two cannot drift; the notifier's behavior does not change.
+- New `src/paseo/paseo-watch.ts` plus two `tumwater paseo` subcommands (dispatch in
+  src/cli/cli-paseo.ts, flags in src/cli/cli-flag-specs.ts, help in src/cli/cli-help-text.ts, a
+  docs/cli.md row each): `watch --contract <n> --cwd <dir> [--since <iso>]` follows the checkout's
+  events log with `followFile` (src/follow.ts) from its end — or, with `--since`, replays events
+  newer than it, at most 24 h back and at most 20 lines, then one summary line naming the rest —
+  prints one JSON line per notify-worthy event and a `{ kind: "cursor", ts }` line at most once a
+  minute, and exits 0 on stdin EOF, SIGTERM, or the checkout's `tumwater.json` going away.
+  `test-notify --contract <n> --cwd <dir>` appends one `paseo_notify_test` event and exits 0.
 
 **Acceptance criteria.**
 - test/paseo-watch.test.ts: each `NOTIFY_EVENT_TYPES` event appended to a temp events log yields
   one `notify` line with a title ≤ 160 and body ≤ 500 chars; a non-listed event yields none; two
   `merge_failed` within the gap yield one line now and one held line carrying the count, exactly as
   the orchestrator's notifier pages them; `--since` replays only newer events and caps at 20 plus a
-  summary; closing stdin ends the process with code 0; `test-notify` makes the running watcher emit
-  a `paseo_notify_test` line.
-- The orchestrator's notify tests still pass unchanged (the gap helper moved, its behavior did not).
-- `npm run paseo-plugin:check` and test/paseo-plugin.test.ts pass.
+  summary; closing stdin ends watch with code 0; `test-notify` makes a running watcher emit a
+  `paseo_notify_test` line.
+- test/event-notify.test.ts passes unchanged: the gap helper moved, its behavior did not.
 
-### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13 and part 3/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
+### Paseo plugin, part 3b/13: the plugin remembers each team checkout, runs one `tumwater paseo watch` child per it, and sends every notify line it reads as a Paseo notification (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires "Paseo plugin, part 3a/13 landed"; touches paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts test/paseo-plugin.test.ts)
+
+**Goal.** Part 3's main gain: the phone hears about a posted question, a red main, the budget cap
+or the team going down even while Paseo has the Tumwater agent closed and no app is open. It keeps
+the hand-offs part 8/13 expects in `paseo-watch.ts` (landed by 3a), `watchers.ts` and
+`checkouts.ts`.
+
+**Approach.**
+- `paseo-plugin/shared/settings.ts` defines the host-scoped `checkouts` document (version 1,
+  `{ cwd, workspaceId?, tumwaterAgentIds, lastTs? }[]`, default `[]`).
+- `paseo-plugin/server/checkouts.ts` adds a checkout from `agent.open.before` (never awaiting
+  anything slow, returning `undefined` so the request is unchanged) and `workspace.create.after`
+  when `tumwater paseo status` says its state is not `none`, records Tumwater agent ids, and drops
+  checkouts whose state turns `none`. At plugin start it watches every remembered checkout whose
+  state is `running`, `restarting` or `down` (a down team's events log still gets
+  `supervisor_exit`). No checkout is ever discovered by scanning the disk.
+- `paseo-plugin/server/watchers.ts` keeps one `spawnProcess` child of `tumwater paseo watch
+  --contract 1 --cwd <checkout> --since <lastTs>` per watched checkout (stdin piped), restarts it
+  5 s doubling to 5 min on repeated failure with the child's stderr going to the plugin log,
+  records each `cursor` line as `lastTs`, sends each `notify` line with
+  `server.notifications.send` (`open`: the checkout's latest Tumwater agent, else its workspace,
+  else none), and stops every child in the plugin's cleanup with `terminateProcess`.
+- `paseo-plugin/index.server.ts` wires the hooks and the watcher into the plugin's lifecycle.
+
+**Acceptance criteria.**
+- test/paseo-plugin.test.ts: opening a tumwater-provider agent in a team checkout records the
+  checkout and spawns one watch child for it; a `notify` line the fake child prints reaches
+  `server.notifications.send` with the checkout's latest Tumwater agent as `open`; a `cursor` line
+  updates `lastTs` in the settings document; a checkout whose state turns `none` is dropped and its
+  child stopped; plugin cleanup terminates every watch child.
+- `npm run paseo-plugin:check` passes.
+
+### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13, part 3a/13 and part 3b/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
 
 **Goal.** See every team's state from Paseo's sidebar and its spend in the Usage view, without
 opening a chat.
@@ -66,7 +92,7 @@ opening a chat.
   React Native only; colors from `theme.colors`.
 - `server/usage.ts` + `registerUsageSource({ id: "tumwater", label: "Tumwater", provider:
   "tumwater", providers: ["tumwater"], input: z.object({ cwd: z.string() }) })`: global discovery
-  → one account per remembered checkout (part 3/13's document) with a team; session discovery →
+  → one account per remembered checkout (part 3b/13's document) with a team; session discovery →
   the session's own checkout; `fetch` → that row's `usage` as an `available` report, or
   `unavailable`/`error` with tumwater's message.
 
@@ -123,7 +149,7 @@ answered where it appears.
   6/13's builders produce (fixtures written by part 6/13's tests) and rejects a missing field.
 - `npm run paseo-plugin:check` passes.
 
-### Paseo plugin, part 8/13: while Paseo has a Tumwater agent closed, the plugin keeps appending the team's merges, failed runs, state changes and new questions to that agent's timeline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The timeline while the agent is closed"; requires Paseo plugin part 3/13 and part 7/13 landed; touches src/paseo/paseo-watch.ts src/acp/acp-feed.ts src/acp/acp-cards.ts paseo-plugin/server/watchers.ts paseo-plugin/server/checkouts.ts paseo-plugin/index.server.ts test/paseo-watch.test.ts)
+### Paseo plugin, part 8/13: while Paseo has a Tumwater agent closed, the plugin keeps appending the team's merges, failed runs, state changes and new questions to that agent's timeline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "The timeline while the agent is closed"; requires Paseo plugin part 3a/13, part 3b/13 and part 7/13 landed; touches src/paseo/paseo-watch.ts src/acp/acp-feed.ts src/acp/acp-cards.ts paseo-plugin/server/watchers.ts paseo-plugin/server/checkouts.ts paseo-plugin/index.server.ts test/paseo-watch.test.ts)
 
 **Goal.** Coming back to the Tumwater agent after an hour shows what happened as cards in place,
 not only part 9/10's catch-up summary.
@@ -145,7 +171,7 @@ not only part 9/10's catch-up summary.
 - `npm run paseo-plugin:check` passes. HP2 checks an append to a closed agent minutes after the
   handle was taken.
 
-### Paseo plugin, part 10/13: Claude Code, Codex and other agents opened in Paseo on a team's repository are told the team is there and get tools to read its status and questions and to file bugs and plans (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Other agents in the same repository"; requires Paseo plugin part 3/13 landed; touches src/paseo/paseo-context.ts src/paseo/paseo-tools.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/server/checkouts.ts paseo-plugin/server/agent-tools.ts paseo-plugin/index.server.ts test/paseo-context.test.ts test/paseo-tools.test.ts test/paseo-plugin.test.ts)
+### Paseo plugin, part 10/13: Claude Code, Codex and other agents opened in Paseo on a team's repository are told the team is there and get tools to read its status and questions and to file bugs and plans (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Other agents in the same repository"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-context.ts src/paseo/paseo-tools.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/server/checkouts.ts paseo-plugin/server/agent-tools.ts paseo-plugin/index.server.ts test/paseo-context.test.ts test/paseo-tools.test.ts test/paseo-plugin.test.ts)
 
 **Goal.** The operator's own agents stop colliding with the team (role branches, `refs/tumwater`,
 direct merges) and can hand it work, from any Paseo client.
@@ -173,7 +199,7 @@ direct merges) and can hand it work, from any Paseo client.
   with a sentence; `tumwater_questions` lists open questions and changes nothing.
 - test/paseo-plugin.test.ts: the plugin's tool names equal `PASEO_AGENT_TOOLS`.
 
-### Paseo plugin, part 11/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 3/13 landed; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-search.test.ts)
+### Paseo plugin, part 11/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-search.test.ts)
 
 **Goal.** "Why did bugfix run 812 fail?" asked of any agent with that run attached, from the phone
 as well as the desk.
@@ -195,7 +221,7 @@ as well as the desk.
   cap at 10; a 100 KiB transcript is cut at 64 KiB with the note; every `url` parses as a URL.
 - `npm run paseo-plugin:check` passes.
 
-### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
+### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the
 operator's hand steps are only the screenshots, the publish and the submission.
