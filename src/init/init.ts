@@ -100,8 +100,9 @@ export interface InitResult {
   /** Files init looked for and found already present, so left byte-identical. */
   leftAlone: string[];
   /** The seeded paths that went into the commit — `created` minus the untracked config
-   * (gitignored) and the empty starter directories. Non-empty on a dry run, where no commit
-   * ran, so it names what WOULD be committed. */
+   * (gitignored) and the empty starter directories. On a dry run — where no commit ran — it
+   * still names what WOULD be committed, though it can be empty there too (a dry run that
+   * creates only the gitignored config, say). */
   committedFiles: string[];
   /** Whether a commit actually ran: false on a dry run (and on a failed commit) even when
    * `committedFiles` is non-empty; true implies `committedFiles.length > 0`, never the reverse. */
