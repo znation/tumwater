@@ -43,9 +43,9 @@ export function isFeedLevel(value: unknown): value is FeedLevel {
 }
 
 /** The burst cap: at most this many feed updates per window, then one folded message. */
-const FEED_BURST_MAX = 20;
+export const FEED_BURST_MAX = 20;
 /** The burst window in ms. */
-const FEED_BURST_WINDOW_MS = 10_000;
+export const FEED_BURST_WINDOW_MS = 10_000;
 
 /** The run_end results that read as a problem (the merges level cards them; the `all` level
  * fails the run's card on them). Exported for the prompt turn, which fails its own card on
