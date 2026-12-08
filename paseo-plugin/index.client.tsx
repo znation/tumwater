@@ -8,6 +8,14 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { TumwaterRowBadge } from "./client/badges.js";
 import { TumwaterTeamPanel } from "./client/team-panel.js";
+import {
+  PromptCard, RunCard, ReviewCard, MergeCard, TeamCard, QuestionCard,
+} from "./client/cards.js";
+import {
+  promptCardDataSchema, runCardDataSchema, reviewCardDataSchema,
+  mergeCardDataSchema, teamCardDataSchema, questionCardDataSchema,
+  CARD_VERSION,
+} from "./shared/cards.js";
 import { attachmentSourceDescriptor } from "./shared/attachments.js";
 
 /** The team panel's id: the Command Center item opens it by this name. */
@@ -16,6 +24,12 @@ const TEAM_PANEL_ID = "tumwater-team";
 export default function contribute(client: PluginClientContext): () => void {
   client.addAttachmentSource(attachmentSourceDescriptor);
   const unregisters = [
+    client.addTimelineRenderer({ kind: "tumwater-prompt", version: CARD_VERSION, schema: promptCardDataSchema, Component: PromptCard }),
+    client.addTimelineRenderer({ kind: "tumwater-run", version: CARD_VERSION, schema: runCardDataSchema, Component: RunCard }),
+    client.addTimelineRenderer({ kind: "tumwater-review", version: CARD_VERSION, schema: reviewCardDataSchema, Component: ReviewCard }),
+    client.addTimelineRenderer({ kind: "tumwater-merge", version: CARD_VERSION, schema: mergeCardDataSchema, Component: MergeCard }),
+    client.addTimelineRenderer({ kind: "tumwater-team", version: CARD_VERSION, schema: teamCardDataSchema, Component: TeamCard }),
+    client.addTimelineRenderer({ kind: "tumwater-question", version: CARD_VERSION, schema: questionCardDataSchema, Component: QuestionCard }),
     client.addWorkspaceRowBadgeItem({
       id: "tumwater",
       title: "Tumwater",

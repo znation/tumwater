@@ -297,6 +297,84 @@ function controlActionDriftProblems(root: string): string[] {
   return matches ? [] : [`the control contract's actions are [${found.join(", ")}] — expected [${expected.join(", ")}]`];
 }
 
+/** The card schema drift check: each kind's data fields in `shared/cards.ts` must match the
+ * fields the corresponding interface in `src/acp/acp-cards.ts` declares. */
+function cardSchemaDriftProblems(root: string): string[] {
+  const problems: string[] = [];
+  const schemaFile = path.join(root, "shared", "cards.ts");
+  const acpFile = path.join(ROOT, "src", "acp", "acp-cards.ts");
+  if (!fs.existsSync(schemaFile)) return [];
+  const schemaText = fs.readFileSync(schemaFile, "utf8");
+  const acpText = fs.readFileSync(acpFile, "utf8");
+
+  // Extract schema field names for each kind
+  const schemaKinds = [
+    { name: "promptCardDataSchema", acpInterface: "PromptCard" },
+    { name: "runCardDataSchema", acpInterface: "RunCard" },
+    { name: "reviewCardDataSchema", acpInterface: "ReviewCard" },
+    { name: "mergeCardDataSchema", acpInterface: "MergeCard" },
+    { name: "teamCardDataSchema", acpInterface: "TeamCard" },
+    { name: "questionCardDataSchema", acpInterface: "QuestionCard" },
+  ];
+
+  for (const { name, acpInterface } of schemaKinds) {
+    // Extract schema fields
+    const schemaStart = schemaText.indexOf(`export const ${name} = z.object({`);
+    if (schemaStart === -1) {
+      problems.push(`${name} not found in shared/cards.ts`);
+      continue;
+    }
+    const schemaEnd = schemaText.indexOf("\n});", schemaStart);
+    if (schemaEnd === -1) {
+      problems.push(`${name} schema block not closed in shared/cards.ts`);
+      continue;
+    }
+    const schemaFields = [...schemaText.slice(schemaStart, schemaEnd).matchAll(/^ {2}(\w+):/gmu)].map((m) => m[1] ?? "").sort();
+
+    // Extract ACP interface data fields
+    const interfaceStart = acpText.indexOf(`interface ${acpInterface} {`);
+    if (interfaceStart === -1) {
+      problems.push(`${acpInterface} interface not found in src/acp/acp-cards.ts`);
+      continue;
+    }
+    const dataStart = acpText.indexOf("data: {", interfaceStart);
+    if (dataStart === -1) {
+      problems.push(`${acpInterface} has no data field in src/acp/acp-cards.ts`);
+      continue;
+    }
+    // The data block may be single-line (`data: { a: T; b: T };`) or multi-line
+    // (`data: {\n    a: T;\n    b: T;\n  };`). Find the matching closing brace.
+    let braceCount = 0;
+    let dataEnd = -1;
+    for (let i = dataStart + 6; i < acpText.length; i++) {
+      if (acpText[i] === "{") braceCount++;
+      else if (acpText[i] === "}") { braceCount--; if (braceCount === 0) { dataEnd = i; break; } }
+    }
+    if (dataEnd === -1) {
+      problems.push(`${acpInterface} data block not closed in src/acp/acp-cards.ts`);
+      continue;
+    }
+    const dataBlock = acpText.slice(dataStart + 6, dataEnd);
+    // Extract field names: match `word:` or `word?:` where the word starts lowercase (field names,
+    // not type names like `PromptCardState` or `number`).
+    const acpFields = [...dataBlock.matchAll(/(\w+)[?:]/gmu)].map((m) => m[1] ?? "").filter((f) => /^[a-z]/.test(f)).sort();
+
+    // Compare
+    for (const field of schemaFields) {
+      if (!acpFields.includes(field)) {
+        problems.push(`${name} declares ${field}, which ${acpInterface} does not have`);
+      }
+    }
+    for (const field of acpFields) {
+      if (!schemaFields.includes(field)) {
+        problems.push(`${acpInterface} has ${field}, which ${name} does not declare`);
+      }
+    }
+  }
+
+  return problems;
+}
+
 /** The team panel's wiring problems: the server handles the control contract, and the client
  * registers the `tumwater-team` workspace panel and a Command Center item that opens it. */
 function teamPanelWiringProblems(root: string): string[] {
@@ -462,6 +540,48 @@ test("a control action the CLI does not run fails the drift check", () => {
   const problems = controlActionDriftProblems(root);
   assert.equal(problems.length, 1);
   assert.match(problems[0] ?? "", /\[pause, resume, halt, stop, test-notify\]/);
+});
+
+test("each card schema's fields match the ACP card interface it mirrors", () => {
+  assert.deepEqual(cardSchemaDriftProblems(PLUGIN), []);
+});
+
+test("a card schema field the ACP interface does not have fails the drift check", () => {
+  const root = fixtureRoot({
+    "shared/cards.ts":
+      "import { z } from 'zod';\n" +
+      "export const promptCardDataSchema = z.object({\n" +
+      "  state: z.string(),\n" +
+      "  bogusField: z.string(),\n" +
+      "});\n" +
+      "export const runCardDataSchema = z.object({\n" +
+      "  source: z.string(),\n" +
+      "  run: z.number(),\n" +
+      "  state: z.string(),\n" +
+      "});\n" +
+      "export const reviewCardDataSchema = z.object({\n" +
+      "  verdict: z.string(),\n" +
+      "  reasons: z.array(z.string()),\n" +
+      "});\n" +
+      "export const mergeCardDataSchema = z.object({\n" +
+      "  sha: z.string(),\n" +
+      "  role: z.string(),\n" +
+      "  ts: z.number(),\n" +
+      "});\n" +
+      "export const teamCardDataSchema = z.object({\n" +
+      "  state: z.string(),\n" +
+      "  sentence: z.string(),\n" +
+      "});\n" +
+      "export const questionCardDataSchema = z.object({\n" +
+      "  number: z.number(),\n" +
+      "  title: z.string(),\n" +
+      "  asker: z.string(),\n" +
+      "  answered: z.boolean(),\n" +
+      "});\n",
+  });
+  const problems = cardSchemaDriftProblems(root);
+  assert.ok(problems.length > 0);
+  assert.ok(problems.some((p) => p.includes("bogusField")));
 });
 
 test("the plugin registers the team panel, its Command Center item and the control RPC", () => {

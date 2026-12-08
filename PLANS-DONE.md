@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 7/13: the plugin draws tumwater's cards in Paseo's timeline — merges, runs, the queued prompt, the review gate, team state — and a question card answers the question inline (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Cards"; requires Paseo plugin part 2/13, part 5a/13, part 5b/13 and part 6/13 landed; touches paseo-plugin/server/provider.ts paseo-plugin/server/cards.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/shared/cards.ts paseo-plugin/client/cards.tsx test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Cards that read like tumwater's dashboard instead of generic tool rows, and a question
+answered where it appears.
+
+**Approach.**
+- `server/cards.ts`: an `AcpTransformer` whose `sessionOpen` returns `metadata: {
+  "tumwater.cards": 1 }` and whose `notification` maps `_tumwater/card` params to `{ type:
+  "timeline", item: { type: "plugin", id, pluginId: "tumwater", kind, version, data } }` (anything
+  else → `null`); added to the provider's `transformers`.
+- `shared/cards.ts`: one zod schema per kind, mirroring part 6/13's `data`. `client/cards.tsx`: one
+  `addTimelineRenderer` per kind (React Native, `theme.colors`, compact on phones); the question
+  card has a `TextInput` and an Answer button calling the RPC `tumwater.answer({ cwd, question,
+  decision })` (→ `tumwater paseo control --action answer`), shows the reply, and disables itself
+  once the card's data says answered.
+- If HP2 finds Paseo does not pass `_tumwater/card` to the `notification` transformer, the fallback
+  in plans/paseo-plugin.md "Risks" replaces it; this part ships the transformer route.
+
+**Acceptance criteria.**
+- test/paseo-plugin.test.ts: each kind's schema in `shared/cards.ts` accepts the `data` part
+  6/13's builders produce (fixtures written by part 6/13's tests) and rejects a missing field.
+- `npm run paseo-plugin:check` passes.
+
 ### Correct the per-role daily cap's described behavior in docs/feature-per-role-spending.md and docs/implementation-per-role-spending.md — the pause event is `role_cap_paused` (with `role_cap_warning` at 80%), the hold lifts at local midnight or a live config edit that raises/removes the cap, never via `tumwater resume --role` — and pin both docs' event names in a test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series — no waiting or pending entry names these two docs; verified drift: both docs claim the cap pause logs a `role_paused` event and that an explicit `tumwater resume --role <id>` clears the hold early, but src/gates/role-cap-gates.ts emits `role_cap_paused` (in NOTIFY_EVENT_TYPES, src/events/event-notify.ts) and its doc states the verdict is stateless — no marker is written, "the lift is a config edit or midnight", and `resume --role` lifts only the operator's own pause marker (src/cli/cli-operator-commands.ts `resumeRole`); docs/how-it-works.md's "Spend and pausing" section already describes the shipped behavior correctly and is the wording model; touches docs/feature-per-role-spending.md docs/implementation-per-role-spending.md and a new test/docs-per-role-spending.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** An operator reading the per-role-spending docs learns the truth: when a role's own

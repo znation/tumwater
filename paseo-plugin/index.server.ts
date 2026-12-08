@@ -22,6 +22,7 @@ import { runTeamControl } from "./server/control.js";
 import { defaultCheckoutsFile, loadCheckoutsDocument } from "./shared/settings.js";
 import { tumwaterControlContract } from "./shared/control.js";
 import { tumwaterStatusContract } from "./shared/status.js";
+import { tumwaterAnswerContract } from "./shared/cards.js";
 
 export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
@@ -128,6 +129,21 @@ async function handshake(
       cwds: () => loadCheckoutsDocument(defaultCheckoutsFile()).checkouts.map((c) => c.cwd),
     }),
   );
+  // The question card's Answer button (part 7/13) runs `tumwater paseo control --action answer`.
+  server.handle(tumwaterAnswerContract, async (input) => {
+    const argv = [
+      "paseo", "control", "--cwd", input.cwd, "--action", "answer",
+      "--question", String(input.question), "--decision", input.decision,
+    ];
+    const answer = await runTumwaterPaseo(argv);
+    if (!answer.ok) return { ok: false, message: answer.message };
+    const value = answer.value as { ok?: unknown; message?: unknown } | null;
+    if (value === null || typeof value !== "object")
+      return { ok: false, message: "the answer call returned an unexpected shape" };
+    if (typeof value["message"] === "string")
+      return { ok: value["ok"] === true, message: value["message"] };
+    return { ok: false, message: "the answer call carried no message" };
+  });
   server.registerUsageSource(
     createUsageSource({
       loadCheckouts: () => loadCheckoutsDocument(defaultCheckoutsFile()),

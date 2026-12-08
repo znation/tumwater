@@ -13,6 +13,7 @@ import type {
   ProviderUpdateCheckContext,
 } from "@getpaseo/plugin/server/provider";
 import { runTumwaterPaseo } from "./tumwater-cli.js";
+import { createCardTransformer } from "./cards.js";
 
 /** The README's Install section on GitHub — both installation links point here. */
 export const TUMWATER_INSTALL_URL = "https://github.com/znation/tumwater#install";
@@ -32,6 +33,7 @@ export function buildTumwaterProvider(): ProviderRegistration {
       description: TUMWATER_PROVIDER_DESCRIPTION,
       icon: "assets/provider.svg",
       command: ["tumwater", "acp"],
+      transformers: [createCardTransformer()],
     }),
     installation: {
       installUrl: TUMWATER_INSTALL_URL,
