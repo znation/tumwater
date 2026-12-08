@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 557 src / ~143,200 lines; 715 test / ~225,900 lines.
-- **Module-size ceiling**: 35 src files exceed 600 lines, 12 exceed 700, 1 exceeds 800; the
-  largest is src/cli/cli-help-text.ts at 1059. Hold it by extracting named helpers, not by
+- **Code size**: 575 src / ~145,500 lines; 752 test / ~232,200 lines.
+- **Module-size ceiling**: 32 src files exceed 600 lines, 10 exceed 700, 1 exceeds 800; the
+  largest is src/cli/cli-help-text.ts at 1120. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
@@ -41,7 +41,8 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-07 by the steward role from main's tip f7bf21a6 (code size,
-module-size ceiling, split count, and dependencies from package.json). The >700 band dipped
-13→12 (cli-start.ts split into cli-start-detach.ts); split count (289) and dependencies
-(0 runtime, 5 dev) unchanged._
+_Last measured 2026-12-08 by the steward role from main's tip c5132ddd4 (code size,
+module-size ceiling, split count, and dependencies from package.json and
+paseo-plugin/package.json). The >600 band dipped 35→32 and the >700 band 12→10 as splits
+landed; cli-help-text.ts grew 1059→1120. Split count (289) and dependencies (0 runtime,
+5 dev; plugin unchanged) held._
