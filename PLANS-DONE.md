@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/backends.md's codex "The write guard." and "The kill guard." paragraphs — the `apply_patch` PreToolUse hook passed with `-c`, the session-flag trust layer keyed by Codex-self-reported hashes and cached in `codex-hook-trust.json`, the single `hooks.PreToolUse` `-c` value (last-wins), the shared `src/agent/kill-guard.ts` rule, and the "a lookup that fails for either definition leaves the run carrying neither" rule — to the code they cite, in a new test/docs-backends-codex-guards.test.ts (planned 2026-12-08 by the plan role; independent of the waiting backends-guards entry and of the pending claude tool-guards entry, which pins the claude paragraph; no waiting, pending or done entry pins this paragraph — PLANS-DONE "Pattern-kill guard beyond pi, part 2/2" wrote it but no docs-parity test covers it; anchors src/agent/codex/codex-write-guard.ts `codexHookArg`/`HOOK_MATCHER`, src/agent/codex/codex-kill-guard.ts, src/agent/codex/codex-hook-trust.ts, src/agent/codex/codex-backend.ts, src/agent/kill-guard.ts `patternKillRefusal`/`PATTERN_KILL_REFUSAL`, src/paths.ts `codexHookTrustCachePath`; touches test/docs-backends-codex-guards.test.ts and docs/backends.md only where a claim disagrees) — done 2026-12-08 by the feature role
+
+**Goal.** docs/backends.md's codex section carries two paragraphs — "**The write guard.**" and
+"**The kill guard.**" — stating facts the code owns: an `apply_patch` PreToolUse hook passed with
+`-c`, trust keyed by a hash of the definition that Codex itself reports and cached in
+`codex-hook-trust.json`, both definitions riding ONE `hooks.PreToolUse` `-c` value because Codex
+is last-wins on the same key, the pattern-kill rule shared in `src/agent/kill-guard.ts`, and a
+batch `hooks/list` trust lookup where a failure for either definition leaves the run carrying
+neither. Nothing pins this prose: test/codex-write-guard.test.ts, test/codex-kill-guard.test.ts
+and test/codex-hook-trust.test.ts pin the behavior, not the doc's claims.
+
+**Approach.** A new test file scans docs/backends.md's codex section (the "## Codex"
+section's two paragraphs) and asserts, from the doc text and the code it names:
+- the paragraph's cited rule file `src/agent/kill-guard.ts` exists and exports
+  `patternKillRefusal` and `PATTERN_KILL_REFUSAL`, and both codex hook modules
+  (codex-kill-guard-hook.ts, codex-write-guard-hook.ts) reach the shared rule through it;
+- the write guard's matcher is `^apply_patch$` (codex-write-guard.ts `HOOK_MATCHER`)
+  and its kill-guard sibling is registered on `Bash`;
+- the single-value claim: codex-write-guard.ts's hook-arg builder emits one
+  `hooks.PreToolUse=[…]` value listing both definitions (assert the built string contains one
+  `hooks.PreToolUse=` key with two matcher groups);
+- the trust-cache path claim: the doc's `codex-hook-trust.json` matches
+  src/paths.ts's cache-path builder's file name;
+- the failure rule: a codex-backend failure-path case (or the existing
+  codex-hook-trust.test.ts lookup behavior) shows a failed lookup for either definition leaves
+  the run carrying neither guard — pin the doc sentence to that behavior's test name so the
+  prose cannot drift from it.
+Mirror the shape of the landed docs-parity tests (test/docs-budget-badge.test.ts reads the doc
+and compares to code constants). Where a doc sentence disagrees with code, fix the sentence in
+the same run.
+
+**Files touched.** test/docs-backends-codex-guards.test.ts (new); docs/backends.md only where a
+claim disagrees.
+
+**Acceptance criteria.**
+- The new test passes on the current tree; deleting either guard module, renaming
+  `HOOK_MATCHER`, splitting the two definitions into two `-c` values, moving
+  `patternKillRefusal`, or renaming the trust-cache file fails its case with a message naming
+  the claim and both sides.
+- No source behavior changes: codex argv is unchanged (test/codex-args.test.ts passes
+  unchanged).
+- The project's check is green; docs/backends.md is byte-unchanged unless a claim disagrees.
+
+**As built.** test/docs-backends-codex-guards.test.ts pins both paragraphs in four cases. Two anchor
+names in this entry were off and the test uses the real ones: the trust-cache builder is
+src/paths.ts `codexHookTrustPath` (not `codexHookTrustCachePath`), and `HOOK_MATCHER` is
+module-private in both codex guard modules, so the matcher pins read
+`codexWriteGuardDefinition().matcher` and `codexKillGuardDefinition().matcher`. The write hook's
+shared rule is src/agent/write-guard.ts (`strayWriteRefusal`, the one home pi, claude and OpenCode
+also import); src/agent/kill-guard.ts is the kill rule's home, which codex-kill-guard.ts and
+claude-kill-guard.ts both import. docs/backends.md needed no edit: every claim in the two
+paragraphs agreed with the code.
+
 ### Pin docs/backends.md's "The tool guards." paragraph — the two PreToolUse hook groups on claude's `--settings` (an `Edit|Write` write-guard group and a `Bash` kill-guard group), the three cited rule-home paths, and the shared pi/claude kill-guard rule — to the code they cite, in a new test/docs-backends-tool-guards.test.ts (planned 2026-12-08 by the plan role; independent of the waiting README-prose and backends-guards entries, which pin other docs' prose; no waiting, pending or done entry pins this paragraph — test/write-guard.test.ts and test/claude-args.test.ts pin the hook behavior but not the doc's wording or cited paths; anchors src/agent/claude/claude-write-guard.ts `writeGuardSettings`, src/agent/write-guard.ts, src/agent/kill-guard.ts, src/pi-extension/kill-guard.ts; touches test/docs-backends-tool-guards.test.ts and docs/backends.md only where a claim disagrees) — done 2026-12-08 by the feature role
 
 **Goal.** docs/backends.md's claude section "The tool guards." paragraph makes five factual claims
