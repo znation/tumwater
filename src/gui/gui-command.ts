@@ -145,6 +145,8 @@ function cleanGuiAddressOnSignals(root: string): void {
   }
 }
 
+export const DEFAULT_DASHBOARD_PORT = 7180;
+
 /** The `tumwater gui` command: parse the --port/--all-interfaces/--token flags, start the
  * server, print the banner, and serve until Ctrl+C. Lives beside startGui (gui/gui-server.ts) so
  * the CLI's gui-specific policy (token validation, the listen-failure messages, the LAN
@@ -155,7 +157,7 @@ function cleanGuiAddressOnSignals(root: string): void {
 export async function cmdGui(root: string, args: string[], seams: GuiSeams = {}): Promise<void> {
   const { start, lan, print, serve } = resolveGuiSeams(seams);
   const portRaw = flagValue(args, "--port");
-  const port = portRaw !== null ? parsePortFlag(portRaw) : 7180;
+  const port = portRaw !== null ? parsePortFlag(portRaw) : DEFAULT_DASHBOARD_PORT;
   const allInterfaces = args.includes("--all-interfaces");
   // A valueless or empty --token is a CLI error, not an open server: an operator who
   // asked for protection must never silently get none. The validation and its wording

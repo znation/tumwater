@@ -5,6 +5,35 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin the README's non-status factual claims — the dashboard port (7180), the Node floor (20.3), the issues-mirror scan interval ("hourly") and the `--once` failure exit code (3) — to the code they cite, in a new test/docs-readme-prose.test.ts (planned 2026-12-08 by the plan role; independent of the waiting Paseo series and of the pending docs/how-it-works figures plan — no waiting, pending or done entry pins these README prose claims; extends the landed docs-parity pattern from PLANS-DONE "The README status block's factual claims are pinned to the code"; anchors src/gui/gui-command.ts `cmdGui` port default, package.json `engines.node`, src/config/config.ts `defaultConfig` `githubIssues.scanIntervalMinutes`, src/process/supervisor.ts `ONCE_FAILED_EXIT_CODE`; touches src/gui/gui-command.ts test/docs-readme-prose.test.ts and README.md only where a claim disagrees) — done 2026-12-08 by the feature role
+
+**Goal.** The README status block and its model table are pinned (test/docs-readme-status.test.ts,
+test/docs-model-defaults.test.ts), but four factual claims in the README's prose are free to
+drift: the dashboard port, the Node floor, the issues-mirror cadence, and the `--once` exit code.
+All four currently agree with code, so the doc half is a no-op and the deliverable is the pins.
+
+**Approach.**
+- src/gui/gui-command.ts: give the default dashboard port a name — export
+  `DEFAULT_DASHBOARD_PORT = 7180` (or an existing constant if the implementer finds one) and use
+  it at `cmdGui`'s port default instead of the bare literal; no behavior change.
+- New test/docs-readme-prose.test.ts (node:test, following the docs-readme-status.test.ts
+  line-pairing pattern so failures name the README line), with four cases:
+  - Every `http://127.0.0.1:<port>` in README prose equals `DEFAULT_DASHBOARD_PORT`.
+  - Every "Node <floor>" claim in README equals the `20.3` parsed from package.json's
+    `engines.node` (`>=20.3`).
+  - The README's "reads the repo's open issues hourly" holds while
+    `defaultConfig().githubIssues.scanIntervalMinutes` is 60; if the default ever changes the
+    case fails and the sentence must change with it.
+  - The `--once` line's "exits 3 if a run failed" equals `ONCE_FAILED_EXIT_CODE`.
+
+**Acceptance criteria.**
+- The new test passes on the current tree; flipping any one cited fact (the port constant, the
+  engines floor, the scan-interval default, or the exit code) fails its case with a message
+  naming the README line and both values.
+- `cmdGui` still serves on 7180 by default (its existing tests pass unchanged).
+- The project's check is green; README.md is byte-unchanged unless a claim disagrees, in which
+  case the sentence is corrected to the code.
+
 ### Pin docs/backends.md's usage-window display claims — the quoted `Claude 5h · 64% · resets in 4h 12m` badge fragment, the rejected-window `limited` wording, and the "window fragment alone replaces daily spend when every seam is free" rule — to what `budgetBadge` emits, in tests added to test/docs-budget-badge.test.ts (planned 2026-12-08 by the plan role; independent of the waiting README-prose plan and of the in-flight Paseo series — no planned, pending or done entry pins the docs/backends.md usage-window fragment; the role-view Billing line is already pinned by test/role-view.test.ts and `subscriptionWindows` presence by test/status-data-models.test.ts, so this covers the remaining display prose; anchors src/ui/badges.ts `budgetBadge`, `subscriptionWindowBadge`, `subscriptionWindowTone`; touches docs/backends.md test/docs-budget-badge.test.ts) — done 2026-12-08 by the feature role
 
 **Goal.** The Billing-and-spend prose in docs/backends.md quotes the status window fragment and
