@@ -475,6 +475,17 @@ export const DRY_RUN_FLAG: FlagSpec = { names: ["--dry-run"] };
  * one) and the arity rules it implies. */
 export const LAST_FLAG: FlagSpec = { names: ["--last"] };
 
+/** The standard missing-value wording of `--grep <text>` for a command that names itself in
+ * both halves: `"<cmd> --grep needs text (usage: tumwater <cmd> --grep <text>)"`. One builder so
+ * the six commands whose wording is exactly this shape — salvage, reviews, backlog, quarantine,
+ * issues, help — cannot drift apart; grepFlagSpec and parseGrepFlag both fail with it. The
+ * `--list`-form views (backlog's list scan, prompt) and questions' `[--answered]` form, and
+ * the "needs a pattern" wordings (logs, history, doctor), are different templates and keep
+ * their own strings. */
+export function grepValueError(command: string): string {
+  return `${command} --grep needs text (usage: tumwater ${command} --grep <text>)`;
+}
+
 /** The `--grep <text>` flag spec shared by the two filtering views (logs, history): one
  * definition of the flag's spelling and value shape, beside ROLE_FLAG and sinceFlagSpec, so the
  * gate's accepted vocabulary cannot drift apart. The missing-value wording differs per command

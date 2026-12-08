@@ -7,7 +7,7 @@
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { flagValue, parseGrepFlag, parseRoleListScope, rejectFlagLookingValue, rejectRepeatFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
+import { CLOSED_FLAG, DIFF_PATH_FLAG, FOLLOW_FLAG, hasFollowFlag, HELD_FLAG, ISSUES_SCAN_FLAG, JSON_FLAG, LOST_FLAG, OPEN_FLAG, parseFollowFlag, READY_FLAG, grepFlagSpec, grepValueError, modeNamed, rejectUnknownArgs, OVERLAPS_FLAG, ROLE_FLAG, STAT_FLAG } from "./cli-flag-specs.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
 import { scopeSnapshotToRoles, snapshot, snapshotForStatus } from "../status/status-data.js";
 import { statusPayload } from "../ui/status-payload.js";
@@ -171,7 +171,7 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
   // and this parser's shared string. -f/--follow repaints the same view every couple of
   // seconds until Ctrl+C or the parent process exits, composing with --ready/--held and
   // --grep; it refuses --json (a live view is one repainted document, not one snapshot).
-  const BACKLOG_GREP_VALUE_ERROR = "backlog --grep needs text (usage: tumwater backlog --grep <text>)";
+  const BACKLOG_GREP_VALUE_ERROR = grepValueError("backlog");
   rejectUnknownArgs("backlog", args, [JSON_FLAG, READY_FLAG, HELD_FLAG, grepFlagSpec(BACKLOG_GREP_VALUE_ERROR), FOLLOW_FLAG]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, BACKLOG_GREP_VALUE_ERROR);
@@ -243,7 +243,7 @@ export async function cmdQuarantine(root: string, args: string[], seams: FollowV
   // QUARANTINE_GREP_VALUE_ERROR, the flag gate's and this parser's shared string.
   // -f/--follow and --json scan over `rest` (the pattern token removed), so a flag-shaped
   // pattern like `--grep --json` is the text "--json", not the rival flag.
-  const QUARANTINE_GREP_VALUE_ERROR = "quarantine --grep needs text (usage: tumwater quarantine --grep <text>)";
+  const QUARANTINE_GREP_VALUE_ERROR = grepValueError("quarantine");
   rejectUnknownArgs("quarantine", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(QUARANTINE_GREP_VALUE_ERROR)]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, QUARANTINE_GREP_VALUE_ERROR);
@@ -363,7 +363,7 @@ export async function cmdIssues(root: string, args: string[], seams: FollowViewS
   // --grep keeps only the issues whose number or title contains the text (case-insensitively),
   // each kept row still numbered as the full list numbers it, so `--show` addresses the same
   // issue. The missing-value wording is shared by this parser and the flag gate.
-  const ISSUES_GREP_VALUE_ERROR = "issues --grep needs text (usage: tumwater issues --grep <text>)";
+  const ISSUES_GREP_VALUE_ERROR = grepValueError("issues");
   rejectUnknownArgs("issues", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(ISSUES_GREP_VALUE_ERROR), OPEN_FLAG, CLOSED_FLAG, LOST_FLAG, ISSUES_SCAN_FLAG]);
   refuseTeamWorkspace(root);
   // -f/--follow and --json scan over `rest` (the pattern token removed), so a flag-shaped

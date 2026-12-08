@@ -9,7 +9,7 @@
  * write paths gate with `requireReadyRepo`, so the read path adds no ready-repo requirement;
  * the read case still writes no file. */
 
-import { FOLLOW_FLAG, JSON_FLAG, parseFollowFlag, ROLE_FLAG, modeNamed, rejectUnknownArgs, grepFlagSpec, statusFlagSpec } from "./cli-flag-specs.js";
+import { FOLLOW_FLAG, JSON_FLAG, parseFollowFlag, ROLE_FLAG, modeNamed, rejectUnknownArgs, grepFlagSpec, grepValueError, statusFlagSpec } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { sayJsonOrRender, say, sayJson, fail } from "../terminal.js";
 import { refuseTeamWorkspace, requireReadyRepo } from "./cli-repo-gate.js";
@@ -40,7 +40,7 @@ const REVIEWS_STATUS_VALUE_ERROR = "reviews --status needs a value";
 
 /** The missing-value wording of `reviews --grep` (shared by the gate's grepFlagSpec and
  * parseGrepFlag's own fail, so the two cannot drift). */
-const REVIEWS_GREP_VALUE_ERROR = "reviews --grep needs text (usage: tumwater reviews --grep <text>)";
+const REVIEWS_GREP_VALUE_ERROR = grepValueError("reviews");
 
 /** Parse a `--status` value: a comma list of post-merge review states, deduplicated in
  * first-seen order, accepting only `POST_REVIEW_STATES` members. The first unknown piece fails

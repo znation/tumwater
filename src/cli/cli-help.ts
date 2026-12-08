@@ -7,6 +7,7 @@
 import { suggestClosest } from "../text/suggest.js";
 import { distinctOrdered } from "../collections.js";
 import { HELP } from "./cli-help-text.js";
+import { grepValueError } from "./cli-flag-specs.js";
 export { HELP };
 /** The listed command closest to a mistyped one, or null when nothing is close enough to
  * suggest. Case-insensitive closest-match over the commands helpStanzas(HELP) names, capped
@@ -55,7 +56,7 @@ export const HIDDEN_COMMAND_ALIASES: Readonly<Record<string, string>> = { run: "
 
 /** The missing-value wording of `help --grep` (shared by cli.ts's parseGrepFlag fail and the
  * tests that pin the error, so the two cannot drift). */
-export const HELP_GREP_VALUE_ERROR = "help --grep needs text (usage: tumwater help --grep <text>)";
+export const HELP_GREP_VALUE_ERROR = grepValueError("help");
 
 /** The usage text for one command — every stanza whose command matches, then a pointer back to
  * the full list — or null when nothing in the help names that command. */

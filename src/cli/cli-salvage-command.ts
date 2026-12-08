@@ -10,7 +10,7 @@
 
 import { fail, say, sayJson, sayJsonOrRender } from "../terminal.js";
 import { parseGrepFlag, requirePositionFlag, scanPositionArgs } from "./cli-args.js";
-import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
+import { DRY_RUN_FLAG, FOLLOW_FLAG, JSON_FLAG, grepFlagSpec, grepValueError, modeNamed, parseFollowFlag, rejectUnknownArgs } from "./cli-flag-specs.js";
 import { followView, type FollowViewSeams } from "../follow.js";
 import { refuseTeamWorkspace } from "./cli-repo-gate.js";
 import { salvagePatchStat, applySalvagePatchForOperator, checkSalvagePatchForOperator, salvageNotAppliedMessage, SALVAGE_APPLY_NEEDS_CHECKOUT } from "../git/slot-salvage.js";
@@ -99,7 +99,7 @@ export async function cmdSalvage(root: string, args: string[], seams: FollowView
   // over `rest` (the pattern token removed), so a flag-shaped pattern like `--grep --json` is
   // the text "--json", not the flag (and `--grep --follow` stays a one-shot pattern search
   // for the text "--follow").
-  const SALVAGE_GREP_VALUE_ERROR = "salvage --grep needs text (usage: tumwater salvage --grep <text>)";
+  const SALVAGE_GREP_VALUE_ERROR = grepValueError("salvage");
   rejectUnknownArgs("salvage", args, [JSON_FLAG, FOLLOW_FLAG, grepFlagSpec(SALVAGE_GREP_VALUE_ERROR)]);
   refuseTeamWorkspace(root);
   const { rest, pattern } = parseGrepFlag(args, SALVAGE_GREP_VALUE_ERROR);
