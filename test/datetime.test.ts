@@ -125,6 +125,16 @@ test("formatTimestamp renders a non-finite instant as the em dash, never NaN", (
   for (const bad of [NaN, Infinity, -Infinity]) {
     assert.equal(formatTimestamp(bad), "—");
   }
+  // Finite but past Date's ±8.64e15 ms range: JSON's `1e16` parses to a finite number whose
+  // Date is Invalid Date, and the getters would print "NaN-NaN-NaN NaN:NaN:NaN".
+  assert.equal(formatTimestamp(1e16), "—");
+  assert.equal(formatTimestamp(-1e16), "—");
+  // The boundary values Date CAN represent still render — the expectation from the Date's own
+  // getters (the local-time oracle the other formatTimestamp test uses), not a fixed string.
+  for (const edge of [8.64e15, -8.64e15]) {
+    const d = new Date(edge);
+    assert.equal(formatTimestamp(edge), `${formatDate(d)} ${formatTime(d)}`);
+  }
 });
 
 test("humanSeconds buckets sub-second-to-day spans compactly", () => {

@@ -128,15 +128,25 @@ export function monthDay(dayKey: string): string {
 /** Epoch ms as a local `YYYY-MM-DD HH:MM:SS` stamp — date and wall-clock time in one string,
  * built from one Date so the two halves cannot disagree across a midnight crossing. Shared by
  * the transcript's run separators, the history table's time cell, and the review-gate prompt's
- * rejection context, so a timestamp reads identically at every surface. A non-finite `ms` (a
- * corrupt event `ts`, a Date.parse of a malformed ISO match) renders as the em dash — the same
- * "no value" marker the history table uses for a run with no reported duration, so a corrupt
- * stamp reads as unknowable instead of printing `new Date(NaN)`'s `NaN-NaN-NaN NaN:NaN:NaN`
- * through every surface that renders events or rows. */
+ * rejection context, so a timestamp reads identically at every surface. A `ms` the Date
+ * constructor cannot represent (a corrupt event `ts` — non-finite, or finite but past Date's
+ * ±8.64e15 range, which JSON's `1e16` spells; a Date.parse of a malformed ISO match) renders as
+ * the em dash — the same "no value" marker the history table uses for a run with no reported
+ * duration, so a corrupt stamp reads as unknowable instead of printing `new Date(NaN)`'s
+ * `NaN-NaN-NaN NaN:NaN:NaN` through every surface that renders events or rows. */
 export function formatTimestamp(ms: number): string {
-  if (!Number.isFinite(ms)) return "—";
+  if (!isDateInstant(ms)) return "—";
   const d = new Date(ms);
   return `${formatDate(d)} ${formatTime(d)}`;
+}
+
+/** Whether `new Date(ms)` yields a real instant: the stamp is finite AND inside Date's
+ * ±8.64e15 ms range. A finiteness check alone is not enough — JSON parses `1e16` to a finite
+ * number whose Date is Invalid Date, and every surface that renders it through `new Date`'s
+ * getters prints `NaN`. The one home of the range test, shared by the stamp and day-key
+ * renderers so they cannot disagree about what counts as a usable instant. */
+export function isDateInstant(ms: number): boolean {
+  return Number.isFinite(ms) && !Number.isNaN(new Date(ms).getTime());
 }
 
 /** Local midnight of the day `offsetFromToday` days before `now` (0 = today): the day-count

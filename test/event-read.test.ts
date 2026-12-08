@@ -79,6 +79,11 @@ test("eventDayKey buckets by ts and answers null when ts is not a number", () =>
   // bucket key was "NaN-NaN-NaN".
   assert.equal(eventDayKey(ev({ ts: Number.POSITIVE_INFINITY })), null);
   assert.equal(eventDayKey(ev({ ts: Number.NaN })), null);
+  // Finite but past Date's ±8.64e15 ms range is as unusable: JSON's `1e16` parses finite,
+  // and its Invalid Date's bucket key would be "NaN-NaN-NaN" — the same loss the Infinity
+  // guard exists for.
+  assert.equal(eventDayKey(ev({ ts: 1e16 })), null);
+  assert.equal(eventDayKey(ev({ ts: -1e16 })), null);
 });
 
 test("runStartMap pairs only run_start events by role#run", () => {

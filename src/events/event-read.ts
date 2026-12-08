@@ -1,4 +1,4 @@
-import { dayKey } from "../text/datetime.js";
+import { dayKey, isDateInstant } from "../text/datetime.js";
 import { nonEmptyLines } from "../text/text.js";
 import { finiteNumber, nonNegativeNumber, parseJsonObject } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
@@ -34,15 +34,17 @@ export function parseEventLine(line: string): HarnessEvent | null {
 
 /** The local calendar-day key ("YYYY-MM-DD") of an event's `ts`, or null when it carries no
  * numeric timestamp. The one day-bucketing rule the windowed reader (event-window.ts) and the
- * usage/failure reports all apply, so they agree on what counts as one day. A `ts` that is
- * present but not finite is as unusable as an absent one and reads null too (the same
- * finiteness check eventRun/eventUsage/runStartMap/runSpanMs apply): bare
+ * usage/failure reports all apply, so they agree on what counts as one day. A `ts` the Date
+ * constructor cannot represent is as unusable as an absent one and reads null too (the same
+ * range test eventRun/eventUsage/runStartMap/runSpanMs apply their finiteNumber to): bare
  * `typeof Infinity === "number"` let a JSON `1e999` through to dayKey, whose
  * `new Date(Infinity)` rendered the bucket key "NaN-NaN-NaN" and filed the event under a day
- * no window can name. */
+ * no window can name — and finiteness alone is not enough there either, because JSON's `1e16`
+ * parses to a finite number past Date's ±8.64e15 range whose Date is likewise Invalid.
+ * isDateInstant is the one home of the test. */
 export function eventDayKey(ev: HarnessEvent): string | null {
   const ts = finiteNumber(ev.ts, null);
-  return ts === null ? null : dayKey(ts);
+  return ts === null || !isDateInstant(ts) ? null : dayKey(ts);
 }
 
 /** The role id an event is filed under, or "?" when absent or empty — the guard the usage

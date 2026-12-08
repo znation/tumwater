@@ -2344,8 +2344,9 @@ direction".
 ### INV-Z3: a timestamp's date and clock come from one Date, and a corrupt instant reads as the em dash
 
 **Guarantee.** `formatTimestamp` builds both halves from one `Date`, so they cannot disagree across
-midnight. It renders a non-finite `ms` as `—`, never `NaN`. `formatTime` and `pad2` zero-pad to two
-digits and leave longer numbers alone.
+midnight. It renders a `ms` the `Date` constructor cannot represent — non-finite, or finite but
+past Date's ±8.64e15 range (`isDateInstant` is the one home of the test) — as `—`, never `NaN`.
+`formatTime` and `pad2` zero-pad to two digits and leave longer numbers alone.
 
 **Binds.** `src/text/datetime.ts` (`formatTimestamp`, `formatTime`, `pad2`).
 
