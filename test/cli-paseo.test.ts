@@ -383,6 +383,10 @@ test("context answers the provider's systemPrompt: the merge branch, tumwater la
     text.split("\n")[0] as string,
   );
   assert.ok(first !== null, `first line should name the merge branch: ${text}`);
+  // The fixture repos are `git init -b main` (repo-fixtures' gitInit), so the checkout's branch
+  // — and the branch the prompt must name — is `main`, not whatever the first line happens to
+  // say about itself.
+  assert.equal(first[1], "main", `first line should name the checkout's branch: ${text}`);
   assert.ok(
     text.includes(`never commit to them or merge into ${first![1]} directly`),
     `second line should guard the named branch: ${text}`,
