@@ -26,35 +26,6 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
-### the dashboard's permit, check and workspace badge rows render empty icons — `icon("gauge")` has no `ICON_PATHS` key (found by the plan role 2026-12-08)
-
-Symptom: with a team running (a permit snapshot, a check in flight, or a full workspace pool), the
-Team view's blue `permitsBadge` / `checksBadge` / `workspacesBadge` rows in the sidebar show their
-label text but no icon glyph — an empty `<svg class='i'>`.
-
-Reproduce: serve the dashboard (`tumwater gui`), open the Team view while `maxConcurrent` slots are
-in use, and inspect the permits row's icon element — the SVG is empty. The three call sites are
-`src/ui/gui/gui-client-team.ts`'s `permitsBadge`, `checksBadge` and `workspacesBadge` row builders,
-each `icon("gauge")`.
-
-Suspected cause: `gauge` was never added to `ICON_PATHS` in `src/ui/gui/gui-icons.ts` — the
-browser script's `icon(name)` helper (`src/ui/gui/gui-client.ts`, `DOM_JS`) looks the name up in
-the embedded `ICONS` map and falls back to `""` for an unknown name, so a missing key renders
-silently. The server-side `iconSvg(name)` takes `keyof typeof ICON_PATHS`, so a typo'd name is a
-compile error there, but the browser-side lookups live in template-literal JS where TypeScript
-checks nothing — the same unchecked-dynamic-lookup gap the module's own header comment describes.
-No test covers icon coverage: `grep` of every `icon("…")` literal in `src/ui/gui/*.ts` against
-`ICON_PATHS`' keys yields exactly one missing name, `gauge`; the `ALERT_ICONS` values in
-`src/ui/gui/gui-client-model.ts` all resolve.
-
-Fix shape: add a `gauge` glyph (a 24×24 stroke-style dial, consistent with the existing set) to
-`ICON_PATHS`, and add a drift guard — a test that extracts every `icon("name")` literal from the
-browser-script sources (`src/ui/gui/gui-client*.ts`) and asserts each name is an `ICON_PATHS` key,
-so the next untyped call-site typo fails a test instead of rendering empty.
-
-**Validation gap:** no automated repro — the empty icon was found by static cross-check of call
-sites against `ICON_PATHS` keys, not by a failing test (none exists yet).
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

@@ -5,6 +5,38 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### the dashboard's permit, check and workspace badge rows render empty icons — `icon("gauge")` has no `ICON_PATHS` key (found by the plan role 2026-12-08) — fixed 2026-12-08 by the bugfix role
+
+Symptom: with a team running (a permit snapshot, a check in flight, or a full workspace pool), the
+Team view's blue `permitsBadge` / `checksBadge` / `workspacesBadge` rows in the sidebar show their
+label text but no icon glyph — an empty `<svg class='i'>`.
+
+Reproduce: serve the dashboard (`tumwater gui`), open the Team view while `maxConcurrent` slots are
+in use, and inspect the permits row's icon element — the SVG is empty. The three call sites are
+`src/ui/gui/gui-client-team.ts`'s `permitsBadge`, `checksBadge` and `workspacesBadge` row builders,
+each `icon("gauge")`.
+
+Suspected cause: `gauge` was never added to `ICON_PATHS` in `src/ui/gui/gui-icons.ts` — the
+browser script's `icon(name)` helper (`src/ui/gui/gui-client.ts`, `DOM_JS`) looks the name up in
+the embedded `ICONS` map and falls back to `""` for an unknown name, so a missing key renders
+silently. The server-side `iconSvg(name)` takes `keyof typeof ICON_PATHS`, so a typo'd name is a
+compile error there, but the browser-side lookups live in template-literal JS where TypeScript
+checks nothing — the same unchecked-dynamic-lookup gap the module's own header comment describes.
+No test covers icon coverage: `grep` of every `icon("…")` literal in `src/ui/gui/*.ts` against
+`ICON_PATHS`' keys yields exactly one missing name, `gauge`; the `ALERT_ICONS` values in
+`src/ui/gui/gui-client-model.ts` all resolve.
+
+Fix: added a `gauge` glyph (a 24×24 stroke-style dial — open arc, needle, filled hub — consistent
+with the existing set) to `ICON_PATHS`, and the drift guard `test/gui-icon-coverage.test.ts`,
+which extracts every `icon("name")` literal from the browser-script sources
+(`src/ui/gui/gui-client*.ts`) and every `ALERT_ICONS` map value and asserts each name is an
+`ICON_PATHS` key, so the next untyped call-site typo fails a test instead of rendering empty.
+
+**Validation gap:** no-observability — the failure left no trace: `icon()` falls back to `""` for
+an unknown name and no test covered icon coverage, so the bug was found by a static cross-check of
+call sites against `ICON_PATHS` keys; the new guard test then reproduced it deterministically
+(failing on the three `icon("gauge")` sites before the fix, passing after).
+
 ### `the reviewer's suite-rerun tripwire warns nothing — the module is dead and its docs claim live wiring` (found by the coverage role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 Symptom: a reviewer that re-runs the full suite on a verified tree (the 2026-09-23 behavior src/review/suite-rerun.ts exists to catch) emits no warning event, so the digest cannot count it — yet the module is 100% line-covered and its test file green, and four doc comments describe the wiring as live. Evidence: `grep -rn 'suiteRerunWarning\|runsFullSuite' src/` hits only src/review/suite-rerun.ts itself — zero callers. The `onToolCallStart` hook the module's docs name as the collection seam has zero src providers: declared in src/agent/agent-run.ts:150, forwarded at src/agent/agent-spawn.ts:268, consumed by src/pi/pi-stream.ts's parser — and nothing passes it. Stale claims: suite-rerun.ts's header ("review.ts feeds the reviewer's tool calls through suiteRerunWarning and logs a warning … so the digest can count it"), pi-stream.ts:354 ("the review gate's suite-rerun tripwire"), agent-run.ts:147-149 ("the review gate collects its reviewer's calls through this"), codex-stream.ts:48 and :60.

@@ -16,6 +16,7 @@ export const ICON_PATHS = {
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   list: `<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" ${FILLED}/><circle cx="4.5" cy="12" r="1.2" ${FILLED}/><circle cx="4.5" cy="18" r="1.2" ${FILLED}/>`,
   bars: '<path d="M4 20h16M6.5 16.5V11M12 16.5V5.5M17.5 16.5V8.5"/>',
+  gauge: `<path d="M6.3 18.7a8 8 0 1 1 11.4 0"/><path d="m12 13.1 3.5-3.5"/><circle cx="12" cy="13.1" r="1.1" ${FILLED}/>`,
   alert: '<path d="M10.3 4.3 2.8 17.4A2 2 0 0 0 4.5 20.4h15a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>',
   pause: `<rect x="6.5" y="5" width="3.8" height="14" rx="1" ${FILLED}/><rect x="13.7" y="5" width="3.8" height="14" rx="1" ${FILLED}/>`,
   play: `<path d="M8 5.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2A.8.8 0 0 0 8 5.8z" ${FILLED}/>`,
