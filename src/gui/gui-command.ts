@@ -145,6 +145,10 @@ function cleanGuiAddressOnSignals(root: string): void {
   }
 }
 
+/** The port the dashboard binds when nothing names one: `tumwater gui` without `--port`, and
+ * the dashboard child of `start --gui` / `run --gui` — guiChildPlan forwards `--port` to the
+ * child only when the operator gave one. test/docs-readme-prose.test.ts pins every
+ * `http://127.0.0.1:<port>` in the README's prose to this value. */
 export const DEFAULT_DASHBOARD_PORT = 7180;
 
 /** The `tumwater gui` command: parse the --port/--all-interfaces/--token flags, start the
