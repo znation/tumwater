@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
 import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
+import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -259,6 +260,18 @@ test("the plugin's contract is the contract src/paseo answers", () => {
 
 test("the status RPC row schema's keys equal the keys src/paseo emits", () => {
   assert.deepEqual(statusRowDriftProblems(PLUGIN), []);
+});
+
+test("the plugin's agent tool names equal PASEO_AGENT_TOOLS", () => {
+  const text = fs.readFileSync(path.join(PLUGIN, "server", "agent-tools.ts"), "utf8");
+  const found = [...text.matchAll(/^\s*name: "([a-z_]+)",$/gmu)].map((m) => m[1] ?? "");
+  assert.deepEqual(found, [...PASEO_AGENT_TOOLS]);
+});
+
+test("a plugin tool name outside PASEO_AGENT_TOOLS fails the names check", () => {
+  const text = 'defineAgentTool({\n  name: "tumwater_rename",\n});\n';
+  const found = [...text.matchAll(/^\s*name: "([a-z_]+)",$/gmu)].map((m) => m[1] ?? "");
+  assert.notDeepEqual(found, [...PASEO_AGENT_TOOLS]);
 });
 
 test("a schema key src/paseo does not emit, or one it misses, fails the drift check", () => {

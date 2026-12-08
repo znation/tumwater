@@ -21,6 +21,14 @@ import {
   type PaseoControlAction,
 } from "../paseo/paseo-control.js";
 import { collectStatusRow, type PaseoStatusRow } from "../paseo/paseo-status.js";
+import { paseoContext } from "../paseo/paseo-context.js";
+import {
+  isPaseoAgentTool,
+  PASEO_AGENT_TOOLS,
+  runPaseoTool,
+  type PaseoAgentTool,
+} from "../paseo/paseo-tools.js";
+import { errorMessage } from "../text/text.js";
 import { copyTumwaterConfigToWorktree } from "../paseo/paseo-worktree.js";
 import { appendPaseoNotifyTest } from "../paseo/paseo-notify-test.js";
 import { runPaseoWatch } from "../paseo/paseo-watch.js";
@@ -313,6 +321,106 @@ function parseTestNotifyArgs(
   return { ok: true, contract: contract.contract, cwd };
 }
 
+/** Parse `tumwater paseo context`'s flags: `--contract`, exactly one `--cwd` and exactly one
+ * `--provider`. Returns the parsed values, or the contract error document or a usage error
+ * document. */
+function parseContextArgs(
+  args: readonly string[],
+): { ok: true; contract: number; cwd: string; provider: string } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let cwd: string | null = null;
+  let provider: string | null = null;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--provider")
+      return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--cwd") {
+      if (cwd !== null) return usage("context takes exactly one --cwd");
+      cwd = value;
+    } else {
+      if (provider !== null) return usage("context takes exactly one --provider");
+      provider = value;
+    }
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (cwd === null) return usage("context needs --cwd <dir>");
+  if (provider === null) return usage("context needs --provider <id>");
+  return { ok: true, contract: contract.contract, cwd, provider };
+}
+
+/** Parse `tumwater paseo tool <name>`'s flags: the tool name as the first positional, then
+ * `--contract`, exactly one `--cwd` and the optional `--input <json>`. Returns the parsed
+ * values, or the contract error document or a usage error document. */
+function parseToolArgs(
+  args: readonly string[],
+): { ok: true; contract: number; cwd: string; name: PaseoAgentTool; inputRaw: string | null } | { ok: false; answer: PaseoAnswer } {
+  const [name = "", ...rest] = args;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  if (!isPaseoAgentTool(name))
+    return usage(`unknown tool: ${name} — try one of ${PASEO_AGENT_TOOLS.join(", ")}`);
+  let contractRaw: string | null = null;
+  let cwd: string | null = null;
+  let inputRaw: string | null = null;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] as string;
+    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--input")
+      return usage(`unknown argument: ${arg}`);
+    const value = rest[i + 1];
+    // The input is JSON: only its absence is a usage error, so a value may start with "--".
+    const valueMissing = value === undefined || (arg !== "--input" && value.startsWith("--"));
+    if (valueMissing) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--cwd") {
+      if (cwd !== null) return usage("tool takes exactly one --cwd");
+      cwd = value;
+    } else {
+      if (inputRaw !== null) return usage("tool takes at most one --input");
+      inputRaw = value;
+    }
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (cwd === null) return usage("tool needs --cwd <dir>");
+  return { ok: true, contract: contract.contract, cwd, name, inputRaw };
+}
+
+/** Build the tool answer: parse `--input` (invalid JSON answers `isError: true` with a
+ * sentence, per the design), run the tool, and answer `{ contract, text, isError }`. */
+async function toolAnswer(parsed: {
+  contract: number;
+  cwd: string;
+  name: PaseoAgentTool;
+  inputRaw: string | null;
+}): Promise<PaseoAnswer> {
+  let input: unknown = undefined;
+  if (parsed.inputRaw !== null) {
+    try {
+      input = JSON.parse(parsed.inputRaw);
+    } catch (err) {
+      return {
+        contract: parsed.contract,
+        text: `--input is not valid JSON: ${errorMessage(err)}`,
+        isError: true,
+      };
+    }
+  }
+  const result = await runPaseoTool(parsed.name, parsed.cwd, input);
+  return { contract: parsed.contract, text: result.text, isError: result.isError };
+}
+
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
@@ -326,6 +434,27 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
       return;
     }
     sayJsonLine(await controlAnswer(parsed.parsed));
+    return;
+  }
+  if (subcommand === "context") {
+    const parsed = parseContextArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    const systemPrompt = await paseoContext(parsed.cwd, parsed.provider);
+    sayJsonLine({ contract: parsed.contract, systemPrompt });
+    return;
+  }
+  if (subcommand === "tool") {
+    const parsed = parseToolArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    sayJsonLine(await toolAnswer(parsed));
     return;
   }
   if (subcommand === "worktree-created") {

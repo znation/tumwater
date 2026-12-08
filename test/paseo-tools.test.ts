@@ -1,0 +1,76 @@
+/** `tumwater paseo tool`'s core (src/paseo/paseo-tools.ts, part 10/13) on real temp
+ * checkouts: the file tools add the entry exactly as `fileBacklogEntry` — the core the
+ * dashboard's backlog endpoint and the ACP commands use — files it and wakes the owning role;
+ * the read-only tools answer the snapshot's and QUESTIONS.md's own facts; bad input and a
+ * directory with no git answer `isError: true` with a sentence and change nothing. */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { initializedRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
+import { roleInboxDir } from "../src/paths.js";
+import { runPaseoTool } from "../src/paseo/paseo-tools.js";
+
+test("tumwater_file_bug files the bug under BUGS.md ## Open and wakes bugfix", async () => {
+  const root = await initializedRepo();
+  const result = await runPaseoTool("tumwater_file_bug", root, {
+    symptom: "the GUI drops the pause button",
+    details: "Seen on the dashboard after a redeploy.",
+  });
+  assert.equal(result.isError, false);
+  const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  assert.ok(bugs.includes("the GUI drops the pause button"), bugs);
+  assert.ok(bugs.includes("Seen on the dashboard after a redeploy."), bugs);
+  const inbox = roleInboxDir(root, "bugfix");
+  assert.ok(fs.existsSync(inbox), "bugfix should have been woken");
+});
+
+test("tumwater_file_plan files the plan under PLANS.md ## Planned", async () => {
+  const root = await initializedRepo();
+  const result = await runPaseoTool("tumwater_file_plan", root, {
+    title: "Sort the merge queue by age",
+  });
+  assert.equal(result.isError, false);
+  const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  assert.ok(plans.includes("Sort the merge queue by age"), plans);
+  const inbox = roleInboxDir(root, "feature");
+  assert.ok(fs.existsSync(inbox), "feature should have been woken");
+});
+
+test("bad input answers isError with a sentence and files nothing", async () => {
+  const root = await initializedRepo();
+  const before = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
+  const noSymptom = await runPaseoTool("tumwater_file_bug", root, {});
+  assert.equal(noSymptom.isError, true);
+  const notAnObject = await runPaseoTool("tumwater_file_plan", root, "a string, not an object");
+  assert.equal(notAnObject.isError, true);
+  assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), before);
+});
+
+test("tumwater_questions lists the open questions numbered and changes nothing", async () => {
+  const root = await initializedRepo();
+  writeBacklogFile(root, "QUESTIONS.md", [
+    { heading: "## Open", body: "### Which editor should the default be?\n\nAsk it." },
+    { heading: "## Answered" },
+  ]);
+  const before = fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8");
+  const result = await runPaseoTool("tumwater_questions", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes("1. Which editor should the default be?"), result.text);
+  assert.equal(fs.readFileSync(path.join(root, "QUESTIONS.md"), "utf8"), before);
+});
+
+test("tumwater_status answers the snapshot's facts", async () => {
+  const root = await initializedRepo();
+  const result = await runPaseoTool("tumwater_status", root, undefined);
+  assert.equal(result.isError, false);
+  assert.ok(result.text.includes("Team state:"), result.text);
+  assert.ok(result.text.includes("Today's spend:"), result.text);
+});
+
+test("a directory with no git answers isError and the not-a-checkout sentence", async () => {
+  const result = await runPaseoTool("tumwater_status", tmpdir(), undefined);
+  assert.equal(result.isError, true);
+  assert.ok(result.text.includes("is not a git checkout"), result.text);
+});

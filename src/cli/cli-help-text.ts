@@ -1069,6 +1069,20 @@ Usage:
                                    document and exits 2; an action the checkout refuses (stop
                                    with no team, answer on a missing question) answers ok: false
                                    with its sentence
+  tumwater paseo context --contract <n> --cwd <dir> --provider <id>
+                         The Paseo plugin's system-prompt answer: {contract, systemPrompt} for an
+                         agent of <id> opened on an initialized team checkout — the sentences
+                         naming the team's merge branch, the team's own branches and state
+                         directory, \`tumwater land\` and the plugin's tools — or systemPrompt:
+                         null for provider tumwater, a directory with no git, or a checkout
+                         with no tumwater.json
+  tumwater paseo tool <name> --contract <n> --cwd <dir> [--input <json>]
+                         Run one of the plugin's agent tools — tumwater_status,
+                         tumwater_questions (read-only), tumwater_file_bug (--input {"symptom",
+                         "details?"}), tumwater_file_plan (--input {"title", "body?"}) — over
+                         the checkout at --cwd and answer {contract, text, isError}: the tool's
+                         text for the agent, or the sentence naming the problem with isError
+                         true (bad input JSON, a directory with no git, a refused entry)
   tumwater paseo worktree-created --contract <n> --source <dir> --worktree <dir>
                          The Paseo plugin's worktree hook: copy an ignored tumwater.json from
                          the source checkout into a new worktree — {contract, copied:

@@ -11,6 +11,7 @@ import { buildTumwaterProvider } from "./server/provider.js";
 import { TUMWATER_INSTALL_URL } from "./server/provider.js";
 import { registerWorktreeCopyHook } from "./server/worktree.js";
 import { runTumwaterPaseo } from "./server/tumwater-cli.js";
+import { agentOpenDecorations } from "./server/agent-tools.js";
 import { fetchStatusRows } from "./server/status.js";
 import { createUsageSource } from "./server/usage.js";
 import { createCheckoutRegistry, type CheckoutEnv } from "./server/checkouts.js";
@@ -85,6 +86,11 @@ async function handshake(
   const register = (): Array<() => void> => {
     const unopenedAgent = server.addHook("agent.open.before", async (payload) => {
       registry.handleAgentOpen(payload.request);
+      // Part 10/13: another provider's foreground agent on a team checkout gets the team's
+      // context appended and the four tumwater tools; every other open stays as it was.
+      const decorations = await agentOpenDecorations(payload.request, checkoutStatus);
+      if (decorations === undefined) return undefined;
+      return { ...payload.request, ...decorations };
     });
     const unopenedWorkspace = server.addHook("workspace.create.after", async (payload) => {
       registry.handleWorkspaceCreate(payload.workspace);
