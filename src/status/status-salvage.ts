@@ -93,8 +93,10 @@ export function collectSalvagePatches(root: string): SalvagePatch[] {
  * surface applies — `tumwater salvage --show/--drop/--apply` and the dashboard's
  * /api/salvage-show, /api/salvage-apply and /api/salvage-drop — so the
  * out-of-range wording and the 1-based indexing cannot drift between them. `patch` and
- * `message` are mutually exclusive: a caller tests `"message" in` the result, and a branch that
- * ends in a `never`-returning fail or a plain return narrows it to `patch`. The message names
+ * `message` are mutually exclusive: the CLI's shared `patchAtOrDie` guard in
+ * cli-salvage-command.ts and the dashboard's `patchOrReply` in gui-salvage-commands.ts are
+ * the two homes of the `"message" in` test, each narrowing to `patch` after a never-returning
+ * fail or a plain reply. The message names
  * the position typed and how many patches the list holds, exactly as those surfaces did when
  * each spelled the range check by hand. */
 export function salvagePatchAt(

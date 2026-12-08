@@ -21,6 +21,7 @@ import {
   grepSalvagePatches,
   readSalvagePatch,
   salvagePatchAt,
+  type SalvagePatch,
 } from "../status/status-salvage.js";
 import { formatAge, prunePhrase } from "../text/datetime.js";
 import { liveConfig } from "../config/config.js";
@@ -38,6 +39,16 @@ interface SalvageRow {
   savedAt: number;
   bytes: number;
   prune: string;
+}
+
+/** The resolve-and-fail guard the `--show`, `--drop` and `--apply` branches share: the
+ * position-keyed lookup (salvagePatchAt over the kept list) or a fail with the list's
+ * out-of-range refusal sentence. `fail` returns never, so the result is narrowed to the
+ * patch variant after the guard; no assertion is needed on either field. */
+function patchAtOrDie(root: string, position: number): SalvagePatch {
+  const at = salvagePatchAt(collectSalvagePatches(root), position);
+  if ("message" in at) fail(at.message!);
+  return at.patch;
 }
 
 /** `tumwater salvage [-f/--follow] [--grep <text>] [--show <n>] [--drop <n>]
@@ -159,10 +170,7 @@ async function cmdSalvageShow(root: string, args: string[]): Promise<void> {
   rejectUnknownArgs("salvage", rest, []);
   const position = requirePositionFlag("salvage", "--show", scanned);
   refuseTeamWorkspace(root);
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at)
-    fail(at.message!);
-  const patch = at.patch;
+  const patch = patchAtOrDie(root, position);
   const text = readSalvagePatch(root, patch.file);
   if (text === null) fail(`could not read salvaged patch ${patch.file}`);
   // `git apply --stat` reads the patch without applying it, so the summary is safe to compute
@@ -191,10 +199,7 @@ async function cmdSalvageDrop(root: string, args: string[]): Promise<void> {
   rejectUnknownArgs("salvage", rest, []);
   const position = requirePositionFlag("salvage", "--drop", scanned);
   refuseTeamWorkspace(root);
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at)
-    fail(at.message!);
-  const patch = at.patch;
+  const patch = patchAtOrDie(root, position);
   if (!dropSalvagePatch(root, patch.file)) fail(`could not drop salvaged patch ${patch.file}`);
   if (json) {
     sayJson({ dropped: { position, file: patch.file } });
@@ -228,10 +233,7 @@ async function cmdSalvageApply(root: string, args: string[]): Promise<void> {
   const position = requirePositionFlag("salvage", "--apply", scanned);
   refuseTeamWorkspace(root);
   if (!(await isGitRepo(root))) fail(SALVAGE_APPLY_NEEDS_CHECKOUT);
-  const at = salvagePatchAt(collectSalvagePatches(root), position);
-  if ("message" in at)
-    fail(at.message!);
-  const patch = at.patch;
+  const patch = patchAtOrDie(root, position);
   if (dryRun) {
     const applies = await checkSalvagePatchForOperator(root, patch.file);
     if (json) {
