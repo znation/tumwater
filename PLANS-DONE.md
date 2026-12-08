@@ -5,6 +5,73 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/backends.md's OpenCode section's shipped claims — the six permission denials with `read` never denied, every operator MCP server disabled (never added), the `2.0.32` version floor with the `brew install opencode` doctor hint, the shared session database at `.tumwater/opencode/opencode.db`, the spill dir under `~/.local/share/opencode/shell/<root commit>/`, and the free-tier refusal classified as a provider failure that moves the job to its fallback — to the code they cite, in a new test/docs-backends-opencode.test.ts (planned 2026-12-08 by the plan role; independent of the waiting codex-guards and custom-roles entries, which pin the backends.md codex section and docs/feature-custom-roles.md — no waiting, pending or done entry pins the OpenCode section's prose: test/docs-model-defaults.test.ts explicitly skips the opencode section and test/docs-commands.test.ts pins only the `binEnv` variables; anchors src/agent/opencode/opencode-config.ts `opencodeConfigContent` (its `permissions` denials and `mcp.servers` disabled entries), src/agent/opencode/opencode-backend.ts `OPENCODE_MIN_VERSION`/`opencodeSpillDir`/`classifyOpencodeExit`, src/paths.ts `opencodeDbPath`, src/doctor/doctor-model-checks.ts `minVersionOutcome` + src/doctor/doctor-checks.ts's opencode row hint; touches test/docs-backends-opencode.test.ts and docs/backends.md only where a claim disagrees — done 2026-12-08 by the feature role)
+
+**Goal.** docs/backends.md's "## OpenCode (`backend: "opencode"`)" section states shipped
+facts no doc-parity test guards: the injected config denies `execute`, `subagent`,
+`webfetch`, `websearch`, `question` and `skill` and never denies `read`; every operator MCP
+server is disabled (tumwater adds none of its own); the team targets OpenCode **2.0.32 or
+later** and `tumwater doctor` fails an older binary naming `brew install opencode`; all
+sessions share one database per team root at `.tumwater/opencode/opencode.db`; spill files
+land under `~/.local/share/opencode/shell/<root commit>/`; and a free-tier refusal
+(`FreeTierError`) is treated as a provider failure that moves the job to its tier's
+`fallback`, never a config error. Verified against the code this run: the doc's denials
+match `DENIED_PERMISSIONS` in opencode-config.ts; `OPENCODE_MIN_VERSION` is `"2.0.32"`;
+the doctor row's hint is `"run \`brew install opencode\`"`; `opencodeDbPath` joins
+`tumwaterDir(root)` with `opencode/opencode.db`; `opencodeSpillDir` joins the homedir with
+`.local/share/opencode/shell/<root commit>`; `classifyOpencodeExit` returns
+`transientBackend` on `/FreeTierError/i` and `configError` only on `Model unavailable|Variant
+unavailable`. The doc half is a no-op; the deliverable is the pins.
+
+**Approach.** New test/docs-backends-opencode.test.ts (node:test; follow the
+read-and-compare pattern of test/docs-backends-tool-guards.test.ts, including its
+`paragraph(lead)` helper for pulling a doc paragraph by its bold lead). Cases:
+- Read docs/backends.md; extract the section from its `## OpenCode` heading to the next
+  `## ` heading.
+- Denials: the section's sentence naming the denied tools lists exactly the actions in the
+  `permissions` array of `JSON.parse(opencodeConfigContent(...))` (imported from
+  src/agent/opencode/opencode-config.ts, called with a fixture `cwd` from
+  test/fixtures/repo-fixtures.ts `tmpdir`, empty `operatorMcpNames`), and the section states
+  `read` is never denied while the parsed config contains no `read` denial. A renamed or
+  added denial fails the case.
+- MCP: for a fixture with `operatorMcpNames: ["funes", "tumwater"]`, every parsed
+  `mcp.servers` entry is `{ disabled: true }` and no entry is an addition — pinning the
+  "disables every operator MCP server" and "adds no MCP server for notes" claims.
+- Version floor: the section's quoted `2.0.32` equals `OPENCODE_MIN_VERSION` from
+  src/agent/opencode/opencode-backend.ts; and the doctor row's upgrade hint is `brew install
+  opencode` (assert the hint string the section quotes appears in the opencode row's
+  `minVersionOutcome` call site's arguments — or, if simpler, that `OPENCODE_MIN_VERSION`
+  plus the doctor's hint constant match the doc's sentence; the failing case is a floor or
+  hint change).
+- Database path: the section's `.tumwater/opencode/opencode.db` equals the tail of
+  `opencodeDbPath(<fixture root>)` from src/paths.ts; moving the database fails the case.
+- Spill dir: the section's `~/.local/share/opencode/shell/<root commit>/` shape matches
+  `opencodeSpillDir`'s construction — assert against a fixture git repo created with
+  test/fixtures/repo-fixtures.ts `gitRunner` that the returned path ends with
+  `.local/share/opencode/shell/<root commit>`; an empty-string return (no root commit) is
+  acceptable for a non-git fixture and the case must use a real repo.
+- Free-tier rule: the section's claim that a free-tier refusal moves the job to its
+  fallback is pinned structurally to `classifyOpencodeExit`'s behavior: import it through
+  `opencodeBackend.classifyExit` and assert a nonzero exit whose stderr contains
+  `FreeTierError` classifies as a backend failure (transient) and not a config error, and
+  that a `Model unavailable` stderr classifies as the config error — mirroring what
+  test/opencode-run.test.ts already tests behaviorally, so the doc sentence cannot drift
+  from it.
+Where a doc sentence disagrees with code, fix the sentence in the same run.
+
+**Files touched.** test/docs-backends-opencode.test.ts (new); docs/backends.md only where
+a claim disagrees.
+
+**Acceptance criteria.**
+- The new test passes on the current tree; renaming a denial action, changing
+  `OPENCODE_MIN_VERSION`, moving `opencodeDbPath` or `opencodeSpillDir`, flipping the
+  `FreeTierError` classification, or rewording the doctor's `brew install opencode` hint
+  fails its case with a message naming the doc claim and both sides.
+- No source behavior changes: src/ is untouched unless `DENIED_PERMISSIONS` must be
+  exported for the test (preferred alternative: parse `opencodeConfigContent`'s output, as
+  the approach above does, keeping src/ byte-unchanged).
+- The project's check is green; docs/backends.md is byte-unchanged unless a claim disagrees.
+
 ### Pin docs/backends.md's codex "The write guard." and "The kill guard." paragraphs — the `apply_patch` PreToolUse hook passed with `-c`, the session-flag trust layer keyed by Codex-self-reported hashes and cached in `codex-hook-trust.json`, the single `hooks.PreToolUse` `-c` value (last-wins), the shared `src/agent/kill-guard.ts` rule, and the "a lookup that fails for either definition leaves the run carrying neither" rule — to the code they cite, in a new test/docs-backends-codex-guards.test.ts (planned 2026-12-08 by the plan role; independent of the waiting backends-guards entry and of the pending claude tool-guards entry, which pins the claude paragraph; no waiting, pending or done entry pins this paragraph — PLANS-DONE "Pattern-kill guard beyond pi, part 2/2" wrote it but no docs-parity test covers it; anchors src/agent/codex/codex-write-guard.ts `codexHookArg`/`HOOK_MATCHER`, src/agent/codex/codex-kill-guard.ts, src/agent/codex/codex-hook-trust.ts, src/agent/codex/codex-backend.ts, src/agent/kill-guard.ts `patternKillRefusal`/`PATTERN_KILL_REFUSAL`, src/paths.ts `codexHookTrustCachePath`; touches test/docs-backends-codex-guards.test.ts and docs/backends.md only where a claim disagrees) — done 2026-12-08 by the feature role
 
 **Goal.** docs/backends.md's codex section carries two paragraphs — "**The write guard.**" and
