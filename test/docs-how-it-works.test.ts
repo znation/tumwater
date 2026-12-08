@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 import { BUILD_CHECK_TIMEOUT_MS } from "../src/build/build-check-detect.js";
 import { REVIEW_TIMEOUT_S, FALLBACK_REVIEW_TIMEOUT_S } from "../src/config/config-views.js";
 import { defaultConfig } from "../src/config/config.js";
+import { maintenanceFloorCount } from "../src/concurrency/semaphore.js";
+import { RESTART_COOLDOWN_MS } from "../src/redeploy/redeploy-policy.js";
+import { HOUR_MS } from "../src/text/datetime.js";
 import { QUARANTINE_AGE_MS, QUARANTINE_WARN_COUNT } from "../src/baseline/main-guardrails.js";
 import { QUARANTINE_MAX } from "../src/review/known-flakes.js";
 import { FALLBACK_BREAKER_POLICY } from "../src/budget/fallback-breaker.js";
@@ -123,5 +126,54 @@ test("check.fullIntervalMinutes — default 60 — matches FULL_INTERVAL_DEFAULT
     "docs/how-it-works.md: `check.fullIntervalMinutes` — default 60",
     /`check\.fullIntervalMinutes` — default (\d+)/,
     FULL_INTERVAL_DEFAULT_MINUTES,
+  );
+});
+
+test("maxConcurrentChecks (default 2) matches defaultConfig", () => {
+  pinned(
+    "docs/how-it-works.md: `maxConcurrentChecks` (default 2) caps",
+    /`maxConcurrentChecks` \(default (\d+)\) caps/,
+    defaultConfig().maxConcurrentChecks,
+  );
+});
+
+test("maintenance permit floor (2 at the default maxConcurrent of 6) matches maintenanceFloorCount", () => {
+  const doc2 = /so (\d+) at the default (\d+)/.exec(docText);
+  assert.ok(doc2, "maintenance permit floor: the doc does not quote a figure here — the sentence moved");
+  assert.equal(doc2[1], String(maintenanceFloorCount(defaultConfig().maxConcurrent)),
+    `maintenance permit floor: doc quotes ${doc2[1]}, code says ${maintenanceFloorCount(defaultConfig().maxConcurrent)}`);
+  assert.equal(doc2[2], String(defaultConfig().maxConcurrent),
+    `maintenance permit floor default maxConcurrent: doc quotes ${doc2[2]}, code says ${defaultConfig().maxConcurrent}`);
+});
+
+test("diskReclaimGB (default 40) matches defaultConfig", () => {
+  pinned(
+    "docs/how-it-works.md: `diskReclaimGB` (default 40; 0 disables)",
+    /`diskReclaimGB` \(default (\d+); 0 disables\)/,
+    defaultConfig().diskReclaimGB,
+  );
+});
+
+test("worktreeIdleReclaimHours (default 24) matches defaultConfig", () => {
+  pinned(
+    "docs/how-it-works.md: `worktreeIdleReclaimHours` (default 24; 0 disables)",
+    /`worktreeIdleReclaimHours` \(default (\d+); 0 disables\)/,
+    defaultConfig().worktreeIdleReclaimHours,
+  );
+});
+
+test("self-redeploy restart cooldown (4 hours) matches RESTART_COOLDOWN_MS", () => {
+  pinned(
+    "docs/how-it-works.md: at most once every 4 hours",
+    /at most once every (\d+) hours/,
+    RESTART_COOLDOWN_MS / HOUR_MS,
+  );
+});
+
+test("dashboard daily-cap default (50) matches defaultConfig.maxDailyCostUsd", () => {
+  pinned(
+    "docs/how-it-works.md: `maxDailyCostUsd` (default $50; 0 disables)",
+    /`maxDailyCostUsd` \(default \$(\d+); 0 disables\)/,
+    defaultConfig().maxDailyCostUsd,
   );
 });
