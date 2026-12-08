@@ -5,6 +5,46 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/feature-custom-roles.md's custom-role schema claims — the `name` regex (`^[a-z0-9][a-z0-9_-]{0,31}$`), the `task` 4096-character cap, the two-key-only rule (`CUSTOM_ROLE_KEYS`), and the built-in-collision and uniqueness rules — to the code constants they cite, in a new test/docs-custom-roles.test.ts (planned 2026-12-08 by the plan role; independent of the waiting backends.md guard plans, which pin other docs' prose; no waiting, pending or done entry pins this doc's schema claims — test/config-validation-roles.test.ts pins the validation behavior but not the doc's wording or cited constants; anchors src/config/config-schema.ts `CUSTOM_NAME_RE`, `CUSTOM_TASK_MAX_CHARS`, `CUSTOM_ROLE_KEYS`; touches test/docs-custom-roles.test.ts and docs/feature-custom-roles.md only where a claim disagrees) — done 2026-12-08 by the feature role
+
+**Goal.** docs/feature-custom-roles.md's "Definition" section states four factual claims about
+the custom-role schema that no doc-parity test guards: the `name` regex (`^[a-z0-9][a-z0-9_-]{0,31}$`),
+the `task` 4096-character cap, the two-key-only rule (only `name` and `task` are allowed on a
+`customRoles` entry), and the uniqueness-and-collision rules (a name must not collide with a
+built-in role id and must be unique within the list). All four currently agree with code
+(`CUSTOM_NAME_RE`, `CUSTOM_TASK_MAX_CHARS`, `CUSTOM_ROLE_KEYS` in src/config/config-schema.ts;
+the collision and uniqueness checks in src/config/config-validation-roles.ts), so the doc half
+is a no-op and the deliverable is the pins.
+
+**Approach.** New test/docs-custom-roles.test.ts (node:test; follow the
+read-and-compare pattern of test/docs-per-role-spending.test.ts):
+- Read docs/feature-custom-roles.md.
+- Case 1 — name regex: the doc's backticked regex for `name` equals `CUSTOM_NAME_RE.source`
+  from src/config/config-schema.ts; a regex change fails the case.
+- Case 2 — task cap: the doc's quoted "4096 characters" for `task` equals
+  `CUSTOM_TASK_MAX_CHARS` from src/config/config-schema.ts; a cap change fails the case.
+- Case 3 — allowed keys: the doc's claim that the schema accepts exactly `name` and `task`
+  matches `CUSTOM_ROLE_KEYS` from src/config/config-schema.ts (sorted comparison);
+  adding or removing an allowed key fails the case.
+- Case 4 — collision and uniqueness: the doc states that a custom-role name must not collide
+  with a built-in role id and must be unique within the list; the test verifies that
+  `validateCustomRoles` in src/config/config-validation-roles.ts is the function that
+  enforces both rules (by checking the function exists and is exported or called from the
+  validation chain — a structural pin, not a behavioral one, since the behavior is already
+  tested in test/config-validation-roles.test.ts).
+
+**Files touched.** test/docs-custom-roles.test.ts (new; the only file unless a claim
+disagrees), docs/feature-custom-roles.md (the "Definition" section, only where a claim
+disagrees).
+
+**Acceptance criteria.**
+- The new test passes on the current tree: all four claims in the doc match the code
+  constants and validation function today.
+- Changing `CUSTOM_NAME_RE`, `CUSTOM_TASK_MAX_CHARS`, or `CUSTOM_ROLE_KEYS` in
+  config-schema.ts fails the corresponding case with a message naming the doc claim and
+  both values.
+- No source behavior changes: the validation logic is unchanged; the project's check is green.
+
 ### Pin docs/glossary.md's Status-words table's quoted display fragments — the words the dashboard, status table and event feed actually print — to the code that emits them, in a new test/docs-glossary-status-words.test.ts, and correct the three quotes this run found disagreeing (planned 2026-12-08 by the plan role; independent of the waiting backends.md and custom-roles doc-parity entries, which pin other docs; no waiting, pending or done entry pins the glossary's Status-words quotes — test/prompt-older-names.test.ts pins the prompts' older-name phrasing, test/event-labels.test.ts pins the labels' behavior, and neither reads docs/glossary.md; anchors src/events/event-labels.ts `RUN_RESULT_LABELS`/`EVENT_TYPE_LABELS`, src/ui/status-model.ts, src/ui/badges.ts, src/ui/gui/gui-client-roles.ts, src/doctor/doctor-render.ts, src/roles/role-render.ts, src/cli/cli-help-text.ts; touches test/docs-glossary-status-words.test.ts and docs/glossary.md only where a quote disagrees) — done 2026-12-08 by the feature role
 
 **Goal.** docs/glossary.md's "## Status words" table maps the words tumwater shows operators to
