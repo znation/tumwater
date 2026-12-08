@@ -134,6 +134,24 @@ test("wireWatchChild reports the exit code with the run time since wiring starte
   assert.ok(exit.ranMs >= 0);
 });
 
+test("wireWatchChild routes a spawn error to stderr and reports the exit exactly once", () => {
+  const child = fakeChild();
+  const spawn = recordingSpawn();
+  wireWatchChild(child, spawn);
+  // A failed spawn (ENOENT on the daemon's PATH) surfaces as an async error event: the wiring
+  // must forward its text and report the exit with a null code, or Node takes the server down.
+  child.emit("error", new Error("spawn ENOENT"));
+  assert.deepEqual(spawn.stderr, ["spawn ENOENT\n"]);
+  assert.equal(spawn.exits.length, 1);
+  assert.equal(spawn.exits[0]!.code, null);
+  assert.ok(spawn.exits[0]!.ranMs >= 0);
+  // Whichever of the two arrives first, the other must not report a second exit.
+  child.emit("exit", null);
+  child.emit("error", new Error("later failure"));
+  assert.equal(spawn.exits.length, 1, "exit reported once whichever of error and exit arrives");
+  assert.deepEqual(spawn.stderr, ["spawn ENOENT\n", "later failure\n"]);
+});
+
 test("wireWatchChild passes a null exit code through — a signal death has none", () => {
   const child = fakeChild();
   const spawn = recordingSpawn();
