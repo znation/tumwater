@@ -209,8 +209,10 @@ test("a held burst page cuts a long body to leave room for the count suffix, sta
     await waitFor(() => watch.notifyLines().length === 2, "the held page");
     const firstHeld = watch.notifyLines()[1]?.body as string;
     assert.ok(!firstHeld.includes("more "), "one held event carries no count");
-    // Three events in one gap: the next held page is a counted burst, and the suffix + cut body
-    // must stay within the 500-char bound (600 + suffix would exceed it).
+    // The event at the gap boundary pages now; the next two fall inside one gap, so the next
+    // held page is a counted burst (newest plus a count of one other), and the suffix + cut body
+    // must stay within the 500-char bound — the line's 500-char body plus the suffix would
+    // exceed it.
     clock += NOTIFY_MIN_GAP_MS;
     appendRawEvent(root, clock, "main_red_hold", { message: long });
     await waitFor(() => watch.notifyLines().length === 3, "the post-gap page now");
