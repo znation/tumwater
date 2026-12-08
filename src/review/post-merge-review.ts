@@ -1,7 +1,8 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { compareCodeUnits, increment } from "../collections.js";
-import { postReviewPath, postReviewWorktreePath, nativeLogPath, piLogPath, reviewRunSessionDir, reviewFixRef } from "../paths.js";
+import { postReviewLockPath, postReviewPath, postReviewWorktreePath, nativeLogPath, piLogPath, reviewRunSessionDir, reviewFixRef } from "../paths.js";
+import { withStateLock } from "../concurrency/lock.js";
 import { reviewConfig, reviewRunConfig } from "../config/config-views.js";
 import { sampleHostLoad } from "../build/host-sleep.js";
 import { seamFree, piModelsPath, readPiProviders } from "../pi/pi-models.js";
@@ -241,18 +242,35 @@ function writePostReviews(root: string, pending: PostReview[]): void {
  * the file's existing stamp on a re-add of a known commit, else `now` (the default clock when the
  * write path drives the drain) — so a re-queued entry keeps its original stamp and tests can pin
  * a fixed instant. */
-export function addPostReview(root: string, entry: PostReview, now: number = Date.now()): void {
-  const rest = readPostReviews(root);
-  const prior = rest.find((e) => e.commit === entry.commit)?.enqueuedAt;
-  const stamped: PostReview = { ...entry, enqueuedAt: entry.enqueuedAt ?? prior ?? now };
-  writePostReviews(root, [...rest.filter((e) => e.commit !== entry.commit), stamped]);
+export function addPostReview(root: string, entry: PostReview, now: number = Date.now(), timeoutMs?: number): void {
+  // The read-modify-write runs under the queue's cross-process lock (postReviewLockPath):
+  // the orchestrator's drain and the separate `tumwater reviews --accept` process each read
+  // then rewrite the file, and an unguarded last-writer overwrite drops one side's update —
+  // an accepted entry re-enters the queue, or a just-merged commit's review is lost (the same
+  // fault class quarantine.json's lock closes). The lock wraps the whole RMW, so a waiter
+  // reads the state the holder just wrote; a lock timeout warns under the never-throws
+  // contract below and leaves the file as it was.
+  tryOrWarn(root, TUMWATER_SOURCE, "update post-review.json", () =>
+    withStateLock(postReviewLockPath(root), () => {
+      const rest = readPostReviews(root);
+      const prior = rest.find((e) => e.commit === entry.commit)?.enqueuedAt;
+      const stamped: PostReview = { ...entry, enqueuedAt: entry.enqueuedAt ?? prior ?? now };
+      writePostReviews(root, [...rest.filter((e) => e.commit !== entry.commit), stamped]);
+    }, timeoutMs),
+  );
 }
 
 /** Replace the entry for `commit` with `next`, or drop it when `next` is null. Never throws: a
  * failed write warns and leaves the file as it was, so a later poll handles the entry again. */
-export function settlePostReview(root: string, commit: string, next: PostReview | null): void {
-  const rest = readPostReviews(root).filter((e) => e.commit !== commit);
-  writePostReviews(root, next ? [...rest, next] : rest);
+export function settlePostReview(root: string, commit: string, next: PostReview | null, timeoutMs?: number): void {
+  // Under the queue's cross-process lock (see addPostReview): a settle racing the CLI's
+  // accept — or the drain's own add — must not overwrite the other process's write.
+  tryOrWarn(root, TUMWATER_SOURCE, "update post-review.json", () =>
+    withStateLock(postReviewLockPath(root), () => {
+      const rest = readPostReviews(root).filter((e) => e.commit !== commit);
+      writePostReviews(root, next ? [...rest, next] : rest);
+    }, timeoutMs),
+  );
 }
 
 /** What a post-merge review (`reviewMergedCommit`) found — the verdict the drain settles the

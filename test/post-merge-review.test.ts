@@ -9,12 +9,12 @@ import { Semaphore } from "../src/concurrency/semaphore.js";
 import { drainPostReviews, reviewBackoffMs } from "../src/merge/merge-post-review-drain.js";
 import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit } from "../src/review/post-merge-review.js";
-import { logEvent, subscribeEvents, type HarnessEvent } from "../src/events/events.js";
+import { logEvent, subscribeEvents, TUMWATER_SOURCE, type HarnessEvent } from "../src/events/events.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { RunUsage } from "../src/run/run-usage.js";
 import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { RoleRunner } from "../src/runner/runner.js";
-import { postReviewPath, reviewFixRef } from "../src/paths.js";
+import { postReviewLockPath, postReviewPath, reviewFixRef } from "../src/paths.js";
 import { HOLD_BASE_MS, HOLD_CAP_MS } from "../src/team/team-hold.js";
 import { shortSha } from "../src/text/format.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
@@ -745,6 +745,36 @@ test("a failed post-review.json write on a rejection warns and does not wedge th
   assert.equal(p.postReview, null, "the review task freed the slot");
   const warnings = eventsOfType(root, "warning").filter((e) => e.source === "tumwater");
   assert.ok(warnings.some((e) => String(e.message).includes("pr write refused")), "the failed write warns");
+});
+
+test("the queue's read-modify-write takes the cross-process lock: a live holder's lock warns and writes nothing", () => {
+  const root = makeRepo();
+  // A foreign process holds the queue lock: the lock dir with a live pid inside (the test
+  // process's own pid reads alive — classifyLock's live verdict).
+  const lockDir = postReviewLockPath(root);
+  fs.mkdirSync(lockDir, { recursive: true });
+  fs.writeFileSync(path.join(lockDir, "pid"), String(process.pid));
+  fs.mkdirSync(path.dirname(postReviewPath(root)), { recursive: true });
+  fs.writeFileSync(
+    postReviewPath(root),
+    JSON.stringify({ pending: [{ commit: "a".repeat(40), role: "improve", summary: "s" }] }),
+  );
+  // Both writers time out on the held lock and warn; the file must stay exactly as the holder
+  // left it — an unguarded last-writer overwrite would drop the entry (settle) or the queue
+  // (add) instead of merging with what the other process wrote.
+  settlePostReview(root, "a".repeat(40), null, 300);
+  addPostReview(root, { commit: "b".repeat(40), role: "improve", summary: "t" }, Date.now(), 300);
+  const warnings = eventsOfType(root, "warning").filter((e) => e.source === TUMWATER_SOURCE);
+  assert.equal(warnings.length, 2, "each blocked update warns once");
+  assert.ok(
+    warnings.every((e) => String(e.message).includes("could not update post-review.json") && String(e.message).includes("timed out")),
+    "the warning names the update and the lock timeout",
+  );
+  assert.deepEqual(readPostReviews(root), [{ commit: "a".repeat(40), role: "improve", summary: "s" }], "the held lock leaves the queue untouched");
+  // Releasing the holder lets the next update through: the lock is the only thing that blocked.
+  fs.rmSync(lockDir, { recursive: true, force: true });
+  settlePostReview(root, "a".repeat(40), null);
+  assert.deepEqual(readPostReviews(root), []);
 });
 
 test("readPostReviews drops a non-numeric enqueuedAt and omits the field when absent", () => {

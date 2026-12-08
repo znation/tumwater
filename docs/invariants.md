@@ -5476,6 +5476,23 @@ log names as dropped, and a dropped commit was pending, not settled.
 **Pinned by.** `test/post-merge-review.test.ts` — "the post-merge queue keeps the newest settled
 records and every pending entry".
 
+### INV-BT12: the post-review queue's read-modify-write takes the cross-process lock
+
+**Guarantee.** `addPostReview` and `settlePostReview` run their read-and-rewrite of
+post-review.json under one cross-process lock (`postReviewLockPath`, the mkdir-and-pid mutex of
+quarantine.json's INV-BI6), so the orchestrator's drain and the separate `tumwater reviews
+--accept` process (CLI, GUI) cannot interleave: an unguarded last-writer overwrite would drop one
+side's update — an accepted or settled entry re-entering the queue for a second review, or a
+just-merged commit's review being lost. A lock the queue cannot take within its budget warns
+under INV-BT2's never-throws contract ("could not update post-review.json: …") and leaves the
+file as it was, so the next poll retries.
+
+**Binds.** `src/review/post-merge-review.ts` (`addPostReview`, `settlePostReview`),
+`src/paths.ts` (`postReviewLockPath`).
+
+**Pinned by.** `test/post-merge-review.test.ts` — "the queue's read-modify-write takes the
+cross-process lock: a live holder's lock warns and writes nothing".
+
 ## Observer run ledgers: a failed ledger write never fails a run
 
 ### INV-BW1: a failed qa-coverage.json write warns and the run keeps its outcome

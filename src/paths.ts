@@ -304,6 +304,16 @@ export function postReviewPath(root: string): string {
   return path.join(tumwaterDir(root), "state", "post-review.json");
 }
 
+/** The cross-process lock serializing read-modify-write updates of post-review.json: the
+ * orchestrator's merge drain (add and settle) and the separate `tumwater reviews --accept`
+ * process (CLI, GUI) each read the queue then rewrite it, and an unguarded last-writer
+ * overwrite drops one side's update — an accepted or settled entry re-enters the queue for a
+ * second review, or a just-merged commit's review is lost. Same mkdir-and-pid mutex as
+ * quarantineLockPath. */
+export function postReviewLockPath(root: string): string {
+  return path.join(tumwaterDir(root), "state", "post-review.lock");
+}
+
 /** The detached checkout a post-merge review reads the merged commit in; the leading underscore
  * keeps it from colliding with a role worktree. */
 export function postReviewWorktreePath(root: string): string {
