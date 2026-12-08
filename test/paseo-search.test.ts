@@ -1,9 +1,10 @@
 /** test/paseo-search.test.ts — `tumwater paseo search` payload builder (src/paseo/paseo-search.ts,
  * part 11a/13) over a temp checkout with fixture runs, backlog entries and a pi transcript: the
  * `<role> <run>` query, word queries over entries, entry-number queries, the 10-item cap, the
- * 64 KiB text cut with its truncation note, the url forms (file:// without a GitHub remote, a
- * github.com URL with one), and a --cwd with no tumwater.json contributing nothing. Plus the CLI
- * surface: the contract error for a bad --contract and the help listing the subcommand. */
+ * 64 KiB text cut with its truncation note (and the cut never splitting a surrogate pair), the
+ * url forms (file:// without a GitHub remote, a github.com URL with one), and a --cwd with no
+ * tumwater.json contributing nothing. Plus the CLI surface: the contract error for a bad
+ * --contract and the help listing the subcommand. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   searchItems,
+  clampText,
   PASEO_SEARCH_MAX_ITEMS,
   PASEO_SEARCH_MAX_TEXT_BYTES,
   PASEO_SEARCH_TRUNCATION_NOTE,
@@ -124,6 +126,16 @@ test("a 100 KiB transcript comes back cut at 64 KiB with the truncation note", a
   const text = items[0]!.text;
   assert.ok(Buffer.byteLength(text, "utf8") <= PASEO_SEARCH_MAX_TEXT_BYTES);
   assert.ok(text.endsWith(PASEO_SEARCH_TRUNCATION_NOTE));
+});
+
+test("a cut landing inside a surrogate pair drops the lone half", () => {
+  const budget = PASEO_SEARCH_MAX_TEXT_BYTES - Buffer.byteLength(PASEO_SEARCH_TRUNCATION_NOTE, "utf8");
+  // Each `x` costs 1 byte, the emoji's two code units 3 bytes each: budget - 4 `x`s fit, the
+  // high half fits (budget - 1 bytes used), the low half does not — so the raw code-unit cut
+  // would keep a lone high surrogate. The pair guard drops the whole emoji instead.
+  const cut = clampText("x".repeat(budget - 4) + "\u{1F600}" + "y".repeat(100));
+  assert.equal(cut, "x".repeat(budget - 4) + PASEO_SEARCH_TRUNCATION_NOTE);
+  assert.ok(Buffer.byteLength(cut, "utf8") <= PASEO_SEARCH_MAX_TEXT_BYTES);
 });
 
 test("every url parses: file:// without a GitHub remote, a github.com URL with one", async () => {

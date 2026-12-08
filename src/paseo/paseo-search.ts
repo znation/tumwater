@@ -136,8 +136,9 @@ function itemUrl(repo: string | null, toplevel: string, file: string | null): st
 }
 
 /** Cut `text` to PASEO_SEARCH_MAX_TEXT_BYTES UTF-8 bytes at a character boundary, appending the
- * truncation note inside the cap. Text within the cap passes through untouched. */
-function clampText(text: string): string {
+ * truncation note inside the cap. Text within the cap passes through untouched. Exported so
+ * the cut rule is unit-testable directly, the way bounded-output.ts exports its bounders. */
+export function clampText(text: string): string {
   if (Buffer.byteLength(text, "utf8") <= PASEO_SEARCH_MAX_TEXT_BYTES) return text;
   const budget = PASEO_SEARCH_MAX_TEXT_BYTES - Buffer.byteLength(PASEO_SEARCH_TRUNCATION_NOTE, "utf8");
   let bytes = 0;
@@ -151,6 +152,12 @@ function clampText(text: string): string {
     }
     bytes += size;
   }
+  // The loop measures one UTF-16 code unit at a time, so the cut can land between the two
+  // halves of a surrogate pair (an emoji): slice(0, end) would then keep a lone half that
+  // JSON.stringify escapes as \udXXX. When the last kept code unit is a high half, drop it —
+  // a pair is kept whole or dropped whole, and the byte cap only gets looser.
+  const lastKept = text.charCodeAt(end - 1);
+  if (end > 0 && lastKept >= 0xd800 && lastKept <= 0xdbff) end--;
   return text.slice(0, end) + PASEO_SEARCH_TRUNCATION_NOTE;
 }
 
