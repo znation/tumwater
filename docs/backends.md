@@ -326,6 +326,10 @@ model id (`gpt-6.2-sol`): a whole `codex/<id>` parses to a `codex` provider that
 drops, leaving the model half. A suspended run resumes on the same session (`codex exec
 resume <session id>`).
 
+`backends.codex.bin` overrides the binary (`TUMWATER_CODEX_BIN` overrides it for one run), and
+`backends.codex.args` appends extra argv after tumwater's own flags; a flag tumwater sets
+itself is a load error rather than a silent override.
+
 **The team home and its one login.** An optional `backends.codex.configDir` points Codex at a
 home of the team's own; it becomes `CODEX_HOME` for every codex process tumwater spawns, keeping
 the team's trust entries, sessions and any skills out of `~/.codex`. It needs one login in that

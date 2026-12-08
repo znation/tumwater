@@ -317,39 +317,6 @@ state the exact count and pin it to the code so it cannot drift again.
   updating the doc turns it red too.
 - The project's check passes with the doc and the test as they stand.
 
-### docs/backends.md's Codex section names the backend binary override the code ships — `backends.codex.bin` and the one-run `TUMWATER_CODEX_BIN` — the way the Claude and OpenCode sections already do, and a docs test pins every registered backend's `binEnv` variable into the docs (planned 2026-12-07 by the plan role; touches docs/backends.md test/docs-commands.test.ts)
-
-**Goal.** A codex user reading docs/backends.md learns the same way the claude and opencode
-sections teach it: `backends.codex.bin` overrides the binary, `TUMWATER_CODEX_BIN` overrides it
-for one run, `backends.codex.args` appends extra argv — and a future backend that grows a
-`binEnv` cannot ship an undocumented override the way codex's did.
-
-**Approach.**
-- docs/backends.md, in the `## Codex (`backend: "codex"`)` section beside the configDir
-  paragraph: one sentence mirroring the claude section's line-132 shape — `backends.codex.bin`
-  overrides the binary (`TUMWATER_CODEX_BIN` overrides it for one run), and
-  `backends.codex.args` appends extra argv. Both keys are already valid config
-  (`CODEX_BACKEND_KEYS` in src/config/config-schema.ts is `BACKEND_KEYS` plus `configDir`, and
-  `BACKEND_KEYS` is `["bin", "args"]`), and both are honored at run time: `codexBackend.binEnv`
-  is `"TUMWATER_CODEX_BIN"` (src/agent/codex/codex-backend.ts) and `codexArgs` receives
-  `resolvedBackendConfig(run.config, "codex").args`.
-- test/docs-commands.test.ts: a new test that imports the four registered backends
-  (`piBackend`, `claudeBackend`, `opencodeBackend`, `codexBackend`), reads each one's `binEnv`,
-  and asserts every variable name appears in the concatenation of docs/backends.md and
-  docs/config.md — the two docs that carry the override vocabulary (pi's is documented in
-  config.md's `agentBin` row, the other three belong to backends.md). The test's expected values
-  come from the backends' own `binEnv` fields, not from literals, so the scan cannot pass on a
-  doc that stopped naming one.
-
-**Files touched.** docs/backends.md, test/docs-commands.test.ts.
-
-**Acceptance criteria.**
-- `grep TUMWATER_CODEX_BIN docs/backends.md` finds the new sentence in the Codex section.
-- The new test fails when a registered backend's `binEnv` variable is named in no doc (removing
-  the codex sentence reddens it) and passes with the sentence present; the existing
-  docs-commands tests (doctor check names, links) still pass.
-- No source change: this is a docs-and-test change only.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.

@@ -4,6 +4,10 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
+import { piBackend } from "../src/pi/pi-backend.js";
+import { claudeBackend } from "../src/agent/claude/claude-backend.js";
+import { opencodeBackend } from "../src/agent/opencode/opencode-backend.js";
+import { codexBackend } from "../src/agent/codex/codex-backend.js";
 
 /** Every `tumwater <command>` the current docs quote is a command `tumwater help` lists, and
  * every doctor check name the docs quote is a row `tumwater doctor` prints, so a rename cannot
@@ -85,4 +89,17 @@ test("every doctor check name the docs quote is a row `tumwater doctor` prints",
     .filter((m) => !known.has(m.name))
     .map((m) => `${m.where} ${m.name}`);
   assert.deepEqual(stale, []);
+});
+
+test("every registered backend's binEnv variable is named in the override docs", () => {
+  const docs = ["docs/backends.md", "docs/config.md"]
+    .map((rel) => fs.readFileSync(ROOT + rel, "utf8"))
+    .join("\n");
+  const backends = [piBackend, claudeBackend, opencodeBackend, codexBackend];
+  for (const backend of backends) {
+    assert.ok(
+      docs.includes(backend.binEnv),
+      `${backend.id}'s binEnv ${backend.binEnv} is named in no override doc`,
+    );
+  }
 });
