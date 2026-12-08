@@ -51,12 +51,15 @@ export function withThrowingFs<T>(name: string, err: unknown, body: () => T): T 
 }
 
 /** Run `body` with directory `dir` readable and searchable but not writable (mode 0o555), then
- * restore 0o755 so temp-dir cleanup can remove it — also when `body` throws or its promise
- * rejects. Returns `body`'s result; an async `body` keeps the dir read-only until it settles.
- * Callers skip under root first (`skipIfRoot`), where chmod cannot stop a write. */
+ * restore the dir's exact original mode — also when `body` throws or its promise rejects. The
+ * capture matters: fixtures land on mkdtemp's 0o700, and a hardcoded restore would leave every
+ * use of the dir at a different mode than the caller set. Returns `body`'s result; an async
+ * `body` keeps the dir read-only until it settles. Callers skip under root first
+ * (`skipIfRoot`), where chmod cannot stop a write. */
 export function withReadOnlyDir<T>(dir: string, body: () => T): T {
+  const originalMode = fs.statSync(dir).mode & 0o7777;
   fs.chmodSync(dir, 0o555);
-  const restore = (): void => fs.chmodSync(dir, 0o755);
+  const restore = (): void => fs.chmodSync(dir, originalMode);
   let result: T;
   try {
     result = body();

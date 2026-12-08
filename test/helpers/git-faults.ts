@@ -16,16 +16,19 @@ import { sh, tmpdir } from "../fixtures/repo-fixtures.js";
  * gitCouldNotStart is true. Any other call in the same directory still runs. */
 export const UNSTARTABLE_GIT_ARG = "x".repeat(2_000_000);
 
-/** Run `fn` with `dir`'s index unreadable (mode 0), restoring it afterwards: every git call
- * that reads the index fails there (`index file open failed`, exit 128), while a tree-to-tree
- * diff, which reads no index, still answers. */
+/** Run `fn` with `dir`'s index unreadable (mode 0), restoring its exact original mode
+ * afterwards: every git call that reads the index fails there (`index file open failed`,
+ * exit 128), while a tree-to-tree diff, which reads no index, still answers. The restore
+ * captures rather than hardcodes 0o644 — the index's mode is whatever the environment wrote
+ * it, and a hardcoded restore silently changes it for later tests in the repo. */
 export async function withUnreadableIndex<T>(dir: string, fn: () => Promise<T>): Promise<T> {
   const index = path.resolve(dir, sh(dir, "git", "rev-parse", "--git-path", "index"));
+  const originalMode = fs.statSync(index).mode & 0o7777;
   fs.chmodSync(index, 0);
   try {
     return await fn();
   } finally {
-    fs.chmodSync(index, 0o644);
+    fs.chmodSync(index, originalMode);
   }
 }
 
