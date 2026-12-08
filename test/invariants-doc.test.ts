@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 
 /** docs/invariants.md — the citation and id guard behind the register's "Keep it honest"
  * paragraph. The register promises every invariant a stable `INV-…` id, the three field labels,
@@ -12,7 +13,7 @@ import { fileURLToPath } from "node:url";
  * Tests only; no source change. */
 
 const DOC = fileURLToPath(new URL("../../docs/invariants.md", import.meta.url));
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 const ID_RE = /^INV-[A-Z]{1,2}\d+$/;
 /** `### INV-…:` captures looser than ID_RE so a malformed id is reported, not skipped. */

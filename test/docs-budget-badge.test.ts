@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { budgetBadge, subscriptionWindowTone } from "../src/ui/badges.js";
 import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.js";
 
@@ -11,7 +13,7 @@ import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.
  * fixture is the doc's own reading: $10.02 spent against a $10 cap (so the gate is
  * engaged), no forecast, not free, one fallback pair. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC = "docs/backends.md";
 /** A backtick-quoted fragment starting `· budget:` and ending `(cost n/a)` — the one
  * badge reading the docs quote today (grep of README.md and docs/*.md names only this
@@ -19,7 +21,7 @@ const DOC = "docs/backends.md";
 const FRAGMENT_RE = /`(· budget:[^`]*\(cost n\/a\))`/g;
 
 test("docs/backends.md quotes the budget badge exactly as budgetBadge emits it", () => {
-  const text = fs.readFileSync(ROOT + DOC, "utf8");
+  const text = fs.readFileSync(path.join(ROOT, DOC), "utf8");
   const quoted: Array<{ line: number; fragment: string }> = [];
   FRAGMENT_RE.lastIndex = 0;
   for (let m = FRAGMENT_RE.exec(text); m !== null; m = FRAGMENT_RE.exec(text)) {
@@ -85,7 +87,7 @@ function claudeWindowBlock(primary: NonNullable<SubscriptionWindowBlock["primary
 const BUDGET = { spentUsd: 1.23, capUsd: 50, capHitAt: null, free: false, fallback: null };
 
 test("docs/backends.md quotes the usage-window badge exactly as budgetBadge emits it", () => {
-  const text = fs.readFileSync(ROOT + DOC, "utf8");
+  const text = fs.readFileSync(path.join(ROOT, DOC), "utf8");
   // The doc's fragments containing `resets in`, each with its line-wrap whitespace collapsed;
   // the usage-window fragment the plan quotes is the one starting `Claude` (the Codex backend
   // section quotes its own `Codex 5h · 37% …` fragment, which this test does not pin).

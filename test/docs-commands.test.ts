@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
@@ -14,7 +16,7 @@ import { codexBackend } from "../src/agent/codex/codex-backend.js";
  * every doctor check name the docs quote is a row `tumwater doctor` prints, so a rename cannot
  * leave a stale name in the docs. Tests only; no source change. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const INLINE_RE = /`tumwater ([a-z][\w-]*)/g;
 const FENCED_RE = /^\s*(?:\$ )?tumwater ([a-z][\w-]*)/;
@@ -24,9 +26,9 @@ const FENCED_RE = /^\s*(?:\$ )?tumwater ([a-z][\w-]*)/;
 const DOCTOR_RE = /doctor(?:`'s|'s)?[ \t]+[`"]([^`"]+)[`"]/g;
 
 function docFiles(): string[] {
-  const docs = fs.readdirSync(`${ROOT}docs`).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
+  const docs = fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
   return ["README.md", "DEVELOPMENT.md", ...docs].filter((rel) => {
-    const head = fs.readFileSync(ROOT + rel, "utf8").split("\n").slice(0, 5).join("\n");
+    const head = fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").slice(0, 5).join("\n");
     return !head.includes(BANNER);
   });
 }
@@ -35,7 +37,7 @@ function docFiles(): string[] {
 function mentions(rel: string): string[] {
   const out: string[] = [];
   let fenced = false;
-  fs.readFileSync(ROOT + rel, "utf8").split("\n").forEach((line, i) => {
+  fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").forEach((line, i) => {
     if (/^\s*```/.test(line)) {
       fenced = !fenced;
       return;
@@ -68,7 +70,7 @@ test("the scan finds command mentions in README.md and docs/how-it-works.md", ()
 function doctorMentions(rel: string): { where: string; name: string }[] {
   const out: { where: string; name: string }[] = [];
   let fenced = false;
-  fs.readFileSync(ROOT + rel, "utf8").split("\n").forEach((line, i) => {
+  fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").forEach((line, i) => {
     if (/^\s*```/.test(line)) {
       fenced = !fenced;
       return;
@@ -94,7 +96,7 @@ test("every doctor check name the docs quote is a row `tumwater doctor` prints",
 
 test("every registered backend's binEnv variable is named in the override docs", () => {
   const docs = ["docs/backends.md", "docs/config.md"]
-    .map((rel) => fs.readFileSync(ROOT + rel, "utf8"))
+    .map((rel) => fs.readFileSync(path.join(ROOT, rel), "utf8"))
     .join("\n");
   const backends = [piBackend, claudeBackend, opencodeBackend, codexBackend];
   for (const backend of backends) {
@@ -106,7 +108,7 @@ test("every registered backend's binEnv variable is named in the override docs",
 });
 
 test("docs/feature-doctor.md's claimed doctor check count equals DOCTOR_CHECK_NAMES.length", () => {
-  const doc = fs.readFileSync(ROOT + "docs/feature-doctor.md", "utf8");
+  const doc = fs.readFileSync(path.join(ROOT, "docs/feature-doctor.md"), "utf8");
   const m = /runs (\d+) named checks/.exec(doc);
   assert.ok(m !== null, "docs/feature-doctor.md no longer says \"runs N named checks\"");
   assert.equal(
@@ -121,7 +123,7 @@ test("docs/feature-doctor.md's claimed doctor check count equals DOCTOR_CHECK_NA
  * membership also filters out string literals like "config.json" and "config.toml". Tests only;
  * no source change. */
 function doctorConfigKeyReads(): Set<string> {
-  const dir = `${ROOT}src/doctor`;
+  const dir = path.join(ROOT, "src/doctor");
   const found = new Set<string>();
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
     for (const line of fs.readFileSync(`${dir}/${file}`, "utf8").split("\n")) {
@@ -138,7 +140,7 @@ function doctorConfigKeyReads(): Set<string> {
 /** The backticked words in docs/feature-doctor.md's "Config keys it reads" bullet: from the
  * bullet's line to the next top-level bullet or end of file. Tests only; no source change. */
 function doctorDocConfigKeys(): Set<string> {
-  const lines = fs.readFileSync(`${ROOT}docs/feature-doctor.md`, "utf8").split("\n");
+  const lines = fs.readFileSync(path.join(ROOT, "docs/feature-doctor.md"), "utf8").split("\n");
   const start = lines.findIndex((l) => l.includes("**Config keys it reads**"));
   assert.notEqual(start, -1, "docs/feature-doctor.md no longer has a **Config keys it reads** bullet");
   const found = new Set<string>();
@@ -166,6 +168,6 @@ test("docs/feature-doctor.md's config-key list names exactly the keys the doctor
 });
 
 test("docs/feature-doctor.md names no `--only` flag", () => {
-  const doc = fs.readFileSync(`${ROOT}docs/feature-doctor.md`, "utf8");
+  const doc = fs.readFileSync(path.join(ROOT, "docs/feature-doctor.md"), "utf8");
   assert.ok(!doc.includes("--only"), "docs/feature-doctor.md names a `--only` flag that does not exist");
 });

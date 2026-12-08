@@ -10,11 +10,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { writeGuardSettings } from "../src/agent/claude/claude-write-guard.js";
 import { patternKillRefusal, PATTERN_KILL_REFUSAL } from "../src/agent/kill-guard.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
  * line (the file separates paragraphs with blank lines). */

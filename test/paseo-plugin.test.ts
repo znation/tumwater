@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
 import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
@@ -23,7 +24,7 @@ import {
 } from "../paseo-plugin/server/attachments.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const PLUGIN = path.join(ROOT, "paseo-plugin");
 
 /** The two entry modules a package root may hold; every other code module lives in a directory. */

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { DEFAULT_DASHBOARD_PORT } from "../src/gui/gui-command.js";
 import { defaultConfig } from "../src/config/config.js";
 import { ONCE_FAILED_EXIT_CODE } from "../src/process/supervisor.js";
@@ -13,7 +14,7 @@ import { ONCE_FAILED_EXIT_CODE } from "../src/process/supervisor.js";
  * line, extracts the numeric or temporal claim, and asserts it equals the constant the code
  * actually uses. A failure names the README line number and both values. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 function readmeLines(): { n: number; text: string }[] {
   return fs.readFileSync(path.join(ROOT, "README.md"), "utf8").split("\n").map((text, i) => ({ n: i + 1, text }));

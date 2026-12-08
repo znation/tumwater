@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import {
   CUSTOM_NAME_RE,
   CUSTOM_TASK_MAX_CHARS,
@@ -14,8 +16,8 @@ import {
  * hits; each quoted value must match the config-schema constant it quotes, so a schema
  * change that does not update the doc turns these tests red. Tests only; no source change. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const DOC = fs.readFileSync(`${ROOT}docs/feature-custom-roles.md`, "utf8");
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
+const DOC = fs.readFileSync(path.join(ROOT, "docs/feature-custom-roles.md"), "utf8");
 
 test("docs/feature-custom-roles.md quotes the custom-role name regex exactly as CUSTOM_NAME_RE holds it", () => {
   assert.ok(

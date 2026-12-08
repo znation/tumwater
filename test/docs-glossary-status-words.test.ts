@@ -5,11 +5,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { RUN_RESULT_LABELS, EVENT_TYPE_LABELS } from "../src/events/event-labels.js";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const GLOSSARY = fs.readFileSync(ROOT + "docs/glossary.md", "utf8");
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
+const GLOSSARY = fs.readFileSync(path.join(ROOT, "docs/glossary.md"), "utf8");
 
 /** The Status-words table as a word → meaning map, from its `## ` heading to the next `## `. */
 function statusWords(): Map<string, string> {
@@ -52,7 +54,7 @@ function codeSpans(text: string): string[] {
 
 /** A src file's text, failing by name when the file is gone. */
 function source(rel: string): string {
-  const p = ROOT + rel;
+  const p = path.join(ROOT, rel);
   assert.ok(fs.existsSync(p), `the repo must contain ${rel}`);
   return fs.readFileSync(p, "utf8");
 }

@@ -3,19 +3,20 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 
 /** Every relative link and backticked repo path in the current docs resolves, so a moved file
  * cannot leave a stale reference. Tests only; no source change. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const LINK_RE = /\]\(([^)\s]+)\)/g;
 const PATH_RE = /`((?:src|test|docs|plans|scripts)\/[\w./-]+)`/g;
 
 function docFiles(): string[] {
-  const docs = fs.readdirSync(`${ROOT}docs`).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
+  const docs = fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => `docs/${f}`);
   return ["README.md", "DEVELOPMENT.md", ...docs].filter((rel) => {
-    const head = fs.readFileSync(ROOT + rel, "utf8").split("\n").slice(0, 5).join("\n");
+    const head = fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").slice(0, 5).join("\n");
     return !head.includes(BANNER);
   });
 }
@@ -24,7 +25,7 @@ function docFiles(): string[] {
 function proseLines(rel: string): { n: number; line: string }[] {
   const out: { n: number; line: string }[] = [];
   let fenced = false;
-  fs.readFileSync(ROOT + rel, "utf8").split("\n").forEach((line, i) => {
+  fs.readFileSync(path.join(ROOT, rel), "utf8").split("\n").forEach((line, i) => {
     if (/^\s*```/.test(line)) {
       fenced = !fenced;
       return;
@@ -58,7 +59,7 @@ function scan(): { broken: string[]; readmeLinks: number; anchored: number; devP
         const [file = "", fragment] = target.split("#");
         const resolved = file ? path.join(path.dirname(rel), file) : rel;
         if (rel === "README.md") readmeLinks++;
-        if (!fs.existsSync(ROOT + resolved)) {
+        if (!fs.existsSync(path.join(ROOT, resolved))) {
           broken.push(`${rel}:${n} ${target}`);
           continue;
         }
@@ -72,7 +73,7 @@ function scan(): { broken: string[]; readmeLinks: number; anchored: number; devP
         const p = m[1] ?? "";
         if (p.includes("...")) continue;
         if (rel === "DEVELOPMENT.md") devPaths++;
-        if (!fs.existsSync(ROOT + p)) broken.push(`${rel}:${n} ${p}`);
+        if (!fs.existsSync(path.join(ROOT, p))) broken.push(`${rel}:${n} ${p}`);
       }
     }
   }

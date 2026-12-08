@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { routeModel } from "../src/config/config-model-selector.js";
 
 /** The README's "Default models by backend" tier table is pinned to what `routeModel`
@@ -10,7 +11,7 @@ import { routeModel } from "../src/config/config-model-selector.js";
  * changes in src/config/config-model-selector.ts (or the table is edited), this test
  * fails and names the backend, tier, README cell and the `routeModel` value. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const TIERS = ["small", "default", "strong"] as const;
 
 /** Extract the markdown table rows under the "**Default models by backend:**"

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { STATUS_START, STATUS_END } from "../src/brief/brief.js";
 import { ROLES } from "../src/roles/roles.js";
 import { defaultConfig } from "../src/config/config.js";
@@ -14,7 +15,7 @@ import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
  * those facts — the regexes match numbers and ids, never whole sentences, so a rewording that
  * keeps the facts true passes and only a fact that stops matching the code fails. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The status block as lines, each paired with its 1-based README line number, so a failure
  * points straight at the stale sentence. Only the block between the markers is scanned. */

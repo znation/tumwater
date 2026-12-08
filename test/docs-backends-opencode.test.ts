@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { opencodeConfigContent } from "../src/agent/opencode/opencode-config.js";
 import {
   opencodeBackend,
@@ -19,7 +20,7 @@ import {
 import { opencodeDbPath } from "../src/paths.js";
 import { tmpdir, makeRepo, headSha } from "./fixtures/repo-fixtures.js";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The OpenCode section of docs/backends.md: from its `## OpenCode` heading to the next `## `
  * heading, with newlines flattened to spaces so a sentence read across wrapped lines still

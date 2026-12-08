@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { feedConfigOptions } from "../src/acp/acp-config-options.js";
 import { FEED_BURST_MAX, FEED_BURST_WINDOW_MS } from "../src/acp/acp-feed.js";
 import { AGENT_MODES } from "../src/acp/acp-session-open.js";
@@ -18,9 +19,9 @@ import { statusArgs } from "../paseo-plugin/server/status-rows.js";
  * which narrows the offer by session state; the doc must cover the whole table. Tests only; no
  * source change. */
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const DOC = fs.readFileSync(ROOT + "docs/paseo.md", "utf8");
-const TABLE = fs.readFileSync(ROOT + "src/acp/acp-commands.ts", "utf8");
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
+const DOC = fs.readFileSync(path.join(ROOT, "docs/paseo.md"), "utf8");
+const TABLE = fs.readFileSync(path.join(ROOT, "src/acp/acp-commands.ts"), "utf8");
 
 /** The command names of the table: the `{ name: "help", … }` rows of COMMANDS. */
 const names = [...TABLE.matchAll(/^\s*\{ name: "([a-z]+)"/gm)].map((m) => m[1]!);
@@ -77,7 +78,7 @@ test("docs/paseo.md's burst cap figures equal FEED_BURST_MAX and FEED_BURST_WIND
 });
 
 test("docs/paseo.md's quoted fold message equals the one acp-feed.ts emits", () => {
-  const feedSrc = fs.readFileSync(ROOT + "src/acp/acp-feed.ts", "utf8");
+  const feedSrc = fs.readFileSync(path.join(ROOT, "src/acp/acp-feed.ts"), "utf8");
   const template = /`\$\{(\w+)\} more events — \/status`/.exec(feedSrc);
   const quoted = /folds into one "([^"]+)"/.exec(DOC);
   assert.ok(template, "acp-feed.ts no longer emits a `${word} more events — /status` template");

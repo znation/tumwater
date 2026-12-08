@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "./helpers/repo-root.js";
 import { TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
 import { defaultConfig } from "../src/config/config.js";
 import { stallThresholdMs } from "../src/pi/command-shape.js";
@@ -16,7 +17,7 @@ import { claudeArgs } from "../src/agent/claude/claude-args.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import type { OpenToolCall } from "../src/pi/pi-event-line.js";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
  * line (the file separates paragraphs with blank lines). */
