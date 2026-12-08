@@ -11,6 +11,8 @@ import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
+import { startActivityFeed, watchCardsForEvent } from "../src/acp/acp-feed.js";
+import type { HarnessEvent } from "../src/events/events.js";
 import { isTeamPaused } from "../src/team/team-state.js";
 import { acpClientOver, agentText as text, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
@@ -327,4 +329,47 @@ test("session/set_config_option switches the level live and refuses bad input", 
     /unknown session/,
   );
   rig.client.close();
+});
+
+test("the plugin's card classification is the feed's: the same events yield the same merges-level cards", async () => {
+  // Part 8/13's acceptance criterion: a card line `paseo watch` emits must equal the card an ACP
+  // session with the cards flag sends for the same event (same id, kind, data). This compares the
+  // two production paths — the feed with a card sink against the classifier the watcher uses —
+  // so a divergence in either breaks the test, not merely the absence of one.
+  const root = tmpdir("acp-feed-parity-");
+  fs.mkdirSync(path.join(root, ".tumwater", "log"), { recursive: true });
+  const eventsFile = path.join(root, ".tumwater", "log", "events.jsonl");
+  fs.writeFileSync(eventsFile, "");
+  const feedCards: unknown[] = [];
+  const feed = startActivityFeed({
+    root,
+    send: () => undefined,
+    sendCard: (card) => { feedCards.push(card); },
+    readMode: () => "running",
+    intervalMs: 5,
+  });
+  try {
+    // Let the feed seed at the log's end first, so the appended events land in the follow tail.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const events = [
+      { ts: 1_700_000_000_001, source: "feature", type: "merged", commit: "abc123def", summary: "fix bug" },
+      { ts: 1_700_000_000_002, source: "bugfix", type: "run_end", run: 3, result: "error", error: "crash" },
+      { ts: 1_700_000_000_003, source: "system", type: "team_paused", reason: "maintenance" },
+      { ts: 1_700_000_000_004, source: "feature", type: "question_posted", question: "Should we rename?", position: 2 },
+      { ts: 1_700_000_000_005, source: "director", type: "run_end", run: 1, result: "merged", summary: "done" },
+      // A successful non-director run end yields no card on either path.
+      { ts: 1_700_000_000_006, source: "feature", type: "run_end", run: 7, result: "merged" },
+    ];
+    fs.appendFileSync(eventsFile, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
+    for (let attempt = 0; feedCards.length < 5 && attempt < 600; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    // Let any further (wrong) card land before the equality check.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const expected = events.flatMap((ev) => watchCardsForEvent(ev as HarnessEvent));
+    assert.equal(expected.length, 5, "the classifier itself yields the five merges-level cards");
+    assert.deepEqual(feedCards, expected, "the ACP feed's cards equal the watcher's cards, same order");
+  } finally {
+    feed.stop();
+  }
 });

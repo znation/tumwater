@@ -48,6 +48,8 @@ interface Fake {
   stopped: string[];
   states: Map<string, string>;
   file: string;
+  /** Every card append the registry made: the agent id and the card, in order. */
+  cards: Array<{ agentId: string; card: unknown }>;
 }
 
 function fake(states: Map<string, string>): Fake {
@@ -56,6 +58,7 @@ function fake(states: Map<string, string>): Fake {
   const logs: string[] = [];
   const timers: FakeTimer[] = [];
   const stopped: string[] = [];
+  const cards: Array<{ agentId: string; card: unknown }> = [];
   const file = path.join(tmpdir("paseo-plugin-checkouts-"), "checkouts.json");
   const registry = createCheckoutRegistry({
     status: async (cwd) => {
@@ -85,9 +88,11 @@ function fake(states: Map<string, string>): Fake {
         timer.cancelled = true;
       };
     },
-    appendCard: async () => undefined,
+    appendCard: async (agentId, card) => {
+      cards.push({ agentId, card });
+    },
   });
-  return { registry, spawns, notifications, logs, timers, stopped, states, file };
+  return { registry, spawns, notifications, logs, timers, stopped, states, file, cards };
 }
 
 function agentOpen(cwd: string, agentId: string, provider = "tumwater", workspaceId: string | null = null): AgentOpenFields {
@@ -147,6 +152,24 @@ test("a second tumwater agent on the checkout joins the record without a second 
   assert.equal(f.spawns.length, 1);
   const doc = readDoc(f.file);
   assert.deepEqual(doc.checkouts[0]?.tumwaterAgentIds, ["agent-1", "agent-2"]);
+});
+
+test("card lines append only to closed tumwater agents, never while one is live", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  f.registry.handleAgentOpen(agentOpen("/repo", "agent-1", "tumwater", "ws-1"));
+  await waitFor(() => f.spawns.length === 1, "the watch child");
+  const spawn = only(f.spawns, "watch child");
+  const card = { id: "merge:abc123def@1000", kind: "tumwater-merge", version: 1, data: { sha: "abc123def" } };
+  // The agent is live (opened, never closed): a card line appends to nobody.
+  spawn.onLine(JSON.stringify({ kind: "card", card }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(f.cards.length, 0, "a live agent's timeline receives nothing");
+  // The agent closes: now the card appends to its timeline.
+  f.registry.handleAgentClose({ agentId: "agent-1", cwd: "/repo", provider: "tumwater" });
+  spawn.onLine(JSON.stringify({ kind: "card", card }));
+  await waitFor(() => f.cards.length === 1, "the appended card");
+  assert.equal(f.cards[0]?.agentId, "agent-1");
+  assert.deepEqual(f.cards[0]?.card, card);
 });
 
 test("a notify line reaches the notification channel with the checkout's latest tumwater agent as open", async () => {
