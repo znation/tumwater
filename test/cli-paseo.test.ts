@@ -243,6 +243,96 @@ test("--question outside --action answer exits 2 with the only-apply usage error
   assert.equal(JSON.parse(res.stdout).message, "--question and --decision only apply to --action answer");
 });
 
+test("a flag missing its value on status exits 2 naming the flag", async () => {
+  const res = await cli(tmpdir("paseo-novalue-"), "paseo", "status", "--contract");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "--contract needs a value");
+});
+
+test("a value that starts with -- on status counts as missing, not as the value", async () => {
+  const res = await cli(tmpdir("paseo-dashvalue-"), "paseo", "status", "--contract", "--cwd");
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "--contract needs a value");
+});
+
+test("an unknown argument on status exits 2 naming it", async () => {
+  const res = await cli(tmpdir("paseo-bogusarg-"), "paseo", "status", "--contract", "1", "--bogus");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "unknown argument: --bogus");
+});
+
+test("answer with --question but no --decision exits 2 with the needs-decision usage error", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-nodecision-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "answer",
+    "--question",
+    "3",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "answer needs --decision <text>");
+});
+
+test("an unknown argument on worktree-created exits 2 naming it", async () => {
+  const res = await cli(
+    tmpdir("paseo-wtc-bogus-"),
+    "paseo",
+    "worktree-created",
+    "--contract",
+    "1",
+    "--bogus",
+    "x",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "unknown argument: --bogus");
+});
+
+test("an unknown argument on watch exits 2 naming it", async () => {
+  const res = await cli(tmpdir("paseo-watch-bogus-"), "paseo", "watch", "--contract", "1", "--bogus", "x");
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "unknown argument: --bogus");
+});
+
+test("a watch in a directory with no git answers the not-a-checkout sentence", async () => {
+  // The usage parse succeeds, then watchAnswer answers before any following starts: no child
+  // process, no hang — the answer arrives and the command returns.
+  const plain = tmpdir("paseo-watch-nogit-");
+  const res = await cli(plain, "paseo", "watch", "--contract", "1", "--cwd", plain);
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.ok, false);
+  assert.equal(value.message, `${plain} is not a git checkout`);
+});
+
+test("an unknown argument on test-notify exits 2 naming it", async () => {
+  const res = await cli(tmpdir("paseo-tn-bogus-"), "paseo", "test-notify", "--contract", "1", "--bogus", "x");
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "unknown argument: --bogus");
+});
+
+test("test-notify in a directory with no git answers the not-a-checkout sentence", async () => {
+  const plain = tmpdir("paseo-tn-nogit-");
+  const res = await cli(plain, "paseo", "test-notify", "--contract", "1", "--cwd", plain);
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.ok, false);
+  assert.equal(value.message, `${plain} is not a git checkout`);
+});
+
 test("answer with a non-positive --question exits 2 naming the value", async () => {
   const root = await initializedRepo();
   for (const question of ["0", "abc"]) {
