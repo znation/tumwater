@@ -10,8 +10,10 @@ import type { WatchSpawn } from "./checkouts.js";
 
 /** The decoded characters one stdout line may accumulate before the wiring calls it a framing
  * violation and discards it: the project's policy for every newline-delimited stream reader it
- * hand-rolls (src/agent/agent-stream.ts's MAX_NATIVE_LINE_CHARS and src/acp/acp-rpc.ts's
- * MAX_LINE_BYTES set the same 16 MiB). The watch child prints one small JSON value per line, so
+ * hand-rolls — over the cap, discard the line through the next newline and warn (src/agent/
+ * agent-stream.ts's MAX_NATIVE_LINE_CHARS, 16 MiB; src/acp/acp-rpc.ts's MAX_LINE_BYTES, 32 MiB,
+ * same discard policy at a larger cap the RPC transport picked). The watch child prints one
+ * small JSON value per line, so
  * a line reaching this size is never a real event — but without the cap, a child streaming
  * bytes with no newline grows the buffer until the plugin server dies. Over the cap the wiring
  * warns on the spawn's stderr channel and discards through the next newline, so the lines after
