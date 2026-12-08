@@ -89,11 +89,11 @@ function startWatch(
 }
 
 /** Append one event to the log with an explicit ts (the replay tests need stamps `logEvent`'s
- * own `Date.now()` cannot give). */
-function appendRawEvent(root: string, ts: number, type: string): void {
+ * own `Date.now()` cannot give) and any event-specific extra fields (`message`, `summary`, …). */
+function appendRawEvent(root: string, ts: number, type: string, extra: Record<string, unknown> = {}): void {
   const file = eventsLogPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, JSON.stringify({ ts, source: TUMWATER_SOURCE, type }) + "\n");
+  fs.appendFileSync(file, JSON.stringify({ ts, source: TUMWATER_SOURCE, type, ...extra }) + "\n");
 }
 
 test("the notify-worthy set is the allowlist plus the test event, and nothing else", () => {
@@ -184,6 +184,51 @@ test("a burst pages once now and one held line at gap end carrying the count, as
       held.endsWith("(and 1 more merge_failed event(s) in the same minute; `tumwater logs` lists them)"),
       held,
     );
+  } finally {
+    assert.equal(await watch.end(), 0);
+  }
+});
+
+test("a held burst page cuts a long body to leave room for the count suffix, staying within 500 chars", async () => {
+  const root = await initializedRepo();
+  let clock = 1_000_000;
+  const { schedule, scheduled } = capturingSchedule();
+  const watch = startWatch(root, { minGapMs: NOTIFY_MIN_GAP_MS, now: () => clock, schedule });
+  try {
+    // A long many-word message: the line's own bound cuts it to whole words filling the 500
+    // chars, so the held page's count suffix can only fit if the body is cut further to leave
+    // the suffix room. (One giant word would hard-cut short and never reach the bound.)
+    const long = "ab ".repeat(300).trim();
+    appendRawEvent(root, clock, "main_red_hold", { message: long });
+    await waitFor(() => watch.notifyLines().length === 1, "the page now");
+    clock += 1;
+    appendRawEvent(root, clock, "main_red_hold", { message: long });
+    await waitFor(() => scheduled.length === 1, "the held flush registration");
+    clock += NOTIFY_MIN_GAP_MS - 1;
+    scheduled[0]?.fn();
+    await waitFor(() => watch.notifyLines().length === 2, "the held page");
+    const firstHeld = watch.notifyLines()[1]?.body as string;
+    assert.ok(!firstHeld.includes("more "), "one held event carries no count");
+    // Three events in one gap: the next held page is a counted burst, and the suffix + cut body
+    // must stay within the 500-char bound (600 + suffix would exceed it).
+    clock += NOTIFY_MIN_GAP_MS;
+    appendRawEvent(root, clock, "main_red_hold", { message: long });
+    await waitFor(() => watch.notifyLines().length === 3, "the post-gap page now");
+    clock += 1;
+    appendRawEvent(root, clock, "main_red_hold", { message: long });
+    clock += 1;
+    appendRawEvent(root, clock, "main_red_hold", { message: long });
+    await waitFor(() => scheduled.length === 2, "the second held flush registration");
+    clock += NOTIFY_MIN_GAP_MS;
+    scheduled[1]?.fn();
+    await waitFor(() => watch.notifyLines().length === 4, "the held page with the count");
+    const held = watch.notifyLines()[3]?.body as string;
+    assert.ok(
+      held.endsWith("(and 1 more main_red_hold event(s) in the same minute; `tumwater logs` lists them)"),
+      held,
+    );
+    assert.ok(held.length <= 500, `held body exceeded the 500-char bound: ${held.length}`);
+    assert.ok(held.includes("…"), "the cut is marked with the ellipsis, not silently dropped");
   } finally {
     assert.equal(await watch.end(), 0);
   }
