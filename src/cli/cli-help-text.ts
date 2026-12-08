@@ -1088,6 +1088,15 @@ Usage:
                          the source checkout into a new worktree — {contract, copied:
                          ["tumwater.json"]}, or {contract, copied: [], reason} (no-config, exists,
                          tracked) when left alone. Never overwrites
+  tumwater paseo search --contract <n> --query <text> [--cwd <dir>]…
+                         Answer the plugin's search question as one JSON value: {contract,
+                         items} — at most 10 hits (id, identifier, title, subtitle, url, text,
+                         resourceType) across the given checkouts, each text cut at 64 KiB with
+                         a truncation note. Runs match by "<role> <run>" or words in their
+                         summary; PLANS.md's Planned, BUGS.md's Open and QUESTIONS.md's Open
+                         match by entry number or words. A --cwd with no tumwater.json (or no
+                         git) contributes no items and is not an error; a missing or unsupported
+                         --contract prints a contract error and exits 2
   tumwater paseo watch --contract <n> --cwd <dir> [--since <iso>]
                          Follow one checkout's events log and print one JSON line per
                          notify-worthy event: {kind: "notify", type, title, body, key}, paged

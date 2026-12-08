@@ -29,6 +29,7 @@ import {
   type PaseoAgentTool,
 } from "../paseo/paseo-tools.js";
 import { errorMessage } from "../text/text.js";
+import { searchItems } from "../paseo/paseo-search.js";
 import { copyTumwaterConfigToWorktree } from "../paseo/paseo-worktree.js";
 import { appendPaseoNotifyTest } from "../paseo/paseo-notify-test.js";
 import { runPaseoWatch } from "../paseo/paseo-watch.js";
@@ -421,11 +422,52 @@ async function toolAnswer(parsed: {
   return { contract: parsed.contract, text: result.text, isError: result.isError };
 }
 
+/** Parse `tumwater paseo search`'s flags: `--contract` (required), `--query` (required) and zero
+ * or more repeatable `--cwd` (one value each — the shape `status` takes). Returns the parsed
+ * values, or the contract error document (bad `--contract`) or a usage error document (any other
+ * flag problem, including a missing or empty `--query`). */
+function parseSearchArgs(
+  args: readonly string[],
+): { ok: true; contract: number; query: string; cwds: string[] } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let query: string | null = null;
+  const cwds: string[] = [];
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg !== "--contract" && arg !== "--query" && arg !== "--cwd")
+      return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--query") query = value;
+    else cwds.push(value);
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (query === null) return usage("search needs --query <text>");
+  if (query.trim() === "") return usage("search needs --query <text>");
+  return { ok: true, contract: contract.contract, query, cwds };
+}
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
 export async function cmdPaseo(args: readonly string[]): Promise<void> {
   const [subcommand, ...rest] = args;
+  if (subcommand === "search") {
+    const parsed = parseSearchArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    sayJsonLine({ contract: parsed.contract, items: await searchItems(parsed.cwds, parsed.query) });
+    return;
+  }
   if (subcommand === "control") {
     const parsed = parseControlArgs(rest);
     if (!parsed.ok) {

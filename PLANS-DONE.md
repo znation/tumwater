@@ -5,6 +5,41 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 11a/13: `tumwater paseo search` finds a team's runs, backlog entries and open questions by query and answers the search contract, the CLI half of the attachment feature (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "The contract" search row and "Attachments"; independent of the series' other waiting parts — part 11b/13 builds the plugin side on top of this one; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-search.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** "Why did bugfix run 812 fail?" answerable from a query: one command, any checkout,
+one JSON value the plugin (11b/13) and a human can both use.
+
+**Approach.**
+- New `src/paseo/paseo-search.ts`: pure payload builder per the contract table in
+  plans/paseo-plugin.md — `tumwater paseo search --contract <n> --query <text> [--cwd <dir>]…`
+  answers `{ contract, items }`, items `{ id, identifier, title, subtitle, url, text,
+  resourceType }`, at most 10, each `text` cut at 64 KiB with a truncation note. Matching:
+  runs by `<role> <run>` or words in the run's summary (the events log read the way
+  `src/paseo/paseo-watch.ts` reads it — `eventsLogPath` from src/paths.ts, `parseEventLine`
+  from src/events/event-read.ts); `## Planned`/`## Open` entries and open questions by number
+  or words. A run's `text` is its transcript as `tumwater logs --transcript` renders it
+  (`createTranscriptRenderer` in src/ui/transcript.ts over `readRunTranscript` in
+  src/ui/transcript-run.ts); an entry's `text` is what `--show` prints; a question's is its
+  text. `url`: the item's GitHub URL when the checkout's remote is on github.com (the remote
+  forms src/observer/remote-ci.ts `githubRepoOf` already parses), else a `file://` URL of the
+  backlog file or run log.
+- `src/cli/cli-paseo.ts`: the `search` subcommand in `cmdPaseo`'s dispatch with a flag parser
+  shaped like the existing `parseWatchFlags` (`--contract` required, `--query` required, one or
+  more `--cwd`); unsupported contract answers the standard contract error, no prose through
+  `fail()`. Flag spec in src/cli/cli-flag-specs.ts next to the other `paseo` rows, help stanza
+  in src/cli/cli-help-text.ts, the subcommand documented in docs/cli.md.
+
+**Acceptance criteria.**
+- test/paseo-search.test.ts over a temp checkout with fixture runs and backlog entries: a query
+  `bugfix 812` returns that run whose `text` is its transcript; a word finds the planned entry
+  containing it; a query by question number returns the open question's text; more than 10
+  matches return exactly 10 items; a 100 KiB transcript comes back cut at 64 KiB with the
+  truncation note; every `url` parses as a URL (`file://` without a GitHub remote, a github.com
+  URL with one); a `--cwd` with no `tumwater.json` contributes no items and is not an error.
+- `tumwater paseo search` with a bad contract answers the same JSON contract error the other
+  paseo subcommands answer, and `tumwater help` lists the subcommand with its flags.
+
 ### Retire the removed model-failure fallback from the user docs: the feature's two design docs go, how-it-works.md, backends.md and the README stop describing a failing role switching to the fallback on provider-class errors, and a docs guard keeps the removed vocabulary out (planned 2026-12-07 by the plan role; the per-role model-failure episode was removed from main on 2026-10-27 — the `model_fallback_*` event vocabulary in commit f1f9de677 and the runner machinery and `fallbacksByRole` report series before it, the Subtract series; `grep -rn 'model_fallback_started' src/` prints nothing today — yet the docs still describe it as live behavior; independent in file of every other `## Planned` entry; touches docs/how-it-works.md docs/backends.md README.md docs/feature-model-fallback.md docs/implementation-model-fallback.md test/docs-model-fallback-retired.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** Every doc describes only the fallback that exists — the budget gate's free tier with
