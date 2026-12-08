@@ -5,6 +5,39 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Correct the per-role daily cap's described behavior in docs/feature-per-role-spending.md and docs/implementation-per-role-spending.md — the pause event is `role_cap_paused` (with `role_cap_warning` at 80%), the hold lifts at local midnight or a live config edit that raises/removes the cap, never via `tumwater resume --role` — and pin both docs' event names in a test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series — no waiting or pending entry names these two docs; verified drift: both docs claim the cap pause logs a `role_paused` event and that an explicit `tumwater resume --role <id>` clears the hold early, but src/gates/role-cap-gates.ts emits `role_cap_paused` (in NOTIFY_EVENT_TYPES, src/events/event-notify.ts) and its doc states the verdict is stateless — no marker is written, "the lift is a config edit or midnight", and `resume --role` lifts only the operator's own pause marker (src/cli/cli-operator-commands.ts `resumeRole`); docs/how-it-works.md's "Spend and pausing" section already describes the shipped behavior correctly and is the wording model; touches docs/feature-per-role-spending.md docs/implementation-per-role-spending.md and a new test/docs-per-role-spending.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** An operator reading the per-role-spending docs learns the truth: when a role's own
+spend reaches its `maxDailyCostUsdPerRole` cap, the role logs `role_cap_paused` (after a
+`role_cap_warning` at 80%), starts no new runs until local midnight or a live config edit
+raises or removes the cap — and `tumwater resume --role <id>` will NOT lift the hold, because
+the cap gate writes no pause marker.
+
+**Approach.**
+- docs/feature-per-role-spending.md: in the "Budget gates" bullet and the "Constraints and
+  notes" pause bullet, replace the `role_paused` claim with `role_cap_paused` (mentioning
+  `role_cap_warning` at 80% as the advance signal) and replace "an explicit `tumwater resume
+  --role <id>` also clears it early" with the shipped lift conditions (local midnight, or a
+  live config edit raising/removing the cap; `resume --role` lifts only an operator pause).
+- docs/implementation-per-role-spending.md: same correction in Stage 3 steps 2-3 — the event
+  name and the clearing path — keeping the doc's stage-plan shape.
+- New test/docs-per-role-spending.test.ts (node:test, following the standalone docs-pin shape
+  of test/docs-project-templates.test.ts): read both docs and assert (a) each names
+  `role_cap_paused` in backticks, (b) neither backtick-names `role_paused` (a whole-token
+  regex, so `role_cap_paused` does not match it), and (c) `role_cap_paused` is a member of
+  the imported NOTIFY_EVENT_TYPES, so the pin fails if the event is renamed or removed.
+  No source change.
+
+**Acceptance criteria.**
+- Both docs describe the cap pause as logging `role_cap_paused` (with the `role_cap_warning`
+  80% signal), lifted at local midnight or by a live config edit, and neither claims
+  `tumwater resume --role` clears the hold; the test fails if either doc reintroduces a
+  backticked `role_paused` claim or drops the `role_cap_paused` name.
+- The new test passes, and passes against a deliberately reintroduced `role_paused` mention
+  (one plausible regression: an editor restoring the old wording — the whole-token regex and
+  the NOTIFY_EVENT_TYPES membership check each catch one side of it).
+- No src/ file and no other doc changes; docs/how-it-works.md is untouched (already correct).
+
 ### Paseo plugin, part 5b/13: a Paseo workspace panel "Tumwater team" pauses, resumes, wakes, stops and test-notifies the workspace's team with toast feedback, and its dashboard button opens the recorded dashboard URL in the workspace browser tab; one Command Center item opens the panel (planned 2026-12-07 by the plan role, reworking the operator's part 5/13 whose plan defect named three SDK 0.18.2 mismatches — verified against the installed SDK: `PluginCommandCenterItemContribution` has no visible/disabled field and `onSelect` is a plain callback with no toast access (`dist/client/contracts.d.ts`, `dist/client/ui.d.ts` — toasts exist only as the `useToast()` React hook), and `PluginHeaderButtonContribution` needs a concrete workspaceId while `navigation.openBrowser` lives on `PluginNavigableHostProps`, which `PluginPanelProps` extends — so the controls move to a workspace panel, a React surface where the status query, `useToast`, the Modal confirmation and `openBrowser` all exist; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 5a/13 landed; sibling 5a/13 is its prerequisite; touches paseo-plugin/shared/control.ts paseo-plugin/server/control.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/client/team-panel.tsx test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** The team's controls from anywhere in Paseo (Cmd+K opens the panel), every action's

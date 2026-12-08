@@ -30,11 +30,14 @@ Three sequenced stages; each lands green independently.
    `tumwater.json`; validated (positive numbers, known role ids warn on unknowns but
    don't crash — custom roles exist). Fleet-wide cap remains independent.
 2. Enforcement at tick start: before a role's tick begins, read today's role total;
-   if ≥ cap, pause that role with an existing pause mechanism, emitting a
-   `role_paused` event whose message names the cap and today's spend.
-3. Clearing: automatic at local-day rollover (the day bucket empties) and via
-   explicit `resume --role <id>` (early clear; does not reset the ledger, just the
-   pause).
+   if ≥ cap, the stateless cap gate holds the role back from new ticks, logging one
+   `role_cap_paused` event naming the cap and today's spend — with a
+   `role_cap_warning` event as the advance signal when spend first crosses 80% of
+   the cap.
+3. Clearing: automatic at local-day rollover (the day bucket empties) or when a live
+   config edit raises/removes the cap. The gate writes no pause marker, so
+   `resume --role <id>` does not lift the hold — that command clears only the
+   operator's own pause.
 4. Budget-pause events already flow to the notify hook; cap pauses should use the
    same event channel so operators hear about it once.
 

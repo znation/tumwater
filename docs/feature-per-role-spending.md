@@ -18,8 +18,10 @@ let operators control spend at the role level.
     column where roles are already listed.
 - **Budget gates (operator controls).**
   - A **daily per-role cap** (`maxDailyCostUsdPerRole`) — optional; a role that hits
-    its cap pauses itself for the rest of the local day with a `role_paused` event
-    citing the cap. The existing fleet-wide daily cap keeps working independently.
+    its cap logs a `role_cap_paused` event citing the cap (advance signal: a
+    `role_cap_warning` event when the role's spend crosses 80% of the cap) and starts
+    no new runs until local midnight or a live config edit raises or removes the cap.
+    The existing fleet-wide daily cap keeps working independently.
   - When only the fleet-wide cap is set, behavior is unchanged from today.
 - **Enforcement points.** Caps are checked at tick start (cheap ledger read), so a
   role's in-flight tick finishes but no new tick starts past the cap.
@@ -44,8 +46,10 @@ let operators control spend at the role level.
 
 - Cost estimation uses the same model/pricing data as today; no new pricing source.
 - Caps apply to the **local day** boundary, consistent with the existing daily cap.
-- Pausing for a cap must be observable and reversible: it auto-clears at day
-  rollover, and an explicit `tumwater resume --role <id>` also clears it early.
+- Pausing for a cap must be observable: the hold is stateless — the gate writes no
+  pause marker — and lifts at local midnight or when a live config edit raises or
+  removes the cap. `tumwater resume --role <id>` does not lift it; that command
+  clears only the operator's own pause marker.
 - Zero runtime dependencies; ledger stays in local project state (no external DB).
 - Keep the config schema backward compatible: the new key is optional and fleet-wide
   behavior is byte-for-byte unchanged when it's absent.
