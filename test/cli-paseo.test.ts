@@ -159,3 +159,112 @@ test("answer without its --question/--decision pair exits 2 with a usage error",
   assert.equal(res.code, 2);
   assert.equal(JSON.parse(res.stdout).error, "usage");
 });
+
+// The contract-error arms below are the plugin's parser surface: the command's own docs say
+// nothing here exits through fail() — the plugin shows the JSON `message` as is — so each
+// refusal's exact message is the contract.
+
+test("an unknown subcommand exits 2 with the usage error naming it", async () => {
+  const res = await cli(tmpdir("paseo-bogus-"), "paseo", "bogus", "--contract", "1");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "unknown subcommand: bogus — try `tumwater paseo status`");
+});
+
+test("a bare `paseo` exits 2 with (none) as the subcommand", async () => {
+  const res = await cli(tmpdir("paseo-none-sub-"), "paseo");
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "unknown subcommand: (none) — try `tumwater paseo status`");
+});
+
+test("a control action in a directory with no git answers ok: false, not a git checkout", async () => {
+  // status answers state `none` there (pinned above); a control action has no marker home.
+  const plain = tmpdir("paseo-ctl-nogit-");
+  const res = await cli(plain, "paseo", "control", "--contract", "1", "--cwd", plain, "--action", "pause");
+  assert.equal(res.code, 0);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.contract, 1);
+  assert.equal(value.ok, false);
+  assert.equal(value.message, `${plain} is not a git checkout`);
+});
+
+test("a second --cwd on control exits 2 with the exactly-one usage error", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-twocwd-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--cwd",
+    root,
+    "--action",
+    "pause",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "control takes exactly one --cwd");
+});
+
+test("a control action with no --cwd exits 2 with the needs-cwd usage error", async () => {
+  const res = await cli(
+    tmpdir("paseo-ctl-nocwd-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--action",
+    "pause",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "control needs --cwd <dir>");
+});
+
+test("--question outside --action answer exits 2 with the only-apply usage error", async () => {
+  const root = await initializedRepo();
+  const res = await cli(
+    tmpdir("paseo-ctl-q-notanswer-"),
+    "paseo",
+    "control",
+    "--contract",
+    "1",
+    "--cwd",
+    root,
+    "--action",
+    "pause",
+    "--question",
+    "1",
+  );
+  assert.equal(res.code, 2);
+  assert.equal(JSON.parse(res.stdout).message, "--question and --decision only apply to --action answer");
+});
+
+test("answer with a non-positive --question exits 2 naming the value", async () => {
+  const root = await initializedRepo();
+  for (const question of ["0", "abc"]) {
+    const res = await cli(
+      tmpdir("paseo-ctl-q-bad-"),
+      "paseo",
+      "control",
+      "--contract",
+      "1",
+      "--cwd",
+      root,
+      "--action",
+      "answer",
+      "--question",
+      question,
+      "--decision",
+      "ship it",
+    );
+    assert.equal(res.code, 2);
+    assert.equal(
+      JSON.parse(res.stdout).message,
+      `--question needs a positive question number (got "${question}")`,
+    );
+  }
+});
