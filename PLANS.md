@@ -106,30 +106,67 @@ direct merges) and can hand it work, from any Paseo client.
   with a sentence; `tumwater_questions` lists open questions and changes nothing.
 - test/paseo-plugin.test.ts: the plugin's tool names equal `PASEO_AGENT_TOOLS`.
 
-### Paseo plugin, part 11/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-search.test.ts)
-**Needs review 2026-12-07 by feature: too large for one run** — requires a new search subsystem (`src/paseo/paseo-search.ts` with event-log run matching, backlog entry search, transcript rendering, GitHub URL resolution), a new CLI subcommand with flag parsing, plugin attachment source (shared + server), wiring into both plugin entry points, and tests. 12+ files, a genuinely new subsystem.
+### Paseo plugin, part 11a/13: `tumwater paseo search` finds a team's runs, backlog entries and open questions by query and answers the search contract, the CLI half of the attachment feature (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "The contract" search row and "Attachments"; independent of the series' other waiting parts — part 11b/13 builds the plugin side on top of this one; touches src/paseo/paseo-search.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-search.test.ts)
+
+**Goal.** "Why did bugfix run 812 fail?" answerable from a query: one command, any checkout,
+one JSON value the plugin (part 11b/13) and a human can both use.
+
+**Approach.**
+- New `src/paseo/paseo-search.ts`: pure payload builder per the contract table in
+  plans/paseo-plugin.md — `tumwater paseo search --contract <n> --query <text> [--cwd <dir>]…`
+  answers `{ contract, items }`, items `{ id, identifier, title, subtitle, url, text,
+  resourceType }`, at most 10, each `text` cut at 64 KiB with a truncation note. Matching:
+  runs by `<role> <run>` or words in the run's summary (the events log read the way
+  `src/paseo/paseo-watch.ts` reads it — `eventsLogPath` from src/paths.ts, `parseEventLine`
+  from src/events/event-read.ts); `## Planned`/`## Open` entries and open questions by number
+  or words. A run's `text` is its transcript as `tumwater logs --transcript` renders it
+  (`createTranscriptRenderer` in src/ui/transcript.ts over `readRunTranscript` in
+  src/ui/transcript-run.ts); an entry's `text` is what `--show` prints; a question's is its
+  text. `url`: the item's GitHub URL when the checkout's remote is on github.com (the remote
+  forms src/observer/remote-ci.ts `githubRepoOf` already parses), else a `file://` URL of the
+  backlog file or run log.
+- `src/cli/cli-paseo.ts`: the `search` subcommand in `cmdPaseo`'s dispatch with a flag parser
+  shaped like the existing `parseWatchFlags` (`--contract` required, `--query` required, one or
+  more `--cwd`); unsupported contract answers the standard contract error, no prose through
+  `fail()`. Flag spec in src/cli/cli-flag-specs.ts next to the other `paseo` rows, help stanza
+  in src/cli/cli-help-text.ts, the subcommand documented in docs/cli.md.
+
+**Acceptance criteria.**
+- test/paseo-search.test.ts over a temp checkout with fixture runs and backlog entries: a query
+  `bugfix 812` returns that run whose `text` is its transcript; a word finds the planned entry
+  containing it; a query by question number returns the open question's text; more than 10
+  matches return exactly 10 items; a 100 KiB transcript comes back cut at 64 KiB with the
+  truncation note; every `url` parses as a URL (`file://` without a GitHub remote, a github.com
+  URL with one); a `--cwd` with no `tumwater.json` contributes no items and is not an error.
+- `tumwater paseo search` with a bad contract answers the same JSON contract error the other
+  paseo subcommands answer, and `tumwater help` lists the subcommand with its flags.
+
+### Paseo plugin, part 11b/13: any Paseo agent's prompt can attach a tumwater run transcript, plan, bug or question found by search — the plugin's attachment source over `tumwater paseo search` (planned 2026-12-07 by the plan role, splitting the operator's part 11/13 which the feature role returned too large for one run; design in plans/paseo-plugin.md "Attachments"; requires Paseo plugin part 11a/13 landed; sibling 11a/13 is its prerequisite; touches paseo-plugin/shared/attachments.ts paseo-plugin/server/attachments.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx test/paseo-plugin.test.ts)
 
 **Goal.** "Why did bugfix run 812 fail?" asked of any agent with that run attached, from the phone
 as well as the desk.
 
 **Approach.**
-- New `src/paseo/paseo-search.ts` + `tumwater paseo search --contract <n> --query <text> [--cwd
-  <dir>]…`: matches runs (`<role> <run>` or text in the run's summary), `## Planned`/`## Open`
-  entries and open questions by number or words; at most 10 items `{ id, identifier, title,
-  subtitle, url, text, resourceType }`; `text` is the full snapshot (a run's transcript as `tumwater
-  logs --transcript` renders it, an entry as `--show` prints it, a question's text), cut at 64 KiB
-  with a note; `url` the GitHub URL when the checkout has a GitHub remote, else a `file://` URL.
-- Plugin: `shared/attachments.ts` (`defineRpc` `tumwater.search` + `defineAttachmentSource({ id:
-  "tumwater", title: "Tumwater", icon, pickerTitle, searchPlaceholder, search })`); the server
-  handler searches every remembered checkout.
+- `paseo-plugin/shared/attachments.ts`: the `tumwater.search` RPC contract and the attachment
+  source descriptor — `addAttachmentSource({ id: "tumwater", title: "Tumwater", icon,
+  pickerTitle, searchPlaceholder, search })` per the 0.18.2 client registrations listed in
+  plans/paseo-plugin.md "Paseo facts" item 8.
+- `paseo-plugin/server/attachments.ts`: the server handler runs `tumwater paseo search`
+  (through `runTumwaterPaseo` in paseo-plugin/server/tumwater-cli.ts) over every remembered
+  checkout in `createCheckoutRegistry` (paseo-plugin/server/checkouts.ts) and merges the items
+  under the 10-item cap; a checkout whose search fails is skipped, never fails the whole search.
+- Wiring in `paseo-plugin/index.server.ts` (register the RPC handler and the attachment source)
+  and `paseo-plugin/index.client.tsx` (the source's search calls the RPC), following how parts
+  3b and 10 registered their server/client pieces.
 
 **Acceptance criteria.**
-- test/paseo-search.test.ts over a temp checkout with fixture runs and backlog entries: a role +
-  run number finds that run with its transcript text; a word finds the plan containing it; results
-  cap at 10; a 100 KiB transcript is cut at 64 KiB with the note; every `url` parses as a URL.
+- test/paseo-plugin.test.ts: the plugin registers an attachment source with id `tumwater`; the
+  `tumwater.search` handler with a stubbed CLI over two remembered checkouts returns the merged
+  items in one payload capped at 10; a checkout whose `search` exits nonzero contributes no items
+  and the search still answers.
 - `npm run paseo-plugin:check` passes.
 
-### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
+### Paseo plugin, part 13/13: the plugin's registry listing (OVERVIEW.md), docs/paseo.md's plugin section and the README tell a tumwater user how to install and use it (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Publishing (P2, P3, P7)" and "Hand steps"; requires Paseo plugin part 3a/13, part 3b/13, part 4/13, part 5/13, part 7/13, part 8/13, part 9/13, part 10/13, part 11a/13, part 11b/13, part 12/13 and Paseo ACP part 10/10 landed; touches paseo-plugin/OVERVIEW.md paseo-plugin/package.json paseo-plugin/paseo-plugin.json docs/paseo.md README.md test/paseo-plugin.test.ts)
 
 **Goal.** Everything the registry reviewer and a new user need, written by the team, so the
 operator's hand steps are only the screenshots, the publish and the submission.

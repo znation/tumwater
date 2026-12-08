@@ -423,6 +423,7 @@ part 13 waits for ACP part 10/10's docs/paseo.md.
 | 8 | Watcher `card` lines appended to closed Tumwater agents | 3, 7 |
 | 9 | Worktree `tumwater.json` copy | 2 |
 | 10 | Other agents: `context`, `tool`, the `agent.open.before` bridge | 3 |
-| 11 | Attachment source: `search` | 3 |
+| 11a | `tumwater paseo search` — the search subsystem and CLI subcommand | 3 |
+| 11b | Attachment source: `search` wired through the plugin | 11a |
 | 12 | The `send to` role picker in `tumwater acp` | 6 |
 | 13 | OVERVIEW.md, docs/paseo.md plugin section, README | 3, 4, 5, 7, 8, 9, 10, 11, 12, ACP 10/10 |
