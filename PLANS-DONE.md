@@ -5,6 +5,48 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 3a/13: `tumwater paseo watch` follows a checkout's events log and prints one JSON line per notify-worthy event, and `tumwater paseo test-notify` appends a test event, so the CLI side of the notify route can be checked end to end (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1a/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-watch.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Everything the plugin-side part 3b/13 needs from the CLI: a per-checkout command that
+turns the events log into notify lines, plus a test event proving the path. A human at the CLI can
+run `tumwater paseo watch` directly and see exactly what Paseo would be told.
+
+**Approach.**
+- New `src/paseo/paseo-notify-line.ts`: a pure map from a `HarnessEvent` whose type is in
+  `NOTIFY_EVENT_TYPES` (src/events/event-notify.ts), or `paseo_notify_test`, to `{ type, title,
+  body, key }`: title `Tumwater · <project>: <what>` (≤ 160 chars), body the line `tumwater logs`
+  renders for it (`formatEvent`), cut to 500 chars on a word boundary, key `<type>:<toplevel
+  hash>:<ts>`. `paseo_notify_test` joins the HarnessEvent union but not `NOTIFY_EVENT_TYPES`, so
+  the orchestrator's notifier allowlist does not change.
+- Move the per-type gap (`NOTIFY_MIN_GAP_MS`, newest held event plus the count) out of
+  `newNotifier` (src/events/event-notify.ts) into a pure helper the orchestrator's notifier and
+  this watcher both call, so the two cannot drift; the notifier's behavior does not change.
+- New `src/paseo/paseo-watch.ts` plus two `tumwater paseo` subcommands (dispatch in
+  src/cli/cli-paseo.ts, flags in src/cli/cli-flag-specs.ts, help in src/cli/cli-help-text.ts, a
+  docs/cli.md row each): `watch --contract <n> --cwd <dir> [--since <iso>]` follows the checkout's
+  events log with `followFile` (src/follow.ts) from its end — or, with `--since`, replays events
+  newer than it, at most 24 h back and at most 20 lines, then one summary line naming the rest —
+  prints one JSON line per notify-worthy event and a `{ kind: "cursor", ts }` line at most once a
+  minute, and exits 0 on stdin EOF, SIGTERM, or the checkout's `tumwater.json` going away.
+  `test-notify --contract <n> --cwd <dir>` appends one `paseo_notify_test` event and exits 0.
+
+**Acceptance criteria.**
+- test/paseo-watch.test.ts: each `NOTIFY_EVENT_TYPES` event appended to a temp events log yields
+  one `notify` line with a title ≤ 160 and body ≤ 500 chars; a non-listed event yields none; two
+  `merge_failed` within the gap yield one line now and one held line carrying the count, exactly as
+  the orchestrator's notifier pages them; `--since` replays only newer events and caps at 20 plus a
+  summary; closing stdin ends watch with code 0; `test-notify` makes a running watcher emit a
+  `paseo_notify_test` line.
+- test/event-notify.test.ts passes unchanged: the gap helper moved, its behavior did not.
+
+**As built.** The entry's `src/cli/cli-flag-specs.ts` row needed no change: `tumwater paseo`
+hand-parses its flags (cli-paseo.ts's docblock), so there is no gate vocabulary there to extend.
+The burst test pins the notifier's exact paging: with two events in one gap the held page carries
+no count suffix (one held event), and the count names itself from the third (`(and 1 more …)`).
+The watcher lands with test seams (injected clock, scheduler, sink, stdin) so the tests drive the
+gap and endings without wall-clock waits; docs/invariants.md gains INV-A13 (one gap rule shared
+by the notify hook and the watcher).
+
 ### The doctor check count docs/feature-doctor.md claims matches `DOCTOR_CHECK_NAMES`, and a docs test pins the number (planned 2026-12-07 by the plan role; independent of the waiting series; touches docs/feature-doctor.md test/docs-commands.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** docs/feature-doctor.md's opening line says `tumwater doctor` "runs ~80 named

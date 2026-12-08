@@ -1074,6 +1074,18 @@ Usage:
                          the source checkout into a new worktree — {contract, copied:
                          ["tumwater.json"]}, or {contract, copied: [], reason} (no-config, exists,
                          tracked) when left alone. Never overwrites
+  tumwater paseo watch --contract <n> --cwd <dir> [--since <iso>]
+                         Follow one checkout's events log and print one JSON line per
+                         notify-worthy event: {kind: "notify", type, title, body, key}, paged
+                         through the notify hook's own per-type gap, plus {kind: "cursor", ts}
+                         at most once a minute. With --since it replays the events newer than
+                         the stamp (24 h back, at most 20 lines, then one {kind: "summary"}).
+                         Ends with exit 0 when stdin closes, on SIGTERM, or when the checkout's
+                         tumwater.json goes away
+  tumwater paseo test-notify --contract <n> --cwd <dir>
+                         Append one paseo_notify_test event to the checkout's events log — a
+                         running \`paseo watch\` on it must print a notify line for the test —
+                         and answer {contract, ok: true, ts}
   tumwater help [<command>]        Show all commands, or one command's usage
   tumwater help --grep <text>     Print the usage stanzas containing the text,
                                    case-insensitively

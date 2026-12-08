@@ -105,6 +105,7 @@ export const EVENT_TYPE_LABELS: Readonly<Record<HarnessEvent["type"], string>> =
   restart_blocked: "update blocked",
   restart_forced: "update forced",
   supervisor_exit: "tumwater exited",
+  paseo_notify_test: "notify test",
   warning: "warning",
 };
 

@@ -103,6 +103,10 @@ const EVENT_MESSAGE_FAMILY: Record<HarnessEvent["type"], EventMessageFamily> = {
   build_check: checkWaitEventMessage, dep_install: checkWaitEventMessage, slot_wait: checkWaitEventMessage, provider_wait: checkWaitEventMessage, check_wait: checkWaitEventMessage,
   // warning family (warningEventMessage)
   warning: warningEventMessage,
+  // The Paseo notify-test event (plans/paseo-plugin.md "The watcher"): `tumwater paseo
+  // test-notify` appends it to prove the notify route, so its line is static — nothing in
+  // the payload varies, and no family builder earns a home for one sentence.
+  paseo_notify_test: () => "Paseo notify test — the notify route is live",
 };
 
 /** An event's message alone — formatEvent's line without the time and role columns. The GUI's

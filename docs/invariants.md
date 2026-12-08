@@ -246,6 +246,24 @@ alert that stops the team names a model the operator can act on.
 its check `pi default`, not the `?/?` key"; `test/model-check.test.ts` — "a pi seam that names
 neither provider nor model labels its check `pi default`; a named pair keeps its name".
 
+### INV-A13: the notify hook and the Paseo watcher page a burst through one gap rule
+
+**Guarantee.** A burst of same-type notify-worthy events pages once when the type's gap has
+passed and once when the gap ends, carrying the newest held event and the count of the others —
+identically on the orchestrator's notify command and on `tumwater paseo watch`'s `{ kind: "notify"
+}` lines. Both pagers run their timing through `createNotifyGapGate` (the gate state machine) and
+their burst wording through `notifyBurstSuffix`, so neither surface can drift on what a burst
+pages as; the watcher's line set is the allowlist plus `paseo_notify_test`, which the notifier's
+allowlist deliberately does not include.
+
+**Binds.** `src/events/event-notify.ts` (`NOTIFY_EVENT_TYPES`, `NOTIFY_MIN_GAP_MS`,
+`createNotifyGapGate`, `notifyBurstSuffix`, `newNotifier`), `src/paseo/paseo-watch.ts`
+(`runPaseoWatch`), `src/paseo/paseo-notify-line.ts` (`isPaseoNotifyWorthy`).
+
+**Pinned by.** `test/event-notify.test.ts` — "a held burst pages the newest event with a count
+when the gap ends, and the bound holds after"; `test/paseo-watch.test.ts` — "a burst pages once
+now and one held line at gap end carrying the count, as the notifier pages".
+
 ## Reader and writer over a persisted or appended file
 
 A file that one process appends to or persists and another reads has two ends to agree on: the

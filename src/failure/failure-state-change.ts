@@ -103,6 +103,8 @@ const STATE_CHANGE_CLASSIFICATION: Record<
   main_check: null,
   main_culprit: null,
   main_red_hold: null,
+  // The Paseo notify route's test event: it changes no team state, so the digest excludes it.
+  paseo_notify_test: null,
   warning: null,
   // Excluded: reviews and revisions.
   review_start: null,

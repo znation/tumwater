@@ -50,6 +50,84 @@ type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
  * another's. */
 export const NOTIFY_MIN_GAP_MS = 60_000;
 
+/** The suffix a held burst's page carries: how many of the type's events the page stands for,
+ * beyond the newest one, and where the rest are listed. One home shared by the notifier's spawn
+ * and the Paseo watcher's held notify line, so the two page a burst with the same words. */
+export function notifyBurstSuffix(type: string, heldCount: number): string {
+  return heldCount > 1
+    ? ` (and ${heldCount - 1} more ${type} event(s) in the same minute; \`tumwater logs\` lists them)`
+    : "";
+}
+
+/** The per-type gap as a shared state machine: one page now when a type's gap has passed, the
+ * newest of a type's in-gap events held and paged when the gap ends with a count of the others
+ * held with it. Both pagers run on it — the orchestrator's notifier below and the Paseo watcher
+ * (`tumwater paseo watch`, src/paseo/paseo-watch.ts) — so the two surfaces cannot drift on
+ * what a burst pages as. Pure state plus the injected clock and scheduler; the only effect is
+ * the `page` callback. */
+interface NotifyGapGateOptions {
+  minGapMs: number;
+  /** The gap's clock — a test seam; production reads the wall clock. */
+  now: () => number;
+  /** Runs `fn` after `delayMs` and returns a cancel function — a test seam; production uses an
+   * unref'd timer so a held page never keeps the process alive. */
+  schedule: (fn: () => void, delayMs: number) => () => void;
+  /** Delivers one page: `heldCount` is how many events the page stands for (1 pages an event
+   * now; more pages the newest held event with the others' count). Return false when the page
+   * was NOT dispatched (the notifier's no-command case): the gate then leaves the type's clock
+   * untouched, so the cleared-command event is not credited as a page. */
+  page: (type: string, event: HarnessEvent, heldCount: number) => boolean;
+}
+
+interface NotifyGapGate {
+  /** Feed one event of `type`: pages it now when the gap has passed (superseding anything
+   * held for the type), or holds the newest in-gap event and schedules its page at gap end. */
+  offer(type: string, event: HarnessEvent): void;
+  /** Cancel the held pages' timers and deliver each held page now — the notifier's dispose. */
+  flushAll(): void;
+}
+
+export function createNotifyGapGate(options: NotifyGapGateOptions): NotifyGapGate {
+  const lastSpawnAt = new Map<string, number>();
+  const pending = new Map<string, { event: HarnessEvent; held: number; cancel: () => void }>();
+  const flush = (type: string): void => {
+    const entry = pending.get(type);
+    if (!entry) return;
+    pending.delete(type);
+    if (options.page(type, entry.event, entry.held)) lastSpawnAt.set(type, options.now());
+  };
+  return {
+    offer(type, event) {
+      const at = options.now();
+      const last = lastSpawnAt.get(type);
+      if (last !== undefined && at - last < options.minGapMs) {
+        const held = pending.get(type);
+        if (held) {
+          held.event = event;
+          held.held += 1;
+        } else {
+          pending.set(type, {
+            event,
+            held: 1,
+            cancel: options.schedule(() => flush(type), last + options.minGapMs - at),
+          });
+        }
+        return;
+      }
+      // Past the gap: this event pages now and supersedes anything still held for the type.
+      pending.get(type)?.cancel();
+      pending.delete(type);
+      if (options.page(type, event, 1)) lastSpawnAt.set(type, at);
+    },
+    flushAll() {
+      for (const [type, entry] of [...pending]) {
+        entry.cancel();
+        flush(type);
+      }
+    },
+  };
+}
+
 /** The notifier's handle: `update(liveConfig)` applies a freshly polled config (a live
  * `config set notify` edit takes effect on the next poll, no restart), `dispose` unsubscribes
  * from the event feed (the orchestrator's finally block). */
@@ -164,38 +242,20 @@ export function newNotifier(
   },
 ): Notifier {
   let command: string | undefined;
-  const lastSpawnAt = new Map<NotifyEventType, number>();
-  const pending = new Map<NotifyEventType, { event: HarnessEvent; held: number; cancel: () => void }>();
-  const flush = (type: NotifyEventType): void => {
-    const entry = pending.get(type);
-    if (!entry) return;
-    pending.delete(type);
-    if (typeof command !== "string" || command === "") return;
-    lastSpawnAt.set(type, now());
-    const suffix = entry.held > 1 ? ` (and ${entry.held - 1} more ${type} event(s) in the same minute; \`tumwater logs\` lists them)` : "";
-    spawnNotifyCommand(root, command, entry.event, suffix);
-  };
+  const gate = createNotifyGapGate({
+    minGapMs,
+    now,
+    schedule,
+    page(type, event, heldCount) {
+      if (typeof command !== "string" || command === "") return false;
+      spawnNotifyCommand(root, command, event, notifyBurstSuffix(type, heldCount));
+      return true;
+    },
+  });
   const unsubscribe = subscribeEvents((event: HarnessEvent) => {
     if (typeof command !== "string" || command === "") return;
     if (!NOTIFY_EVENT_TYPES.includes(event.type as NotifyEventType)) return;
-    const type = event.type as NotifyEventType;
-    const at = now();
-    const last = lastSpawnAt.get(type);
-    if (last !== undefined && at - last < minGapMs) {
-      const held = pending.get(type);
-      if (held) {
-        held.event = event;
-        held.held += 1;
-      } else {
-        pending.set(type, { event, held: 1, cancel: schedule(() => flush(type), last + minGapMs - at) });
-      }
-      return;
-    }
-    // Past the gap: this event pages now and supersedes anything still held for the type.
-    pending.get(type)?.cancel();
-    pending.delete(type);
-    lastSpawnAt.set(type, at);
-    spawnNotifyCommand(root, command, event);
+    gate.offer(event.type, event);
   });
   return {
     update(config) {
@@ -203,10 +263,7 @@ export function newNotifier(
     },
     dispose() {
       unsubscribe();
-      for (const [type, entry] of [...pending]) {
-        entry.cancel();
-        flush(type);
-      }
+      gate.flushAll();
     },
   };
 }

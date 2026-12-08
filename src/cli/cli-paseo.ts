@@ -22,6 +22,8 @@ import {
 } from "../paseo/paseo-control.js";
 import { collectStatusRow, type PaseoStatusRow } from "../paseo/paseo-status.js";
 import { copyTumwaterConfigToWorktree } from "../paseo/paseo-worktree.js";
+import { appendPaseoNotifyTest } from "../paseo/paseo-notify-test.js";
+import { runPaseoWatch } from "../paseo/paseo-watch.js";
 import { repoToplevel } from "../git/git.js";
 import { sayJsonLine } from "../terminal.js";
 
@@ -220,6 +222,97 @@ function parseWorktreeCreatedArgs(
   return { ok: true, contract: contract.contract, source, worktree };
 }
 
+/** Parse `tumwater paseo watch`'s flags: `--contract`, exactly one `--cwd`, and the optional
+ * `--since <iso>` resume stamp. Returns the parsed values, or the contract error document (bad
+ * `--contract`) or a usage error document (any other flag problem, including an unparseable
+ * `--since`). */
+function parseWatchArgs(
+  args: readonly string[],
+): { ok: true; contract: number; cwd: string; sinceIso: string | null } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let cwd: string | null = null;
+  let sinceIso: string | null = null;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--since")
+      return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else if (arg === "--cwd") {
+      if (cwd !== null) return usage("watch takes exactly one --cwd");
+      cwd = value;
+    } else {
+      if (sinceIso !== null) return usage("watch takes at most one --since");
+      sinceIso = value;
+    }
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (cwd === null) return usage("watch needs --cwd <dir>");
+  if (sinceIso !== null && Number.isNaN(Date.parse(sinceIso)))
+    return usage(`--since needs an ISO timestamp (got "${sinceIso}")`);
+  return { ok: true, contract: contract.contract, cwd, sinceIso };
+}
+
+/** The `tumwater paseo watch` / `test-notify` shared prefix: resolve `--cwd` to its git
+ * toplevel, answering the not-a-checkout sentence (the shape `control` uses) when there is
+ * none — both subcommands follow or append in one checkout, never in a plain directory. */
+async function notGitAnswer(cwd: string): Promise<PaseoAnswer | null> {
+  const toplevel = await repoToplevel(path.resolve(cwd));
+  if (toplevel !== null) return null;
+  return { contract: PASEO_CONTRACT, ok: false, message: `${path.resolve(cwd)} is not a git checkout` };
+}
+
+/** Run `tumwater paseo watch`: follow the checkout's events log until stdin closes, SIGTERM
+ * lands, or the checkout's tumwater.json goes away. The watch's own lines go to stdout as they
+ * print; this answers nothing else and returns exit 0. */
+async function watchAnswer(parsed: { contract: number; cwd: string; sinceIso: string | null }): Promise<void> {
+  const nogit = await notGitAnswer(parsed.cwd);
+  if (nogit !== null) {
+    sayJsonLine(nogit);
+    return;
+  }
+  const toplevel = (await repoToplevel(path.resolve(parsed.cwd))) as string;
+  const sinceMs = parsed.sinceIso === null ? undefined : Date.parse(parsed.sinceIso);
+  await runPaseoWatch({ toplevel, ...(sinceMs === undefined ? {} : { sinceMs }) });
+}
+
+/** Parse `tumwater paseo test-notify`'s flags: `--contract` and exactly one `--cwd`, each
+ * needing a value. Returns the parsed values, or the contract error document or a usage error
+ * document. */
+function parseTestNotifyArgs(
+  args: readonly string[],
+): { ok: true; contract: number; cwd: string } | { ok: false; answer: PaseoAnswer } {
+  let contractRaw: string | null = null;
+  let cwd: string | null = null;
+  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
+    ok: false,
+    answer: usageAnswer(message),
+  });
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg !== "--contract" && arg !== "--cwd") return usage(`unknown argument: ${arg}`);
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
+    if (arg === "--contract") contractRaw = value;
+    else {
+      if (cwd !== null) return usage("test-notify takes exactly one --cwd");
+      cwd = value;
+    }
+    i++;
+  }
+  const contract = contractFromArg(contractRaw);
+  if (!contract.ok) return contract;
+  if (cwd === null) return usage("test-notify needs --cwd <dir>");
+  return { ok: true, contract: contract.contract, cwd };
+}
+
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
  * in-process test harness sees the code as a return value like the `start --once` exit 3). */
@@ -244,6 +337,33 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
     }
     const result = await copyTumwaterConfigToWorktree(parsed.source, parsed.worktree);
     sayJsonLine({ contract: parsed.contract, ...result });
+    return;
+  }
+  if (subcommand === "watch") {
+    const parsed = parseWatchArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    await watchAnswer(parsed);
+    return;
+  }
+  if (subcommand === "test-notify") {
+    const parsed = parseTestNotifyArgs(rest);
+    if (!parsed.ok) {
+      sayJsonLine(parsed.answer);
+      process.exitCode = 2;
+      return;
+    }
+    const nogit = await notGitAnswer(parsed.cwd);
+    if (nogit !== null) {
+      sayJsonLine(nogit);
+      return;
+    }
+    const toplevel = (await repoToplevel(path.resolve(parsed.cwd))) as string;
+    const event = appendPaseoNotifyTest(toplevel);
+    sayJsonLine({ contract: parsed.contract, ok: true, ts: event.ts });
     return;
   }
   if (subcommand !== "status") {

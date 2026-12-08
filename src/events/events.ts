@@ -136,6 +136,7 @@ export interface HarnessEvent {
     | "restart_blocked" // the restart for main was blocked and latched (reason: red main, a failed compile, a swap error); the running build stays until main moves
     | "restart_forced" // the operator pressed the dashboard's restart button: the pending restart's cooldown deferral is waived for the next poll (carries build)
     | "supervisor_exit" // the supervisor gave up without the operator asking: a generation exited with a failure (code/signal, reason when the startup gate names one) or the crash-loop guard tripped — the team is down
+    | "paseo_notify_test" // `tumwater paseo test-notify` appended it to prove the Paseo notify route end to end (plans/paseo-plugin.md "The watcher"); deliberately NOT in NOTIFY_EVENT_TYPES, so the orchestrator's notifier never pages it — only `tumwater paseo watch` emits it
     | "state_migrated" // a startup migration moved persisted state to its current name (src/orchestrator/startup-migrations.ts): step, moved (count of changes, not kept collisions; older events may count them), detail (the changes, then any kept collisions); a step that only kept things logs nothing
     | "warning"; // something is off but the loop continues: message; the stage self-check's outcome warnings (run/run-stage.ts) also carry findings (the finding texts, capped) and, when some stayed open after the fix-up turn, open
   [key: string]: unknown;
