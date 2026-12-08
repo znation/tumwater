@@ -32,8 +32,7 @@ import { roleInScope } from "../roles/runner-ids.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { shortSha } from "../text/format.js";
 import { validPositionRange } from "../text/phrases.js";
-import { splitCommaList } from "../text/text.js";
-import { oneOfMessage } from "../text/suggest.js";
+import { parseOneOfList } from "../text/suggest.js";
 
 /** The missing-value wording of `reviews --status` (shared by the gate's statusFlagSpec and
  * parseStatusFlag's own fail, so the two cannot drift). */
@@ -48,16 +47,16 @@ const REVIEWS_GREP_VALUE_ERROR = "reviews --grep needs text (usage: tumwater rev
  * naming the accepted states, mirroring parseHistoryResultList's gotSuffix/typoSuffix shape. */
 function parseReviewStatusList(raw: string): PostReviewState[] {
   if (raw === "") fail(REVIEWS_STATUS_VALUE_ERROR);
-  const pieces = splitCommaList(raw);
-  if (pieces.length === 0) fail(REVIEWS_STATUS_VALUE_ERROR);
-  const spellings = [...POST_REVIEW_STATES];
-  const out: PostReviewState[] = [];
-  for (const piece of pieces) {
-    if (!(POST_REVIEW_STATES as readonly string[]).includes(piece))
-      fail(`reviews --status ${oneOfMessage(spellings)(piece)}`);
-    if (!out.includes(piece as PostReviewState)) out.push(piece as PostReviewState);
-  }
-  return out;
+  const parsed = parseOneOfList(
+    raw,
+    [...POST_REVIEW_STATES],
+    "reviews --status",
+    (piece) =>
+      (POST_REVIEW_STATES as readonly string[]).includes(piece) ? (piece as PostReviewState) : null,
+  );
+  if (!parsed.ok) fail(parsed.reason);
+  if (parsed.values.length === 0) fail(REVIEWS_STATUS_VALUE_ERROR);
+  return parsed.values;
 }
 
 /** `tumwater reviews [-f/--follow] [--json]`: the post-merge review queue, oldest first.

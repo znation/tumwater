@@ -9,9 +9,9 @@ import { hasFollowFlag } from "../cli/cli-flag-specs.js";
 import { parseEventLine, readEventsTailWithEnd } from "../events/event-read.js";
 import type { HarnessEvent } from "../events/events.js";
 import { eventsLogPath } from "../paths.js";
-import { splitCommaList, splitCommaListUnique } from "../text/text.js";
+import { splitCommaListUnique } from "../text/text.js";
 import { trimToLast } from "../collections.js";
-import { oneOfMessage } from "../text/suggest.js";
+import { oneOfMessage, parseOneOfList } from "../text/suggest.js";
 
 /** Parse a `--model` value: a comma list of model selectors, deduplicated in first-seen order.
  * A missing, empty or all-commas value fails with HISTORY_MODEL_VALUE_ERROR; selectors have no
@@ -69,16 +69,15 @@ export function parseHistoryResultList(
   const missingValue =
     command === "history" ? HISTORY_RESULT_VALUE_ERROR : `${command} --result needs a value`;
   if (raw === undefined || raw === "") fail(missingValue);
-  const pieces = splitCommaList(raw);
-  if (pieces.length === 0) fail(missingValue);
-  const parsed: HistoryResultClass[] = [];
-  for (const piece of pieces) {
-    const cls = parseHistoryResultClass(piece);
-    if (cls === null)
-      fail(`${command} --result ${oneOfMessage(Object.values(HISTORY_RESULT_FLAG_NAMES))(piece)}`);
-    if (!parsed.includes(cls)) parsed.push(cls);
-  }
-  return parsed;
+  const parsed = parseOneOfList(
+    raw,
+    Object.values(HISTORY_RESULT_FLAG_NAMES),
+    `${command} --result`,
+    parseHistoryResultClass,
+  );
+  if (!parsed.ok) fail(parsed.reason);
+  if (parsed.values.length === 0) fail(missingValue);
+  return parsed.values;
 }
 
 /** The scanned `history` query: the remaining non-flag args, the `--grep` pattern, the raw

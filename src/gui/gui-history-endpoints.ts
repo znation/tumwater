@@ -33,8 +33,8 @@ import { resolveRevertTarget } from "../operator/operator-revert.js";
 import { rolePayload } from "../roles/role-view.js";
 import { clampCount, intQuery, requireRole, sinceMsQuery, untilMsQuery } from "./gui-args.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
-import { oneOfMessage } from "../text/suggest.js";
-import { splitCommaList, splitCommaListUnique } from "../text/text.js";
+import { parseOneOfList } from "../text/suggest.js";
+import { splitCommaListUnique } from "../text/text.js";
 import { newestRunRow, runNotFoundLastMessage, runNotFoundMessage } from "../history/run-detail.js";
 import type http from "node:http";
 /** Handle GET /api/transcript?role=<id>&n=N[&grep=<text>]: rendered transcript lines for a role's
@@ -63,17 +63,17 @@ export function handleTranscript(q: URLSearchParams, res: http.ServerResponse, r
 /** Parse `result=<class>[,...]` for /api/run?last and /api/history: the deduplicated classes in
  * first-seen order (`[]` filters nothing), or null after sending the 400 for an unknown class. */
 function resultClassesQuery(q: URLSearchParams, res: http.ServerResponse): HistoryResultClass[] | null {
-  const classes: HistoryResultClass[] = [];
-  const names = Object.values(HISTORY_RESULT_FLAG_NAMES);
-  for (const piece of splitCommaList(q.get("result") ?? "")) {
-    const cls = parseHistoryResultClass(piece);
-    if (cls === null) {
-      badRequest(res, `result ${oneOfMessage(names)(piece)}`);
-      return null;
-    }
-    if (!classes.includes(cls)) classes.push(cls);
+  const parsed = parseOneOfList(
+    q.get("result") ?? "",
+    Object.values(HISTORY_RESULT_FLAG_NAMES),
+    "result",
+    parseHistoryResultClass,
+  );
+  if (!parsed.ok) {
+    badRequest(res, parsed.reason);
+    return null;
   }
-  return classes;
+  return parsed.values;
 }
 /** Handle GET /api/history?role=<id>&n=N[&grep=<text>] — or ?role=<id>&sinceMs=<ms>[&untilMs=<ms>]
  * for a trailing window (untilMs ends it that long ago, via untilMsQuery; without sinceMs → 400):

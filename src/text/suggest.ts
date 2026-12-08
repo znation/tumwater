@@ -5,7 +5,7 @@
  * instead of drifting per consumer. (Generic string shaping — collapse, truncate, parse —
  * lives in text.ts; oneOfMessage composes text.ts's gotSuffix onto this layer's hint.) */
 
-import { gotSuffix } from "./text.js";
+import { gotSuffix, splitCommaList } from "./text.js";
 
 /** Levenshtein edit distance between two short tokens (command names, config keys — a
  * handful of chars, so the two-row DP table is trivially cheap). */
@@ -79,12 +79,41 @@ export function typoSuffix(input: string, candidates: readonly string[]): string
   return didYouMean(suggestClosest(input, candidates));
 }
 
+/** The parse loop the three comma-list one-of flags share: split `raw` into pieces, map each
+ * through `canon` (null = the piece is not in the vocabulary), and keep the canonical values
+ * deduplicated in first-seen order — so aliases that canon to one value dedupe together. The
+ * first unknown piece stops the parse with the caller's refusal line: `reasonPrefix` followed
+ * by oneOfMessage(candidates)'s "must be one of …" wording, so the rejection spells alike
+ * wherever it fires. Splitting the whole list stays the caller's concern — a missing or
+ * all-commas value is a missing-value error, not a vocabulary one, and the GUI's `result=`
+ * query reads an empty list as "filters nothing" — so the helper accepts an empty list.
+ * Three call sites, each keeping its own error sink (`fail` for the CLI parsers, `badRequest`
+ * for the endpoint): history.ts's parseHistoryResultList (`history --result` and, via it,
+ * `logs --result`), cli-review-commands.ts's parseReviewStatusList (`reviews --status`), and
+ * gui-history-endpoints.ts's resultClassesQuery (`result=`). */
+export function parseOneOfList<T>(
+  raw: string,
+  candidates: readonly string[],
+  reasonPrefix: string,
+  canon: (piece: string) => T | null,
+): { ok: true; values: T[] } | { ok: false; reason: string } {
+  const values: T[] = [];
+  const refuse = oneOfMessage(candidates);
+  for (const piece of splitCommaList(raw)) {
+    const value = canon(piece);
+    if (value === null) return { ok: false, reason: `${reasonPrefix} ${refuse(piece)}` };
+    if (!values.includes(value)) values.push(value);
+  }
+  return { ok: true, values };
+}
+
 /** The full "must be one of …" refusal for an unknown token against accepted `candidates`:
  * the valid-list wording plus the `got` suffix and, for a string near miss, the did-you-mean
  * hint. One home for the three-part composition so the five one-of sites — the CLI's
  * `reviews --status` (cli-review-commands.ts) and `history --result`/`--by` (history.ts),
  * and the GUI's `result=` class query (gui-history-endpoints.ts) and config-key validator
- * (gui-args.ts) — cannot let the wording or the pairing drift. (config-validation's
+ * (gui-args.ts) — cannot let the wording or the pairing drift (the three comma-list sites
+ * compose it through parseOneOfList, below). (config-validation's
  * thinking/backend problems stay separate: they differ in phrasing, use the truncating
  * show() stringifier, and append their did-you-mean through typoSuffix.) */
 export function oneOfMessage(candidates: readonly string[]): (v: unknown) => string {
