@@ -244,40 +244,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### CI's test job runs `npm run paseo-plugin:check`, so the plugin's own typecheck can no longer go red on main unnoticed (planned 2026-12-07 by the plan role; independent of the waiting Paseo plugin series — it touches only .github/workflows/ci.yml, test/packaging.test.ts, scripts/paseo-plugin-check.mjs and plans/paseo-plugin.md, no src/ or paseo-plugin/ code, and no entry in ## Planned names those files; design in plans/paseo-plugin.md "Building it in this repository")
-
-**Goal.** The plugin's typecheck (`tsc` over `paseo-plugin/` against its own dev dependencies)
-runs in no CI job today: `scripts/paseo-plugin-check.mjs` is deliberately outside `npm test`
-(it needs the network on first use to install the plugin's dev dependencies), the release job
-only packs, and the static checks in `test/paseo-plugin.test.ts` read the plugin's files as text
-without compiling them. A plugin part can therefore land with a broken typecheck if its author
-skipped the acceptance step. GitHub runners have network, so CI can run the check.
-
-**Approach.** One new step in the `test` job of `.github/workflows/ci.yml`, after `npm run
-test:e2e`, named `Paseo plugin check (own typecheck and client audit)` running
-`npm run paseo-plugin:check`. The workflow's `cache: npm` caches only the root lock, so the
-script's own `npm ci --ignore-scripts --prefix paseo-plugin` runs fresh on each CI run — that is
-the script's existing, unmodified behavior; do not change the script's logic. Update the script's
-header comment: the check "is not part of `npm test`" but IS run by the CI test job. Update
-plans/paseo-plugin.md's "`npm run paseo-plugin:check`" bullet ("It needs the network on first
-use, so it is not part of `npm test`; a role building a plugin part runs it") to add that the CI
-test job runs it on every push and pull request.
-
-**Files touched.** `.github/workflows/ci.yml`, `test/packaging.test.ts`,
-`scripts/paseo-plugin-check.mjs` (comment only), `plans/paseo-plugin.md` (one bullet).
-
-**Acceptance criteria.**
-- `.github/workflows/ci.yml`'s `test` job contains a step whose `run` is
-  `npm run paseo-plugin:check`.
-- test/packaging.test.ts gains a test (its own, next to "CI workflow carries the stable
-  triggers") that reads `.github/workflows/ci.yml` and fails with a named message when the file
-  no longer contains `paseo-plugin:check`.
-- `npm run paseo-plugin:check` passes on the tree as it stands, run in the worktree per the
-  script's own header (the implementer runs it once; it exits 0 printing
-  `paseo-plugin:check: dependencies, typecheck and client audit all pass`).
-- The script's header comment and plans/paseo-plugin.md's bullet both state that the CI test job
-  runs the check while `npm test` stays offline.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.

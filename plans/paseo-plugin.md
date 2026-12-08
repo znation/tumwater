@@ -331,8 +331,8 @@ paseo-plugin/
   `node_modules` is missing or older than its lock, runs `tsc -p paseo-plugin`, and runs the
   cross-platform audit (no `document.`, `window.`, `localStorage`, `navigator.`, HTML tags,
   `className=` or `onClick=` under `client/` outside `client/web.ts`). It needs the network on
-  first use, so it is not part of `npm test`; a role building a plugin part runs it, and the part's
-  acceptance names it.
+  first use, so it is not part of `npm test`; the CI test job runs it on every push and pull
+  request, and a role building a plugin part runs it, with the part's acceptance naming it.
 - **test/paseo-plugin.test.ts** (in the normal suite, no SDK needed): reads the plugin's files as
   text and checks the manifest (`id`, `requirements.paseo`), that `package.json` `files` covers
   every entry, directory and declared asset, the import boundaries above, the audit above, that

@@ -56,6 +56,11 @@ test("CI workflow carries the stable triggers", () => {
   }
 });
 
+test("CI workflow runs the Paseo plugin check", () => {
+  const yml = fs.readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  assert.ok(yml.includes("paseo-plugin:check"), "ci.yml's test job must run npm run paseo-plugin:check");
+});
+
 test("release workflow is tag-driven on v*", () => {
   const yml = fs.readFileSync(
     new URL("../../.github/workflows/release.yml", import.meta.url),

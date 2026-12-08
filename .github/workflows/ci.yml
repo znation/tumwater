@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:e2e
+      - name: Paseo plugin check (own typecheck and client audit)
+        run: npm run paseo-plugin:check
 
   package:
     # Only main pushes carry a downloadable package; PRs and branches run just the test job.

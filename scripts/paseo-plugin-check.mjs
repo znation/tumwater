@@ -2,7 +2,8 @@
 // `npm run paseo-plugin:check` (plans/paseo-plugin.md "Building it in this repository"):
 // install the plugin's dev dependencies when its node_modules is missing or older than the
 // lock, run the plugin's own typecheck, then run the cross-platform client audit. Needs the
-// network on first use, so it is not part of `npm test`. The audit patterns must stay in step
+// network on first use, so it is not part of `npm test` — but the CI test job runs it on every
+// push and pull request. The audit patterns must stay in step
 // with test/paseo-plugin.test.ts, which runs the same check inside the normal suite.
 
 import { spawnSync } from "node:child_process";
