@@ -37,7 +37,7 @@ backlog so the fleet starts with signal instead of a blank page.
 - The coldest problem a fresh fleet has is a blank backlog: the planning loop must
   invent context from a one-line brief, which costs early ticks and produces generic
   plans. Templates front-load that context.
-- A small opinionated set beats a template marketplace: five good defaults cover the
+- A small opinionated set beats a template marketplace: four good defaults cover the
   majority of hobby-scale projects this harness targets, per the project's
   opinionated-defaults principle.
 

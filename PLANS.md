@@ -221,35 +221,6 @@ when planning).
   computed by calling the code under test.
 - The test names what drifted in its assertion message (the missing command, flag, string or key).
 
-### Pin docs/feature-project-templates.md's listed template ids to the code catalog, and correct the "five good defaults" count the doc states (planned 2026-12-07 by the plan role; independent of the Paseo series; touches docs/feature-project-templates.md and a new test/docs-project-templates.test.ts reading templateIds() from src/init/init-templates.ts)
-
-**Goal.** A template id shipped in `src/init/init-templates.ts` cannot miss from the feature doc
-that describes the catalog, and the doc stops stating a count that contradicts the ids it lists
-itself: today the doc's rationale says "five good defaults" while it lists four ids and the code
-ships four (`blank`, `python-cli`, `node-cli`, `static-site` — pinned by test/init-templates.test.ts).
-
-**Approach.**
-- New `test/docs-project-templates.test.ts`: import `templateIds` from
-  `src/init/init-templates.ts`, read `docs/feature-project-templates.md`, and extract the ids the
-  doc lists in its "Templates shipped at launch" bullet list (each bullet reads
-  `` `<id>` `` — a `` /\s*-\s+`([a-z-]+)`/ `` style match inside that section is enough).
-  Assert the listed id set equals `templateIds()` exactly: a code id missing from the doc fails,
-  and a doc id the code does not ship fails too.
-- `docs/feature-project-templates.md`: change "five good defaults" to "four good defaults" in the
-  Rationale section so the stated count matches the listed and shipped ids.
-
-**Files touched.** docs/feature-project-templates.md; test/docs-project-templates.test.ts (new).
-No source change — `src/init/init-templates.ts` is read, not edited.
-
-**Acceptance criteria.**
-- The new test passes on the tree as it stands (the doc's four listed ids equal
-  `templateIds()` after the count-word fix).
-- The test fails when a template id is added to `INIT_TEMPLATES` without the doc listing it, and
-  fails when the doc lists an id the code does not ship — one id dropped from either side is
-  caught.
-- docs/feature-project-templates.md no longer names a template count that contradicts its own
-  list.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
