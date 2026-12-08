@@ -12,6 +12,7 @@ import path from "node:path";
 import { cli } from "./helpers/cli-harness.js";
 import { tmpdir, makeRepo, sh } from "./fixtures/repo-fixtures.js";
 import { copyTumwaterConfigToWorktree } from "../src/paseo/paseo-worktree.js";
+import { dieMidWrite } from "./helpers/fs-faults.js";
 
 const CONFIG_BODY = '{ "project": "wörktree", "ünïcode": true }\n';
 
@@ -34,6 +35,23 @@ test("an ignored tumwater.json is copied byte-identically into the new worktree"
   assert.deepEqual(result, { copied: ["tumwater.json"] });
   const copied = fs.readFileSync(path.join(wt, "tumwater.json"));
   assert.deepEqual(copied, fs.readFileSync(path.join(repo, "tumwater.json")));
+});
+
+test("a copy killed mid-write leaves no truncated config and reports the failure", async () => {
+  const { repo, wt } = ignoredConfigRepoWithWorktree();
+  const target = path.join(wt, "tumwater.json");
+  // The process dies partway through the copy's write: whatever writer the copy uses must
+  // leave the target absent (a tmp+rename writer's tmp is cleaned up), never a truncated
+  // config — a later run's copy would refuse the half-written file as `exists` forever.
+  const undo = dieMidWrite();
+  try {
+    await assert.rejects(copyTumwaterConfigToWorktree(repo, wt), /killed mid-write/);
+    assert.equal(fs.existsSync(target), false);
+    const remnants = fs.readdirSync(wt).filter((f) => f.startsWith("tumwater.json.tmp-"));
+    assert.deepEqual(remnants, []);
+  } finally {
+    undo();
+  }
 });
 
 test("a tracked tumwater.json is left alone with reason tracked", async () => {

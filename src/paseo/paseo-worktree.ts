@@ -5,12 +5,14 @@
  * has a `tumwater.json`, the worktree's toplevel does not, and `git check-ignore` says the
  * worktree ignores it (a tracked config arrives with the checkout and is never touched). The
  * copy never overwrites and never throws on a refused shape — a refusal answers a `reason`
- * instead. */
+ * instead. The copy lands tmp+rename (writeBytesAtomic): a process killed mid-copy leaves the
+ * target absent, not a truncated config a later copy would refuse as `exists` forever. */
 
 import fs from "node:fs";
 import path from "node:path";
 import { repoToplevel } from "../git/git.js";
 import { gitTry } from "../git/git-run.js";
+import { writeBytesAtomic } from "../files/files.js";
 
 /** Why a worktree was left without a copied config: `no-config` the source checkout had none,
  * `exists` the worktree already held one, `tracked` git does not ignore the path in the
@@ -42,6 +44,6 @@ export async function copyTumwaterConfigToWorktree(
   if (ignored === null) return { copied: [], reason: "tracked" };
   const target = path.join(worktreeRoot, "tumwater.json");
   if (fs.existsSync(target)) return { copied: [], reason: "exists" };
-  fs.copyFileSync(path.join(sourceRoot, "tumwater.json"), target);
+  writeBytesAtomic(target, fs.readFileSync(path.join(sourceRoot, "tumwater.json")));
   return { copied: ["tumwater.json"] };
 }
