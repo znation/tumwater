@@ -62,10 +62,11 @@ import type { TierFallbackMap } from "../config/config-fallbacks.js";
 
 /** The gate family's cross-poll memory, constructed once per orchestrator run and mutated in place
  * by each poll. In memory only — a restart re-trusts the fallback, re-opens the hold, and can
- * re-log at most one event per gate. Two members are also mutated from outside this module: the
- * budget gate's breaker collects the start pass's run evidence and its probe
- * (src/budget/fallback-breaker.ts), and `teamHold` is the holds-per-provider map — the holds'
- * LATEST verdicts, read at permit time by the start pass's closures — read it from
+ * re-log at most one event per gate. One member is also mutated from outside this module: the
+ * budget gate's breaker — the start pass reassigns its map as it collects run evidence and starts
+ * probes (src/budget/fallback-breaker.ts, via src/orchestrator/orchestrator-launch.ts). `teamHold`,
+ * the holds-per-provider map of the holds' LATEST verdicts, is written only by this module's
+ * team-hold poll, but the start pass's closures read it at permit time: read it from
  * `states.teamHold` at call time, never from a per-poll snapshot (the poll loop's docs below). Key
  * presence is not "held": providers whose hold re-opened stay in the map for their relapse memory,
  * so every consumer goes through team/team-hold.ts's heldProviders(). */
