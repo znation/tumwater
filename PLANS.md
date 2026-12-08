@@ -194,6 +194,24 @@ phantom flag name.
   (comment-only source edit).
 - The existing test/docs-commands.test.ts tests (doctor name scan, check count) still pass.
 
+### Pin docs/backends.md's per-backend tier-default model claims to `routeModel`: the claude and codex sections' concrete default ids are compared against the code's `BACKEND_DEFAULT_MODELS`, per tier, so the docs cannot drift from a defaults edit (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight entries — no waiting or pending entry names docs/backends.md or test/docs-model-defaults.test.ts; `grep -rn "backends.md" test/docs-model-defaults.test.ts` prints 0 today, and test/docs-commands.test.ts's only backends.md reads are the binEnv-naming and doctor-check-name scans; touches docs/backends.md test/docs-model-defaults.test.ts)
+
+**Goal.** The README's "Default models by backend" table is pinned to what `routeModel` answers (test/docs-model-defaults.test.ts, landed 2026-12-07), but docs/backends.md — the doc a user reads before picking a backend — states the same facts as prose in its claude and codex sections and nothing pins it: today it says "Each tier has a claude default — Opus 5.5 strong, Haiku 5.5 default, Haiku 5.5 small" and "each tier runs Codex's model for that tier: `gpt-6.2-sol` strong, `gpt-6-luna` default and small", both true against src/config/config-model-selector.ts's `BACKEND_DEFAULT_MODELS` today, and both free to drift when a tier default changes. A defaults edit should fail a test that names the section, the tier, the doc's id and the code's.
+
+**Approach.** Two small pieces, one theme:
+
+1. **docs/backends.md, claude section** (the sentence beginning "Each tier has a claude default"): rewrite it to name the model ids in backticks the way the codex section already does — the strong id `claude-opus-5-5`, the default and small id `claude-haiku-5-5` — keeping the sentence's meaning and its "so `backend: "claude"` with no `model` still resolves a concrete model per job" half unchanged. No other line of the doc changes.
+2. **test/docs-model-defaults.test.ts**: add one test that reads docs/backends.md, and for each of the two sections — anchored on the headings "## Claude Code (`backend: "claude`")" and "## Codex (`backend: "codex`")" — extracts the backticked model ids named beside the tier words in that section's tier-default sentence(s), and asserts each id equals `routeModel(undefined, undefined, backend, tier).model` for that section's backend and tier, importing `routeModel` from src/config/config-model-selector.ts exactly as the existing README-table test does. A section whose sentence names no backticked id fails the test (the doc must stay parseable); the pi and opencode sections are not checked, since the doc names no concrete tier default for them and `routeModel` supplies none for either (the existing test's pi/opencode branch documents that shape).
+
+No behavior change: the only source of truth moved is a test; docs/backends.md loses no meaning.
+
+**Files touched.** docs/backends.md (the claude tier-default sentence only), test/docs-model-defaults.test.ts (one added test; the README-table test and its helpers stay).
+
+**Acceptance criteria.**
+- The new test passes on the current tree: docs/backends.md's claude sentence names `claude-opus-5-5` for strong and `claude-haiku-5-5` for default and small, its codex sentence names `gpt-6.2-sol` for strong and `gpt-6-luna` for default and small, and each equals `routeModel(undefined, undefined, backend, tier).model` (`BACKEND_DEFAULT_MODELS` holds exactly these).
+- Swapping one id in the doc (e.g. the codex sentence's `gpt-6-luna` default for `gpt-6.2-sol`) fails the test with a message naming the backend, the tier, the doc's id and `routeModel`'s value; so does deleting the backticks from either sentence ("names no backticked id").
+- The existing README-table test and every other docs-model-defaults case still pass; `npm test` is otherwise unchanged.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
