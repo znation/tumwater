@@ -42,7 +42,7 @@ export function imageDataBlocks(prompt: unknown): PromptBlock[] {
  * as the extension for the inbox's unsupported-type wording to catch. A missing or malformed
  * mime types the block `image` whole, which the extension rule refuses by echoing the name —
  * malformed includes a string that is not an `image/…` mime at all: slicing six characters
- * off `application/pdf` would name the block `image.tionpdf`, nonsense the refusal would
+ * off `application/pdf` would name the block `image.ationpdf`, nonsense the refusal would
  * echo, so a non-image mime also falls back to the plain `image` name. */
 function imageNameFor(mimeType: unknown): string {
   if (typeof mimeType !== "string") return "image";
