@@ -27,6 +27,23 @@ export type { BacklogEntry } from "./backlog-md.js";
  * per file change subsumes both the titles-only and the full-entry reads. */
 const sectionCache = new Map<string, StatKeyedValue<BacklogEntry[]>>();
 
+/** The shared shape of this module's stat-cached section reads: join root+fileName, key the
+ * cache by the file path plus a NUL-separated tail (the section title, plus a discriminator
+ * when sibling readers of one section must not collide — a date regex's source+flags, or a
+ * `planned` marker), and serve the empty-list contract — a missing or unreadable file yields
+ * [], never a throw. Each reader supplies only its cache map, key tail, parse, and clone. */
+function cachedSectionRead<E>(
+  cache: Map<string, StatKeyedValue<E[]>>,
+  root: string,
+  fileName: string,
+  keyTail: string,
+  parse: (md: string) => E[],
+  clone: (value: E[]) => E[],
+): E[] {
+  const file = path.join(root, fileName);
+  return cachedTextByStat(cache, `${file}\u0000${keyTail}`, file, parse, clone) ?? [];
+}
+
 /** The entries under `<root>/<fileName>`'s `## <sectionTitle>`: fresh when the file's identity
  * or mtime/size changed since the last read, cached otherwise (see module docs). A missing or
  * unreadable file yields [] — a render path must never throw on backlog state. `maxCopy` (a
@@ -40,19 +57,17 @@ function sectionEntries(
   sectionTitle: string,
   maxCopy?: number,
 ): BacklogEntry[] {
-  const file = path.join(root, fileName);
-  return (
-    cachedTextByStat(
-      sectionCache,
-      `${file}\u0000${sectionTitle}`,
-      file,
-      (md) => parseEntryDetails(md, sectionTitle),
-      (entries) => {
-        // A copy: callers may treat the result as their own. Capped when asked, so a per-poll
-        // reader of a grown archive copies only the newest rows it shows, never the whole list.
-        return entries.slice(0, maxCopy ?? entries.length).map((e) => ({ ...e }));
-      },
-    ) ?? []
+  return cachedSectionRead(
+    sectionCache,
+    root,
+    fileName,
+    sectionTitle,
+    (md) => parseEntryDetails(md, sectionTitle),
+    (entries) => {
+      // A copy: callers may treat the result as their own. Capped when asked, so a per-poll
+      // reader of a grown archive copies only the newest rows it shows, never the whole list.
+      return entries.slice(0, maxCopy ?? entries.length).map((e) => ({ ...e }));
+    },
   );
 }
 
@@ -66,19 +81,17 @@ function sectionEntriesTail(
   sectionTitle: string,
   tail: number,
 ): BacklogEntry[] {
-  const file = path.join(root, fileName);
   const n = Math.max(0, tail);
   // A zero (or negative, clamped) count shows no rows — and `slice(-0)` would be `slice(0)`,
   // the whole section, so the degenerate case returns before the cache read.
   if (n === 0) return [];
-  return (
-    cachedTextByStat(
-      sectionCache,
-      `${file}\u0000${sectionTitle}`,
-      file,
-      (md) => parseEntryDetails(md, sectionTitle),
-      (entries) => entries.slice(-n).reverse().map((e) => ({ ...e })),
-    ) ?? []
+  return cachedSectionRead(
+    sectionCache,
+    root,
+    fileName,
+    sectionTitle,
+    (md) => parseEntryDetails(md, sectionTitle),
+    (entries) => entries.slice(-n).reverse().map((e) => ({ ...e })),
   );
 }
 
@@ -98,15 +111,13 @@ export function sectionCompletionDates(
   sectionTitle: string,
   dateRe: RegExp,
 ): string[] {
-  const file = path.join(root, fileName);
-  return (
-    cachedTextByStat(
-      dateCache,
-      `${file}\u0000${sectionTitle}\u0000${dateRe.source}\u0000${dateRe.flags}`,
-      file,
-      (md) => entryDates(md, sectionTitle, dateRe),
-      (dates) => dates.slice(), // A copy: callers may treat the result as their own.
-    ) ?? []
+  return cachedSectionRead(
+    dateCache,
+    root,
+    fileName,
+    `${sectionTitle}\u0000${dateRe.source}\u0000${dateRe.flags}`,
+    (md) => entryDates(md, sectionTitle, dateRe),
+    (dates) => dates.slice(), // A copy: callers may treat the result as their own.
   );
 }
 
@@ -130,15 +141,13 @@ export function sectionFilingDates(
   fileName: string,
   sectionTitle: string,
 ): string[] {
-  const file = path.join(root, fileName);
-  return (
-    cachedTextByStat(
-      dateCache,
-      `${file}\u0000${sectionTitle}\u0000planned`,
-      file,
-      (md) => entryDates(md, sectionTitle, STAMP_DATE_RE, true),
-      (dates) => dates.slice(), // A copy: callers may treat the result as their own.
-    ) ?? []
+  return cachedSectionRead(
+    dateCache,
+    root,
+    fileName,
+    `${sectionTitle}\u0000planned`,
+    (md) => entryDates(md, sectionTitle, STAMP_DATE_RE, true),
+    (dates) => dates.slice(), // A copy: callers may treat the result as their own.
   );
 }
 
@@ -160,15 +169,13 @@ export function sectionCompletionLags(
   sectionTitle: string,
   dateRe: RegExp,
 ): { date: string; lagDays: number }[] {
-  const file = path.join(root, fileName);
-  return (
-    cachedTextByStat(
-      lagCache,
-      `${file}\u0000${sectionTitle}\u0000${dateRe.source}\u0000${dateRe.flags}`,
-      file,
-      (md) => entryLags(md, sectionTitle, dateRe, STAMP_DATE_RE).map((l) => ({ date: l.done, lagDays: l.lagDays })),
-      (lags) => lags.map((l) => ({ date: l.date, lagDays: l.lagDays })), // A copy: callers may treat the result as their own.
-    ) ?? []
+  return cachedSectionRead(
+    lagCache,
+    root,
+    fileName,
+    `${sectionTitle}\u0000${dateRe.source}\u0000${dateRe.flags}`,
+    (md) => entryLags(md, sectionTitle, dateRe, STAMP_DATE_RE).map((l) => ({ date: l.done, lagDays: l.lagDays })),
+    (lags) => lags.map((l) => ({ date: l.date, lagDays: l.lagDays })), // A copy: callers may treat the result as their own.
   );
 }
 
