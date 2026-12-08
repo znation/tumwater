@@ -162,7 +162,9 @@ export function withCountedReads(
   match: (file: unknown) => boolean = () => true,
 ): number | Promise<number> {
   let reads = 0;
-  const originalReadFileSync = fs.readFileSync.bind(fs);
+  // Captured unbound so the restore puts back the exact entry it replaced — a re-bound copy
+  // would leave every later test in the process comparing against a function nothing owns.
+  const originalReadFileSync = fs.readFileSync;
   (fs as unknown as { readFileSync: unknown }).readFileSync = (...args: unknown[]) => {
     if (match(args[0])) reads += 1;
     return (originalReadFileSync as (...a: unknown[]) => string)(...args);
@@ -170,7 +172,15 @@ export function withCountedReads(
   const restore = () => {
     (fs as unknown as { readFileSync: unknown }).readFileSync = originalReadFileSync;
   };
-  const result = body(() => reads);
+  let result: void | Promise<void>;
+  try {
+    result = body(() => reads);
+  } catch (e) {
+    // A synchronous throw must not leak the patch into the next test: restore first, then
+    // rethrow, the same guarantee withThrowingFs's try/finally keeps.
+    restore();
+    throw e;
+  }
   if (result instanceof Promise) {
     return result.finally(restore).then(() => reads);
   }
