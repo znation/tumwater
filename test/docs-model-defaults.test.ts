@@ -86,3 +86,54 @@ test("docs-model-defaults: README tier table matches routeModel for every backen
     }
   }
 });
+
+/** docs/backends.md's claude and codex sections also state the tier defaults in prose;
+ * the same drift risk applies, so the ids named in each section's tier-default sentence
+ * are pinned to `routeModel` the same way the README table is. */
+
+/** The text of one backends.md section: from its heading line to the next `## ` heading. */
+function backendSection(doc: string, headingPrefix: string): string {
+  const lines = doc.split("\n");
+  const start = lines.findIndex((l) => l.startsWith(headingPrefix));
+  assert.ok(start >= 0, `docs/backends.md must contain a section heading ${JSON.stringify(headingPrefix)}`);
+  const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+  return lines.slice(start, end === -1 ? lines.length : end).join(" ").replace(/\s+/g, " ");
+}
+
+test("docs-model-defaults: backends.md claude/codex tier-default ids match routeModel", () => {
+  const doc = fs.readFileSync(path.join(ROOT, "docs", "backends.md"), "utf8");
+  const sections: [string, string][] = [
+    ["claude", "## Claude Code ("],
+    ["codex", "## Codex ("],
+  ];
+  for (const [backend, headingPrefix] of sections) {
+    const section = backendSection(doc, headingPrefix);
+    const sentence = /`([^\s`]+)` strong[^\n]*?`([^\s`]+)` default and small/.exec(section);
+    assert.ok(
+      sentence !== null,
+      `docs/backends.md ${backend} section names no backticked tier-default ids`,
+    );
+    const strongId = sentence?.[1] ?? "";
+    const defaultSmallId = sentence?.[2] ?? "";
+    const expected: Record<string, string | undefined> = {
+      strong: routeModel(undefined, undefined, backend, "strong").model,
+      default: routeModel(undefined, undefined, backend, "default").model,
+      small: routeModel(undefined, undefined, backend, "small").model,
+    };
+    assert.equal(
+      strongId,
+      expected.strong,
+      `docs/backends.md ${backend} strong id \`${strongId}\` disagrees with routeModel: ${JSON.stringify(expected.strong)}`,
+    );
+    assert.equal(
+      defaultSmallId,
+      expected.default,
+      `docs/backends.md ${backend} default id \`${defaultSmallId}\` disagrees with routeModel: ${JSON.stringify(expected.default)}`,
+    );
+    assert.equal(
+      defaultSmallId,
+      expected.small,
+      `docs/backends.md ${backend} small id \`${defaultSmallId}\` disagrees with routeModel: ${JSON.stringify(expected.small)}`,
+    );
+  }
+});
