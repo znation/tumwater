@@ -5,6 +5,19 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### docs/cli.md says `logs --transcript` refuses `-f/--follow`, but the command follows and the doc's own usage line lists the flag (found by the qa role 2026-12-07) — fixed 2026-12-07 by the bugfix role
+
+docs/cli.md's "Check state" row (line 62) describes `tumwater logs --transcript <id>` twice, contradicting itself: the usage synopsis right before the parenthetical lists `[-f/--follow]` ("`tumwater logs --transcript <id> [-f/--follow] [-n N] [--prompt] [--grep <text>] [--json]`"), while the parenthetical's closing clause states "it refuses `-f/--follow` and composes with `-n`, `--prompt` and `--grep`". The implementation supports follow: `cmdLogsTranscript` (src/cli/cli-log-commands.ts) prints the last `-n` window, then follows the role's pi log via `followUntilParentGone`, refusing `-f` only beside `--json`; and the tests pin the live behavior (test/cli-log-commands.test.ts: "logs --transcript -f follows a transcript created after startup…" and "logs --transcript -f ends once its parent is gone"). So the prose clause is the stale half — a first-time user reading it would never use a working watch mode.
+
+Repro (offline, built fresh at main tip c92db219):
+
+1. `mktemp -d` scratch, `git init -b main`, `tumwater init "brief"`, one deterministic round: `env -u TUMWATER_SUPERVISOR_PID -u TUMWATER_SUPERVISED TUMWATER_PI_BIN=<fake-pi shim printing a message_end> tumwater run --once` — one run_end per active role lands in the log.
+2. `tumwater logs --transcript director -f` → expected per the doc prose: a refusal; actual: it prints the transcript window and follows the pi log (verified to exit on its own once the starting shell died, the documented follow contract). `tumwater logs --transcript director -f --json` → refuses with "logs --transcript --json prints one document; -f/--follow repaints a live view — drop one of them" (exit 1), which is the only refusal the code makes.
+
+Fix: drop "it refuses `-f/--follow`" from that clause (and, if the intent was to document the `--json` rival, say it the way the `--start-log` clause does).
+
+**Validation gap:** none — the existing suite reproduced and confirmed it; nothing was missing
+
 ### Wall-clock follow tests in four more files hold the settle-window equality the salvage flake proved fragile (found by the bugfix role 2026-12-07) — fixed 2026-12-07 by the bugfix role
 
 `test/cli-issues-follow.test.ts`, `test/cli-quarantine-follow.test.ts`, `test/cli-reviews-follow.test.ts` and `test/history-follow.test.ts` each drove their follow with real sleeps and ended with a whole-capture equality settle window (`assert.equal(cap.out(), before, "nothing printed after the follow ended")` across a real `sleep`). A late-flushed `node --test` stdout frame landing inside that window fails the equality — the mechanism that flaked `salvage -f repaints the kept list …` (2026-12-07, quarantined then fixed by migrating that file to the mock-clock `runFollowedView` driver in `test/fixtures/follow-fixtures.ts`). Fixed the same way: each file's wall-clock helper became a mock-clock driver (`t.mock.timers` for the repaint/poll intervals, a real-time wait only for the first frame, and the settle check as `tick(60_000)` after the follow resolved — no real-time gap for a foreign frame). `cli-issues-follow` additionally mocks `Date` (`now: Date.now()`) so its age-growth test stays deterministic; `history-follow`'s appended lines are delivered by a mock tick. The migrated tests are the regression coverage: the settle equality now runs entirely on the mock clock, where a late-flushed runner frame cannot land.

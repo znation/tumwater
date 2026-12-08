@@ -90,3 +90,16 @@ test("docs/cli.md names no long flag `tumwater help` lacks", () => {
   const stale = [...doc].filter((f) => !help.has(f));
   assert.deepEqual(stale, []);
 });
+
+test("docs/cli.md's logs --transcript parenthetical documents the working -f/--follow", () => {
+  // BUGS.md 2026-12-07: the usage line lists [-f/--follow] and cmdLogsTranscript follows, but the
+  // parenthetical claimed "it refuses -f/--follow" — the scan pins the doc to the live behavior.
+  const doc = fs.readFileSync(DOC, "utf8");
+  const start = doc.indexOf("`tumwater logs --transcript <id>");
+  assert.notEqual(start, -1, "docs/cli.md no longer documents the logs --transcript usage line");
+  const rest = doc.slice(start + 1);
+  const next = rest.indexOf("`tumwater ");
+  const clause = doc.slice(start, next === -1 ? doc.length : start + 1 + next);
+  assert.ok(clause.includes("follows"), "the transcript clause must say -f/--follow follows the pi log");
+  assert.ok(!clause.includes("refuses `-f/--follow`"), "the transcript clause must not refuse -f/--follow");
+});
