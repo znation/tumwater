@@ -66,6 +66,56 @@ function contractFromArg(
   return { ok: true, contract: asked };
 }
 
+/** One flag a `tumwater paseo` subcommand accepts. */
+interface PaseoFlagSpec {
+  name: string;
+  /** The flag must appear at least once (the caller checks after parsing; this only shapes
+   * the duplicate wording — "exactly one" for a required flag, "at most one" for an optional). */
+  required?: boolean;
+  /** The flag's value may start with `--` (like `--decision`'s prose or `--input`'s JSON). */
+  allowLeadingDash?: boolean;
+  /** The flag may appear more than once; its values accumulate into an array. */
+  repeatable?: boolean;
+}
+
+/** Parse the flag arguments every `tumwater paseo` subcommand shares: each token must be a
+ * known flag, each must carry a value that does not start with `--` unless the flag opts in,
+ * and a non-repeatable flag may appear at most once. Returns the values keyed by flag name
+ * (a repeatable flag's value is the array of its occurrences, in order; a single flag's value
+ * is the string), or the error message for the first violation. `--contract` is not special
+ * here — the caller reads it from the values and runs it through contractFromArg. */
+function parsePaseoFlags(
+  args: readonly string[],
+  specs: readonly PaseoFlagSpec[],
+  commandName: string,
+): { ok: true; single: Map<string, string>; repeated: Map<string, string[]> } | { ok: false; message: string } {
+  const byName = new Map(specs.map((s) => [s.name, s]));
+  const single = new Map<string, string>();
+  const repeated = new Map<string, string[]>();
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    const spec = byName.get(arg);
+    if (spec === undefined) return { ok: false, message: `unknown argument: ${arg}` };
+    const value = args[i + 1];
+    const valueMissing =
+      value === undefined || (!spec.allowLeadingDash && value.startsWith("--"));
+    if (valueMissing) return { ok: false, message: `${arg} needs a value` };
+    if (spec.repeatable) {
+      const existing = repeated.get(arg);
+      if (existing === undefined) repeated.set(arg, [value]);
+      else existing.push(value);
+    } else {
+      if (single.has(arg)) {
+        const wording = spec.required ? "exactly one" : "at most one";
+        return { ok: false, message: `${commandName} takes ${wording} ${arg}` };
+      }
+      single.set(arg, value);
+    }
+    i++;
+  }
+  return { ok: true, single, repeated };
+}
+
 /** Parse `--contract <n>` and the repeatable `--cwd <dir>` from the args after the subcommand.
  * Returns the parsed values, or the contract error document when `--contract` is missing,
  * non-numeric, or unsupported, or a usage error document for an unknown flag or a flag missing
@@ -75,24 +125,18 @@ function parsePaseoArgs(
 ):
   | { ok: true; contract: number; cwds: string[] }
   | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  const cwds: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg === "--contract" || arg === "--cwd") {
-      const value = args[i + 1];
-      if (value === undefined || value.startsWith("--"))
-        return { ok: false, answer: usageAnswer(`${arg} needs a value`) };
-      if (arg === "--contract") contractRaw = value;
-      else cwds.push(value);
-      i++;
-    } else {
-      return { ok: false, answer: usageAnswer(`unknown argument: ${arg}`) };
-    }
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", repeatable: true },
+    ],
+    "status",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  return { ok: true, contract: contract.contract, cwds };
+  return { ok: true, contract: contract.contract, cwds: parsed.repeated.get("--cwd") ?? [] };
 }
 
 /** Build the answer document: the asked contract, this install's version, and one status row
@@ -122,50 +166,36 @@ interface ParsedControl {
 function parseControlArgs(
   args: readonly string[],
 ): { ok: true; parsed: ParsedControl } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let cwd: string | null = null;
-  let action: string | null = null;
-  let question: string | null = null;
-  let decision: string | null = null;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    const takesValue =
-      arg === "--contract" || arg === "--cwd" || arg === "--action" ||
-      arg === "--question" || arg === "--decision";
-    if (!takesValue) return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    // A decision is operator prose: only its absence (or a rival flag's value claiming it)
-    // is a usage error, so its value may start with "--". Every other flag's may not.
-    const valueMissing =
-      value === undefined || (arg !== "--decision" && value.startsWith("--"));
-    if (valueMissing) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--cwd") {
-      if (cwd !== null) return usage("control takes exactly one --cwd");
-      cwd = value;
-    } else if (arg === "--action") action = value;
-    else if (arg === "--question") question = value;
-    else decision = value;
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+      { name: "--action", required: true },
+      { name: "--question" },
+      { name: "--decision", allowLeadingDash: true },
+    ],
+    "control",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (action === null) return usage("control needs --action");
+  const cwd = parsed.single.get("--cwd") ?? null;
+  const action = parsed.single.get("--action") ?? null;
+  const question = parsed.single.get("--question") ?? null;
+  const decision = parsed.single.get("--decision") ?? null;
+  if (action === null) return { ok: false, answer: usageAnswer("control needs --action") };
   if (!isPaseoControlAction(action))
-    return usage(`unknown --action: ${action} — try one of ${PASEO_CONTROL_ACTIONS.join(", ")}`);
+    return { ok: false, answer: usageAnswer(`unknown --action: ${action} — try one of ${PASEO_CONTROL_ACTIONS.join(", ")}`) };
   if (action === "answer") {
-    if (question === null) return usage("answer needs --question <n>");
+    if (question === null) return { ok: false, answer: usageAnswer("answer needs --question <n>") };
     if (!/^\d+$/.test(question) || Number(question) < 1)
-      return usage(`--question needs a positive question number (got "${question}")`);
-    if (decision === null) return usage("answer needs --decision <text>");
+      return { ok: false, answer: usageAnswer(`--question needs a positive question number (got "${question}")`) };
+    if (decision === null) return { ok: false, answer: usageAnswer("answer needs --decision <text>") };
   } else if (question !== null || decision !== null) {
-    return usage("--question and --decision only apply to --action answer");
+    return { ok: false, answer: usageAnswer("--question and --decision only apply to --action answer") };
   }
-  if (cwd === null) return usage("control needs --cwd <dir>");
+  if (cwd === null) return { ok: false, answer: usageAnswer("control needs --cwd <dir>") };
   return {
     ok: true,
     parsed: {
@@ -201,33 +231,22 @@ async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
 function parseWorktreeCreatedArgs(
   args: readonly string[],
 ): { ok: true; contract: number; source: string; worktree: string } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let source: string | null = null;
-  let worktree: string | null = null;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg !== "--contract" && arg !== "--source" && arg !== "--worktree")
-      return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--source") {
-      if (source !== null) return usage("worktree-created takes exactly one --source");
-      source = value;
-    } else {
-      if (worktree !== null) return usage("worktree-created takes exactly one --worktree");
-      worktree = value;
-    }
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--source", required: true },
+      { name: "--worktree", required: true },
+    ],
+    "worktree-created",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (source === null) return usage("worktree-created needs --source <dir>");
-  if (worktree === null) return usage("worktree-created needs --worktree <dir>");
+  const source = parsed.single.get("--source") ?? null;
+  const worktree = parsed.single.get("--worktree") ?? null;
+  if (source === null) return { ok: false, answer: usageAnswer("worktree-created needs --source <dir>") };
+  if (worktree === null) return { ok: false, answer: usageAnswer("worktree-created needs --worktree <dir>") };
   return { ok: true, contract: contract.contract, source, worktree };
 }
 
@@ -238,34 +257,23 @@ function parseWorktreeCreatedArgs(
 function parseWatchArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string; sinceIso: string | null } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let cwd: string | null = null;
-  let sinceIso: string | null = null;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--since")
-      return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--cwd") {
-      if (cwd !== null) return usage("watch takes exactly one --cwd");
-      cwd = value;
-    } else {
-      if (sinceIso !== null) return usage("watch takes at most one --since");
-      sinceIso = value;
-    }
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+      { name: "--since" },
+    ],
+    "watch",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (cwd === null) return usage("watch needs --cwd <dir>");
+  const cwd = parsed.single.get("--cwd") ?? null;
+  const sinceIso = parsed.single.get("--since") ?? null;
+  if (cwd === null) return { ok: false, answer: usageAnswer("watch needs --cwd <dir>") };
   if (sinceIso !== null && Number.isNaN(Date.parse(sinceIso)))
-    return usage(`--since needs an ISO timestamp (got "${sinceIso}")`);
+    return { ok: false, answer: usageAnswer(`--since needs an ISO timestamp (got "${sinceIso}")`) };
   return { ok: true, contract: contract.contract, cwd, sinceIso };
 }
 
@@ -298,27 +306,19 @@ async function watchAnswer(parsed: { contract: number; cwd: string; sinceIso: st
 function parseTestNotifyArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let cwd: string | null = null;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg !== "--contract" && arg !== "--cwd") return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else {
-      if (cwd !== null) return usage("test-notify takes exactly one --cwd");
-      cwd = value;
-    }
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+    ],
+    "test-notify",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (cwd === null) return usage("test-notify needs --cwd <dir>");
+  const cwd = parsed.single.get("--cwd") ?? null;
+  if (cwd === null) return { ok: false, answer: usageAnswer("test-notify needs --cwd <dir>") };
   return { ok: true, contract: contract.contract, cwd };
 }
 
@@ -328,33 +328,22 @@ function parseTestNotifyArgs(
 function parseContextArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string; provider: string } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let cwd: string | null = null;
-  let provider: string | null = null;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--provider")
-      return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--cwd") {
-      if (cwd !== null) return usage("context takes exactly one --cwd");
-      cwd = value;
-    } else {
-      if (provider !== null) return usage("context takes exactly one --provider");
-      provider = value;
-    }
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+      { name: "--provider", required: true },
+    ],
+    "context",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (cwd === null) return usage("context needs --cwd <dir>");
-  if (provider === null) return usage("context needs --provider <id>");
+  const cwd = parsed.single.get("--cwd") ?? null;
+  const provider = parsed.single.get("--provider") ?? null;
+  if (cwd === null) return { ok: false, answer: usageAnswer("context needs --cwd <dir>") };
+  if (provider === null) return { ok: false, answer: usageAnswer("context needs --provider <id>") };
   return { ok: true, contract: contract.contract, cwd, provider };
 }
 
@@ -365,36 +354,23 @@ function parseToolArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string; name: PaseoAgentTool; inputRaw: string | null } | { ok: false; answer: PaseoAnswer } {
   const [name = "", ...rest] = args;
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
   if (!isPaseoAgentTool(name))
-    return usage(`unknown tool: ${name} — try one of ${PASEO_AGENT_TOOLS.join(", ")}`);
-  let contractRaw: string | null = null;
-  let cwd: string | null = null;
-  let inputRaw: string | null = null;
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] as string;
-    if (arg !== "--contract" && arg !== "--cwd" && arg !== "--input")
-      return usage(`unknown argument: ${arg}`);
-    const value = rest[i + 1];
-    // The input is JSON: only its absence is a usage error, so a value may start with "--".
-    const valueMissing = value === undefined || (arg !== "--input" && value.startsWith("--"));
-    if (valueMissing) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--cwd") {
-      if (cwd !== null) return usage("tool takes exactly one --cwd");
-      cwd = value;
-    } else {
-      if (inputRaw !== null) return usage("tool takes at most one --input");
-      inputRaw = value;
-    }
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+    return { ok: false, answer: usageAnswer(`unknown tool: ${name} — try one of ${PASEO_AGENT_TOOLS.join(", ")}`) };
+  const parsed = parsePaseoFlags(
+    rest,
+    [
+      { name: "--contract", required: true },
+      { name: "--cwd", required: true },
+      { name: "--input", allowLeadingDash: true },
+    ],
+    "tool",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (cwd === null) return usage("tool needs --cwd <dir>");
+  const cwd = parsed.single.get("--cwd") ?? null;
+  const inputRaw = parsed.single.get("--input") ?? null;
+  if (cwd === null) return { ok: false, answer: usageAnswer("tool needs --cwd <dir>") };
   return { ok: true, contract: contract.contract, cwd, name, inputRaw };
 }
 
@@ -429,29 +405,22 @@ async function toolAnswer(parsed: {
 function parseSearchArgs(
   args: readonly string[],
 ): { ok: true; contract: number; query: string; cwds: string[] } | { ok: false; answer: PaseoAnswer } {
-  let contractRaw: string | null = null;
-  let query: string | null = null;
-  const cwds: string[] = [];
-  const usage = (message: string): { ok: false; answer: PaseoAnswer } => ({
-    ok: false,
-    answer: usageAnswer(message),
-  });
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] as string;
-    if (arg !== "--contract" && arg !== "--query" && arg !== "--cwd")
-      return usage(`unknown argument: ${arg}`);
-    const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) return usage(`${arg} needs a value`);
-    if (arg === "--contract") contractRaw = value;
-    else if (arg === "--query") query = value;
-    else cwds.push(value);
-    i++;
-  }
-  const contract = contractFromArg(contractRaw);
+  const parsed = parsePaseoFlags(
+    args,
+    [
+      { name: "--contract", required: true },
+      { name: "--query", required: true },
+      { name: "--cwd", repeatable: true },
+    ],
+    "search",
+  );
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
   if (!contract.ok) return contract;
-  if (query === null) return usage("search needs --query <text>");
-  if (query.trim() === "") return usage("search needs --query <text>");
-  return { ok: true, contract: contract.contract, query, cwds };
+  const query = parsed.single.get("--query") ?? null;
+  if (query === null) return { ok: false, answer: usageAnswer("search needs --query <text>") };
+  if (query.trim() === "") return { ok: false, answer: usageAnswer("search needs --query <text>") };
+  return { ok: true, contract: contract.contract, query, cwds: parsed.repeated.get("--cwd") ?? [] };
 }
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
