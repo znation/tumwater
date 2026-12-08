@@ -21,7 +21,8 @@ let operators control spend at the role level.
     its cap logs a `role_cap_paused` event citing the cap (advance signal: a
     `role_cap_warning` event when the role's spend crosses 80% of the cap) and starts
     no new runs until local midnight or a live config edit raises or removes the cap.
-    The existing fleet-wide daily cap keeps working independently.
+    The director is exempt from per-role caps. The existing fleet-wide daily cap keeps
+    working independently.
   - When only the fleet-wide cap is set, behavior is unchanged from today.
 - **Enforcement points.** Caps are checked at tick start (cheap ledger read), so a
   role's in-flight tick finishes but no new tick starts past the cap.
