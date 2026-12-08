@@ -69,6 +69,39 @@ test("epochToIso: epoch millis render as the SDK's ISO stamp", () => {
   assert.equal(epochToIso(EPOCH_2025), "2025-01-01T00:00:00.000Z");
 });
 
+test("epochToIso: a stamp outside the JS date range reads null instead of throwing", () => {
+  // Finite but past ±8.64e15 ms: zod's z.number() accepts it, `new Date` rejects it.
+  assert.equal(epochToIso(1e16), null);
+  assert.equal(epochToIso(-1e16), null);
+  assert.equal(epochToIso(NaN), null);
+  assert.equal(epochToIso(Infinity), null);
+});
+
+test("a row's out-of-range reset stamps read null rather than throwing the report", () => {
+  const usage = {
+    windows: [{ label: "Claude 5h", usedPct: 42.5, resetsAt: 1e16 }],
+    balances: [
+      {
+        id: "spend-today",
+        label: "Today's spend",
+        used: 1.25,
+        remaining: 3.75,
+        limit: 5,
+        unit: "usd" as const,
+        resetsAt: 1e16,
+        tone: "muted" as const,
+      },
+    ],
+    details: [],
+  };
+  const result = usageReportFromRows({ ok: true, rows: [row(usage)] }, "/repo", toneStub, "stamp");
+  assert.equal(result["status"], "available");
+  const windows = result["status"] === "available" ? result["windows"] : [];
+  const balances = result["status"] === "available" ? result["balances"] : [];
+  assert.equal(windows[0]?.resetsAt, null);
+  assert.equal(balances[0]?.resetsAt, null);
+});
+
 test("usageAccounts: a session scope lists none, even with checkouts in hand", () => {
   const checkouts = [{ cwd: "/repo/alpha", tumwaterAgentIds: ["agent-1"] }];
   assert.deepEqual(usageAccounts({ kind: "session" }, checkouts), []);

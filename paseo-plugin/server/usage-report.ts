@@ -36,9 +36,13 @@ export function windowId(label: string): string {
   return label.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "") || "window";
 }
 
-/** An epoch-millis stamp as the SDK's ISO string. */
-export function epochToIso(ms: number): string {
-  return new Date(ms).toISOString();
+/** An epoch-millis stamp as the SDK's ISO string, or null when the stamp is not a representable
+ * JS date (non-finite, or outside ±8.64e15 ms — a finite number the row schema accepts but
+ * `new Date` rejects). The SDK reads a null reset as "no reset reported"; `toISOString`'s
+ * RangeError must not escape the usage fetch on a stamp the CLI and plugin merely disagree on. */
+export function epochToIso(ms: number): string | null {
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 /** One account the global discovery lists, as the SDK's usage account type reads it. */
@@ -113,7 +117,8 @@ export interface UsageBalanceReport {
   remaining: number;
   limit: number;
   unit: "usd";
-  resetsAt: string;
+  /** The reset instant, or null when the row's stamp is not a representable JS date. */
+  resetsAt: string | null;
   tone: SdkTone;
 }
 
@@ -149,7 +154,8 @@ export function checkoutDirOf(input: unknown): { ok: true; cwd: string } | { ok:
  * by a symlink or a worktree path. A failed rows answer surfaces its message unchanged; a row
  * the answer does not carry reports as missing, naming the directory. Window tones come from
  * the injected SDK tone function; balance tones from `sdkTone`; reset stamps render from epoch
- * millis to ISO, a window's `null` reset staying `null`. */
+ * millis to ISO, and a stamp that is not a representable JS date (a window's `null`, a
+ * balance's out-of-Date-range number) reads as `null` — "no reset reported". */
 export function usageReportFromRows<Tone>(
   answer: RowsAnswer,
   cwd: string,
