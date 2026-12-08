@@ -156,8 +156,8 @@ function doctorRouting(config: ReturnType<typeof loadConfigSafe>["config"]): Doc
 }
 
 /** The ordered check table, in report order: each row names a check and runs it with the
- * arguments that row needs. The `--only` filter and the throwing-check handling live in
- * doctorChecks, not here, so the table reads as the order alone. */
+ * arguments that row needs. The positional check-name filter and the throwing-check handling
+ * live in doctorChecks, not here, so the table reads as the order alone. */
 function doctorSteps(
   root: string,
   pathEnv: string,
@@ -286,7 +286,8 @@ function doctorSteps(
   ];
 }
 
-/** Runs each step in report order, skipping any the `--only` filter drops (a skipped check is
+/** Runs each step in report order, skipping any the positional check-name filter drops (a
+ * skipped check is
  * never evaluated); a throwing or rejecting check becomes its own fail row via runDoctorCheck
  * while every other check still runs (INV-CE1). A row the check omits (returns null) leaves
  * no row of its own. */

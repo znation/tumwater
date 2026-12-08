@@ -150,50 +150,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### Complete docs/feature-doctor.md's "Config keys it reads" list to every top-level config key the doctor's own modules read, and remove its references to a `--only` flag that does not exist, pinned by a docs-parity test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight feature entries — no waiting or pending entry names docs/feature-doctor.md, src/doctor/doctor.ts or test/docs-commands.test.ts; touches docs/feature-doctor.md src/doctor/doctor.ts test/docs-commands.test.ts)
-
-**Goal.** docs/feature-doctor.md's "Config keys it reads" section names five keys
-(`maxDailyCostUsd`, `diskHoldGB`/`diskReclaimGB`, `maxConcurrent`/`maxConcurrentChecks`), but
-scanning the non-comment lines of src/doctor/*.ts for `config?.<key>` / `config.<key>` reads
-where `<key>` ∈ `TOP_LEVEL_KEYS` (src/config/config-schema.ts) finds fourteen today: `baseBranch`,
-`diskHoldGB`, `diskReclaimGB`, `githubIssues`, `maintenancePerWorkMerge`, `maxConcurrent`,
-`maxConcurrentChecks`, `maxDailyCostUsd`, `maxDailyCostUsdPerRole`, `notify`, `quietHours`,
-`quietHoursPerRole`, `roles`, `sessionRetentionDays`. An operator whose `quiet hours` or
-`salvage patches` row warns finds no mention of the key to tune in the feature doc. Separately,
-the doc's `--list-checks` bullet calls the positional check-name filter "the `--only` filter" —
-no `--only` flag exists: `tumwater doctor` takes check names as positionals parsed by
-`parseDoctorChecks` (src/cli/cli-doctor-command.ts) and the doctor help stanza names no `--only`;
-two doc comments in src/doctor/doctor.ts (above `doctorSteps` and `doctorChecks`) repeat the
-phantom flag name.
-
-**Approach.**
-- docs/feature-doctor.md: extend the "Config keys it reads" bullet with the nine missing keys,
-  each attributed to the row that reads it — `baseBranch` (repo), `githubIssues` (github issues),
-  `maintenancePerWorkMerge` (maintenance allowance), `maxDailyCostUsdPerRole` (budget), `notify`
-  (notify), `quietHours`/`quietHoursPerRole` (quiet hours), `roles` (the rows gated on a role's
-  enabled state — ci parity, remote CI, feedback filing, parallel instances), `sessionRetentionDays`
-  (salvage patches) — keeping the existing pointer to [config](config.md) and
-  src/config/config-schema.ts. In the `--list-checks` bullet, replace "(the `--only` filter)" with
-  a description of the positional filter (e.g. "(the positional check-name filter)").
-- src/doctor/doctor.ts: reword the two doc comments that call it the "`--only` filter" to "the
-  positional check-name filter" — comment-only, no behavior change.
-- test/docs-commands.test.ts: add a parity test beside the existing doctor tests that (a) derives
-  the key set from the code — scan non-comment lines of src/doctor/*.ts for `config?.KEY` /
-  `config.KEY` where KEY ∈ `TOP_LEVEL_KEYS`, which also filters out string literals like
-  "config.json" and "config.toml" — and (b) extracts the backticked keys from the doc's "Config
-  keys it reads" section, then asserts the two sets are equal in both directions; and asserts
-  docs/feature-doctor.md contains no `--only`. Follow the file's existing scan shapes
-  (`doctorMentions`, the check-count test).
-
-**Acceptance criteria.**
-- docs/feature-doctor.md's "Config keys it reads" section names exactly the keys the doctor
-  modules read today (the fourteen above), each with its row, and the new test fails when a key
-  enters or leaves the doctor's reads without the doc following, in either direction.
-- docs/feature-doctor.md and src/doctor/doctor.ts name no `--only` flag, and the new test fails
-  if the doc grows one; `tumwater doctor --list-checks` and every doctor row are unchanged
-  (comment-only source edit).
-- The existing test/docs-commands.test.ts tests (doctor name scan, check count) still pass.
-
 ### Pin docs/backends.md's per-backend tier-default model claims to `routeModel`: the claude and codex sections' concrete default ids are compared against the code's `BACKEND_DEFAULT_MODELS`, per tier, so the docs cannot drift from a defaults edit (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight entries — no waiting or pending entry names docs/backends.md or test/docs-model-defaults.test.ts; `grep -rn "backends.md" test/docs-model-defaults.test.ts` prints 0 today, and test/docs-commands.test.ts's only backends.md reads are the binEnv-naming and doctor-check-name scans; touches docs/backends.md test/docs-model-defaults.test.ts)
 
 **Goal.** The README's "Default models by backend" table is pinned to what `routeModel` answers (test/docs-model-defaults.test.ts, landed 2026-12-07), but docs/backends.md — the doc a user reads before picking a backend — states the same facts as prose in its claude and codex sections and nothing pins it: today it says "Each tier has a claude default — Opus 5.5 strong, Haiku 5.5 default, Haiku 5.5 small" and "each tier runs Codex's model for that tier: `gpt-6.2-sol` strong, `gpt-6-luna` default and small", both true against src/config/config-model-selector.ts's `BACKEND_DEFAULT_MODELS` today, and both free to drift when a tier default changes. A defaults edit should fail a test that names the section, the tier, the doc's id and the code's.

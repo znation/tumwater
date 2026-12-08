@@ -34,8 +34,8 @@ has three one-shot forms plus a live one:
   `renderDoctorProblems`), hiding the ok rows while still counting them for the verdict and
   exit code.
 - **`--list-checks`.** Prints every check name in report order without running any check or
-  touching the repo, so the operator picks a name for `tumwater doctor <check>…` (the `--only`
-  filter). The names live in `DOCTOR_CHECK_NAMES` (src/doctor/doctor-check-names.ts).
+  touching the repo, so the operator picks a name for `tumwater doctor <check>…` (the positional
+  check-name filter). The names live in `DOCTOR_CHECK_NAMES` (src/doctor/doctor-check-names.ts).
 - **`-f`/`--follow`.** Repaints the report every couple of seconds until Ctrl+C or the parent
   process exits. The live form is read-only, so `--json` and every repair flag are refused
   with it.
@@ -98,6 +98,11 @@ src/doctor/doctor-outcome.ts.
 - A check that throws becomes its own fail row and the rest still run; doctor never aborts a
   run partway.
 - **Config keys it reads**, so an operator knows what to tune when a row warns (all in
-  [config](config.md) / src/config/config-schema.ts): `maxDailyCostUsd` (the `budget` row),
-  `diskHoldGB`/`diskReclaimGB` (the `disk space` row), `maxConcurrent`/`maxConcurrentChecks`
-  (the contention rows).
+  [config](config.md) / src/config/config-schema.ts): `baseBranch` (the repo row),
+  `diskHoldGB`/`diskReclaimGB` (the disk space row), `githubIssues` (the github issues row),
+  `maintenancePerWorkMerge` (the maintenance allowance row),
+  `maxConcurrent`/`maxConcurrentChecks` (the contention rows), `maxDailyCostUsd`/
+  `maxDailyCostUsdPerRole` (the budget row), `notify` (the notify row),
+  `quietHours`/`quietHoursPerRole` (the quiet hours row), `roles` (the rows gated on a
+  role's enabled state — ci parity, remote CI, feedback filing, parallel instances),
+  `sessionRetentionDays` (the salvage patches row).

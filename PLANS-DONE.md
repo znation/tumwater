@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Complete docs/feature-doctor.md's "Config keys it reads" list to every top-level config key the doctor's own modules read, and remove its references to a `--only` flag that does not exist, pinned by a docs-parity test (planned 2026-12-07 by the plan role; independent of the waiting Paseo series and of the in-flight feature entries — no waiting or pending entry names docs/feature-doctor.md, src/doctor/doctor.ts or test/docs-commands.test.ts; touches docs/feature-doctor.md src/doctor/doctor.ts test/docs-commands.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** docs/feature-doctor.md's "Config keys it reads" section names five keys
+(`maxDailyCostUsd`, `diskHoldGB`/`diskReclaimGB`, `maxConcurrent`/`maxConcurrentChecks`), but
+scanning the non-comment lines of src/doctor/*.ts for `config?.<key>` / `config.<key>` reads
+where `<key>` ∈ `TOP_LEVEL_KEYS` (src/config/config-schema.ts) finds fourteen today: `baseBranch`,
+`diskHoldGB`, `diskReclaimGB`, `githubIssues`, `maintenancePerWorkMerge`, `maxConcurrent`,
+`maxConcurrentChecks`, `maxDailyCostUsd`, `maxDailyCostUsdPerRole`, `notify`, `quietHours`,
+`quietHoursPerRole`, `roles`, `sessionRetentionDays`. An operator whose `quiet hours` or
+`salvage patches` row warns finds no mention of the key to tune in the feature doc. Separately,
+the doc's `--list-checks` bullet calls the positional check-name filter "the `--only` filter" —
+no `--only` flag exists: `tumwater doctor` takes check names as positionals parsed by
+`parseDoctorChecks` (src/cli/cli-doctor-command.ts) and the doctor help stanza names no `--only`;
+two doc comments in src/doctor/doctor.ts (above `doctorSteps` and `doctorChecks`) repeat the
+phantom flag name.
+
+**Approach.**
+- docs/feature-doctor.md: extend the "Config keys it reads" bullet with the nine missing keys,
+  each attributed to the row that reads it — `baseBranch` (repo), `githubIssues` (github issues),
+  `maintenancePerWorkMerge` (maintenance allowance), `maxDailyCostUsdPerRole` (budget), `notify`
+  (notify), `quietHours`/`quietHoursPerRole` (quiet hours), `roles` (the rows gated on a role's
+  enabled state — ci parity, remote CI, feedback filing, parallel instances), `sessionRetentionDays`
+  (salvage patches) — keeping the existing pointer to [config](config.md) and
+  src/config/config-schema.ts. In the `--list-checks` bullet, replace "(the `--only` filter)" with
+  a description of the positional filter (e.g. "(the positional check-name filter)").
+- src/doctor/doctor.ts: reword the two doc comments that call it the "`--only` filter" to "the
+  positional check-name filter" — comment-only, no behavior change.
+- test/docs-commands.test.ts: add a parity test beside the existing doctor tests that (a) derives
+  the key set from the code — scan non-comment lines of src/doctor/*.ts for `config?.KEY` /
+  `config.KEY` where KEY ∈ `TOP_LEVEL_KEYS`, which also filters out string literals like
+  "config.json" and "config.toml" — and (b) extracts the backticked keys from the doc's "Config
+  keys it reads" section, then asserts the two sets are equal in both directions; and asserts
+  docs/feature-doctor.md contains no `--only`. Follow the file's existing scan shapes
+  (`doctorMentions`, the check-count test).
+
+**Acceptance criteria.**
+- docs/feature-doctor.md's "Config keys it reads" section names exactly the keys the doctor
+  modules read today (the fourteen above), each with its row, and the new test fails when a key
+  enters or leaves the doctor's reads without the doc following, in either direction.
+- docs/feature-doctor.md and src/doctor/doctor.ts name no `--only` flag, and the new test fails
+  if the doc grows one; `tumwater doctor --list-checks` and every doctor row are unchanged
+  (comment-only source edit).
+- The existing test/docs-commands.test.ts tests (doctor name scan, check count) still pass.
+
 ### Paseo plugin, part 10/13: Claude Code, Codex and other agents opened in Paseo on a team's repository are told the team is there and get tools to read its status and questions and to file bugs and plans (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Other agents in the same repository"; requires Paseo plugin part 3a/13, part 3b/13 landed; touches src/paseo/paseo-context.ts src/paseo/paseo-tools.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md paseo-plugin/server/checkouts.ts paseo-plugin/server/agent-tools.ts paseo-plugin/index.server.ts test/paseo-context.test.ts test/paseo-tools.test.ts test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** The operator's own agents stop colliding with the team (role branches, `refs/tumwater`,

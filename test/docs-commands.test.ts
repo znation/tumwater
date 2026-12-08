@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
+import { TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
 import { piBackend } from "../src/pi/pi-backend.js";
 import { claudeBackend } from "../src/agent/claude/claude-backend.js";
 import { opencodeBackend } from "../src/agent/opencode/opencode-backend.js";
@@ -113,4 +114,58 @@ test("docs/feature-doctor.md's claimed doctor check count equals DOCTOR_CHECK_NA
     DOCTOR_CHECK_NAMES.length,
     `docs/feature-doctor.md claims ${m[1]} named checks but DOCTOR_CHECK_NAMES holds ${DOCTOR_CHECK_NAMES.length}`,
   );
+});
+
+/** The top-level config keys the doctor's own modules read: every `config?.KEY` / `config.KEY`
+ * on a non-comment line of src/doctor/*.ts where KEY is a `TOP_LEVEL_KEYS` member — the allow-list
+ * membership also filters out string literals like "config.json" and "config.toml". Tests only;
+ * no source change. */
+function doctorConfigKeyReads(): Set<string> {
+  const dir = `${ROOT}src/doctor`;
+  const found = new Set<string>();
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
+    for (const line of fs.readFileSync(`${dir}/${file}`, "utf8").split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) continue;
+      for (const m of line.matchAll(/config\??\.(\w+)/g)) {
+        if (m[1] !== undefined && (TOP_LEVEL_KEYS as readonly string[]).includes(m[1])) found.add(m[1]);
+      }
+    }
+  }
+  return found;
+}
+
+/** The backticked words in docs/feature-doctor.md's "Config keys it reads" bullet: from the
+ * bullet's line to the next top-level bullet or end of file. Tests only; no source change. */
+function doctorDocConfigKeys(): Set<string> {
+  const lines = fs.readFileSync(`${ROOT}docs/feature-doctor.md`, "utf8").split("\n");
+  const start = lines.findIndex((l) => l.includes("**Config keys it reads**"));
+  assert.notEqual(start, -1, "docs/feature-doctor.md no longer has a **Config keys it reads** bullet");
+  const found = new Set<string>();
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (i > start && line.startsWith("- ")) break;
+    for (const m of line.matchAll(/`(\w+)`/g)) {
+      if (m[1] !== undefined) found.add(m[1]);
+    }
+  }
+  return found;
+}
+
+test("docs/feature-doctor.md's config-key list names exactly the keys the doctor modules read", () => {
+  const read = doctorConfigKeyReads();
+  const documented = doctorDocConfigKeys();
+  assert.ok(read.size > 0, "the scan finds no config keys in src/doctor — the shapes have drifted");
+  const missing = [...read].filter((k) => !documented.has(k));
+  const extra = [...documented].filter((k) => !read.has(k));
+  assert.deepEqual(
+    { missing, extra },
+    { missing: [], extra: [] },
+    "docs/feature-doctor.md's config-key list must follow the doctor's reads in both directions",
+  );
+});
+
+test("docs/feature-doctor.md names no `--only` flag", () => {
+  const doc = fs.readFileSync(`${ROOT}docs/feature-doctor.md`, "utf8");
+  assert.ok(!doc.includes("--only"), "docs/feature-doctor.md names a `--only` flag that does not exist");
 });
