@@ -1,13 +1,14 @@
 /** test/cli-paseo.test.ts — the CLI surface of `tumwater paseo status`, `… control`,
- * `… context` and `… tool`: stdout is exactly one JSON value, the handshake with no `--cwd`,
- * one row per `--cwd` in order, and exit code 2 with the contract error document for a missing
+ * `… search`, `… watch`, `… context` and `… tool`: stdout is exactly one JSON value, the
+ * handshake with no `--cwd`, one row per `--cwd` in order, and exit code 2 with the contract
+ * error document for a missing
  * or unsupported `--contract`. The `paseo` command is not in the harness's in-process
  * allowlist, so these spawn the built CLI like every other spawn-path test. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { cli } from "./helpers/cli-harness.js";
+import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo, makeRepo } from "./fixtures/repo-fixtures.js";
 import { pausedPath } from "../src/paths.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
@@ -275,6 +276,42 @@ test("a repeated --query on search exits 2 with the exactly-one usage error", as
   assert.equal(JSON.parse(res.stdout).message, "search takes exactly one --query");
 });
 
+test("a search with an empty --query exits 2 with the needs-query usage error", async () => {
+  // The flag parser takes "" as a value (it is neither missing nor a -- flag), so the guard in
+  // parseSearchArgs is the only thing refusing a query with no text in it.
+  const res = await cli(
+    tmpdir("paseo-search-emptyq-"),
+    "paseo",
+    "search",
+    "--contract",
+    "1",
+    "--query",
+    "",
+  );
+  assert.equal(res.code, 2);
+  const value = JSON.parse(res.stdout);
+  assert.equal(value.error, "usage");
+  assert.equal(value.message, "search needs --query <text>");
+});
+
+test("a successful search answers the contract document with its items", async () => {
+  // The plugin's search route reads this document: exactly one JSON value on stdout, the
+  // contract echoed, and the items array — empty here because no --cwd names a checkout.
+  const res = await cli(
+    tmpdir("paseo-search-ok-"),
+    "paseo",
+    "search",
+    "--contract",
+    "1",
+    "--query",
+    "widget",
+  );
+  assert.equal(res.code, 0);
+  const lines = res.stdout.trim().split("\n");
+  assert.equal(lines.length, 1);
+  assert.deepEqual(JSON.parse(lines[0] as string), { contract: 1, items: [] });
+});
+
 test("a control action with no --cwd exits 2 with the needs-cwd usage error", async () => {
   const res = await cli(
     tmpdir("paseo-ctl-nocwd-"),
@@ -380,6 +417,22 @@ test("a watch in a directory with no git answers the not-a-checkout sentence", a
   assert.equal(value.contract, 1);
   assert.equal(value.ok, false);
   assert.equal(value.message, `${plain} is not a git checkout`);
+});
+
+test("a watch on a git checkout follows it and exits 0 with no output when stdin closes", async () => {
+  // The CLI's git path into runPaseoWatch: the watch prints nothing of its own without events
+  // (no replay without --since, no not-a-checkout sentence), and closing stdin — how the plugin's
+  // spawnProcess kills it — ends the watch with exit 0.
+  const root = await initializedRepo();
+  const spawned = spawnCli(root, ["paseo", "watch", "--contract", "1", "--cwd", root]);
+  try {
+    spawned.child.stdin?.end();
+    const code = await exitCode(spawned.child, 60_000);
+    assert.equal(code, 0);
+    assert.equal(spawned.out(), "");
+  } finally {
+    spawned.kill();
+  }
 });
 
 test("an unknown argument on test-notify exits 2 naming it", async () => {
