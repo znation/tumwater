@@ -207,6 +207,40 @@ test("a cursor line updates lastTs in the document, monotonic, and a restart res
   assert.equal(second.sinceIso, new Date(1_733_000_000_000).toISOString());
 });
 
+test("a spawn that throws arms the restart backoff instead of abandoning the session", async () => {
+  const timers: FakeTimer[] = [];
+  const logs: string[] = [];
+  let attempts = 0;
+  const registry = createCheckoutRegistry({
+    status: async () => ({ state: "running", toplevel: null }),
+    spawnWatch: () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("spawn failed");
+      return { stop: async () => undefined };
+    },
+    notify: async () => undefined,
+    log: (message) => {
+      logs.push(message);
+    },
+    file: path.join(tmpdir("paseo-plugin-checkouts-"), "checkouts.json"),
+    schedule: (fn, delayMs) => {
+      const timer: FakeTimer = { fn, delayMs, cancelled: false };
+      timers.push(timer);
+      return () => {
+        timer.cancelled = true;
+      };
+    },
+  });
+  await registry.remember("/repo");
+  assert.equal(attempts, 1);
+  assert.ok(logs.some((line) => line.includes("could not start the watch child")));
+  assert.equal(timers.length, 1, "the failed spawn arms exactly one restart");
+  assert.equal(timers[0]?.delayMs, 5_000);
+  timers[0]?.fn();
+  assert.equal(attempts, 2, "the retry launches the child");
+  assert.equal(timers.length, 1, "the successful retry arms no further restart");
+});
+
 test("the restart backoff doubles while the child keeps dying fast and a healthy run resets it", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   await f.registry.remember("/repo");

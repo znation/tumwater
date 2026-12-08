@@ -29,6 +29,7 @@ export interface WatchChildStreams {
     on(event: "data", listener: (chunk: string) => void): void;
   };
   on(event: "exit", listener: (code: number | null) => void): void;
+  on(event: "error", listener: (error: Error) => void): void;
 }
 
 /** Wire one child's pipes to the registry's handlers: stdout arrives in arbitrary chunks and is
@@ -51,5 +52,18 @@ export function wireWatchChild(child: WatchChildStreams, spawn: WatchSpawn): voi
   });
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk: string) => spawn.onStderr(chunk));
-  child.on("exit", (code) => spawn.onExit(Date.now() - startedAt, code));
+  // A failed spawn (a missing `tumwater` on the daemon's PATH, say) surfaces as an async
+  // `error` event; without a listener Node throws it and takes the plugin server down. Route
+  // it through the same single exit report as `exit`, whichever of the two arrives.
+  let reported = false;
+  const reportExit = (code: number | null): void => {
+    if (reported) return;
+    reported = true;
+    spawn.onExit(Date.now() - startedAt, code);
+  };
+  child.on("exit", reportExit);
+  child.on("error", (error: Error) => {
+    spawn.onStderr(`${String(error.message ?? error)}\n`);
+    reportExit(null);
+  });
 }

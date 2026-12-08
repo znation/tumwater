@@ -199,7 +199,15 @@ export function createCheckoutRegistry(env: CheckoutEnv): CheckoutRegistry {
         onExit: (ranMs) => handleExit(cwd, session, ranMs),
       });
     } catch (error) {
+      // A spawn that throws never reports an exit, so arm the backoff here too: without it the
+      // session sits with no child and no timer, and `ensureSession` sees the session and
+      // never retries — the checkout stays unwatched until the plugin restarts.
       env.log(`could not start the watch child for ${cwd}: ${errorMessage(error)}`);
+      session.consecutiveFailures += 1;
+      session.timer = env.schedule(() => {
+        session.timer = undefined;
+        launch(cwd, session);
+      }, restartDelayMs(session.consecutiveFailures));
     }
   }
 
