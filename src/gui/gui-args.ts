@@ -217,6 +217,20 @@ export function requirePromptText(
   return text;
 }
 
+/** Pull the required, non-blank `?grep=<text>` off a URL query and return it trimmed — the shared
+ * 400 (`grep required`) for the two body-match search endpoints (/api/backlog-match and
+ * /api/reviews-match), so both dashboard cards answer identically on a missing or blank grep.
+ * The optional-grep readers (handleTranscript, runPayload) deliberately stay out: blank grep
+ * filters nothing there. Returns the needle, or null once the 400 is sent. */
+export function requireGrep(q: URLSearchParams, res: http.ServerResponse): string | null {
+  const needle = (q.get("grep") ?? "").trim();
+  if (needle === "") {
+    badRequest(res, "grep required");
+    return null;
+  }
+  return needle;
+}
+
 /** Parse and cap a dashboard `?sinceMs=` trailing-window length. The caller branches on the
  * parameter's presence, so only a present one reaches here: the value rides intQuery's
  * positive-integer rule (malformed → the shared 400), and a value above `maxMs` is a 400 built

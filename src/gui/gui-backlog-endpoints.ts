@@ -10,7 +10,7 @@ import type { BacklogEntry } from "../backlog/backlog-md.js";
 import { answeredQuestionEntries, entryMatches, donePlanEntries, fixedBugEntries, openBugEntries, openQuestionEntries, plannedPlanEntries } from "../backlog/backlog.js";
 import { collectChangeOverlaps, scopeChangeOverlaps, scopeChangeOverlapsToPath, collectTeamChanges, collectRoleChange, normalizeDiffPath } from "../change/change-data.js";
 import { listWideScope, queuedListRows } from "../inbox/inbox.js";
-import { intQuery, rejectBadRole, roleListQuery } from "./gui-args.js";
+import { intQuery, rejectBadRole, requireGrep, roleListQuery } from "./gui-args.js";
 import { plural } from "../text/phrases.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import { typoSuffix } from "../text/suggest.js";
@@ -76,11 +76,8 @@ export function handleBacklog(q: URLSearchParams, res: http.ServerResponse, root
  * preview) contains the text, as `{ role, file }` with the queue-file basename, director first —
  * the match `tumwater prompt --list --grep` uses. Missing or blank grep → 400. */
 export function handleBacklogMatch(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const needle = (q.get("grep") ?? "").trim();
-  if (!needle) {
-    badRequest(res, "grep required");
-    return;
-  }
+  const needle = requireGrep(q, res);
+  if (needle === null) return;
   const out: Record<string, number[] | Array<{ role: string; file: string }>> = {};
   for (const [file, reader] of BACKLOG_FILE_READERS) {
     out[file] = reader(root).flatMap((entry, i) => (entryMatches(entry, needle) ? [i] : []));

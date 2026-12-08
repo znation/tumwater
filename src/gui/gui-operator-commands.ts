@@ -28,7 +28,7 @@ import { currentBranch, targetBranch } from "../git/git.js";
 import { postReviewMatchesGrep, renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
-import { requireStringField, configuredRoleIds, requireSha } from "./gui-args.js";
+import { requireStringField, configuredRoleIds, requireSha, requireGrep } from "./gui-args.js";
 import { badRequest, sendJson } from "./gui-http-body.js";
 import { errorMessage, gotSuffix } from "../text/text.js";
 import { readPostBody, readRoleBody, readShaBody, sendRequestResult } from "./gui-endpoint-common.js";
@@ -399,11 +399,8 @@ export async function handlePostReviewRequeue(req: http.IncomingMessage, res: ht
  * body-only match without bodies riding the 1-second status poll. A missing or blank grep is a
  * 400 and writes nothing. */
 export function handleReviewsMatch(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const needle = (q.get("grep") ?? "").trim();
-  if (!needle) {
-    badRequest(res, "grep required");
-    return;
-  }
+  const needle = requireGrep(q, res);
+  if (needle === null) return;
   const entries = readPostReviews(root);
   const indexes: number[] = [];
   entries.forEach((entry, i) => {
