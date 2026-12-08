@@ -427,7 +427,7 @@ part 13 waits for ACP part 10/10's docs/paseo.md.
 | 5a | `gui.json` bind record; `dashboardUrl` in `tumwater paseo status` | 1, 2, 4 |
 | 5b | Team panel: control actions with toast feedback, dashboard button; a Command Center item opens the panel | 5a |
 | 6 | `tumwater acp` cards for a client that asks (`_tumwater/card`) | ACP 7/10, 8/10, 9/10 |
-| 7 | The plugin's card transformers and renderers, inline answer | 2, 5, 6 |
+| 7 | The plugin's card transformers and renderers, inline answer | 2, 5a, 5b, 6 |
 | 8 | Watcher `card` lines appended to closed Tumwater agents | 3, 7 |
 | 9 | Worktree `tumwater.json` copy | 2 |
 | 10 | Other agents: `context`, `tool`, the `agent.open.before` bridge | 3 |
