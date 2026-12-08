@@ -280,35 +280,33 @@ function heldByGatesLine(t: ReportTotals): string | undefined {
   return parts.length > 0 ? `**Held by gates:** ${parts.join(" · ")}` : undefined;
 }
 
-/** The held-by-role-caps line both report shapes print, ranked by held ms descending then role
- * name ascending: `**Held by role caps:** feature 2h · bugfix 30m`. One home so the day report
- * and the --since window cannot drift on the order, the labels or the omission predicate; a
- * window with no role-cap hold prints nothing. */
-function heldByRoleCapsLine(t: ReportTotals): string | undefined {
-  const held = t.heldByRoleCapMs;
+/** The shared core of the held-by-role-caps and held-by-provider-holds lines: rank a name-keyed
+ * hold map by held ms descending then name ascending, render each positive entry as `name span`,
+ * and print `**Title:** entries joined by ` · `; a window with no hold prints nothing. One home
+ * so the two lines (and the day report vs the --since window that share each) cannot drift on
+ * the order, the entry shape or the omission predicate. */
+function rankedHoldLine(title: string, held: Record<string, number> | undefined): string | undefined {
   if (held === undefined) return undefined;
   const parts: string[] = [];
   const ranked = Object.entries(held)
     .filter(([, ms]) => ms > 0)
     .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0));
-  for (const [role, ms] of ranked) parts.push(`${role} ${spanLabel(ms)}`);
-  return parts.length > 0 ? `**Held by role caps:** ${parts.join(" · ")}` : undefined;
+  for (const [name, ms] of ranked) parts.push(`${name} ${spanLabel(ms)}`);
+  return parts.length > 0 ? `**${title}:** ${parts.join(" · ")}` : undefined;
+}
+
+/** The held-by-role-caps line both report shapes print, ranked by held ms descending then role
+ * name ascending: `**Held by role caps:** feature 2h · bugfix 30m`. The totals builder omits
+ * the key on a scoped report. */
+function heldByRoleCapsLine(t: ReportTotals): string | undefined {
+  return rankedHoldLine("Held by role caps", t.heldByRoleCapMs);
 }
 
 /** The held-by-provider-holds line both report shapes print, ranked by held ms descending then
- * provider name ascending: `**Held by provider holds:** default 2h · deepinfra 30m`. One home
- * so the day report and the --since window cannot drift on the order, the labels or the
- * omission predicate; a window with no provider-failure hold prints nothing. Team-only: the
- * totals builder omits the key on a scoped report. */
+ * provider name ascending: `**Held by provider holds:** default 2h · deepinfra 30m`. Team-only:
+ * the totals builder omits the key on a scoped report. */
 function heldByProviderHoldsLine(t: ReportTotals): string | undefined {
-  const held = t.heldByProviderMs;
-  if (held === undefined) return undefined;
-  const parts: string[] = [];
-  const ranked = Object.entries(held)
-    .filter(([, ms]) => ms > 0)
-    .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0));
-  for (const [provider, ms] of ranked) parts.push(`${provider} ${spanLabel(ms)}`);
-  return parts.length > 0 ? `**Held by provider holds:** ${parts.join(" · ")}` : undefined;
+  return rankedHoldLine("Held by provider holds", t.heldByProviderMs);
 }
 
 /** The summary block both report shapes print, in the same order: the totals line (carrying
