@@ -11,9 +11,12 @@ import { buildTumwaterProvider } from "./server/provider.js";
 import { TUMWATER_INSTALL_URL } from "./server/provider.js";
 import { registerWorktreeCopyHook } from "./server/worktree.js";
 import { runTumwaterPaseo } from "./server/tumwater-cli.js";
+import { fetchStatusRows } from "./server/status.js";
+import { createUsageSource } from "./server/usage.js";
 import { createCheckoutRegistry, type CheckoutEnv } from "./server/checkouts.js";
 import { spawnTumwaterWatch } from "./server/watchers.js";
-import { defaultCheckoutsFile } from "./shared/settings.js";
+import { defaultCheckoutsFile, loadCheckoutsDocument } from "./shared/settings.js";
+import { tumwaterStatusContract } from "./shared/status.js";
 
 export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
@@ -92,6 +95,22 @@ async function handshake(
     for (const unregister of register()) unregister();
     return;
   }
+  // The status RPC and the usage source (part 4/13) gate on the same handshake: without a
+  // working CLI they would answer with the same failure every poll.
+  server.handle(tumwaterStatusContract, async (input) => {
+    const answer = await fetchStatusRows(input.cwds);
+    if (!answer.ok) {
+      console.error(`[tumwater] status RPC: ${answer.message}`);
+      return { rows: [] };
+    }
+    return { rows: answer.rows };
+  });
+  server.registerUsageSource(
+    createUsageSource({
+      loadCheckouts: () => loadCheckoutsDocument(defaultCheckoutsFile()),
+      fetchRows: fetchStatusRows,
+    }),
+  );
   unregisters.push(...register());
   void registry.start();
 }

@@ -9,33 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13, part 3a/13 and part 3b/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
-
-**Goal.** See every team's state from Paseo's sidebar and its spend in the Usage view, without
-opening a chat.
-
-**Approach.**
-- `shared/status.ts`: the RPC `tumwater.status` (`defineRpc`, input `{ cwds: string[] }`, output
-  the rows of `tumwater paseo status`, schema mirroring part 1a/13's JSON).
-- `server/status.ts`: one `tumwater paseo status` call for all the cwds asked, through
-  `server/tumwater-cli.ts`.
-- `client/badges.tsx` + `addWorkspaceRowBadgeItem({ id: "tumwater", title: "Tumwater", icon,
-  Component })`: each row reads its workspace's directory (`useWorkspace`), all rows share one
-  React Query keyed on the set of directories (`refetchInterval` 10 s), a row with state `none`
-  renders `null`, otherwise one `WorkspaceRowBadge` per `badges` entry as tumwater sent it.
-  React Native only; colors from `theme.colors`.
-- `server/usage.ts` + `registerUsageSource({ id: "tumwater", label: "Tumwater", provider:
-  "tumwater", providers: ["tumwater"], input: z.object({ cwd: z.string() }) })`: global discovery
-  → one account per remembered checkout (part 3b/13's document) with a team; session discovery →
-  the session's own checkout; `fetch` → that row's `usage` as an `available` report, or
-  `unavailable`/`error` with tumwater's message.
-
-**Acceptance criteria.**
-- `npm run paseo-plugin:check` passes (the badge component passes the DOM audit).
-- test/paseo-plugin.test.ts: the `tumwater.status` output schema's keys equal the keys
-  src/paseo/paseo-status.ts emits (read from a part 1a/13 fixture), so the two cannot drift.
-- Hand step HP2 covers the live look on desktop and phone.
-
 ### Paseo plugin, part 5/13: Paseo's Command Center pauses, resumes, wakes and stops a workspace's team and sends a test notification, and a desktop header button opens the team's dashboard (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1b/13, part 2/13 and part 4/13 landed; touches src/gui/gui-server.ts src/paths.ts src/paseo/paseo-status.ts paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/control.ts paseo-plugin/shared/control.ts paseo-plugin/client/commands.tsx paseo-plugin/client/dashboard-button.tsx test/gui-address.test.ts test/paseo-status.test.ts)
 
 **Goal.** The team's controls from anywhere in Paseo (Cmd+K), and the existing dashboard one click

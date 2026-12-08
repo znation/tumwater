@@ -1,9 +1,10 @@
 /** Static checks of the `paseo-plugin/` package (plans/paseo-plugin.md part 2, "Building it in
  * this repository"): the suite reads the plugin's files as text — no Paseo SDK needed — and pins
  * the manifest, the package `files`, the client/server import boundaries, the cross-platform
- * client audit (kept in step with scripts/paseo-plugin-check.mjs), and the contract version the
- * plugin speaks against `PASEO_CONTRACT` in src/paseo. Each checker returns a list of problems
- * so the same logic runs against planted-fixture roots and must find each one. */
+ * client audit (kept in step with scripts/paseo-plugin-check.mjs), the contract version the
+ * plugin speaks against `PASEO_CONTRACT` in src/paseo, and the `tumwater.status` row schema's
+ * keys against the row src/paseo/paseo-status.ts builds (part 4/13). Each checker returns a list
+ * of problems so the same logic runs against planted-fixture roots and must find each one. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
+import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -150,6 +152,65 @@ function contractNumber(root: string): number | null {
   return m === null ? null : Number(m[1]);
 }
 
+/** The fabricated facts a status row builds from — the same shape test/paseo-status.test.ts
+ * uses, enough for buildStatusRow's pure builder. */
+function statusFacts(over: Partial<PaseoStatusFacts> = {}): PaseoStatusFacts {
+  return {
+    cwd: "/repo",
+    toplevel: "/repo",
+    state: "down",
+    liveness: null,
+    branch: "main",
+    paused: false,
+    questions: 0,
+    mainRed: false,
+    spentUsd: 0,
+    capUsd: 0,
+    subscriptionWindows: [],
+    now: new Date(2026, 11, 7, 12, 0, 0),
+    ...over,
+  };
+}
+
+/** The keys src/paseo/paseo-status.ts emits on a row: the union over a plain row and an
+ * `elsewhere` row, the builder's only conditional key. */
+function emittedStatusRowKeys(): string[] {
+  const plain = buildStatusRow(statusFacts());
+  const elsewhere = buildStatusRow(
+    statusFacts({ state: "elsewhere", liveness: { state: "elsewhere", root: "/work", branch: "main" } }),
+  );
+  return [...new Set([...Object.keys(plain), ...Object.keys(elsewhere)])].sort();
+}
+
+/** The top-level keys the row schema in `shared/status.ts` declares, read as text: the file's
+ * header pins the convention (one key per line, two spaces of indent) that makes the read
+ * exact. Null when the file or the schema is missing. */
+function statusRowSchemaKeys(root: string): string[] | null {
+  const file = path.join(root, "shared", "status.ts");
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, "utf8");
+  const start = text.indexOf("export const statusRowSchema = z.object({");
+  if (start === -1) return null;
+  const end = text.indexOf("\n})", start);
+  if (end === -1) return null;
+  const block = text.slice(start, end);
+  return [...block.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1] ?? "").sort();
+}
+
+/** Schema-vs-row key drift: every key the schema declares that src/paseo does not emit, and
+ * every key src/paseo emits that the schema does not declare. */
+function statusRowDriftProblems(root: string): string[] {
+  const schemaKeys = statusRowSchemaKeys(root);
+  if (schemaKeys === null) return [];
+  const emitted = emittedStatusRowKeys();
+  const problems: string[] = [];
+  for (const key of schemaKeys)
+    if (!emitted.includes(key)) problems.push(`statusRowSchema declares ${key}, which src/paseo does not emit`);
+  for (const key of emitted)
+    if (!schemaKeys.includes(key)) problems.push(`src/paseo emits ${key}, which statusRowSchema does not declare`);
+  return problems;
+}
+
 /** Build a minimal plugin root for a fixture case; every checker tolerates missing files. */
 function fixtureRoot(files: Record<string, string>): string {
   const dir = tmpdir("paseo-plugin-fixture-");
@@ -194,6 +255,24 @@ test("client code passes the cross-platform DOM audit", () => {
 
 test("the plugin's contract is the contract src/paseo answers", () => {
   assert.equal(contractNumber(PLUGIN), PASEO_CONTRACT);
+});
+
+test("the status RPC row schema's keys equal the keys src/paseo emits", () => {
+  assert.deepEqual(statusRowDriftProblems(PLUGIN), []);
+});
+
+test("a schema key src/paseo does not emit, or one it misses, fails the drift check", () => {
+  const root = fixtureRoot({
+    "shared/status.ts":
+      "export const statusRowSchema = z.object({\n  cwd: z.string(),\n  spend: z.number(),\n})\nexport const x = 1;\n",
+  });
+  const problems = statusRowDriftProblems(root);
+  const emitted = emittedStatusRowKeys();
+  assert.equal(problems.length, 1 + (emitted.length - 1));
+  assert.ok(problems.some((p) => p === "statusRowSchema declares spend, which src/paseo does not emit"));
+  assert.ok(
+    problems.some((p) => p === "src/paseo emits mainRed, which statusRowSchema does not declare"),
+  );
 });
 
 test("a client file importing node:fs fails the import boundary", () => {

@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13, part 3a/13 and part 3b/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** See every team's state from Paseo's sidebar and its spend in the Usage view, without
+opening a chat.
+
+**Approach.**
+- `shared/status.ts`: the RPC `tumwater.status` (`defineRpc`, input `{ cwds: string[] }`, output
+  the rows of `tumwater paseo status`, schema mirroring part 1a/13's JSON).
+- `server/status.ts`: one `tumwater paseo status` call for all the cwds asked, through
+  `server/tumwater-cli.ts`.
+- `client/badges.tsx` + `addWorkspaceRowBadgeItem({ id: "tumwater", title: "Tumwater", icon,
+  Component })`: each row reads its workspace's directory (`useWorkspace`), all rows share one
+  React Query keyed on the set of directories (`refetchInterval` 10 s), a row with state `none`
+  renders `null`, otherwise one `WorkspaceRowBadge` per `badges` entry as tumwater sent it.
+  React Native only; colors from `theme.colors`.
+- `server/usage.ts` + `registerUsageSource({ id: "tumwater", label: "Tumwater", provider:
+  "tumwater", providers: ["tumwater"], input: z.object({ cwd: z.string() }) })`: global discovery
+  → one account per remembered checkout (part 3b/13's document) with a team; session discovery →
+  the session's own checkout; `fetch` → that row's `usage` as an `available` report, or
+  `unavailable`/`error` with tumwater's message.
+
+**Acceptance criteria.**
+- `npm run paseo-plugin:check` passes (the badge component passes the DOM audit).
+- test/paseo-plugin.test.ts: the `tumwater.status` output schema's keys equal the keys
+  src/paseo/paseo-status.ts emits (read from a part 1a/13 fixture), so the two cannot drift.
+- Hand step HP2 covers the live look on desktop and phone.
+
+**As built.** Two seams the SDK 0.18.2 types ruled differently than this entry wrote:
+
+- Session discovery lists no accounts. The SDK's session `UsageScope` names only the model
+  provider and the provider's launch (`tumwater acp`) — no field carries the session's
+  checkout — so `discover` returns `[]` for session scopes and the Usage view shows the
+  accounts under the global scope only. HP2 checks what Paseo actually passes a session
+  scope; if it carries the directory, wiring it is a one-line follow-up.
+- The badges' React Query is per row, keyed on that row's workspace directory, not one
+  query over every workspace's directories: `useWorkspaces` returns refs and no
+  all-snapshots export exists, so the set of every row's directories is not reachable
+  without a hook in a loop. Each row polls its own directory every 10 s; the RPC and the
+  server still take many cwds in one CLI call (the usage source batches through it).
+
+The drift test reads `shared/status.ts` as text (the root suite has no zod): the schema's
+top-level keys, one per line at two spaces of indent, against the union of a plain row's
+and an `elsewhere` row's keys from `buildStatusRow`.
+
 ### Pin docs/steering.md's CLI claims to the code: every command the guide names has a help stanza, its flags exist in `tumwater help`, its quoted merge-error strings match the code, and its githubIssues config keys are real (planned 2026-12-07 by the plan role; independent of the Paseo series and of the pending template-ids entry; touches a new test/docs-steering.test.ts reading HELP/helpStanzas from src/cli/cli-help.ts, src/cli/cli-help-text.ts, src/merge/merge-git.ts and GITHUB_ISSUES_KEYS from src/config/config-schema.ts — done 2026-12-07 by the feature role)
 
 **Goal.** docs/steering.md is the operator's primary guide, and it names commands, flags and error
