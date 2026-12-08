@@ -82,10 +82,10 @@ export function listRoles(roles: readonly AlertRole[]): string {
   return andJoin(roles.map((l) => roleLabel(l.role)));
 }
 
-/** The `listRoles` rendering for a set of held role ids (status-data.ts's `capPaused` and
- * `maintenanceQuota.held`, the scheduler's enabled-but-held sets rather than rendered role
- * rows): names every held id through roleLabel even when a stale id matches no live role, so
- * the role-cap and maintenance banners never drop a held role from their copy. */
+/** The `listRoles` rendering for a set of held role ids (today the budget banner's
+ * `budgetPausedRoles` — the scheduler's enabled-but-held set rather than rendered role rows):
+ * names every held id through roleLabel even when a stale id matches no live role, so the
+ * banner never drops a held role from its copy. */
 export function listRoleIds(ids: readonly string[]): string {
   return andJoin(ids.map(roleLabel));
 }

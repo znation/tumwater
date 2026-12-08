@@ -356,8 +356,9 @@ export function roleRowCells(
     // rolePhase covers both gates (status-model has no per-role branch of its own).
     snap.paused || snap.pausedRunners.includes(s.role),
     mergeForRole(snap.mergeQueue, s.role),
-    // The per-role cap's verdict, computed once per poll in the snapshot (status/status-data.ts
-    // roleCapPaused): an idle role over its own cap reads `cap paused` on every surface.
+    // The per-role cap's verdict, computed once per poll in the snapshot (status/status-budget.ts's
+    // collectBudget, folded into status/status-data.ts's snapshot as `capPaused`): an idle role
+    // over its own cap reads `cap paused` on every surface.
     snap.capPaused.includes(s.role),
     // The per-role quiet window's verdict (status/status-data.ts roleQuietPaused): an idle role
     // inside its own window reads `quiet until <end>` — the team badge's wording, scoped.
