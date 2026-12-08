@@ -5307,7 +5307,7 @@ review still runs, and a plain content failure stamps no `notBeforeMs` and keeps
 `src/review/post-merge-review.ts` (`PostReview.notBeforeMs`, `parsePostReview`), and the three
 readers of that field's meaning: `src/review/post-merge-review-render.ts`
 (`postReviewBackoffNote`, the CLI list's bracket and the `--show` detail's backoff lines),
-`src/ui/gui/gui-client-pending.ts` (`postReviewsHtml`, the dashboard card's bracket), and
+`src/ui/gui/gui-client-pending-table.ts` (`postReviewsHtml`, the dashboard card's bracket), and
 `src/doctor/doctor-backlog.ts` (`parkedPostReviews`, `parkedPostReviewsPhrase`,
 `checkPostReviews` — the `post-merge reviews` row's parked clause, which reads `notBeforeMs` with
 `POST_REVIEW_PARKED_STREAK` and never imports the hold's base or cap constants).
@@ -5377,7 +5377,7 @@ renders it as a withheld fix whose review stays open, never as `review rejected`
 **Binds.** `src/merge/merge-post-review-fix.ts` (`precheckReviewerFix`'s reject callback and
 `settleWithheldReviewerFix`), `src/review/post-merge-review.ts` (`PostReview.finding`,
 `parsePostReview`, `postMergeRejectionCounts`), `src/review/post-merge-review-render.ts`,
-`src/ui/gui/gui-client-pending.ts` (`postReviewFindingNote`'s browser twin),
+`src/ui/gui/gui-client-pending-table.ts` (`postReviewFindingNote`'s browser twin),
 `src/events/event-read.ts` (`eventWithheldFix`), `src/events/event-format-review.ts`,
 `src/failure/failure-data.ts` (`rejectionSection` / `rejectionClusterMessage`),
 `src/report/report-usage-fold.ts` (`foldReviewRejected`).

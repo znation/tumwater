@@ -6,7 +6,8 @@ import { postReviewState as serverPostReviewState } from "../src/review/post-mer
 import type { PostReview } from "../src/review/post-merge-review.js";
 import { clientScope, noopStore } from "./helpers/gui-client-scope.js";
 
-// The dashboard's Pending view (src/ui/gui/gui-client-pending.ts): the roster it paints from
+// The dashboard's Pending view (src/ui/gui/gui-client-pending.ts and its marked builder region
+// in src/ui/gui/gui-client-pending-table.ts): the roster it paints from
 // /api/diff's team document — each role's branch, state, commits ahead with their subjects,
 // and uncommitted-file count — and its place in the assembled script. The drawer's full-patch
 // half lives beside the drawer (test/gui-client-drawer.test.ts).
