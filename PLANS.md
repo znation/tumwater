@@ -183,6 +183,44 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
+### Pin docs/steering.md's CLI claims to the code: every command the guide names has a help stanza, its flags exist in `tumwater help`, its quoted merge-error strings match the code, and its githubIssues config keys are real (planned 2026-12-07 by the plan role; independent of the Paseo series and of the pending template-ids entry; touches a new test/docs-steering.test.ts reading HELP/helpStanzas from src/cli/cli-help.ts, src/cli/cli-help-text.ts, src/merge/merge-git.ts and GITHUB_ISSUES_KEYS from src/config/config-schema.ts)
+
+**Goal.** docs/steering.md is the operator's primary guide, and it names commands, flags and error
+strings the CLI must actually have. Today nothing checks that: a renamed command or flag, or a
+changed merge-error message, leaves the guide silently wrong. A docs-parity test makes the guide
+fail the build when it drifts, the way test/cli-doc.test.ts already pins docs/cli.md.
+
+**Approach.** New test file test/docs-steering.test.ts, modeled on test/cli-doc.test.ts (reads
+the doc with fs, imports `HELP` and `helpStanzas` from src/cli/cli-help.js):
+- Commands: extract every backticked `tumwater <word>` occurrence in docs/steering.md
+  (regex `` /`tumwater ([a-z][a-z-]*)/g ``), dedupe, and assert each word is a command named by
+  `helpStanzas(HELP)` — the doc currently names start, guide, prompt, questions, init, status,
+  history, backlog, doctor, issues, plan, bug, land, logs and help, all with stanzas.
+- Flags: extract every backticked long flag (`` /`(--[a-z][a-z-]*)/g `` — currently `--role`,
+  `--top`, `--bottom`, `--retire`) and assert each appears in the whitespace-collapsed `HELP`
+  text, the same collapsed-text search test/cli-doc.test.ts uses for numeric caps.
+- Error strings: the guide quotes `main moved outside the merge lock` and `fast-forward failed:`
+  (the "Do not git merge" section); read src/merge/merge-git.ts as text and assert each quoted
+  string appears verbatim in it (the code builds them as template literals beginning with exactly
+  those prefixes).
+- Config keys: extract the backticked `githubIssues.<key>` mentions in the guide (currently
+  `scanIntervalMinutes`, `mirrorLabel`, `close`) and assert each is in `GITHUB_ISSUES_KEYS`
+  exported by src/config/config-schema.ts.
+No source change; tests only.
+
+**Files touched.** test/docs-steering.test.ts (new).
+
+**Acceptance criteria.**
+- The new test file passes against the current tree: all four assertions above hold with the
+doc's present commands, flags, error strings and keys (verified by reading the doc and the code
+when planning).
+- Each assertion fails on its own drift: a doc naming a command with no help stanza (e.g. adding
+  `tumwater frobnicate` to the guide), a flag absent from HELP, an error-string edit in
+  src/merge/merge-git.ts, or a `githubIssues.<key>` renamed out of GITHUB_ISSUES_KEYS each
+  produces a failing test — the expected values are read from the doc/code contract, never
+  computed by calling the code under test.
+- The test names what drifted in its assertion message (the missing command, flag, string or key).
+
 ### Pin docs/feature-project-templates.md's listed template ids to the code catalog, and correct the "five good defaults" count the doc states (planned 2026-12-07 by the plan role; independent of the Paseo series; touches docs/feature-project-templates.md and a new test/docs-project-templates.test.ts reading templateIds() from src/init/init-templates.ts)
 
 **Goal.** A template id shipped in `src/init/init-templates.ts` cannot miss from the feature doc
