@@ -22,7 +22,7 @@ import { configPath, eventsLogPath } from "../paths.js";
 import { parseEventLine } from "../events/event-read.js";
 import { NOTIFY_MIN_GAP_MS, createNotifyGapGate, notifyBurstSuffix } from "../events/event-notify.js";
 import { followFile } from "../files/tail.js";
-import { paseoNotifyLine, projectOfToplevel } from "./paseo-notify-line.js";
+import { paseoNotifyLine, projectOfToplevel, cutAtWord } from "./paseo-notify-line.js";
 
 /** The replay window `--since` reaches back at most: a cursor older than this starts at the
  * window's edge, not the cursor's stamp — a week-old resume replays the last day, not a week. */
@@ -167,7 +167,10 @@ export async function runPaseoWatch(
     page(type, event, heldCount) {
       const line = paseoNotifyLine(event, project, target.toplevel);
       if (line === undefined) return false;
-      const body = heldCount > 1 ? line.body + notifyBurstSuffix(type, heldCount) : line.body;
+      // The held page keeps the line's 500-char body bound: the suffix is appended first and the
+      // event body is cut to leave room for it, so the whole body stays within 500 chars.
+      const suffix = notifyBurstSuffix(type, heldCount);
+      const body = suffix === "" ? line.body : cutAtWord(line.body, 500 - suffix.length) + suffix;
       emit({ kind: "notify", type: line.type, title: line.title, body, key: line.key });
       return true;
     },
