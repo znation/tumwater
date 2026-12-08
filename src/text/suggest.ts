@@ -113,7 +113,7 @@ export function parseOneOfList<T>(
  * `reviews --status` (cli-review-commands.ts) and `history --result`/`--by` (history.ts),
  * and the GUI's `result=` class query (gui-history-endpoints.ts) and config-key validator
  * (gui-args.ts) — cannot let the wording or the pairing drift (the three comma-list sites
- * compose it through parseOneOfList, below). (config-validation's
+ * compose it through parseOneOfList, above). (config-validation's
  * thinking/backend problems stay separate: they differ in phrasing, use the truncating
  * show() stringifier, and append their did-you-mean through typoSuffix.) */
 export function oneOfMessage(candidates: readonly string[]): (v: unknown) => string {
