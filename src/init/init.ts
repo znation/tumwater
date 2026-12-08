@@ -92,6 +92,8 @@ async function isFreshProject(root: string, withCommits: boolean): Promise<boole
   return listed.every(isScaffoldingPath);
 }
 
+/** What one `tumwater init` run reports back: what it created, left, committed, and seeded, so
+ * the CLI's summary and the tests can pin each outcome without re-deriving it from the tree. */
 export interface InitResult {
   /** Files init created — or, on a dry run, would create. */
   created: string[];
@@ -100,6 +102,7 @@ export interface InitResult {
   /** The seeded paths that went into the commit — `created` minus the untracked config
    * (gitignored) and the empty starter directories; `committed` is `committedFiles.length > 0`. */
   committedFiles: string[];
+  /** Whether the seeded paths went into a commit (`committedFiles.length > 0`). */
   committed: boolean;
   /** True when the cwd was not a git repository and init created one (on a dry run: would). */
   repoInitialized: boolean;

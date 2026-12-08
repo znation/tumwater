@@ -477,6 +477,9 @@ interface PromptCommandTarget {
   body: string;
 }
 
+/** Split an incoming text into a `/prompt` target — the role word and body, with the body taken
+ * from the text after the gap the role word actually occupies — or null when the text does not
+ * start with `/prompt`. Validity (an available role, a non-empty body) is not checked here. */
 export function parsePromptCommand(text: string): PromptCommandTarget | null {
   const trimmed = text.trim();
   if (!/^\/prompt(\s|$)/.test(trimmed)) return null;
