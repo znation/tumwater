@@ -26,7 +26,7 @@ export function groupBy<T, K>(items: Iterable<T>, key: (item: T) => K): Map<K, T
  * list, main-known-failures.ts's knownMainFailures, cli-help.ts's suggestCommand candidates),
  * so those sites cannot drift on how a repeat is skipped. Returns a fresh array; the input
  * is never mutated. (The dashboard's
- * role-scope builder in ui/gui/gui-client-report.ts keeps its own copy by design: it runs
+ * role-scope builder in ui/gui/gui-client-report-chart.ts keeps its own copy by design: it runs
  * in the browser, where harness modules cannot be imported.) */
 export function distinctOrdered<T>(items: Iterable<T>): T[] {
   const seen: T[] = [];

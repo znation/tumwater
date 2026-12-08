@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GUI_CLIENT_REPORT_JS } from "../src/ui/gui/gui-client-report.js";
+import { GUI_CLIENT_REPORT_VIEWS_JS } from "../src/ui/gui/gui-client-report-views.js";
 import { GUI_CLIENT_REPORT_CHART_JS } from "../src/ui/gui/gui-client-report-chart.js";
 import { clientScope, clientRegion, ESC_LINE, iconStub, reportFormatStubs, identityMarkdown, errorPanelDiv, noopRecall, noopStore, noopMarkActive, byId } from "./helpers/gui-client-scope.js";
 import type { ReportData, ReportDay, ReportTotals } from "../src/report/report-types.js";
@@ -516,7 +517,7 @@ test("the Self-check reverted runs by role chart stacks per role and seriesHasAn
 });
 
 test("the Usage render chain gates the Self-check reverted runs by role chart right after Cut-off runs by role", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const cutOff = chain.indexOf('block("Cut-off runs by role"');
   const selfCheck = chain.indexOf('block("Self-check reverted runs by role"');
   const merged = chain.indexOf('block("Merged by role"');
@@ -685,7 +686,7 @@ test("block renders a chart card with a title tooltip (has-tip) only when a tip 
 test("the Usage render chain gates the Refusals by role chart right after Revisions by role", () => {
   // The usage view's render chain must name the Refusals by role chart exactly once, gated
   // on the series really carrying refusals, sitting right after the Revisions by role term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const revisions = chain.indexOf('block("Revisions by role"');
   const refusals = chain.indexOf('block("Refusals by role"');
   assert.ok(revisions >= 0, "the Revisions by role term exists");
@@ -699,7 +700,7 @@ test("the Usage render chain gates the Post-merge rejections by role chart right
   // The usage view's render chain must name the Post-merge rejections by role chart exactly
   // once, gated on the series really carrying post-merge rejections, sitting right after the
   // Rejections by role term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const rejections = chain.indexOf('block("Rejections by role"');
   const postMerge = chain.indexOf('block("Post-merge rejections by role"');
   assert.ok(rejections >= 0, "the Rejections by role term exists");
@@ -723,7 +724,7 @@ test("the Usage render chain gates the Dropped post-merge reviews by role chart 
   // The usage view's render chain must name the Dropped post-merge reviews by role chart
   // exactly once, gated on the series really carrying drops, right after the Post-merge
   // rejections by role term and before Revisions by role.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const postMerge = chain.indexOf('block("Post-merge rejections by role"');
   const dropped = chain.indexOf('block("Dropped post-merge reviews by role"');
   const revisions = chain.indexOf('block("Revisions by role"');
@@ -735,7 +736,7 @@ test("the Usage render chain gates the Dropped post-merge reviews by role chart 
 });
 
 test("the Usage render chain gates the Compactions charts right after Refusals by role", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const refusals = chain.indexOf('block("Refusals by role"');
   const compact = chain.indexOf('block("Compactions by role"');
   const checkpoint = chain.indexOf('block("Checkpoint compactions by role"');
@@ -754,7 +755,7 @@ test("the Usage render chain gates the Estimated spend by backend chart right af
   // The usage view's render chain must name the Estimated spend by backend chart exactly
   // once, gated on the series really carrying notionalByBackend, sitting right after the
   // Estimated spend by provider term, and team-only like that provider chart.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const provider = chain.indexOf('block("Estimated spend by provider"');
   const backend = chain.indexOf('block("Estimated spend by backend"');
   assert.ok(provider >= 0, "the Estimated spend by provider term exists");
@@ -768,7 +769,7 @@ test("the Usage render chain gates the Prompt tokens by role chart right after T
   // The usage view's render chain must name the Prompt tokens by role chart exactly once,
   // gated on the series really carrying promptTokensByRole, sitting after the Tokens by role
   // term and before the Spend by role term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const tokensOut = chain.indexOf('block("Tokens by role"');
   const prompt = chain.indexOf('block("Prompt tokens by role"');
   const spend = chain.indexOf('block("Spend by role"');
@@ -785,7 +786,7 @@ test("the Usage render chain gates the Cached prompt tokens by role chart right 
   // The usage view's render chain must name the Cached prompt tokens by role chart exactly
   // once, gated on the series really carrying cacheReadTokensByRole, sitting after the
   // Prompt tokens by role term and before the Spend by role term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const tokensOut = chain.indexOf('block("Tokens by role"');
   const prompt = chain.indexOf('block("Prompt tokens by role"');
   const cached = chain.indexOf('block("Cached prompt tokens by role"');
@@ -974,7 +975,7 @@ test("the Merge slot median chart draws one bar per timed day and seriesHasMerge
 });
 
 test("the Usage render chain gates the Merge slot median chart right after Merge wait median", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const wait = chain.indexOf('block("Merge wait median"');
   const slot = chain.indexOf('block("Merge slot median", chartMergeSlotMedian(d)');
   assert.ok(wait >= 0, "the Merge wait median term exists");
@@ -1066,7 +1067,7 @@ test("the Backlog lag median chart draws one bar per lagged day and seriesHasBac
 });
 
 test("the Usage render chain gates the Backlog lag median chart right after Backlog items done", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const items = chain.indexOf('block("Backlog items done"');
   const lag = chain.indexOf('block("Backlog lag median", chartBacklogLagMedian(d)');
   assert.ok(items >= 0, "the Backlog items done term exists");
@@ -1382,7 +1383,7 @@ test("the Usage render chain gates the Runs by model chart right after Merged by
   // The usage view's render chain must name the Runs by model chart once, team-only and
   // gated on the series really carrying a model, sitting right after the Merged by role term
   // the same team-only rule orders it after.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const merged = chain.indexOf('block("Merged by role"');
   const runs = chain.indexOf('block("Runs by model"');
   assert.ok(merged >= 0, "the Merged by role term exists");
@@ -1393,7 +1394,7 @@ test("the Usage render chain gates the Runs by model chart right after Merged by
 });
 
 test("the Usage render chain gates the Cut-off runs by role chart right after Failed runs by role", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const failed = chain.indexOf('block("Failed runs by role"');
   const cutOff = chain.indexOf('block("Cut-off runs by role"');
   const merged = chain.indexOf('block("Merged by role"');
@@ -1476,7 +1477,7 @@ test("the Prompt/Cached prompt tokens by model charts stack per model and share 
 });
 
 test("the Usage render chain gates the Prompt/Cached prompt tokens by model charts right after Tokens by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const tokens = chain.indexOf('block("Tokens by model"');
   const prompt = chain.indexOf('block("Prompt tokens by model"');
   const cached = chain.indexOf('block("Cached prompt tokens by model"');
@@ -1526,7 +1527,7 @@ test("the Cut-off runs by model chart stacks per model and seriesHasAny gates it
 });
 
 test("the Usage render chain gates the Cut-off runs by model chart right after Estimated spend by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const estimated = chain.indexOf('block("Estimated spend by model"');
   const cutOff = chain.indexOf('block("Cut-off runs by model"');
   const deferred = chain.indexOf('block("Deferred runs by reason"');
@@ -1570,7 +1571,7 @@ test("the Failed runs by model chart stacks per model and seriesHasAny gates it"
 });
 
 test("the Usage render chain gates the Failed runs by model chart right after Runs by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const runs = chain.indexOf('block("Runs by model"');
   const failed = chain.indexOf('block("Failed runs by model"');
   const tokens = chain.indexOf('block("Tokens by model"');
@@ -1613,7 +1614,7 @@ test("the Self-check reverted runs by model chart stacks per model and seriesHas
 });
 
 test("the Usage render chain gates the Self-check reverted runs by model chart right after Cut-off runs by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const cutOff = chain.indexOf('block("Cut-off runs by model"');
   const selfCheck = chain.indexOf('block("Self-check reverted runs by model"');
   const deferred = chain.indexOf('block("Deferred runs by reason"');
@@ -1656,7 +1657,7 @@ test("the Compactions by model chart stacks per model and seriesHasAny gates it"
 });
 
 test("the Usage render chain gates the Compactions by model chart right after Self-check reverted runs by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const selfCheck = chain.indexOf('block("Self-check reverted runs by model"');
   const compactions = chain.indexOf('block("Compactions by model"');
   const deferred = chain.indexOf('block("Deferred runs by reason"');
@@ -1700,7 +1701,7 @@ test("the Checkpoint compactions by model chart stacks per model and seriesHasAn
 });
 
 test("the Usage render chain gates the Checkpoint compactions by model chart right after Compactions by model", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const compactions = chain.indexOf('block("Compactions by model"');
   const checkpoints = chain.indexOf('block("Checkpoint compactions by model"');
   const deferred = chain.indexOf('block("Deferred runs by reason"');
@@ -1713,7 +1714,7 @@ test("the Usage render chain gates the Checkpoint compactions by model chart rig
 
 test("the Usage render chain gates the three model-keyed charts right after Runs by model", () => {
   // Three team-only gated terms, in order, each after the Runs by model term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const runs = chain.indexOf('block("Runs by model"');
   const tokens = chain.indexOf('block("Tokens by model"');
   const cost = chain.indexOf('block("Cost by model"');
@@ -1760,7 +1761,7 @@ test("reportMergeFailureOrder lists each reason once and chartMergeFailuresByRea
 });
 
 test("the Usage render chain gates the Merge failures by reason chart right after Merge failures by role", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const byRole = chain.indexOf('block("Merge failures by role"');
   const byReason = chain.indexOf('block("Merge failures by reason"');
   assert.ok(byRole >= 0, "the Merge failures by role term exists");
@@ -1800,7 +1801,7 @@ test("reportValidationGapOrder lists each tag once and chartValidationGaps stack
 });
 
 test("the Usage render chain gates the Validation gaps chart right after Merge failures by reason", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const byReason = chain.indexOf('block("Merge failures by reason"');
   const byGaps = chain.indexOf('block("Validation gaps", chartValidationGaps(d)');
   assert.ok(byReason >= 0, "the Merge failures by reason term exists");
@@ -1879,7 +1880,7 @@ test("the Usage render chain gates the Main red by test and Main red by merge ch
   // The usage view's render chain must name the Main red by test and Main red by merge charts
   // once each, team-only and gated on the series really carrying the map, sitting right after
   // the Main red time term each is the twin of.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const redTime = chain.indexOf('block("Main red time"');
   const byTest = chain.indexOf('block("Main red by test"');
   const byMerge = chain.indexOf('block("Main red by merge"');
@@ -1926,7 +1927,7 @@ test("the Usage render chain gates the Deferred runs by reason chart after Runs 
   // The usage view's render chain must name the Deferred runs by reason chart once, team-only
   // and gated on the series really carrying a reason, sitting right after the Runs by model
   // term the same team-only rule orders it after.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const runs = chain.indexOf('block("Runs by model"');
   const deferred = chain.indexOf('block("Deferred runs by reason"');
   assert.ok(runs >= 0, "the Runs by model term exists");
@@ -1970,7 +1971,7 @@ test("the Usage render chain draws the merge-share line under the stats grid whe
   // stats grid and above the charts, gated on the window really having merge runs. The gated
   // paragraphs live in reportTotalsParagraphs, which render calls between the summary and
   // the chart grid.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const summary = chain.indexOf("reportSummary(d)");
   const helper = chain.indexOf("function reportTotalsParagraphs");
   const call = chain.indexOf("reportTotalsParagraphs(d) +");
@@ -2022,7 +2023,7 @@ test("the Usage render chain draws the cost-per-commit lines under the merge-sha
   // The usage view's render chain must render the two cost-per-commit paragraphs directly under
   // the merge-share line and above the charts grid: the priced line always, the estimated line
   // gated on the window really having notional spend.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const merge = chain.indexOf("merge-share");
   const cost = chain.indexOf("cost-per-commit");
   const grid = chain.indexOf("grid-2 even");
@@ -2112,7 +2113,7 @@ test("heldByProviderHoldsText phrases the held-by-provider-holds line in the CLI
 });
 
 test("the Usage render chain draws the held-by-gates paragraph after the stats grid and before the merge-share paragraph", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const summary = chain.indexOf("reportSummary(d)");
   const helper = chain.indexOf("function reportTotalsParagraphs");
   const call = chain.indexOf("reportTotalsParagraphs(d) +");
@@ -2127,7 +2128,7 @@ test("the Usage render chain draws the held-by-gates paragraph after the stats g
 });
 
 test("the Usage render chain draws the held-by-role-caps paragraph after the held-by-gates paragraph and before the merge-share paragraph", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const gates = chain.indexOf("heldByGatesText(d.totals) ?");
   const roleCaps = chain.indexOf("heldByRoleCapsText(d.totals) ?");
   const merge = chain.indexOf("merge-share");
@@ -2139,7 +2140,7 @@ test("the Usage render chain draws the held-by-role-caps paragraph after the hel
 });
 
 test("the Usage render chain draws the held-by-provider-holds paragraph after the role-caps paragraph and before the merge-share paragraph", () => {
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const gates = chain.indexOf("heldByGatesText(d.totals) ?");
   const roleCaps = chain.indexOf("heldByRoleCapsText(d.totals) ?");
   const providerHolds = chain.indexOf("heldByProviderHoldsText(d.totals) ?");
@@ -2368,7 +2369,7 @@ test("the Failures release arm is throttle-safe and clears on a new arm or a cli
     postAction: (_path: string, body: unknown, pick: (d: unknown) => unknown) => { postedTests.push((body as { test: string }).test); return pick({ message: "ok" }); },
   };
   const keys = Object.keys(inject);
-  const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS].join("\n")}\nreturn { fetchReport, fetchFailures };`) as (...args: unknown[]) => { fetchReport(throttled?: boolean): Promise<void>; fetchFailures(): Promise<void> };
+  const run = new Function(...keys, `${[ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n")}\nreturn { fetchReport, fetchFailures };`) as (...args: unknown[]) => { fetchReport(throttled?: boolean): Promise<void>; fetchFailures(): Promise<void> };
   const { fetchReport, fetchFailures } = run(...keys.map((k) => inject[k as keyof typeof inject]));
   const click = () => { clickHandler!({}); };
 
@@ -2457,7 +2458,7 @@ test("the Usage render chain gates the GitHub issues by outcome chart right afte
   // The usage view's render chain must name the GitHub issues by outcome chart once, team-only
   // and gated on the series carrying a positive count, sitting right after the Deferred runs
   // by reason term.
-  const chain = GUI_CLIENT_REPORT_JS;
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
   const deferred = chain.indexOf('block("Deferred runs by reason"');
   const issues = chain.indexOf('block("GitHub issues by outcome"');
   assert.ok(deferred >= 0, "the Deferred runs by reason term exists");
