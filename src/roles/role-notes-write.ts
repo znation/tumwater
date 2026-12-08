@@ -120,6 +120,14 @@ export function parseRoleLessons(text: string): { nextId: number; lessons: RoleL
       );
     }
     nextId = Number(m[1]!);
+    // A digit run past Number.MAX_SAFE_INTEGER coerces to a float the render round-trip
+    // would rewrite as scientific notation (`L1e+21`) — unparseable by this same parser,
+    // bricking the store on the next write. Refuse the corrupt marker instead.
+    if (!Number.isSafeInteger(nextId)) {
+      throw new Error(
+        `the lessons file's next id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the marker line`,
+      );
+    }
   }
   const lessons: RoleLesson[] = [];
   let prev = 0;
@@ -135,6 +143,11 @@ export function parseRoleLessons(text: string): { nextId: number; lessons: RoleL
       );
     }
     const idNum = Number(m[1]!);
+    if (!Number.isSafeInteger(idNum)) {
+      throw new Error(
+        `a lessons id is not a whole number this size can hold (got L${m[1]!.slice(0, 40)}) — fix or clear the lessons file`,
+      );
+    }
     if (idNum <= prev) {
       throw new Error(`a lessons id is reused or out of order (L${idNum} follows L${prev})`);
     }

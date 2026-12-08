@@ -211,6 +211,23 @@ test("parseRoleLessons refuses a next-id counter that is not past the highest st
   assert.throws(() => parseRoleLessons("<!-- next: L1 -->\n- L2 (2026-11-12): a\n"), /not past its highest id/);
 });
 
+test("parseRoleLessons refuses a next-id marker whose digits are past the safe-integer range", () => {
+  // A 22-digit run coerces to 1e21 — a float the render round-trip would rewrite as
+  // "L1e+21", which this parser then refuses: a store bricked on the next write. The
+  // marker is refused at parse instead, with a message naming the corrupt line.
+  assert.throws(
+    () => parseRoleLessons("<!-- next: L1000000000000000000000 -->\n"),
+    /next id is not a whole number.*fix or clear the marker line/s,
+  );
+});
+
+test("parseRoleLessons refuses a lesson line whose id digits are past the safe-integer range", () => {
+  assert.throws(
+    () => parseRoleLessons("<!-- next: L1 -->\n- L1000000000000000000000 (2026-11-12): a\n"),
+    /lessons id is not a whole number.*fix or clear the lessons file/s,
+  );
+});
+
 test("validateRoleLesson accepts a single short paragraph and rejects empty, multi-line, and over-cap text", () => {
   assert.equal(validateRoleLesson("a real lesson"), null, "a short paragraph is valid");
   assert.match(validateRoleLesson("") ?? "", /must not be empty/);
