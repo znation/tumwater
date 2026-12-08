@@ -9,38 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Paseo plugin, part 3b/13: the plugin remembers each team checkout, runs one `tumwater paseo watch` child per it, and sends every notify line it reads as a Paseo notification (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires "Paseo plugin, part 3a/13 landed"; touches paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts test/paseo-plugin.test.ts)
-
-**Goal.** Part 3's main gain: the phone hears about a posted question, a red main, the budget cap
-or the team going down even while Paseo has the Tumwater agent closed and no app is open. It keeps
-the hand-offs part 8/13 expects in `paseo-watch.ts` (landed by 3a), `watchers.ts` and
-`checkouts.ts`.
-
-**Approach.**
-- `paseo-plugin/shared/settings.ts` defines the host-scoped `checkouts` document (version 1,
-  `{ cwd, workspaceId?, tumwaterAgentIds, lastTs? }[]`, default `[]`).
-- `paseo-plugin/server/checkouts.ts` adds a checkout from `agent.open.before` (never awaiting
-  anything slow, returning `undefined` so the request is unchanged) and `workspace.create.after`
-  when `tumwater paseo status` says its state is not `none`, records Tumwater agent ids, and drops
-  checkouts whose state turns `none`. At plugin start it watches every remembered checkout whose
-  state is `running`, `restarting` or `down` (a down team's events log still gets
-  `supervisor_exit`). No checkout is ever discovered by scanning the disk.
-- `paseo-plugin/server/watchers.ts` keeps one `spawnProcess` child of `tumwater paseo watch
-  --contract 1 --cwd <checkout> --since <lastTs>` per watched checkout (stdin piped), restarts it
-  5 s doubling to 5 min on repeated failure with the child's stderr going to the plugin log,
-  records each `cursor` line as `lastTs`, sends each `notify` line with
-  `server.notifications.send` (`open`: the checkout's latest Tumwater agent, else its workspace,
-  else none), and stops every child in the plugin's cleanup with `terminateProcess`.
-- `paseo-plugin/index.server.ts` wires the hooks and the watcher into the plugin's lifecycle.
-
-**Acceptance criteria.**
-- test/paseo-plugin.test.ts: opening a tumwater-provider agent in a team checkout records the
-  checkout and spawns one watch child for it; a `notify` line the fake child prints reaches
-  `server.notifications.send` with the checkout's latest Tumwater agent as `open`; a `cursor` line
-  updates `lastTs` in the settings document; a checkout whose state turns `none` is dropped and its
-  child stopped; plugin cleanup terminates every watch child.
-- `npm run paseo-plugin:check` passes.
-
 ### Paseo plugin, part 4/13: each Paseo workspace holding a team shows its team state, red main, open questions and spend as row badges, and Paseo's Usage view shows the day's spend against the cap (planned 2026-12-07 by the operator at the user's direction; design in plans/paseo-plugin.md "Status at a glance"; requires Paseo plugin part 1a/13, part 2/13, part 3a/13 and part 3b/13 landed; touches paseo-plugin/index.server.ts paseo-plugin/index.client.tsx paseo-plugin/server/status.ts paseo-plugin/server/usage.ts paseo-plugin/shared/status.ts paseo-plugin/client/badges.tsx test/paseo-plugin.test.ts)
 
 **Goal.** See every team's state from Paseo's sidebar and its spend in the Usage view, without

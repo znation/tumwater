@@ -1,33 +1,76 @@
 /** The plugin server entry: register the Tumwater provider, then run the handshake —
  * `tumwater paseo status --contract 1` with no `--cwd`. On failure it logs one line naming the
  * reason and what to update; the provider stays registered so its installation section can point
- * at the fix. Later parts (watcher, badges, hooks — plans/paseo-plugin.md "Series") gate their
- * registrations on this result. */
+ * at the fix. On success it registers the hooks that feed the checkout registry (part 3b/13) and
+ * the worktree copy hook, and starts the registry — which re-checks every remembered checkout
+ * and spawns one `tumwater paseo watch` child per watchable one. Later parts (badges, usage —
+ * plans/paseo-plugin.md "Series") gate their registrations on the same handshake. */
 
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { buildTumwaterProvider } from "./server/provider.js";
 import { TUMWATER_INSTALL_URL } from "./server/provider.js";
 import { registerWorktreeCopyHook } from "./server/worktree.js";
 import { runTumwaterPaseo } from "./server/tumwater-cli.js";
+import { createCheckoutRegistry, type CheckoutEnv } from "./server/checkouts.js";
+import { spawnTumwaterWatch } from "./server/watchers.js";
+import { defaultCheckoutsFile } from "./shared/settings.js";
 
 export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
   const unregisters: Array<() => void> = [];
   let disposed = false;
-  void handshake(server, unregisters, () => disposed);
+  const registry = createCheckoutRegistry(buildCheckoutEnv(server));
+  void handshake(server, unregisters, () => disposed, registry);
   return () => {
     disposed = true;
     for (const unregister of unregisters) unregister();
+    void registry.stop();
+  };
+}
+
+/** The checkout environment from the real SDK pieces: status through the CLI helper, children
+ * through the spawn glue, notifications through the server's notification channel. */
+function buildCheckoutEnv(server: PluginServerContext): CheckoutEnv {
+  return {
+    status: checkoutStatus,
+    spawnWatch: spawnTumwaterWatch,
+    notify: (input) => server.notifications.send(input),
+    log: (message) => console.error(`[tumwater] ${message}`),
+    file: defaultCheckoutsFile(),
+    schedule: (fn, delayMs) => {
+      const timer = setTimeout(fn, delayMs);
+      timer.unref();
+      return () => clearTimeout(timer);
+    },
+  };
+}
+
+/** One checkout's `tumwater paseo status --cwd <cwd>` row: its state and git toplevel, or
+ * undefined when the CLI could not answer or the answer carries no row. */
+async function checkoutStatus(cwd: string): Promise<{ state: string; toplevel: string | null } | undefined> {
+  const answer = await runTumwaterPaseo(["paseo", "status", "--cwd", cwd]);
+  if (!answer.ok) return undefined;
+  const value = answer.value as { checkouts?: unknown } | null;
+  const rows = value === null || typeof value !== "object" ? undefined : value["checkouts"];
+  const row = Array.isArray(rows) ? rows[0] : undefined;
+  if (row === null || typeof row !== "object") return undefined;
+  const record = row as { state?: unknown; toplevel?: unknown };
+  if (typeof record["state"] !== "string") return undefined;
+  return {
+    state: record["state"],
+    toplevel: typeof record["toplevel"] === "string" ? record["toplevel"] : null,
   };
 }
 
 /** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
  * with no `--cwd`. On failure it logs one line naming the reason and what to update; on success
- * the hooks gate their registration (today: the worktree config copy, server/worktree.ts). */
+ * the hooks gate their registration (the worktree config copy, server/worktree.ts, and the
+ * checkout registry's two hooks, server/checkouts.ts) and the registry starts. */
 async function handshake(
   server: PluginServerContext,
   unregisters: Array<() => void>,
   disposed: () => boolean,
+  registry: ReturnType<typeof createCheckoutRegistry>,
 ): Promise<void> {
   const answer = await runTumwaterPaseo(["paseo", "status"]);
   if (!answer.ok) {
@@ -36,7 +79,19 @@ async function handshake(
   }
   // The handshake spawns a subprocess, so dispose can run before this point: if it already
   // has, unregister at once instead of leaking a hook past the server's teardown.
-  const unregister = registerWorktreeCopyHook(server);
-  if (disposed()) unregister();
-  else unregisters.push(unregister);
+  const register = (): Array<() => void> => {
+    const unopenedAgent = server.addHook("agent.open.before", async (payload) => {
+      registry.handleAgentOpen(payload.request);
+    });
+    const unopenedWorkspace = server.addHook("workspace.create.after", async (payload) => {
+      registry.handleWorkspaceCreate(payload.workspace);
+    });
+    return [unopenedAgent, unopenedWorkspace, registerWorktreeCopyHook(server)];
+  };
+  if (disposed()) {
+    for (const unregister of register()) unregister();
+    return;
+  }
+  unregisters.push(...register());
+  void registry.start();
 }

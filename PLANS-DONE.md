@@ -5,6 +5,53 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Paseo plugin, part 3b/13: the plugin remembers each team checkout, runs one `tumwater paseo watch` child per it, and sends every notify line it reads as a Paseo notification (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires "Paseo plugin, part 3a/13 landed"; touches paseo-plugin/index.server.ts paseo-plugin/server/checkouts.ts paseo-plugin/server/watchers.ts paseo-plugin/shared/settings.ts paseo-plugin/shared/watch-lines.ts paseo-plugin/tsconfig.json paseo-plugin/package.json test/paseo-plugin-checkouts.test.ts) — done 2026-12-07 by the feature role
+
+**Goal.** Part 3's main gain: the phone hears about a posted question, a red main, the budget cap
+or the team going down even while Paseo has the Tumwater agent closed and no app is open. It keeps
+the hand-offs part 8/13 expects in `paseo-watch.ts` (landed by 3a), `watchers.ts` and
+`checkouts.ts`.
+
+**Approach.**
+- `paseo-plugin/shared/settings.ts` defines the host-scoped `checkouts` document (version 1,
+  `{ cwd, workspaceId?, tumwaterAgentIds, lastTs? }[]`, default `[]`).
+- `paseo-plugin/server/checkouts.ts` adds a checkout from `agent.open.before` (never awaiting
+  anything slow, returning `undefined` so the request is unchanged) and `workspace.create.after`
+  when `tumwater paseo status` says its state is not `none`, records Tumwater agent ids, and drops
+  checkouts whose state turns `none`. At plugin start it watches every remembered checkout whose
+  state is `running`, `restarting` or `down` (a down team's events log still gets
+  `supervisor_exit`). No checkout is ever discovered by scanning the disk.
+- `paseo-plugin/server/watchers.ts` keeps one `spawnProcess` child of `tumwater paseo watch
+  --contract 1 --cwd <checkout> --since <lastTs>` per watched checkout (stdin piped), restarts it
+  5 s doubling to 5 min on repeated failure with the child's stderr going to the plugin log,
+  records each `cursor` line as `lastTs`, sends each `notify` line with
+  `server.notifications.send` (`open`: the checkout's latest Tumwater agent, else its workspace,
+  else none), and stops every child in the plugin's cleanup with `terminateProcess`.
+- `paseo-plugin/index.server.ts` wires the hooks and the watcher into the plugin's lifecycle.
+
+**Acceptance criteria.**
+- test/paseo-plugin-checkouts.test.ts: opening a tumwater-provider agent in a team checkout records the
+  checkout and spawns one watch child for it; a `notify` line the fake child prints reaches
+  `server.notifications.send` with the checkout's latest Tumwater agent as `open`; a `cursor` line
+  updates `lastTs` in the settings document; a checkout whose state turns `none` is dropped and its
+  child stopped; plugin cleanup terminates every watch child.
+- `npm run paseo-plugin:check` passes.
+
+**As built.** The checkouts document is persisted as a JSON file the plugin owns
+(`~/.config/tumwater-paseo/checkouts.json`), not a Paseo `registerSettings` document: SDK 0.18.2
+gives a plugin server only `read()` and `subscribe()` on registered settings — writes are the
+client's `settings.<id>.write` RPC — so the server could not record `lastTs` there. P5's "one
+host-scoped settings document, only as the plugin's own state, never shown" still holds. The
+behaviour lives in the registry factory (`server/checkouts.ts`, an injected environment: status,
+spawn, notify, log, file, timer) and the pure line/backoff helpers (`shared/watch-lines.ts`);
+`server/watchers.ts` is the only module touching the SDK's process APIs. The acceptance tests run
+with a fake environment — no process, no timer — in `test/paseo-plugin-checkouts.test.ts`; the
+static `test/paseo-plugin.test.ts` is unchanged. Two package files changed so the root suite can
+import and compile the plugin's server code: `package.json` gains `"type": "module"` and
+`tsconfig.json`'s `types` gains `"node"` (the `@types/node` already pinned in the lockfile).
+Card lines parse through to an optional `onCard` sink for part 8/13; a restart backoff counts a
+child that stayed up 60 s or more as healthy and restarts the backoff over.
+
 ### The numeric defaults docs/how-it-works.md quotes are pinned to the code constants they cite — a docs-parity test extracts each quoted figure from the prose and compares it against the exported constant, so a retuned timeout, cooldown or cap cannot leave the guide stale (planned 2026-12-07 by the plan role; anchors src/build/build-check-detect.ts `BUILD_CHECK_TIMEOUT_MS`, src/config/config-views.ts `REVIEW_TIMEOUT_S`/`FALLBACK_REVIEW_TIMEOUT_S`, src/config/config.ts `defaultConfig` (`diskHoldGB`), src/baseline/main-guardrails.ts `QUARANTINE_AGE_MS`/`QUARANTINE_WARN_COUNT`, src/review/known-flakes.ts `QUARANTINE_MAX`, src/budget/fallback-breaker.ts `FALLBACK_BREAKER_POLICY`, src/roles/role-notes-write.ts `ROLE_NOTES_MAX_BYTES`/`ROLE_LESSONS_MAX_COUNT`/`ROLE_LESSON_MAX_BYTES`/`ROLE_LESSONS_MAX_BYTES`, src/baseline/main-watch-full.ts `fullIntervalMs`; touches a new test/docs-how-it-works.test.ts and docs/how-it-works.md only where a quoted figure disagrees — done 2026-12-07 by the feature role)
 
 **Goal.** docs/how-it-works.md quotes concrete figures in prose — `check.timeoutSeconds` (default 300),
