@@ -5,6 +5,38 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### The numeric defaults docs/how-it-works.md quotes are pinned to the code constants they cite — a docs-parity test extracts each quoted figure from the prose and compares it against the exported constant, so a retuned timeout, cooldown or cap cannot leave the guide stale (planned 2026-12-07 by the plan role; anchors src/build/build-check-detect.ts `BUILD_CHECK_TIMEOUT_MS`, src/config/config-views.ts `REVIEW_TIMEOUT_S`/`FALLBACK_REVIEW_TIMEOUT_S`, src/config/config.ts `defaultConfig` (`diskHoldGB`), src/baseline/main-guardrails.ts `QUARANTINE_AGE_MS`/`QUARANTINE_WARN_COUNT`, src/review/known-flakes.ts `QUARANTINE_MAX`, src/budget/fallback-breaker.ts `FALLBACK_BREAKER_POLICY`, src/roles/role-notes-write.ts `ROLE_NOTES_MAX_BYTES`/`ROLE_LESSONS_MAX_COUNT`/`ROLE_LESSON_MAX_BYTES`/`ROLE_LESSONS_MAX_BYTES`, src/baseline/main-watch-full.ts `fullIntervalMs`; touches a new test/docs-how-it-works.test.ts and docs/how-it-works.md only where a quoted figure disagrees — done 2026-12-07 by the feature role)
+
+**Goal.** docs/how-it-works.md quotes concrete figures in prose — `check.timeoutSeconds` (default 300),
+`review.timeoutSeconds` (default 900; at least 3600 free), `diskHoldGB` (default 10), quarantine
+(newest 100; age past 3 days; warn past 10 tests), the note 4 KB cap, the lessons store (12 lessons,
+300 bytes each, 2 KB), the fallback cool-down (5 minutes doubling to at most 30), and the full-check
+interval (default 60). None is pinned by any test: test/config-doc.test.ts covers docs/config.md's
+table only, and test/docs-commands.test.ts covers command and doctor-row names only. A retuned
+constant retires these quotes silently.
+
+**Approach.** A new test file reads docs/how-it-works.md and asserts each quoted figure against the
+exported constant it cites — converting units where the doc quotes derived values (e.g.
+`BUILD_CHECK_TIMEOUT_MS` 300_000 ms against "default 300" seconds; `QUARANTINE_AGE_MS` against
+"3 days"; `ROLE_LESSONS_MAX_BYTES`/1024 against "2 KB"; `FALLBACK_BREAKER_POLICY.cooldownMs` and
+`maxCooldownMs` against "5 minutes" and "30"; `fullIntervalMs`'s fallback 60 against "default 60",
+which the test reads by importing the module if the helper is not exported, or by pinning the
+doc's figure against a small exported constant if one is added). Each assertion names the doc
+phrase it checks so a failure points at the stale sentence. Where a figure in the doc disagrees
+with the code today, correct the doc in the same change — the spot-check on 2026-12-07 found every
+quoted figure matching, so this should be a no-op for the doc.
+
+**Acceptance criteria.**
+- `node dist/test/test-runner.js docs-how-it-works` passes on an unmodified tree (every quoted
+  figure matches the code, per the 2026-12-07 spot-check).
+- Changing `REVIEW_TIMEOUT_S` in src/config/config-views.ts to a different value makes the test
+  fail, naming the `review.timeoutSeconds` (default 900 …) sentence in docs/how-it-works.md.
+- Changing `QUARANTINE_MAX` in src/review/known-flakes.ts makes the test fail on the
+  "newest 100" sentence.
+- The project's check passes; no src file's behavior changes — the only possible src edit is
+  exporting `fullIntervalMs` (or an equivalent constant) if the implementer chooses that route,
+  and docs/how-it-works.md changes only where a figure disagrees with the code.
+
 ### Paseo plugin, part 3a/13: `tumwater paseo watch` follows a checkout's events log and prints one JSON line per notify-worthy event, and `tumwater paseo test-notify` appends a test event, so the CLI side of the notify route can be checked end to end (planned 2026-12-07 by the plan role, splitting part 3/13 after the feature run held it too large for one run; design in plans/paseo-plugin.md "Which checkouts the plugin watches" and "The watcher"; requires Paseo plugin part 1a/13 and part 2/13 landed; touches src/paseo/paseo-watch.ts src/paseo/paseo-notify-line.ts src/events/event-notify.ts src/cli/cli-paseo.ts src/cli/cli-flag-specs.ts src/cli/cli-help-text.ts docs/cli.md test/paseo-watch.test.ts) — done 2026-12-07 by the feature role
 
 **Goal.** Everything the plugin-side part 3b/13 needs from the CLI: a per-checkout command that

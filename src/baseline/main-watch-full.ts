@@ -37,12 +37,18 @@ import { headOf, markWatched, type MainWatchState } from "./main-watch-state.js"
  * every poll. */
 export const FULL_RETRY_BACKOFF_MS = 5 * 60_000;
 
+/** The default `check.fullIntervalMinutes` the doc quotes (docs/how-it-works.md: "default
+ * 60"); fullIntervalMs falls back to it when the setting is absent or a torn slice. Exported so
+ * the docs-parity test can pin the doc's figure to it. */
+export const FULL_INTERVAL_DEFAULT_MINUTES = 60;
+
 /** The interval in milliseconds the full check's due decision measures against: the config's
- * `check.fullIntervalMinutes`, the default 60 when absent or a torn slice, or 0 — one full run
- * per new code head — when the operator set it to 0 (Hourly full check, part 2b/4). */
+ * `check.fullIntervalMinutes`, FULL_INTERVAL_DEFAULT_MINUTES when absent or a torn slice, or 0 —
+ * one full run per new code head — when the operator set it to 0 (Hourly full check, part 2b/4). */
 function fullIntervalMs(config: TumwaterConfig): number {
   const minutes = config.check?.fullIntervalMinutes;
-  return (typeof minutes === "number" && Number.isFinite(minutes) ? minutes : 60) * 60_000;
+  return (typeof minutes === "number" && Number.isFinite(minutes) ? minutes : FULL_INTERVAL_DEFAULT_MINUTES)
+    * 60_000;
 }
 
 /** The full check's scheduling for `tip` (Hourly full check, part 2b/4): find the newest

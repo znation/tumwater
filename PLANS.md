@@ -215,38 +215,6 @@ operator's hand steps are only the screenshots, the publish and the submission.
 - Hand step HP3 in plans/paseo-plugin.md (release, screenshots, publish, registry) is the
   operator's.
 
-### The numeric defaults docs/how-it-works.md quotes are pinned to the code constants they cite — a docs-parity test extracts each quoted figure from the prose and compares it against the exported constant, so a retuned timeout, cooldown or cap cannot leave the guide stale (planned 2026-12-07 by the plan role; anchors src/build/build-check-detect.ts `BUILD_CHECK_TIMEOUT_MS`, src/config/config-views.ts `REVIEW_TIMEOUT_S`/`FALLBACK_REVIEW_TIMEOUT_S`, src/config/config.ts `defaultConfig` (`diskHoldGB`), src/baseline/main-guardrails.ts `QUARANTINE_AGE_MS`/`QUARANTINE_WARN_COUNT`, src/review/known-flakes.ts `QUARANTINE_MAX`, src/budget/fallback-breaker.ts `FALLBACK_BREAKER_POLICY`, src/roles/role-notes-write.ts `ROLE_NOTES_MAX_BYTES`/`ROLE_LESSONS_MAX_COUNT`/`ROLE_LESSON_MAX_BYTES`/`ROLE_LESSONS_MAX_BYTES`, src/baseline/main-watch-full.ts `fullIntervalMs`; touches a new test/docs-how-it-works.test.ts and docs/how-it-works.md only where a quoted figure disagrees)
-
-**Goal.** docs/how-it-works.md quotes concrete figures in prose — `check.timeoutSeconds` (default 300),
-`review.timeoutSeconds` (default 900; at least 3600 free), `diskHoldGB` (default 10), quarantine
-(newest 100; age past 3 days; warn past 10 tests), the note 4 KB cap, the lessons store (12 lessons,
-300 bytes each, 2 KB), the fallback cool-down (5 minutes doubling to at most 30), and the full-check
-interval (default 60). None is pinned by any test: test/config-doc.test.ts covers docs/config.md's
-table only, and test/docs-commands.test.ts covers command and doctor-row names only. A retuned
-constant retires these quotes silently.
-
-**Approach.** A new test file reads docs/how-it-works.md and asserts each quoted figure against the
-exported constant it cites — converting units where the doc quotes derived values (e.g.
-`BUILD_CHECK_TIMEOUT_MS` 300_000 ms against "default 300" seconds; `QUARANTINE_AGE_MS` against
-"3 days"; `ROLE_LESSONS_MAX_BYTES`/1024 against "2 KB"; `FALLBACK_BREAKER_POLICY.cooldownMs` and
-`maxCooldownMs` against "5 minutes" and "30"; `fullIntervalMs`'s fallback 60 against "default 60",
-which the test reads by importing the module if the helper is not exported, or by pinning the
-doc's figure against a small exported constant if one is added). Each assertion names the doc
-phrase it checks so a failure points at the stale sentence. Where a figure in the doc disagrees
-with the code today, correct the doc in the same change — the spot-check on 2026-12-07 found every
-quoted figure matching, so this should be a no-op for the doc.
-
-**Acceptance criteria.**
-- `node dist/test/test-runner.js docs-how-it-works` passes on an unmodified tree (every quoted
-  figure matches the code, per the 2026-12-07 spot-check).
-- Changing `REVIEW_TIMEOUT_S` in src/config/config-views.ts to a different value makes the test
-  fail, naming the `review.timeoutSeconds` (default 900 …) sentence in docs/how-it-works.md.
-- Changing `QUARANTINE_MAX` in src/review/known-flakes.ts makes the test fail on the
-  "newest 100" sentence.
-- The project's check passes; no src file's behavior changes — the only possible src edit is
-  exporting `fullIntervalMs` (or an equivalent constant) if the implementer chooses that route,
-  and docs/how-it-works.md changes only where a figure disagrees with the code.
-
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
