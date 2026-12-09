@@ -185,6 +185,85 @@ Acceptance criteria:
   existing tests pass unchanged.
 - The project's check (`npm run test`) is green.
 
+### Re-route an issue the mirror already mirrored when its GitHub copy changes afterwards — an edit or a new comment sets the issue back in the queue instead of leaving the mirroring entry stale (planned 2026-12-08 by the director role from a user request; independent of the in-flight wake and docs-pinning entries — no shared files beyond the GitHub-mirror tests)
+
+User request 2026-12-08: "Do GitHub issues that are mirrored take into account edits after the
+fact, or further comments/replies on the issue? They should." Today they do not: once a
+`### ` heading carries `mirrors GitHub issue #<n>`, `nextIssuePrompt`
+(src/github/issue-queue.ts) skips the issue on every poll (`if (mirrors.has(row.number) &&
+!isReopened(ledger, row)) continue;`), so a later edit or comment on the GitHub issue never
+reaches the director and the mirroring entry can drift silently from what the thread now says.
+The only change signals that exist today are `isDeclinedHold` (a declined issue offered again
+once its `updatedAt` differs) and `isReopened` (tied to a `closed` record). A mirrored issue has
+neither.
+
+Goal: the scan records, per mirrored issue, the `updatedAt` it was mirrored at; a later `updatedAt`
+change on GitHub's copy (which covers a body/title edit and a new comment alike — GitHub bumps
+`updated_at` on both) makes the issue due again in the queue, with a prompt that says the thread
+moved since mirroring so the director updates the existing entry in place rather than mirroring
+the issue a second time.
+
+Approach:
+- Ledger (src/github/github-issues-state.ts): add an optional field
+  `mirrored?: Record<string, { updatedAt: string; at: number }>` — the issue's `updatedAt` as of
+  the scan that first observed it mirrored, and when that scan ran. Add a predicate
+  `isMirroredChanged(ledger, row)`: the row is mirrored, a `mirrored` record exists for it, and
+  `record.updatedAt !== row.updatedAt` (exact string equality, the same comparison rule
+  `isDeclinedHold` uses — a mismatch fails open toward offering, never toward hiding). Absent
+  record or equal strings: not changed. Also read the predicate in `githubIssuesSummary` so a
+  changed-mirrored issue counts in the `unmirrored` fold the banner and status read (the fold's
+  doc comment names the new condition).
+- Scan (src/github/issue-scan.ts, `scanGithubIssues`): inside the ledger rewrite, for each listed
+  open trusted row that is mirrored, write `mirrored[<n>] = { updatedAt: row.updatedAt, at: now }
+  ` only when no record exists yet or the existing record's `updatedAt` equals the row's previous
+  one from `previous` — i.e. the baseline moves forward only while the issue is quiet, so an edit
+  that lands before the scan sees the mirror still baselines at the edited state rather than
+  silently absorbing silent drift. A row whose `updatedAt` differs from the recorded baseline is
+  left alone: the record stays at the mirrored state until the queue re-offers and the director's
+  next run merges an updated entry, at which point the quiet scan re-baselines. Drop the record
+  when the issue leaves the open list (it rides the same spot as the `closedRows` reopen filter).
+- Queue (src/github/issue-queue.ts, `nextIssuePrompt`): the mirror skip becomes
+  `if (mirrors.has(row.number) && !isReopened(ledger, row) && !isMirroredChanged(ledger, row))
+  continue;` — the changed-mirrored issue then falls through the existing queued-hold, declined
+  and fixed gates untouched (a `fixedIn` record still settles it permanently, and the 24 h hold
+  still applies to a re-offer that already happened). In `composePrompt`, when
+  `isMirroredChanged` holds, extend the preamble: `... and its backlog entry mirrors it, but the
+  issue was edited or commented on afterwards (<updatedAt>)` — and the fixed ask already routes
+  "if an existing entry already covers it, add that phrase to the entry instead", which is the
+  right instruction for this case; no ask change needed.
+- `queueOneIssue` is unedited: its `queued[<n>]` record (with the `updatedAt` it saw) already
+  governs the re-offer hold, and `restoreIssueTimedHold`'s double-mirror guard stands — the
+  re-offer only fires after the baseline scan observed the merged mirror.
+
+Edge cases the plan holds:
+- A `mirrored` record for an issue that stops being mirrored (entry retired) simply stops being
+  read — `mirrors.has` is false — and the record drops with the row when it leaves the open list.
+- Untrusted issues keep never being offered (the `row.trusted` gate is ahead of the mirror skip).
+- The `retiredOnly` ledger list and the close pass (src/github/issue-close.ts) are unedited.
+
+Files touched: src/github/github-issues-state.ts (`GithubIssuesLedger.mirrored`,
+`isMirroredChanged`, the `unmirrored` fold), src/github/issue-scan.ts (`scanGithubIssues` baseline
+recording), src/github/issue-queue.ts (`nextIssuePrompt` skip, `composePrompt` preamble),
+test/github-issues-state.test.ts, test/github-issue-scan.test.ts, test/github-issue-queue.test.ts
+(new cases), docs/steering.md (the mirror paragraph — one added sentence: a mirrored issue whose
+GitHub copy is later edited or commented on goes back to the director to update its entry),
+docs/invariants.md (extend the INV-DE block's guarantee text with the changed-mirrored re-offer,
+and its Binds/Pinned-by lists).
+
+Acceptance criteria:
+- State test: `isMirroredChanged` is false with no record, true on a differing `updatedAt`, false
+  on an equal one; the `unmirrored` fold counts a changed-mirrored trusted issue and not an
+  unchanged one.
+- Scan test: a scan that first sees an issue mirrored writes the `mirrored` baseline; a later scan
+  with a changed `updatedAt` keeps the baseline; a quiet scan re-baselines after the mismatch has
+  been settled; an issue leaving the open list drops its record.
+- Queue test: a mirrored issue with a changed baseline is offered again past the mirror skip, while
+  an unchanged mirrored issue is still skipped; the composed prompt's preamble names the
+  edit/comment; the existing declined/fixed/hold tests pass unchanged.
+- docs/invariants.md's INV-DE block and docs/steering.md's mirror paragraph state the new
+  behavior.
+- The project's check (`npm run test`) is green.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
