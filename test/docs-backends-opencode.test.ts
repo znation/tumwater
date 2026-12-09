@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsSection } from "./helpers/backends-doc.js";
 import { opencodeConfigContent } from "../src/agent/opencode/opencode-config.js";
 import {
   opencodeBackend,
@@ -22,15 +23,9 @@ import { tmpdir, makeRepo, headSha } from "./fixtures/repo-fixtures.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
-/** The OpenCode section of docs/backends.md: from its `## OpenCode` heading to the next `## `
- * heading, with newlines flattened to spaces so a sentence read across wrapped lines still
- * matches one regex. */
+/** The OpenCode section of docs/backends.md, flattened to one line by the shared loader. */
 function openCodeSection(): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const start = lines.findIndex((l) => l.startsWith("## OpenCode"));
-  assert.ok(start >= 0, "docs/backends.md must contain a `## OpenCode` section");
-  const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
-  return lines.slice(start, end === -1 ? lines.length : end).join("\n").replace(/\s+/g, " ");
+  return backendsSection(fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8"), "## OpenCode");
 }
 
 /** Parse the injected config opencodeConfigContent builds for `opts`. */

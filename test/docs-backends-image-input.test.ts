@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsSection } from "./helpers/backends-doc.js";
 import { seamImageInput } from "../src/agent/image-input.js";
 import { piModelImageInput, type PiModelDef } from "../src/pi/pi-models.js";
 import { claudeBackend } from "../src/agent/claude/claude-backend.js";
@@ -25,21 +26,10 @@ import { setEnv } from "./helpers/env.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
-/** The "## Image input" section of docs/backends.md flattened to one line (all runs of
- * whitespace collapsed to single spaces), so the section's line wraps near column 100 never
- * interfere with a claim's wording. */
+/** The "## Image input" section of docs/backends.md flattened to one line by the shared
+ * loader, so the section's line wraps near column 100 never interfere with a claim's wording. */
 function imageSection(): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const start = lines.findIndex((l) => l.startsWith("## Image input"));
-  assert.ok(start >= 0, "docs/backends.md must contain the ## Image input section");
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if ((lines[i] ?? "").startsWith("## ")) {
-      end = i;
-      break;
-    }
-  }
-  return lines.slice(start, end).join(" ").replace(/\s+/g, " ");
+  return backendsSection(fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8"), "## Image input");
 }
 
 /** A provider map with one text-only model and one vision model, the shape pi's models.json

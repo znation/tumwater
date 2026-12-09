@@ -22,6 +22,18 @@ export function backendsParagraph(lead: string): string {
   return body.join(" ");
 }
 
+/** One docs/backends.md section: from its `headingPrefix` heading line to the next `## `
+ * heading (or end of file), with all whitespace runs collapsed to single spaces so a sentence
+ * read across wrapped lines still matches one regex. Shared by the docs-backends pin tests.
+ * `doc` is the file's text, so a caller reading it once for several sections pays one read. */
+export function backendsSection(doc: string, headingPrefix: string): string {
+  const lines = doc.split("\n");
+  const start = lines.findIndex((l) => l.startsWith(headingPrefix));
+  assert.ok(start >= 0, `docs/backends.md must contain a section heading ${JSON.stringify(headingPrefix)}`);
+  const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
+  return lines.slice(start, end === -1 ? lines.length : end).join(" ").replace(/\s+/g, " ");
+}
+
 /** The inline code spans (backtick fragments) of a docs/backends.md paragraph, in order. */
 export function backendsCodeSpans(text: string): string[] {
   return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");

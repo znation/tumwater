@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsSection } from "./helpers/backends-doc.js";
 import { routeModel } from "../src/config/config-model-selector.js";
 
 /** The README's "Default models by backend" tier table is pinned to what `routeModel`
@@ -92,15 +93,6 @@ test("docs-model-defaults: README tier table matches routeModel for every backen
  * the same drift risk applies, so the ids named in each section's tier-default sentence
  * are pinned to `routeModel` the same way the README table is. */
 
-/** The text of one backends.md section: from its heading line to the next `## ` heading. */
-function backendSection(doc: string, headingPrefix: string): string {
-  const lines = doc.split("\n");
-  const start = lines.findIndex((l) => l.startsWith(headingPrefix));
-  assert.ok(start >= 0, `docs/backends.md must contain a section heading ${JSON.stringify(headingPrefix)}`);
-  const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
-  return lines.slice(start, end === -1 ? lines.length : end).join(" ").replace(/\s+/g, " ");
-}
-
 test("docs-model-defaults: backends.md claude/codex tier-default ids match routeModel", () => {
   const doc = fs.readFileSync(path.join(ROOT, "docs", "backends.md"), "utf8");
   const sections: [string, string][] = [
@@ -108,7 +100,7 @@ test("docs-model-defaults: backends.md claude/codex tier-default ids match route
     ["codex", "## Codex ("],
   ];
   for (const [backend, headingPrefix] of sections) {
-    const section = backendSection(doc, headingPrefix);
+    const section = backendsSection(doc, headingPrefix);
     const sentence = /`([^\s`]+)` strong[^\n]*?`([^\s`]+)` default and small/.exec(section);
     assert.ok(
       sentence !== null,
