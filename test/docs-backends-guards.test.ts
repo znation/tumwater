@@ -6,10 +6,7 @@
 // test/run-resume.test.ts and test/command-shape.test.ts; this file only pins the doc.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
+import { backendsParagraph, backendsCodeSpans } from "./helpers/backends-doc.js";
 import { TOP_LEVEL_KEYS } from "../src/config/config-schema.js";
 import { defaultConfig } from "../src/config/config.js";
 import { stallThresholdMs } from "../src/pi/command-shape.js";
@@ -17,31 +14,9 @@ import { claudeArgs } from "../src/agent/claude/claude-args.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import type { OpenToolCall } from "../src/pi/pi-event-line.js";
 
-const ROOT = repoRoot(fileURLToPath(import.meta.url));
-
-/** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
- * line (the file separates paragraphs with blank lines). */
-function paragraph(lead: string): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const anchor = lines.findIndex((l) => l.startsWith(lead));
-  assert.ok(anchor >= 0, `docs/backends.md must contain the ${JSON.stringify(lead)} paragraph`);
-  const body: string[] = [lines[anchor] ?? ""];
-  for (let i = anchor + 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") break;
-    body.push(line);
-  }
-  return body.join(" ");
-}
-
-/** The inline code spans (backtick fragments) of a paragraph, in order. */
-function codeSpans(text: string): string[] {
-  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
-}
-
 test("docs-backends-guards: the Per-run cap paragraph quotes real config keys and claude's flag", () => {
-  const text = paragraph("**Per-run cap.**");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("**Per-run cap.**");
+  const spans = backendsCodeSpans(text);
 
   // The config keys the paragraph quotes: identifier-like spans (no dash, dot or space, so
   // `--max-budget-usd` is excluded), minus `handoff` — a resume cause, not a config key.
@@ -74,8 +49,8 @@ test("docs-backends-guards: the Per-run cap paragraph quotes real config keys an
 });
 
 test("docs-backends-guards: the Stalled tool calls paragraph's threshold numbers match the code", () => {
-  const text = paragraph("**Stalled tool calls.**");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("**Stalled tool calls.**");
+  const spans = backendsCodeSpans(text);
   assert.ok(
     spans.includes("toolCallStallSeconds"),
     "docs/backends.md's Stalled tool calls paragraph must quote `toolCallStallSeconds`",

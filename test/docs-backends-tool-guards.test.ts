@@ -11,35 +11,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsParagraph, backendsCodeSpans } from "./helpers/backends-doc.js";
 import { writeGuardSettings } from "../src/agent/claude/claude-write-guard.js";
 import { patternKillRefusal, PATTERN_KILL_REFUSAL } from "../src/agent/kill-guard.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
-/** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
- * line (the file separates paragraphs with blank lines). */
-function paragraph(lead: string): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const anchor = lines.findIndex((l) => l.startsWith(lead));
-  assert.ok(anchor >= 0, `docs/backends.md must contain the ${JSON.stringify(lead)} paragraph`);
-  const body: string[] = [lines[anchor] ?? ""];
-  for (let i = anchor + 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") break;
-    body.push(line);
-  }
-  return body.join(" ");
-}
-
-/** The inline code spans (backtick fragments) of a paragraph, in order. */
-function codeSpans(text: string): string[] {
-  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
-}
-
 test("docs-backends-tool-guards: the tool guards paragraph's two PreToolUse groups match writeGuardSettings", () => {
-  const text = paragraph("**The tool guards.**");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("**The tool guards.**");
+  const spans = backendsCodeSpans(text);
 
   const settings = JSON.parse(writeGuardSettings(tmpdir())) as {
     hooks?: { PreToolUse?: { matcher?: string }[] };
@@ -66,8 +47,8 @@ test("docs-backends-tool-guards: the tool guards paragraph's two PreToolUse grou
 });
 
 test("docs-backends-tool-guards: the tool guards paragraph's cited src paths exist", () => {
-  const text = paragraph("**The tool guards.**");
-  const srcPaths = codeSpans(text).filter((s) => s.startsWith("src/") && s.endsWith(".ts"));
+  const text = backendsParagraph("**The tool guards.**");
+  const srcPaths = backendsCodeSpans(text).filter((s) => s.startsWith("src/") && s.endsWith(".ts"));
   assert.ok(srcPaths.length >= 3, `the tool guards paragraph must cite the three rule-home paths, found ${srcPaths.length}`);
   for (const p of srcPaths) {
     assert.ok(

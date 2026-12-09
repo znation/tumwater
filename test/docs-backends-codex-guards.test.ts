@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsParagraph, backendsCodeSpans } from "./helpers/backends-doc.js";
 import { patternKillRefusal, PATTERN_KILL_REFUSAL } from "../src/agent/kill-guard.js";
 import {
   codexHookArg,
@@ -21,26 +22,6 @@ import { codexArgs, HARNESS_CODEX_FLAGS, isHarnessCodexConfigKey } from "../src/
 import { codexHookTrustPath } from "../src/paths.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-
-/** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
- * line (the file separates paragraphs with blank lines). */
-function paragraph(lead: string): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const anchor = lines.findIndex((l) => l.startsWith(lead));
-  assert.ok(anchor >= 0, `docs/backends.md must contain the ${JSON.stringify(lead)} paragraph`);
-  const body: string[] = [lines[anchor] ?? ""];
-  for (let i = anchor + 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") break;
-    body.push(line);
-  }
-  return body.join(" ");
-}
-
-/** The inline code spans (backtick fragments) of a paragraph, in order. */
-function codeSpans(text: string): string[] {
-  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
-}
 
 /** A repo file's text, read from the source tree (the doc cites `.ts` paths, not the build). */
 function source(rel: string): string {
@@ -73,8 +54,8 @@ function count(haystack: string, needle: string): number {
 }
 
 test("docs-backends-codex-guards: the write guard paragraph's hook, matcher and cache file match the code", () => {
-  const text = paragraph("**The write guard.**");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("**The write guard.**");
+  const spans = backendsCodeSpans(text);
 
   // The paragraph's three quoted facts: the tool, the flag that installs the hook, the cache file.
   for (const span of ["apply_patch", "-c", "codex-hook-trust.json"]) {
@@ -136,8 +117,8 @@ test("docs-backends-codex-guards: the write guard paragraph's hook, matcher and 
 });
 
 test("docs-backends-codex-guards: the kill guard paragraph's cited rule, matcher and shapes match the code", () => {
-  const text = paragraph("**The kill guard.**");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("**The kill guard.**");
+  const spans = backendsCodeSpans(text);
 
   for (const span of ["Bash", "src/agent/kill-guard.ts", "hooks.PreToolUse", "hooks/list"]) {
     assert.ok(
@@ -192,7 +173,7 @@ test("docs-backends-codex-guards: the kill guard paragraph's cited rule, matcher
 });
 
 test("docs-backends-codex-guards: both definitions ride ONE hooks.PreToolUse -c value", () => {
-  const text = paragraph("**The kill guard.**");
+  const text = backendsParagraph("**The kill guard.**");
   assert.ok(
     text.includes("Both definitions ride ONE `hooks.PreToolUse` `-c` value"),
     "docs/backends.md's kill guard paragraph must state that both definitions ride ONE `hooks.PreToolUse` `-c` value",
@@ -250,7 +231,7 @@ test("docs-backends-codex-guards: both definitions ride ONE hooks.PreToolUse -c 
 });
 
 test("docs-backends-codex-guards: the failed-lookup sentence points at the behavior that proves it", () => {
-  const text = paragraph("**The kill guard.**");
+  const text = backendsParagraph("**The kill guard.**");
   const sentence = "a lookup that fails for either definition leaves the run carrying neither";
   assert.ok(
     text.includes(sentence),
