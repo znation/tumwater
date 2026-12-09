@@ -8,7 +8,7 @@
 import type { AcpTransformer, AcpVendorUpdate } from "@getpaseo/plugin/server/acp";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
 import { CARD_METHOD } from "../shared/cards.js";
-import { CARD_REQUEST_METADATA, mapCardNotification } from "../shared/card-map.js";
+import { CARD_REQUEST_METADATA, mapCardTimelineUpdate } from "../shared/card-map.js";
 
 /** The transformer that asks for cards and maps them to timeline items. */
 export function createCardTransformer(): AcpTransformer {
@@ -22,14 +22,14 @@ export function createCardTransformer(): AcpTransformer {
     notification(
       notification: { method: string; params: JsonValue },
     ): AcpVendorUpdate | readonly AcpVendorUpdate[] | null {
-      const item = mapCardNotification(
+      const update = mapCardTimelineUpdate(
         notification.method,
         CARD_METHOD,
         notification.params,
         Date.now,
       );
-      if (item === null) return null;
-      return { type: "timeline", item: { ...item, data: item.data as JsonValue } };
+      if (update === null) return null;
+      return { ...update, item: { ...update.item, data: update.item.data as JsonValue } };
     },
   };
 }

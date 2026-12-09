@@ -51,3 +51,21 @@ export function mapCardNotification(
     data: cardRecord["data"],
   };
 }
+
+/** One timeline plugin item's envelope: the SDK update shape Paseo's client reads
+ * (`{ type: "timeline", item }`), built here so the envelope is pinned without the SDK. */
+export type CardTimelineUpdate = { type: "timeline"; item: CardPluginItem };
+
+/** Map one ACP notification straight to the timeline update the SDK shell returns: the
+ * envelope around `mapCardNotification`'s item, or null on any of that function's null arms.
+ * The shell in server/cards.ts adds only the `data` JsonValue cast. */
+export function mapCardTimelineUpdate(
+  method: string,
+  cardMethod: string,
+  params: unknown,
+  now: () => number,
+): CardTimelineUpdate | null {
+  const item = mapCardNotification(method, cardMethod, params, now);
+  if (item === null) return null;
+  return { type: "timeline", item };
+}

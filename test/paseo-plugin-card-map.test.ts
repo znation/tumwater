@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import {
   CARD_REQUEST_METADATA,
   mapCardNotification,
+  mapCardTimelineUpdate,
 } from "../paseo-plugin/shared/card-map.js";
 
 /** The wire method the producer's card sink emits (src/acp/acp-cards.ts's CARD_METHOD). */
@@ -89,4 +90,52 @@ test("a card without a string id gets the kind:now fallback id", () => {
   assert.equal(noId?.id, `tumwater-run:${NOW}`);
   const numericId = mapCardNotification(CARD_METHOD, CARD_METHOD, paramsFor({ id: 4, kind: "k", version: 1, data: 0 }), now);
   assert.equal(numericId?.id, `k:${NOW}`);
+});
+
+test("the timeline envelope wraps the item whole: the SDK update shape the client reads", () => {
+  const update = mapCardTimelineUpdate(
+    CARD_METHOD,
+    CARD_METHOD,
+    paramsFor({ id: "card-9", kind: "tumwater-run", version: 2, data: { state: "running" } }),
+    now,
+  );
+  assert.deepEqual(update, {
+    type: "timeline",
+    item: {
+      type: "plugin",
+      id: "card-9",
+      pluginId: "tumwater",
+      kind: "tumwater-run",
+      version: 2,
+      data: { state: "running" },
+    },
+  });
+});
+
+test("the envelope's idless card keeps the kind:now fallback inside the wrapper", () => {
+  const update = mapCardTimelineUpdate(
+    CARD_METHOD,
+    CARD_METHOD,
+    paramsFor({ kind: "tumwater-run", version: 1, data: null }),
+    now,
+  );
+  assert.deepEqual(update?.item, {
+    type: "plugin",
+    id: `tumwater-run:${NOW}`,
+    pluginId: "tumwater",
+    kind: "tumwater-run",
+    version: 1,
+    data: null,
+  });
+});
+
+test("every null arm of the mapping nulls the envelope too, never a half-built one", () => {
+  for (const [method, params] of [
+    ["session/update", paramsFor({ kind: "k", version: 1, data: 0 })],
+    [CARD_METHOD, null],
+    [CARD_METHOD, { card: 7 }],
+    [CARD_METHOD, paramsFor({ kind: "k", version: 1 })],
+  ] as const) {
+    assert.equal(mapCardTimelineUpdate(method, CARD_METHOD, params, now), null);
+  }
 });
