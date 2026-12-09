@@ -8,3 +8,5 @@ coverage/
 .scratch/
 # Scratch PID files from GUI/role runs (e.g. the stray gui.pid committed by a3894e90)
 *.pid
+# Stray editor/backup copies of markdown files (e.g. the backup committed by 3b8868bf)
+*.bak
