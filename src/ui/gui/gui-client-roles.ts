@@ -80,7 +80,7 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
       }
       confirmAbortAllSlot.disarm();
       await postAction("/api/abort-all", {}, (d) =>
-        (d && typeof d.message === "string" ? d.message : "abort requested for every running role"));
+        (serverMessage(d) ?? "abort requested for every running role"));
       return;
     }
     confirmAbortAllSlot.disarm();
@@ -115,10 +115,10 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
         // The role drops out of d.roles on the next poll, so without closing it the open
         // drawer would fall to its "no longer part of the team" head.
         closeDrawer();
-        return d && typeof d.message === "string" ? d.message : role + ": done";
+        return serverMessage(d) ?? role + ": done";
       }
-      let msg = d && typeof d.message === "string" ? d.message : action === "wake-cancel" ? role + ": scheduled wake cancelled" : role + ": done";
-      if (wakeIn && !(d && typeof d.message === "string")) msg = role + " wakes in " + humanSeconds(forSeconds);
+      let msg = serverMessage(d) ?? (action === "wake-cancel" ? role + ": scheduled wake cancelled" : role + ": done");
+      if (wakeIn && serverMessage(d) === null) msg = role + " wakes in " + humanSeconds(forSeconds);
       else if (timed) msg = role + " paused for " + humanSeconds(forSeconds);
       else if (pausing || action === "resume") {
         msg = role + (d && d.changed
@@ -290,9 +290,9 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     rerender();
   });
   $("resetall").addEventListener("click", () =>
-    postAction("/api/reset-counters", {}, (d) => (d && typeof d.message === "string" ? d.message : "counters reset")));
+    postAction("/api/reset-counters", {}, (d) => (serverMessage(d) ?? "counters reset")));
   $("wakeall").addEventListener("click", () =>
-    postAction("/api/wake", {}, (d) => (d && typeof d.message === "string" ? d.message : "every role woken")));
+    postAction("/api/wake", {}, (d) => (serverMessage(d) ?? "every role woken")));
   // Insert the Abort all button into the Roles card header beside the card title/refresh
   // control (the same card head that holds Reset counters / Wake later / Wake all), and arm
   // its two-click confirm through the shared rowAction abort-all branch. One insert on load;
@@ -322,7 +322,7 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
   function wakeLater(inSeconds) {
     closeMenus();
     return postAction("/api/wake", { inSeconds }, (d) =>
-      d && typeof d.message === "string" ? d.message : "wake scheduled in " + humanSeconds(inSeconds));
+      serverMessage(d) ?? "wake scheduled in " + humanSeconds(inSeconds));
   }
   onClick((t, ev) => {
     if (t.closest("#wakelater")) {
@@ -333,7 +333,7 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     }
     if (t.closest("[data-wakecancel]")) {
       closeMenus();
-      postAction("/api/wake-cancel", {}, (d) => (d && typeof d.message === "string" ? d.message : "scheduled wakes cancelled"));
+      postAction("/api/wake-cancel", {}, (d) => (serverMessage(d) ?? "scheduled wakes cancelled"));
       return;
     }
     const choice = t.closest("[data-wakein]");

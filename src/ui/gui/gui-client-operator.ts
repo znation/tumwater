@@ -393,7 +393,7 @@ export const GUI_CLIENT_OPERATOR_JS = String.raw`  // shared-operator:start
     if (first) first.focus({ preventScroll: true });
   }
   function postStopSchedule(body) {
-    return postAction("/api/stop-schedule", body, (d) => d && typeof d.message === "string" ? d.message : "Stop schedule updated");
+    return postAction("/api/stop-schedule", body, (d) => serverMessage(d) ?? "Stop schedule updated");
   }
   onClick((t, ev) => {
     if (t.closest("#stopbadge")) {

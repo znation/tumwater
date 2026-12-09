@@ -17,6 +17,13 @@ export function clientRegion(name: string): string {
 /** The script's own escape function, as served. Exported for the same callers. */
 export const ESC_LINE = (/^\s*const esc = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
 
+/** The script's shared server-message reader, as served — CORE_JS's serverMessage beside
+ * postAction, exported for the region tests that run the row-action, wake, run-act or
+ * stop-control regions alone: their postAction callbacks reach for serverMessage, so the
+ * primitive must be in scope exactly as ESC_LINE is (clientScope prepends both). A one-line
+ * const in the source keeps this regex extract exact. */
+export const SERVER_MESSAGE_LINE = (/^\s*const serverMessage = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
+
 /** The script's shared title-casing helper, as served — format region's capitalize, exported
  * for the full-asset tests that run a single GUI_CLIENT_*_JS alone (which have no format
  * region in scope) and so must provide the primitive the asset's regions reach for. */
@@ -30,7 +37,7 @@ export const TIMESPAN_LINE = (/^\s*const timeSpan = .*$/m.exec(GUI_CLIENT_JS))?.
 /** Run `regions` (in order, after esc) in one scope with `inject` bound as free variables, and
  * return the declarations named in `names`. */
 export function clientScope<T>(regions: string[], names: string[], inject: Record<string, unknown> = {}): T {
-  const code = [ESC_LINE, ...regions.map(clientRegion)].join("\n");
+  const code = [ESC_LINE, SERVER_MESSAGE_LINE, ...regions.map(clientRegion)].join("\n");
   const keys = Object.keys(inject);
   const run = new Function(...keys, `${code}\nreturn { ${names.join(", ")} };`) as (...args: unknown[]) => T;
   return run(...keys.map((k) => inject[k]));

@@ -71,7 +71,7 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     const settingDone = (resetEditing, fallback) => (d) => {
       resetEditing();
       loadDrawerRole(arg);
-      return d && typeof d.message === "string" ? d.message : fallback;
+      return serverMessage(d) ?? fallback;
     };
     if (act === "role") openRole(arg);
     else if (act === "close") closeDrawer();
@@ -87,17 +87,13 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     else if (act === "copy") copyText(arg);
     else if (act === "restart")
       postAction("/api/restart", {}, (d) =>
-        d && typeof d.message === "string"
-          ? d.message
-          : "Restart requested — tumwater applies it within one poll");
+        serverMessage(d) ?? "Restart requested — tumwater applies it within one poll");
     else if (act === "reclaim")
       postAction("/api/reclaim", {}, (d) =>
-        d && typeof d.message === "string" ? d.message : "Reclaim requested");
+        serverMessage(d) ?? "Reclaim requested");
     else if (act === "model-check")
       postAction("/api/model-check", {}, (d) =>
-        d && typeof d.message === "string"
-          ? d.message
-          : "model check requested");
+        serverMessage(d) ?? "model check requested");
     else if (act === "questions" || act === "queued" || act === "backlog") {
       if (activeView !== "team") location.hash = "team";
       if (act === "questions" || act === "queued") setBacklogTab(act);
@@ -240,7 +236,7 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       // settingDone reloads by arg, which is role:id here, so the reload is inline with the role.
       const role = arg.slice(0, cut);
       const id = arg.slice(cut + 1);
-      postAction("/api/role-lesson-retire", { role, id }, (d) => { loadDrawerRole(role); return d && typeof d.message === "string" ? d.message : id + " retired"; });
+      postAction("/api/role-lesson-retire", { role, id }, (d) => { loadDrawerRole(role); return serverMessage(d) ?? id + " retired"; });
     } else if (act === "cap-edit") {
       startCapEdit(arg, drawerRole?.view?.dailyCap?.capUsd ?? 0);
     } else if (act === "cap-discard") {
