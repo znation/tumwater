@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { EventEmitter } from "node:events";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,7 @@ import { initProject } from "../src/init/init.js";
 import { defaultConfig } from "../src/config/config.js";
 import { readTeamLease, teamLiveness } from "../src/team/team-liveness.js";
 import { orchestratorStatePath, startLogPath } from "../src/paths.js";
-import { startTeamDetached, type DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
+import { startTeamDetached, type DetachSpawn, type DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
@@ -142,6 +143,30 @@ test("startTeamDetached reports a failed launch with the log's tail (the part-4 
     assert.match(outcome.tail ?? "", /no roles enabled/);
     assert.equal(outcome.pid, undefined);
   });
+});
+
+test("startTeamDetached turns a spawn that never started into a failed launch naming the error", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "detach spawn error");
+  // A spawn that cannot start (ENOENT on the entry, EACCES, EMFILE/EAGAIN under resource
+  // pressure) emits "error" and never "exit": with no error listener Node throws the error
+  // uncaught and takes the launcher — or the ACP session process — down on a stack trace instead
+  // of the failed-launch outcome. The fake spawner drives that event in-process.
+  const children: EventEmitter[] = [];
+  const spawnImpl: DetachSpawn = () => {
+    const child = Object.assign(new EventEmitter(), { unref() {} });
+    children.push(child);
+    return child;
+  };
+  const pending = startTeamDetached(repo, [], spawnImpl);
+  const child = children[0];
+  assert.ok(child !== undefined, "the launch went through the spawn seam");
+  child.emit("error", Object.assign(new Error("spawn EMFILE"), { code: "EMFILE" }));
+  const outcome = await pending;
+  assert.equal(outcome.status, "failed");
+  assert.match(outcome.reason ?? "", /the team could not be spawned \(spawn EMFILE\)/);
+  assert.equal(outcome.pid, undefined);
+  assert.match(outcome.tail ?? "", /tumwater start --detach/, "the failed launch still hands the log's tail");
 });
 
 test("startTeamDetached creates the start log owner-only — it can carry the dashboard's token banner", async () => {

@@ -6,11 +6,11 @@
  * `startTeamDetached` in-process and renders the outcome itself. */
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, type SpawnOptions } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { startLogPath } from "../paths.js";
 import { fail, say, sayJson } from "../terminal.js";
-import { nonEmptyLines } from "../text/text.js";
+import { errorFirstLine, nonEmptyLines } from "../text/text.js";
 import { GUI_TOKEN_ENV } from "./cli-args.js";
 import { teamLiveness } from "../team/team-liveness.js";
 import { SUPERVISED_ENV, SUPERVISOR_PID_ENV } from "../process/supervisor.js";
@@ -28,6 +28,23 @@ const DETACH_LOG_MAX_BYTES = 16 * 1024 * 1024;
 /** The log tail a failed launch prints (and hands part 4's session for its first message). */
 const DETACH_TAIL_LINES = 20;
 
+/** The subset of a spawned child the launch wait uses: `node:child_process`'s ChildProcess
+ * satisfies it, and the test drives a fake through it. */
+interface DetachChild {
+  once(event: "exit", listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+  once(event: "error", listener: (err: Error) => void): unknown;
+  unref(): void;
+  readonly pid?: number;
+}
+
+/** A spawner returning a DetachChild; the default wraps `node:child_process.spawn` (whose
+ * overloads do not assign to this shape directly), and the test drives a fake through it. */
+export type DetachSpawn = (
+  command: string,
+  args: string[],
+  options: SpawnOptions,
+) => DetachChild;
+
 /** The CLI entry the detached child re-runs: this module's own ../cli.js (dist/src/cli.js once
  * built), derived from the module URL rather than process.argv[1] — a part-4 caller of
  * startTeamDetached runs inside a process whose argv[1] is not the CLI at all. */
@@ -43,7 +60,8 @@ export interface DetachedStartOutcome {
   log: string;
   /** The log's last lines when it failed — the evidence for why. */
   tail?: string;
-  /** The one-line failure reason ("the child exited (code N)", "no running team after N s"). */
+  /** The one-line failure reason ("the child exited (code N)", "the team could not be spawned
+   * (…)", "no running team after N s"). */
   reason?: string;
 }
 
@@ -79,10 +97,14 @@ function logTail(log: string): string {
  * (a dated header line per launch, rotated past the ceiling), the supervised markers stripped from
  * its environment so it takes the supervisor path, and --token's value moved off the child's argv
  * onto the dashboard token env var. Then wait up to DETACH_READY_TIMEOUT_MS for teamLiveness to
- * read `running` — or fail at once when the child exits first, with the log's tail. Exported so
- * the ACP session's /start (part 4) can call it in-process; `cmdStart`'s --detach branch renders
- * the outcome. */
-export async function startTeamDetached(root: string, flags: string[]): Promise<DetachedStartOutcome> {
+ * read `running` — or fail at once when the child exits first or the spawn itself never starts,
+ * with the log's tail. Exported so the ACP session's /start (part 4) can call it in-process;
+ * `cmdStart`'s --detach branch renders the outcome. */
+export async function startTeamDetached(
+  root: string,
+  flags: string[],
+  spawnImpl: DetachSpawn = (command, args, options) => spawn(command, args, options),
+): Promise<DetachedStartOutcome> {
   const log = startLogPath(root);
   fs.mkdirSync(path.dirname(log), { recursive: true });
   rotateStartLog(log);
@@ -110,7 +132,7 @@ export async function startTeamDetached(root: string, flags: string[]): Promise<
     // world-readable. The owner reads it back through `tumwater logs --start-log`.
     fs.chmodSync(log, 0o600);
     fs.writeSync(fd, `\n--- ${new Date().toISOString()} tumwater start --detach (launcher pid ${process.pid}) ---\n`);
-    const child = spawn(process.execPath, [CLI_ENTRY, "start", ...childFlags], {
+    const child = spawnImpl(process.execPath, [CLI_ENTRY, "start", ...childFlags], {
       cwd: root,
       detached: true, // its own process group: the launcher's group death cannot reach the team
       stdio: ["ignore", fd, fd], // stdin ignored; the team's output appends to the log
@@ -120,9 +142,25 @@ export async function startTeamDetached(root: string, flags: string[]): Promise<
     child.once("exit", (code, signal) => {
       exited = { code, signal };
     });
+    // A spawn that never started (ENOENT on the entry, EACCES, EMFILE/EAGAIN under resource
+    // pressure) emits "error" and never "exit": with no listener Node throws the error uncaught
+    // and takes the launcher — or the ACP session process — down on a stack trace instead of the
+    // failed-launch outcome. Capture it; the wait loop below answers with the same failed result
+    // an exit gives, naming the error.
+    let spawnError: Error | undefined;
+    child.once("error", (err) => {
+      spawnError = err;
+    });
     child.unref(); // the launcher must not wait on the child's stdio or event loop
     const deadline = Date.now() + DETACH_READY_TIMEOUT_MS;
     for (;;) {
+      if (spawnError !== undefined)
+        return {
+          status: "failed",
+          log,
+          tail: logTail(log),
+          reason: `the team could not be spawned (${errorFirstLine(spawnError)})`,
+        };
       if (exited !== undefined)
         return {
           status: "failed",
