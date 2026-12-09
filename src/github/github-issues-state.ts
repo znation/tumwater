@@ -264,8 +264,13 @@ function isGithubIssueRow(value: unknown): value is GithubIssueRow {
   );
 }
 
-/** The ledger on disk, or null when no scan has written one yet (or the file is unreadable). An
- * `open` list holding a row the declared shape rejects has that row dropped here, at the one read
+/** The ledger's three row lists — `open`, `closedRows`, `upstreamClosed` — the ones
+ * `readGithubIssues` screens with `isGithubIssueRow` at the read boundary. Upstream-close
+ * records are rows too, so a hand-edited one costs the read a record, not a throw. */
+const ROW_LIST_KEYS = ["open", "closedRows", "upstreamClosed"] as const;
+
+/** The ledger on disk, or null when no scan has written one yet (or the file is unreadable). A
+ * row list holding a row the declared shape rejects has that row dropped here, at the one read
  * every reader shares, so a hand-edited or foreign-generation entry costs the mirror one issue
  * instead of throwing a `TypeError` out of `tumwater status`, `tumwater issues`, the dashboard's
  * `GET /api/issues` and
@@ -275,21 +280,14 @@ export function readGithubIssues(root: string): GithubIssuesLedger | null {
   const ledger = readJsonFile<GithubIssuesLedger>(githubIssuesPath(root));
   if (ledger === null) return null;
   let cleaned: GithubIssuesLedger | null = null;
-  // Both row lists pass the same guard, so a hand-edited `closedRows` costs the read a closed row
-  // exactly as a hand-edited `open` costs it an open one.
-  if (Array.isArray(ledger.open)) {
-    const open = (ledger.open as unknown[]).filter(isGithubIssueRow);
-    if (open.length !== ledger.open.length) (cleaned ??= { ...ledger }).open = open;
-  }
-  if (Array.isArray(ledger.closedRows)) {
-    const closedRows = (ledger.closedRows as unknown[]).filter(isGithubIssueRow);
-    if (closedRows.length !== ledger.closedRows.length) (cleaned ??= { ...ledger }).closedRows = closedRows;
-  }
-  // Upstream-close records are rows too, so a hand-edited one costs the read a record, not a throw.
-  if (Array.isArray(ledger.upstreamClosed)) {
-    const upstreamClosed = (ledger.upstreamClosed as unknown[]).filter(isGithubIssueRow);
-    if (upstreamClosed.length !== ledger.upstreamClosed.length)
-      (cleaned ??= { ...ledger }).upstreamClosed = upstreamClosed;
+  // Every row list passes the same guard, so a hand-edited `closedRows` costs the read a closed
+  // row exactly as a hand-edited `open` costs it an open one — one loop, so the lists cannot
+  // drift on which rows survive the read.
+  for (const key of ROW_LIST_KEYS) {
+    const rows = ledger[key];
+    if (!Array.isArray(rows)) continue;
+    const kept = rows.filter(isGithubIssueRow);
+    if (kept.length !== rows.length) (cleaned ??= { ...ledger })[key] = kept;
   }
   return cleaned ?? ledger;
 }
