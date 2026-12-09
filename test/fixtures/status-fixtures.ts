@@ -53,7 +53,8 @@ export function snapshotWith(
       role: string;
       custom?: boolean;
       /** The role's image-input surface (plans/image-input.md "Surfaces", part 5/5), which
-       * a literal RunnerState does not carry — a test passes it to exercise the images alert. */
+       * a literal RunnerState does not carry — the status payload ships it to the GUI's
+       * Images row and composer notice. */
       imageInput?: boolean | null;
       imageRerouteLabel?: string | null;
       /** The role's declared context window (part 3c/…), which a literal RunnerState does
@@ -106,7 +107,7 @@ export function snapshotWith(
       custom: partial.custom ?? false,
       // The image-input surface (plans/image-input.md "Surfaces", part 5/5) is always
       // present; the fixture defaults a row that does not name one to `unknown`/no target so
-      // existing tables stay byte-identical (no images alert, no Images line change).
+      // existing tables stay byte-identical.
       imageInput: partial.imageInput ?? null,
       imageRerouteLabel: partial.imageRerouteLabel ?? null,
     })),

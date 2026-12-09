@@ -197,8 +197,8 @@ test("statusPayload ships modelFromPi beside the model it names", async () => {
 
 // Image input, part 5/5 (plans/image-input.md "Surfaces"): every snapshot row carries the
 // role's image-input capability and its reroute target as a display label, computed by the
-// same resolver the role page and submit gate use — so `status --json` and the images alert
-// answer without running doctor. A default-tier text-only role reroutes to the vision strong
+// same resolver the role page and submit gate use — so `status --json` and the GUI's Images
+// row answer without running doctor. A default-tier text-only role reroutes to the vision strong
 // tier; a strong-tier role reads images itself.
 test("snapshot rows carry the image-input surface from the models catalog", async () => {
   const repo = makeRepo();
@@ -227,7 +227,7 @@ test("snapshot rows carry the image-input surface from the models catalog", asyn
   const plan = snap.roles.find((l) => l.role === "plan")!;
   assert.equal(plan.imageInput, true);
   assert.equal(plan.imageRerouteLabel, null);
-  // The payload ships the same surface for the dashboard's images alert and composer notice.
+  // The payload ships the same surface for the dashboard's Images row and composer notice.
   // statusPayload reads the default models path, so point it at the temp dir the snapshot used.
   const restoreAgentDir = setEnv("PI_CODING_AGENT_DIR", dir);
   try {

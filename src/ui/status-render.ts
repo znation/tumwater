@@ -559,7 +559,7 @@ function statusLineFormatter(widths: readonly number[]): (r: StatusSpan[][], ton
 }
 
 /** Status stage — the per-role facts the caller builds more on (the attention lines):
- * the StatusRoleRow array (rendered phase, error streak, in-flight, image-input surface). */
+ * the StatusRoleRow array (rendered phase, error streak, in-flight, stall span). */
 function statusRoleSummaries(withMetrics: readonly StatusRowMetric[]): StatusRoleRow[] {
   return withMetrics.map(({ s, phase, live }) => ({
     role: s.role,
@@ -568,10 +568,6 @@ function statusRoleSummaries(withMetrics: readonly StatusRowMetric[]): StatusRol
     inFlight: isActivePhase(phase),
     ...(live?.quietMs !== undefined ? { stuckMs: live.quietMs } : {}),
     ...(s.lastError ? { lastError: s.lastError } : {}),
-    // The role's image-input surface (plans/image-input.md "Surfaces", part 5/5): always
-    // present, so the images attention line keys on it like the dashboard's.
-    imageInput: s.imageInput,
-    imageReroute: s.imageRerouteLabel,
   }));
 }
 

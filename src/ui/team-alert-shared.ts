@@ -43,13 +43,6 @@ export interface AlertRole {
   errorStreak: boolean;
   inFlight: boolean;
   lastError?: string | null;
-  /** Whether the role's own model reads images (plans/image-input.md "Surfaces", part 5/5):
-   * `false` marks a text-only role the `images` alert considers; null (unknown) is not
-   * counted as text-only. Always present on the real status rows. */
-  imageInput?: boolean | null;
-  /** The role's image reroute target as `<tier> (<model>)`, when a peer tier reads images.
-   * Absent (or null) when no other tier reads images — the amber no-target alert. */
-  imageReroute?: string | null;
   /** ms the in-flight run has been silent (its stall span), from the live tail's quietMs and
    * capped to the run by progressOfRun; absent when the caller holds no live tail. */
   stuckMs?: number;
@@ -57,8 +50,8 @@ export interface AlertRole {
 
 /** The dashboard's "Open <role>" buttons for an alert about a set of roles: one button per
  * role (capped to the first three so the banner does not overflow), each opening that role's
- * pane. Shared by the failing, stuck, and no-image-target alerts, so the button shape and its
- * cap cannot drift between them. */
+ * pane. Shared by the failing and stuck alerts, so the button shape and its cap cannot drift
+ * between them. */
 export function openRoleActions(roles: ReadonlyArray<{ role: string }>): Array<{ label: string; act: string; arg: string }> {
   return roles.slice(0, 3).map((l) => ({ label: `Open ${roleLabel(l.role)}`, act: "role", arg: l.role }));
 }
