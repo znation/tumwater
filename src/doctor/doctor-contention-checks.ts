@@ -53,7 +53,7 @@ export function checkMergeLock(root: string): CheckOutcome {
 
 /** A pin older than a day is the doctor's stuck-pin signal: a paused or retired role is holding
  * a pooled checkout nobody will reuse (plans/worktree-pool.md, "Observability"). */
-const PIN_STALE_MS = DAY_MS;
+export const PIN_STALE_MS = DAY_MS;
 
 /** One stale pin the worktree-pool row (checkWorktreePool) and the standing `workspace-pins`
  * alert (alert-feeds.ts) share: a slot held out of the pool by a run that never resumed.

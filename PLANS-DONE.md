@@ -5,6 +5,60 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/how-it-works.md's "Scheduling" section's prose claims — the `worktreeSlots` default `maxConcurrent + 1`, the `instances(feature) + 1` plan target (4 at the default), the 1–8 instance range and default 3, the twice-as-many runners, the `feature #2` / `feature-1` display and pause keys, the 24 h claim-idle release, the `no free entry` settle and the `woke (leftover)` wake text — to the code they cite, in a new test/docs-how-it-works-scheduling.test.ts (planned 2026-12-08 by the plan role; independent of the waiting image-input and config-points entries, which take docs/backends.md and their own new test files; no waiting, pending or done entry pins this section's prose — test/docs-how-it-works.test.ts pins only its quoted numeric constants, and the wait-event thresholds and 10-minute warn totals it already pins are not re-pinned here; anchors src/config/config.ts `slotCount`/`defaultConfig`, src/scheduling/claims.ts `planBacklogTarget`/`CLAIM_IDLE_MAX_MS`, src/roles/runner-ids.ts `DEFAULT_INSTANCES`/`runnerIds`/`instancePauseKey`, src/roles/role-labels.ts `roleLabel`, src/config/config-validation-roles.ts `INSTANCE_COUNT`, src/events/event-format-run.ts `runEventMessage`, src/scheduling/scheduling.ts's `"leftover"` wake reason, src/doctor/doctor-check-names.ts `DOCTOR_CHECK_NAMES`, and the `"no free entry"` literal in src/scheduling/admit.ts; touches a new test/docs-how-it-works-scheduling.test.ts and docs/how-it-works.md only where a case measures a claim as drifted) — done 2026-12-08 by the feature role
+
+**Goal.** The operator guide's Scheduling section states how instances, workspaces and the plan
+backlog target behave, and nothing reads its prose: a retune of the instance range, the plan
+target formula, the runner-id shape or the pause-key rule cannot leave the doc describing a
+schedule the scheduler no longer builds.
+
+**Approach.** New test/docs-how-it-works-scheduling.test.ts, one `test(...)` per pinned claim,
+following test/docs-how-it-works.test.ts's pattern (read docs/how-it-works.md, extract the quoted
+claim with a named regex so a moved sentence fails pointing at itself, and compare against the
+imported code's answer — never by recomputing the expected value from the code under test). Where
+the doc and the code disagree, the doc changes to the code's rule and the test pins the corrected
+sentence. No src behavior change; no re-pin of the numeric constants test/docs-how-it-works.test.ts
+already holds (the 30 s wait-event thresholds, the 10-minute warn totals, `maxConcurrentChecks`,
+`maintenanceFloorCount`).
+
+**Pinned claims.**
+  - the pool default: the doc's "default `maxConcurrent` + 1" for `worktreeSlots` equals
+    `slotCount(defaultConfig())` minus `defaultConfig().maxConcurrent`, and an explicit
+    `worktreeSlots` wins over the formula (`slotCount({ maxConcurrent: 6, worktreeSlots: 4 })`
+    is 4).
+  - the plan target: `planBacklogTarget(defaultConfig())` is 4 — the doc's "`instances(feature) + 1`
+    eligible plans ahead (4 at the default)" — and with `roles.feature.instances` set to 1 it is 2.
+  - the instance range and default: `DEFAULT_INSTANCES` is 3 (the doc's "default 3"), and a config
+    loading `roles.feature.instances: 0` or `: 9` is refused while `: 1` and `: 8` load (the
+    doc's "1–8").
+  - twice the runners: with the default config, `runnerIds` holds `feature` and `feature-2` …
+    `feature-6` (six ids for three instances), and with `instances: 1` only the bare `feature` —
+    the doc's "above 1 tumwater keeps up to twice as many runners".
+  - the display and pause keys: `roleLabel("feature-2")` is "feature #2" (the doc's "shown as
+    `feature #2`") and `instancePauseKey(defaultConfig(), "feature")` is "feature-1" while
+    `instances: 1` keeps the bare id (the doc's "instance 1's pause shows as `feature-1`").
+  - the claim-idle release: `CLAIM_IDLE_MAX_MS` is 24 h (the doc's "sits idle past 24 h" and
+    "has sat idle past `CLAIM_IDLE_MAX_MS`").
+  - the wake and settle texts: `runEventMessage` on a wake event whose reason is "leftover"
+    renders "woke (leftover)" (the doc's "wakes as `woke (leftover)`"), and the `"no free entry"`
+    settle literal the doc quotes is present in src/scheduling/admit.ts (source-scan assertion,
+    since the settle string is inline there).
+  - the doctor row names: `DOCTOR_CHECK_NAMES` holds "workspaces" and "parallel instances"
+    (the doc's quoted row names), and the "workspaces" row's stale-pin clause is one day
+    (`PIN_STALE_MS` in src/doctor/doctor-contention-checks.ts equals `DAY_MS`; export the constant
+    if the test needs it).
+
+**Acceptance criteria.**
+- test/docs-how-it-works-scheduling.test.ts passes on the tree, and each case fails when the doc's
+  sentence or the cited code changes by one: `DEFAULT_INSTANCES` moving to 4, `slotCount` dropping
+  the `+ 1`, `RUNNERS_PER_INSTANCE` moving, `instancePauseKey` returning the bare id at the
+  default, `CLAIM_IDLE_MAX_MS` moving off a day, or `runEventMessage` changing its wake format
+  each trips the matching case; a moved or reworded doc sentence trips its case's regex assertion.
+- docs/how-it-works.md changes only in claims the cases measure as drifted; the merge-pipeline,
+  spend and interruptions sections are byte-identical.
+- The project's check is green; no src logic edited — one new test file (plus at most one
+  `export` keyword on `PIN_STALE_MS`) and doc corrections only.
+
 ### Pin docs/backends.md's "How the config points at it" section's shipped claims — the `provider/id[:thinking]` selector parse with its ambient-thinking rule, the `pi default` marker that shows only when `tumwater.json` resolves no model, the once-under-the-table shared-model status line, the tier borrow order, the first-usable-step rule with the failure breaker's demotion, the priced step object's per-step cap and the claude `--max-budget-usd` lowering, and the legacy `provider`/`fallbackModel` keys — to the code they cite, in a new test/docs-backends-config.test.ts (planned 2026-12-08 by the plan role; independent of the pending Image-input entry, which takes the section below this one, test/docs-backends-image-input.test.ts and four src comments — this entry touches docs/backends.md only in "How the config points at it" and adds one new test file, no src edits; no waiting, pending or done entry pins this section's prose — test/docs-budget-badge.test.ts pins only the section's budget-badge quote and usage-window fragments, test/docs-model-defaults.test.ts the claude/codex tier-default sentences in other sections, and test/docs-commands.test.ts nothing here — the section's claims verified present in code this run: `parseModelSelector` treats a trailing `:x` as a thinking level only when `x` is in THINKING_LEVELS and the ambient `thinking` config covers a suffix-less id (src/config/config-model-selector.ts), `BORROW_ORDER` is small→[small, default, strong], default→[default, strong, small], strong→[strong, default] (src/config/config-fallbacks.ts), the status row appends ", pi default" when `modelFromPi` (src/ui/status-render.ts `roleModelLabel`) and the role page prints `<agent> default` via `backendDefaultLabel` (src/agent/backend-traits.ts), `sharedRoleModel` emits a "model (every role): " line under the table (src/ui/status-render.ts), the usable predicate admits only a zero-cost pi/opencode pair or a subscription account that the running orchestrator's breaker has not demoted (src/status/status-budget.ts), claude runs push `--max-budget-usd` from `opts.maxBudgetUsd` (src/agent/claude/claude-args.ts `claudeArgs`), and `provider`/`fallbackModel` remain in the schema's key lists (src/config/config-schema.ts); excluded as not pinnable here: the budget-badge quote and usage-window fragments (docs-budget-badge.test.ts), and the "Notes for local fallbacks" bullets — `thinking_budget`/`thinkingTokenBudgetField` appear nowhere in src/ (grep), they describe pi's own models.json compat behavior, external to this repo; anchors src/config/config-model-selector.ts `parseModelSelector`/`formatModelSelector`/`THINKING_LEVELS`, src/config/config-fallbacks.ts `BORROW_ORDER`/`resolveTierFallbacks`, src/status/status-budget.ts, src/ui/status-render.ts `roleModelLabel`/`sharedRoleModel`, src/roles/role-render.ts `backendDefault`, src/agent/backend-traits.ts `backendDefaultLabel`, src/agent/claude/claude-args.ts `claudeArgs`, src/config/config-schema.ts, src/pi/pi-models.ts `teamModelsFree`; touches test/docs-backends-config.test.ts and docs/backends.md only where a claim disagrees) — done 2026-12-08 by the feature role
 
 **Goal.** The operator guide's account of how `tumwater.json` picks models — the selector format, the pi-default marker, the borrow order, the usable-step and priced-step rules, the legacy keys — is quoted nowhere in tests: a rename of a key, an edit to `BORROW_ORDER`, a loosened free-ness rule, or a dropped status line cannot leave the doc describing a resolution the code does not perform.
