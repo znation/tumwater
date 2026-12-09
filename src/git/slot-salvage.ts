@@ -52,14 +52,40 @@ interface SalvageParties {
   forRole: string;
 }
 
-/** The slot's uncommitted status (`git status --porcelain --untracked-files=all`). Returns the
- * status text, or `null` for a clean slot (nothing to save) and for a worktree git cannot read
- * (a slot about to be recreated). Rethrows when git could not start on a usable worktree, so
- * the caller fails the lease with the slot untouched. */
-async function salvageStatus(dir: string): Promise<string | null> {
+/** Build-output directory names salvage never treats as work (GitHub issue #9): a role branch's
+ * checked-out commit can hold a `.gitignore` that predates the repo's ignore rules, so build
+ * output counts as untracked in a slot and every lease reset salvaged the whole build tree as a
+ * multi-MB patch. One opinionated default, not a knob — the denylist the issue offers. Written
+ * as gitignore-style directory patterns for the capture's excludes file, and matched as parent
+ * path segments when telling junk-only pending patches from real work. */
+const BUILD_OUTPUT_DIRS = [".build", "dist", "node_modules", "target"];
+
+/** Write the build-output denylist as a gitignore-style excludes file in `tmp` (the salvage temp
+ * dir) and return its path, for `git -c core.excludesFile=<path>` on the status probe and the
+ * capture's `git add -A`: the slot's own ignore rules are stale, but the denylist is the repo's
+ * own opinion of build output, applied by git at any depth. Trailing slashes keep the patterns
+ * directory-only, so a tracked file named e.g. `dist` is never excluded. */
+function writeBuildOutputExcludes(tmp: string): string {
+  const file = path.join(tmp, "build-output-excludes");
+  fs.writeFileSync(file, `${BUILD_OUTPUT_DIRS.map((dir) => `${dir}/`).join("\n")}\n`);
+  return file;
+}
+
+/** The slot's uncommitted status (`git status --porcelain --untracked-files=all`, with the
+ * build-output denylist applied). Returns the status text, or `null` for a clean slot (nothing
+ * to save) and for a worktree git cannot read (a slot about to be recreated). Rethrows when git
+ * could not start on a usable worktree, so the caller fails the lease with the slot untouched. */
+async function salvageStatus(dir: string, excludes: string): Promise<string | null> {
   let status: string;
   try {
-    status = await git(dir, "status", "--porcelain", "--untracked-files=all");
+    status = await git(
+      dir,
+      "-c",
+      `core.excludesFile=${excludes}`,
+      "status",
+      "--porcelain",
+      "--untracked-files=all",
+    );
   } catch (err) {
     if (gitCouldNotStart(err) && (await isUsableWorktree(dir))) throw err;
     return null;
@@ -69,12 +95,13 @@ async function salvageStatus(dir: string): Promise<string | null> {
 }
 
 /** Capture the slot's uncommitted changes as a raw binary patch against its HEAD, through a
- * temporary index in `tmp` (the slot's own index is untouched). Returns the patch text, or
- * `null` when the diff is empty (nothing to save). */
-async function captureSalvagePatch(dir: string, tmp: string): Promise<string | null> {
+ * temporary index in `tmp` (the slot's own index is untouched), with the build-output denylist
+ * applied so untracked build output is never added. Returns the patch text, or `null` when the
+ * diff is empty (nothing to save). */
+async function captureSalvagePatch(dir: string, tmp: string, excludes: string): Promise<string | null> {
   const env = { GIT_INDEX_FILE: path.join(tmp, "index") };
   await runGit(dir, ["read-tree", "HEAD"], env);
-  await runGit(dir, ["add", "-A"], env);
+  await runGit(dir, ["-c", `core.excludesFile=${excludes}`, "add", "-A"], env);
   // Raw, not runGit: its trimEnd drops a last hunk's trailing blank context line, and the
   // patch then no longer applies (a 28-file patch kept on 2026-11-04 was cut that way).
   const patch = await runGitRaw(dir, ["diff", "--cached", "--binary", "HEAD"], env);
@@ -122,9 +149,10 @@ function writeSalvagePatch(
 }
 
 /** Save the uncommitted changes in `dir` (modified, deleted and untracked files, ignored ones
- * excepted) as a patch against its HEAD, and log a warning naming the slot, the role that left
- * them and the file, before `forRole`'s lease resets it. The patch waits for `recoverFor`'s next
- * run under salvagePendingDir when it is set, and is kept directly under salvageDir otherwise.
+ * and build output excepted) as a patch against its HEAD, and log a warning naming the slot,
+ * the role that left them and the file, before `forRole`'s lease resets it. The patch waits
+ * for `recoverFor`'s next run under salvagePendingDir when it is set, and is kept directly
+ * under salvageDir otherwise.
  * Returns the patch path, or null when there was nothing to save or `dir` is not a worktree git
  * can read (a slot about to be recreated). The patch is built through a temporary index, so the
  * slot's own index is untouched. Throws only when git could not start (gitCouldNotStart), which
@@ -138,14 +166,16 @@ export async function salvageSlotLeftovers(
   { leftBy, recoverFor, forRole }: SalvageParties,
   now: Date = new Date(),
 ): Promise<string | null> {
-  const status = await salvageStatus(dir);
-  if (status === null) return null;
-  const files = status.split("\n").filter((line) => line.trim() !== "").length;
   const by = leftBy ?? "an unknown role";
   let tmp: string | undefined;
+  let files = 0;
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tumwater-salvage-"));
-    const patch = await captureSalvagePatch(dir, tmp);
+    const excludes = writeBuildOutputExcludes(tmp);
+    const status = await salvageStatus(dir, excludes);
+    if (status === null) return null;
+    files = status.split("\n").filter((line) => line.trim() !== "").length;
+    const patch = await captureSalvagePatch(dir, tmp, excludes);
     if (patch === null) return null;
     const base = await git(dir, "rev-parse", "HEAD");
     return writeSalvagePatch(root, dir, { leftBy, recoverFor, forRole }, patch, base, files, now);
@@ -195,6 +225,31 @@ export function keepSalvagedWorkForOperator(root: string, role: string): string[
   return pendingPatches(root, role).map((file) => settlePatch(root, file));
 }
 
+/** Whether a patch path lives inside a build-output directory — a denylist name as a parent
+ * segment — matching the gitignore-style directory patterns the capture side excludes. A path
+ * that is itself a denylist name (a file named `dist`) is not inside one. */
+function isBuildOutputPath(relPath: string): boolean {
+  const parents = relPath.split("/").slice(0, -1);
+  return BUILD_OUTPUT_DIRS.some((dir) => parents.includes(dir));
+}
+
+/** Whether a pending patch's content is entirely build output: every path its `diff --git`
+ * headers name (both sides, so a rename out of a build dir counts as real work) lives inside a
+ * build-output directory. An unreadable patch or one with no diff sections is not junk — the
+ * normal path handles it (and warns), so real work is never skipped on a parse doubt. */
+function isBuildOutputOnlyPatch(file: string): boolean {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return false;
+  }
+  const headers = text.matchAll(/^diff --git a\/(.*?) b\/(.*)$/gm);
+  const paths = [...headers].flatMap((m) => [m[1]!, m[2]!]);
+  if (paths.length === 0) return false;
+  return paths.every(isBuildOutputPath);
+}
+
 /** What restoring a salvaged patch into a checkout did: the patch's new path under salvageDir,
  * the files left with conflict markers (`<<<<<<< ours` the branch now, `>>>>>>> theirs` the saved
  * edits), and the hunks git could not place at all, per file, as diff text. */
@@ -211,11 +266,15 @@ interface RestoredWork {
  * conflict markers, else hunk by hunk, with the hunks that fit nowhere returned as text. The
  * result is unstaged, so the run finds the worktree an interrupted run would have kept. The
  * patch, and any older one it supersedes, then moves out to salvageDir. Returns null when
- * nothing was pending. When git could not start or the patch could not be read, the checkout is
+ * nothing was pending. A pending patch whose every path is build output is junk queued before
+ * the capture fix: it is neither applied into the checkout nor settled out to the operator's dir
+ * (which would re-fire the notification), and stays waiting until retention prunes it. When git
+ * could not start or the patch could not be read, the checkout is
  * put back as it was, the patch stays waiting for the role's next run, and a warning says so.
  * Never throws. */
 export async function restoreSalvagedWork(root: string, role: string, dir: string): Promise<RestoredWork | null> {
-  const [newest, ...older] = pendingPatches(root, role);
+  const waiting = pendingPatches(root, role).filter((file) => !isBuildOutputOnlyPatch(file));
+  const [newest, ...older] = waiting;
   if (newest === undefined) return null;
   let placed: Omit<RestoredWork, "patch">;
   try {

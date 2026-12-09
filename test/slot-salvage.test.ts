@@ -204,3 +204,79 @@ test("a patch that cannot be read stays waiting for the next run, with the check
   );
   assert.deepEqual(await restoreSalvagedWork(root, "feature", wt).then((r) => r?.conflicted), [], "and goes back once readable");
 });
+
+/** A hand-written salvage patch whose every path is build output — the junk the pre-fix capture
+ * used to queue under `salvage/pending/<role>/` (GitHub issue #9). */
+function buildOutputPatch(): string {
+  return [
+    "# 1 uncommitted file feature left in workspace _slot-5, saved before docs reused it",
+    "# base 0000000000000000000000000000000000000000; apply with: git apply --index <this file>",
+    "diff --git a/.build/debug/foo.o b/.build/debug/foo.o",
+    "new file mode 100644",
+    "--- /dev/null",
+    "+++ b/.build/debug/foo.o",
+    "@@ -0,0 +1 @@",
+    "+artifact",
+    "",
+  ].join("\n");
+}
+
+test("salvage skips untracked build output a stale worktree .gitignore would let through", async () => {
+  const { root, wt } = fixture();
+  // The issue's shape: the slot's checkout predates the repo's ignore rules, so build output
+  // counts as untracked here even though the repo ignores it at main.
+  fs.mkdirSync(join(wt, ".build", "debug"), { recursive: true });
+  writeFileSync(join(wt, ".build", "debug", "foo.o"), "artifact\n");
+  fs.mkdirSync(join(wt, "node_modules", "pkg"), { recursive: true });
+  writeFileSync(join(wt, "node_modules", "pkg", "index.js"), "dep\n");
+  writeFileSync(join(wt, "notes.md"), "v2, half done\n");
+  const patch = await salvageSlotLeftovers(
+    root,
+    wt,
+    { leftBy: "feature", recoverFor: "feature", forRole: "docs" },
+    new Date(2026, 11, 8),
+  );
+  assert.ok(patch !== null, "the real edit is still salvaged");
+  const text = readFileSync(patch, "utf8");
+  assert.match(text, /diff --git a\/notes\.md b\/notes\.md/);
+  assert.doesNotMatch(text, /\.build/, "build output is never captured");
+  assert.doesNotMatch(text, /node_modules/);
+});
+
+test("a slot whose only leftovers are build output is not salvaged at all", async () => {
+  const { root, wt } = fixture();
+  fs.mkdirSync(join(wt, "dist"), { recursive: true });
+  writeFileSync(join(wt, "dist", "bundle.js"), "built\n");
+  const patch = await salvageSlotLeftovers(
+    root,
+    wt,
+    { leftBy: "feature", recoverFor: null, forRole: "docs" },
+    new Date(2026, 11, 8),
+  );
+  assert.equal(patch, null, "build output is not work: no patch, no warning, no notification");
+  assert.equal(existsSync(salvageDir(root)), false, "nothing was kept for the operator");
+});
+
+test("restore skips a pending patch that is pure build output", async () => {
+  const { root, wt } = fixture();
+  const pending = salvagePendingDir(root, "feature");
+  fs.mkdirSync(pending, { recursive: true });
+  const junk = join(pending, "2026-12-07-000000-_slot-5-feature.patch");
+  writeFileDeep(junk, buildOutputPatch());
+  assert.equal(await restoreSalvagedWork(root, "feature", wt), null, "junk is not restored");
+  assert.equal(existsSync(junk), true, "junk stays waiting for retention to prune");
+  assert.equal(sh(wt, "git", "status", "--porcelain"), "", "the fresh checkout is not polluted");
+  assert.equal(existsSync(join(wt, ".build", "debug", "foo.o")), false);
+});
+
+test("real work waiting behind a junk patch still restores", async () => {
+  const { root, wt } = fixture();
+  const real = await salvageForFeature(root, wt, new Date(2026, 11, 1));
+  const junk = join(salvagePendingDir(root, "feature"), "2026-12-07-000000-_slot-5-feature.patch");
+  writeFileDeep(junk, buildOutputPatch());
+  const restored = await restoreSalvagedWork(root, "feature", wt);
+  assert.ok(restored !== null, "the real patch is restored despite the newer junk");
+  assert.equal(readFileSync(join(wt, "notes.md"), "utf8"), "v2, half done\n");
+  assert.equal(existsSync(junk), true, "the junk patch stays waiting");
+  assert.equal(existsSync(real), false, "the real patch moved out to the operator's dir");
+});
