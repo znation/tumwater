@@ -86,7 +86,8 @@ queue in order. Images ride a plain message as attachments; the picked role's ru
 The `send to` config option picks whose queue that is: the director (the default) or any role
 enabled in the checkout's `tumwater.json`, choices read fresh on every answer. If the picked role
 stops being enabled, the message follows the director and one message says so: `<role> is no
-longer enabled — plain messages go to the director until you pick another role.` `/prompt <role> <text>` still routes one message regardless of the picker.
+longer enabled — plain messages go to the director until you pick another role.`
+`/prompt <role> <text>` still routes one message regardless of the picker.
 
 The mode picker (`session/set_mode`) is the team's power switch: `running` launches the team when
 it is down and resumes it when paused, `paused` pauses it, and `stopped` stops it now.
