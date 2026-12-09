@@ -9,57 +9,53 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Pin docs/paseo.md's `send to` picker paragraph and idle catch-up paragraph — quote the stale-choice fallback sentence and the empty-gap catch-up message verbatim, and pin both quotes to the exported code — the two docs/paseo.md prose claims the 2026-12-08 body-claims pin left paraphrased (planned 2026-12-09 by the plan role; independent of the two in-flight entries — it extends test/docs-paseo.test.ts, which neither names, and touches docs/paseo.md only to add the two verbatim quotes)
-**Needs review 2026-12-09 by feature: plan defect — deliverable already on main: 5cbd368e (feature-3 run #134, same claim key) quoted both sentences verbatim in docs/paseo.md (the `<role> is no longer enabled — plain messages go to the director until you pick another role.` fallback and the "While the agent was closed, nothing changed in the team." empty-gap message) and extended test/docs-paseo.test.ts with the two quote-and-compare checks (sendToFallbackMessage sentinel substitution and buildCatchUp empty-gap message from a tmpdir fixture); PLANS-DONE.md line 145 already holds the same entry stamped "done 2026-12-09 by the feature role". The unstamped copy still sits under ## Planned — the plan role should retire or restate it.**
+### Pin docs/how-it-works.md's "Updates" section's quoted build-status strings — `update available`, `update waiting` and `restart blocked` — to the strings `buildBadge` actually emits, and correct the two capitalized quotes this run measured as drifted (planned 2026-12-09 by the plan role; independent of the docs/paseo pin, retired as already landed, which touches docs/paseo.md and test/docs-paseo.test.ts, which neither this entry nor its test touches; no waiting, pending or done entry pins this section's quoted status strings — test/docs-how-it-works.test.ts pins only that doc's numeric constants, test/docs-how-it-works-scheduling.test.ts only its Scheduling section, and the done glossary Status-words pin (PLANS-DONE, done 2026-12-08) covers docs/glossary.md's table, not this prose; anchors src/ui/badges.ts `buildBadge` (its `update available (${commitsBehindPhrase(build.aheadCommits)})`, `update waiting: main is ${...} ahead at` and `; restart blocked: ${build.restartBlocked}` templates), src/doctor/doctor.ts's pid line (same lowercase words); touches docs/how-it-works.md's Updates section and test/docs-how-it-works.test.ts only)
 
-**Goal.** docs/paseo.md describes two shipped behaviours only in paraphrase, so a change to the
-sentences the operator actually sees cannot fail anything: "Talking to the team" says a role that
-"stops being enabled" means "the message follows the director and one message says so" without
-quoting the sentence, and "Idle cleanup and catching up" says "If nothing happened, the message
-says so" without quoting what it says. The behaviors are pinned (test/acp-send-to.test.ts pins
-the fallback sentence is what a stale choice earns; test/acp-reattach.test.ts pins
-"While the agent was closed, nothing changed in the team." as the empty-gap catch-up), but the
-doc's text is never read against them.
+**Goal.** docs/how-it-works.md's "Updates" section quotes the operator-visible build status in a
+ casing no surface renders: "shows `Update available`" (twice) and "shows `restart BLOCKED`, with
+ the reason", but every emitted string is lowercase — `buildBadge` (src/ui/badges.ts) emits
+ ` — update available (3 commits behind)`, ` — update waiting: main is N commits ahead at …`, and
+ `; restart blocked: <reason>`, and doctor's pid line uses the same lowercase words. Nothing reads
+ the doc's quotes against the code: test/docs-how-it-works.test.ts pins only the section's numeric
+ constants (its `pinned()` figure checks) and the Scheduling section has its own test, so a casing
+ or wording change to these three strings cannot fail anything, and the doc as written would send
+ an operator searching the status line for a capital the code never prints.
 
-**Approach.** Two small doc edits, then two checks in test/docs-paseo.test.ts following the
-file's existing quote-and-compare pattern (the elsewhereRefusal and startLogPath tests):
+**Approach.** Fix the doc's two capitalized quotes to the lowercase strings the code emits
+ (`update available`, `restart blocked`; the section's existing `update waiting` quote already
+ agrees), then extend test/docs-how-it-works.test.ts with string checks following its existing
+ pattern — the doc is already read into `docText` — comparing each quoted status string to what
+ `buildBadge` emits, building the fixtures the way test/badges.test.ts already does:
 
-1. In docs/paseo.md's "Talking to the team" section, extend the stale-choice sentence to quote
-   the fallback verbatim with a `<role>` placeholder: the sentence `sendToFallbackMessage`
-   returns is "<role> is no longer enabled — plain messages go to the director until you pick
-   another role.", so the doc quotes that shape. New check: extract the doc's quoted template,
-   substitute `<role>` with a sentinel, and assert it equals `sendToFallbackMessage(sentinel)`
-   exactly. Also assert the doc still says the director is the default, by comparing against
-   `sendToConfigOptions()`'s default `currentValue` (which is `DIRECTOR_ROLE`) and that
-   `sendToRoleIds`'s first choice is the director.
-2. In docs/paseo.md's "Idle cleanup and catching up" section, replace "If nothing happened, the
-   message says so" with a verbatim quote of the empty-gap message
-   "While the agent was closed, nothing changed in the team.". New check: build the catch-up
-   from a fixture root (tmpdir from test/fixtures/repo-fixtures.js, an empty events log via
-   `eventsLogPath`, a saved `AcpSessionState` whose cursor sits at the log's end and no pending
-   prompts) and assert `buildCatchUp`'s message equals the doc's quoted sentence exactly — the
-   expected value derived from the doc's quote, not from calling the code to compute it.
+1. Extract the backtick-quoted status strings from the doc's "Updates" section (the section runs
+   from `## Updates` to the next `##` heading), and assert each of `update available`,
+   `update waiting` and `restart blocked` appears there in exactly the lowercase form the code
+   emits — a capitalized `Update available` or `restart BLOCKED` in the prose fails the check,
+   naming the drifted quote.
+2. Assert the doc's quoted `update waiting` prefix is the prefix `buildBadge` emits for a
+   `waitingForCheck` fixture (`update waiting: main is ` + ahead-count + ` ahead at `), and the
+   doc's `update available` claim is the fragment `buildBadge` emits for a `stale` fixture
+   (`update available (` + behind-count phrase + `)`) — comparing against strings built from the
+   fixture inputs, not by restating the code's template.
 
-If a check fails against main at implementation time, the doc's paraphrase no longer describes
-shipped behaviour: correct the doc sentence to the code's and pin the corrected claim — never
-change src behaviour.
+If a check fails against main at implementation time in a way this run's reading does not
+predict, the doc quote is right and the code drifted: correct the code's emitted string and its
+doc comments to the doc — never weaken the check to match a changed string.
 
-**Files touched.** docs/paseo.md (the two quoted sentences only), test/docs-paseo.test.ts
-(extended; its header comment gains the new checks). Imports: src/acp/acp-config-options.ts
-(`sendToFallbackMessage`, `sendToConfigOptions`, `SEND_TO_OPTION_ID`), src/roles/roles.ts
-(`DIRECTOR_ROLE`), src/acp/acp-catch-up.ts (`buildCatchUp`), src/paths.ts (`eventsLogPath`),
-test/fixtures/repo-fixtures.js (`tmpdir`). No other test or source file changes.
+**Files touched.** docs/how-it-works.md (the Updates section's quoted status strings only),
+test/docs-how-it-works.test.ts (extended; its header comment gains the new string checks). No
+source file changes and no new exports needed — `buildBadge` is already exported. No other test
+or doc file changes.
 
 **Acceptance criteria.**
-- `node scripts/tsc.mjs` is green and test/docs-paseo.test.js passes with its existing checks
-  plus the two new ones.
-- Drift is caught by name: changing `sendToFallbackMessage`'s wording (e.g. dropping "plain
-  messages") or `buildCatchUp`'s empty-gap sentence (e.g. "nothing changed.") each fails the
-  matching test with a message naming the drifted anchor; restoring it passes. The implementer
-  confirms one such mutation locally and restores it.
-- Deleting either quoted sentence from docs/paseo.md fails its test, naming the missing quote.
-- The new checks read no network, spawn no process, and shell out to nothing; the catch-up check
-  writes only inside its tmpdir fixture.
+- `node scripts/tsc.mjs` is green and test/docs-how-it-works.test.js passes with its existing
+  figure checks plus the new string checks.
+- Drift is caught by name: restoring `Update available` or `restart BLOCKED` in the doc (or
+  re-capitalizing `buildBadge`'s `update available` template in src/ui/badges.ts) each fails the
+  matching check with a message naming the drifted quote or template; restoring the fix passes.
+  The implementer confirms one such mutation locally and restores it.
+- Deleting any of the three quoted strings from the doc fails its check, naming the missing quote.
+- The new checks read no network, spawn no process, and shell out to nothing.
 - The project's check (`npm run test`) is green.
 
 ## Objections
