@@ -5617,7 +5617,9 @@ and the throttle boundary case.
 
 ### INV-BV1: readOpencodeCache returns only well-formed catalog entries
 
-**Guarantee.** `readOpencodeCache` returns only well-formed catalog entries, so a missing, torn or
+**Guarantee.** `readOpencodeCache` returns only well-formed catalog entries — a `billedAt` stamp
+must be a real Date instant (`isDateInstant`), so a finite-out-of-range hand edit drops the entry
+rather than printing `NaN-NaN-NaN` in doctor's demotion line — so a missing, torn or
 foreign cache file or entry never throws out of `pollBudgetGate`, `collectBudget` or
 `observeOpencodeRun`, and a dropped entry reads as not free.
 

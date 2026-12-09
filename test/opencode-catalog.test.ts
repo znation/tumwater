@@ -333,11 +333,18 @@ test("readOpencodeCache drops a foreign catalog entry and keeps the valid ones",
         "opencode/eff": { free: false, efforts: "high" },
         "opencode/eff2": { free: false, efforts: ["high", 3] },
         "opencode/billed": { free: true, billedAt: "soon" },
+        // A finite stamp outside Date's ±8.64e15 range (JSON spells 1e16) is no instant:
+        // keeping it would render "billed once on NaN-NaN-NaN" in doctor's demotion line.
+        "opencode/badstamp": { free: true, billedAt: 1e16 },
+        "opencode/billgood": { free: true, billedAt: 1700000000000 },
       },
     }),
   );
   const cache = readOpencodeCache(root);
-  assert.deepEqual(cache.models, { "opencode/ok": ok });
+  assert.deepEqual(cache.models, {
+    "opencode/ok": ok,
+    "opencode/billgood": { free: true, billedAt: 1700000000000 },
+  });
   assert.equal(opencodeModelFree(cache, "opencode/null"), false);
   assert.equal(opencodeModelFree(cache, "opencode/yes"), false);
   assert.equal(

@@ -13,7 +13,7 @@ import { isJsonObject, validEntries } from "../../files/json-object.js";
 import { readJsonFile, writeJsonAtomic } from "../../files/json-files.js";
 import { cachedByStat, type StatKeyedValue } from "../../files/stat-cache.js";
 import { errorMessage } from "../../text/text.js";
-import { DAY_MS } from "../../text/datetime.js";
+import { DAY_MS, isDateInstant } from "../../text/datetime.js";
 import { opencodeModelsPath } from "../../paths.js";
 import { logEventBestEffort, type HarnessEventInput } from "../../events/events.js";
 import { opencodeQualifiedModel } from "./opencode-args.js";
@@ -230,8 +230,16 @@ export function observeOpencodeRun(
 
 function isOpencodeCatalogModel(value: unknown): value is OpencodeCatalogModel {
   if (!isJsonObject(value) || typeof value.free !== "boolean") return false;
-  const numbers = [value.inputPerM, value.outputPerM, value.context, value.billedAt];
+  const numbers = [value.inputPerM, value.outputPerM, value.context];
   if (!numbers.every((n) => n === undefined || (typeof n === "number" && Number.isFinite(n)))) return false;
+  // billedAt is a date, not just a number: doctor renders it through `new Date` (the
+  // "billed once on …" demotion line), and a hand-edited cache file can carry a finite stamp
+  // outside Date's ±8.64e15 range (JSON's `1e16`), which would render as NaN-NaN-NaN. A stamp
+  // the Date constructor cannot represent drops the whole entry — an unknown model reads as not
+  // free (INV-BV1), the safe direction for the budget gate; keeping it would print NaN.
+  if (value.billedAt !== undefined && !(typeof value.billedAt === "number" && isDateInstant(value.billedAt))) {
+    return false;
+  }
   if (value.images !== undefined && typeof value.images !== "boolean") return false;
   return (
     value.efforts === undefined ||
