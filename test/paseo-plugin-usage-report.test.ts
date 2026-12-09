@@ -13,6 +13,7 @@ import {
   accountKey,
   checkoutDirOf,
   epochToIso,
+  fetchUsageReport,
   sdkTone,
   usageAccounts,
   usageReportFromRows,
@@ -207,5 +208,46 @@ test("balances carry the usd unit, ISO resets and the sdk tone; details are labe
       },
     ],
     details: [{ id: "plan-max", label: "plan: max", value: "plan: max" }],
+  });
+});
+
+test("fetchUsageReport: an input naming no checkout errors with the parser's sentence, rows never asked", async () => {
+  let rowsCalls = 0;
+  const report = await fetchUsageReport(
+    { cwd: "" },
+    async () => {
+      rowsCalls++;
+      return { ok: true, rows: [] };
+    },
+    toneStub,
+    "2026-12-07T00:00:00.000Z",
+  );
+  assert.deepEqual(report, {
+    status: "error",
+    error: "the Tumwater usage request named no checkout directory",
+  });
+  assert.equal(rowsCalls, 0);
+});
+
+test("fetchUsageReport: a valid input asks only that checkout and reports its row with the injected tone and stamp", async () => {
+  const asked: string[][] = [];
+  const report = await fetchUsageReport(
+    { cwd: "/repo/alpha" },
+    async (cwds) => {
+      asked.push([...cwds]);
+      return { ok: true, rows: [row({ windows: [{ label: "Claude 7d", usedPct: 90, resetsAt: EPOCH_2025 }], balances: [], details: [] }, "/repo/alpha")] };
+    },
+    toneStub,
+    "2026-12-07T00:00:00.000Z",
+  );
+  assert.deepEqual(asked, [["/repo/alpha"]]);
+  assert.deepEqual(report, {
+    status: "available",
+    observedAt: "2026-12-07T00:00:00.000Z",
+    windows: [
+      { id: "claude-7d", label: "Claude 7d", usedPct: 90, resetsAt: "2025-01-01T00:00:00.000Z", tone: "hot" },
+    ],
+    balances: [],
+    details: [],
   });
 });

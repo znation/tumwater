@@ -18,7 +18,7 @@ import {
 } from "@getpaseo/plugin/server/usage";
 import { loadCheckoutsDocument, type CheckoutsDocument } from "../shared/settings.js";
 import { fetchStatusRows } from "./status.js";
-import { checkoutDirOf, usageAccounts, usageReportFromRows } from "./usage-report.js";
+import { fetchUsageReport, usageAccounts } from "./usage-report.js";
 
 /** The environment the source reads: the remembered-checkouts document and the status rows. */
 export interface UsageEnv {
@@ -42,10 +42,7 @@ export function createUsageSource(env: UsageEnv): UsageSourceRegistration {
       return usageAccounts(scope, env.loadCheckouts().checkouts);
     },
     async fetch(input): Promise<UsageReport> {
-      const dir = checkoutDirOf(input);
-      if (!dir.ok) return { status: "error", error: dir.message };
-      const answer = await env.fetchRows([dir.cwd]);
-      return usageReportFromRows(answer, dir.cwd, toneFromUsedPct, new Date().toISOString());
+      return fetchUsageReport(input, env.fetchRows, toneFromUsedPct, new Date().toISOString());
     },
   };
 }

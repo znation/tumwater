@@ -192,3 +192,20 @@ export function usageReportFromRows<Tone>(
     })),
   };
 }
+
+/** The usage source's fetch, in pure form: parse the input into a checkout directory, then read
+ * that checkout's status row into the report shape. An input naming no checkout errors with the
+ * parser's own sentence before any rows call fires — the Usage view shows that sentence — and a
+ * valid input's directory is the only one asked, with the injected tone function and observed
+ * stamp handed to usageReportFromRows. */
+export async function fetchUsageReport<Tone>(
+  input: unknown,
+  fetchRows: (cwds: readonly string[]) => Promise<RowsAnswer>,
+  toneFromUsedPct: (usedPct: number) => Tone,
+  observedAt: string,
+): Promise<UsageReportResult<Tone>> {
+  const dir = checkoutDirOf(input);
+  if (!dir.ok) return { status: "error", error: dir.message };
+  const answer = await fetchRows([dir.cwd]);
+  return usageReportFromRows(answer, dir.cwd, toneFromUsedPct, observedAt);
+}
