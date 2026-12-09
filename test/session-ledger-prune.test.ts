@@ -425,3 +425,34 @@ test("pruneOpencodeSessions resumes an interrupted pass without deleting an id i
   assert.equal(log.length, ids.length, "one delete per id in all");
   for (const id of ids) assert.equal(log.filter((line) => line.includes(id)).length, 1, `${id} deleted once`);
 });
+
+test("an abort kills a session delete that ignores SIGTERM, so the prune pass cannot hang", async () => {
+  const root = tmpdir();
+  const dir = path.join(root, "feature");
+  fs.mkdirSync(dir);
+  recordSession(dir, record({ agent: "opencode", id: "ses_wedge", at: Date.now() - 30 * DAY }));
+  // A delete child that traps SIGTERM and outlives the abort: the pass's kill must be a signal
+  // it cannot ignore, or the delete promise never settles, forEachLimited stalls, and the
+  // retention prune pass hangs forever holding its progress marker.
+  const started = path.join(tmpdir("opencode-started-"), "started");
+  const bin = tmpdir("opencode-bin-");
+  writeScript(
+    path.join(bin, "opencode"),
+    `touch ${started}\ntrap "" TERM\nsleep 30\n`,
+  );
+  const abort = new AbortController();
+  const pass = pruneOpencodeSessions(root, 7, {
+    bin: path.join(bin, "opencode"),
+    signal: abort.signal,
+  });
+  // Wait until the delete child has actually started, so the abort lands on a running delete.
+  const deadline = Date.now() + 5_000;
+  while (!fs.existsSync(started) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(fs.existsSync(started), "the fake delete never started");
+  abort.abort();
+  const outcome = await Promise.race([
+    pass.then(() => "settled"),
+    new Promise((r) => setTimeout(() => r("hung"), 3_000)),
+  ]);
+  assert.equal(outcome, "settled", "the aborted pass must settle, not hang on a SIGTERM-proof child");
+});

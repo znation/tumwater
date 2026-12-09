@@ -257,6 +257,10 @@ const SESSION_DELETE_TIMEOUT_MS = 10_000;
 /** Run one bounded headless CLI session delete (`bin args…`) under `env`, best-effort: a
  * spawn that throws (a missing binary, an unwritable env) resolves false without rejecting, so
  * a failed delete never fails the prune. The child is killed at the bound and counts as failed.
+ * The kill is SIGKILL, not the default SIGTERM: both bounds — the spawn `timeout` and the
+ * caller's abort `signal` — deliver `killSignal`, and a delete child that traps or ignores
+ * SIGTERM would otherwise survive both, never fire 'close', and stall the whole prune pass
+ * forever on one wedged id.
  * Shared by the OpenCode and Codex session purges below so neither drift on the 10 s bound, the
  * status-0 success rule, or the swallow policy. */
 function sessionDeleteSucceeds(
@@ -273,6 +277,7 @@ function sessionDeleteSucceeds(
       const child = spawn(bin, args, {
         env,
         timeout: SESSION_DELETE_TIMEOUT_MS,
+        killSignal: "SIGKILL",
         stdio: "ignore",
         signal,
       });
