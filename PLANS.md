@@ -132,6 +132,77 @@ changes.
 - The new checks read no network, spawn no process, and shell out to nothing.
 - The project's check (`npm run test`) is green.
 
+### Pin docs/backends.md's "Claude Code" section's machine-checkable claims — the `backends.claude.bin`/`args`/`configDir` rules and their `TUMWATER_CLAUDE_BIN`/`CLAUDE_CONFIG_DIR` env overrides, the model-id namespace refusals, the `claude default` label and the doctor `funes` and `ANTHROPIC_API_KEY` rows — to the exported code that implements them, in a new test/docs-backends-claude.test.ts (planned 2026-12-09 by the plan role; independent of the waiting how-it-works Updates pin and glossary Older-names pin, which take docs/how-it-works.md, test/docs-how-it-works.test.ts, docs/glossary.md and test/docs-glossary-older-names.test.ts; no waiting, pending or done entry pins this section — the done docs-backends pins cover the codex guards, the OpenCode section, the claude tool-guard paragraph, the per-run-cap and stalled-tool paragraphs, the config-points section, the image-input section, the README/backends tier-default sentences (docs-model-defaults) and the budget-badge/usage-window fragments (docs-budget-badge), none of which reads this section's bin/args/configDir paragraph, its namespace-refusal paragraph, or its doctor-row claims; anchors src/agent/claude/claude-backend.ts `claudeBackend`/`claudeConfigDir`, src/agent/backend-bin.ts `resolveBinForBackend`/`backendBinSourceLabel`, src/agent/claude/claude-args.ts `HARNESS_CLAUDE_FLAGS`/`claudeArgs`, src/agent/backend-traits.ts `reservedPassthroughFlag`/`backendDefaultLabel`, src/agent/claude/claude-env.ts `claudeEnv`, src/config/config-validation.ts's `configDir` absolute-path check, src/config/config-selector-checks.ts `checkRetiredSelector`, src/doctor/doctor-checks.ts `checkFunes`, src/doctor/doctor-claude-checks.ts `checkAnthroApiKey`; touches a new test/docs-backends-claude.test.ts and docs/backends.md only where a claim measures as drifted)
+
+**Goal.** docs/backends.md's "Claude Code (`backend: "claude")`" section is the operator's map of
+the claude backend, and it states several acceptance claims no test reads: `backends.claude.bin`
+overrides the binary with `TUMWATER_CLAUDE_BIN` overriding it for one run; `backends.claude.args`
+appends extra argv after tumwater's own flags, and "a flag tumwater sets itself is a load error
+rather than a silent override"; `backends.claude.configDir` expands a leading `~`, must be an
+absolute path after expansion, becomes `CLAUDE_CONFIG_DIR` for every claude process, and "the
+configured dir wins over an inherited `CLAUDE_CONFIG_DIR`, never the other way"; `claude/<id>`,
+`opencode/<id>` under pi and a bare `claude-…` id under pi "fail the load, each message naming the
+edit"; a job with no model reads `claude default`; doctor's `funes` row warns when a Claude Code
+team runs without a config dir while funes's hook is installed; doctor warns when
+`ANTHROPIC_API_KEY` is set, a model job routes to claude, and `claude auth status` reports a
+claude.ai login. Every one of these has an exported implementation; none has a doc-parity check, so
+any of them can drift from the doc silently.
+
+**Approach.** New test/docs-backends-claude.test.ts following
+test/docs-backends-guards.test.ts's pattern: read docs/backends.md, slice the "## Claude Code"
+section with test/helpers/backends-doc.ts's `backendsSection`, and one `test(...)` per pinned
+claim below, each asserting the doc's sentence against the code's contract (fixture inputs in,
+what the doc promises out). The tier-default sentence, the tool-guard paragraph and the per-run-cap
+and stalled-tool paragraphs are pinned by other files and are not re-pinned here.
+
+1. **bin/args claims.** `resolveBinForBackend`/`resolveBinFrom` (src/agent/backend-bin.ts) with
+   `claudeBackend`'s `binEnv: "TUMWATER_CLAUDE_BIN"` (src/agent/claude/claude-backend.ts): the
+   env var beats the config `bin`, the config beats the PATH default — `backendBinSourceLabel`
+   names the source the doc implies. `reservedPassthroughFlag("claude", flag)` returns the reason
+   for a member of `HARNESS_CLAUDE_FLAGS` (src/agent/claude/claude-args.ts) and undefined for a
+   free flag, and config validation turns a reserved `backends.claude.args` entry into a load
+   error — assert the doc's "load error rather than a silent override" sentence matches that
+   behavior, and that `claudeArgs` appends the passthrough args last.
+2. **configDir claims.** `claudeConfigDir(env, homeDir, configured)` (src/agent/claude-backend.ts):
+   a configured dir wins over an inherited `CLAUDE_CONFIG_DIR`, an inherited one wins over
+   `~/.claude`, a leading `~` expands — matching the doc's precedence sentence; `claudeEnv`
+   (src/agent/claude/claude-env.ts) sets `CLAUDE_CONFIG_DIR` from the configured dir; and
+   validateConfig refuses a `configDir` that is not absolute after expansion (the message in
+   src/config/config-validation.ts names the requirement the doc states).
+3. **namespace refusals.** `checkRetiredSelector` (src/config/config-selector-checks.ts) pushes a
+   problem for `claude/<id>` under claude, `opencode/<id>` under pi, and a bare `claude-…` id
+   under pi, each message naming the edit the doc's paragraph describes — assert the doc's claim
+   and that each of the three spellings produces a refusal whose message contains the fix the doc
+   names (`write backend: "claude" beside model:` shape).
+4. **`claude default` label.** `backendDefaultLabel("claude")` is `"claude default"`
+   (src/agent/backend-traits.ts) — the doc's "a job with no model at all reads `claude default`".
+5. **doctor rows.** `checkFunes` (src/doctor/doctor-checks.ts) warns when funes is on PATH, the
+   backend is claude, no `backends.claude.configDir` is set and funes's hook dir exists — its
+   warning names `backends.claude.configDir`, the key the doc's paragraph tells the operator to
+   set; `checkAnthroApiKey` (src/doctor/doctor-claude-checks.ts) warns on the three conditions
+   the doc lists (key set, claude routing, claude.ai login reported). Use the existing test seams
+   (`pathEnv`, `homeDir`, env fixtures) the way test/doctor.test.ts already does.
+
+If a check fails against main at implementation time in a way this run's reading does not predict,
+the doc quote is right and the code drifted: correct the code and its doc comments to the doc —
+never weaken the check to match a changed string.
+
+**Files touched.** A new test/docs-backends-claude.test.ts (its header comment names the pinned
+claims and the behavior tests that already cover them — test/claude-env.test.ts,
+test/claude-args.test.ts, test/doctor-checks.test.ts). No source changes and no new exports needed.
+docs/backends.md changes only in a claim the cases measure as drifted.
+
+**Acceptance criteria.**
+- `node scripts/tsc.mjs` is green and test/docs-backends-claude.test.js passes.
+- Drift is caught by name: swapping the bin precedence (config over env), dropping the reserved-
+  flag reason, flipping `claudeConfigDir`'s precedence, letting `checkRetiredSelector` skip one of
+  the three spellings, changing `backendDefaultLabel("claude")`, or muting either doctor warning
+  each fails the matching case with a message naming the doc claim and the code value; restoring
+  it passes. The implementer confirms one such mutation locally and restores it.
+- Deleting a pinned sentence from the section fails its case, naming the missing claim.
+- The new checks read no network, spawn no process, and shell out to nothing.
+- The project's check (`npm run test`) is green.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
