@@ -13,6 +13,7 @@ import {
   principleBullets,
 } from "../src/prompt/prompt.js";
 import { CLAUDE_DIALECT, CODEX_DIALECT, OPENCODE_DIALECT, PI_DIALECT } from "../src/prompt/dialect.js";
+import { oneLine } from "./helpers/oracles.js";
 import { roleById } from "../src/roles/roles.js";
 import type { BuildCheck } from "../src/build/build-check-detect.js";
 
@@ -85,12 +86,9 @@ const DIRECTIVES: readonly string[] = [
   REPLY_ENDINGS,
 ];
 
-/** Line wrapping is layout, not wording: compare with every run of whitespace as one space. */
-const flat = (text: string): string => text.replace(/\s+/g, " ");
-
 test("the run prompt states every directive, assigned or not", () => {
-  for (const prompt of [flat(feature()), flat(feature(false)), flat(feature(true))]) {
-    for (const d of DIRECTIVES) assert.ok(prompt.includes(flat(d)), `prompt states: ${d}`);
+  for (const prompt of [oneLine(feature()), oneLine(feature(false)), oneLine(feature(true))]) {
+    for (const d of DIRECTIVES) assert.ok(prompt.includes(oneLine(d)), `prompt states: ${d}`);
   }
 });
 
@@ -168,8 +166,8 @@ test("a codex run's prompt carries the codex dialect's rules beside the OpenCode
   assert.ok(rules.length > 0);
   for (const assigned of [false, true]) {
     const prompt = buildRunPrompt({ role, agent: "codex", assigned });
-    assert.ok(flat(prompt).includes(flat(CODEX_DIALECT.readRange)), `${assigned} prompt states the codex read range`);
-    assert.ok(flat(prompt).includes("…N tokens truncated…"), `${assigned} prompt states the codex truncation marker`);
+    assert.ok(oneLine(prompt).includes(oneLine(CODEX_DIALECT.readRange)), `${assigned} prompt states the codex read range`);
+    assert.ok(oneLine(prompt).includes("…N tokens truncated…"), `${assigned} prompt states the codex truncation marker`);
     for (const rule of rules) assert.ok(prompt.includes(`- ${rule}`), `${assigned ? "assigned" : "unassigned"} prompt states: ${rule}`);
   }
 });

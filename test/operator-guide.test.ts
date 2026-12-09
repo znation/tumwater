@@ -6,6 +6,7 @@ import { guideText } from "../src/operator/operator-guide.js";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { VALIDATION_GAP_TAGS } from "../src/roles/role-guidance.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
+import { oneLine } from "./helpers/oracles.js";
 import { cli } from "./helpers/cli-harness.js";
 import { gitInit, makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 
@@ -75,7 +76,7 @@ test("the guide teaches the GitHub-issues mirror phrase and points at tumwater i
   const body = guideText();
   // The section's claims are checked on a whitespace-normalized copy, so a rewrap of the body
   // never fails them; only the literal phrases above are checked against the printed lines.
-  const prose = body.replace(/\s+/g, " ");
+  const prose = oneLine(body);
   assert.ok(body.includes("mirrors GitHub issue #<n>"), "the singular mirror phrase");
   assert.ok(body.includes("mirrors GitHub issues #4, #9"), "the plural mirror example");
   assert.match(body, /^- `tumwater issues` — /m);

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
 import { tsFilesUnder } from "./helpers/ts-files.js";
+import { oneLine } from "./helpers/oracles.js";
 
 // Comments cite plans by quoted title, by quoted title (the file name, then the title in
 // double quotes). This test fails when such a citation matches no heading or one-line Done
@@ -16,7 +17,7 @@ const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = repoRoot(TEST_DIR);
 
 function normalize(text: string): string {
-  return text.replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return oneLine(text.replace(/`/g, "")).trim().toLowerCase();
 }
 
 

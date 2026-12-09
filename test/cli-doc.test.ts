@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HELP, HIDDEN_COMMAND_ALIASES, helpStanzas } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
 
 /** docs/cli.md against `tumwater help`: every command the help lists appears in the reference as
  * `tumwater <command>`, and the aliases the help hides do not. Long flags too: the help and the
@@ -40,8 +41,6 @@ test("docs/cli.md does not document the aliases the help hides", () => {
  * stanza text is whitespace-collapsed before the search. */
 const CAP = /capped at (\d+[a-z]+)/g;
 
-const collapse = (text: string): string => text.replace(/\s+/g, " ");
-
 /** The cap phrase's scope is the whole docs/cli.md table row: each row is one very long line that
  * documents several command forms in one shared parenthetical, so a bound stated anywhere in the
  * row is stated for the command this scan is checking. That is coarser than per-form and accepts
@@ -51,7 +50,7 @@ test("docs/cli.md names every numeric cap `tumwater help` states for a command",
   const docLines = fs.readFileSync(DOC, "utf8").split("\n");
   const missing: string[] = [];
   for (const stanza of helpStanzas(HELP)) {
-    const caps = [...collapse(stanza.text).matchAll(CAP)].map((m) => m[1]);
+    const caps = [...oneLine(stanza.text).matchAll(CAP)].map((m) => m[1]);
     if (caps.length === 0) continue;
     const rows = docLines.filter((line) => documents(line, stanza.command));
     assert.ok(
@@ -59,7 +58,7 @@ test("docs/cli.md names every numeric cap `tumwater help` states for a command",
       `the help lists \`tumwater ${stanza.command}\` but docs/cli.md documents it nowhere`,
     );
     for (const cap of caps)
-      if (!rows.some((row) => collapse(row).includes(`capped at ${cap}`)))
+      if (!rows.some((row) => oneLine(row).includes(`capped at ${cap}`)))
         missing.push(`${stanza.command} cap ${cap} is missing from docs/cli.md`);
   }
   assert.deepEqual(missing, []);
@@ -68,7 +67,7 @@ test("docs/cli.md names every numeric cap `tumwater help` states for a command",
 test("the cap scan sees the caps the help states", () => {
   // Guards the scan itself: a stanza really does carry a `capped at` bound, so a pass cannot
   // come from a help text that stopped naming any bound.
-  const caps = helpStanzas(HELP).flatMap((s) => [...collapse(s.text).matchAll(CAP)].map((m) => `${s.command} ${m[1]}`));
+  const caps = helpStanzas(HELP).flatMap((s) => [...oneLine(s.text).matchAll(CAP)].map((m) => `${s.command} ${m[1]}`));
   assert.ok(caps.includes("logs 7d"), caps.join(" | "));
   assert.ok(caps.includes("history 7d"), caps.join(" | "));
   assert.ok(caps.includes("report 7d"), caps.join(" | "));

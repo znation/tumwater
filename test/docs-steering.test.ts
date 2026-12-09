@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { GITHUB_ISSUES_KEYS } from "../src/config/config-schema.js";
+import { oneLine } from "./helpers/oracles.js";
 
 /** docs/steering.md against the code it names: every `tumwater <word>` the guide backticks is a
  * command `tumwater help` has a stanza for, every backticked long flag appears in the help text,
@@ -14,8 +15,6 @@ const DOC = fileURLToPath(new URL("../../docs/steering.md", import.meta.url));
 const MERGE_GIT = fileURLToPath(new URL("../../src/merge/merge-git.ts", import.meta.url));
 
 const doc = fs.readFileSync(DOC, "utf8");
-/** The help prose wraps lines, so a quoted phrase can straddle a newline; collapse for searches. */
-const collapse = (text: string): string => text.replace(/\s+/g, " ");
 
 const COMMAND = /`tumwater ([a-z][a-z-]*)/g;
 const FLAG = /`(--[a-z][a-z-]*)/g;
@@ -39,7 +38,7 @@ test("docs/steering.md names only commands `tumwater help` has a stanza for", ()
 
 test("every backticked flag in docs/steering.md appears in the help text", () => {
   const flags = backticked(FLAG, doc);
-  const help = collapse(HELP);
+  const help = oneLine(HELP);
   const missing = flags.filter((f) => !help.includes(f));
   assert.deepEqual(
     missing,
@@ -51,7 +50,7 @@ test("every backticked flag in docs/steering.md appears in the help text", () =>
 
 test("the merge-error strings docs/steering.md quotes appear verbatim in merge-git.ts", () => {
   const quoted = ["main moved outside the merge lock", "fast-forward failed:"];
-  const collapsedDoc = collapse(doc);
+  const collapsedDoc = oneLine(doc);
   const source = fs.readFileSync(MERGE_GIT, "utf8");
   for (const str of quoted) {
     assert.ok(collapsedDoc.includes(str), `docs/steering.md no longer quotes "${str}" — this test is stale`);

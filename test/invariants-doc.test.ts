@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { oneLine } from "./helpers/oracles.js";
 
 /** docs/invariants.md — the citation and id guard behind the register's "Keep it honest"
  * paragraph. The register promises every invariant a stable `INV-…` id, the three field labels,
@@ -37,7 +38,7 @@ function citedPaths(body: string): string[] {
  * a string or template literal; group 1 is the quote, group 2 the title. */
 const TITLE_RE = /\b(?:test|it|describe)(?:\.(?:skip|only|todo))?\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
 
-const collapse = (text: string): string => text.replace(/\s+/g, " ").trim();
+const collapse = (text: string): string => oneLine(text).trim();
 
 /** Every test title in a test source, whitespace collapsed; a template title keeps its
  * `${…}` placeholders. */

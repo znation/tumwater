@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { oneLine } from "./helpers/oracles.js";
 import { backendsParagraph, backendsCodeSpans } from "./helpers/backends-doc.js";
 import { patternKillRefusal, PATTERN_KILL_REFUSAL } from "../src/agent/kill-guard.js";
 import {
@@ -46,7 +47,7 @@ function importHome(rel: string, name: string): string | null {
 /** A file's text with every run of whitespace collapsed to one space, so a pin survives a rewrap
  * without giving up on naming the exact line it pins. */
 function flat(rel: string): string {
-  return source(rel).replace(/\s+/g, " ");
+  return oneLine(source(rel));
 }
 
 function count(haystack: string, needle: string): number {
