@@ -4,20 +4,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { feedConfigOptions } from "../src/acp/acp-config-options.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { feedConfigOptions, sendToConfigOptions, sendToFallbackMessage, sendToRoleIds, SEND_TO_OPTION_ID } from "../src/acp/acp-config-options.js";
+import { buildCatchUp } from "../src/acp/acp-catch-up.js";
+import type { AcpSessionState } from "../src/acp/acp-session-state.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { FEED_BURST_MAX, FEED_BURST_WINDOW_MS } from "../src/acp/acp-feed.js";
 import { AGENT_MODES } from "../src/acp/acp-session-open.js";
 import { availableCommandNames, type TeamControlDeps } from "../src/acp/acp-commands.js";
 import { elsewhereRefusal } from "../src/team/team-liveness.js";
-import { startLogPath } from "../src/paths.js";
+import { eventsLogPath, startLogPath } from "../src/paths.js";
 import { TUMWATER_CONTRACT } from "../paseo-plugin/shared/contract.js";
 import { statusArgs } from "../paseo-plugin/server/status-rows.js";
 
 /** docs/paseo.md against the ACP command table (plans/paseo-acp.md part 10): every command the
  * table registers appears in the doc as `/name`, so a new command cannot ship without its docs.
  * The table is read from the source's COMMANDS rows rather than through `availableCommands()`,
- * which narrows the offer by session state; the doc must cover the whole table. Tests only; no
- * source change. */
+ * which narrows the offer by session state; the doc must cover the whole table. Also pins the
+ * stale-choice fallback and empty-gap catch-up quotes of docs/paseo.md to their exported code.
+ * Tests only; no source change. */
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC = fs.readFileSync(path.join(ROOT, "docs/paseo.md"), "utf8");
@@ -157,6 +162,60 @@ test("docs/paseo.md's handshake command names TUMWATER_CONTRACT and the status s
   assert.ok(
     DOC.includes(`\`${built}\``),
     `docs/paseo.md no longer quotes the handshake as \`${built}\` (from statusArgs([]) and TUMWATER_CONTRACT)`,
+  );
+});
+
+/** The stale-choice fallback: the doc's quoted `<role>` template, sentinel substituted, equals
+ * sendToFallbackMessage's output; and the doc's "the director (the default)" claim matches
+ * sendToConfigOptions()'s default currentValue and sendToRoleIds' first choice. */
+test("docs/paseo.md's stale-choice fallback quote equals sendToFallbackMessage's output", () => {
+  const frag = /`(<role> is no\s+longer enabled[^`]*)`/.exec(DOC);
+  assert.ok(frag, "docs/paseo.md no longer quotes the stale-choice fallback sentence");
+  const docSentence = frag[1]!.replace(/\s+/g, " ");
+  const sentinel = "R";
+  assert.equal(
+    docSentence.replaceAll("<role>", sentinel),
+    sendToFallbackMessage(sentinel),
+    `docs/paseo.md quotes "${docSentence}" but sendToFallbackMessage emits
+     "${sendToFallbackMessage(sentinel)}"`,
+  );
+  assert.match(
+    DOC,
+    /the director \(the default\)/,
+    "docs/paseo.md no longer says the director is the `send to` default",
+  );
+  const option = sendToConfigOptions(DIRECTOR_ROLE, [])[0]!;
+  assert.equal(option.id, SEND_TO_OPTION_ID, "the `send to` option id changed");
+  assert.equal(
+    option.currentValue,
+    DIRECTOR_ROLE,
+    `docs/paseo.md says the director is the default but sendToConfigOptions' currentValue is
+     \`${option.currentValue}\``,
+  );
+  assert.equal(
+    sendToRoleIds(tmpdir())[0],
+    DIRECTOR_ROLE,
+    "docs/paseo.md says the director is the default but sendToRoleIds' first choice is not the director",
+  );
+});
+
+/** The empty-gap catch-up: the doc's quoted message equals buildCatchUp's message for a session
+ * whose cursor sits at an empty log's end with no pending prompts — derived from the doc's
+ * quote, not from the code's own output. */
+test("docs/paseo.md's empty-gap quote equals buildCatchUp's message for an empty gap", () => {
+  const quoted = /message says "([^"]+)"/.exec(DOC);
+  assert.ok(quoted, "docs/paseo.md no longer quotes the empty-gap catch-up message");
+  const dir = tmpdir("docs-paseo-catchup-");
+  fs.mkdirSync(path.dirname(eventsLogPath(dir)), { recursive: true });
+  fs.writeFileSync(eventsLogPath(dir), "");
+  const state: AcpSessionState = {
+    cwd: dir, cursor: { offset: 0, ts: 0 }, feed: "merges", pendingPrompts: [], updatedAt: 0,
+  };
+  assert.equal(
+    buildCatchUp(dir, state).message,
+    quoted[1]!.replace(/\s+/g, " "),
+    `docs/paseo.md's quoted empty-gap message disagrees with buildCatchUp's message for an
+     empty gap`,
   );
 });
 

@@ -85,8 +85,8 @@ queue in order. Images ride a plain message as attachments; the picked role's ru
 
 The `send to` config option picks whose queue that is: the director (the default) or any role
 enabled in the checkout's `tumwater.json`, choices read fresh on every answer. If the picked role
-stops being enabled, the message follows the director and one message says so until you pick
-another role. `/prompt <role> <text>` still routes one message regardless of the picker.
+stops being enabled, the message follows the director and one message says so: `<role> is no
+longer enabled — plain messages go to the director until you pick another role.` `/prompt <role> <text>` still routes one message regardless of the picker.
 
 The mode picker (`session/set_mode`) is the team's power switch: `running` launches the team when
 it is down and resumes it when paused, `paused` pauses it, and `stopped` stops it now.
@@ -135,7 +135,8 @@ Paseo releases an idle agent runtime after one hour with no foreground turn, que
 client terminal. The tumwater team does not stop when that happens — the supervisor and the roles
 keep working, detached from Paseo. The next prompt reconnects the session and opens with one
 catch-up message: what ran, merged, went wrong and got asked while the agent was closed, plus the
-outcome of any prompt that was still pending. If nothing happened, the message says so.
+outcome of any prompt that was still pending. If nothing happened, the message says "While the
+agent was closed, nothing changed in the team."
 
 To keep the runtime warm instead — at the cost of a resident process per agent for as long as the
 workspace lives — set `agents.idleRuntimeCleanup: false` in Paseo's host settings. It turns
