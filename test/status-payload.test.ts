@@ -27,7 +27,7 @@ import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js
 import { spentRunnerState } from "./fixtures/runner-fixtures.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { writeSlotsState } from "../src/git/slots-state.js";
-import { slotWorktreePath } from "../src/paths.js";
+import { slotWorktreePath, teamLeasePath } from "../src/paths.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { PRINCIPLES_MAX_CHARS } from "../src/prompt/principles.js";
 import { writeEvents, writeLogLines, writeOrchestratorMarker, writeMarker } from "./fixtures/log-fixtures.js";
@@ -1445,4 +1445,26 @@ test("the status payload omits roleCaps when no group has a cap", async () => {
   await initProject(repo, "status payload roleCaps test");
   const payload = await statusPayload(repo);
   assert.equal("roleCaps" in payload, false);
+});
+
+test("status payload carries the teamLiveness key while a live lease names another checkout", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "team liveness payload test");
+  // A live lease naming another checkout, the same record the supervisor writes: the state
+  // the status header prints the elsewhere refusal from must ride the payload too.
+  const leaseFile = teamLeasePath(repo);
+  assert.notEqual(leaseFile, undefined, "a makeRepo'd repo has a shared git dir");
+  writeJsonFile(leaseFile!, {
+    root: "/tmp/other-checkout",
+    branch: "main",
+    supervisorPid: process.pid,
+    startedAt: Date.now(),
+  });
+  const payload = (await statusPayload(repo)) as {
+    teamLiveness?: { state?: string; root?: string; branch?: string; pid?: number };
+  };
+  assert.equal(payload.teamLiveness?.state, "elsewhere");
+  assert.equal(payload.teamLiveness?.root, "/tmp/other-checkout");
+  assert.equal(payload.teamLiveness?.branch, "main");
+  assert.equal(payload.teamLiveness?.pid, process.pid);
 });

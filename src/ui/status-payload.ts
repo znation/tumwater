@@ -254,6 +254,11 @@ function headerFields(root: string, snap: StatusSnapshot, now: number) {
     project: projectName(root),
     running: snap.running,
     pid: snap.pid,
+    // The team lease's liveness fragment (docs/cli.md's status row: `state`, the lease's
+    // `root`/`branch`/`pid`), carried on the snapshot only while this checkout's orchestrator
+    // is not running — machine-readable for `status --json` and `/api/status`, the same reading
+    // the status header's elsewhere/restarting sentences print. Omitted while running.
+    ...(snap.teamLiveness ? { teamLiveness: snap.teamLiveness } : {}),
     // The running harness's build stamp and staleness (src/build/build-info.ts); null when no
     // harness runs or its dist carries no stamp — machine-readable for `status --json`.
     build: snap.build,

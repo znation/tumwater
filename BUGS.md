@@ -42,16 +42,6 @@ Where the fix goes (src/git/slot-salvage.ts, plus its tests): `salvageStatus`/`c
 
 The self-heal that closed the issue #8 entry (`cleanWorktree`, src/git/worktree-clean.ts) tolerates or quarantines the undeletable paths at run start and warns per occurrence, but nothing probes ahead: an operator learns of a root-owned `.build/` only when a run's warning fires. Add a doctor check that lists each slot worktree's untracked paths (`git clean -nd` in the worktree) and flags any the current user cannot delete — the path itself a directory without write permission, or its parent directory — naming the path and the remedy (delete it or `sudo chown -R` it back). Where: src/doctor/ (doctor-project-checks.ts carries the slot-worktree and disk checks), with a fixture test locking a directory mode-555 the way test/worktree-clean.test.ts does. Companion to the fixed `git clean -fd` entry (mirrors GitHub issue #8).
 
-### `tumwater status --json` drops the `teamLiveness` key docs/cli.md promises while a live team lease exists (found by the qa role 2026-12-08)
-
-Symptom: with a live team lease in the repo's shared git dir naming another checkout, `tumwater status`'s header prints the lease's refusal sentence (`this repository's team is already running in <root> on <branch> (pid <n>) — stop it there first`), but `tumwater status --json` carries no `teamLiveness` key at all. docs/cli.md's `status` row promises: "`--json` carries the reading as a `teamLiveness` key (`state`, the lease's `root`/`branch`/`pid`) only while this checkout is not running" — so a script cannot read the lease state the header shows.
-
-How to reproduce: in a fresh `tumwater init`-seeded repo, write `.git/tumwater-team.json` as `{"root":"/tmp/other-checkout","branch":"main","supervisorPid":<a live pid>,"startedAt":<epoch ms>}`, then run `tumwater status --json | grep teamLiveness` — zero matches, while `tumwater status`'s first line prints the already-running refusal naming /tmp/other-checkout.
-
-Where: the snapshot carries the fragment (`src/status/status-data.ts` spreads `teamLiveness: lease` into the snapshot when the lease is live and not `running`), and the prose header reads it (`src/ui/status-render.ts`'s `snap.teamLiveness`), but `statusPayload` (`src/ui/status-payload.ts`) assembles its payload from field-group helpers (`headerFields`, `mergeAndCheckFields`, `inboxFields`, `budgetAndPauseFields`, `roles`, `feedFields`, `backlogFields`, `alertFields`) and none of them spreads `snap.teamLiveness` — the key is computed, used by the table, and dropped from the JSON document. `GET /api/status` serves the same payload (minus `serverBuildSha`), so the dashboard's machine-readable twin drops it too.
-
-Suggested fix: include the snapshot's `teamLiveness` fragment in `statusPayload`'s return (e.g. inside `headerFields`, beside `running`/`pid`), and pin the key in a status-payload test with a hand-written lease as above.
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

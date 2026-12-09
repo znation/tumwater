@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater status --json` drops the `teamLiveness` key docs/cli.md promises while a live team lease exists (found by the qa role 2026-12-08) — fixed 2026-12-08 by the bugfix role
+
+Symptom: with a live team lease in the repo's shared git dir naming another checkout, `tumwater status`'s header prints the lease's refusal sentence (`this repository's team is already running in <root> on <branch> (pid <n>) — stop it there first`), but `tumwater status --json` carries no `teamLiveness` key at all. docs/cli.md's `status` row promises: "`--json` carries the reading as a `teamLiveness` key (`state`, the lease's `root`/`branch`/`pid`) only while this checkout is not running" — so a script cannot read the lease state the header shows.
+
+How to reproduce: in a fresh `tumwater init`-seeded repo, write `.git/tumwater-team.json` as `{"root":"/tmp/other-checkout","branch":"main","supervisorPid":<a live pid>,"startedAt":<epoch ms>}`, then run `tumwater status --json | grep teamLiveness` — zero matches, while `tumwater status`'s first line prints the already-running refusal naming /tmp/other-checkout.
+
+Where: the snapshot carries the fragment (`src/status/status-data.ts` spreads `teamLiveness: lease` into the snapshot when the lease is live and not `running`), and the prose header reads it (`src/ui/status-render.ts`'s `snap.teamLiveness`), but `statusPayload` (`src/ui/status-payload.ts`) assembles its payload from field-group helpers (`headerFields`, `mergeAndCheckFields`, `inboxFields`, `budgetAndPauseFields`, `roles`, `feedFields`, `backlogFields`, `alertFields`) and none of them spreads `snap.teamLiveness` — the key is computed, used by the table, and dropped from the JSON document. `GET /api/status` serves the same payload (minus `serverBuildSha`), so the dashboard's machine-readable twin drops it too.
+
+Suggested fix: include the snapshot's `teamLiveness` fragment in `statusPayload`'s return (e.g. inside `headerFields`, beside `running`/`pid`), and pin the key in a status-payload test with a hand-written lease as above.
+
+**Validation gap:** none — a focused fixture test (a hand-written live lease in the repo's shared git dir, checked through `statusPayload`) reproduced the missing key on the first run; nothing was missing.
+
 ### `git clean -fd` at run start hard-fails on undeletable untracked files, bricking every role with no self-heal (mirrors GitHub issue #8) (found by the director role 2026-12-08) — fixed 2026-12-08 by the bugfix role
 
 Symptom: on a repo whose slot worktrees contain untracked paths the current user cannot delete (the issue's trigger: a root-owned `.build/` directory from a build run as root), every run of every role ends in `error` ~20ms after `run_start` with raw git stderr (`git clean -fd failed (1): … Permission denied / Directory not empty`). The slot pool keeps leasing the same broken slots, retries continue forever with growing backoff, no quarantine or degraded path exists, and no doctor check names the offending path or the fix. One undeletable directory becomes a team-wide outage. Reported by znation (OWNER) in https://github.com/znation/tumwater/issues/8.
