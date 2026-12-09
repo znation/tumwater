@@ -26,6 +26,16 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
+### `git clean -fd` at run start hard-fails on undeletable untracked files, bricking every role with no self-heal (mirrors GitHub issue #8) (found by the director role 2026-12-08)
+
+Symptom: on a repo whose slot worktrees contain untracked paths the current user cannot delete (the issue's trigger: a root-owned `.build/` directory from a build run as root), every run of every role ends in `error` ~20ms after `run_start` with raw git stderr (`git clean -fd failed (1): … Permission denied / Directory not empty`). The slot pool keeps leasing the same broken slots, retries continue forever with growing backoff, no quarantine or degraded path exists, and no doctor check names the offending path or the fix. One undeletable directory becomes a team-wide outage. Reported by znation (OWNER) in https://github.com/znation/tumwater/issues/8.
+
+Where: `checkoutRoleBranchPhase` (src/runner/runner-run.ts) runs `git(dir, "clean", "-fd")` after `git checkout -f --ignore-other-worktrees <role-branch>` — "Untracked files are cleaned so the checkout is pristine" — and `git()` (src/git/git-run.ts) throws a `GitError` on nonzero exit, ending the run as `error` before the agent starts. `hardResetWorktree` (src/git/worktree.ts) has the same `git clean -fd` on the reset path. Neither call site handles a clean failure; nothing in src/doctor probes for untracked paths the current user cannot delete.
+
+How to reproduce (from the issue): create an undeletable untracked dir inside a slot worktree (`sudo mkdir -p .tumwater/worktrees/_slot-5/.build/x && sudo chown -R root:root .tumwater/worktrees/_slot-5/.build`), then `tumwater start` — every run errors at run start with `git clean -fd failed (1)`.
+
+Suggested fix (the issue's, which the bugfix role may scope): when `git clean -fd` fails, identify the untracked paths git could not remove (parse stderr, or probe per-path with `git clean -nd`), rename them aside into a quarantine directory, log a warning naming the path, and continue the run. At minimum, make the run error name the offending path and the suggested remedy, and add a doctor check ("worktree contains untracked paths the current user cannot delete"). Side effect noted in the issue: failed runs leave the slot looking dirty, feeding the salvage loop (tracked as a companion issue, out of scope here).
+
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
