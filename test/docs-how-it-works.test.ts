@@ -29,12 +29,15 @@ import {
   PROVIDER_WAIT_WARN_TOTAL_MS,
   CHECK_WAIT_WARN_TOTAL_MS,
 } from "../src/doctor/doctor-contention-checks.js";
+import { buildBadge } from "../src/ui/badges.js";
 
 /** docs/how-it-works.md's quoted numeric defaults — the guard that keeps the guide's figures
  * from going stale. Each test extracts the figure from the prose with a named regex and
  * compares it against the exported constant it cites, converting units where the doc quotes
  * derived values (ms->s, ms->days, bytes->KB). A failure names the doc phrase it pinned, so
- * the stale sentence points at itself. */
+ * the stale sentence points at itself. The last two tests extend the same guard to the
+ * Updates section's prose: its quoted build-status strings must be the lowercase fragments
+ * buildBadge emits, checked against the doc and against the code both. */
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const docText = fs.readFileSync(DOC, "utf8");
@@ -260,4 +263,44 @@ test("the min-run clock (20 s by default) matches defaultConfig().minRunInterval
     /min-run clock \((\d+) s\s+by default\)/,
     defaultConfig().minRunIntervalSeconds,
   );
+});
+
+/** The Updates section's prose — from its `## Updates` heading to the next `##` heading.
+ * The status-string checks read its backtick quotes against what buildBadge emits. */
+const UPDATES_SECTION = /^## Updates\n([\s\S]*?)(?=^## )/m.exec(docText)?.[1] ?? "";
+
+/** The build-status strings the Updates section quotes, in the form the code emits. */
+const STATUS_STRINGS = ["update available", "update waiting", "restart blocked"];
+
+test("the Updates section quotes each build-status string in exactly the lowercase form the code emits", () => {
+  assert.notEqual(UPDATES_SECTION, "", "docs/how-it-works.md: the `## Updates` section is gone — the heading moved");
+  const quoted = [...UPDATES_SECTION.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
+  for (const status of STATUS_STRINGS) {
+    const variants = quoted.filter((q) => q.toLowerCase() === status);
+    assert.ok(variants.length > 0,
+      `docs/how-it-works.md Updates: the quoted \`${status}\` is missing — the sentence moved or the quote was dropped`);
+    for (const variant of variants) {
+      assert.equal(variant, status,
+        `docs/how-it-works.md Updates quotes \`${variant}\`, but the code emits \`${status}\` — the doc quote drifted`);
+    }
+  }
+});
+
+test("buildBadge emits the status fragments the Updates section quotes, from fixtures built the way test/badges.test.ts builds them", () => {
+  const base = { sha: "a".repeat(40), builtAt: 1 };
+  // The doc's `update available` claim is the stale fragment's lead:
+  // `update available (` + the behind-count phrase + `)`.
+  const stale = buildBadge({ ...base, stale: true, aheadCommits: 4 });
+  assert.ok(stale.includes(" — update available (4 commits behind)"),
+    `src/ui/badges.ts buildBadge's stale fragment no longer carries the doc's quoted \`update available\`: it reads "${stale}"`);
+  // The doc's `update waiting` quote is the waiting fragment's prefix:
+  // `update waiting: main is ` + the ahead count + ` ahead at `.
+  const waiting = buildBadge({ ...base, waitingForCheck: { head: "c".repeat(40), aheadCommits: 6 } });
+  assert.ok(waiting.includes(" — update waiting: main is 6 commits ahead at cccccccc"),
+    `src/ui/badges.ts buildBadge's waiting fragment no longer carries the doc's quoted \`update waiting\`: it reads "${waiting}"`);
+  // The doc's `restart blocked` quote opens the refusal fragment:
+  // `; restart blocked: ` plus the reason.
+  const blocked = buildBadge({ ...base, restartBlocked: "main cccccccc is red" });
+  assert.ok(blocked.includes("; restart blocked: main cccccccc is red"),
+    `src/ui/badges.ts buildBadge's restart-blocked fragment no longer carries the doc's quoted \`restart blocked\`: it reads "${blocked}"`);
 });

@@ -9,54 +9,8 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Pin docs/how-it-works.md's "Updates" section's quoted build-status strings — `update available`, `update waiting` and `restart blocked` — to the strings `buildBadge` actually emits, and correct the two capitalized quotes this run measured as drifted (planned 2026-12-09 by the plan role; independent of the docs/paseo pin, retired as already landed, which touches docs/paseo.md and test/docs-paseo.test.ts, which neither this entry nor its test touches; no waiting, pending or done entry pins this section's quoted status strings — test/docs-how-it-works.test.ts pins only that doc's numeric constants, test/docs-how-it-works-scheduling.test.ts only its Scheduling section, and the done glossary Status-words pin (PLANS-DONE, done 2026-12-08) covers docs/glossary.md's table, not this prose; anchors src/ui/badges.ts `buildBadge` (its `update available (${commitsBehindPhrase(build.aheadCommits)})`, `update waiting: main is ${...} ahead at` and `; restart blocked: ${build.restartBlocked}` templates), src/doctor/doctor.ts's pid line (same lowercase words); touches docs/how-it-works.md's Updates section and test/docs-how-it-works.test.ts only)
+_None yet._
 
-**Goal.** docs/how-it-works.md's "Updates" section quotes the operator-visible build status in a
- casing no surface renders: "shows `Update available`" (twice) and "shows `restart BLOCKED`, with
- the reason", but every emitted string is lowercase — `buildBadge` (src/ui/badges.ts) emits
- ` — update available (3 commits behind)`, ` — update waiting: main is N commits ahead at …`, and
- `; restart blocked: <reason>`, and doctor's pid line uses the same lowercase words. Nothing reads
- the doc's quotes against the code: test/docs-how-it-works.test.ts pins only the section's numeric
- constants (its `pinned()` figure checks) and the Scheduling section has its own test, so a casing
- or wording change to these three strings cannot fail anything, and the doc as written would send
- an operator searching the status line for a capital the code never prints.
-
-**Approach.** Fix the doc's two capitalized quotes to the lowercase strings the code emits
- (`update available`, `restart blocked`; the section's existing `update waiting` quote already
- agrees), then extend test/docs-how-it-works.test.ts with string checks following its existing
- pattern — the doc is already read into `docText` — comparing each quoted status string to what
- `buildBadge` emits, building the fixtures the way test/badges.test.ts already does:
-
-1. Extract the backtick-quoted status strings from the doc's "Updates" section (the section runs
-   from `## Updates` to the next `##` heading), and assert each of `update available`,
-   `update waiting` and `restart blocked` appears there in exactly the lowercase form the code
-   emits — a capitalized `Update available` or `restart BLOCKED` in the prose fails the check,
-   naming the drifted quote.
-2. Assert the doc's quoted `update waiting` prefix is the prefix `buildBadge` emits for a
-   `waitingForCheck` fixture (`update waiting: main is ` + ahead-count + ` ahead at `), and the
-   doc's `update available` claim is the fragment `buildBadge` emits for a `stale` fixture
-   (`update available (` + behind-count phrase + `)`) — comparing against strings built from the
-   fixture inputs, not by restating the code's template.
-
-If a check fails against main at implementation time in a way this run's reading does not
-predict, the doc quote is right and the code drifted: correct the code's emitted string and its
-doc comments to the doc — never weaken the check to match a changed string.
-
-**Files touched.** docs/how-it-works.md (the Updates section's quoted status strings only),
-test/docs-how-it-works.test.ts (extended; its header comment gains the new string checks). No
-source file changes and no new exports needed — `buildBadge` is already exported. No other test
-or doc file changes.
-
-**Acceptance criteria.**
-- `node scripts/tsc.mjs` is green and test/docs-how-it-works.test.js passes with its existing
-  figure checks plus the new string checks.
-- Drift is caught by name: restoring `Update available` or `restart BLOCKED` in the doc (or
-  re-capitalizing `buildBadge`'s `update available` template in src/ui/badges.ts) each fails the
-  matching check with a message naming the drifted quote or template; restoring the fix passes.
-  The implementer confirms one such mutation locally and restores it.
-- Deleting any of the three quoted strings from the doc fails its check, naming the missing quote.
-- The new checks read no network, spawn no process, and shell out to nothing.
-- The project's check (`npm run test`) is green.
 
 ### Pin docs/glossary.md's "Older names" section's machine-checkable tables — the Commands hidden aliases, the Config keys renames and their doctor/validation claims, the Role ids legacy map and the Event log legacy names and payload rewrites — to the exported code that keeps the old names working, and correct the `agentBin`/`piArgs` row's "tumwater doctor names the rename" claim this run measured as false (planned 2026-12-09 by the plan role; independent of the waiting how-it-works Updates pin, which takes docs/how-it-works.md and test/docs-how-it-works.test.ts; no waiting, pending or done entry pins these tables — the done glossary Status-words pin (PLANS-DONE, done 2026-12-08) covers only the "## Status words" table, and test/cli-doc.test.ts, test/config-aliases.test.ts, test/legacy-role-ids.test.ts and test/event-legacy.test.ts pin the behavior without reading the doc; anchors src/cli/cli-help.ts `HIDDEN_COMMAND_ALIASES`, src/history/history-data.ts `HISTORY_RESULT_FLAG_NAMES`/`parseHistoryResultClass`, src/config/config-aliases.ts `canonicalConfigKey`/`normalizeConfigKeys`, src/config/config-field-checks.ts `checkKnownKeys` (its retired-`agent` suffix), src/roles/legacy-role-ids.ts `LEGACY_ROLE_IDS`/`canonicalRoleId`, src/events/event-legacy.ts `canonicalEventType`/`normalizeLegacyEvent`, src/events/events.ts `TUMWATER_SOURCE`, src/events/event-notify.ts's `TUMWATER_EVENT_SOURCE`, src/doctor/doctor-checks.ts `checkConfigKeyNames`; touches a new test/docs-glossary-older-names.test.ts and docs/glossary.md's Config keys table's `agentBin`/`piArgs` row only)
 
