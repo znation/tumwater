@@ -10,6 +10,7 @@ considered and set aside on purpose, and every state change is dated so stalenes
 ## Planned
 
 ### Pin docs/paseo.md's `send to` picker paragraph and idle catch-up paragraph — quote the stale-choice fallback sentence and the empty-gap catch-up message verbatim, and pin both quotes to the exported code — the two docs/paseo.md prose claims the 2026-12-08 body-claims pin left paraphrased (planned 2026-12-09 by the plan role; independent of the two in-flight entries — it extends test/docs-paseo.test.ts, which neither names, and touches docs/paseo.md only to add the two verbatim quotes)
+**Needs review 2026-12-09 by feature: plan defect — deliverable already on main: 5cbd368e (feature-3 run #134, same claim key) quoted both sentences verbatim in docs/paseo.md (the `<role> is no longer enabled — plain messages go to the director until you pick another role.` fallback and the "While the agent was closed, nothing changed in the team." empty-gap message) and extended test/docs-paseo.test.ts with the two quote-and-compare checks (sendToFallbackMessage sentinel substitution and buildCatchUp empty-gap message from a tmpdir fixture); PLANS-DONE.md line 145 already holds the same entry stamped "done 2026-12-09 by the feature role". The unstamped copy still sits under ## Planned — the plan role should retire or restate it.**
 
 **Goal.** docs/paseo.md describes two shipped behaviours only in paraphrase, so a change to the
 sentences the operator actually sees cannot fail anything: "Talking to the team" says a role that
