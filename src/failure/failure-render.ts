@@ -307,6 +307,22 @@ function pushTimeSpendRows(lines: string[], data: FailureReportData): void {
   );
 }
 
+/** One ranked loss cause's bullet line — the shared body of the by-time and by-spend sections,
+ * which render the same cause fields and differ only in their heading, empty policy, and axis
+ * label. */
+function lossCauseLine(c: LossCause): string {
+  return `- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)}${estimatedSuffix(c.notionalCostUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`;
+}
+
+/** A capped ranking's remainder marker, shared by the by-time and by-spend sections and marked
+ * the way the cluster sections mark theirs: a capped ranking that stays silent reads as a
+ * complete itemization of the window's loss (BUGS.md 2026-10-01). `axis` is the section's
+ * label ("by time"/"by spend"). */
+function lossRemainderLine(hidden: number, axis: string): string {
+  const noun = agree(hidden, "cause", "causes");
+  return `_+${hidden} more loss ${noun} ${axis} not listed_`;
+}
+
 /** The top loss causes by time, capped at the LOSS_TOP cut; a refused cause's text (and the
  * empty ranking's placeholder) lives in `lossCauseText`/`pushLossCauses` here. */
 function pushLossCauses(lines: string[], data: FailureReportData): void {
@@ -317,13 +333,10 @@ function pushLossCauses(lines: string[], data: FailureReportData): void {
     return;
   }
   for (const c of data.lossCauses) {
-    lines.push(`- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)}${estimatedSuffix(c.notionalCostUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`);
+    lines.push(lossCauseLine(c));
   }
-  // Mark the top-5 cut the way the cluster sections mark theirs: a capped ranking that
-  // stays silent reads as a complete itemization of the window's loss (BUGS.md 2026-10-01).
   if (data.lossCausesHidden > 0) {
-    const noun = agree(data.lossCausesHidden, "cause", "causes");
-    lines.push(`_+${data.lossCausesHidden} more loss ${noun} by time not listed_`);
+    lines.push(lossRemainderLine(data.lossCausesHidden, "by time"));
   }
 }
 
@@ -337,11 +350,10 @@ function pushLossCausesBySpend(lines: string[], data: FailureReportData): void {
   lines.push("");
   lines.push("**Top loss causes by spend:**");
   for (const c of data.lossCausesBySpend) {
-    lines.push(`- ${hoursPhrase(c.ms)} · ${usd(c.costUsd)}${estimatedSuffix(c.notionalCostUsd)} — ${plural(c.runs, "run")}: ${lossCauseText(c)}`);
+    lines.push(lossCauseLine(c));
   }
   if (data.lossCausesBySpendHidden > 0) {
-    const noun = agree(data.lossCausesBySpendHidden, "cause", "causes");
-    lines.push(`_+${data.lossCausesBySpendHidden} more loss ${noun} by spend not listed_`);
+    lines.push(lossRemainderLine(data.lossCausesBySpendHidden, "by spend"));
   }
 }
 
