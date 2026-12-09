@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   dirEntryNames,
+  ensureDir,
+  ensureParentDir,
   findOnPath,
   pruneOldFiles,
   readDirTextOrEmpty,
@@ -13,6 +15,7 @@ import {
   readTextOrNull,
   removeQuiet,
   rotateIfLarge,
+  sameStatIdentity,
   statOrNull,
   subdirectoryNames,
   tryReadDirEntries,
@@ -461,6 +464,43 @@ test("readRegularTextOrEmpty and readDirTextOrEmpty default a refused or missing
   assert.equal(readRegularTextOrEmpty(link), "", "a symlink defaults to empty, never the target's text");
   assert.equal(readDirTextOrEmpty(dir, "head.md"), "head text\n", "a present file under dir reads whole");
   assert.equal(readDirTextOrEmpty(dir, "absent.md"), "", "a missing file under dir defaults to empty");
+});
+
+test("sameStatIdentity accepts only a stat with matching dev, ino, size and tracked mtime", () => {
+  const st = { dev: 1, ino: 2, size: 100, mtimeMs: 500 };
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 100, mtimeMs: 500 }), true);
+  assert.equal(sameStatIdentity(st, { dev: 2, ino: 2, size: 100, mtimeMs: 500 }), false, "a different device is a different file");
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 3, size: 100, mtimeMs: 500 }), false, "a replaced inode is different even at the same size");
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 101, mtimeMs: 500 }), false, "grown bytes are a different observation");
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 100, mtimeMs: 501 }), false, "a changed mtime is a different observation");
+});
+
+test("sameStatIdentity skips the mtime check when the caller omits it, the events.ts shape-memo arm", () => {
+  // events.ts's appendedShape memo stores { dev, ino, size } with no mtimeMs, so it decides
+  // "our own append left this log clean" from identity and size alone — a rewrite that kept the
+  // same bytes (or an mtime-only touch) must still read as the same shape.
+  const st = { dev: 1, ino: 2, size: 100, mtimeMs: 500 };
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 100 }), true, "an omitted mtimeMs never fails the check");
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 100, mtimeMs: 999 }), false, "but a tracked mtime still must match");
+  assert.equal(sameStatIdentity(st, { dev: 1, ino: 2, size: 99 }), false, "size is checked even when mtime is omitted");
+});
+
+test("ensureDir and ensureParentDir create missing directories recursively and tolerate existing ones", () => {
+  const dir = tmpdir();
+  const nested = path.join(dir, "a", "b", "c");
+  assert.equal(fs.existsSync(nested), false);
+  ensureDir(nested); // recursive: a and b are created on the way down
+  assert.ok(fs.statSync(nested).isDirectory());
+  ensureDir(nested); // already exists — must not throw
+  assert.ok(fs.statSync(nested).isDirectory());
+
+  const file = path.join(dir, "a", "b", "state.json");
+  const fileDir = path.dirname(file);
+  fs.rmSync(fileDir, { recursive: true });
+  assert.equal(fs.existsSync(fileDir), false);
+  ensureParentDir(file);
+  assert.ok(fs.statSync(fileDir).isDirectory(), "ensureParentDir creates the file's parent");
+  assert.equal(fs.existsSync(file), false, "and creates no file itself");
 });
 
 test("writeTextAtomic rethrows a failed rename and leaves no tmp remnant", () => {
