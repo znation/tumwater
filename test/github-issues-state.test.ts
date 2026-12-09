@@ -4,6 +4,7 @@ import {
   countUpstreamClosed,
   githubIssuesSummary,
   githubUpstreamClosedSentence,
+  isMirroredChanged,
 } from "../src/github/github-issues-state.js";
 import type { GithubIssueRow, GithubIssuesLedger } from "../src/github/github-issues-state.js";
 
@@ -45,6 +46,59 @@ test("an absent, empty or malformed upstreamClosed list counts 0", () => {
   }
   // A hand-edited ledger that names something other than a list is not a count.
   assert.equal(countUpstreamClosed(ledger({ upstreamClosed: "yes" as unknown as GithubIssueRow[] })), 0);
+});
+
+test("isMirroredChanged reads the mirror baseline: no record or an equal updatedAt is unchanged, a differing one is changed", () => {
+  const mirrored: GithubIssueRow = { ...row(4), mirrored: true };
+  // No record yet: an issue the scan has not baselined is never "changed".
+  assert.equal(isMirroredChanged(ledger({ open: [mirrored] }), mirrored), false);
+  // Equal strings: GitHub's copy still carries what the mirror was baselined at.
+  const same = ledger({
+    open: [mirrored],
+    mirrored: { "4": { updatedAt: "2026-11-21T00:00:00Z", at: 500 } },
+  });
+  assert.equal(isMirroredChanged(same, mirrored), false);
+  // A differing updatedAt: an edit or a comment landed after mirroring.
+  const moved = ledger({
+    open: [mirrored],
+    mirrored: { "4": { updatedAt: "2026-11-20T00:00:00Z", at: 500 } },
+  });
+  assert.equal(isMirroredChanged(moved, mirrored), true);
+  // A record for another issue holds nothing, and an unmirrored row is never changed even with a
+  // record under its number (the entry was retired; the record drops with the row on the next
+  // scan).
+  const other = ledger({
+    open: [mirrored],
+    mirrored: { "5": { updatedAt: "2026-11-20T00:00:00Z", at: 500 } },
+  });
+  assert.equal(isMirroredChanged(other, mirrored), false);
+  const unmirroredRow = { ...row(4), mirrored: false };
+  assert.equal(
+    isMirroredChanged(ledger({ open: [unmirroredRow], mirrored: { "4": { updatedAt: "2026-11-20T00:00:00Z", at: 500 } } }), unmirroredRow),
+    false,
+  );
+});
+
+test("the summary's unmirrored fold counts a changed-mirrored trusted issue and not an unchanged one", () => {
+  const moved = { ...row(4), mirrored: true };
+  const quiet = { ...row(5), mirrored: true };
+  const plain = row(6);
+  const led = ledger({
+    open: [moved, quiet, plain],
+    mirrored: {
+      "4": { updatedAt: "2026-11-20T00:00:00Z", at: 500 },
+      "5": { updatedAt: "2026-11-21T00:00:00Z", at: 500 },
+    },
+  });
+  // The moved issue waits like an unmirrored one; the quiet one is settled by its mirror.
+  assert.equal(githubIssuesSummary(led, "tumwater").unmirrored, 2);
+  // A settled one — declined at its current updatedAt — leaves the fold even when moved.
+  const declined = ledger({
+    open: [moved],
+    mirrored: { "4": { updatedAt: "2026-11-20T00:00:00Z", at: 500 } },
+    declined: { "4": { at: 600, updatedAt: "2026-11-21T00:00:00Z", reason: "dup" } },
+  });
+  assert.equal(githubIssuesSummary(declined, "tumwater").unmirrored, 0);
 });
 
 test("the upstream-close sentence agrees with its count and names the repo", () => {

@@ -89,6 +89,43 @@ test("isDeclinedHold is the queue's only decline gate: a decline stamped with a 
   );
 });
 
+test("a mirrored issue whose baseline moved is offered again past the mirror skip, and its prompt names the edit", () => {
+  // row()'s default updatedAt is 2026-11-20T00:00:00Z; the baseline records it and GitHub's copy
+  // has since moved — an edit or a comment, which GitHub bumps `updated_at` for alike.
+  const T1 = "2026-11-20T00:00:00Z";
+  const T2 = "2026-11-21T06:00:00Z";
+  const moved = ledgerWith([row(9, { mirrored: true, updatedAt: T2 })], {
+    mirrored: { "9": { updatedAt: T1, at: NOW - HOUR } },
+  });
+  const picked = nextIssuePrompt(moved, new Set([9]), [], NOW);
+  assert.equal(picked?.issue, 9, "the changed-mirrored issue is offered past the mirror skip");
+  assert.ok(
+    picked!.text.includes(`its backlog entry mirrors it, but the issue was edited or commented on afterwards (${T2})`),
+    "the preamble names the edit/comment",
+  );
+  // An unchanged mirrored issue is still skipped.
+  const quiet = ledgerWith([row(9, { mirrored: true })], {
+    mirrored: { "9": { updatedAt: T1, at: NOW - HOUR } },
+  });
+  assert.equal(nextIssuePrompt(quiet, new Set([9]), [], NOW), null);
+  // The existing gates still settle the re-offer: the queued hold, a decline at the current
+  // updatedAt, and a director-reported fix each keep the queue silent.
+  assert.equal(
+    nextIssuePrompt({ ...moved, queued: { "9": { at: NOW - HOUR, updatedAt: T2 } } }, new Set([9]), [], NOW),
+    null,
+    "the 24 h hold still applies to the re-offer",
+  );
+  assert.equal(
+    nextIssuePrompt({ ...moved, declined: { "9": { at: NOW, updatedAt: T2, reason: "dup" } } }, new Set([9]), [], NOW),
+    null,
+  );
+  assert.equal(
+    nextIssuePrompt({ ...moved, fixedIn: { "9": { sha: "aaaa", at: NOW } } }, new Set([9]), [], NOW),
+    null,
+    "a fixedIn record still settles it permanently",
+  );
+});
+
 test("an unsettled run's shortened hold re-offers the issue next interval, and a broken value falls back to 24 h", () => {
   const base = ledgerWith([row(7)]);
   // The hold a director run leaves behind when it never settled the issue: one scan interval.

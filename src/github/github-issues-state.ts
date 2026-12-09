@@ -96,6 +96,14 @@ export interface GithubIssuesLedger {
    * non-negative number (a hand-edited ledger), which falls back to the timed hold rather than
    * offering the issue every poll. */
   queued?: Record<string, { at: number; updatedAt: string; recheckAfterMs?: number }>;
+  /** Mirrored issues, by issue number: the issue's `updatedAt` as of the scan that first observed
+   * it mirrored, and when that scan ran. The scan (src/github/issue-scan.ts
+   * `recordMirroredBaselines`) advances the record while the issue is quiet, keeps it while
+   * GitHub's copy has moved, and moves it to the edited state once the queue has re-offered the
+   * issue there — so `isMirroredChanged` re-offers an edited or commented-on issue exactly until
+   * that re-offer has happened. An absent record, or a record equal to the row's `updatedAt`,
+   * reads unchanged. */
+  mirrored?: Record<string, { updatedAt: string; at: number }>;
 }
 
 /** The ledger folded to the counts the status snapshot and its alerts read (plans/github-issues.md,
@@ -105,8 +113,10 @@ export interface GithubIssuesSummary {
   gh: GhState;
   reason?: string;
   checkedAt: number;
-  /** Open trusted issues that no backlog entry mirrors yet and the director has not declined at
-   * their current `updatedAt` and has not reported fixed — not declined and not fixed. */
+  /** Open trusted issues that no backlog entry mirrors yet — or that its entry mirrors but whose
+   * GitHub copy moved since mirroring, so the queue re-offers them (`isMirroredChanged`) — and
+   * the director has not declined at their current `updatedAt` and has not reported fixed — not
+   * declined and not fixed. */
   unmirrored: number;
   /** Open issues from outside the maintainers that no backlog entry mirrors. */
   untrusted: number;
@@ -137,8 +147,14 @@ export function countUpstreamClosed(ledger: GithubIssuesLedger): number {
 export function githubIssuesSummary(ledger: GithubIssuesLedger, mirrorLabel: string): GithubIssuesSummary {
   // A declined issue is settled, not waiting: the queue will not offer it again until GitHub's
   // copy moves, so the standing banner must not keep asking (isDeclinedHold is the one gate).
+  // A mirrored issue whose GitHub copy moved since the mirror baseline is waiting like an
+  // unmirrored one: the queue re-offers it so the director updates its entry in place.
   const unmirrored = ledger.open.filter(
-    (issue) => issue.trusted && !issue.mirrored && !isDeclinedHold(ledger, issue) && !isFixedHold(ledger, issue),
+    (issue) =>
+      issue.trusted &&
+      (!issue.mirrored || isMirroredChanged(ledger, issue)) &&
+      !isDeclinedHold(ledger, issue) &&
+      !isFixedHold(ledger, issue),
   ).length;
   const untrusted = ledger.open.filter((issue) => !issue.trusted && !issue.mirrored).length;
   return {
@@ -174,6 +190,19 @@ export function isReopened(ledger: GithubIssuesLedger, row: GithubIssueRow): boo
 export function isDeclinedHold(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
   const declinedAt = ledger.declined?.[String(row.number)]?.updatedAt;
   return declinedAt !== undefined && declinedAt === row.updatedAt;
+}
+
+/** Whether issue `row` (an entry of `ledger.open`) is mirrored and its GitHub copy has moved
+ * since the mirror baseline: the ledger holds a `mirrored` record for its number whose `updatedAt`
+ * differs from the row's own. The comparison is exact string equality, the rule `isDeclinedHold`
+ * uses — a mismatch fails open toward offering, never toward hiding. A record equal to the row, a
+ * record for another issue, or no record at all reads unchanged, and an unmirrored row never is
+ * changed. Both readers ask it: `nextIssuePrompt` (src/github/issue-queue.ts) lets a changed row
+ * past the mirror skip, and `githubIssuesSummary`'s `unmirrored` fold counts it, so the banner and
+ * the prompt cannot drift on what a moved issue owes. */
+export function isMirroredChanged(ledger: GithubIssuesLedger, row: GithubIssueRow): boolean {
+  const record = ledger.mirrored?.[String(row.number)];
+  return row.mirrored && record !== undefined && record.updatedAt !== row.updatedAt;
 }
 
 /** Whether issue `row` (an entry of `ledger.open`) is reported fixed by the director: the

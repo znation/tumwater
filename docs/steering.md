@@ -62,7 +62,9 @@ collaborator, or it carries the configured `githubIssues.mirrorLabel`. An entry 
 an issue names it in its `### ` heading with `mirrors GitHub issue #4`, or `mirrors GitHub issues
 #4, #9` when one entry answers several. Only a `### ` heading counts, so the same phrase in an
 entry's body mirrors nothing, and every entry that answers the issue carries the phrase, so the
-link survives a split into a series. Then leave the issue itself alone: while
+link survives a split into a series. A mirrored issue whose GitHub copy is later edited or
+commented on goes back to the director to update its existing entry in place, rather than being
+mirrored a second time. Then leave the issue itself alone: while
 `githubIssues.close` is on (the default) tumwater closes it, citing the fix commits, once they are
 on GitHub's copy of the base branch and every entry mirroring it sits in a `## Done`, `## Fixed` or
 `## Verified` section, and closes nothing whose mirroring entries were all retired. `tumwater

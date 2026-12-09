@@ -5,6 +5,88 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Re-route an issue the mirror already mirrored when its GitHub copy changes afterwards — an edit or a new comment sets the issue back in the queue instead of leaving the mirroring entry stale (planned 2026-12-08 by the director role from a user request; independent of the in-flight wake and docs-pinning entries — no shared files beyond the GitHub-mirror tests) — done 2026-12-08 by the feature role
+
+User request 2026-12-08: "Do GitHub issues that are mirrored take into account edits after the
+fact, or further comments/replies on the issue? They should." Today they do not: once a
+`### ` heading carries `mirrors GitHub issue #<n>`, `nextIssuePrompt`
+(src/github/issue-queue.ts) skips the issue on every poll (`if (mirrors.has(row.number) &&
+!isReopened(ledger, row)) continue;`), so a later edit or comment on the GitHub issue never
+reaches the director and the mirroring entry can drift silently from what the thread now says.
+The only change signals that exist today are `isDeclinedHold` (a declined issue offered again
+once its `updatedAt` differs) and `isReopened` (tied to a `closed` record). A mirrored issue has
+neither.
+
+Goal: the scan records, per mirrored issue, the `updatedAt` it was mirrored at; a later `updatedAt`
+change on GitHub's copy (which covers a body/title edit and a new comment alike — GitHub bumps
+`updated_at` on both) makes the issue due again in the queue, with a prompt that says the thread
+moved since mirroring so the director updates the existing entry in place rather than mirroring
+the issue a second time.
+
+Approach:
+- Ledger (src/github/github-issues-state.ts): add an optional field
+  `mirrored?: Record<string, { updatedAt: string; at: number }>` — the issue's `updatedAt` as of
+  the scan that first observed it mirrored, and when that scan ran. Add a predicate
+  `isMirroredChanged(ledger, row)`: the row is mirrored, a `mirrored` record exists for it, and
+  `record.updatedAt !== row.updatedAt` (exact string equality, the same comparison rule
+  `isDeclinedHold` uses — a mismatch fails open toward offering, never toward hiding). Absent
+  record or equal strings: not changed. Also read the predicate in `githubIssuesSummary` so a
+  changed-mirrored issue counts in the `unmirrored` fold the banner and status read (the fold's
+  doc comment names the new condition).
+- Scan (src/github/issue-scan.ts, `scanGithubIssues`): inside the ledger rewrite, for each listed
+  open trusted row that is mirrored, write `mirrored[<n>] = { updatedAt: row.updatedAt, at: now }
+  ` only when no record exists yet, when the row's `updatedAt` still equals the recorded baseline
+  (the issue is quiet, so the record refreshes its instant), or once the queue has re-offered the
+  issue in its edited state (a `queued` record carrying the row's current `updatedAt`). A row whose
+  `updatedAt` differs from the recorded baseline is otherwise left alone: the record stays at the
+  mirrored state until the queue re-offers and the director's next run merges an updated entry,
+  at which point the quiet scan re-baselines — an edit that lands before the scan sees the mirror
+  is never silently absorbed. A scan that made no listing (gh unusable or a failed read) advances
+  no baseline. Rebuilding the map from the open list drops a record when the issue leaves the open
+  list or stops being mirrored, and an emptied map is deleted.
+- Queue (src/github/issue-queue.ts, `nextIssuePrompt`): the mirror skip becomes
+  `if (mirrors.has(row.number) && !isReopened(ledger, row) && !isMirroredChanged(ledger, row))
+  continue;` — the changed-mirrored issue then falls through the existing queued-hold, declined
+  and fixed gates untouched (a `fixedIn` record still settles it permanently, and the 24 h hold
+  still applies to a re-offer that already happened). In `composePrompt`, when
+  `isMirroredChanged` holds, extend the preamble: `... and its backlog entry mirrors it, but the
+  issue was edited or commented on afterwards (<updatedAt>)` — and the fixed ask already routes
+  "if an existing entry already covers it, add that phrase to the entry instead", which is the
+  right instruction for this case; no ask change needed.
+- `queueOneIssue` is unedited: its `queued[<n>]` record (with the `updatedAt` it saw) already
+  governs the re-offer hold, and `restoreIssueTimedHold`'s double-mirror guard stands — the
+  re-offer only fires after the baseline scan observed the merged mirror.
+
+Edge cases the plan holds:
+- A `mirrored` record for an issue that stops being mirrored (entry retired) simply stops being
+  read — `mirrors.has` is false — and the record drops from the rebuilt map at the next listing
+  scan.
+- Untrusted issues keep never being offered (the `row.trusted` gate is ahead of the mirror skip).
+- The `retiredOnly` ledger list and the close pass (src/github/issue-close.ts) are unedited.
+
+Files touched: src/github/github-issues-state.ts (`GithubIssuesLedger.mirrored`,
+`isMirroredChanged`, the `unmirrored` fold), src/github/issue-scan.ts (`scanGithubIssues` baseline
+recording), src/github/issue-queue.ts (`nextIssuePrompt` skip, `composePrompt` preamble),
+test/github-issues-state.test.ts, test/github-issue-scan.test.ts, test/github-issue-queue.test.ts
+(new cases), docs/steering.md (the mirror paragraph — one added sentence: a mirrored issue whose
+GitHub copy is later edited or commented on goes back to the director to update its entry),
+docs/invariants.md (extend the INV-DE block's guarantee text with the changed-mirrored re-offer,
+and its Binds/Pinned-by lists).
+
+Acceptance criteria:
+- State test: `isMirroredChanged` is false with no record, true on a differing `updatedAt`, false
+  on an equal one; the `unmirrored` fold counts a changed-mirrored trusted issue and not an
+  unchanged one.
+- Scan test: a scan that first sees an issue mirrored writes the `mirrored` baseline; a later scan
+  with a changed `updatedAt` keeps the baseline; a quiet scan re-baselines after the mismatch has
+  been settled; an issue leaving the open list drops its record.
+- Queue test: a mirrored issue with a changed baseline is offered again past the mirror skip, while
+  an unchanged mirrored issue is still skipped; the composed prompt's preamble names the
+  edit/comment; the existing declined/fixed/hold tests pass unchanged.
+- docs/invariants.md's INV-DE block and docs/steering.md's mirror paragraph state the new
+  behavior.
+- The project's check (`npm run test`) is green.
+
 ### Pin docs/config.md's opening-paragraph prose claims — the `maintenancePerWorkMerge` default 2 with its floor of 12, the `diskHoldGB` default 10 with the 5 GB recovery hysteresis, the `diskReclaimGB` default 40, the `worktreeIdleReclaimHours` default 24 with its hourly pass, the 80% budget warning, notify's once-a-minute paging gap and the `merge_failed` test event, the quietHours director exemption, the 1–8 instance range with default 3, and the per-role `minRunIntervalSeconds` catalog — to the code they cite, in a new test/docs-config-prose.test.ts (planned 2026-12-08 by the plan role; independent of the waiting Scheduling entry, which takes docs/how-it-works.md and its own new test file — no waiting, pending or done entry pins this doc's opening-paragraph prose: test/config-doc.test.ts pins only the two key tables' key order and the top-level table's Default cells, and test/docs-config-per-role-gates.test.ts only the `maxDailyCostUsdPerRole`/`quietHoursPerRole` rows; anchors src/config/config.ts `defaultConfig` (its `maintenancePerWorkMerge`, `diskHoldGB`, `diskReclaimGB`, `worktreeIdleReclaimHours` values and its `roles.*.minRunIntervalSeconds` catalog), src/gates/maintenance-quota-gates.ts `MAINTENANCE_DAILY_FLOOR`, src/gates/disk-gates.ts `DISK_HOLD_HYSTERESIS_GB`, src/team/team-reclaim.ts `pollIdle`'s `HOUR_MS` throttle, src/budget/budget.ts `BUDGET_WARNING_FRACTION`, src/events/event-notify.ts `NOTIFY_MIN_GAP_MS`, src/events/notify-test.ts `NOTIFY_TEST_TYPE` (currently module-private — the plan exports it), src/scheduling/quiet-hours.ts `roleQuietHeldRoles`, src/config/config-validation-roles.ts's `INSTANCE_COUNT` rule reached through `validateConfig`, and src/roles/runner-ids.ts `DEFAULT_INSTANCES`; touches a new test/docs-config-prose.test.ts, one `export` keyword on `NOTIFY_TEST_TYPE`, and docs/config.md only where a claim disagrees — done 2026-12-08 by the feature role)
 
 **Goal.** The operator's first page for settings quotes concrete figures and rules in its opening

@@ -278,6 +278,41 @@ function dropLostWaitingPush(ledger: GithubIssuesLedger, lost: readonly GithubIs
   else ledger.waitingPush = waiting;
 }
 
+/** Advance or keep each mirrored issue's baseline: for every listed open trusted row that is
+ * mirrored, record the `updatedAt` the mirror entry was set from (src/github/github-issues-state.ts
+ * `mirrored`), so a later edit or comment on GitHub's copy — which bumps `updated_at` alike — makes
+ * the issue due again (`isMirroredChanged`). The record is written when no record exists yet (the
+ * first scan that observes the mirror), when the row still carries the recorded `updatedAt` (the
+ * issue is quiet, so the record refreshes its instant), and once the queue has re-offered the
+ * issue in its edited state (a `queued` record carrying the row's current `updatedAt` — the plan's
+ * "the record stays at the mirrored state until the queue re-offers, at which point the quiet scan
+ * re-baselines"). A row whose `updatedAt` differs from the recorded baseline is otherwise left
+ * alone: the record stays at the mirrored state until that re-offer, so silent drift is never
+ * absorbed. Rebuilding from the open list drops a record when its issue leaves the list or stops
+ * being mirrored, and an emptied map is deleted rather than left as `{}`. A scan that made no
+ * listing (gh unusable or a failed read) does not call this, so it never advances a baseline on a
+ * list it did not read. Mutates the ledger. */
+function recordMirroredBaselines(
+  ledger: GithubIssuesLedger,
+  previous: GithubIssuesLedger | null,
+  now: number,
+): void {
+  const records: Record<string, { updatedAt: string; at: number }> = {};
+  for (const row of ledger.open) {
+    if (!row.trusted || !row.mirrored) continue;
+    const key = String(row.number);
+    const record = previous?.mirrored?.[key];
+    const queuedUpdatedAt = previous?.queued?.[key]?.updatedAt;
+    if (record === undefined || record.updatedAt === row.updatedAt || queuedUpdatedAt === row.updatedAt) {
+      records[key] = { updatedAt: row.updatedAt, at: now };
+    } else {
+      records[key] = record;
+    }
+  }
+  if (Object.keys(records).length === 0) delete ledger.mirrored;
+  else ledger.mirrored = records;
+}
+
 /** One scan: when enabled and the project has a GitHub remote, probe `gh`, list the open issues,
  * and rewrite the ledger. A scan whose `gh` cannot read the issues keeps the previous open list
  * and records why. The record of an outage is one `github_issues_unavailable` event, logged when
@@ -346,6 +381,7 @@ export async function scanGithubIssues(
     // record it so the loss leaves a trace. A capped listing records no new loss, but
     // its rows still clear a previous record that reopened.
     if (capped !== null) recordUpstreamCloses(root, ledger, previous, now, !capped);
+    if (listed !== null) recordMirroredBaselines(ledger, previous, now);
     if (gh !== "ok" && (previous === null || previous.gh === "ok")) {
       logEventBestEffort(root, {
         source: TUMWATER_SOURCE,

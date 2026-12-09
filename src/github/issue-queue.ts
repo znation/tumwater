@@ -10,6 +10,7 @@ import { cutSplitsSurrogatePair } from "../text/text.js";
 import {
   isDeclinedHold,
   isFixedHold,
+  isMirroredChanged,
   isReopened,
   issueQueueHoldMs,
   type GithubIssuesLedger,
@@ -50,7 +51,9 @@ export interface QueuedIssue {
  * queue holds at most one issue prompt (decision 5): null while any queued director prompt opens
  * `GitHub issue #`. Otherwise the oldest trusted open issue that meets every condition wins:
  * - not mirrored by any backlog entry (`mirrors`, the issue numbers in the backlog headings) —
- *   except a genuine reopen (decision 8), which is treated as unmirrored;
+ *   except a genuine reopen (decision 8), which is treated as unmirrored, and a mirrored issue
+ *   whose GitHub copy moved since the mirror baseline (`isMirroredChanged`), which is offered
+ *   again so the director updates its entry in place;
  * - not queued within the last 24 h (the `queued` record);
  * - not declined at its current `updatedAt` (a GitHub edit is the signal to retry);
  * - not reported fixed (`fixedIn`).
@@ -72,7 +75,7 @@ export function nextIssuePrompt(
   for (const row of [...ledger.open].sort((a, b) => a.number - b.number)) {
     if (!row.trusted) continue;
     const key = String(row.number);
-    if (mirrors.has(row.number) && !isReopened(ledger, row)) continue;
+    if (mirrors.has(row.number) && !isReopened(ledger, row) && !isMirroredChanged(ledger, row)) continue;
     const queued = ledger.queued?.[key];
     // The hold is the record's own when one was written (a director run that left the issue
     // unsettled shortened it to a retry hold — BUGS.md 2026-11-22), and the 24 h default
@@ -101,7 +104,8 @@ export function queuedIssueNumber(prompt: string): number | null {
 }
 
 /** Compose the director prompt for one selected issue: the fixed preamble (with the reopened
- * note when tumwater closed it and it came back), the reporter details, the fenced body excerpt
+ * note when tumwater closed it and it came back, or the edit/comment note when a mirrored issue's
+ * GitHub copy moved since the mirror baseline), the reporter details, the fenced body excerpt
  * trimmed to fit the cap, and the fixed ask. The excerpt is the only part ever trimmed, so the
  * preamble and the ask always ride the composed prompt verbatim. The full text is held at or
  * under DIRECTOR_PROMPT_MAX_CHARS: the excerpt budget is the cap minus the fixed framing, and the
@@ -109,7 +113,10 @@ export function queuedIssueNumber(prompt: string): number | null {
 function composePrompt(ledger: GithubIssuesLedger, issue: GithubIssueRow): string {
   const key = String(issue.number);
   const closed = ledger.closed?.[key];
-  let preamble = `GitHub issue #${issue.number} on ${ledger.repo} is open and no backlog entry mirrors it`;
+  let preamble = isMirroredChanged(ledger, issue)
+    ? `GitHub issue #${issue.number} on ${ledger.repo} is open; its backlog entry mirrors it, ` +
+      `but the issue was edited or commented on afterwards (${issue.updatedAt})`
+    : `GitHub issue #${issue.number} on ${ledger.repo} is open and no backlog entry mirrors it`;
   if (closed !== undefined && closed.shas.length > 0) {
     preamble += `; it was reopened after tumwater closed it citing ${closed.shas[closed.shas.length - 1]}`;
   }

@@ -112,6 +112,83 @@ test("a scan records trusted and mirrored issues, skips pull requests, and keeps
   }
 });
 
+test("a scan baselines a mirrored issue's updatedAt, keeps the baseline through an edit, and re-baselines once the queue re-offered", async () => {
+  const T1 = "2026-12-01T00:00:00Z";
+  const T2 = "2026-12-02T00:00:00Z";
+  const { dir, config, cleanup } = githubRepo({
+    "BUGS.md": "## Open\n\n### Heap OOM (mirrors GitHub issue #1; filed 2026-12-01)\n",
+  });
+  try {
+    const scan = (updatedAt: string, at: number) =>
+      scanGithubIssues(
+        dir,
+        config,
+        fakeGh({ issues: [[issue(1, { author_association: "OWNER", updated_at: updatedAt })]] }).probe,
+        at,
+      );
+    // The first scan that observes the mirror baselines at the state it saw.
+    await scan(T1, 1_000);
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, { "1": { updatedAt: T1, at: 1_000 } });
+    // A quiet scan (the row still carries the baseline) refreshes only the instant.
+    await scan(T1, 2_000);
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, { "1": { updatedAt: T1, at: 2_000 } });
+    // An edit lands (T2): the baseline stays at the mirrored state — the entry is stale, and the
+    // queue must re-offer the issue rather than absorb the drift silently.
+    await scan(T2, 3_000);
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, { "1": { updatedAt: T1, at: 2_000 } });
+    // The queue re-offers the issue in its edited state: its queued record carries T2.
+    const led = readGithubIssues(dir)!;
+    writeGithubIssues(dir, { ...led, queued: { "1": { at: 3_500, updatedAt: T2 } } });
+    // The quiet scan at the edited state then re-baselines onto it.
+    await scan(T2, 4_000);
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, { "1": { updatedAt: T2, at: 4_000 } });
+  } finally {
+    cleanup();
+  }
+});
+
+test("an issue leaving the open list drops its mirror baseline, a gh failure keeps it, and an unmirrored scan writes none", async () => {
+  const plain = githubRepo({});
+  try {
+    // An unmirrored issue never gets a baseline.
+    await scanGithubIssues(
+      plain.dir,
+      plain.config,
+      fakeGh({ issues: [[issue(1, { author_association: "OWNER" })]] }).probe,
+      1_000,
+    );
+    assert.equal(readGithubIssues(plain.dir)?.mirrored, undefined);
+  } finally {
+    plain.cleanup();
+  }
+  const { dir, config, cleanup } = githubRepo({
+    "BUGS.md": "## Open\n\n### Heap OOM (mirrors GitHub issue #1; filed 2026-12-01)\n",
+  });
+  try {
+    await scanGithubIssues(
+      dir,
+      config,
+      fakeGh({ issues: [[issue(1, { author_association: "OWNER" })]] }).probe,
+      1_000,
+    );
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, {
+      "1": { updatedAt: "2026-11-20T00:00:00Z", at: 1_000 },
+    });
+    // A failed listing makes no new baseline: the record stands as it was.
+    await scanGithubIssues(dir, config, fakeGh({ apiFail: true }).probe, 2_000);
+    assert.deepEqual(readGithubIssues(dir)!.mirrored, {
+      "1": { updatedAt: "2026-11-20T00:00:00Z", at: 1_000 },
+    });
+    // An issue the listing no longer reports drops its record.
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[]] }).probe, 3_000);
+    const led = readGithubIssues(dir)!;
+    assert.deepEqual(led.open, []);
+    assert.equal(led.mirrored, undefined, "the record dropped with the issue");
+  } finally {
+    cleanup();
+  }
+});
+
 test("a missing gh records missing and makes no listing call", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {

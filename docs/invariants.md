@@ -6260,24 +6260,41 @@ row's number carries an `updatedAt` equal (exact string equality, never `Date.pa
 `updatedAt` — a GitHub edit is the signal that the issue is worth another look, and a record stamped
 with a string GitHub never carries matches nothing, so it fails open and the issue is offered again.
 Both readers ask it: `githubIssuesSummary`'s `unmirrored` fold drops such a row, and
-`nextIssuePrompt` (src/github/issue-queue.ts) skips it. So the standing blue `github-mirror` banner —
+`nextIssuePrompt` (src/github/issue-queue.ts) skips it. The same readers ask one more gate for a
+mirrored row: `isMirroredChanged` (src/github/github-issues-state.ts) is true exactly when the row
+is mirrored, the ledger's `mirrored` record for its number carries an `updatedAt` differing from
+the row's own (exact string equality again, so a mismatch fails open toward offering), and then
+`nextIssuePrompt` offers the issue again — its preamble naming the edit or comment — so the
+director updates the existing entry in place, and the fold counts it as waiting. The scan
+(src/github/issue-scan.ts `recordMirroredBaselines`) writes that record when it first observes the
+mirror, holds it through an edit, and moves it to the edited state once the queue has re-offered;
+no record, or an equal one, reads unchanged. So the standing blue `github-mirror` banner —
 titled `GitHub issues are waiting to be mirrored`, whose clause counts `unmirrored` — can never keep
 telling the operator that the director still owes work on an issue tumwater has already refused, while
 an issue merely inside its `queued` hold still counts as waiting. The fold's other fields
 (`untrusted`, `waitingPush`, `mirrorLabel`, `gh`, `reason`) are untouched, so the gray/amber scan
 banners and the amber `github-gh` banner cannot move with this change.
 
-**Binds.** `src/github/github-issues-state.ts` (`isDeclinedHold`, `githubIssuesSummary`,
-`GithubIssuesSummary.unmirrored`), `src/github/issue-queue.ts` (`nextIssuePrompt`),
+**Binds.** `src/github/github-issues-state.ts` (`isDeclinedHold`, `isMirroredChanged`,
+`githubIssuesSummary`, `GithubIssuesSummary.unmirrored`, `GithubIssuesLedger.mirrored`),
+`src/github/issue-scan.ts` (`recordMirroredBaselines`),
+`src/github/issue-queue.ts` (`nextIssuePrompt`, `composePrompt`),
 `src/ui/team-alert-status.ts` (`pushGithubMirrorAlert`).
 
 **Pinned by.** `test/status-data.test.ts` — "the snapshot's unmirrored count spares a
 director-declined issue and still counts a queued one"; `test/github-issue-queue.test.ts` — "a queued
 issue is not re-offered within 24 h, then is offered again; a declined issue waits for its
 updatedAt; a fixed issue is never offered" and "isDeclinedHold is the queue's only decline gate: a
-decline stamped with a foreign updatedAt never holds"; `test/team-alert-status.test.ts` —
-"two unmirrored and three untrusted issues name the configured label in one blue alert" and
-"a zero count drops its clause from the blue alert".
+decline stamped with a foreign updatedAt never holds" and "a mirrored issue whose baseline moved
+is offered again past the mirror skip, and its prompt names the edit";
+`test/github-issues-state.test.ts` — "isMirroredChanged reads the mirror baseline: no record or an
+equal updatedAt is unchanged, a differing one is changed" and "the summary's unmirrored fold
+counts a changed-mirrored trusted issue and not an unchanged one";
+`test/github-issue-scan.test.ts` — "a scan baselines a mirrored issue's updatedAt, keeps the
+baseline through an edit, and re-baselines once the queue re-offered" and "an issue leaving the
+open list drops its mirror baseline, a gh failure keeps it, and an unmirrored scan writes none";
+`test/team-alert-status.test.ts` — "two unmirrored and three untrusted issues name the configured
+label in one blue alert" and "a zero count drops its clause from the blue alert".
 
 ### INV-DE5: a fix commit is a commit that moved a `### ` mirror heading, never one that quotes the phrase
 
