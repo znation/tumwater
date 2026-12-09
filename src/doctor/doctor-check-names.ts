@@ -53,6 +53,7 @@ export const DOCTOR_CHECK_NAMES = [
   "notify",
   "merge lock",
   "workspaces",
+  "clean blockers",
   "parallel instances",
   "salvage patches",
   "leftover role branches",

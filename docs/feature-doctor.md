@@ -1,7 +1,7 @@
 # Feature: Doctor
 
 `tumwater doctor` is the operator's audit of the whole team: a read-only pre-flight that
-runs 85 named checks (one per `DOCTOR_CHECK_NAMES` entry) against `.tumwater/` and the git repo, prints a report the operator can
+runs 86 named checks (one per `DOCTOR_CHECK_NAMES` entry) against `.tumwater/` and the git repo, prints a report the operator can
 read in the terminal or the dashboard, and offers five repair flags for
 the findings it can fix. It is the command an operator reaches for to find out what is wrong
 with a team that will not start or will not land. (Terms here follow the
@@ -75,7 +75,9 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
   `stalled entries`, `plan dependencies`, `stale questions`, `stale bugs`, `stale plans`, `held bugs`,
   `regressed fixes`, `flaky checks`, `uncommitted backlog` (the backlog rows live in
   src/doctor/doctor-backlog-plans.ts and doctor-backlog-bugs.ts).
-- **On-disk team state** — `merge lock`, `workspaces`, `parallel instances`,
+- **On-disk team state** — `merge lock`, `workspaces`, `clean blockers` (a dry-run `git clean -nd`
+  per slot worktree, naming the untracked paths the current user cannot delete and the ownership
+  remedy, ahead of the run-start clean's self-heal), `parallel instances`,
   `salvage patches`, `leftover role branches`, the tumwater-pins row, `disk space`, `orphans`.
 
 Each row carries a `name` and a `CheckOutcome` (ok/warn/fail + detail), built with the

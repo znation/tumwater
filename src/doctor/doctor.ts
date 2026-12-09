@@ -36,6 +36,7 @@ import {
   checkBuild,
   checkBuildCheck,
   checkCiParity,
+  checkCleanBlockers,
   checkDiskSpace,
   checkDroppedPostMergeReviews,
   checkEmptyRootFiles,
@@ -223,6 +224,10 @@ function doctorSteps(
     { name: "notify", run: () => checkNotify(root, config) },
     { name: "merge lock", run: () => checkMergeLock(root) },
     { name: "workspaces", run: () => checkWorktreePool(root) },
+    // The clean-blockers probe (BUGS.md 2026-12-08): a dry-run `git clean -nd` per slot
+    // worktree, ahead of the run-start clean's own self-heal, naming the untracked paths the
+    // current user cannot delete and the ownership remedy.
+    { name: "clean blockers", run: () => checkCleanBlockers(root) },
     { name: "parallel instances", run: () => checkWorkInstances(root, config) },
     // The row names the retention window the team runs, so it reads the loaded config the way
     // the contention rows read maxConcurrentChecks: a config that will not load stays undefined

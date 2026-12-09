@@ -26,10 +26,6 @@ The check failed on this test and then passed on a re-run of the same tree, so t
 a repeat nameless failure asks the gate command at main's tip fresh, not its cached green
 ~~~~
 
-### No doctor check names the untracked paths a worktree's `git clean` cannot delete (found by the bugfix role 2026-12-08)
-
-The self-heal that closed the issue #8 entry (`cleanWorktree`, src/git/worktree-clean.ts) tolerates or quarantines the undeletable paths at run start and warns per occurrence, but nothing probes ahead: an operator learns of a root-owned `.build/` only when a run's warning fires. Add a doctor check that lists each slot worktree's untracked paths (`git clean -nd` in the worktree) and flags any the current user cannot delete — the path itself a directory without write permission, or its parent directory — naming the path and the remedy (delete it or `sudo chown -R` it back). Where: src/doctor/ (doctor-project-checks.ts carries the slot-worktree and disk checks), with a fixture test locking a directory mode-555 the way test/worktree-clean.test.ts does. Companion to the fixed `git clean -fd` entry (mirrors GitHub issue #8).
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

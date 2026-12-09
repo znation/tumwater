@@ -21,7 +21,7 @@ import { dirEntryNames, envPath, statOrNull } from "../files/files.js";
 import { refSha } from "../git/git.js";
 import { resolvedGitBin } from "../git/git-run.js";
 import { errCode } from "../errno.js";
-import { STATE_DIR, eventsArchivePath, eventsLogPath } from "../paths.js";
+import { STATE_DIR, eventsArchivePath, eventsLogPath, isCanonicalSlotDir, worktreesDir } from "../paths.js";
 import { BYTES_PER_GB, diskVolumePath, sampleFreeBytes } from "../gates/disk-gates.js";
 import { DAY_MS, dayKey, humanAgo, humanSince } from "../text/datetime.js";
 import { errorMessage } from "../text/text.js";
@@ -161,6 +161,100 @@ export function checkEmptyRootFiles(root: string, seams: { timeoutMs?: number; g
     (more > 0 ? ` (and ${more} more)` : "") +
     " — leaked shell artifacts (a redirected word, not real content); remove them with `git rm <path>`");
 }
+/** Bound on one `git clean -nd` probe, mirroring the empty-files probe's. */
+const CLEAN_BLOCKERS_TIMEOUT_MS = 10_000;
+
+/** True when the current user may write `p` — the permission a deletion needs. */
+function writable(p: string): boolean {
+  try {
+    fs.accessSync(p, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the current user can delete `p`: write on its parent (unlinking the entry), and
+ * write on `p` itself when it is a directory (git clean empties a directory before removing
+ * it). A path gone since the dry run is deletable — there is nothing left to remove. */
+function deletableByCurrentUser(p: string): boolean {
+  const st = statOrNull(p);
+  if (st === null) return true;
+  if (st.isDirectory() && !writable(p)) return false;
+  return writable(path.dirname(p));
+}
+
+/** The paths `git clean -nd` lists — its output is one `Would remove <path>` line per path,
+ * directories carrying a trailing slash — in order. */
+function cleanDryRunPaths(stdout: string): string[] {
+  const paths: string[] = [];
+  for (const line of stdout.split("\n")) {
+    const m = /^Would remove (.+)$/.exec(line);
+    if (m?.[1] !== undefined) paths.push(m[1]);
+  }
+  return paths;
+}
+
+/** The `clean blockers` row (BUGS.md 2026-12-08, companion to the run-start clean's
+ * self-heal in src/git/worktree-clean.ts, GitHub issue #8): the self-heal tolerates or
+ * quarantines the undeletable untracked paths at run start and warns per occurrence, but
+ * nothing probes ahead — this row does. It lists each slot worktree's untracked paths with a
+ * dry-run `git clean -nd` and flags any the current user cannot delete (the path itself a
+ * directory without write permission, or its parent directory), naming the path and the
+ * remedy. Read-only like every doctor check: `-n` removes nothing. A worktree the probe
+ * cannot run in is warned about too rather than silently skipped. */
+export function checkCleanBlockers(
+  root: string,
+  seams: { timeoutMs?: number; gitBin?: () => string } = {},
+): CheckOutcome {
+  const wtsDir = worktreesDir(root);
+  if (!fs.existsSync(wtsDir)) return okOutcome("no slot worktrees to probe");
+  const slots = fs
+    .readdirSync(wtsDir, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && isCanonicalSlotDir(e.name))
+    .map((e) => e.name)
+    .sort();
+  if (slots.length === 0) return okOutcome("no slot worktrees to probe");
+  const timeoutMs = seams.timeoutMs ?? CLEAN_BLOCKERS_TIMEOUT_MS;
+  const gitBin = seams.gitBin ? seams.gitBin() : resolvedGitBin();
+  const blocked: string[] = [];
+  const failed: string[] = [];
+  for (const slot of slots) {
+    const wt = path.join(wtsDir, slot);
+    const res = spawnSync(gitBin, ["clean", "-nd"], {
+      cwd: wt,
+      encoding: "utf8",
+      timeout: timeoutMs,
+      killSignal: "SIGKILL",
+    });
+    if (res.status !== 0) {
+      const err =
+        errCode(res.error) === "ETIMEDOUT"
+          ? `did not finish within ${timeoutMs / 1000} s`
+          : (res.error?.message ?? (res.stderr?.trim() || `exit ${res.status}`));
+      failed.push(`${slot}: ${err}`);
+      continue;
+    }
+    for (const p of cleanDryRunPaths(res.stdout ?? "")) {
+      if (!deletableByCurrentUser(path.join(wt, p))) blocked.push(`${slot}: ${p}`);
+    }
+  }
+  if (blocked.length > 0) {
+    const listed = blocked.slice(0, 8);
+    const more = blocked.length - listed.length;
+    return warnOutcome(
+      `${plural(blocked.length, "untracked path")} git clean cannot delete: ${listed.join(", ")}` +
+        (more > 0 ? ` (and ${more} more)` : "") +
+        " — delete them or fix their ownership (e.g. sudo chown -R \"$(id -un)\" <path>) " +
+        "so the run-start clean can remove them",
+    );
+  }
+  if (failed.length > 0) {
+    return warnOutcome(`could not probe ${plural(failed.length, "slot worktree")} with git clean -nd: ${failed.join("; ")}`);
+  }
+  return okOutcome(`${plural(slots.length, "slot worktree")} probed — no untracked path the current user cannot delete`);
+}
+
 /** The `history from <date>, <n> files` phrase for checkEventLog's ok detail (G4): the first
  * complete line of the oldest event-log generation present names how far back the kept history
  * reaches, and the count is how many generations (live file plus archives) exist. Undefined

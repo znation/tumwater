@@ -24,6 +24,7 @@ import {
   checkBuild,
   checkBuildCheck,
   checkCiParity,
+  checkCleanBlockers,
   checkDurationPhrase,
   checkDiskSpace,
   diskReclaimPhrase,
@@ -86,7 +87,7 @@ import { envPath } from "../src/files/files.js";
 import { allRoleIds } from "../src/roles/roles.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
-import { headSha, teamWorkspace, makeRepo, runningAsRoot, sh, tmpdir, twoPlansDoc, writeConfig, writeMalformedJson } from "./fixtures/repo-fixtures.js";
+import { headSha, teamWorkspace, makeRepo, runningAsRoot, sh, skipIfRoot, tmpdir, twoPlansDoc, writeConfig, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { resolvedGitBin } from "../src/git/git-run.js";
 import { writeScript } from "./fakes/fake-commands.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
@@ -1136,6 +1137,113 @@ test("a wedged git cannot hang the empty-files row: the probe is bounded and the
   finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+// The clean-blockers row (BUGS.md 2026-12-08, companion to the run-start clean's self-heal in
+// src/git/worktree-clean.ts): a dry-run `git clean -nd` per slot worktree, ahead of the run,
+// naming the untracked paths the current user cannot delete. The real-git tests pin the
+// permission wall the way test/worktree-clean.test.ts does (mode 555, skipped as root, where
+// chmod cannot stop the process); the fake-git tests pin the parse and the probe-failure arm
+// without needing a wall.
+
+/** A leased-slot-shaped worktree under root's worktrees dir. Returns the worktree dir. */
+function slotWorktree(root: string, name = "_slot-9"): string {
+  const wt = path.join(root, ".tumwater", "worktrees", name);
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  sh(root, "git", "worktree", "add", "--detach", wt, "HEAD");
+  return wt;
+}
+
+test("checkCleanBlockers warns naming an untracked directory the current user cannot delete", (t) => {
+  if (skipIfRoot(t, "root ignores the permission wall this reproduces behind")) return;
+  const root = makeRepo();
+  const wt = slotWorktree(root);
+  fs.mkdirSync(path.join(wt, ".build", "sub"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".build", "sub", "a.o"), "obj");
+  fs.writeFileSync(path.join(wt, "junk.txt"), "junk"); // deletable: not named
+  fs.chmodSync(path.join(wt, ".build"), 0o555);
+  const out = checkCleanBlockers(root);
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /1 untracked path git clean cannot delete: _slot-9: \.build/);
+  assert.match(out.detail, /sudo chown -R/);
+  assert.doesNotMatch(out.detail, /junk\.txt/, "a deletable untracked file is not a blocker");
+  fs.chmodSync(path.join(wt, ".build"), 0o755); // teardown can delete it
+});
+
+test("checkCleanBlockers warns when an untracked file sits in a directory it cannot write", (t) => {
+  if (skipIfRoot(t, "root ignores the permission wall this reproduces behind")) return;
+  const root = makeRepo();
+  // A tracked file keeps `.build` itself out of the clean's listing, so the dry run names the
+  // untracked file inside it — and deleting that file needs write on the locked parent. The
+  // commit lands before the worktree is cut so the slot's detached HEAD carries it.
+  fs.mkdirSync(path.join(root, ".build"));
+  fs.writeFileSync(path.join(root, ".build", "keep.txt"), "keep");
+  sh(root, "git", "add", ".build/keep.txt");
+  sh(root, "git", "-c", "user.name=t", "-c", "user.email=t@e.c", "commit", "-m", "keep");
+  const wt = slotWorktree(root);
+  fs.writeFileSync(path.join(wt, ".build", "fresh.o"), "obj");
+  fs.chmodSync(path.join(wt, ".build"), 0o555);
+  const out = checkCleanBlockers(root);
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /_slot-9: \.build\/fresh\.o/);
+  fs.chmodSync(path.join(wt, ".build"), 0o755); // teardown can delete it
+});
+
+test("checkCleanBlockers passes a slot worktree whose untracked paths are all deletable", () => {
+  const root = makeRepo();
+  const wt = slotWorktree(root);
+  fs.mkdirSync(path.join(wt, ".build"), { recursive: true });
+  fs.writeFileSync(path.join(wt, ".build", "a.o"), "obj");
+  fs.writeFileSync(path.join(wt, "junk.txt"), "junk");
+  const out = checkCleanBlockers(root);
+  assert.deepEqual(out, {
+    level: "ok",
+    detail: "1 slot worktree probed — no untracked path the current user cannot delete",
+  });
+});
+
+test("checkCleanBlockers reads ok when no canonical slot worktree exists", () => {
+  // The worktrees dir exists but holds only non-slot dirs (a gate mirror, a legacy role
+  // checkout): nothing to probe, and the row must not reach for git at all.
+  const root = makeRepo();
+  fs.mkdirSync(path.join(root, ".tumwater", "worktrees", "_gate-main"), { recursive: true });
+  fs.mkdirSync(path.join(root, ".tumwater", "worktrees", "bugfix"), { recursive: true });
+  assert.deepEqual(checkCleanBlockers(root), { level: "ok", detail: "no slot worktrees to probe" });
+  // No worktrees dir at all reads the same.
+  assert.deepEqual(checkCleanBlockers(makeRepo()), { level: "ok", detail: "no slot worktrees to probe" });
+});
+
+test("checkCleanBlockers parses the dry-run listing through a fake git", (t) => {
+  // The fake lists two paths; the real filesystem decides deletability — `locked/` is a
+  // directory the probe cannot write, `free.txt`'s parent is writable. Pins the `Would
+  // remove` parse (trailing slash on directories included) without a permission fixture.
+  if (skipIfRoot(t, "root ignores the permission wall this reproduces behind")) return;
+  const root = makeRepo();
+  const wt = slotWorktree(root);
+  fs.mkdirSync(path.join(wt, "locked"));
+  fs.writeFileSync(path.join(wt, "free.txt"), "x");
+  fs.chmodSync(path.join(wt, "locked"), 0o555);
+  const dir = tmpdir("doctor-clean-fake-");
+  const fake = path.join(dir, "git");
+  fs.writeFileSync(fake, "#!/bin/sh\necho 'Would remove locked/'\necho 'Would remove free.txt'\n");
+  fs.chmodSync(fake, 0o755);
+  const out = checkCleanBlockers(root, { gitBin: () => fake });
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /_slot-9: locked/);
+  assert.doesNotMatch(out.detail, /free\.txt/);
+  fs.chmodSync(path.join(wt, "locked"), 0o755); // teardown can delete it
+});
+
+test("checkCleanBlockers warns when the probe cannot run in a slot worktree", () => {
+  const root = makeRepo();
+  slotWorktree(root);
+  const dir = tmpdir("doctor-clean-fail-");
+  const fake = path.join(dir, "git");
+  fs.writeFileSync(fake, "#!/bin/sh\necho 'fatal: not a git repository' >&2\nexit 128\n");
+  fs.chmodSync(fake, 0o755);
+  const out = checkCleanBlockers(root, { gitBin: () => fake });
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /could not probe 1 slot worktree with git clean -nd: _slot-9: fatal: not a git repository/);
 });
 
 test("checkDiskSpace fails below the floor, warns in the reclaim band, passes above it, and warns when unmeasurable", () => {
