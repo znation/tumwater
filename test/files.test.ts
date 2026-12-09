@@ -3,15 +3,19 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  dirEntryNames,
   findOnPath,
   pruneOldFiles,
   removeQuiet,
   rotateIfLarge,
   statOrNull,
+  subdirectoryNames,
+  tryReadDirEntries,
   unlinkAllMissingTolerant,
+  walkFiles,
   writeTextAtomic,
 } from "../src/files/files.js";
-import { runningAsRoot, tmpdir } from "./fixtures/repo-fixtures.js";
+import { runningAsRoot, skipIfRoot, tmpdir } from "./fixtures/repo-fixtures.js";
 import { backdate } from "./helpers/backdate.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
 
@@ -276,6 +280,109 @@ test("writeTextAtomic writes the exact text and leaves no tmp remnant", () => {
   writeTextAtomic(file, "hello world");
   assert.equal(fs.readFileSync(file, "utf8"), "hello world");
   assert.deepEqual(fs.readdirSync(path.dirname(file)).filter((f) => f.includes(".tmp-")), []);
+});
+
+test("subdirectoryNames lists immediate subdirectories, skips files, and honors keep", () => {
+  // The worktree-root scans (pool startup, reclaim, `_land-*` removal, the doctor's
+  // clean-blockers row) all read this way: only entries that ARE directories count, and `keep`
+  // filters the surviving names. Order is readdir's, so compare sorted.
+  const dir = tmpdir();
+  fs.mkdirSync(path.join(dir, "slot-1"));
+  fs.mkdirSync(path.join(dir, "_land-old"));
+  fs.writeFileSync(path.join(dir, "notes.txt"), "x");
+  assert.deepEqual(subdirectoryNames(dir).sort(), ["_land-old", "slot-1"], "files excluded");
+  assert.deepEqual(
+    subdirectoryNames(dir, (name) => name.startsWith("slot-")).sort(),
+    ["slot-1"],
+    "keep narrows to matching directories",
+  );
+  // Nested subdirectories are NOT included — these readers want the immediate level only.
+  fs.mkdirSync(path.join(dir, "slot-1", "nested"));
+  assert.deepEqual(subdirectoryNames(dir).sort(), ["_land-old", "slot-1"], "no recursion");
+});
+
+test("subdirectoryNames and dirEntryNames read a missing or unreadable dir as empty", (t) => {
+  // The documented contract: "[] when the directory is missing or unreadable" — a vanished
+  // worktrees root must degrade to no candidates, never throw into the doctor or reclaim pass.
+  const dir = tmpdir();
+  assert.deepEqual(subdirectoryNames(path.join(dir, "gone")), []);
+  assert.deepEqual(dirEntryNames(path.join(dir, "gone")), []);
+  if (skipIfRoot(t)) return;
+  const locked = path.join(dir, "locked");
+  fs.mkdirSync(locked);
+  fs.chmodSync(locked, 0o000);
+  try {
+    assert.deepEqual(subdirectoryNames(locked), []);
+    assert.deepEqual(dirEntryNames(locked), []);
+    assert.equal(tryReadDirEntries(locked), null, "the Dirent sibling reports no data as null");
+  } finally {
+    fs.chmodSync(locked, 0o755); // restore so temp-dir cleanup can remove it
+  }
+});
+
+test("tryReadDirEntries reports the dirent kinds a directory scan filters on", () => {
+  // Directories report isDirectory() true and symlinks report it false (lstat semantics) —
+  // the distinction subdirectoryNames and walkFiles both key off.
+  const dir = tmpdir();
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.writeFileSync(path.join(dir, "file.txt"), "x");
+  fs.symlinkSync(path.join(dir, "sub"), path.join(dir, "link"), "dir");
+  const entries = tryReadDirEntries(dir);
+  assert.ok(entries !== null);
+  const byName = new Map(entries!.map((e) => [e.name, e]));
+  assert.equal(byName.get("sub")!.isDirectory(), true);
+  assert.equal(byName.get("file.txt")!.isDirectory(), false);
+  assert.equal(byName.get("link")!.isDirectory(), false, "a symlink is not a directory here");
+  assert.equal(tryReadDirEntries(path.join(dir, "gone")), null);
+});
+
+test("walkFiles visits every non-directory entry recursively with full paths", () => {
+  // The shared recursion behind the ledger prune and the source haystack: files at every
+  // depth arrive joined to the root, directories themselves never do, and a skipDirs name
+  // (node_modules/dist for the haystack) is not descended.
+  const dir = tmpdir();
+  fs.writeFileSync(path.join(dir, "top.jsonl"), "a");
+  fs.mkdirSync(path.join(dir, "deep"));
+  fs.writeFileSync(path.join(dir, "deep", "mid.jsonl"), "b");
+  fs.mkdirSync(path.join(dir, "deep", "deeper"));
+  fs.writeFileSync(path.join(dir, "deep", "deeper", "leaf.jsonl"), "c");
+  fs.mkdirSync(path.join(dir, "node_modules"));
+  fs.writeFileSync(path.join(dir, "node_modules", "dep.jsonl"), "d");
+  const visited: string[] = [];
+  walkFiles(dir, (file) => visited.push(file), new Set(["node_modules"]));
+  assert.deepEqual(visited.sort(), [
+    path.join(dir, "deep", "deeper", "leaf.jsonl"),
+    path.join(dir, "deep", "mid.jsonl"),
+    path.join(dir, "top.jsonl"),
+  ]);
+});
+
+test("walkFiles skips a vanished or unreadable directory instead of throwing", (t) => {
+  // The harness's missing-is-no-data policy at every level of the recursion: one bad
+  // subdirectory costs its subtree, not the whole walk (the retention pass and the haystack
+  // scan both run unattended).
+  const dir = tmpdir();
+  fs.writeFileSync(path.join(dir, "keep.jsonl"), "a");
+  fs.mkdirSync(path.join(dir, "sub"));
+  fs.writeFileSync(path.join(dir, "sub", "in.jsonl"), "b");
+  const visited: string[] = [];
+  walkFiles(dir, (file) => visited.push(file));
+  assert.equal(visited.length, 2);
+  // A vanished root: the walk simply visits nothing.
+  walkFiles(path.join(dir, "gone"), () => assert.fail("a vanished dir must not visit"));
+  if (skipIfRoot(t)) return;
+  const locked = path.join(dir, "locked");
+  fs.mkdirSync(locked);
+  fs.writeFileSync(path.join(locked, "hidden.jsonl"), "c");
+  fs.chmodSync(locked, 0o000);
+  try {
+    const seen: string[] = [];
+    walkFiles(dir, (file) => seen.push(file));
+    assert.ok(!seen.some((f) => f.startsWith(locked)), "the unreadable subtree is skipped");
+    assert.ok(seen.includes(path.join(dir, "keep.jsonl")), "the readable siblings still walk");
+  } finally {
+    fs.chmodSync(locked, 0o755); // restore so temp-dir cleanup can remove it
+  }
 });
 
 test("writeTextAtomic rethrows a failed rename and leaves no tmp remnant", () => {
