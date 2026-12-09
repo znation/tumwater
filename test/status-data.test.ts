@@ -282,6 +282,27 @@ test("maintenanceForPoll reads the marker only for the live orchestrator's pid",
   assert.equal(maintenanceForPoll(repo, 4242)?.done, 10);
 });
 
+test("a torn maintenance marker reads as absent, never through to the alert banner", () => {
+  const repo = makeRepo();
+  // The banner calls toLocaleString on total and formats startedAt as a clock, so a hand-edited
+  // non-number in any numeric slot must not reach the snapshot: it reads as absent instead.
+  const torn: [string, object][] = [
+    ["a string total", { total: "110" }],
+    ["a null total", { total: null }],
+    ["a string startedAt", { startedAt: "no clock" }],
+    ["an object halfStartedAt", { halfStartedAt: {} }],
+    ["a missing updatedAt", { updatedAt: undefined }],
+    ["an infinite total", { total: 1e999 }],
+  ];
+  for (const [name, over] of torn) {
+    writeMaintenance(repo, pruneMarker(over));
+    assert.equal(maintenanceForPoll(repo, 4242), undefined, `${name} reads as absent`);
+  }
+  // A whole marker is finite and intact: it still reads, unchanged by the class check.
+  writeMaintenance(repo, pruneMarker());
+  assert.equal(maintenanceForPoll(repo, 4242)?.total, 110);
+});
+
 test("the maintenance ETA is linear over the progress so far, and absent below ten deletes", () => {
   const repo = makeRepo();
   writeMaintenance(repo, pruneMarker({ done: 9 }));
