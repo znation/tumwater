@@ -79,9 +79,13 @@ test("a child spawned through spawnReadyChild is stamped with the owner env and 
   // its owner pid and NODE_OPTIONS from the test process".
   const dir = tmpdir();
   const envFile = path.join(dir, "env");
+  // Readiness is the file's existence and the parent then parses it, so the child writes a
+  // temp file and renames it into place: a plain writeFileSync creates the file empty before
+  // filling it, and a parent polling in between parsed "" (BUGS.md 2026-12-09).
   const source = [
     "const fs = require('node:fs');",
-    `fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify({ NODE_OPTIONS: process.env.NODE_OPTIONS, OWNER: process.env.TUMWATER_TEST_OWNER_PID }));`,
+    `fs.writeFileSync(${JSON.stringify(`${envFile}.tmp`)}, JSON.stringify({ NODE_OPTIONS: process.env.NODE_OPTIONS, OWNER: process.env.TUMWATER_TEST_OWNER_PID }));`,
+    `fs.renameSync(${JSON.stringify(`${envFile}.tmp`)}, ${JSON.stringify(envFile)});`,
   ].join("\n");
   const handle = spawnReadyChild(source, () => fs.existsSync(envFile), "the ready child never wrote its env", 1500);
   t.after(() => stopChild(handle));

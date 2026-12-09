@@ -39,7 +39,10 @@ const SPIN_MS = 10;
  * error names itself, and bounded so a chatty child cannot grow the closure. */
 const STDERR_TAIL_CAP = 2_000;
 
-/** Spawns `node -e <source>` and gives a handle whose `ready` resolves once `isReady()` holds. */
+/** Spawns `node -e <source>` and gives a handle whose `ready` resolves once `isReady()` holds.
+ * When `isReady` is a file's existence and the caller then reads that file's content, the child
+ * must write it whole (a temp file renamed into place): writeFileSync creates the file empty
+ * before filling it, so existence alone can resolve on an empty file (BUGS.md 2026-12-09). */
 export function spawnReadyChild(
   source: string,
   isReady: () => boolean,

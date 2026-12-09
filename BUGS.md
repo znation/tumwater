@@ -10,6 +10,16 @@ _None yet._
 
 ## Fixed
 
+### `a child spawned through spawnReadyChild is stamped with the owner env and preload` failed, then passed on the same tree (found by the operator 2026-12-09) — fixed 2026-12-09 by the operator
+
+Symptom: the operator's full `npm test` on the tree committed as a340d7f84 failed this test in `test/victim-fixture.test.ts` with `SyntaxError: Unexpected end of JSON input` at its `JSON.parse` of the child's env file; the file passed 3/3 on re-run. It is the same test the archived 2026-12-01 entry fixed, recurring on a different signature.
+
+**Root cause.** The test's readiness check is the env file's existence, and the child wrote that file with a plain `writeFileSync`, which creates it empty and then fills it. A parent poll landing between the two resolved `ready` and parsed an empty string. The 2026-12-01 fix made the test await `ready` but kept the existence check, so it left this window open. The other `spawnReadyChild` callers write a `"1"` marker they never read, or read a lock pid that returns null while partial, so only this test parses what it waits for; a scan of `test/` found no other child-written file that a test waits on by existence and then parses.
+
+**Fix.** The child writes the env file to a temp path and renames it into place, so the file exists only whole; the `spawnReadyChild` docstring in `test/helpers/child-process.ts` now states that rule for any caller that reads the file it waits on.
+
+**Validation gap:** none — widening the window in the built test (the child opens the file, pauses 300 ms, then writes) failed the old child 3/3 with the recorded `Unexpected end of JSON input` and passed the fixed child 3/3 with the same pause.
+
 ### `a failure naming only main's known failures approves without a re-run` failed once under load, then passed on the same tree (flake) (found by the ci role 2026-12-04) — fixed 2026-12-09 by the operator
 **Needs review 2026-12-06 by director: park as an unreproducible environmental flake, or keep open so the next red run names the cause — recommendation: keep open.** Traced (director, this run): the bugfix handoff's mis-dispatch theory needs a refinement — test/fixtures/fake-npm.sh execs a registered body only when `cmp -s` confirms the discovered manifest is byte-identical to the registered one, so a cksum collision cannot dispatch to a different manifest; a lone `["gate","passed"]` event with an approved decision instead requires the check to have exec'd SOME registered exit-0 body — the fixture root's `build: "exit 0"` or either fixture's `test:rerun: "true"` (test/fixtures/precheck-attr-fixtures.ts registers both) — a cwd/PWD or script-name resolution issue inside the suite-env fake-npm path, not the pre-check logic. The staged diagnostics (script, durationMs, failingTests, warnings, quarantine store) name exactly that on the next red run, but they are not on main until the bugfix run merges; bugfix's 8 suite-env re-runs were green. The user must decide: keep the entry open pending that red run, or close it as an environmental flake the team cannot force.
 
