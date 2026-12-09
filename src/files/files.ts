@@ -316,8 +316,9 @@ export function walkFiles(
  * missing or unreadable. `keep`, when given, filters by name. The worktree-root scans — the
  * doctor's leftover-checkout report, the pool's legacy-`<role>` retirement, reclaim's candidate
  * pass, and the pre-pool `_land-*` removal — all read a directory's immediate subdirectories
- * with the same walk-and-swallow error policy, so it lives here once. (walkFiles above is the
- * recursive, file-only sibling.) */
+ * with the same walk-and-swallow error policy, so it lives here once — the doctor's
+ * clean-blockers row (`checkCleanBlockers` in doctor-project-checks.ts) enumerates the
+ * worktrees root the same way. (walkFiles above is the recursive, file-only sibling.) */
 export function subdirectoryNames(dir: string, keep?: (name: string) => boolean): string[] {
   const entries = tryReadDirEntries(dir);
   if (!entries) return []; // Missing or unreadable — no data.

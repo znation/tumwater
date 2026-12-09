@@ -17,7 +17,7 @@ import type { CheckConfigSlice, TumwaterConfig } from "../config/config-schema.j
 import { detectBuildCheck, mergeCommandOf } from "../build/build-check-detect.js";
 import { isPassingFullCheck } from "../build/build-check-events.js";
 import { type BuildInfo, type BuildStatus, buildStaleness, isSelfHosted, readBuildInfo, STALE_INPUTS_LABEL } from "../build/build-info.js";
-import { dirEntryNames, envPath, statOrNull } from "../files/files.js";
+import { dirEntryNames, envPath, statOrNull, subdirectoryNames } from "../files/files.js";
 import { refSha } from "../git/git.js";
 import { resolvedGitBin } from "../git/git-run.js";
 import { errCode } from "../errno.js";
@@ -208,12 +208,7 @@ export function checkCleanBlockers(
   seams: { timeoutMs?: number; gitBin?: () => string } = {},
 ): CheckOutcome {
   const wtsDir = worktreesDir(root);
-  if (!fs.existsSync(wtsDir)) return okOutcome("no slot worktrees to probe");
-  const slots = fs
-    .readdirSync(wtsDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && isCanonicalSlotDir(e.name))
-    .map((e) => e.name)
-    .sort();
+  const slots = subdirectoryNames(wtsDir, isCanonicalSlotDir).sort();
   if (slots.length === 0) return okOutcome("no slot worktrees to probe");
   const timeoutMs = seams.timeoutMs ?? CLEAN_BLOCKERS_TIMEOUT_MS;
   const gitBin = seams.gitBin ? seams.gitBin() : resolvedGitBin();
