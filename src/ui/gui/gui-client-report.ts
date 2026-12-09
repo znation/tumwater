@@ -138,31 +138,27 @@ export const GUI_CLIENT_REPORT_JS = String.raw`// report-tip:start
     }
     return parts.length > 0 ? "Held by gates: " + parts.join(" · ") : "";
   }
-  // The held-by-role-caps line in the CLI's wording (Held by role caps: feature 2h · bugfix
-  // 30m), the browser twin of src/report/report-render.ts's heldByRoleCapsLine: the same
-  // ranking (held ms descending, then role id ascending), the same omission predicate
-  // (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans.
-  function heldByRoleCapsText(t) {
-    const held = t && t.heldByRoleCapMs;
+  // The ranked held line in the CLI's plain-text wording (Held by role caps: feature 2h ·
+  // bugfix 30m), the browser twin of src/report/report-render.ts's rankedHoldLine: the same
+  // ranking (held ms descending, then name ascending), the same omission predicate
+  // (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans. One home
+  // so the two held lines cannot drift on the order, the entry shape or the omission predicate.
+  function rankedHoldText(title, held) {
     if (!held) return "";
     const parts = Object.entries(held)
       .filter(([, ms]) => ms > 0)
       .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0))
-      .map(([role, ms]) => role + " " + heldSpanLabel(ms));
-    return parts.length > 0 ? "Held by role caps: " + parts.join(" · ") : "";
+      .map(([name, ms]) => name + " " + heldSpanLabel(ms));
+    return parts.length > 0 ? title + ": " + parts.join(" · ") : "";
   }
-  // The held-by-provider-holds line in the CLI's wording (Held by provider holds:
-  // default 2h · deepinfra 30m), the browser twin of report-render.ts's heldByProviderHoldsLine:
-  // the same ranking (held ms descending, then provider id ascending), the same omission
-  // predicate (absent/empty/all-zero totals render nothing), and the same heldSpanLabel spans.
+  // The held-by-role-caps line, the browser twin of report-render.ts's heldByRoleCapsLine.
+  function heldByRoleCapsText(t) {
+    return rankedHoldText("Held by role caps", t && t.heldByRoleCapMs);
+  }
+  // The held-by-provider-holds line (Held by provider holds: default 2h · deepinfra 30m), the
+  // browser twin of report-render.ts's heldByProviderHoldsLine.
   function heldByProviderHoldsText(t) {
-    const held = t && t.heldByProviderMs;
-    if (!held) return "";
-    const parts = Object.entries(held)
-      .filter(([, ms]) => ms > 0)
-      .sort(([a, am], [b, bm]) => bm - am || (a < b ? -1 : a > b ? 1 : 0))
-      .map(([provider, ms]) => provider + " " + heldSpanLabel(ms));
-    return parts.length > 0 ? "Held by provider holds: " + parts.join(" · ") : "";
+    return rankedHoldText("Held by provider holds", t && t.heldByProviderMs);
   }
   // report-held:end
 
