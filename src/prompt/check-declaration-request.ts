@@ -1,6 +1,7 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { checkDeclarationStatePath } from "../paths.js";
+import { isDateInstant } from "../text/datetime.js";
 import { buildCheckForPoll } from "../build/build-check-poll.js";
 import { directorIdleSlot, submitDirectorPrompt, type DirectorRequestSeams } from "./director-slot.js";
 
@@ -72,10 +73,17 @@ interface CheckDeclarationAttempt {
 }
 
 /** The retry gate: a missing or unreadable record means request now; otherwise request again only
- * when main's head differs from the recorded one and the recorded attempt is at least a day old. */
+ * when main's head differs from the recorded one and the recorded attempt is at least a day old.
+ * A stamp no clock can reach reads as a missing record, not as a wait: the file is hand-editable,
+ * and a hand editor's `1e400` parses to Infinity, which would make `now - at` negative forever —
+ * the one day-gate would never open and the declaration prompt would be silently suppressed for
+ * good. `isDateInstant` is the one home of that range test, the same guard the observer ledgers'
+ * stamps read through. */
 function retryDue(root: string, head: string, now: number): boolean {
   const record = readJsonFile<Partial<CheckDeclarationAttempt>>(checkDeclarationStatePath(root));
-  if (!record || typeof record.at !== "number" || typeof record.head !== "string") return true;
+  if (!record || typeof record.at !== "number" || !isDateInstant(record.at) || typeof record.head !== "string") {
+    return true;
+  }
   return head !== record.head && now - record.at >= CHECK_DECLARATION_RETRY_MS;
 }
 

@@ -123,6 +123,24 @@ test("an unparsable attempt record requests now", async () => {
   assert.equal(rec.calls.length, 1, "exactly one prompt");
 });
 
+test("a hand-edited out-of-range attempt stamp reads as no record and requests now", async () => {
+  // RAW JSON text: JSON.stringify of Infinity emits null, so 1e400/1e16 must be written literally.
+  for (const stamp of ["1e400", "1e16"]) {
+    const root = makeRepo();
+    fs.mkdirSync(path.dirname(checkDeclarationStatePath(root)), { recursive: true });
+    fs.writeFileSync(checkDeclarationStatePath(root), `{ "at": ${stamp}, "head": "a" }`);
+    const rec = recorder();
+    const res = await requestCheckDeclaration(root, defaultConfig(), {
+      mainHead: "b",
+      now: T + 25 * HOUR,
+      hasPin: async () => false,
+      submit: rec.submit,
+    });
+    assert.equal(res.requested, true, `at: ${stamp} is no clock's instant, so the gate opens now`);
+    assert.equal(rec.calls.length, 1, `at: ${stamp} queues exactly one prompt`);
+  }
+});
+
 test("a submit that throws reports the error and writes no attempt record", async () => {
   const root = makeRepo();
   const res = await requestCheckDeclaration(root, defaultConfig(), {

@@ -1881,7 +1881,9 @@ so an over-cap episode never repeats the assignment. The same poll covers a proj
 no deterministic check: `requestCheckDeclaration` (`src/prompt/check-declaration-request.ts`) queues
 the director one declaration prompt, at most one at a time, never while a check is declared, and
 retries only when main's head has moved and at least 24 hours have passed since the last attempt
-(`.tumwater/check-declaration.json`).
+(`.tumwater/check-declaration.json`) — a stamp the file holds that no clock can reach (a hand edit's
+`1e400`, which parses to Infinity and would keep the one day-gate shut forever) reads as no record,
+so the gate opens and the prompt is requested.
 
 **Binds.** `src/ui/team-alert-standings.ts` (`buildStandingAlerts`),
 `src/ui/team-alerts.ts` (`teamAlerts`' `standings` argument),
@@ -1905,7 +1907,8 @@ it) and "the payload's roleLessonsOverCap follows the lessons store caps and cle
 (the `roleLessonsOverCap` key and its alert stand at 13 lessons and clear at 12);
 `test/principles-consolidation.test.ts` — the one-assignment-at-a-time gate over an
 over-cap file; `test/check-declaration-request.test.ts` — one declaration request at a time, the
-retry gate, and no request while a check is declared.
+retry gate, a hand-edited out-of-range stamp reading as no record, and no request while a check is
+declared.
 
 ## Runner ids: only feature and bugfix split, and everything about a role resolves through its base
 
