@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { oneLine } from "./helpers/oracles.js";
 import { budgetBadge, subscriptionWindowTone } from "../src/ui/badges.js";
 import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.js";
 
@@ -93,7 +94,7 @@ test("docs/backends.md quotes the usage-window badge exactly as budgetBadge emit
   // section quotes its own `Codex 5h · 37% …` fragment, which this test does not pin).
   const fragments: Array<{ line: number; fragment: string }> = [];
   for (const m of text.matchAll(/`([^`]*resets in[^`]*)`/g)) {
-    const collapsed = (m[1] ?? "").replace(/\s+/g, " ").trim();
+    const collapsed = oneLine(m[1] ?? "").trim();
     if (collapsed.startsWith("Claude"))
       fragments.push({ line: text.slice(0, m.index).split("\n").length, fragment: collapsed });
   }

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { oneLine } from "./helpers/oracles.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { feedConfigOptions, sendToConfigOptions, sendToFallbackMessage, sendToRoleIds, SEND_TO_OPTION_ID } from "../src/acp/acp-config-options.js";
 import { buildCatchUp } from "../src/acp/acp-catch-up.js";
@@ -141,7 +142,7 @@ test("docs/paseo.md's availability rule matches availableCommandNames in all thr
 test("docs/paseo.md's refusal sentence equals elsewhereRefusal's output", () => {
   const frag = /`this repository's team[\s\S]*?`/.exec(DOC);
   assert.ok(frag, "docs/paseo.md no longer quotes the one-team refusal sentence");
-  const docSentence = frag[0].slice(1, -1).replace(/\s+/g, " ");
+  const docSentence = oneLine(frag[0].slice(1, -1));
   const sentinels = { root: "R", branch: "B", pid: 1 };
   const expected = docSentence
     .replaceAll("<root>", sentinels.root)
@@ -171,7 +172,7 @@ test("docs/paseo.md's handshake command names TUMWATER_CONTRACT and the status s
 test("docs/paseo.md's stale-choice fallback quote equals sendToFallbackMessage's output", () => {
   const frag = /`(<role> is no\s+longer enabled[^`]*)`/.exec(DOC);
   assert.ok(frag, "docs/paseo.md no longer quotes the stale-choice fallback sentence");
-  const docSentence = frag[1]!.replace(/\s+/g, " ");
+  const docSentence = oneLine(frag[1]!);
   const sentinel = "R";
   assert.equal(
     docSentence.replaceAll("<role>", sentinel),
@@ -213,7 +214,7 @@ test("docs/paseo.md's empty-gap quote equals buildCatchUp's message for an empty
   };
   assert.equal(
     buildCatchUp(dir, state).message,
-    quoted[1]!.replace(/\s+/g, " "),
+    oneLine(quoted[1]!),
     `docs/paseo.md's quoted empty-gap message disagrees with buildCatchUp's message for an
      empty gap`,
   );

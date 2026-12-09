@@ -4,6 +4,7 @@ import { initProject } from "../src/init/init.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { oneLine } from "./helpers/oracles.js";
 import { formatTimestamp } from "../src/text/datetime.js";
 import { seededHistoryRepo, seedWindowedHistory } from "./fixtures/history-fixtures.js";
 
@@ -49,7 +50,7 @@ test("history --result takes a comma list of outcome classes", async () => {
   assert.equal(both.code, 0);
   const lines = both.stdout.trim().split("\n");
   // Column widths follow the listed rows, so compare rows with whitespace runs collapsed.
-  const flat = (out: string) => out.trim().split("\n").map((l) => l.replace(/\s+/g, " "));
+  const flat = (out: string) => out.trim().split("\n").map(oneLine);
   assert.deepEqual(flat(both.stdout), [...flat(problems.stdout), ...flat(none.stdout)]);
   for (const form of [" none , problems ", "none,none,problems"]) {
     assert.equal((await cli(repo, "history", "--result", form)).stdout, both.stdout);
