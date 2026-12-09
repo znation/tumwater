@@ -146,6 +146,26 @@ test("readRemoteCi returns null for a wrong-shaped record", () => {
   assert.equal(readRemoteCi(root), null, "an unavailable record without a reason reads as null");
 });
 
+test("readRemoteCi reads a checkedAt outside Date's instant range as no data", () => {
+  const root = tmpdir();
+  const file = remoteCiPath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // A hand-edited stamp outside Date's instant range: 1e400 parses to Infinity and 1e16 is
+  // finite but Invalid Date. Both slip a bare typeof check and hand remoteCiStalled a
+  // negative or infinite age, hiding a quiet ledger from the doctor's remote CI row. The raw
+  // JSON text matters: JSON.stringify of Infinity emits null, which would test the wrong path.
+  fs.writeFileSync(
+    file,
+    `{"record": {"repo": "o/r", "result": "passed", "sha": "abc", "checkedAt": 1e400}}`,
+  );
+  assert.equal(readRemoteCi(root), null, "an Infinity checkedAt reads as null");
+  fs.writeFileSync(
+    file,
+    `{"record": {"repo": "o/r", "result": "passed", "sha": "abc", "checkedAt": 1e16}}`,
+  );
+  assert.equal(readRemoteCi(root), null, "a 1e16 checkedAt reads as null");
+});
+
 test("readRemoteCi and recordRemoteCi round trip", () => {
   const root = tmpdir();
   const first = recordRemoteCi(root, "znation/tumwater", "passed", 1000, "3e450b0c4");

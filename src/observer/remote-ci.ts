@@ -18,7 +18,7 @@ import { gitTry } from "../git/git-run.js";
 import { currentBranchFromHeadFile, targetBranch } from "../git/git.js";
 import { CI_PARITY_STALE_MS } from "./ci-parity.js";
 import { remoteCiPath } from "../paths.js";
-import { humanAgo } from "../text/datetime.js";
+import { humanAgo, isDateInstant } from "../text/datetime.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 
 /** Parse `owner/name` out of a GitHub remote URL: the https and http forms, the scp-like
@@ -80,7 +80,7 @@ function isRemoteCiEntry(value: unknown): value is RemoteCiEntry {
   if (typeof value.repo !== "string") return false;
   if (value.result !== "passed" && value.result !== "failed" && value.result !== "pending" && value.result !== "unavailable")
     return false;
-  if (typeof value.checkedAt !== "number") return false;
+  if (typeof value.checkedAt !== "number" || !isDateInstant(value.checkedAt)) return false;
   if (value.result !== "unavailable") {
     if (typeof value.sha !== "string") return false;
   } else if (typeof value.reason !== "string" || value.reason === "") {

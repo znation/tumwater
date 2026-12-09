@@ -1,7 +1,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { feedbackFilingsPath } from "../paths.js";
 import { isJsonObject } from "../files/json-object.js";
-import { formatAge } from "../text/datetime.js";
+import { formatAge, isDateInstant } from "../text/datetime.js";
 
 /** The `feedback` observer's per-install filing ledger (plans/feedback-role.md 2/2). Every
  * `feedback` run starts a fresh pi session, so the only durable record of which GitHub issues
@@ -47,7 +47,8 @@ function isFiling(value: unknown): value is FeedbackFiling {
   return (
     typeof value.issue === "number" &&
     typeof value.title === "string" &&
-    typeof value.filedAt === "number"
+    typeof value.filedAt === "number" &&
+    isDateInstant(value.filedAt)
   );
 }
 

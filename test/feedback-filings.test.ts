@@ -55,6 +55,21 @@ test("a malformed ledger reads as empty", () => {
   assert.deepEqual(readFeedbackFilings(dir), []);
 });
 
+test("a ledger entry whose filedAt is outside Date's instant range is dropped", () => {
+  const dir = root();
+  // A hand-edited stamp outside Date's instant range: 1e400 parses to Infinity and 1e16 is
+  // finite but Invalid Date. Both slip a bare typeof check, and the Infinity one sorts to the
+  // top of the newest-first order, hiding the real filings from the prompt's block. The raw
+  // JSON text matters: JSON.stringify of Infinity emits null, which would test the wrong path.
+  fs.writeFileSync(
+    feedbackFilingsPath(dir),
+    `{"filings": [{"issue": 1, "title": "real", "filedAt": ${NOW}}, ` +
+      `{"issue": 2, "title": "inf", "filedAt": 1e400}, ` +
+      `{"issue": 3, "title": "big", "filedAt": 1e16}]}`,
+  );
+  assert.deepEqual(readFeedbackFilings(dir), [{ issue: 1, title: "real", filedAt: NOW }]);
+});
+
 test("a ledger mixing well-formed and malformed entries keeps only the well-formed ones", () => {
   const dir = root();
   fs.writeFileSync(
