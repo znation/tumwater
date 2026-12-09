@@ -16,7 +16,7 @@ import { ciParityPath } from "../paths.js";
 import { isJsonObject } from "../files/json-object.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { currentBranchFromHeadFile, readBranchHead, targetBranch } from "../git/git.js";
-import { DAY_MS } from "../text/datetime.js";
+import { DAY_MS, isDateInstant } from "../text/datetime.js";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
@@ -50,16 +50,20 @@ interface CiParityEntry {
   lastRunAt: number;
 }
 
-/** True when `value` is a well-formed parity record. A record missing any field, or carrying
- * a non-`passed|failed` result, reads as no data — the caller renders no block and the run
- * proceeds as before. */
+/** True when `value` is a well-formed parity record. A record missing any field, carrying
+ * a non-`passed|failed` result, or a `lastRunAt` outside Date's instant range (`1e400` parses
+ * to Infinity; `1e16` is finite but past the range) reads as no data — the caller renders no
+ * block and the run proceeds as before. The range test is `isDateInstant`, the one home: a
+ * non-finite stamp would read `ciParityStalled`'s age (`now - lastRunAt`) as negative and hide
+ * a stalled ledger from the doctor row. */
 function isParityEntry(value: unknown): value is CiParityEntry {
   if (!isJsonObject(value)) return false;
   return (
     typeof value.tip === "string" &&
     typeof value.lockHash === "string" &&
     (value.result === "passed" || value.result === "failed") &&
-    typeof value.lastRunAt === "number"
+    typeof value.lastRunAt === "number" &&
+    isDateInstant(value.lastRunAt)
   );
 }
 

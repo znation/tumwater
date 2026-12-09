@@ -135,6 +135,21 @@ test("readQaCoverage drops malformed entries but keeps the well-formed ones", ()
     status: { lastRunAt: NOW, result: "passed" },
     prompt: { lastRunAt: NOW, result: "bug", summary: "the prompt box ate my text" },
   });
+  // A second ledger written as raw JSON text (JSON.stringify of the Infinity literal would emit
+  // null): a hand-edited stamp outside Date's instant range — 1e400 parses to Infinity (which
+  // would sort the flow as most-recent and hide it from the coverage rotation) and 1e16 is finite
+  // but past the range. Both drop the entry at the read.
+  const goodRow = JSON.stringify({ lastRunAt: NOW, result: "passed" });
+  fs.writeFileSync(
+    qaCoveragePath(root),
+    `{"flows": {"status": ${goodRow}, "init": {"lastRunAt": 1e400, "result": "passed"}, ` +
+      `"reset-counters": {"lastRunAt": 1e16, "result": "passed"}}}`,
+  );
+  assert.deepEqual(
+    readQaCoverage(root),
+    { status: { lastRunAt: NOW, result: "passed" } },
+    "out-of-range stamps drop their entries",
+  );
 });
 
 test("qaCoverageStalled is false for an empty ledger and true only once the newest exercise is past the window", () => {

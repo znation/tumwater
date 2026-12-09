@@ -1,7 +1,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { qaCoveragePath } from "../paths.js";
 import { isJsonObject, setOwn } from "../files/json-object.js";
-import { DAY_MS, formatAge } from "../text/datetime.js";
+import { DAY_MS, formatAge, isDateInstant } from "../text/datetime.js";
 
 /** The `qa` observer's flow-coverage ledger (plans/observer-roles.md 2/2). Every `qa` run
  * starts a fresh pi session, so the only durable memory of which flow it last exercised is a
@@ -90,7 +90,12 @@ function isResult(value: unknown): value is QaFlowResult {
 }
 
 /** Read the ledger, keeping only well-formed entries. A missing, torn, or wrong-shaped file
- * reads as an empty ledger — the caller renders no block and the run proceeds as before. */
+ * reads as an empty ledger — the caller renders no block and the run proceeds as before. A
+ * hand-edited `lastRunAt` outside Date's instant range (`1e400` parses to Infinity; `1e16` is
+ * finite but past the range) drops its entry here, at the one read every reader shares: a
+ * non-finite stamp would sort the flow as most-recent (`now - Infinity` is `-Infinity`) and hide
+ * it from the coverage rotation, and read `qaCoverageStalled`'s age as negative, hiding a quiet
+ * ledger from the doctor row. */
 export function readQaCoverage(root: string): QaCoverage {
   const file = readJsonFile<{ flows?: unknown }>(qaCoveragePath(root));
   const flows = file?.flows;
@@ -99,7 +104,12 @@ export function readQaCoverage(root: string): QaCoverage {
   for (const [name, raw] of Object.entries(flows)) {
     if (!isJsonObject(raw)) continue;
     const entry = raw;
-    if (typeof entry.lastRunAt !== "number" || !isResult(entry.result)) continue;
+    if (
+      typeof entry.lastRunAt !== "number" ||
+      !isDateInstant(entry.lastRunAt) ||
+      !isResult(entry.result)
+    )
+      continue;
     setOwn(out, name, {
       lastRunAt: entry.lastRunAt,
       result: entry.result,

@@ -55,6 +55,20 @@ test("readCiParity treats missing, torn, and wrong-shaped files as no data", () 
   assert.equal(readCiParity(root), null, "parity is not an object");
   fs.writeFileSync(ciParityPath(root), JSON.stringify({ parity: { tip: TIP, lockHash: HASH } }));
   assert.equal(readCiParity(root), null, "missing result or lastRunAt is malformed");
+  // A hand-edited stamp outside Date's instant range: JSON.parse reads 1e400 as Infinity (which
+  // would read ciParityStalled's age as negative, hiding a stalled ledger), and 1e16 is finite
+  // but past the range. Both read as no data. Written as raw JSON text: JSON.stringify of the
+  // Infinity literal would emit null, not the number the reader must refuse.
+  fs.writeFileSync(
+    ciParityPath(root),
+    `{"parity": {"tip": ${JSON.stringify(TIP)}, "lockHash": ${JSON.stringify(HASH)}, "result": "passed", "lastRunAt": 1e400}}`,
+  );
+  assert.equal(readCiParity(root), null, "Infinity lastRunAt is malformed");
+  fs.writeFileSync(
+    ciParityPath(root),
+    `{"parity": {"tip": ${JSON.stringify(TIP)}, "lockHash": ${JSON.stringify(HASH)}, "result": "passed", "lastRunAt": 1e16}}`,
+  );
+  assert.equal(readCiParity(root), null, "out-of-Date-range lastRunAt is malformed");
 });
 
 test("recordParity replaces the previous record rather than appending", () => {
