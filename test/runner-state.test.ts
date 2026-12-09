@@ -4,7 +4,15 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { freshRunnerState, saveRunnerState, zeroCounters } from "../src/runner/runner-state.js";
+import {
+  conflictAttempts,
+  freshRunnerState,
+  freshlyWoken,
+  hasOutstandingWork,
+  saveRunnerState,
+  stateSkipReason,
+  zeroCounters,
+} from "../src/runner/runner-state.js";
 import { allLiveClaims, loadRunnerState } from "../src/runner/runner-state-load.js";
 import { isTeamPaused, pauseTeam, resumeTeam } from "../src/team/team-state.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
@@ -632,4 +640,52 @@ test("a valid preEditPromptTokens survives a save/load round trip", () => {
   s.preEditPromptTokens = 1234;
   saveRunnerState(dir, s);
   assert.equal(loadRunnerState(dir, "roundtrip").preEditPromptTokens, 1234);
+});
+
+// The runner-state predicate family: each is the documented single home a set of callers reads
+// instead of repeating its own conjunction, so each arm rule is pinned here directly (the
+// callers exercise the shapes they build, not every arm of the predicate).
+
+test("hasOutstandingWork is the revision-or-resumePending conjunction, arm by arm", () => {
+  // A rejected change the runner must revise, with no resume wait: outstanding.
+  assert.equal(hasOutstandingWork({ revision: { sha: "abc", round: 1, at: 0 } }), true);
+  // A session it must resume, with no revision: outstanding.
+  assert.equal(hasOutstandingWork({ resumePending: true }), true);
+  // Both: outstanding.
+  assert.equal(hasOutstandingWork({ revision: { sha: "abc", round: 1, at: 0 }, resumePending: true }), true);
+  // Neither: the runner owes no follow-up.
+  assert.equal(hasOutstandingWork({}), false);
+  // resumePending false (not merely absent) owes nothing — the arm reads `=== true`.
+  assert.equal(hasOutstandingWork({ resumePending: false }), false);
+});
+
+test("freshlyWoken is a wake strictly newer than the last run end, with no end reading as 0", () => {
+  // No wake at all: never fresh.
+  assert.equal(freshlyWoken(freshRunnerState("clean")), false);
+  // wokenAt past lastRunEndedAt: fresh.
+  assert.equal(freshlyWoken({ ...freshRunnerState("clean"), wokenAt: 200, lastRunEndedAt: 100 }), true);
+  // A wake in the same instant the run ended is not newer: not fresh (the strict `>` arm).
+  assert.equal(freshlyWoken({ ...freshRunnerState("clean"), wokenAt: 100, lastRunEndedAt: 100 }), false);
+  // A wake older than the last run end: not fresh.
+  assert.equal(freshlyWoken({ ...freshRunnerState("clean"), wokenAt: 50, lastRunEndedAt: 100 }), false);
+  // No lastRunEndedAt reads as 0, so any positive wake is fresh.
+  assert.equal(freshlyWoken({ ...freshRunnerState("clean"), wokenAt: 1 }), true);
+});
+
+test("conflictAttempts reads the streak's count only when the streak names the same sha", () => {
+  // No streak: 0.
+  assert.equal(conflictAttempts(undefined, "abc"), 0);
+  // A streak naming another sha: 0, never that sha's count.
+  assert.equal(conflictAttempts({ sha: "def", count: 3 }, "abc"), 0);
+  // The streak's own sha: its count.
+  assert.equal(conflictAttempts({ sha: "abc", count: 3 }, "abc"), 3);
+});
+
+test("stateSkipReason ranks a pending resume above backoff, and idle below both", () => {
+  // The pending-resume wait outranks backoff when several conditions hold.
+  assert.equal(stateSkipReason({ resumePending: true, backoffSeconds: 30 }), "resume pending");
+  // Backoff alone.
+  assert.equal(stateSkipReason({ backoffSeconds: 30 }), "backoff");
+  // Neither: idle.
+  assert.equal(stateSkipReason({ backoffSeconds: 0 }), "idle");
 });
