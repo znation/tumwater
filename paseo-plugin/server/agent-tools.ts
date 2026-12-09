@@ -3,27 +3,28 @@
  * `defineAgentTool`'s `execute` runs `tumwater paseo tool <name> --cwd <dir>` through the one
  * CLI helper, so the tool's answer is exactly the CLI's `{ contract, text, isError }`. The
  * names here must equal `PASEO_AGENT_TOOLS` in src/paseo/paseo-tools.ts — test/paseo-plugin.test.ts
- * pins the two lists together. */
+ * pins the two lists together. The argv build, answer shaping and the decoration's guard
+ * cascade live in the pure half, shared/agent-tool-map.ts. */
 
 import { z } from "zod";
 import { defineAgentTool, type AgentToolDefinition } from "@getpaseo/plugin/server";
 import { runTumwaterPaseo } from "./tumwater-cli.js";
+import {
+  agentToolArgv,
+  mapToolAnswer,
+  resolveAgentOpen,
+  type AgentOpenRequestFields,
+} from "../shared/agent-tool-map.js";
 
-/** Run one tool over the agent's checkout and shape the CLI's answer as an agent-tool result:
- * the CLI's own `text`, and `isError` when the call failed or the tool refused. */
+/** Run one tool over the agent's checkout and shape the CLI's answer as an agent-tool result
+ * (the pure argv build and answer shaping live in shared/agent-tool-map.ts). */
 async function runTool(
   name: string,
   cwd: string,
   input?: unknown,
 ): Promise<{ text: string; isError?: boolean }> {
-  const args = ["paseo", "tool", name, "--cwd", cwd];
-  if (input !== undefined) args.push("--input", JSON.stringify(input));
-  const answer = await runTumwaterPaseo(args);
-  if (!answer.ok) return { text: answer.message, isError: true };
-  const value = answer.value as { text?: unknown; isError?: unknown } | null;
-  const text = value !== null && typeof value["text"] === "string" ? value["text"] : "";
-  const isError = value !== null && value["isError"] === true;
-  return isError ? { text, isError: true } : { text };
+  const answer = await runTumwaterPaseo(agentToolArgv(name, cwd, input));
+  return mapToolAnswer(answer);
 }
 
 /** The four tools, in `PASEO_AGENT_TOOLS`' order. */
@@ -68,40 +69,18 @@ export const tumwaterAgentTools: AgentToolDefinition[] = [
   }),
 ];
 
-/** The fields of the `agent.open.before` request the decoration reads. */
-export interface AgentOpenDecorateFields {
-  provider: string;
-  background?: boolean;
-  cwd: string;
-  appendSystemPrompt?: string[];
-}
+export type { AgentOpenRequestFields };
 
 /** The `agent.open.before` decoration (plans/paseo-plugin.md "Other agents in the same
- * repository"): undefined — the open stays as it was — for the team's own provider, a
- * background agent, a checkout whose state could not be read or is `none`, or when the
- * `tumwater paseo context` call fails; otherwise the context text appended to the request's
- * own `appendSystemPrompt` and the four tools. The caller spreads it over the request. */
+ * repository"): the pure guard cascade in shared/agent-tool-map.ts decides whether the open
+ * is decorated, and this shell adds the four tools to the decision. Undefined — the open
+ * stays as it was — for the team's own provider, a background agent, an unread or `none`
+ * checkout, or a failed or promptless context call. The caller spreads it over the request. */
 export async function agentOpenDecorations(
-  request: AgentOpenDecorateFields,
+  request: AgentOpenRequestFields,
   status: (cwd: string) => Promise<{ state: string; toplevel: string | null } | undefined>,
 ): Promise<{ appendSystemPrompt: string[]; tools: AgentToolDefinition[] } | undefined> {
-  if (request.provider === "tumwater" || request.background === true) return undefined;
-  const answer = await status(request.cwd);
-  if (answer === undefined || answer.state === "none") return undefined;
-  const context = await runTumwaterPaseo([
-    "paseo",
-    "context",
-    "--cwd",
-    request.cwd,
-    "--provider",
-    request.provider,
-  ]);
-  if (!context.ok) return undefined;
-  const value = context.value as { systemPrompt?: unknown } | null;
-  const systemPrompt = value !== null && typeof value["systemPrompt"] === "string" ? value["systemPrompt"] : null;
-  if (systemPrompt === null) return undefined;
-  return {
-    appendSystemPrompt: [...(request.appendSystemPrompt ?? []), systemPrompt],
-    tools: tumwaterAgentTools,
-  };
+  const decision = await resolveAgentOpen(request, status, runTumwaterPaseo);
+  if (decision === undefined) return undefined;
+  return { ...decision, tools: tumwaterAgentTools };
 }
