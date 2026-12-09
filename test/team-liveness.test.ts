@@ -263,7 +263,9 @@ test("a second checkout refuses while a live lease names the first", async () =>
   // startup gate (initProject on a linked checkout trips the brief-parity guard).
   writeConfig(wt, fastConfig(["clean"]));
   seedLease(repo, { root: repo }); // A live supervisor in the first checkout (this pid).
-  const r = await cli(wt, "run", "--once");
+  // The startup gate's agent-binary check runs before the lease guard, so a host with no `pi`
+  // on PATH (CI) would refuse with "pi not found" instead: put the idle fake pi on PATH.
+  const r = await withIdlePi(() => cli(wt, "run", "--once"));
   assert.equal(r.code, 1, `the second checkout refuses (stdout: ${r.stdout})`);
   assert.match(r.stderr, /already running in .* on main \(pid \d+\) — stop it there first/);
   assert.equal(readTeamLease(repo)!.supervisorPid, process.pid, "the first checkout's lease stands");
