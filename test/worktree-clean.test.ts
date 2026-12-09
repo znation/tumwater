@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { cleanWorktree, parseUncleanablePaths } from "../src/git/worktree-clean.js";
+import { resetWorktreeToMain } from "../src/git/worktree.js";
 import { quarantineDir } from "../src/paths.js";
 import { readEvents } from "../src/events/event-read.js";
 import { resetResolvedGit } from "../src/git/git-run.js";
@@ -185,6 +186,37 @@ test("real git: a locked-down subdir is quarantined whole and the worktree ends 
     assert.ok(batch !== undefined);
     fs.chmodSync(path.join(quarantineDir(root), batch, ".build", "sub"), 0o755); // teardown
     assert.ok(fs.existsSync(path.join(quarantineDir(root), batch, ".build", "sub", "a.o")));
+  } finally {
+    const sub = path.join(wt, ".build", "sub");
+    if (fs.existsSync(sub)) fs.chmodSync(sub, 0o755); // gone when the move succeeded
+  }
+});
+
+test("resetWorktreeToMain quarantines a locked-down dir under the owning team root", async (t) => {
+  if (typeof process.getuid === "function" && process.getuid() === 0) {
+    t.skip("root ignores the permission wall this reproduces behind");
+    return;
+  }
+  // The caller arm the module tests never reach: resetWorktreeToMain's hardResetWorktree has no
+  // detachRoot, so the quarantine root comes from owningTeamRoot(wt) — the root whose
+  // worktreesDir holds the slot. A regression that passes no root (or the wrong one) here would
+  // make the reset throw the named failure instead of healing it, bricking every reset caller.
+  const root = makeRepo();
+  const wt = slotWithUntrackedBuild(root, ".build/sub", 0o555);
+  try {
+    await resetWorktreeToMain(wt, "main");
+    assert.equal(fs.existsSync(path.join(wt, ".build")), false, "the moved dir left the worktree");
+    assert.equal(fs.existsSync(path.join(wt, "junk.txt")), false, "the deletable junk was cleaned");
+    assertClean(wt);
+    const batches = quarantineBatches(root);
+    assert.equal(batches.length, 1, "the quarantine batch landed under the owning team root");
+    const batch = batches[0];
+    assert.ok(batch !== undefined);
+    fs.chmodSync(path.join(quarantineDir(root), batch, ".build", "sub"), 0o755); // teardown
+    assert.ok(
+      fs.existsSync(path.join(quarantineDir(root), batch, ".build", "sub", "a.o")),
+      "moved aside whole",
+    );
   } finally {
     const sub = path.join(wt, ".build", "sub");
     if (fs.existsSync(sub)) fs.chmodSync(sub, 0o755); // gone when the move succeeded
