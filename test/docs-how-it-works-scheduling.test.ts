@@ -11,6 +11,7 @@ import { runEventMessage } from "../src/events/event-format-run.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { PIN_STALE_MS } from "../src/doctor/doctor-contention-checks.js";
 import { DAY_MS, HOUR_MS } from "../src/text/datetime.js";
+import { collapsedDocText, quotedClaim } from "./helpers/doc-claims.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 
@@ -23,15 +24,13 @@ import type { TumwaterConfig } from "../src/config/config-schema.js";
  * at itself. */
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
-const docText = fs.readFileSync(DOC, "utf8").replace(/\s+/g, " ");
+const docText = collapsedDocText(DOC);
 const ADMIT = fileURLToPath(new URL("../../src/scheduling/admit.ts", import.meta.url));
 
 /** Find one quoted claim in the prose; the failure names the phrase so a moved sentence
  * fails pointing at itself. */
 function quoted(label: string, re: RegExp): RegExpMatchArray {
-  const match = docText.match(re);
-  assert.ok(match, `${label}: the doc does not say this here — the sentence moved`);
-  return match;
+  return quotedClaim(docText, label, re);
 }
 
 /** The default config with `roles.feature.instances` set, for the code-side comparisons. */

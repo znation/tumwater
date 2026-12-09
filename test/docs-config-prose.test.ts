@@ -7,10 +7,10 @@
 // this file only reads the prose.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { collapsedDocText, quotedClaim } from "./helpers/doc-claims.js";
 import { defaultConfig } from "../src/config/config.js";
 import { MAINTENANCE_DAILY_FLOOR } from "../src/gates/maintenance-quota-gates.js";
 import { DISK_HOLD_HYSTERESIS_GB } from "../src/gates/disk-gates.js";
@@ -24,13 +24,11 @@ import { validateConfig } from "../src/config/config-validation.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 // The prose wraps across lines; collapse whitespace so each claim is one searchable string.
-const DOC = fs.readFileSync(path.join(ROOT, "docs/config.md"), "utf8").replace(/\s+/g, " ");
+const DOC = collapsedDocText(path.join(ROOT, "docs/config.md"));
 
 /** The first capture group of a required match, failing by name when the doc sentence is gone. */
 function quoted(label: string, pattern: RegExp): string {
-  const m = pattern.exec(DOC);
-  assert.ok(m, `docs/config.md no longer contains ${label}: /${pattern.source}/`);
-  return m[1] as string;
+  return quotedClaim(DOC, `docs/config.md ${label}`, pattern)[1] as string;
 }
 
 test("the maintenance quota prose matches defaultConfig and MAINTENANCE_DAILY_FLOOR", () => {
