@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { backendsParagraph, backendsCodeSpans } from "./helpers/backends-doc.js";
 import {
   THINKING_LEVELS,
   TOP_LEVEL_KEYS,
@@ -32,34 +33,14 @@ import type { SubscriptionAccount } from "../src/agent/subscription-account.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
-/** The text of the docs/backends.md paragraph that starts with `lead`, up to the first blank
- * line (the file separates paragraphs with blank lines). */
-function paragraph(lead: string): string {
-  const lines = fs.readFileSync(path.join(ROOT, "docs/backends.md"), "utf8").split("\n");
-  const anchor = lines.findIndex((l) => l.startsWith(lead));
-  assert.ok(anchor >= 0, `docs/backends.md must contain the ${JSON.stringify(lead)} paragraph`);
-  const body: string[] = [lines[anchor] ?? ""];
-  for (let i = anchor + 1; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") break;
-    body.push(line);
-  }
-  return body.join(" ");
-}
-
-/** The inline code spans (backtick fragments) of a paragraph, in order. */
-function codeSpans(text: string): string[] {
-  return [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
-}
-
 /** A src file's source text, for the pins whose behavior lives behind a private function. */
 function src(file: string): string {
   return fs.readFileSync(path.join(ROOT, file), "utf8");
 }
 
 test("docs-backends-config: the selector paragraph's provider/id[:thinking] parse matches parseModelSelector", () => {
-  const text = paragraph("`model` in `tumwater.json`");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("`model` in `tumwater.json`");
+  const spans = backendsCodeSpans(text);
   assert.ok(
     spans.includes("provider/id[:thinking]"),
     "the selector paragraph must quote the `provider/id[:thinking]` form",
@@ -90,9 +71,9 @@ test("docs-backends-config: the selector paragraph's provider/id[:thinking] pars
 });
 
 test("docs-backends-config: the pi-default marker and shared-model footnote claims match the render code", () => {
-  const text = paragraph("The role rows then name that default");
+  const text = backendsParagraph("The role rows then name that default");
   assert.ok(
-    codeSpans(text).some((s) => s.includes("pi default")),
+    backendsCodeSpans(text).some((s) => s.includes("pi default")),
     "the paragraph must quote the `pi default` marking",
   );
 
@@ -120,7 +101,7 @@ test("docs-backends-config: the pi-default marker and shared-model footnote clai
 });
 
 test("docs-backends-config: the tier borrow order matches BORROW_ORDER", () => {
-  const text = paragraph("When different model jobs want different models");
+  const text = backendsParagraph("When different model jobs want different models");
   assert.ok(
     text.includes("small → default → strong"),
     "the paragraph must state small's borrow order",
@@ -138,7 +119,7 @@ test("docs-backends-config: the tier borrow order matches BORROW_ORDER", () => {
 });
 
 test("docs-backends-config: the first-usable-step rule and the breaker's demotion are wired as documented", () => {
-  paragraph("A tier's `fallback` may also be an ordered list");
+  backendsParagraph("A tier's `fallback` may also be an ordered list");
 
   // First usable step: the resolver takes the first step its `usable` predicate admits, so a
   // downed first step falls through to the next.
@@ -170,9 +151,9 @@ test("docs-backends-config: the first-usable-step rule and the breaker's demotio
 });
 
 test("docs-backends-config: the priced-step cap survives tierChainSteps and lowers claude's --max-budget-usd", () => {
-  const text = paragraph("A step may also be an object");
+  const text = backendsParagraph("A step may also be an object");
   assert.ok(
-    codeSpans(text).some((s) => s.includes("maxDailyCostUsd")),
+    backendsCodeSpans(text).some((s) => s.includes("maxDailyCostUsd")),
     "the paragraph must quote the step object's `maxDailyCostUsd` key",
   );
 
@@ -210,8 +191,8 @@ test("docs-backends-config: the priced-step cap survives tierChainSteps and lowe
 });
 
 test("docs-backends-config: the legacy provider/fallbackModel keys remain in the schema's key lists", () => {
-  const text = paragraph("The legacy `provider` key");
-  const spans = codeSpans(text);
+  const text = backendsParagraph("The legacy `provider` key");
+  const spans = backendsCodeSpans(text);
   assert.ok(spans.includes("provider"), "the paragraph must quote the legacy `provider` key");
   assert.ok(spans.includes("fallbackModel"), "the paragraph must quote the legacy `fallbackModel` key");
   for (const key of ["provider", "fallbackModel"]) {
@@ -228,9 +209,9 @@ test("docs-backends-config: the legacy provider/fallbackModel keys remain in the
 });
 
 test("docs-backends-config: the free-fallback pair rule matches seamFree, and teamModelsFree is the badge's same rule", () => {
-  const text = paragraph("Only a pair that is free on its own backend");
+  const text = backendsParagraph("Only a pair that is free on its own backend");
   assert.ok(
-    codeSpans(text).includes("teamModelsFree()"),
+    backendsCodeSpans(text).includes("teamModelsFree()"),
     "the paragraph must quote `teamModelsFree()`",
   );
 
