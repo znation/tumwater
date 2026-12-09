@@ -48,6 +48,16 @@ How to reproduce (from the issue): 1) on a branch cut before `.build/` was added
 
 Where the fix goes (src/git/slot-salvage.ts, plus its tests): `salvageStatus`/`captureSalvagePatch` should exclude untracked files the repo's main/HEAD `.gitignore` already ignores — the slot worktree is a worktree of the same repo, so main's ignore rules are readable there (e.g. `git show <main>:<path>:.gitignore` patterns, or a build-dir denylist as the fallback the issue offers: `.build/`, `dist/`, `node_modules/`, `target/`; ship one opinionated default, not a knob) — so salvage captures work, not build output; `writeSalvagePatch`/`salvageSlotLeftovers` should not write a second file when an existing kept patch has the same base and file set (skip or replace); and `restoreSalvagedWork` should not apply/settle pending patches whose content is entirely ignored build output, so junk queued before the fix does not re-notify. One theme, one module — bugfix, scope the three parts to what one run lands.
 
+### `tumwater status --json` drops the `teamLiveness` key docs/cli.md promises while a live team lease exists (found by the qa role 2026-12-08)
+
+Symptom: with a live team lease in the repo's shared git dir naming another checkout, `tumwater status`'s header prints the lease's refusal sentence (`this repository's team is already running in <root> on <branch> (pid <n>) — stop it there first`), but `tumwater status --json` carries no `teamLiveness` key at all. docs/cli.md's `status` row promises: "`--json` carries the reading as a `teamLiveness` key (`state`, the lease's `root`/`branch`/`pid`) only while this checkout is not running" — so a script cannot read the lease state the header shows.
+
+How to reproduce: in a fresh `tumwater init`-seeded repo, write `.git/tumwater-team.json` as `{"root":"/tmp/other-checkout","branch":"main","supervisorPid":<a live pid>,"startedAt":<epoch ms>}`, then run `tumwater status --json | grep teamLiveness` — zero matches, while `tumwater status`'s first line prints the already-running refusal naming /tmp/other-checkout.
+
+Where: the snapshot carries the fragment (`src/status/status-data.ts` spreads `teamLiveness: lease` into the snapshot when the lease is live and not `running`), and the prose header reads it (`src/ui/status-render.ts`'s `snap.teamLiveness`), but `statusPayload` (`src/ui/status-payload.ts`) assembles its payload from field-group helpers (`headerFields`, `mergeAndCheckFields`, `inboxFields`, `budgetAndPauseFields`, `roles`, `feedFields`, `backlogFields`, `alertFields`) and none of them spreads `snap.teamLiveness` — the key is computed, used by the table, and dropped from the JSON document. `GET /api/status` serves the same payload (minus `serverBuildSha`), so the dashboard's machine-readable twin drops it too.
+
+Suggested fix: include the snapshot's `teamLiveness` fragment in `statusPayload`'s return (e.g. inside `headerFields`, beside `running`/`pid`), and pin the key in a status-payload test with a hand-written lease as above.
+
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
