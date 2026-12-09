@@ -55,7 +55,7 @@ export function promptLengthProblem(text: string, role: string = DIRECTOR_ROLE):
  * unknown seam is never assumed incapable, mirroring the doctor's `tier models` stance), so
  * the common text-only or vision path says nothing. One resolver (roleImageInfo), shared with
  * the status rows and role page, so the gate cannot disagree with what `tumwater role` or the
- * images alert claim. */
+ * doctor's `image input` row claim. */
 export function imagePromptGuidance(root: string, role: string): { refusal?: string; notice?: string } {
   const { config } = loadConfigSafe(root);
   const cfg = config ?? defaultConfig();

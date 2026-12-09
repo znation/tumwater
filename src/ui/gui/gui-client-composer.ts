@@ -42,8 +42,8 @@ export const GUI_CLIENT_COMPOSER_JS = String.raw`  // ---- composer: one box for
   // The image-input notice under the image chips (plans/image-input.md "Surfaces", part 5/5):
   // when the selected non-director role's model can't read images but reroutes a blind read
   // to another tier, say so — read from the status payload (imageInput/imageReroute), the same
-  // facts the images alert and the submit gate use, so the composer never promises a run the
-  // gate would refuse.
+  // facts the role drawer's Images row and the submit gate use, so the composer never promises
+  // a run the gate would refuse.
   function renderPromptImageNote() {
     const target = (composerData && composerData.roles || []).find((l) => l.role === promptTarget);
     const note = $("promptimagenote");

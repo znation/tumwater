@@ -103,15 +103,18 @@ at) only when its model job can. Capability has one source of truth — `seamIma
 - **Claude model jobs** can always read images (every Claude model does), so a job on the claude backend
   answers `true` for any model.
 - **pi model jobs** read the model's `input` list in pi's `models.json` — `"image"` present means
-  capable, and *absent* means text-only. A pair missing from `models.json` is *unknown*, not
+  capable, and *absent* means text-only. A pair `models.json` does not define reads the images
+  column of the saved `pi --list-models` listing; a pair in neither source is *unknown*, not
   assumed capable (the `models for each tier` doctor check flags a pair that is in neither
-  `models.json` nor `pi --list-models`; the image-capability lookup reads `models.json` only).
+  `models.json` nor `pi --list-models`).
 
 When a run does read an image on a text-only model job, it is stopped and the role **reroutes**
 onto a peer tier that reads images (small → default → strong from the role's own tier; a strong
 job never drops to small). The surfaces say so without running doctor: `tumwater role <id>` and
-`status --json` show the role's `imageInput` and its reroute target, and the images team alert
-is blue when every text-only role has a target ("reruns on …") or amber when some role has none.
+`status --json` show the role's `imageInput` and its reroute target ("reruns on …"). The team
+verdict needs doctor: the `image input` row warns when a text-only role has no reroute target (a
+run that reads an image fails, and image attachments to that role are refused), and is otherwise
+ok, naming the tier image prompts rerun on.
 
 The same capability gates **submission**: `tumwater prompt --attach` and the dashboard refuse an
 image when the target role reads none and no tier can, naming the fix before anything is queued;

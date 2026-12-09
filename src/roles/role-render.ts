@@ -348,9 +348,9 @@ function contextWindowLine(p: RoleViewPayload): string[] {
 /** The `- Images:` line (plans/image-input.md "Surfaces", part 5/5): whether this role's own
  * model reads images, and — when it cannot — where a run that reads an image reroutes. Not
  * just `yes`/`no`: a text-only role that falls back names the target, so `tumwater role <id>`
- * explains the team alert without running doctor. Unknown (null) renders `unknown` rather
- * than guessing. One home for "does this role's model read images and where does a blind read
- * reroute?". */
+ * explains where an image prompt reruns without running doctor. Unknown (null) renders
+ * `unknown` rather than guessing. One home for "does this role's model read images and where
+ * does a blind read reroute?". */
 function imageLine(p: RoleViewPayload): string[] {
   const images =
     p.imageInput === true

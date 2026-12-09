@@ -97,8 +97,8 @@ function roleInstanceFields(s: RoleState) {
     ...(s.instanceOf ? { instanceOf: s.instanceOf } : {}),
     // The role's image-input surface (plans/image-input.md "Surfaces", part 5/5), always
     // present: whether its own model reads images and where a blind prompt reroutes — the
-    // GUI's images alert and composer notice read them (the JSON field is `imageReroute`, the
-    // display label, not the persisted handoff state).
+    // the GUI's role drawer Images row and composer notice read them (the JSON field is
+    // `imageReroute`, the display label, not the persisted handoff state).
     ...(s.imageInput !== undefined ? { imageInput: s.imageInput } : {}),
     ...(s.imageRerouteLabel !== undefined ? { imageReroute: s.imageRerouteLabel } : {}),
   };
