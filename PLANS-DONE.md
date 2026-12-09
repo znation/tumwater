@@ -5,6 +5,74 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/steering.md's remaining prose claims to the shipped code — the `[blocked: with the director]` marker, `githubIssues.close`'s default-on gate, the issue trust rule, the closed-upstream ledger rows and header count, the dashboard port, and `tumwater land`'s exit-1 refusal (planned 2026-12-08 by the plan role; independent of the two waiting mirror entries — no shared files: it extends test/docs-steering.test.ts, which neither names, and reads docs/steering.md without editing it) — done 2026-12-09 by the feature role
+
+**Goal.** test/docs-steering.test.ts pins the guide's CLI surface (commands, flags, merge-error
+strings, `githubIssues` keys), but six prose claims about shipped behaviour go unchecked, and if
+any drifts the operator's primary guide misleads silently: the `[blocked: with the director]` hold
+marker ("What the director is for"), "`githubIssues.close` is on (the default)" ("Naming the
+GitHub issue"), the trust rule ("its author is the repo's owner, a member, or a listed
+collaborator, or it carries the configured `githubIssues.mirrorLabel`"), the lost-issue ledger
+record ("`tumwater issues` lists those rows last, under a `closed upstream` count in the header,
+and ages them by when the mirror last saw them open"), the dashboard address
+http://127.0.0.1:7180 ("Day to day"), and `tumwater land` "refusing (exit 1) a code conflict"
+("Getting your own edit onto main").
+
+**Approach.** Extend test/docs-steering.test.ts with checks that reuse the file's existing
+`collapse` helper and the merge-error test's two-sided pattern: first assert the guide still
+quotes the claim (a stale-doc guard naming the removed phrase), then assert the code still holds
+it. No src change. Model the port check on test/docs-readme-prose.test.ts, which already imports
+`DEFAULT_DASHBOARD_PORT` from src/gui/gui-command.ts.
+
+- Hold marker: assert the guide contains `[blocked: with the director]` and the same literal
+  appears in src/backlog/backlog-eligibility.ts (the `hold === "with-director"` branch that
+  renders the marker).
+- close default: assert the guide states `githubIssues.close` is on "(the default)" and
+  src/github/issue-scan.ts still gates closing on `config.githubIssues?.close !== false`
+  (source-substring pin, the file's merge-error style).
+- Trust rule: import `isTrustedIssue` from src/github/issue-scan.ts and assert its behaviour
+  matches the guide's sentence under `authors: "collaborators"`: authorAssociation OWNER, MEMBER
+  and COLLABORATOR are trusted; a mirror-label match is trusted even with an unknown association;
+  VIEWER or a missing association without the label is not; `authors: "anyone"` trusts every
+  issue regardless of label or association.
+- Closed-upstream record: import `issueRows`, `issuesHeader`, `renderIssues` and `renderIssueDetail` from
+  src/github/github-issues-render.ts, build a minimal `GithubIssuesLedger` literal (`gh: "ok"`,
+  repo/branch/checkedAt, one open row, one `upstreamClosed` row), render it, and assert the
+  header contains `, 1 closed upstream`, the lost row's line reads `closed upstream — last seen
+  open`, and the lost row lists after the open row (the exact phrase `closed upstream — last seen
+  open` only exists in the detail view's line, so the check also imports `renderIssueDetail` and
+  pins that phrase there while pinning the list line's `last seen open`).
+- Dashboard port: assert the guide's `http://127.0.0.1:7180` equals
+  `http://127.0.0.1:${DEFAULT_DASHBOARD_PORT}` with the constant imported.
+- land refusal: assert the guide quotes "(exit 1)" for the code-conflict refusal and the chain
+  still holds — src/cli/cli-land-command.ts maps `!result.ok` to `fail(...)`, and `fail` in
+  src/terminal.ts throws `CliExit(1)` (source-substring pins).
+
+If a check fails against main at implementation time, the guide's sentence no longer describes
+shipped behaviour: correct the sentence in docs/steering.md to match the code and pin the
+corrected claim — never change src behaviour, and never loosen an assertion to fit drifted code.
+
+**Files touched.** test/docs-steering.test.ts (extended; its header comment gains the new checks).
+Imports: src/github/issue-scan.ts (`isTrustedIssue`), src/github/github-issues-render.ts
+(`issueRows`, `issuesHeader`, `renderIssues`, `renderIssueDetail`), src/gui/gui-command.ts (`DEFAULT_DASHBOARD_PORT`).
+Source-as-text reads: src/backlog/backlog-eligibility.ts, src/github/issue-scan.ts,
+src/cli/cli-land-command.ts, src/terminal.ts. docs/steering.md is expected unchanged unless a
+check exposes drift.
+
+**Acceptance criteria.**
+- `node scripts/tsc.mjs` is green and test/docs-steering.test.js passes with the four existing
+  checks plus the six new ones.
+- Drift is caught by name: setting `DEFAULT_DASHBOARD_PORT` to 7181, removing the `!== false`
+  gate, or flipping one trusted association each fails the matching test with a message naming
+  the drifted anchor; restoring it passes. The implementer confirms one such mutation locally
+  and restores it.
+- Deleting any pinned claim from docs/steering.md fails its test through the stale-doc guard,
+  naming the deleted phrase.
+- The trust and render checks derive their expected values from the guide's sentences and the
+  ledger inputs, not from calling the code under test to compute them; no new test spawns a
+  process, touches the network, or shells out to `gh`.
+- The project's check (`npm run test`) is green.
+
 ### Pin docs/paseo.md's `send to` picker paragraph and idle catch-up paragraph — quote the stale-choice fallback sentence and the empty-gap catch-up message verbatim, and pin both quotes to the exported code — the two docs/paseo.md prose claims the 2026-12-08 body-claims pin left paraphrased (planned 2026-12-09 by the plan role; independent of the two in-flight entries — it extends test/docs-paseo.test.ts, which neither names, and touches docs/paseo.md only to add the two verbatim quotes) — done 2026-12-09 by the feature role
 
 **Goal.** docs/paseo.md describes two shipped behaviours only in paraphrase, so a change to the
