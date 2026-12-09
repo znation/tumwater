@@ -9,6 +9,7 @@ import { envPath } from "../files/files.js";
 import { queuedPrompts } from "../inbox/inbox.js";
 import { submitRolePrompt } from "../inbox/inbox-submit.js";
 import { githubTarget } from "../observer/remote-ci.js";
+import { requestWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { errorMessage } from "../text/text.js";
 import { closeFixedIssues } from "./issue-close.js";
@@ -360,9 +361,10 @@ export async function scanGithubIssues(
 
 /** One queue attempt: pick the next issue and enqueue it. Make no `gh` call — the scan already
  * wrote the ledger — and enqueue through the same seam a user's prompt uses (which validates the
- * length cap and logs the `prompt_enqueued` event). Records the issue in the ledger so it is not
- * re-offered for 24 h (decision 5) and logs one `github_issue_queued` event. Null when no issue is
- * due (nothing mirrored, queued within 24 h, declined at its current updatedAt, or fixed). */
+ * length cap and logs the `prompt_enqueued` event), then wake the director so the prompt runs at
+ * the first eligible poll. Records the issue in the ledger so it is not re-offered for 24 h
+ * (decision 5) and logs one `github_issue_queued` event. Null when no issue is due (nothing
+ * mirrored, queued within 24 h, declined at its current updatedAt, or fixed). */
 export async function queueOneIssue(
   root: string,
   config: TumwaterConfig,
@@ -380,6 +382,12 @@ export async function queueOneIssue(
   );
   if (!picked) return null;
   submitRolePrompt(root, DIRECTOR_ROLE, picked.text);
+  // The prompt is stamped when the orchestrator enqueues it — often while a director run is in
+  // flight — so after that run ends the inbox reads as self-requeued (INV-DH1) and would wait
+  // out the min-interval clock the ended run scheduled. The wake pulls nextRunAt to now, so
+  // mirroring starts at the first eligible poll: a live team consumes the marker within this
+  // poll, and a mid-run consume is re-applied by restoreMidRunWake at the run's end-save.
+  requestWake(root, [DIRECTOR_ROLE]);
   const key = String(picked.issue);
   // The queue record goes onto the ledger as it is now, not as it was before the prompt was
   // composed: a director's verdict can land while this call runs, and the queue holds the lock
@@ -405,7 +413,8 @@ function currentUpdatedAt(ledger: GithubIssuesLedger, number: number): string {
 
 /** The orchestrator's trigger, awaited by each poll: when the clock says a scan is due and the
  * feature is on, move the clock to the next interval and run one scan, and on every poll (due or
- * not) offer the next unmirrored issue to the director. A scan's close pass re-checks the
+ * not) offer the next unmirrored issue to the director and wake it, so mirroring starts at the
+ * first eligible poll. A scan's close pass re-checks the
  * `waitingPush` records; between scans, a poll re-runs that close pass once the re-check window has
  * passed (INV-DE7). A failed scan or queue warns and never fails the poll. */
 export async function pollGithubIssues(

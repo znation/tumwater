@@ -10,6 +10,11 @@ import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { queueOneIssue, resetGithubTargetCache, scanGithubIssues } from "../src/github/issue-scan.js";
 import { githubIssuesSummary, readGithubIssues, type GithubIssuesLedger, type GithubIssueRow } from "../src/github/github-issues-state.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
+import { readJsonFile } from "../src/files/json-files.js";
+import { DIRECTOR_ROLE } from "../src/roles/roles.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
+import { loadRunnerState } from "../src/runner/runner-state-load.js";
+import { wakeRequestPath } from "../src/paths.js";
 import { fakeGh } from "./fakes/fake-gh.js";
 import { readCapture } from "./helpers/read-capture.js";
 
@@ -183,6 +188,33 @@ test("queueOneIssue scans once, then queues one issue and records it; the next a
     // Its prompt still sits in the director queue, so nothing else queues now.
     assert.equal(await queueOneIssue(repo.dir, repo.config, NOW + HOUR), null);
     assert.equal(readEvents(repo.dir).filter((e) => e.type === "github_issue_queued").length, 1);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("queueOneIssue wakes the director so the mirror prompt runs at the first eligible poll", async () => {
+  const repo = githubRepo();
+  try {
+    // A director state file with a clock parked in the future: with no team running, the
+    // wake's offline arm rewrites it (clearBackoff), and the marker is what a live team
+    // consumes within one poll.
+    saveRunnerState(
+      repo.dir,
+      { ...freshRunnerState(DIRECTOR_ROLE), backoffSeconds: 600, nextRunAt: Date.now() + 3_600_000 },
+    );
+    const gh = fakeGh({ issues: [[issue(1)]] });
+    await scanGithubIssues(repo.dir, repo.config, gh.probe, NOW);
+    const picked = await queueOneIssue(repo.dir, repo.config, NOW);
+    assert.equal(picked?.issue, 1);
+    // The wake marker is on disk, naming the director...
+    const marker = readJsonFile<{ roles: string[] }>(wakeRequestPath(repo.dir));
+    assert.deepEqual(marker?.roles, [DIRECTOR_ROLE]);
+    // ...and offline, the director's state file carries the cleared clock.
+    const s = loadRunnerState(repo.dir, DIRECTOR_ROLE);
+    assert.equal(s.backoffSeconds, 0, "backoff cleared");
+    assert.ok(s.wokenAt !== undefined && s.wokenAt <= Date.now() + 1, "wokenAt stamped at the wake");
+    assert.ok(s.nextRunAt <= Date.now() + 1, "nextRunAt pulled to now");
   } finally {
     repo.cleanup();
   }

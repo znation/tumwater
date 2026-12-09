@@ -419,6 +419,24 @@ test("a director whose inbox holds only its own self-requeue is due on the min c
   }
 });
 
+test("a director wake admits a self-requeued mirror inbox at the first poll, not the min clock", () => {
+  // The issues mirror stamps its prompt when the orchestrator enqueues it — often while a
+  // director run is in flight — so after that run ends the inbox reads as self-requeued and
+  // would wait out the min-interval clock the ended run scheduled. queueOneIssue now wakes
+  // the director (src/github/issue-scan.ts), and the wake's clearBackoff pulls nextRunAt to
+  // now, so dueOnMinInterval admits the prompt at the first poll. The hot-loop guard itself
+  // is unchanged: without the wake the deferral stands (pinned by the test above).
+  const r = runner("director");
+  const realNow = Date.now();
+  r.state.lastRunEndedAt = realNow - 60_000;
+  r.state.nextRunAt = realNow + 20_000; // the min-interval clock a just-ended run scheduled
+  const selfRequeued = { inboxSelfRequeued: true };
+  assert.deepEqual(isEligible(r, realNow, "abc", 1, selfRequeued), { run: false }, "without the wake the clock holds");
+  r.wake(); // what consumeWakeRequest does for the mirror's wake request
+  const afterWake = Date.now(); // read after wake(): it stamps nextRunAt with its own Date.now()
+  assert.deepEqual(isEligible(r, afterWake, "abc", 1, selfRequeued), { run: true, reason: "inbox" }, "the wake admits it at the first poll");
+});
+
 test("a work role's self-requeued inbox waits its min-run clock; a fresh prompt does not", () => {
   // Regression for the relief_wait spin (BUGS.md, mirrors GitHub issue #2): a work-role runner
   // that ends `skipped` for want of its own merge pin re-queues its prompt (requeueUnfulfilled),
