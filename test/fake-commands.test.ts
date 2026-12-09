@@ -112,6 +112,54 @@ test("projManifest registers the manifest in the registry (byte-equal, one scrip
   }
 });
 
+test("registering a manifest never shows a concurrent fake npm a truncated script or a manifest ahead of its scripts", () => {
+  // BUGS.md 2026-12-03/2026-12-04 gate-attribution flakes: every projManifest call re-registered
+  // its manifest by truncate-and-write while fake npms in other test processes read the shared
+  // registry, so one could `cat` an empty body and run `sh -c ""` — exit 0, a passed check for an
+  // always-failing tool — or find the manifest before its scripts ("Missing script"). Each write
+  // into the registry is replayed here as the truncate an open(O_TRUNC) does first, with a fake
+  // npm run probing the registry at that point, after the write, and after each rename.
+  const registry = tmpdir("registry-race-");
+  const project = tmpdir("project-race-");
+  const manifest = JSON.stringify({ name: "proj", version: "1.0.0", scripts: { build: "echo ran-build; exit 3" } });
+  fs.writeFileSync(path.join(project, "package.json"), manifest);
+  const probes: string[] = [];
+  const probe = (when: string) => {
+    const r = runFakeNpm(["run", "build", "--silent"], { cwd: project, env: { TUMWATER_TEST_NPM_REGISTRY: registry } });
+    if (r.stdout.includes("real-npm-called-with")) probes.push("real npm");
+    else if (r.status === 3 && r.stdout.includes("ran-build")) probes.push("registered body");
+    else probes.push(`WRONG ${when}: status ${r.status}, stdout ${JSON.stringify(r.stdout)}, stderr ${JSON.stringify(r.stderr)}`);
+  };
+  const inRegistry = (file: unknown) => typeof file === "string" && file.startsWith(registry);
+  const originalWrite = fs.writeFileSync;
+  const originalRename = fs.renameSync;
+  const write = originalWrite as (...a: unknown[]) => void;
+  const rename = originalRename as (...a: unknown[]) => void;
+  (fs as unknown as { writeFileSync: unknown }).writeFileSync = (...args: unknown[]) => {
+    if (!inRegistry(args[0])) return write(...args);
+    write(args[0], "");
+    probe(`mid-write of ${path.relative(registry, args[0] as string)}`);
+    write(...args);
+    probe(`after writing ${path.relative(registry, args[0] as string)}`);
+  };
+  (fs as unknown as { renameSync: unknown }).renameSync = (...args: unknown[]) => {
+    rename(...args);
+    if (inRegistry(args[1])) probe(`after renaming onto ${path.relative(registry, args[1] as string)}`);
+  };
+  const restoreEnv = setEnv("TUMWATER_TEST_NPM_REGISTRY", registry);
+  try {
+    registerTestNpmManifest(manifest); // the first registration
+    registerTestNpmManifest(manifest); // another test file registering the same manifest
+  } finally {
+    (fs as unknown as { writeFileSync: unknown }).writeFileSync = originalWrite;
+    (fs as unknown as { renameSync: unknown }).renameSync = originalRename;
+    restoreEnv();
+  }
+  probe("once registered");
+  assert.deepEqual(probes.filter((p) => p.startsWith("WRONG")), [], probes.join("\n"));
+  assert.equal(probes.at(-1), "registered body", "the finished registration dispatches to the body");
+});
+
 test("the fake npm runs a registered script with ancestor node_modules/.bin on PATH", () => {
   const root = tmpdir("fake-npm-root-");
   const project = path.join(root, "project");

@@ -140,19 +140,49 @@ export function cksumKey(manifest: string): string {
  * way — with the `cksum` binary — and dispatches registered manifests to the scripts here
  * instead of the real npm. Returns the key, or null when `TUMWATER_TEST_NPM_REGISTRY` is unset
  * (a test file run directly with `node --test` gets no registry and keeps real npm, which is
- * correct, just slower). */
+ * correct, just slower).
+ *
+ * The registry is shared by every test process of one suite run, and popular manifests (a
+ * `build: "buildcheck-tool"` gate fixture) are registered from several files at once while
+ * other processes' fake npm reads them. So an entry already registered whole is left alone,
+ * and a new one is written script files first, manifest last, each through a tmp + rename:
+ * the fake checks the manifest before it reads a script, so a matching manifest means every
+ * script beside it is whole. A plain truncate-and-write once let a reader `cat` an empty body
+ * and run `sh -c ""` — exit 0 — which passed an always-failing gate check (BUGS.md
+ * 2026-12-03 and 2026-12-04 gate-attribution flakes). */
 export function registerTestNpmManifest(manifest: string): string | null {
   const registry = process.env.TUMWATER_TEST_NPM_REGISTRY;
   if (!registry) return null;
   const key = cksumKey(manifest);
   const dir = path.join(registry, key);
+  const manifestFile = path.join(dir, "package.json");
+  if (registeredManifest(manifestFile) === manifest) return key;
   fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
-  fs.writeFileSync(path.join(dir, "package.json"), manifest);
   const scripts = JSON.parse(manifest).scripts ?? {};
   for (const [name, body] of Object.entries(scripts)) {
-    if (typeof body === "string") {
-      fs.writeFileSync(path.join(dir, "scripts", name), body);
-    }
+    if (typeof body === "string") writeWhole(path.join(dir, "scripts", name), body);
   }
+  writeWhole(manifestFile, manifest);
   return key;
+}
+
+// The two registry file helpers stay local rather than importing src/files (readTextOrNull,
+// writeTextAtomic): this module must import from a relocated copy holding only itself and
+// helpers/env.js, so its SCRIPT_SHIM guard can refuse (test/fake-commands.test.ts).
+
+/** The manifest a registry entry holds, or null when it has none yet. */
+function registeredManifest(file: string): string | null {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** Write `text` to `file` through a pid-named tmp file + rename, so a fake npm in another test
+ * process sees the old file, no file, or the whole new one — never a truncated one. */
+function writeWhole(file: string, text: string): void {
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
 }
