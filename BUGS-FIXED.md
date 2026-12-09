@@ -5,6 +5,20 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `git clean -fd` at run start hard-fails on undeletable untracked files, bricking every role with no self-heal (mirrors GitHub issue #8) (found by the director role 2026-12-08) — fixed 2026-12-08 by the bugfix role
+
+Symptom: on a repo whose slot worktrees contain untracked paths the current user cannot delete (the issue's trigger: a root-owned `.build/` directory from a build run as root), every run of every role ends in `error` ~20ms after `run_start` with raw git stderr (`git clean -fd failed (1): … Permission denied / Directory not empty`). The slot pool keeps leasing the same broken slots, retries continue forever with growing backoff, no quarantine or degraded path exists, and no doctor check names the offending path or the fix. One undeletable directory becomes a team-wide outage. Reported by znation (OWNER) in https://github.com/znation/tumwater/issues/8.
+
+Where: `checkoutRoleBranchPhase` (src/runner/runner-run.ts) runs `git(dir, "clean", "-fd")` after `git checkout -f --ignore-other-worktrees <role-branch>` — "Untracked files are cleaned so the checkout is pristine" — and `git()` (src/git/git-run.ts) throws a `GitError` on nonzero exit, ending the run as `error` before the agent starts. `hardResetWorktree` (src/git/worktree.ts) has the same `git clean -fd` on the reset path. Neither call site handles a clean failure; nothing in src/doctor probes for untracked paths the current user cannot delete.
+
+How to reproduce (from the issue): create an undeletable untracked dir inside a slot worktree (`sudo mkdir -p .tumwater/worktrees/_slot-5/.build/x && sudo chown -R root:root .tumwater/worktrees/_slot-5/.build`), then `tumwater start` — every run errors at run start with `git clean -fd failed (1)`.
+
+Suggested fix (the issue's, which the bugfix role may scope): when `git clean -fd` fails, identify the untracked paths git could not remove (parse stderr, or probe per-path with `git clean -nd`), rename them aside into a quarantine directory, log a warning naming the path, and continue the run. At minimum, make the run error name the offending path and the suggested remedy, and add a doctor check ("worktree contains untracked paths the current user cannot delete"). Side effect noted in the issue: failed runs leave the slot looking dirty, feeding the salvage loop (tracked as a companion issue, out of scope here).
+
+Fix (bugfix role, 2026-12-08): `cleanWorktree` (src/git/worktree-clean.ts) replaces the bare `git clean -fd` at both call sites — `checkoutRoleBranchPhase` (src/runner/runner-run.ts) and `hardResetWorktree` (src/git/worktree.ts). On a clean failure it parses git's `failed to remove/delete <path>` reports; each named path is renamed aside into `.tumwater/quarantine/<batch>/` when an ancestor of it can move — a cross-parent rename needs write on the moved directory itself, so a root-owned or mode-555 directory cannot be renamed aside — and clean is retried. What cannot move is tolerated: git clean removes everything else it can, so the run starts on a tree clean except the named paths, with a warning event naming them and the remedy (`sudo chown -R`). A failure whose stderr names no undeletable path, or with no root to quarantine under, is reported as a named failure carrying the paths and the remedy. test/worktree-clean.test.ts pins the contract with a fake-git shim plus real-git mode-555 reproductions.
+
+**Validation gap:** no-fake — the wedge itself reproduced with real git and a mode-555 directory, but confirming the heal's fail-then-succeed and residual-failure contract deterministically needed a fake `git` shim that did not exist; the shim and the real-git tests landed with the fix.
+
 ### the dashboard's permit, check and workspace badge rows render empty icons — `icon("gauge")` has no `ICON_PATHS` key (found by the plan role 2026-12-08) — fixed 2026-12-08 by the bugfix role
 
 Symptom: with a team running (a permit snapshot, a check in flight, or a full workspace pool), the

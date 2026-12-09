@@ -6,6 +6,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { branchExists, branchHead, headOf } from "../git/git.js";
 import { git, gitTry } from "../git/git-run.js";
 import { abortSync, ensureWorktree } from "../git/worktree.js";
+import { cleanWorktree } from "../git/worktree-clean.js";
 import { leaseSlot } from "../git/worktree-pool.js";
 import { slotCount } from "../config/config.js";
 import { useWorktree } from "../git/worktree-use.js";
@@ -457,7 +458,8 @@ async function restoreSalvagedPhase(ctx: RunnerRunContext, plan: RunStartPlan, d
  * is created from main. `--ignore-other-worktrees` lets the slot take the branch while a
  * legacy `.tumwater/worktrees/<role>` still holds it (the ordering that merges this part
  * before part 4c, which retires those directories); the stale checkout is never used again.
- * Untracked files are cleaned so the checkout is pristine. */
+ * Untracked files are cleaned so the checkout is pristine — through cleanWorktree, which
+ * quarantines the paths git cannot delete instead of ending the run (GitHub issue #8). */
 async function checkoutRoleBranchPhase(ctx: RunnerRunContext, dir: string): Promise<void> {
   const branch = branchName(ctx.role);
   if (await branchExists(ctx.root, branch)) {
@@ -465,7 +467,7 @@ async function checkoutRoleBranchPhase(ctx: RunnerRunContext, dir: string): Prom
   } else {
     await git(dir, "checkout", "-f", "-b", branch, ctx.mainBranch);
   }
-  await git(dir, "clean", "-fd");
+  await cleanWorktree(dir, ctx.root);
 }
 
 async function runWithWorktreePhase(

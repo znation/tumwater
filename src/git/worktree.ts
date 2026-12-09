@@ -5,7 +5,8 @@ import { branchExists, commitExists, deleteRef, hasWorktreeRegistrations, isGitR
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { isDirectory, pruneOldDirectory, removeTree, subdirectoryNames } from "../files/files.js";
 import { KILL_GRACE_MS } from "../process/process-group.js";
-import { branchName, worktreePath, worktreesDir } from "../paths.js";
+import { branchName, owningTeamRoot, worktreePath, worktreesDir } from "../paths.js";
+import { cleanWorktree } from "./worktree-clean.js";
 import { shortSha } from "../text/format.js";
 import { errorMessage } from "../text/text.js";
 
@@ -303,13 +304,18 @@ function logDroppedRef(root: string, ref: string, why: string): void {
  * already rebasing"). With `detachRoot` (the repository root), the worktree is checked out
  * detached at `ref` first — ensureDetachedWorktree's repair path for a worktree left on a
  * branch; resetWorktreeToMain leaves its branch checked out. Untracked files are
- * dropped (ignored files survive; the stale `dist/` build dir is reaped by age). */
+ * dropped (ignored files survive; the stale `dist/` build dir is reaped by age) — and a clean
+ * that fails on paths the user cannot delete quarantines them aside instead of wedging the
+ * reset forever (cleanWorktree, GitHub issue #8). */
 async function hardResetWorktree(wt: string, ref: string, detachRoot?: string): Promise<void> {
   clearStaleIndexLock(wt);
   await abortSync(wt);
   if (detachRoot !== undefined) await checkoutDetached(detachRoot, wt, ref);
   await git(wt, "reset", "--hard", ref);
-  await git(wt, "clean", "-fd");
+  // The quarantine lands under the repository root: the explicit one when the caller has it
+  // (detachRoot), else the root whose worktreesDir holds `wt` — undefined only for a worktree
+  // outside any team root, where cleanWorktree names the failure instead of quarantining.
+  await cleanWorktree(wt, detachRoot ?? owningTeamRoot(wt));
   pruneStaleBuildDir(wt);
 }
 

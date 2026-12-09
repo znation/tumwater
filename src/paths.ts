@@ -102,6 +102,14 @@ export function salvagePendingDir(root: string, role: string): string {
   return path.join(salvageDir(root), "pending", role);
 }
 
+/** Where untracked paths `git clean -fd` could not delete are renamed aside instead of ending the
+ * run (worktree-clean.ts, GitHub issue #8). The harness never removes them itself — the same
+ * permission wall that stopped git clean stops it — so they wait for the operator, named by the
+ * warning event the quarantine logs. */
+export function quarantineDir(root: string): string {
+  return path.join(tumwaterDir(root), "quarantine");
+}
+
 /** A role's persistent git worktree under .tumwater/worktrees/. */
 export function worktreePath(root: string, role: string): string {
   return path.join(worktreesDir(root), role);
@@ -557,8 +565,10 @@ export function nearestTumwaterRoot(sessionDir: string): string | undefined {
 
 /** The team root of the workspace `dir` sits in — `dir` lies under `worktreesDir(root)` for the
  * nearest `.tumwater` root — or undefined for a team root itself, a directory elsewhere under
- * it, or a directory with no root above. A read-only lookup for messages, never used to decide
- * where to write (same caution as teamRootOf). */
+ * it, or a directory with no root above. A read-only lookup for messages — and, where the answer
+ * is already guaranteed to name a real root, for placement decisions (worktree-clean.ts puts a
+ * worktree's quarantine under the root it answers): it never mints one, returning a root only
+ * when `dir` already sits under an existing root's worktreesDir (same caution as teamRootOf). */
 export function owningTeamRoot(dir: string): string | undefined {
   const root = nearestTumwaterRoot(dir);
   if (root === undefined) return undefined;
