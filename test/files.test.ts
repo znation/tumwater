@@ -6,6 +6,11 @@ import {
   dirEntryNames,
   findOnPath,
   pruneOldFiles,
+  readDirTextOrEmpty,
+  readRegularTextOrNull,
+  readRegularTextOrEmpty,
+  readTextIfExists,
+  readTextOrNull,
   removeQuiet,
   rotateIfLarge,
   statOrNull,
@@ -383,6 +388,79 @@ test("walkFiles skips a vanished or unreadable directory instead of throwing", (
   } finally {
     fs.chmodSync(locked, 0o755); // restore so temp-dir cleanup can remove it
   }
+});
+
+test("readTextOrNull returns the file's text, and null for a missing path or a directory", () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "note.md");
+  fs.writeFileSync(file, "# note\nbody\n");
+  assert.equal(readTextOrNull(file), "# note\nbody\n", "a readable file reads whole");
+  assert.equal(readTextOrNull(path.join(dir, "absent.md")), null, "a missing path reads as no data");
+  // The render paths' "missing is no data" policy swallows every read failure: a directory's
+  // EISDIR reads as null here, never thrown (readTextIfExists rethrows it — the twin rule).
+  assert.equal(readTextOrNull(dir), null, "a directory's EISDIR is swallowed, not thrown");
+});
+
+test("readTextIfExists distinguishes a missing path (null) from an unreadable one (rethrown)", () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "note.md");
+  fs.writeFileSync(file, "body\n");
+  assert.equal(readTextIfExists(file), "body\n", "a readable file reads whole");
+  assert.equal(readTextIfExists(path.join(dir, "absent.md")), null, "ENOENT reads as absent");
+  // A directory is EISDIR, not ENOENT: readTextIfExists must rethrow it, never read it as an
+  // absent file — the backlog scaffold's read-modify-write would otherwise overwrite it.
+  let thrown: unknown;
+  try {
+    readTextIfExists(dir);
+  } catch (err) {
+    thrown = err;
+  }
+  assert.ok(thrown instanceof Error, "a non-ENOENT read failure is rethrown, not swallowed as absent");
+  assert.equal((thrown as NodeJS.ErrnoException).code, "EISDIR", "the rethrow is the EISDIR itself");
+});
+
+test("readRegularTextOrNull reads a regular file and refuses a symlink, a directory, and a missing path", () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "notes.md");
+  fs.writeFileSync(file, "role notes\n");
+  assert.equal(readRegularTextOrNull(file), "role notes\n", "a regular file reads whole");
+  assert.equal(readRegularTextOrNull(path.join(dir, "absent.md")), null, "a missing path reads as absent");
+  // The lstat guard (INV-G3): a symlink is never followed, even when its target is readable, so
+  // a hostile entry at a prompt-input path cannot pull an outside host file's text in.
+  const outside = path.join(dir, "outside.md");
+  fs.writeFileSync(outside, "secret\n");
+  const link = path.join(dir, "link.md");
+  fs.symlinkSync(outside, link);
+  assert.equal(readRegularTextOrNull(link), null, "a symlink is refused, never followed");
+  assert.equal(readRegularTextOrNull(dir), null, "a directory is not a regular file");
+});
+
+test("readTextOrNull follows a symlink that readRegularTextOrNull refuses", () => {
+  // The policy difference between the two readers on one symlink: readTextOrNull reads through
+  // readFileSync (follows the link), readRegularTextOrNull lstat-guards it (refuses a link).
+  const dir = tmpdir();
+  const outside = path.join(dir, "outside.md");
+  fs.writeFileSync(outside, "target text\n");
+  const link = path.join(dir, "link.md");
+  fs.symlinkSync(outside, link);
+  assert.equal(readTextOrNull(link), "target text\n", "readTextOrNull follows the symlink to its target");
+  assert.equal(readRegularTextOrNull(link), null, "readRegularTextOrNull refuses the same symlink");
+});
+
+test("readRegularTextOrEmpty and readDirTextOrEmpty default a refused or missing read to empty", () => {
+  const dir = tmpdir();
+  const file = path.join(dir, "head.md");
+  fs.writeFileSync(file, "head text\n");
+  assert.equal(readRegularTextOrEmpty(file), "head text\n", "a regular file reads whole");
+  assert.equal(readRegularTextOrEmpty(path.join(dir, "absent.md")), "", "a missing path defaults to empty");
+  assert.equal(readRegularTextOrEmpty(dir), "", "a directory defaults to empty");
+  const outside = path.join(dir, "outside.md");
+  fs.writeFileSync(outside, "secret\n");
+  const link = path.join(dir, "link.md");
+  fs.symlinkSync(outside, link);
+  assert.equal(readRegularTextOrEmpty(link), "", "a symlink defaults to empty, never the target's text");
+  assert.equal(readDirTextOrEmpty(dir, "head.md"), "head text\n", "a present file under dir reads whole");
+  assert.equal(readDirTextOrEmpty(dir, "absent.md"), "", "a missing file under dir defaults to empty");
 });
 
 test("writeTextAtomic rethrows a failed rename and leaves no tmp remnant", () => {
