@@ -5,6 +5,59 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/config.md's opening-paragraph prose claims — the `maintenancePerWorkMerge` default 2 with its floor of 12, the `diskHoldGB` default 10 with the 5 GB recovery hysteresis, the `diskReclaimGB` default 40, the `worktreeIdleReclaimHours` default 24 with its hourly pass, the 80% budget warning, notify's once-a-minute paging gap and the `merge_failed` test event, the quietHours director exemption, the 1–8 instance range with default 3, and the per-role `minRunIntervalSeconds` catalog — to the code they cite, in a new test/docs-config-prose.test.ts (planned 2026-12-08 by the plan role; independent of the waiting Scheduling entry, which takes docs/how-it-works.md and its own new test file — no waiting, pending or done entry pins this doc's opening-paragraph prose: test/config-doc.test.ts pins only the two key tables' key order and the top-level table's Default cells, and test/docs-config-per-role-gates.test.ts only the `maxDailyCostUsdPerRole`/`quietHoursPerRole` rows; anchors src/config/config.ts `defaultConfig` (its `maintenancePerWorkMerge`, `diskHoldGB`, `diskReclaimGB`, `worktreeIdleReclaimHours` values and its `roles.*.minRunIntervalSeconds` catalog), src/gates/maintenance-quota-gates.ts `MAINTENANCE_DAILY_FLOOR`, src/gates/disk-gates.ts `DISK_HOLD_HYSTERESIS_GB`, src/team/team-reclaim.ts `pollIdle`'s `HOUR_MS` throttle, src/budget/budget.ts `BUDGET_WARNING_FRACTION`, src/events/event-notify.ts `NOTIFY_MIN_GAP_MS`, src/events/notify-test.ts `NOTIFY_TEST_TYPE` (currently module-private — the plan exports it), src/scheduling/quiet-hours.ts `roleQuietHeldRoles`, src/config/config-validation-roles.ts's `INSTANCE_COUNT` rule reached through `validateConfig`, and src/roles/runner-ids.ts `DEFAULT_INSTANCES`; touches a new test/docs-config-prose.test.ts, one `export` keyword on `NOTIFY_TEST_TYPE`, and docs/config.md only where a claim disagrees — done 2026-12-08 by the feature role)
+
+**Goal.** The operator's first page for settings quotes concrete figures and rules in its opening
+paragraph — the maintenance ratio and floor, the disk hold and reclaim defaults with their
+thresholds, the idle-reclaim window and its hourly cadence, the 80% budget warning, notify's
+once-a-minute paging and `merge_failed` test event, the quietHours director exemption, the 1–8
+instance range, and the per-role run-interval catalog. Nothing reads that prose: test/config-doc.test.ts
+scans only the two key tables' key order and the top-level table's Default cells, and a retuned
+constant or a loosened exemption cannot leave the intro describing behavior the code no longer has.
+
+**Approach.** New test/docs-config-prose.test.ts, one `test(...)` per pinned claim below, each
+following test/docs-how-it-works.test.ts's pattern: read docs/config.md, extract the quoted claim
+with a named regex so a moved or reworded sentence fails pointing at itself, and compare against the
+imported code's answer — never by recomputing the expected value from the code under test. Where
+the doc and the code disagree, the doc changes to the code's rule and the test pins the corrected
+sentence. No src behavior change; the only src edit allowed is adding `export` to
+`NOTIFY_TEST_TYPE` in src/events/notify-test.ts so the test-event type is importable.
+
+**Pinned claims.**
+  - the maintenance quota: the doc's "default 2" equals `defaultConfig().maintenancePerWorkMerge`,
+    and its "floor of 12" equals `MAINTENANCE_DAILY_FLOOR`.
+  - the disk hold: the doc's "default 10" equals `defaultConfig().diskHoldGB`, and its "recovers
+    5 GB above it" equals `DISK_HOLD_HYSTERESIS_GB`.
+  - the pressure reclaim: the doc's "default 40" equals `defaultConfig().diskReclaimGB`.
+  - the idle reclaim: the doc's "default 24" equals `defaultConfig().worktreeIdleReclaimHours`,
+    and its "hourly pass" matches the throttle `pollIdle` applies (`HOUR_MS`: one pass armed per
+    hour) — asserted against `HOUR_MS` from src/text/datetime.ts, not by running the timer.
+  - the budget warning: the doc's "at 80% of the cap" equals `BUDGET_WARNING_FRACTION * 100`.
+  - notify paging: the doc's "pages at most once a minute" equals `NOTIFY_MIN_GAP_MS` in minutes,
+    and its "`tumwater notify --test` sends `merge_failed`" equals `NOTIFY_TEST_TYPE` (exported).
+  - the director exemption: `roleQuietHeldRoles({ director: "00:00-23:59" }, ["director"], now)`
+    is empty at a time inside the window — the doc's "(the director is exempt)" — while a non-director
+    role under the same window is held.
+  - the instance range: `DEFAULT_INSTANCES` is 3 (the doc's "default 3"), `validateConfig` refuses
+    `roles.feature.instances: 0` and `: 9` while `: 1` and `: 8` load (the doc's "1–8"), and an
+    `instances` entry on a non-instance role (e.g. `roles.qa`) is refused ("accepted only for
+    feature and bugfix" — checked through the `INSTANCE_ROLES` set's gate in config validation).
+  - the per-role run-interval catalog: the `minRunIntervalSeconds` role-table row's quoted values
+    match `defaultConfig().roles` — 3600 for plan and organize, 1800 for readme, 7200 for qa, ci,
+    selfcheck and feedback, 21600 for steward.
+
+**Acceptance criteria.**
+- test/docs-config-prose.test.ts passes on the tree, and each case fails when the doc's sentence or
+  the cited code changes by one: `MAINTENANCE_DAILY_FLOOR` moving off 12, `DISK_HOLD_HYSTERESIS_GB`
+  moving off 5, `BUDGET_WARNING_FRACTION` moving off 0.8, `NOTIFY_MIN_GAP_MS` moving off 60 s,
+  `DEFAULT_INSTANCES` moving off 3, `INSTANCE_COUNT`'s bounds widening, the director exemption
+  dropping, or any `defaultConfig()` figure moving each trips the matching case; a moved or reworded
+  doc sentence trips its case's regex assertion.
+- docs/config.md changes only in claims the cases measure as drifted; both key tables and the
+  Notify events table are otherwise byte-identical.
+- The project's check is green; no src logic edited — one new test file plus the `export` keyword on
+  `NOTIFY_TEST_TYPE` and doc corrections only.
+
 ### Pin docs/how-it-works.md's "Scheduling" section's prose claims — the `worktreeSlots` default `maxConcurrent + 1`, the `instances(feature) + 1` plan target (4 at the default), the 1–8 instance range and default 3, the twice-as-many runners, the `feature #2` / `feature-1` display and pause keys, the 24 h claim-idle release, the `no free entry` settle and the `woke (leftover)` wake text — to the code they cite, in a new test/docs-how-it-works-scheduling.test.ts (planned 2026-12-08 by the plan role; independent of the waiting image-input and config-points entries, which take docs/backends.md and their own new test files; no waiting, pending or done entry pins this section's prose — test/docs-how-it-works.test.ts pins only its quoted numeric constants, and the wait-event thresholds and 10-minute warn totals it already pins are not re-pinned here; anchors src/config/config.ts `slotCount`/`defaultConfig`, src/scheduling/claims.ts `planBacklogTarget`/`CLAIM_IDLE_MAX_MS`, src/roles/runner-ids.ts `DEFAULT_INSTANCES`/`runnerIds`/`instancePauseKey`, src/roles/role-labels.ts `roleLabel`, src/config/config-validation-roles.ts `INSTANCE_COUNT`, src/events/event-format-run.ts `runEventMessage`, src/scheduling/scheduling.ts's `"leftover"` wake reason, src/doctor/doctor-check-names.ts `DOCTOR_CHECK_NAMES`, and the `"no free entry"` literal in src/scheduling/admit.ts; touches a new test/docs-how-it-works-scheduling.test.ts and docs/how-it-works.md only where a case measures a claim as drifted) — done 2026-12-08 by the feature role
 
 **Goal.** The operator guide's Scheduling section states how instances, workspaces and the plan
