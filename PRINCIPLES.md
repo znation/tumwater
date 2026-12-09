@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 575 src / ~145,600 lines; 760 test / ~233,500 lines.
-- **Module-size ceiling**: 32 src files exceed 600 lines, 10 exceed 700, 2 exceed 800; the
+- **Code size**: 576 src / ~146,000 lines; 763 test / ~234,400 lines.
+- **Module-size ceiling**: 32 src files exceed 600 lines, 10 exceed 700, 3 exceed 800; the
   largest is src/cli/cli-help-text.ts at 1120. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,9 +41,10 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-08 by the steward role from main's tip 2ddd530e4 (code size,
+_Last measured 2026-12-09 by the steward role from main's tip e58083336 (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). src line count edged up ~145,500→145,600 and the >800 band grew
-1→2 as src/paths.ts reached 808; the >600 (32) and >700 (10) bands held, largest stayed
-cli-help-text.ts at 1120, and split count (289) and dependencies (0 runtime, 5 dev; plugin
-unchanged) held._
+paseo-plugin/package.json). src edged up 575→576 files (~145,600→~146,000 lines) and test
+760→763 files (~233,500→~234,400 lines); the >800 band grew 2→3 as src/paths.ts reached 818 and
+src/doctor/doctor-project-checks.ts reached 814; the >600 (32) and >700 (10) bands held, largest
+stayed cli-help-text.ts at 1120, and split count (289) and dependencies (0 runtime, 5 dev;
+plugin unchanged) held._
