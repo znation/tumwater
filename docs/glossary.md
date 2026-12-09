@@ -156,7 +156,7 @@ Identifiers follow the glossary: fleet → team, loop → runner, tick → run, 
 | `maintenancePerWorkLanding` | `maintenancePerWorkMerge` | yes; `tumwater doctor` names the rename |
 | `agent` | `backend` | no; a top-level `agent` key fails the load as an unknown key naming `backend` |
 | `agents` (and `agents.<id>.bin`/`.args`) | `backends` | yes; `tumwater doctor` names the rename |
-| `agentBin`, `piArgs` | `backends.pi.bin`, `backends.pi.args` | yes; `tumwater doctor` names the rename |
+| `agentBin`, `piArgs` | `backends.pi.bin`, `backends.pi.args` | yes; read as the pi backend's bin/args, and a file setting both spellings is refused naming the current one |
 
 A config file that sets both the older and the current name of a key is refused.
 

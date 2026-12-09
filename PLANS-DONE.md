@@ -5,6 +5,86 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/glossary.md's "Older names" section's machine-checkable tables — the Commands hidden aliases, the Config keys renames and their doctor/validation claims, the Role ids legacy map and the Event log legacy names and payload rewrites — to the exported code that keeps the old names working, and correct the `agentBin`/`piArgs` row's "tumwater doctor names the rename" claim this run measured as false (planned 2026-12-09 by the plan role; independent of the waiting how-it-works Updates pin, which takes docs/how-it-works.md and test/docs-how-it-works.test.ts; no waiting, pending or done entry pins these tables — the done glossary Status-words pin (PLANS-DONE, done 2026-12-08) covers only the "## Status words" table, and test/cli-doc.test.ts, test/config-aliases.test.ts, test/legacy-role-ids.test.ts and test/event-legacy.test.ts pin the behavior without reading the doc; anchors src/cli/cli-help.ts `HIDDEN_COMMAND_ALIASES`, src/history/history-data.ts `HISTORY_RESULT_FLAG_NAMES`/`parseHistoryResultClass`, src/config/config-aliases.ts `canonicalConfigKey`/`normalizeConfigKeys`, src/config/config-field-checks.ts `checkKnownKeys` (its retired-`agent` suffix), src/roles/legacy-role-ids.ts `LEGACY_ROLE_IDS`/`canonicalRoleId`, src/events/event-legacy.ts `canonicalEventType`/`normalizeLegacyEvent`, src/events/events.ts `TUMWATER_SOURCE`, src/events/event-notify.ts's `TUMWATER_EVENT_SOURCE`, src/doctor/doctor-checks.ts `checkConfigKeyNames`; touches a new test/docs-glossary-older-names.test.ts and docs/glossary.md's Config keys table's `agentBin`/`piArgs` row only) — done 2026-12-09 by the feature role
+
+**Goal.** docs/glossary.md's "Older names" section is the operator's translation table for every
+retired name, and four of its sub-tables state positive acceptance claims ("yes, as a hidden
+alias", "yes; `tumwater doctor` names the rename", "yes, old lines are read as new ones") that
+the exported code either keeps or does not. Nothing reads the doc against them, so a rename table
+that drifts from the code misleads exactly the reader it exists for. This run measured one false
+claim: the Config keys table's `agentBin`/`piArgs` row says "tumwater doctor names the rename",
+but `checkConfigKeyNames` warns only over `CONFIG_KEY_RENAMES` — which has no agentBin/piArgs
+row — and no doctor check names that rename; what the code actually does is read them as the pi
+backend's bin/args (`resolvedBackendConfig`) and refuse a file that sets both spellings
+(`validateAgentsBlock`'s "keep one" message).
+
+**Approach.** New test/docs-glossary-older-names.test.ts following
+test/docs-glossary-status-words.test.ts's pattern (read docs/glossary.md as text; slice each
+`### ` sub-table under `## Older names` up to the next heading; parse rows; compare against
+imported code). Four cases:
+
+1. **Commands table**: each row whose "Old name still accepted?" cell says "yes, as a hidden
+   alias" — `tumwater run`→`tumwater start` and `tumwater tick`→`tumwater history` — equals
+   `HIDDEN_COMMAND_ALIASES`'s entries; the `--result changes`→`--result merged` row equals
+   `HISTORY_RESULT_FLAG_NAMES.changes`, and `parseHistoryResultClass` maps both spellings to the
+   same class.
+2. **Config keys table**: for every row, `canonicalConfigKey(old)` equals the row's current name
+   (including the `roles.<id>.minTickIntervalSeconds` → `roles.<id>.minRunIntervalSeconds`
+   scope); a row may claim "tumwater doctor names the rename" only where
+   `canonicalConfigKey(old) !== old` (a tracked rename — `checkConfigKeyNames` warns over
+   `CONFIG_KEY_RENAMES`); the `agent` row's "no" claim matches `checkKnownKeys`'s retired-key
+   suffix (`— "agent" is retired, write "backend"`); the closing sentence "A config file that
+   sets both the older and the current name of a key is refused" matches
+   `normalizeConfigKeys`'s problems for a both-set object. Then correct the `agentBin`/`piArgs`
+   row: drop the doctor claim; the cell says what the code does — the old names still load as the
+   pi backend's bin/args, and a file setting both spellings is refused naming the current one —
+   and the case asserts the corrected cell no longer claims doctor names it.
+3. **Role ids table**: `dry`→`dedupe` and `telemetry`→`selfcheck` equal `LEGACY_ROLE_IDS`; the
+   "id unchanged" rows (`steward`, `readme`) are not keys of it; `canonicalRoleId` maps the old
+   ids to the new.
+4. **Event log table**: every old event name maps via `canonicalEventType` to the row's current
+   name; the payload/field claims hold under `normalizeLegacyEvent` on fixture objects (`tick`→
+   `run`; `drainedMs`/`abortedTicks`/`drainWindowMs`→`finishedMs`/`abortedRuns`/`finishWindowMs`;
+   `slot_wait.purpose` `tick`/`vet`→`run`/`verify`; `build_check.scope` and
+   `conflict_handback.reason` `landing`→`merge`; `loop`→`source`, with `"harness"` becoming
+   `TUMWATER_SOURCE` — note an old `claim` line carries both `loop` and `source: "staged"`, and
+   the `origin` move is nested under the `loop` check, so that fixture needs `loop` too); the
+   `TUMWATER_EVENT_LOOP` row's "no" matches src/events/event-notify.ts setting
+   `TUMWATER_EVENT_SOURCE` and no src file naming `TUMWATER_EVENT_LOOP` (source scan).
+
+Out of scope: the Words table (prose mappings, every row "n/a (prose)") and the historical
+Script interfaces / State and git / Code identifiers tables (their claims are about records,
+not live acceptance). No src behavior changes.
+
+**Files touched.** A new test/docs-glossary-older-names.test.ts; docs/glossary.md's Config keys
+table's `agentBin`/`piArgs` row only. Imports: src/cli/cli-help.ts (`HIDDEN_COMMAND_ALIASES`),
+src/history/history-data.ts (`HISTORY_RESULT_FLAG_NAMES`, `parseHistoryResultClass`),
+src/config/config-aliases.ts (`canonicalConfigKey`, `normalizeConfigKeys`),
+src/config/config-field-checks.ts (`checkKnownKeys`), src/roles/legacy-role-ids.ts
+(`LEGACY_ROLE_IDS`, `canonicalRoleId`), src/events/event-legacy.ts (`canonicalEventType`,
+`normalizeLegacyEvent`), src/events/events.ts (`TUMWATER_SOURCE`). No other test or source file
+changes.
+
+**Acceptance criteria.**
+- `node scripts/tsc.mjs` is green and test/docs-glossary-older-names.test.js passes.
+- Drift is caught by name: re-pointing `HIDDEN_COMMAND_ALIASES` (e.g. `run`→`"initiate"`),
+  dropping `dry` from `LEGACY_ROLE_IDS`, changing a `canonicalEventType` mapping or a
+  `normalizeLegacyEvent` rewrite, or regrowing a "doctor names the rename" claim on a row whose
+  key is not a tracked rename each fails the matching case with a message naming the doc row and
+  the code value; restoring it passes. The implementer confirms one such mutation locally and
+  restores it.
+- The corrected `agentBin`/`piArgs` row no longer claims doctor names the rename, and the Config
+  keys case fails if that claim returns.
+- Deleting a pinned row from docs/glossary.md fails its case, naming the missing row.
+- The new checks read no network, spawn no process, and shell out to nothing.
+- The project's check (`npm run test`) is green.
+
+Deviation, 2026-12-09 (feature role): the test imports three modules beyond the listed set —
+config-schema.ts (`TOP_LEVEL_KEYS`, proving the `agent` row's unknown-key claim), config-views.ts
+(`resolvedBackendConfig`, the corrected row's read-as claim) and doctor-checks.ts
+(`checkConfigKeyNames`, checked against a temp config: it warns over a tracked rename and stays
+quiet over `agentBin`/`piArgs`) — because the acceptance criteria pin those claims.
+
 ### Pin docs/backends.md's "Claude Code" section's machine-checkable claims — the `backends.claude.bin`/`args`/`configDir` rules and their `TUMWATER_CLAUDE_BIN`/`CLAUDE_CONFIG_DIR` env overrides, the model-id namespace refusals, the `claude default` label and the doctor `funes` and `ANTHROPIC_API_KEY` rows — to the exported code that implements them, in a new test/docs-backends-claude.test.ts (planned 2026-12-09 by the plan role; independent of the waiting how-it-works Updates pin and glossary Older-names pin, which take docs/how-it-works.md, test/docs-how-it-works.test.ts, docs/glossary.md and test/docs-glossary-older-names.test.ts; no waiting, pending or done entry pins this section — the done docs-backends pins cover the codex guards, the OpenCode section, the claude tool-guard paragraph, the per-run-cap and stalled-tool paragraphs, the config-points section, the image-input section, the README/backends tier-default sentences (docs-model-defaults) and the budget-badge/usage-window fragments (docs-budget-badge), none of which reads this section's bin/args/configDir paragraph, its namespace-refusal paragraph, or its doctor-row claims; anchors src/agent/claude/claude-backend.ts `claudeBackend`/`claudeConfigDir`, src/agent/backend-bin.ts `resolveBinForBackend`/`backendBinSourceLabel`, src/agent/claude/claude-args.ts `HARNESS_CLAUDE_FLAGS`/`claudeArgs`, src/agent/backend-traits.ts `reservedPassthroughFlag`/`backendDefaultLabel`, src/agent/claude/claude-env.ts `claudeEnv`, src/config/config-validation.ts's `configDir` absolute-path check, src/config/config-selector-checks.ts `checkRetiredSelector`, src/doctor/doctor-checks.ts `checkFunes`, src/doctor/doctor-claude-checks.ts `checkAnthroApiKey`; touches a new test/docs-backends-claude.test.ts and docs/backends.md only where a claim measures as drifted) — done 2026-12-09 by the feature role
 
 **Goal.** docs/backends.md's "Claude Code (`backend: "claude")`" section is the operator's map of
