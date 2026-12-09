@@ -1,41 +1,44 @@
-# tumwater 0.15.0
+# tumwater 0.16.0
 
 ## Highlights
 
-- Prompt-token counts, with cached and pre-edit shares, in status, report, history, logs and
-  the dashboard.
-- Failed runs and merge failures counted in the report and on the dashboard.
-- Runs reverted by the self-check or cut off at the context limit are marked and counted, and
-  `tumwater doctor` warns about streaks of them.
-- Estimated spend for subscription runs wherever cost is shown.
-- Session compactions broken down by model and per run.
-- Filter `tumwater logs` and the dashboard feed by run outcome.
+- `tumwater acp` runs and steers the team from Paseo or any ACP client: prompts, slash
+  commands, a mode picker, a live activity feed and a catch-up on reconnect.
+- A Paseo plugin (`paseo-plugin/`, the separate `tumwater-paseo` package): team badges,
+  timeline cards, notifications, usage and search.
+- `tumwater start --detach` runs the team in the background.
+- One team per repository; status and the dashboard say where it is running.
+- Mirrored GitHub issues go back in the queue when edited or commented on, and queuing one
+  wakes the director.
+- Claude and Codex runs get the guard against pattern-matched process kills.
 
 ## CLI
 
-- `tumwater report --failures` ranks loss causes by spend and shows median run times.
-- `tumwater history --summary` shows a median run time per role or model.
-- `tumwater report` shows how long each role's daily cap held it.
-- Role views name each recent run's model and usage.
-- Backlog counts in the `tumwater status` and `tumwater-team status` headers.
-- `tumwater-team status` names a pending scheduled wake.
+- `tumwater paseo status|control|watch|search` answer versioned JSON for the plugin.
+- `tumwater logs --start-log` reads the detached team's output.
+- `tumwater issues --scan` runs one GitHub mirror scan on demand.
+- `tumwater report` shows time held by provider-failure holds.
+- Question JSON rows name the role that asked.
 
 ## Fixes
 
-- Report durations no longer print as raw milliseconds.
-- Bounded `tumwater report --since` windows compare against a prior window of the right length.
-- Time on the budget fallback model no longer counts as held by the budget gate.
-- A remote ref move after a restart queues one ci wake, not two.
-- An unknown role name no longer prints a second exit line.
-- The dashboard's review search no longer matches the wrong entry after the queue shifts.
-- Flaky-test quarantine handles test names with nested parentheses.
-- `tumwater-team status` shows the plain no-change streak.
-- A wedged editor times out after 15 minutes.
-- Stricter checks on hand-edited slot records and `tumwater-notes` input.
-- Less serial git work per poll.
+- A run-start `git clean` that cannot delete a file no longer blocks every role (GitHub
+  issue #8); `tumwater doctor` names such files.
+- Salvage patches no longer capture build output (GitHub issue #9).
+- An issue closed on GitHub leaves its note on the backlog entry still mirroring it.
+- The unanswered-request warning covers Claude, OpenCode and Codex runs.
+- oMLX memory-pressure aborts trip the team-wide provider hold.
+- Lessons pasted with their `L<n>` label are stored without it.
+- The dashboard's permit, check and workspace badges no longer render empty icons.
+- The post-merge review queue keeps only the newest 100 settled records.
+- Sturdier handling of torn or hand-edited state files and concurrent review-queue writes.
+- Doc corrections, including the retired model-failure fallback.
 
 ## Build and tests
 
-- Two clock-dependent flaky tests fixed; several modules split.
+- 22 new tests pin the docs' claims to the code.
+- Eligible CLI tests run in-process; the compile no longer uses `--incremental`.
+- Several flaky follow and gate tests fixed; a dead suite-rerun tripwire removed.
+- CI checks the Paseo plugin.
 
-203 files changed, +10098 / −1664 over 328 commits since v0.14.0
+510 files changed, +44164 / −6631 over 487 commits since v0.15.0
