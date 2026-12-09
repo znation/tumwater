@@ -77,40 +77,22 @@ function comparisonLine(data: SinceReport): string | undefined {
   const cur = data.totals;
   const priorLength = data.sinceMs - (data.untilMs ?? 0);
   const prompt = promptComparisonCell(prior, cur);
-  const failed = failedComparisonCell(prior, cur);
-  const merge = mergeFailureComparisonCell(prior, cur);
-  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs${failed} · ${prior.commits} → ${cur.commits} commits${merge} · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimatedComparisonCell(prior, cur)}`;
+  // The failed-run clause sits after the runs pair, the merge-failure clause after the commits
+  // pair, and the estimated-spend clause after the real-cost pair — the order the template below
+  // shows. Each is empty when both windows had none of its figure.
+  const failed = comparisonClause(prior.failedRuns ?? 0, cur.failedRuns ?? 0, String, "failed runs");
+  const merge = comparisonClause(prior.mergeFailed ?? 0, cur.mergeFailed ?? 0, String, "merge failures");
+  const estimated = comparisonClause(prior.notionalCostUsd ?? 0, cur.notionalCostUsd ?? 0, usd, "estimated");
+  return `**Compared with the ${durationLabel(priorLength)} before:** ${compactTokens(prior.tokensOut)} → ${compactTokens(cur.tokensOut)} output tokens${prompt} · ${prior.runs} → ${cur.runs} runs${failed} · ${prior.commits} → ${cur.commits} commits${merge} · ${usd(prior.costUsd)} → ${usd(cur.costUsd)}${estimated}`;
 }
 
-/** The failed-run clause of the comparison line: ` · 1 → 2 failed runs` after the runs pair
- * and before the commits pair. Empty when both windows had none, keeping a failure-free window
- * byte-identical to the line that goes runs → commits directly. */
-function failedComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
-  const priorFailed = prior.failedRuns ?? 0;
-  const curFailed = cur.failedRuns ?? 0;
-  if (priorFailed <= 0 && curFailed <= 0) return "";
-  return ` · ${priorFailed} → ${curFailed} failed runs`;
-}
-
-/** The merge-failure clause of the comparison line: ` · 1 → 2 merge failures` after the
- * commits pair and before the real-cost pair. Empty when both windows had none, keeping a
- * merge-failure-free window byte-identical to the line that goes commits → cost directly. */
-function mergeFailureComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
-  const priorMerge = prior.mergeFailed ?? 0;
-  const curMerge = cur.mergeFailed ?? 0;
-  if (priorMerge <= 0 && curMerge <= 0) return "";
-  return ` · ${priorMerge} → ${curMerge} merge failures`;
-}
-
-/** The estimated (subscription API-equivalent) spend clause of the comparison line: ` ·
- * $0.42 → $0.63 estimated` after the real-cost pair. Empty when both windows reported no
- * positive notional figure, keeping a notional-free window byte-identical to the line that ends
- * at the real-cost pair. */
-function estimatedComparisonCell(prior: ReportTotals, cur: ReportTotals): string {
-  const priorNotional = prior.notionalCostUsd ?? 0;
-  const curNotional = cur.notionalCostUsd ?? 0;
-  if (priorNotional <= 0 && curNotional <= 0) return "";
-  return ` · ${usd(priorNotional)} → ${usd(curNotional)} estimated`;
+/** One ` · N → M label` clause of the comparison line (e.g. ` · 1 → 2 failed runs` or
+ * ` · $0.42 → $0.63 estimated`), empty when both windows report zero or nothing of the figure —
+ * the clause-skip that keeps a figure-free window byte-identical to the line that goes without
+ * it. `format` renders each side: `String` for counts, `usd` for spend. */
+function comparisonClause(prior: number, cur: number, format: (n: number) => string, label: string): string {
+  if (prior <= 0 && cur <= 0) return "";
+  return ` · ${format(prior)} → ${format(cur)} ${label}`;
 }
 
 /** The prompt-token clause of the comparison line: ` · 40.0k → 60.0k prompt tokens` plus, when
