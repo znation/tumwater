@@ -5,6 +5,75 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Wake the director when the issues mirror queues an issue prompt, so mirroring starts at the first eligible poll instead of waiting out the self-requeue interval clock (planned 2026-12-08 by the director role from a user request; independent of the two in-flight docs-pinning entries — no shared files; retired 2026-12-09 by the plan role)
+
+**Retired 2026-12-09 by the plan role: the deliverable already landed on main — commit d15f4049 (2026-12-09, feature-2 run #1083, same claim key) added `requestWake(root, [DIRECTOR_ROLE])` after `submitRolePrompt` in `queueOneIssue` (src/github/issue-scan.ts), updated its doc comments and the `pollGithubIssues` comment to name the wake, pinned the wake-on-disk landing in test/github-issue-queue.test.ts and the self-requeued admit/defer pair in test/scheduling.test.ts, and the mid-run `restoreMidRunWake` restore was already pinned in test/backoff.test.ts. Flagged by the feature role's plan-defect note; verified at main's tip b1590a59 in this worktree by grep and `git show`. No `requires part N/M` clause named this entry anywhere in PLANS.md or PLANS-DONE.md.**
+
+User request 2026-12-08: the GUI banner "GitHub issues are waiting to be mirrored" tells the
+operator the team is waiting; instead of telling, kick the director off immediately once an
+issue prompt is queued.
+
+Goal: when `queueOneIssue` (src/github/issue-scan.ts) submits the composed issue prompt with
+`submitRolePrompt`, the director runs at the first poll it is eligible — no deferral to the
+clock a just-ended run scheduled.
+
+Why it waits today: the mirror prompt is stamped when the orchestrator enqueues it, which is
+often while a director run is in flight. After that run ends, every deliverable prompt is
+stamped at or before `lastRunEndedAt`, so `skipRunner`'s `allDeliverablesPredateLastRun`
+(src/scheduling/skip.ts) sets `inboxSelfRequeued`, and `directorGate`'s
+`inboxSelfRequeued` arm (src/scheduling/scheduling.ts) defers the inbox to
+`dueOnMinInterval` — `now >= s.nextRunAt`, where `nextRunAt` is whatever the just-ended run's
+outcome scheduled (a min-interval or an advanced backoff step, possibly minutes out). The
+self-requeue gate exists to stop a director's own `requeueUnfulfilled` prompt re-firing at the
+~2 s poll cadence; a mirror prompt the orchestrator queued is not that case, but it is
+classified as it.
+
+Approach: in `queueOneIssue`, immediately after `submitRolePrompt`, request a director wake via
+the existing operator-intent seam `requestWake(root, [DIRECTOR_ROLE])` (src/operator/operator-
+intent.ts — the same call `submitRolePromptAndWake` composes). The wake marker is consumed
+within the same poll (`consumeWakeRequest` runs after `pollGithubIssues` in
+src/orchestrator/orchestrator-poll.ts): `RoleRunner.wake` applies `clearBackoff` (backoff 0,
+`nextRunAt = now`, `wokenAt = now`, src/scheduling/backoff.ts), so `dueOnMinInterval` admits the
+prompt on the very next eligibility check even under `inboxSelfRequeued`. When a director run is
+in flight, the marker is consumed mid-run and `restoreMidRunWake` (src/scheduling/backoff.ts,
+called by the run's end-save in src/run/run-apply.ts) re-applies the demand after
+`applyRunOutcome` re-stamps `lastRunEndedAt` — so the mirror prompt runs at the first poll after
+the run ends. Offline (no team running), `requestWakeOutcome`'s offline arm clears the state
+file's backoff the same way.
+
+Constraints the plan holds:
+- The one-issue-prompt-at-a-time queue (decision 5) is unchanged: `nextIssuePrompt` still
+  returns null while a queued prompt opens `GitHub issue #`; the second waiting issue is
+  offered — and woken — on a later poll once the first settles.
+- The `ownPinDraining` hold (src/scheduling/skip.ts) stands: a wake does not admit a
+  promptless recovery run while the director's own change drains; the drain ends first, then
+  the inbox arm runs.
+- The wake event's wording stays: `applyWakeMarker` logs `reason: "operator"` for every wake;
+  this run accepts that for mirror wakes rather than widening the reason vocabulary.
+- src/ui/team-alert-status.ts (the banner) is untouched — the banner stays true until the
+  director actually starts mirroring; it just stops describing a long wait.
+
+Files touched: src/github/issue-scan.ts (`queueOneIssue` and the `pollGithubIssues` doc
+comment's "offer the next unmirrored issue" sentence, to name the wake); test/github-issue-
+queue.test.ts (or a new focused test file if that suite's shape does not fit); docs/invariants.md
+only if the GitHub issues mirror section's pinned statements (the INV-DE block) disagree with
+the wake — extend rather than reword if so.
+
+Acceptance criteria:
+- After `queueOneIssue` enqueues an issue, a wake request for the director is on disk (or,
+  offline, the director's state carries `wokenAt`/cleared backoff): a test that enqueues via
+  `queueOneIssue` against a fake config and asserts the wake lands.
+- A scheduling-level test pins the behavior change: with an inbox prompt stamped at or before
+  `lastRunEndedAt` (`inboxSelfRequeued` true) and the wake applied (`nextRunAt` now),
+  `isEligible` returns `{ run: true, reason: "inbox" }`; without the wake it still defers to
+  `dueOnMinInterval` (the self-requeue hot-loop guard itself is unchanged).
+- A test pins the mid-run case: a wake consumed while `wokenAt > lastRunStartedAt` is restored
+  by `restoreMidRunWake` at the run's end-save so the mirror prompt is due next poll; a cut-off
+  outcome's `resumePending` still does not restore (already pinned behavior, not regressed).
+- `nextIssuePrompt`'s one-prompt rule and the declined/fixed/hold gates are unedited; their
+  existing tests pass unchanged.
+- The project's check (`npm run test`) is green.
+
 ### Pin docs/steering.md's remaining prose claims to the shipped code — the `[blocked: with the director]` marker, `githubIssues.close`'s default-on gate, the issue trust rule, the closed-upstream ledger rows and header count, the dashboard port, and `tumwater land`'s exit-1 refusal (planned 2026-12-08 by the plan role; independent of the two waiting mirror entries — no shared files: it extends test/docs-steering.test.ts, which neither names, and reads docs/steering.md without editing it) — done 2026-12-09 by the feature role
 
 **Goal.** test/docs-steering.test.ts pins the guide's CLI surface (commands, flags, merge-error
