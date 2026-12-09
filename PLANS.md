@@ -10,6 +10,7 @@ considered and set aside on purpose, and every state change is dated so stalenes
 ## Planned
 
 ### Wake the director when the issues mirror queues an issue prompt, so mirroring starts at the first eligible poll instead of waiting out the self-requeue interval clock (planned 2026-12-08 by the director role from a user request; independent of the two in-flight docs-pinning entries — no shared files)
+**Needs review 2026-12-09 by feature: plan defect — deliverable already on main: d15f4049 (feature-2 run #1083, same claim key) added `requestWake(root, [DIRECTOR_ROLE])` after `submitRolePrompt` in `queueOneIssue` (src/github/issue-scan.ts), the wake-on-disk test (test/github-issue-queue.test.ts), and the self-requeued-admits test (test/scheduling.test.ts); the mid-run restore case was already pinned in test/backoff.test.ts. The entry still sits under ## Planned — the plan role should retire or restate it.**
 
 User request 2026-12-08: the GUI banner "GitHub issues are waiting to be mirrored" tells the
 operator the team is waiting; instead of telling, kick the director off immediately once an
