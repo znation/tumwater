@@ -107,6 +107,15 @@ function savedThinkingLevel(
   return undefined;
 }
 
+/** The thinking level pi's settings.json gives `<provider>/<model>` when tumwater passes no
+ * `--thinking`: `modelThinkingLevels[key]`, else `defaultThinkingLevel`. Undefined when the file
+ * is missing or unreadable or names neither (pi then uses its built-in default). Read for the
+ * doctor's `thinking budget` row, which needs the level of a pair that is not pi's default. */
+export function readPiThinkingLevel(settingsPath: string, key: string): string | undefined {
+  const doc = readJsonFile<Record<string, unknown>>(settingsPath);
+  return doc ? savedThinkingLevel(doc, key) : undefined;
+}
+
 function readPiDefaultModelUncached(
   settingsPath: string,
   projectRoot: string,

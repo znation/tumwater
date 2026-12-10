@@ -92,7 +92,8 @@ team.
 - "Same model, more thinking" needs the level to reach the server: oMLX's Qwen ignores
   `reasoning_effort` and honors only `thinking_budget`, which pi sends only when the model's
   `models.json` entry sets `compat.thinkingTokenBudgetField: "thinking_budget"`; without it,
-  `:high` on that model is a no-op.
+  `:high` on that model is a no-op, and `:low` caps nothing. The `thinking budget` doctor row
+  warns when a local reasoning model a pi role runs gets no budget field.
 
 ## Image input (claims, reroute)
 

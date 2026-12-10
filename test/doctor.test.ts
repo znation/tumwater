@@ -56,8 +56,9 @@ test("runDoctor composes the full report — fixed check order, not-running head
   // funes is absent: the fake PATH has no funes. The feedback filing row is conditional
   // on `roles.feedback.enabled`, off by default; the remote CI row on a hosted-CI target
   // (a GitHub remote plus a workflow file, absent in the fixture); the github issues row on a
-  // GitHub remote (absent in the fixture too); and the seven codex rows on a codex seam, absent
-  // here — so they are omitted too.
+  // GitHub remote (absent in the fixture too); the seven codex rows on a codex seam, absent
+  // here; and the thinking budget row on a local reasoning model in pi's models.json, which the
+  // suite's empty pi dir lacks — so they are omitted too.
   assert.deepEqual(
     DOCTOR_CHECK_NAMES.filter(
       (n) =>
@@ -72,7 +73,8 @@ test("runDoctor composes the full report — fixed check order, not-running head
         n !== "codex account" &&
         n !== "codex leaks" &&
         n !== "codex sessions" &&
-        n !== "codex write guard",
+        n !== "codex write guard" &&
+        n !== "thinking budget",
     ),
     report.checks.map((c) => c.name),
   );

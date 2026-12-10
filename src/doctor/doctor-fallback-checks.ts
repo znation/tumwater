@@ -129,7 +129,9 @@ async function probeModels(url: string): Promise<boolean> {
   }
 }
 
-const isLocalUrl = (url: string): boolean => {
+/** Whether `url` points at this machine (127.0.0.1 or localhost) — the local servers doctor
+ * probes here and whose thinking cap the `thinking budget` row checks. False when unparseable. */
+export const isLocalUrl = (url: string): boolean => {
   try {
     const host = new URL(url).hostname;
     return host === "127.0.0.1" || host === "localhost";

@@ -60,6 +60,7 @@ import {
   checkWorktreePool,
 } from "./doctor-contention-checks.js";
 import { checkFeedbackFiling, checkImageInput, checkTierModels } from "./doctor-model-checks.js";
+import { checkThinkingBudget } from "./doctor-thinking-budget.js";
 import { checkFallbackChain, checkFallbackModel, checkModelChecks } from "./doctor-fallback-checks.js";
 import { checkAnthroApiKey, checkClaudeAuth, checkClaudeVersion } from "./doctor-claude-checks.js";
 import { checkOpencode } from "./doctor-opencode-checks.js";
@@ -195,6 +196,7 @@ function doctorSteps(
     { name: "fallback chain", run: () => checkFallbackChain(root) },
     { name: "models for each tier", run: () => checkTierModels(root) },
     { name: "image input", run: () => checkImageInput(root) },
+    { name: "thinking budget", run: () => checkThinkingBudget(root) },
     { name: "claude auth", run: () => checkClaudeAuth(root, pathEnv) },
     { name: "claude api key", run: () => checkAnthroApiKey(root, undefined, pathEnv) },
     { name: "claude version", run: () => checkClaudeVersion(root, pathEnv) },
