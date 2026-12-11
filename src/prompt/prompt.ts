@@ -4,7 +4,7 @@ import type { BuildCheck } from "../build/build-check-detect.js";
 import type { Role } from "../roles/roles.js";
 import { DECOMPOSITION_GUIDANCE, NEEDS_REVIEW_NOTE, PLAN_QUEUE_GUIDANCE, PLAN_SIZING } from "../roles/role-guidance.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES, type RoleLessonUsage } from "../roles/role-notes-write.js";
-import { CLAIMS_RULE, REPLY_ENDINGS } from "../verdict/reply-contract.js";
+import { ASSIGNED_CLAIMS_RULE, ASSIGNED_REPLY_ENDINGS, CLAIMS_RULE, REFUSED_SENTINEL, REPLY_ENDINGS } from "../verdict/reply-contract.js";
 import { todayStamp } from "../budget/budget.js";
 import { daysBetween } from "../text/datetime.js";
 import { plural } from "../text/phrases.js";
@@ -33,9 +33,12 @@ import { PI_DIALECT, dialectFor, type PromptDialect } from "./dialect.js";
  * read rather than inlined, and an assigned run goes without the material its assignment makes
  * redundant. It was written for models with a window of at most 128k (2026-10-17) and became
  * every model's prompt on 2026-10-18 to cut the tokens each turn re-sends; the longer full
- * variant was deleted after a day of the team's runs on it (2026-10-19). The PRINCIPLES.md reader
- * the principles block is fed from lives in principles.ts (readPrinciples, with its injection
- * cap). */
+ * variant was deleted after a day of the team's runs on it (2026-10-19). Since 2026-12-10 an
+ * assigned feature or bugfix run gets a shorter, goal-first charter and rules instead (the role's
+ * assignedFind and assignedRules below), after a blind-reviewed A/B on the local Qwen4 tier found
+ * it at least as good: it states what done means and why each rule exists rather than numbered
+ * steps. The PRINCIPLES.md reader the principles block is fed from lives in principles.ts
+ * (readPrinciples, with its injection cap). */
 
 /** The context-budget rule every run carries. Under the old 87k window half of all runs ended
  * at the ceiling merging nothing (308 of 733 in the autonomous fortnight; 216 of 245 no-change
@@ -160,15 +163,14 @@ export const DEFAULT_SCOPE = `- Do exactly ONE focused task, then stop. Small, c
  * in a repo with no node_modules anywhere (a Python, Rust, or Go repo, or one with no check
  * at all). Undefined keeps the generic wording, exactly as prompts read before a check could
  * be configured. `scope` is the Scope section's rules: DEFAULT_SCOPE unless the run's role
- * states its own (Role.scope). Orientation differs for an `assigned` run, which reads its entry
- * first and the brief only when the entry needs it — reading the brief in full cost a median
- * ~2.5k tokens of every run before its first edit (2026-10-17 audit). */
+ * states its own (Role.scope). An assigned run never reaches these rules: only feature and bugfix
+ * can hold an entry, and both get assignedRules instead (a test pins that every role that can
+ * hold one has an assignedFind), so the orientation is always the choosing run's. */
 function commonRules(
   check?: BuildCheck,
   briefFile = "README.md",
   scope: string = DEFAULT_SCOPE,
   dialect: PromptDialect = PI_DIALECT,
-  assigned = false,
   gateCommand?: string,
 ): string {
   const verify = check && gateCommand
@@ -185,24 +187,16 @@ function commonRules(
 - Your worktree has no node_modules; it borrows \`${ROOT_FROM_WORKTREE}/node_modules\`. Read a
   dependency's types or source there.`
       : "";
-  const orientation = assigned
-    ? `Orientation — read this much before you start, and no more:
-- Read your assigned entry (at the end of this prompt) by its line range first. It replaces your
-  task's choosing steps, so this prompt carries no backlog index. Read the project brief
-  (${briefFile}) or QUESTIONS.md only when the entry needs them.
-- Never read PLANS.md, BUGS.md or their archives (PLANS-DONE.md, BUGS-FIXED.md) whole. Read
-  another entry only by a range this prompt gives, or find it with \`grep -n\` first.`
-    : `Orientation — read this much before choosing your task, and no more:
+  return `
+Rules for this run:
+
+Orientation — read this much before choosing your task, and no more:
 - First read the project brief (${briefFile}) in full, plus QUESTIONS.md when present.
 - PLANS.md and BUGS.md hold open work: the <backlog-index> block gives each actionable entry
   with its 1-based line range, so read only the entries you need, by range. Finished entries live
   in PLANS-DONE.md and BUGS-FIXED.md, newest first (the index lists the newest few). Never read
   those archives whole: grep them, or read one entry by its range, only when a finished entry
-  matters to your task.`;
-  return `
-Rules for this run:
-
-${orientation}
+  matters to your task.
 - Your worktree starts clean at main and tumwater checks main's build first: do not run the
   build or test suite for a baseline. Run it after your change, or when the task needs its output.
 
@@ -266,6 +260,84 @@ How to end your reply — tumwater parses it, so the form matters:
   do next ("Let me check…") — either make the call or finish. If a tool result only repeats what
   you already have, do not call it again.
 ${REPLY_ENDINGS}`;
+}
+
+/** How the goal-first rules' first bullet says the change is checked and what the run verifies
+ * itself: with a gate command, tumwater runs it and the run runs only the tests covering its
+ * change (commonRules' wording, for the same reason); with only a declared check, the run runs
+ * that check; with neither, whatever build or test command the project has. */
+function assignedVerify(check: BuildCheck | undefined, gateCommand: string | undefined): string {
+  if (check && gateCommand)
+    return `After you finish, tumwater commits your change, runs the
+  full gate (\`${gateCommand}\`) and merges it, so leave all git state changes to it (reading history
+  is fine) and don't run the full gate yourself. Run the tests that cover your change — a compile,
+  or the one or two test files involved — and fix what they show.`;
+  const tail = check
+    ? `Run ${describeCheck(check)} (the project's declared check) after your change and fix what it
+  shows.`
+    : `If the project has a build or test command, run it after your change and fix what it shows.`;
+  return `After you finish, tumwater commits your change, checks it
+  and merges it, so leave all git state changes to it (reading history is fine). ${tail}`;
+}
+
+/** The goal-first rules an assigned feature or bugfix run gets in place of commonRules (see
+ * Role.assignedFind): every directive commonRules carries for an assigned run, said once each,
+ * mostly with its reason, in five short groups that end on the reply contract
+ * (ASSIGNED_CLAIMS_RULE, ASSIGNED_REPLY_ENDINGS). Written from the lean-prompt A/B on the local
+ * Qwen4 tier (2026-12-10): with its thinking capped, this prompt, about 14k characters against
+ * 21k, did at least as well under blind review — 19 approvals vs 18, gate passes 20 vs 18, no
+ * runaway runs vs 1, 10% fewer output tokens. Uncapped, both prompts spiralled on hard tasks, so
+ * the doctor's `thinking budget` row guards the cap. What the A/B's text hardcoded for this repo
+ * reads from the project here: the gate command or declared check (assignedVerify), the repo
+ * root's relative path, the node_modules borrowing (npm only), the brief file, and how the
+ * backend reports a filling context (dialect.contextNote). */
+function assignedRules(
+  check?: BuildCheck,
+  briefFile = "README.md",
+  dialect: PromptDialect = PI_DIALECT,
+  gateCommand?: string,
+): string {
+  const root = check?.kind === "npm"
+    ? `work in your worktree,
+  and only read \`${ROOT_FROM_WORKTREE}/node_modules\`, which your worktree borrows.`
+    : `work in your worktree,
+  never there.`;
+  const context = dialect.contextNote
+    ? `\n  ${dialect.contextNote}`
+    : `\n- Read a range with ${dialect.readRange}.\n- ${dialect.oversizedOutput}${backendRuleLines(dialect.backendRules)}`;
+  return `How this run works:
+- You are in your own git worktree at main's tip. ${assignedVerify(check, gateCommand)} Tumwater
+  checks main's build before your run, so you need no baseline run.
+- Run tests the way the project does: its declared check, or the test framework its suite
+  already uses. A guessed runner (say, \`npx vitest\` in a suite written for node:test) finds no
+  tests at best and can kill them mid-run.
+- The repo root (\`${ROOT_FROM_WORKTREE}\`) is the live checkout other runs merge into: ${root}
+- Other agents and checks share this machine. Put scratch files under \`$TMPDIR\`; give anything
+  that could run forever (servers, watchers, programs reading stdin) a time limit and no TTY;
+  stop only processes you started, by PID, because \`pkill\`/\`killall\` patterns kill other
+  agents' runs; and never leave CPU load running past the command that started it.
+- .tumwater/, tumwater.json, the brief block in ${briefFile} (between the tumwater:prompt markers)
+  and PRINCIPLES.md belong to tumwater and the user: leave them alone. docs/invariants.md
+  pins subsystem guarantees to tests: check the section for code you change, and update it when
+  you change a guarantee.
+- Everything you read stays in your context for the rest of the run and is re-sent on every
+  turn, so prefer \`grep -n\` and ranged reads over whole large files, and keep command output
+  short. PLANS.md, BUGS.md and their archives grow long: read entries by line range.${context}
+- In tests you write, derive expected values from the inputs or the contract, never from running
+  the code under test: such a test pins whatever the code does, bugs included.
+
+Asking and refusing:
+- A choice that is genuinely the user's (product direction, an irreversible step, taste): add a
+  question to QUESTIONS.md under ## Open with the options and your recommendation, and carry on
+  with what doesn't depend on it.
+- A task that would harm the project (it violates PRINCIPLES.md or adds complexity without
+  payoff): append \`**Refused <YYYY-MM-DD> by <role>: <reason naming what in this entry is
+  harmful>**\` under its heading, change nothing else, and end with the ${REFUSED_SENTINEL} line
+  below.
+
+${ASSIGNED_CLAIMS_RULE}
+
+${ASSIGNED_REPLY_ENDINGS}`;
 }
 
 /** What the principles block carries of PRINCIPLES.md: the file from its first list item on,
@@ -455,8 +527,9 @@ interface RunPromptInput {
    * the prompt dialect (./dialect.ts). Omitted: pi's dialect. */
   agent?: string;
   /** True when tumwater handed this run a single backlog entry (its claim, with no queued
-   * request): the run reads that entry first instead of the whole brief. The caller leaves an
-   * assigned run's backlog index out itself, since it supplies it. Omitted: unassigned. */
+   * request): a role with an assignedFind (feature, bugfix) then gets that goal-first charter
+   * and assignedRules in place of `find` and commonRules. The caller leaves an assigned run's
+   * backlog index out itself, since it supplies the entry. Omitted: unassigned. */
   assigned?: boolean;
   /** The rendered rejected-review note (buildRejectedReviewNote, gate-notes.ts), when the role's
    * last change was rejected in review with no pending revision. Rendered at the very top of the
@@ -604,10 +677,18 @@ function runNotesBlocks(input: RunPromptInput, day: string): string[] {
   return parts;
 }
 
-/** The task text and its optional plan-target/flake/extra notes. */
+/** The goal-first charter when this run gets one: an assigned run whose role has an
+ * assignedFind (feature and bugfix). Undefined otherwise — the run keeps `find` and commonRules. */
+function assignedCharter(input: RunPromptInput): string | undefined {
+  return input.assigned === true ? input.role.assignedFind?.trim() : undefined;
+}
+
+/** The task text (the goal-first charter on an assigned feature or bugfix run, else the role's
+ * `find`) and its optional plan-target/flake/extra notes. */
 function runTaskBlocks(input: RunPromptInput): string[] {
   const parts: string[] = [];
-  parts.push(`Your task this run:\n${input.role.find.trim()}`);
+  const charter = assignedCharter(input);
+  parts.push(charter !== undefined ? `Your task this run: ${charter}` : `Your task this run:\n${input.role.find.trim()}`);
   if (input.planTargetNote) parts.push(input.planTargetNote.trim());
   if (input.flakyChecks) parts.push(input.flakyChecks.trim());
   if (input.extraInstructions)
@@ -616,16 +697,17 @@ function runTaskBlocks(input: RunPromptInput): string[] {
 }
 
 /** The note-write instruction (and, while the role is still seeding its lessons, the
- * one-time sentence that moves durable lessons out of the note) and the shared rules, which
- * close the prompt. */
+ * one-time sentence that moves durable lessons out of the note) and the rules, which close the
+ * prompt: the goal-first rules on an assigned feature or bugfix run (assignedRules), the shared
+ * commonRules on every other run. */
 function runRulesBlocks(input: RunPromptInput, dialect: PromptDialect): string[] {
   const instruction = input.lessonsSeeding
     ? `${lessonsSeedingNote()}\n\n${roleNotesInstruction()}`
     : roleNotesInstruction();
-  return [
-    instruction,
-    commonRules(input.check, input.briefFile, input.role.scope, dialect, input.assigned, input.gateCommand).trim(),
-  ];
+  const rules = assignedCharter(input) !== undefined
+    ? assignedRules(input.check, input.briefFile, dialect, input.gateCommand)
+    : commonRules(input.check, input.briefFile, input.role.scope, dialect, input.gateCommand).trim();
+  return [instruction, rules];
 }
 
 /** The prompt for a director run, which routes a user request into the project. */

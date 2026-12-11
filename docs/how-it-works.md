@@ -629,9 +629,12 @@ catalog alone, so a role sees who picks up what it records without a role-specif
 
 Every run gets a compact prompt, whatever model it runs on. Its rules keep every directive in
 few words, its principles block keeps only the bullets, and it leaves out the brief block, since
-the brief file holds the same text. A run that tumwater assigned one backlog entry also goes
-without the backlog index and reads its entry first. pi's system prompt loses its section about
-pi's own documentation. Each turn re-sends the whole prompt, so the shorter one saves tokens on
+the brief file holds the same text. A run that tumwater assigned one backlog entry (a feature
+or bugfix run) goes without the backlog index and gets a shorter, goal-first prompt: what done
+means for its entry and why each rule exists, in place of numbered steps for choosing and doing
+a task. In a blind-reviewed A/B on the local Qwen4 tier (2026-12-10), it did at least as well as
+the step-by-step prompt with about two-thirds of the text. pi's system prompt loses its section
+about pi's own documentation. Each turn re-sends the whole prompt, so the shorter one saves tokens on
 every turn of every run.
 
 Each role also has notes: a short, model-written note its own earlier runs left for the

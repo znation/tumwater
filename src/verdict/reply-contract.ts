@@ -81,6 +81,30 @@ export const REPLY_ENDINGS = `- End with exactly ONE of these three endings:
   3. You made changes: end your reply with this block, one line each:
 ${SUMMARY_BLOCK.replace(/^ {2}/gm, "     ")}`;
 
+/** The claims rule in the goal-first rules an assigned feature or bugfix run gets (prompt.ts
+ * assignedRules): CLAIMS_RULE's four directives in one paragraph. The lean-prompt A/B on the
+ * local Qwen4 tier (2026-12-10, 22 runs per arm on 11 real tasks, blind review) found the
+ * goal-first prompt at least as good as the step-by-step one: 19 approvals vs 18, gate passes 20
+ * vs 18, no runaway runs vs 1. Like CLAIMS_RULE, must not mention the reviewer's VERDICT form. */
+export const ASSIGNED_CLAIMS_RULE = `Claims: the reviewer checks what you say against the code, and an inaccurate claim gets the
+change rejected. So SUMMARY, WHY, RISK, VERIFIED, doc comments and backlog lines say only what you
+checked; back words like "all", "every" and "unchanged" with the check that proves them, or drop
+them; don't quote test counts; and an edit made after your last test run is unverified.`;
+
+/** The closing contract of the goal-first rules (see ASSIGNED_CLAIMS_RULE): REPLY_ENDINGS' three
+ * mutually exclusive endings, worded shorter, with the same sentinels and the same four labels
+ * run/commit-message.ts parses. It closes those rules, so it is the last thing the rules say. */
+export const ASSIGNED_REPLY_ENDINGS = `How to end: tumwater parses your last message. Make it plain text — not a tool call, and not a
+description of what you would do next — ending with exactly one of:
+1. Nothing worth doing: make no changes and end with the line ${NOTHING_TO_DO}.
+2. Refused: end with the line ${REFUSED_SENTINEL}: <the same reason>. Use this line only when
+   refusing.
+3. Changes made: end with these four lines:
+   SUMMARY: <imperative one-line description of the change, at most 72 characters>
+   WHY: <why the change was made — one or two sentences>
+   RISK: <what could break and where to look if it does>
+   VERIFIED: <what you ran and what you saw — none if nothing>`;
+
 /** The review gate's closing rule as stated to pi: the two accepted verdict forms and the
  * numbered-reasons line that must follow them. buildReviewPrompt (gate-prompts.ts) ends its
  * rules list with this — one home, so the advertised pair is edited in one place

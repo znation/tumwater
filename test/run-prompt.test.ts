@@ -1123,12 +1123,12 @@ test("an assigned run drops the backlog index and keeps its assignment", () => {
   const claim = { file: "BUGS.md" as const, key: "real bug", title: "Real bug", at: 1, source: "assigned" as const };
   const result = promptFor(dir, "bugfix-2", { state: { claim } });
   assert.ok(result);
-  // The block itself; the charter's choosing steps still name it, and the orientation says why
-  // an assigned run has none.
+  // No index block, and the goal-first charter (an instance runs its base role's) points at the
+  // assignment instead of choosing steps.
   assert.doesNotMatch(result.prompt, /^<backlog-index>$/m);
-  assert.match(result.prompt, /this prompt carries no backlog index/);
+  assert.match(result.prompt, /Your task this run: fix the bug assigned below so it stays fixed\./);
+  assert.doesNotMatch(result.prompt, /Fix the SINGLE most important open bug/);
   assert.match(result.prompt, /<assigned-entry>[\s\S]*BUGS\.md lines 3-4/);
-  assert.match(result.prompt, /Read your assigned entry \(at the end of this prompt\)/);
 });
 
 test("a run without an assignment reads the brief file and keeps the backlog index", () => {

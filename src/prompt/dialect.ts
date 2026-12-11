@@ -11,6 +11,8 @@
  * every prompt builder.
  */
 
+import { CONTEXT_THRESHOLDS } from "../pi-extension/context-budget.js";
+
 export interface PromptDialect {
   /** The phrase naming the read tool's range parameters in the reading-budget rule. */
   readRange: string;
@@ -20,6 +22,19 @@ export interface PromptDialect {
    * oversized-output bullet (opencode's shell-timeout and foreground rules, §5). A backend
    * with none (claude) keeps its prompts byte-identical. */
   backendRules?: string[];
+  /** One sentence on how the backend reports a filling context and oversized output, closing
+   * the reading bullet of the goal-first rules an assigned feature or bugfix run gets
+   * (prompt.ts assignedRules). Only pi has one: its context-budget extension's fill notes and
+   * the `checkpoint` tool. A dialect without one gets its oversizedOutput and backendRules
+   * bullets there instead. */
+  contextNote?: string;
+}
+
+/** `50%, 70% and 85%` from the context-budget extension's thresholds, so pi's contextNote names
+ * the fill levels its notes actually fire at. */
+function thresholdList(thresholds: readonly number[]): string {
+  const pcts = thresholds.map((t) => `${t}%`);
+  return pcts.length < 2 ? pcts.join("") : `${pcts.slice(0, -1).join(", ")} and ${pcts.at(-1)}`;
 }
 
 /** pi's dialect: the identity of the prompts before agent backends — its `read` tool's
@@ -39,6 +54,9 @@ export const PI_DIALECT: PromptDialect = {
   when stuck: a summary written then loses what you need. Write it so you could continue
   from it alone.`,
   ],
+  contextNote: `Tumwater tells you when your context passes ${thresholdList(CONTEXT_THRESHOLDS)} full;
+  oversized tool output comes back trimmed with a pointer to the full text; and \`checkpoint\`
+  compacts what you have done once a step is finished.`,
 };
 
 /** claude's dialect: the Read tool takes `offset`/`limit`, and Claude Code truncates

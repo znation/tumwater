@@ -680,9 +680,15 @@ test("every run and director prompt carries the test-oracle rule once, right aft
 // commands says to kill only its own processes by PID: the run rules (assigned or not), the
 // director, the conflict resolver, and the reviewer — one shared sentence, stated once in each.
 test("every run, director, conflict, and review prompt carries the kill-by-PID rule exactly once", () => {
+  // An assigned feature or bugfix run states the rule in its goal-first rules' own words, once.
+  for (const role of ROLES.filter((r) => r.assignedFind !== undefined)) {
+    const p = oneLine(buildRunPrompt({ role, assigned: true }));
+    assert.equal(p.split("stop only processes you started, by PID").length - 1, 1, role.id);
+    assert.match(p, /because `pkill`\/`killall` patterns kill other agents' runs/);
+  }
   const prompts = [
     ...ROLES.map((role) => buildRunPrompt({ role })),
-    ...ROLES.map((role) => buildRunPrompt({ role, assigned: true })),
+    ...ROLES.filter((role) => role.assignedFind === undefined).map((role) => buildRunPrompt({ role, assigned: true })),
     buildDirectorPrompt("add x"),
     buildConflictPrompt("feature", ["a.txt"]),
     buildReviewPrompt("diff body"),

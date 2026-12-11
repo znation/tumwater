@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLAIMS_RULE, REPLY_ENDINGS } from "../src/verdict/reply-contract.js";
+import { ASSIGNED_CLAIMS_RULE, ASSIGNED_REPLY_ENDINGS, CLAIMS_RULE, REPLY_ENDINGS } from "../src/verdict/reply-contract.js";
 import {
   KILL_BY_PID_RULE,
   ROOT_FROM_WORKTREE,
@@ -14,12 +14,14 @@ import {
 } from "../src/prompt/prompt.js";
 import { CLAUDE_DIALECT, CODEX_DIALECT, OPENCODE_DIALECT, PI_DIALECT } from "../src/prompt/dialect.js";
 import { oneLine } from "./helpers/oracles.js";
-import { roleById } from "../src/roles/roles.js";
+import { ROLES, roleById } from "../src/roles/roles.js";
+import { INSTANCE_ROLES } from "../src/roles/runner-ids.js";
 import type { BuildCheck } from "../src/build/build-check-detect.js";
 
-// The rules every run's prompt carries (prompt.ts commonRules): one compact prompt for every
-// model since the longer full variant was deleted (2026-10-19). These tests pin that it states
-// every directive, for an assigned run and an unassigned one, and still ends on the reply contract.
+// The rules a run's prompt carries: commonRules on every run that chooses its own task (one
+// compact prompt for every model since the longer full variant was deleted, 2026-10-19), and the
+// goal-first assignedRules on an assigned feature or bugfix run (2026-12-10). These tests pin that
+// each states every directive it owes and still ends on its reply contract.
 
 const NPM_CHECK: BuildCheck = { kind: "npm", rootDir: ".", script: "test" };
 const PRINCIPLES = `# Principles
@@ -86,30 +88,88 @@ const DIRECTIVES: readonly string[] = [
   REPLY_ENDINGS,
 ];
 
-test("the run prompt states every directive, assigned or not", () => {
-  for (const prompt of [oneLine(feature()), oneLine(feature(false)), oneLine(feature(true))]) {
+test("an unassigned run's prompt states every directive", () => {
+  for (const prompt of [oneLine(feature()), oneLine(feature(false))]) {
     for (const d of DIRECTIVES) assert.ok(prompt.includes(oneLine(d)), `prompt states: ${d}`);
   }
 });
 
-test("the rules end on the reply contract, right after the claims rule", () => {
-  for (const assigned of [false, true]) {
-    const prompt = feature(assigned);
-    assert.ok(prompt.endsWith(REPLY_ENDINGS), "the reply contract is the last thing in the prompt");
-    assert.ok(prompt.includes(CLAIMS_RULE));
-    assert.ok(prompt.indexOf(CLAIMS_RULE) < prompt.indexOf("How to end your reply"));
-    assert.ok(prompt.includes(contextBudgetRule(PI_DIALECT)));
+/** The directives the goal-first rules owe an assigned run: commonRules' list, minus what an
+ * assigned run does not need (choosing a task, the plan-defect routing its charter states) and
+ * said once each in fewer words. Each entry is the phrase that carries the rule, so a rewording
+ * that drops a rule fails here. */
+const ASSIGNED_DIRECTIVES: readonly string[] = [
+  "leave all git state changes to it",
+  "Run the tests that cover your change",
+  "you need no baseline run",
+  "its declared check, or the test framework its suite already uses",
+  "`npx vitest`",
+  `The repo root (\`${ROOT_FROM_WORKTREE}\`) is the live checkout`,
+  `\`${ROOT_FROM_WORKTREE}/node_modules\`, which your worktree borrows`,
+  "$TMPDIR",
+  "a time limit and no TTY",
+  "stop only processes you started, by PID",
+  "never leave CPU load running past the command that started it",
+  ".tumwater/, tumwater.json, the brief block in README.md (between the tumwater:prompt markers) and PRINCIPLES.md",
+  "docs/invariants.md",
+  "`grep -n` and ranged reads",
+  "read entries by line range",
+  PI_DIALECT.contextNote ?? "",
+  "derive expected values from the inputs or the contract",
+  "QUESTIONS.md under ## Open",
+  "**Refused <YYYY-MM-DD> by <role>:",
+  "tumwater-notes lesson add",
+  ASSIGNED_CLAIMS_RULE,
+  ASSIGNED_REPLY_ENDINGS,
+];
+
+test("an assigned feature or bugfix run's goal-first prompt states every directive it owes", () => {
+  assert.ok(PI_DIALECT.contextNote, "pi's context note exists, so its directive is not vacuous");
+  assert.match(PI_DIALECT.contextNote, /passes 50%, 70% and 85% full/);
+  for (const id of ["feature", "bugfix"]) {
+    const role = roleById(id);
+    assert.ok(role?.assignedFind);
+    const prompt = oneLine(buildRunPrompt({ role, check: NPM_CHECK, gateCommand: "npm run test:gate", assigned: true }));
+    for (const d of ASSIGNED_DIRECTIVES) assert.ok(prompt.includes(oneLine(d)), `${id} prompt states: ${d}`);
+    assert.ok(prompt.includes("runs the full gate (`npm run test:gate`)"), "the configured gate command is named");
+    assert.ok(prompt.includes("don't run the full gate yourself"));
   }
 });
 
-test("an assigned run reads its entry first, an unassigned one the brief", () => {
-  const assigned = feature(true);
-  assert.match(assigned, /Read your assigned entry \(at the end of this prompt\) by its line range first/);
-  assert.ok(!assigned.includes("in full, plus QUESTIONS.md"));
+test("the rules end on their reply contract, right after their claims rule", () => {
   const unassigned = feature(false);
+  assert.ok(unassigned.endsWith(REPLY_ENDINGS), "the reply contract is the last thing in the prompt");
+  assert.ok(unassigned.includes(CLAIMS_RULE));
+  assert.ok(unassigned.indexOf(CLAIMS_RULE) < unassigned.indexOf("How to end your reply"));
+  assert.ok(unassigned.includes(contextBudgetRule(PI_DIALECT)));
+  const assigned = feature(true);
+  assert.ok(assigned.endsWith(`${ASSIGNED_CLAIMS_RULE}\n\n${ASSIGNED_REPLY_ENDINGS}`), "claims, then the reply contract, close the prompt");
+  assert.ok(!assigned.includes(REPLY_ENDINGS) && !assigned.includes(CLAIMS_RULE), "one contract, not both");
+});
+
+test("an assigned run gets its goal-first charter, an unassigned one its choosing steps and the brief", () => {
+  const assigned = feature(true);
+  assert.ok(assigned.includes(`Your task this run: ${roleById("feature")!.assignedFind!.trim()}`));
+  assert.ok(!assigned.includes("Implement the SINGLE most valuable planned feature"), "no choosing steps");
+  assert.ok(!assigned.includes("<backlog-index>"), "no pointer at an index the run does not carry");
+  assert.ok(!assigned.includes("Rules for this run:"), "not the choosing run's rules");
+  const unassigned = feature(false);
+  assert.match(unassigned, /Your task this run:\nImplement the SINGLE most valuable planned feature/);
   assert.match(unassigned, /First read the project brief \(README\.md\) in full, plus QUESTIONS\.md when present\./);
   assert.match(unassigned, /<backlog-index> block/);
   assert.equal(feature(), unassigned, "omitted means unassigned");
+});
+
+test("every role that can hold an assigned entry has a goal-first charter", () => {
+  // commonRules carries only the choosing run's orientation, so a role that can be assigned an
+  // entry (a claim) without an assignedFind would be told to choose from an index it lacks.
+  for (const id of INSTANCE_ROLES) assert.ok(roleById(id)?.assignedFind, `${id} has an assignedFind`);
+  // And an assigned run of any other role keeps its own charter and the shared rules.
+  for (const role of ROLES.filter((r) => r.assignedFind === undefined)) {
+    const prompt = buildRunPrompt({ role, assigned: true });
+    assert.ok(prompt.includes(`Your task this run:\n${role.find.trim()}`), role.id);
+    assert.ok(prompt.endsWith(REPLY_ENDINGS), role.id);
+  }
 });
 
 test("the principles block carries only the bullets, and the brief is never inlined", () => {
@@ -141,6 +201,21 @@ test("the rules keep the npm-only and dialect-specific lines conditional", () =>
   assert.ok(!cargo.includes("node_modules"), "no node_modules line outside an npm project");
   const claude = buildRunPrompt({ role, agent: "claude" });
   assert.ok(claude.includes(contextBudgetRule(CLAUDE_DIALECT)));
+  // The goal-first rules too: no node_modules outside npm, the declared check named when there
+  // is no gate command, and a non-pi backend's own oversized-output rule in place of pi's
+  // context note.
+  const cargoAssigned = buildRunPrompt({
+    role,
+    assigned: true,
+    check: { kind: "command", command: "cargo test", cwd: ".", timeoutMs: 300_000 },
+  });
+  assert.ok(!cargoAssigned.includes("node_modules"));
+  assert.ok(oneLine(cargoAssigned).includes("Run `cargo test` (the project's declared check) after your change"));
+  assert.ok(!cargoAssigned.includes("full gate"));
+  const claudeAssigned = oneLine(buildRunPrompt({ role, agent: "claude", assigned: true }));
+  assert.ok(claudeAssigned.includes(oneLine(CLAUDE_DIALECT.oversizedOutput)));
+  assert.ok(claudeAssigned.includes(oneLine(CLAUDE_DIALECT.readRange)));
+  assert.ok(!claudeAssigned.includes("`checkpoint`"), "pi's checkpoint tool is pi's alone");
 });
 
 test("a backend's own rules ride the run prompt", () => {

@@ -11,6 +11,7 @@ import {
   CONVERGENCE_HOLD_MARKER,
   DECOMPOSITION_GUIDANCE,
   NEEDS_REVIEW_NOTE,
+  NEEDS_REVIEW_PREFIX,
   PLAN_DEFECT_MARKER,
   PLAN_DEFECT_NOTE,
   PLAN_QUEUE_GUIDANCE,
@@ -20,6 +21,7 @@ import {
   searchGuidance,
   VALIDATION_GAP_GUIDANCE,
   VALIDATION_GAP_QUERY,
+  VALIDATION_GAP_TAGS,
   VALIDATION_GAP_TALLY,
 } from "./role-guidance.js";
 import { roleCommitGrep } from "./legacy-role-ids.js";
@@ -49,6 +51,12 @@ export interface Role {
   duty: string;
   /** Role-specific instructions for finding (and doing) one task. */
   find: string;
+  /** The charter a run gets in place of `find` when tumwater has assigned it one backlog entry:
+   * the goal, what done means, and the way out, with no choosing steps. A role with one also
+   * gets the goal-first rules on assigned runs (src/prompt/prompt.ts assignedRules). Set for
+   * feature and bugfix, the roles the 2026-12-10 lean-prompt A/B tested it on; every other role,
+   * and an unassigned feature or bugfix run, keeps `find` and the full rules. */
+  assignedFind?: string;
   /** The model tier this role's pi runs resolve to when neither the top-level `model` nor
    * `roles.<id>.model` names one (plans/model-tiers.md): `strong` where an error costs the
    * most and runs are rare or gate everything (plan steers many runs), `small` where the
@@ -102,6 +110,24 @@ short SHA on main, the other entry's quoted heading, or the measurement), skip i
 the next available plan that fits. Never refuse such a plan, and never mark it done — the plan
 role checks the evidence and retires the entry. Reserve **Refused …** for a plan that should not
 be done at all because of a product or design decision that is the user's to make.`,
+    assignedFind: `build the plan assigned below, completely.
+
+Done means:
+- Everything the entry promises — code, tests and docs — is in your change. The reviewer checks
+  your diff against the entry's files-touched list and acceptance criteria. Where the code has
+  moved on from the plan's anchors, correct the entry to match what you built and say why.
+- The entry moved in PLANS.md from \`## Planned\` to the top of \`## Done\`, with
+  \` — done YYYY-MM-DD by the feature role\` appended after its \`(planned …)\` parenthetical.
+  Tumwater tells a moved entry from a new one by the heading text before its first \` (\`, so
+  keep that text, and keep the file's \`## \` headings as they are; leave \`_None yet._\` under
+  \`## Planned\` if it empties. Tumwater moves the entry on to PLANS-DONE.md itself.
+- The tests covering what you changed pass after your last edit, backlog edit included.
+
+When the plan itself is the problem, the plan role owns the fix, so don't force it and don't
+mark it done: append \`${NEEDS_REVIEW_PREFIX}<YYYY-MM-DD> by feature: <reason>**\` under its
+heading — \`too large for one run\`, or \`${PLAN_DEFECT_MARKER} — <objection>\` naming the evidence
+(a commit's short SHA on main, the duplicate entry's heading, or a measurement) — and end the
+run. A Refused note is only for a plan the user should decide against.`,
   },
   {
     id: "bugfix",
@@ -152,6 +178,37 @@ their tests, and grep for a couple of the risk patterns you would check in a rev
 input parsed without a guard, off-by-one slices, error paths that swallow). Confirm a candidate is
 real — a failing test or a scratch reproduction — before fixing it; if nothing concrete surfaces
 within that budget, there is nothing to do.`,
+    assignedFind: `fix the bug assigned below so it stays fixed.
+
+Done means:
+- A regression test that fails without your fix and passes with it — you have watched it do
+  both.
+- The fix itself, as small as the bug allows. Fixing the same flaw everywhere it occurs is still
+  one change.
+- The entry moved in BUGS.md from \`## Open\` to the top of \`## Fixed\`, with
+  \` — fixed YYYY-MM-DD by the bugfix role\` appended to its \`### \` heading and a
+  \`**Validation gap:** <tag> — <one sentence>\` line added (see below). Tumwater tells a moved
+  entry from a new one by the heading text before its first \` (\`, so keep that text, and keep
+  the file's \`## \` headings as they are; leave \`_None yet._\` under \`## Open\` if it empties.
+  Tumwater moves the entry on to BUGS-FIXED.md itself.
+- The tests covering what you changed pass after your last edit, backlog edit included.
+
+The validation-gap tag records what made the bug hard to confirm (not to fix), so the team can
+see which tooling is missing. Use exactly one of:
+${VALIDATION_GAP_TAGS.join(", ")}.
+\`none\` means the suite reproduced it; with \`unclear-invariant\`, also record the invariant you
+reconstructed in docs/invariants.md. Write \`none\` rather than leaving the line out.
+
+If you cannot reproduce it, don't keep investigating without new evidence. Make the failure
+message name its cause next time if you can, then hand the bug to the director: add a
+\`**Director handoff <YYYY-MM-DD>**\` line under the heading, and write
+\`.tumwater-director-request.md\` at your worktree root with the heading, each reproduction you
+tried, and the failure message, most decisive first (tumwater queues it as one director prompt,
+keeps about 3.6k characters, and never commits the file). Then end the run. A
+\`post-merge review of <sha> never reached a verdict\` entry has no next failure: settle it as its
+body says.
+
+If you find another bug along the way, record it in BUGS.md instead of fixing it in this run.`,
   },
   {
     id: "plan",
