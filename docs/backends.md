@@ -364,7 +364,8 @@ sandbox`, the same trust pi and claude (`bypassPermissions`) get. Under Codex's 
 sandbox, git is read-only, the role's notes file is unwritable and the check has no network, and
 the isolation that matters stays the worktree and the process marker. Sub-agents are off
 (`agents.enabled=false`), and every tool tumwater does not need — plugins, apps, goals, image
-generation, browser and computer use, web search — is disabled to keep the base prompt small.
+generation, browser and computer use, tool suggestions, skill search, web search — is disabled
+to keep the base prompt small.
 
 **Sessions.** Each codex run is one thread-id session. A continue takes the newest resumable
 ledger record of this run's kind on this cwd and runs `codex exec resume <id>`; a missing rollout
