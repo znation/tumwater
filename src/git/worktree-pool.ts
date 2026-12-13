@@ -12,7 +12,7 @@
  * which re-decide; `signal` aborts a waiter. */
 
 import path from "node:path";
-import { loadConfig, slotCount } from "../config/config.js";
+import { defaultConfig, loadConfigCached, slotCount } from "../config/config.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { slotWorktreePath, isCanonicalSlotDir, slotsStatePath } from "../paths.js";
 import { readSlotsState, slotForDir, updateSlotsState, type SlotPurpose } from "./slots-state.js";
@@ -322,13 +322,17 @@ export function slotPoolSnapshot(root: string): { leased: number; limit: number;
 }
 
 /** The live slot budget, or an unbounded one when the config is unreadable: an invalid config
- * must not stop a held slot from being freed. */
+ * must not stop a held slot from being freed. Reads through the stat-keyed config cache
+ * (loadConfigCached — the same reader the live-reload poller and the status snapshots use):
+ * this runs on every orchestrator poll (slotPoolSnapshot's limit) and on every lease and
+ * release, and tumwater.json changes only on an edit, so an unchanged file costs one stat
+ * instead of a read + parse + double validate per call. The fallbacks mirror loadConfig's
+ * exactly: a missing file reads as the defaults, a broken one as the unbounded budget. */
 function liveCount(root: string): number {
-  try {
-    return slotCount(loadConfig(root));
-  } catch {
-    return Number.MAX_SAFE_INTEGER;
-  }
+  const { config, missing } = loadConfigCached(root);
+  if (config !== undefined) return slotCount(config);
+  if (missing) return slotCount(defaultConfig());
+  return Number.MAX_SAFE_INTEGER;
 }
 
 /** Slot dirs per root whose release write to slots.json failed in this process; the next claim
