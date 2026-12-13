@@ -5025,7 +5025,8 @@ entries" and "orchestratorAlive is false with no info and reflects pid liveness 
 
 **Guarantee.** `recordSession` never throws and repairs a torn previous line before it appends;
 `readSessions` skips torn, malformed and incomplete lines — including one whose `kind` is outside
-the `PiRunKind` union (`"author"` | `"gate"`) the record type declares.
+the `PiRunKind` union (`"author"` | `"gate"`) the record type declares, and one whose `at` is a
+non-finite number (JSON's `1e400` parses to Infinity).
 
 **Binds.** `src/agent/session-ledger.ts` (`recordSession`, `readSessions`, `isSessionRecord`).
 
@@ -5033,7 +5034,8 @@ the `PiRunKind` union (`"author"` | `"gate"`) the record type declares.
 drops the record without throwing"; `test/session-ledger.test.ts` — "recordSession and readSessions
 round-trip records, skipping malformed lines", "recordSession repairs a torn previous line so the
 next record is not lost", "readSessions skips a line that parses but is not a complete record" and
-"readSessions skips a line whose kind drifted off the run kinds".
+"readSessions skips a line whose kind drifted off the run kinds" and "readSessions skips a line
+whose at stamp parses to Infinity".
 
 ### INV-BP2: a resume continues only into a session of its own kind, agent and cwd
 
@@ -5050,7 +5052,8 @@ tests in `test/session-ledger.test.ts`.
 
 ### INV-BP3: the retention trim never throws and leaves what it cannot rewrite as it was
 
-**Guarantee.** The retention trim drops lines past the window or without a numeric stamp, rewrites
+**Guarantee.** The retention trim drops lines past the window or without a finite numeric stamp
+(a typeof check would keep JSON's `1e400`, which parses to Infinity, forever), rewrites
 only a ledger that changed, leaves an emptied ledger in place, and leaves a ledger it cannot rewrite
 as it was, uncounted and without throwing. The OpenCode and Codex purges count only deletes that
 exited 0; a missing or failing binary costs nothing but the count. A Codex delete that fails (or a
@@ -5071,7 +5074,8 @@ its id unrecorded, so the next pass redoes it; the file passes do not run after 
 **Pinned by.** `test/session-ledger-prune.test.ts` — "pruneSessionLedgers leaves a ledger it cannot
 rewrite as it was and counts nothing for it", "pruneSessionLedgers does not rewrite a ledger with
 nothing past the window", "pruneSessionLedgers empties a fully stale ledger in place and ages out a
-non-numeric stamp", "pruneOpencodeSessions counts only deletes that succeeded and never throws",
+non-numeric stamp", "pruneSessionLedgers ages out an Infinity stamp (JSON 1e400), which a typeof
+check would keep", "pruneOpencodeSessions counts only deletes that succeeded and never throws",
 "pruneCodexSessions deletes each expired codex session with --force and keeps the fresh one",
 "pruneCodexSessions removes the rollout when the delete fails", "pruneCodexSessions spares a session
 whose id was resumed fresh within the window", "pruneCodexSessions never passes a session name to

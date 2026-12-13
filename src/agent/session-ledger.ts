@@ -119,7 +119,9 @@ export function readSessions(dir: string): SessionRecord[] {
  * a record and must be skipped like a torn one: the claude resume check turns `cwd` and `id`
  * into a filesystem path (claudeBackend's claudeResumableRecord), and an absent `cwd` there
  * throws a TypeError from `undefined.replace` instead of degrading to "no resumable
- * session". Validating in the one reader keeps every consumer's `SessionRecord` a real one. */
+ * session". Validating in the one reader keeps every consumer's `SessionRecord` a real one.
+ * `at` must be a finite number: JSON's `1e400` parses to Infinity, which is a number but
+ * would slip a non-stamp into the record and never age out of a prune pass. */
 function isSessionRecord(value: unknown): value is SessionRecord {
   if (!isJsonObject(value)) return false;
   return (
@@ -128,7 +130,7 @@ function isSessionRecord(value: unknown): value is SessionRecord {
     (value.kind === "author" || value.kind === "gate") &&
     typeof value.name === "string" &&
     typeof value.cwd === "string" &&
-    typeof value.at === "number" &&
+    typeof value.at === "number" && Number.isFinite(value.at) &&
     (value.model === undefined || typeof value.model === "string")
   );
 }
@@ -204,7 +206,9 @@ export function pruneSessionLedgers(sessionsRoot: string, days: number): number 
         dropped += 1; // Malformed line: no timestamp to keep, so it ages out.
         continue;
       }
-      if (typeof at === "number" && at >= cutoff) kept.push(line);
+      // Number.isFinite, not typeof: JSON's `1e400` parses to Infinity, which passes a
+      // typeof check and `>= cutoff`, pinning a hand-edited line in the ledger forever.
+      if (typeof at === "number" && Number.isFinite(at) && at >= cutoff) kept.push(line);
       else dropped += 1;
     }
     if (kept.length !== lines.length) {

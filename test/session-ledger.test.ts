@@ -84,6 +84,21 @@ test("readSessions skips a line whose kind drifted off the run kinds", () => {
   assert.equal(latestSession(dir, "gate"), null);
 });
 
+test("readSessions skips a line whose at stamp parses to Infinity", () => {
+  const dir = tmpdir();
+  const good = record({ kind: "author", name: "author" });
+  recordSession(dir, good);
+  // JSON's 1e400 literal parses to Infinity: a number, so a typeof check accepts it, but a
+  // hand-edited line carrying it would enter SessionRecord as a non-stamp and never age out
+  // of a prune pass. A non-finite stamp is not a record.
+  fs.appendFileSync(
+    sessionLedgerPath(dir),
+    '{"agent":"pi","kind":"author","id":"x","name":"n","cwd":"/wt","at":1e400}\n',
+  );
+  assert.deepEqual(readSessions(dir), [good]);
+  assert.deepEqual(latestSession(dir), good, "an Infinity-stamped newest line does not shadow a valid one");
+});
+
 test("latestSession and resumableSession pick the newest of the run's kind, not the newest overall", () => {
   const dir = tmpdir();
   // The hazard: a conflict resolver's gate run shares the author's dir and is newest overall.

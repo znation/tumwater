@@ -81,6 +81,24 @@ test("pruneSessionLedgers empties a fully stale ledger in place and ages out a n
   assert.equal(fs.statSync(sessionLedgerPath(dir)).size, 0);
 });
 
+test("pruneSessionLedgers ages out an Infinity stamp (JSON 1e400), which a typeof check would keep", () => {
+  const root = tmpdir();
+  const dir = path.join(root, "feature");
+  fs.mkdirSync(dir);
+  recordSession(dir, record({ at: Date.now() }));
+  // A hand-edited 1e400 parses to Infinity: typeof number passes and Infinity >= cutoff,
+  // so a typeof guard pins the line forever. It must age out like any stale line.
+  fs.appendFileSync(
+    sessionLedgerPath(dir),
+    JSON.stringify({ ...record(), at: 1 }).replace('"at":1}', '"at":1e400}') + "\n",
+  );
+  assert.match(fs.readFileSync(sessionLedgerPath(dir), "utf8"), /"at":1e400/);
+  assert.equal(pruneSessionLedgers(root, 7), 1);
+  const rest = fs.readFileSync(sessionLedgerPath(dir), "utf8");
+  assert.ok(!rest.includes("1e400"), "the Infinity-stamped line is gone");
+  assert.equal(rest.split("\n").filter(Boolean).length, 1, "the fresh line stays");
+});
+
 test("hasResumableSession counts a backend session file but never the ledger itself", () => {
   const root = tmpdir();
   const dir = path.join(root, "missing");
