@@ -353,12 +353,16 @@ test("team report tallies deferred maintenance runs by reason; scoped and deferr
   assert.ok(!("deferredByReason" in JSON.parse((await runCli(root, "report", "--json", "--role", "feature", "--days", "3")).out).series[0]));
   assert.ok(!("deferredByReason" in JSON.parse((await runCli(root, "report", "--json", "--role", "feature", "--since", "6h")).out)));
 
-  // A deferral-free window prints no line and omits the field.
+  // A deferral-free window prints no line and omits the field. The field check reads the day
+  // the fixture's run lives — the fold's empty per-day map must not surface in --json there —
+  // because an empty day omits the key whether or not the zero-means-absent guard holds.
   const clean = makeRepo();
-  writeEvents(clean, [JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1 })]); // retired-name-ok: legacy event field in a fixture
+  writeEvents(clean, [JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1 })]); // retired-name-ok: legacy event field in a fixture
   const cleanMd = await runCli(clean, "report", "--days", "3");
   assert.ok(!cleanMd.out.includes("**Deferred runs by reason:"), "no deferral prints no line");
-  assert.ok(!("deferredByReason" in JSON.parse((await runCli(clean, "report", "--json", "--days", "3")).out).series[0]));
+  const cleanJson = JSON.parse((await runCli(clean, "report", "--json", "--days", "3")).out);
+  assert.ok(!("deferredByReason" in cleanJson.series[cleanJson.series.length - 1]), "the run day's empty map stays out of --json");
+  assert.ok(!("deferredByReason" in cleanJson.series[0]), "an empty day omits the field");
 });
 
 test("team report tallies the GitHub-issues mirror by outcome; scoped and issue-free reports omit it", async () => {
@@ -400,12 +404,16 @@ test("team report tallies the GitHub-issues mirror by outcome; scoped and issue-
   assert.ok(!("githubIssuesByOutcome" in JSON.parse((await runCli(root, "report", "--json", "--role", "feature", "--since", "2d")).out)));
 
   // An issue-free window prints no line and omits the key, so every existing fixture's output
-  // is byte-unchanged.
+  // is byte-unchanged. The key check reads the day the fixture's run lives — the fold's empty
+  // per-day map must not surface in --json there — because an empty day omits the key whether
+  // or not the zero-means-absent guard holds.
   const clean = makeRepo();
-  writeEvents(clean, [JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1 })]); // retired-name-ok: legacy event field in a fixture
+  writeEvents(clean, [JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 1 })]); // retired-name-ok: legacy event field in a fixture
   const cleanMd = await runCli(clean, "report", "--days", "3");
   assert.ok(!cleanMd.out.includes("**GitHub issues by outcome:"), "no mirror event prints no line");
-  assert.ok(!("githubIssuesByOutcome" in JSON.parse((await runCli(clean, "report", "--json", "--days", "3")).out).series[0]));
+  const cleanJson = JSON.parse((await runCli(clean, "report", "--json", "--days", "3")).out);
+  assert.ok(!("githubIssuesByOutcome" in cleanJson.series[cleanJson.series.length - 1]), "the run day's empty map stays out of --json");
+  assert.ok(!("githubIssuesByOutcome" in cleanJson.series[0]), "an empty day omits the key");
 });
 
 test("report --json omits mergedByRole/mergeFailedByRole when no role has either; carries them when one does", async () => {
