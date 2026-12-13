@@ -60,8 +60,8 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
 
 - **Environment and repo setup** — `node`, `node binary`, `git binary`, `repo`, `init`,
   `config key names`, `brief`, `principles`, `bootstrap`, `state dir`.
-- **The agent backends** — `claude auth`/`version`/`api key`, `opencode`, the `codex …` rows,
-  `backend binary`.
+- **The agent backends** — `claude auth`, `claude version`, `claude api key`, `opencode`,
+  the `codex …` rows, `backend binary`.
 - **Budget and contention** — `budget`, `provider waits`, `provider contention`,
   `check contention` (src/doctor/doctor-contention-checks.ts).
 - **Main and the build** — `main's check`, `check` (`checkBuildCheck`,
