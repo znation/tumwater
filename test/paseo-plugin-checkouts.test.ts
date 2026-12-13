@@ -22,6 +22,7 @@ import {
   parseCheckoutsDocument,
   serializeCheckoutsDocument,
   emptyCheckoutsDocument,
+  saveCheckoutsDocument,
   type CheckoutsDocument,
 } from "../paseo-plugin/shared/settings.js";
 import {
@@ -32,6 +33,7 @@ import {
   type WatchNotificationInput,
 } from "../paseo-plugin/shared/watch-lines.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { dieMidWrite, failRenameSyncOn } from "./helpers/fs-faults.js";
 
 interface FakeTimer {
   fn: () => void;
@@ -412,6 +414,42 @@ test("the checkouts document reads a missing or malformed file as empty and roun
     checkouts: [{ cwd: "/r", workspaceId: "w", tumwaterAgentIds: ["a"], lastTs: 5 }],
   };
   assert.deepEqual(parseCheckoutsDocument(JSON.parse(serializeCheckoutsDocument(doc))), doc);
+});
+
+test("a kill landing mid-save leaves the previous document whole and no tmp remnant", () => {
+  const dir = tmpdir("paseo-plugin-checkouts-");
+  const file = path.join(dir, "checkouts.json");
+  const doc: CheckoutsDocument = {
+    version: 1,
+    checkouts: [{ cwd: "/r", tumwaterAgentIds: ["a"], lastTs: 5 }],
+  };
+  saveCheckoutsDocument(file, doc);
+  // The killed write lands its 10-byte prefix on whatever destination the writer chose and
+  // throws as if the process died there: a plain overwrite truncates the target, so the loader
+  // would read the empty document; the tmp+rename writer loses only its tmp.
+  const undo = dieMidWrite();
+  try {
+    assert.throws(() => saveCheckoutsDocument(file, emptyCheckoutsDocument()), /killed mid-write/);
+  } finally {
+    undo();
+  }
+  assert.deepEqual(loadCheckoutsDocument(file), doc, "the saved document survives a mid-write kill");
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes(".tmp-")), []);
+});
+
+test("a failed rename rethrows and leaves the previous document and no tmp remnant", () => {
+  const dir = tmpdir("paseo-plugin-checkouts-");
+  const file = path.join(dir, "checkouts.json");
+  const doc: CheckoutsDocument = { version: 1, checkouts: [{ cwd: "/r", tumwaterAgentIds: [] }] };
+  saveCheckoutsDocument(file, doc);
+  const undo = failRenameSyncOn(file, "boom");
+  try {
+    assert.throws(() => saveCheckoutsDocument(file, emptyCheckoutsDocument()), /boom/);
+  } finally {
+    undo();
+  }
+  assert.deepEqual(loadCheckoutsDocument(file), doc, "the failed save leaves the target whole");
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes(".tmp-")), []);
 });
 
 test("isWatchableState covers running, restarting and down only", () => {

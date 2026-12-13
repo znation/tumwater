@@ -97,9 +97,25 @@ export function loadCheckoutsDocument(file: string): CheckoutsDocument {
   }
 }
 
-/** Write the document to `file`, creating the directory when needed. A write failure throws —
- * the caller decides whether to log it. */
+/** Write the document to `file`, creating the directory when needed — through a tmp+rename, the
+ * harness's atomic write (writeAtomic in src/files/files.ts) applied here: the plugin server is
+ * a long-lived process Paseo restarts and updates, and a kill landing mid-write would leave the
+ * document truncated — which the forgiving loader above then reads as the empty one, silently
+ * dropping every remembered checkout and resume stamp. The tmp name carries the pid so a second
+ * writer process never collides with this one's; a failed write removes the tmp and rethrows, so
+ * the caller (the registry's persist, which logs) sees the failure and the target stays whole. */
 export function saveCheckoutsDocument(file: string, doc: CheckoutsDocument): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, serializeCheckoutsDocument(doc));
+  const tmp = `${file}.tmp-${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, serializeCheckoutsDocument(doc));
+    fs.renameSync(tmp, file); // atomic on POSIX — readers never see a partial file
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true }); // a failed write leaves no tmp remnant behind
+    } catch {
+      // Cleanup must never throw over the failure the caller needs to see.
+    }
+    throw err;
+  }
 }
