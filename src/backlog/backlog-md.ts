@@ -1,4 +1,5 @@
 import { daysBetween } from "../text/datetime.js";
+import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 
 /** The pure markdown layer of the backlog parsers: fence-aware reading of PLANS.md / BUGS.md /
  * QUESTIONS.md text, with no filesystem access — every function here takes the markdown text as
@@ -209,6 +210,27 @@ export function sectionSpan(
     return { heading: i, end: nextSectionHeading(lines, i + 1, fenced) };
   }
   return null;
+}
+
+/** A section's real entries for a writer to rebuild the section around: the lines between its
+ * heading (index `heading`) and its end (exclusive index `end`), with any `_None yet._`
+ * skeleton placeholder dropped — fence-aware, a placeholder quoted inside a fenced block is
+ * quoted content, never the marker — and the edge blanks trimmed. The two writers that file an
+ * entry into a section share it (backlog-write.ts's section append, backlog-write-retire.ts's
+ * retireEntryAt), so neither files an entry above a stale "no entries" placeholder. Readers
+ * that classify a section's structure go through sectionLines/sectionBodyLines instead. */
+export function sectionEntryLines(
+  lines: readonly string[],
+  heading: number,
+  end: number,
+): string[] {
+  const fenced = fenceTracker();
+  const content = lines
+    .slice(heading + 1, end)
+    .filter((line) => fenced.inside(line) || line.trim() !== "_None yet._");
+  trimLeadingBlankLines(content);
+  trimTrailingBlankLines(content);
+  return content;
 }
 
 /** The body lines of one `## <sectionTitle>` section with fenced content stripped: the

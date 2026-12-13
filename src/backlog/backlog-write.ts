@@ -11,7 +11,13 @@
  * shells (src/cli/cli-backlog.ts); the wake of
  * the role that should act stays in cli.ts beside the other command bodies. */
 import path from "node:path";
-import { fenceTracker, headingMetadata, sectionSpan, stripEntryStamp } from "./backlog-md.js";
+import {
+  fenceTracker,
+  headingMetadata,
+  sectionEntryLines,
+  sectionSpan,
+  stripEntryStamp,
+} from "./backlog-md.js";
 import { actionableEntryRanges, type ActionableEntryRange } from "./backlog-index-data.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
@@ -100,15 +106,9 @@ function appendEntryLocked(
   // The section's end is the next real `## ` boundary after its heading — the same
   // fence-aware boundary walk the readers use, through backlog-md.ts's sectionSpan.
   const sectionEnd = span.end;
-  // The section's content between its heading and its end: real entries, with any
-  // `_None yet._` skeleton placeholder dropped (fence-aware — a quoted placeholder line is
-  // quoted content, not the marker) and the edge blanks trimmed.
-  const fencedContent = fenceTracker();
-  const content = lines
-    .slice(sectionIdx + 1, sectionEnd)
-    .filter((line) => fencedContent.inside(line) || line.trim() !== "_None yet._");
-  trimLeadingBlankLines(content);
-  trimTrailingBlankLines(content);
+  // The section's content between its heading and its end: real entries, placeholder dropped
+  // and edge blanks trimmed, through backlog-md.ts's sectionEntryLines.
+  const content = sectionEntryLines(lines, sectionIdx, sectionEnd);
   const rest = lines.slice(sectionEnd);
   // One blank line after the entry block, before whatever follows the section: the trailing blanks
   // the trim above popped were the separator between the section and the next `## ` heading, and

@@ -9,7 +9,7 @@ import { writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { fail } from "../terminal.js";
-import { fenceTracker, sectionSpan, stripEntryStamp } from "./backlog-md.js";
+import { sectionEntryLines, sectionSpan, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
 import { backlogTarget, readEntryLines, withLocatedEntry } from "./backlog-write.js";
 
@@ -139,12 +139,7 @@ function retireEntryAt(
   if (toSpan === null) fail(`no ## ${toSection} section in ${fileName}`);
   const toIdx = toSpan.heading;
   const toEnd = toSpan.end;
-  const fencedContent = fenceTracker();
-  const content = lines
-    .slice(toIdx + 1, toEnd)
-    .filter((line) => fencedContent.inside(line) || line.trim() !== "_None yet._");
-  trimLeadingBlankLines(content);
-  trimTrailingBlankLines(content);
+  const content = sectionEntryLines(lines, toIdx, toEnd);
   const rest = lines.slice(toEnd);
   const out = [
     ...lines.slice(0, toIdx + 1),
