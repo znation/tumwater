@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
   CHECK_DECLARATION_LEAD,
@@ -11,7 +11,7 @@ import {
 import { queuedPrompts } from "../src/inbox/inbox.js";
 import { checkDeclarationStatePath } from "../src/paths.js";
 import { defaultConfig } from "../src/config/config.js";
-import { makeRepo } from "./fixtures/repo-fixtures.js";
+import { makeRepo, skipIfRoot } from "./fixtures/repo-fixtures.js";
 
 // The self-declared check request (src/prompt/check-declaration-request.ts): a project with no
 // deterministic check gets one director prompt, retried at most once a day per main head. These
@@ -174,6 +174,30 @@ test("a successful request records the attempt, so the same head is not re-reque
     submit: () => "",
   });
   assert.equal(again.requested, false, "one millisecond short of a day is still too soon");
+});
+
+test("an attempt-record write that throws reports the error and still counts the prompt as queued", async (t: TestContext) => {
+  if (skipIfRoot(t)) return;
+  const root = makeRepo();
+  // The record lives at .tumwater/check-declaration.json; making .tumwater unwritable makes
+  // writeJsonAtomic's tmp write fail (EACCES) after the enqueue already succeeded.
+  fs.mkdirSync(path.join(root, ".tumwater"), { recursive: true });
+  fs.chmodSync(path.join(root, ".tumwater"), 0o555);
+  try {
+    const res = await requestCheckDeclaration(root, defaultConfig(), {
+      mainHead: "a",
+      now: T,
+      hasPin: async () => false,
+      submit: () => "",
+    });
+    assert.equal(res.requested, true, "the prompt was queued — the record write's failure does not unqueue it");
+    assert.ok(
+      typeof res.error === "string" && res.error.length > 0,
+      `the record write's failure is reported, not thrown: ${res.error}`,
+    );
+  } finally {
+    fs.chmodSync(path.join(root, ".tumwater"), 0o755);
+  }
 });
 
 test("the declaration prompt names the request file and the nothing-to-do line, not the config file", () => {

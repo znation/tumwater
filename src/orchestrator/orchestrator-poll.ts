@@ -343,8 +343,12 @@ export async function pollRequestsAndWatch(ctx: PollContext, state: PollState): 
       directorBusy: ctx.directorInFlight.size > 0,
       mainHead,
     });
-    if (!declaration.requested && declaration.error) {
-      ctx.warn(`could not queue the check declaration: ${declaration.error}`);
+    if (declaration.error) {
+      ctx.warn(
+        declaration.requested
+          ? `the check declaration was queued, but recording the attempt failed: ${declaration.error}`
+          : `could not queue the check declaration: ${declaration.error}`,
+      );
     }
   }
   return { liveConfig, mainHead, now: Date.now() };

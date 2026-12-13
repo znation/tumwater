@@ -2,6 +2,7 @@ import type { TumwaterConfig } from "../config/config-schema.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { checkDeclarationStatePath } from "../paths.js";
 import { isDateInstant } from "../text/datetime.js";
+import { errorMessage } from "../text/text.js";
 import { buildCheckForPoll } from "../build/build-check-poll.js";
 import { directorIdleSlot, submitDirectorPrompt, type DirectorRequestSeams } from "./director-slot.js";
 
@@ -59,7 +60,10 @@ interface RequestCheckDeclarationOptions extends DirectorRequestSeams {
 
 /** The one verdict the orchestrator's poll turns into a request: the declaration was enqueued
  * (`requested`), or the reason it was not. A thrown enqueue is caught into `error` rather than
- * propagated, so a broken inbox can never end the poll loop. */
+ * propagated, so a broken inbox can never end the poll loop — and so is a thrown attempt-record
+ * write: the prompt is already queued at that point, and `requested: true` with an `error` reports
+ * the record write's failure (the retry gate then reads no record and re-offers on a later poll,
+ * which the queued-prompt guard holds to one assignment). */
 interface CheckDeclarationRequestResult {
   requested: boolean;
   error?: string;
@@ -93,7 +97,9 @@ function retryDue(root: string, head: string, now: number): boolean {
  * `opts.directorBusy` is true, when the director holds an unmerged pin, or when the retry gate
  * says the last attempt is too recent. Otherwise it enqueues through the production
  * `submitPrompt`, writes the attempt record, and returns `{ requested: true }`; an enqueue that
- * throws returns `{ requested: false, error }` and writes no record. */
+ * throws returns `{ requested: false, error }` and writes no record. An attempt-record write that
+ * throws (an unwritable `.tumwater`, a full disk) returns `{ requested: true, error }` — the
+ * prompt is queued, the failure is reported, and neither ends the poll loop. */
 export async function requestCheckDeclaration(
   root: string,
   config: TumwaterConfig,
@@ -108,6 +114,14 @@ export async function requestCheckDeclaration(
   if (!retryDue(root, head, now)) return { requested: false };
   const submitted = submitDirectorPrompt(root, checkDeclarationPrompt(), opts);
   if (!submitted.ok) return { requested: false, error: submitted.error };
-  writeJsonAtomic(checkDeclarationStatePath(root), { at: now, head } satisfies CheckDeclarationAttempt);
+  try {
+    writeJsonAtomic(checkDeclarationStatePath(root), { at: now, head } satisfies CheckDeclarationAttempt);
+  } catch (err) {
+    // The prompt is queued; only the retry gate's record is missing. The poll loop has no
+    // catch around this step, so a throw here would end the team over bookkeeping — report
+    // it instead. No record means the next poll's retry gate opens, and the queued-prompt
+    // guard in directorIdleSlot keeps the episode to one assignment.
+    return { requested: true, error: errorMessage(err) };
+  }
   return { requested: true };
 }
