@@ -9,8 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-_None yet._
-
 ### Pin docs/config.md's key-table "What it does" cells' numeric claims — the `review` row's `timeoutSeconds` default 900 and free-reviewer floor 3600, the `githubIssues` row's scan-interval floor 15, its at-most-500 scan cap and its 50 most-recent closed-upstream records, the `logMaxBytes` row's 16 MiB event-log rotation and five kept generations, and the `instances` row's `feature` … `feature-10` at 5 instances — to the code constants that emit them, in a new test/docs-config-table-claims.test.ts, and correct any cell the measurement finds drifted (planned 2026-12-12 by the plan role; no other entry contends for any file this entry touches — the one waiting entry (the docs/cli.md "Scripting the writes" ack-fields pin) takes docs/cli.md and a new test/docs-cli-scripting.test.ts, and main's `## Planned` holds no other entry; no done entry pins these cells — the done how-it-works pins (PLANS-DONE's "Pin docs/how-it-works.md's 'Scheduling' section's prose claims" and "The numeric defaults docs/how-it-works.md quotes are pinned to the code constants") pin the same figures against docs/how-it-works.md, a separate doc surface with its own test files, the done config.md entries remove notify-table rows, and test/config-doc.test.ts pins only table structure — row order against `TOP_LEVEL_KEYS`/`ROLE_ENTRY_KEYS`/`NOTIFY_EVENT_TYPES`, non-empty cells, and literal Default cells against `defaultConfig()` — never the "What it does" cells, while test/docs-config-prose.test.ts pins the opening paragraph and the 1–8 instance range, which this entry does not re-pin; anchors src/config/config-views.ts `REVIEW_TIMEOUT_S`/`FALLBACK_REVIEW_TIMEOUT_S`, src/config/config-validation.ts's `SCAN_INTERVAL_MINUTES` rule, src/github/issue-scan.ts `ISSUES_PER_PAGE`/`MAX_ISSUE_PAGES` (private consts — this entry exports them), src/github/github-issues-state.ts `ISSUE_ROW_LIST_MAX`, src/events/events.ts `EVENTS_MAX_BYTES`/`EVENTS_KEEP`, src/roles/runner-ids.ts `runnerIds`/`runnerCount`'s `RUNNERS_PER_INSTANCE` doubling, test/helpers/doc-claims.ts `collapsedDocText`/`quotedClaim`, and test/docs-config-per-role-gates.test.ts's `configRow` row-lookup precedent; touches the new test/docs-config-table-claims.test.ts, at most the two `export` keywords in src/github/issue-scan.ts, and docs/config.md's four cells only where a claim measures as drifted)
 
 **Goal.** docs/config.md's two key tables are the operator's map of every setting, and four rows
@@ -124,6 +122,66 @@ confirms the `MERGE_CONFLICT_LIMIT` drift. No src file's logic changes.
 - docs/how-it-works.md changes only inside the "## Interruptions" section, and only where a claim
   measures as drifted; every other section of the file is byte-identical.
 - No src file's logic changes; the project's check is green.
+
+### Subtract the dead strike-cap plumbing — nothing increments `unreviewFailures` and nothing sets `GateResult.discarded`, so remove the two unreachable `gate.discarded` branches and the `discarded: true` result variant in src/merge/merge-core.ts, the never-written `discarded` field on `GateResult` in src/review/review.ts, the never-incremented `unreviewFailures` field with its reset and heal lines, and the comments that still promise a three-strike discard, as a behavior-identical cleanup (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting entries take docs/config.md's key-table cells plus a new test/docs-config-table-claims.test.ts and docs/how-it-works.md's Interruptions section plus a new test/docs-how-it-works-interruptions.test.ts, and the one unmerged plan branch takes docs/how-it-works.md's merge-pipeline section plus a new test/docs-how-it-works-merge-pipeline.test.ts; this entry touches no doc's body text and no new test file, and docs/invariants.md's only strike-cap mention is inside the already-retired struck-through INV-I1 block, so no invariant needs updating; the unmerged merge-pipeline pin deliberately rewords docs/how-it-works.md's "up to three strikes" sentence while leaving this plumbing in place and recording it as a cleanup candidate — this entry is that cleanup, and because it removes only unreachable code, the reworded sentence stays true whether this lands first or second; no done entry removed this plumbing — the PLANS-DONE grep hits for "strike" and "discarded" are prompt_discarded, conflict-handback and self-check-revert entries, none touching `GateResult.discarded` or `unreviewFailures`; anchors verified at 87baa9c — `unreviewFailures` is declared in src/runner/runner-state-types.ts, reset once in src/review/review.ts's `reject` closure and healed in src/runner/runner-state-load.ts, and the grep for any increment (`unreviewFailures++`, `unreviewFailures +=`, `unreviewFailures =` non-zero) across src finds none; `discarded?: boolean` on `GateResult` (src/review/review.ts) is never assigned — the only `discarded: true` assignment in src is the return inside merge-core.ts's own unreachable branch, and the grep for `.discarded` reads finds only merge-core.ts's two `if (gate.discarded)` guards, in `settleGateVerdict` and in the conflict re-review closure of `rebasePinThenReview`; the gate producers src/review/review.ts (`reviewPinnedChange`), src/review/review-precheck.ts and src/review/gate-result.ts construct no `discarded`; no test exercises either branch — the test-dir grep for `discarded` near merge-core symbols finds only abort/conflict cases; stale-comment sites measured: src/merge/merge-queue.ts's "governs the strike cap" line, src/runner/runner-state-types.ts's "Past the limit the leftover is discarded" doc, src/runner/runner-state-load.ts's "guard count (mergeConflicts, unreviewFailures)" comment, src/build/build-check.ts and src/build/build-check-scoped.ts's "3-strike discard" comments, src/config/config-schema.ts's "no strike" clause, src/run/run-outcome.ts's two strike mentions, and src/merge/merge-core.ts's own doc comments; touches src/merge/merge-core.ts, src/review/review.ts, src/runner/runner-state-types.ts, src/runner/runner-state-load.ts, the comment-only files above, and the four test files whose assertions name the removed field: test/review-precheck-verdict.test.ts, test/review-precheck-closed.test.ts, test/review.test.ts, test/runner-state.test.ts)
+
+**Goal.** The pre-merge model reviewer was deleted long ago: today's gate is the deterministic
+build-check plus pre-check, and its `GateResult` can be `approved`, `exempt`, `rejected`,
+`aborted` or `failed` — never `discarded`. The strike-cap plumbing built around a discard that
+the gate can no longer emit is dead: `GateResult.discarded` is declared with a doc comment and
+never assigned, so merge-core's two `if (gate.discarded)` guards (the strike-cap discard in
+`settleGateVerdict` and the conflict re-review's discard arm) are unreachable, the
+`discarded?: true` on the settle result variant is never read, and `RunnerState.unreviewFailures`
+is declared, reset on every reject and healed on load, but never incremented — the "up to three
+strikes" counter can only ever be 0. Dead bookkeeping plus comments promising behavior the code
+cannot emit misleads every reader, and the pending merge-pipeline doc pin records this removal as
+the follow-up cleanup.
+
+**Approach.** Pure subtraction, no behavior change, in one pass:
+1. src/review/review.ts: delete the `discarded?: boolean` field and its doc comment from
+   `GateResult`; delete the `state.unreviewFailures = 0;` line in the `reject` closure (the
+   surrounding comment's "reset the failure count" clause goes with it; `recordReview` and the
+   reject bookkeeping stay).
+2. src/merge/merge-core.ts: in `settleGateVerdict`, delete the `if (gate.discarded)` block so a
+   `failed` verdict always keeps the pin and returns `{ kind: "result", result: "review_error" }`;
+   in the conflict re-review closure, delete its `if (gate.discarded)` arm so a failed re-review
+   always returns `{ verdict: "retry" }`; drop `discarded?: true` from the result variant and the
+   strike-cap mentions in this file's doc comments (the `mergeApprovedChange` doc and the
+   `settleGateVerdict` doc keep describing failed-keeps-the-pin, which is now the whole truth).
+3. src/runner/runner-state-types.ts: delete the `unreviewFailures?: number` field and its doc
+   comment; src/runner/runner-state-load.ts: delete the `healOptionalNumber(s,
+   "unreviewFailures")` line and amend the `healNumber` doc comment to drop it from the guard-count
+   example. An old persisted state file carrying the key still loads — the loader reads named
+   fields, extra keys are ignored — so no migration is needed.
+4. Comment-only corrections at the measured stale sites (src/merge/merge-queue.ts, src/build/build-check.ts,
+   src/build/build-check-scoped.ts, src/config/config-schema.ts, src/run/run-outcome.ts): reword
+   each strike mention to describe what the code does — a failed gate verdict keeps the pin for
+   the next re-merge. No logic in those files changes.
+5. Update the four named test files: drop or reword the assertions that name `unreviewFailures`
+   or a strike reset, keeping every other assertion in those files untouched. No test exercised
+   either discard branch, so no test's scenario changes.
+Out of scope, deliberately: docs/how-it-works.md's "up to three strikes" sentence — the waiting
+merge-pipeline pin owns that rewording, and this entry edits no doc body text; `POST_REVIEW_FAILURE_LIMIT`
+(src/review/post-merge-review.ts), the live post-landing review failure cap, stays as it is.
+
+**Files touched.** src/merge/merge-core.ts, src/review/review.ts, src/runner/runner-state-types.ts,
+src/runner/runner-state-load.ts, src/merge/merge-queue.ts, src/build/build-check.ts,
+src/build/build-check-scoped.ts, src/config/config-schema.ts, src/run/run-outcome.ts, and the four
+named test files. No new file, no doc file, no exported API change.
+
+**Acceptance criteria.**
+- A grep of src/ and test/ for `unreviewFailures` finds nothing, and for `gate.discarded` or
+  `discarded: true` in src/merge and src/review finds nothing; `tsc` is clean, so no dangling
+  reference remains anywhere the compiler can see.
+- Behavior is unchanged where it was live: a pinned change whose gate verdict is `failed` still
+  keeps its pin and reports `review_error` (the under-cap path this cleanup leaves standing), and
+  a `rejected` verdict still discards the pin — the project's existing merge and review tests pass
+  without any scenario edited except the four files' removed-field assertions.
+- The comments this entry rewords no longer promise a strike cap, a discarded commit, or a
+  three-strike limit anywhere in src; a reader of merge-core's `settleGateVerdict` sees exactly
+  the shipped behavior: rejected discards, failed keeps the pin, aborted fails closed.
+- The project's check is green, and docs/invariants.md is untouched — its only strike-cap mention
+  sits inside the retired INV-I1 block.
 
 ### Pin docs/how-it-works.md's "The merge pipeline" section's machine-checkable claims — the `mergeApprovedChange` name, the dedicated `_merge` workspace, the `VERIFY_TIER`/`MERGE_TIER` permits, the bugfix prompt's flake list "in the last 24 h", the drain's "oldest eligible kept pin, by its commit's date" order, the `check.gateCommand` off-by-default rule, and the "Errors keep the commit for re-review, up to three strikes" sentence — to the code that emits them, in a new test/docs-how-it-works-merge-pipeline.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for a file's edits — the two waiting entries take docs/config.md's key-table cells and a new test/docs-config-table-claims.test.ts, and docs/how-it-works.md's Interruptions section and a new test/docs-how-it-works-interruptions.test.ts, the latter sharing only the doc file and editing a different section, so a later merge rebases; no done entry pins this section — the done how-it-works pins cover the numeric defaults family (maxConcurrentChecks, permit floor, diskReclaimGB, worktreeIdleReclaimHours, the 4-hour restart cooldown, the daily-cap default), the Updates section's quoted status strings, the Scheduling section, and test/docs-how-it-works.test.ts's check.timeoutSeconds/review.timeoutSeconds cases, and the file's "24 h" hits are the doctor `workspaces` row and the scheduling claim-idle sentences, never this section's flake list; the grep for `mergeApprovedChange`, `_merge`, `VERIFY_TIER`, `KNOWN_FLAKE`, `gateCommand` and "strike" across test/docs-how-it-works.test.ts and test/docs-how-it-works-scheduling.test.ts prints no case over this section's prose; anchors verified at 87baa9c — `mergeApprovedChange` exported (src/merge/merge-core.ts), `mergeWorktreePath` joining `worktreesDir(root)` with `_merge` (src/paths.ts), `VERIFY_TIER = -1` and `MERGE_TIER = VERIFY_TIER - 1` exported (src/merge/merge-author.ts), `KNOWN_FLAKE_WINDOW_MS = DAY_MS` (src/review/known-flakes.ts) read by `flakeCounts` in the run prompt (src/run/run-prompt.ts), `oldestPinFirst` sorting pins by `pinCommitDates` age with unreadable dates last (src/merge/merge-drain.ts), and `gateCommand` optional in `CHECK_KEYS` (src/config/config-schema.ts) and absent from `defaultConfig` (src/config/config.ts); measured drift the implementer re-checks before correcting — the section's "Errors keep the commit for re-review, up to three strikes" sentence promises a pre-merge strike cap the code no longer has: `unreviewFailures` occurs six times in src and nothing increments it (review.ts's reject closure only resets it, runner-state-load.ts only heals it), no path ever sets `GateResult.discarded` true (the pre-merge model reviewer's modules were deleted; `reviewAttempt` now ends at the deterministic diff rules plus the build pre-check), so the strike-cap discard branch in merge-core.ts's `settleGateVerdict` is dead and the doc sentence describes behavior the code cannot emit — the implementer confirms the measurement, then corrects the sentence to describe the shipped behavior (a failed gate verdict's `review_error` keeps the pin for the next re-merge; the failure-count cap the doc may still name is the post-landing review's `POST_REVIEW_FAILURE_LIMIT = 3` in src/review/post-merge-review.ts if the sentence keeps any number), and leaves the dead `discarded` plumbing in place — deleting it is a separate cleanup change, recorded in the run's summary, not this one; touches a new test/docs-how-it-works-merge-pipeline.test.ts and docs/how-it-works.md's "The merge pipeline" section only where a claim measures as drifted)
 
