@@ -1740,6 +1740,42 @@ test("a modelled zero-token run prints Runs by model while Tokens by model stays
   assert.doesNotMatch(sinceMd, /\*\*Tokens by model:/, "the window prints no Tokens by model line either");
 });
 
+test("a modelled run that spent nothing prints Tokens by model while Cost and Estimated by model stay silent, day and --since", () => {
+  // The spend twins gate independently of the token twin: "Tokens by model" keys off
+  // tokensByModel (tokens > 0), while "Cost by model" and "Estimated by model" key off
+  // costByModel and notionalByModel, and zero spend leaves no entry (report-usage-fold.ts's
+  // costUsd !== 0 / notionalCostUsd !== 0 gates). The all-present test cannot see a spend line
+  // coupled to the tokens map; this window — a modelled run reporting tokens at zero spend —
+  // fails only on that.
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 120, costUsd: 0, notionalCostUsd: 0 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const data = collectReport(root, 2);
+  assert.deepEqual(data.series[1]?.tokensByModel, { "acme/m1": 120 }, "the run's tokens pair with its start's model");
+  assert.ok(!("costByModel" in (data.series[1] ?? {})), "zero real spend leaves no costByModel entry");
+  assert.ok(!("notionalByModel" in (data.series[1] ?? {})), "zero notional spend leaves no notionalByModel entry");
+  const since = collectReportSince(root, 2 * 24 * HOUR);
+  assert.deepEqual(since.tokensByModel, { "acme/m1": 120 }, "--since carries the token map");
+  assert.deepEqual(since.costByModel, {}, "--since carries an empty cost map");
+  assert.deepEqual(since.notionalByModel, {}, "--since carries an empty notional map");
+  const dayMd = renderReportMarkdown(data);
+  const sinceMd = renderSinceReportMarkdown(since);
+  // Non-vacuity: both surfaces folded the run — the always-printed role lines carry it.
+  assert.match(dayMd, /\*\*Runs by role:\*\* feature — 1/, "the day folded the run");
+  assert.match(dayMd, /\*\*Tokens by role:\*\* feature — 120/, "the day folded its tokens");
+  assert.match(sinceMd, /\*\*Tokens by role:\*\* feature — 120/, "the window folded its tokens");
+  // The tokens line prints off tokensByModel alone, even with no spend behind it ...
+  assert.match(dayMd, /\*\*Tokens by model:\*\* acme\/m1 — 120/, "the day prints Tokens by model for the modelled run");
+  assert.match(sinceMd, /\*\*Tokens by model:\*\* acme\/m1 — 120/, "the window prints the same line");
+  // ... while both spend lines stay silent: zero spend left no costByModel/notionalByModel entry.
+  assert.doesNotMatch(dayMd, /\*\*Cost by model:/, "zero spend prints no Cost by model line");
+  assert.doesNotMatch(dayMd, /\*\*Estimated by model:/, "zero notional spend prints no Estimated by model line");
+  assert.doesNotMatch(sinceMd, /\*\*Cost by model:/, "the window prints no Cost by model line either");
+  assert.doesNotMatch(sinceMd, /\*\*Estimated by model:/, "the window prints no Estimated by model line either");
+});
+
 test("a run whose start names no model still counts in Tokens by role and window totals, with no model entry", () => {
   const root = tmpdir();
   writeEvents(root, [
