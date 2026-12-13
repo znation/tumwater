@@ -11,13 +11,27 @@ import { DAY_MS, formatAge, isDateInstant } from "../text/datetime.js";
  * ledger is gitignored runtime state under .tumwater/state/ and degrades to "no data" on any
  * missing or malformed file: an observer must never fail a run on bookkeeping. */
 
-/** The flows `qa` exercises, cheapest-first — the ordered menu from plans/qa-role.md, plus the
- * expensive `run (real)` variant. The names are the universe the coverage block renders; a flow
- * recorded by name but absent here (a project-specific flow) still renders, appended after. */
+/** The flows `qa` exercises, cheapest-first — the read-only inspection surfaces (doctor through
+ * completion, each a live CLI dispatch token) sit between the cheap checks and the first flow
+ * that writes or launches (`prompt`), and the expensive `run (real)` variant stays last. The
+ * names are the universe the coverage block renders; a flow recorded by name but absent here (a
+ * project-specific flow) still renders, appended after. */
 export const QA_FLOWS: readonly string[] = [
   "init",
   "status",
   "logs",
+  "doctor",
+  "report",
+  "history",
+  "diff",
+  "reviews",
+  "backlog",
+  "questions",
+  "issues",
+  "salvage",
+  "role",
+  "guide",
+  "completion",
   "prompt",
   "reset-counters",
   "gui",
