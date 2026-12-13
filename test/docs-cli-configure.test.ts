@@ -67,7 +67,9 @@ function configFileBytes(root: string): string {
  * test/helpers/exit-capture.ts), so the capture can carry binary frame bytes around the
  * command's document — walk back from the last `{` to the one document that parses. */
 function parsedJson(stdout: string): Record<string, unknown> {
-  for (let i = stdout.lastIndexOf("{"); i >= 0; i = stdout.lastIndexOf("{", i - 1)) {
+  // The `i > 0` guard: lastIndexOf("{", -1) clamps to position 0, so a capture that opens with
+  // `{` and never parses would re-test index 0 forever — the guard ends the walk-back at 0.
+  for (let i = stdout.lastIndexOf("{"); i >= 0; i = i > 0 ? stdout.lastIndexOf("{", i - 1) : -1) {
     try {
       const value: unknown = JSON.parse(stdout.slice(i));
       if (value !== null && typeof value === "object" && !Array.isArray(value))
@@ -100,6 +102,14 @@ function ackFields(row: string, pattern: RegExp): string[] {
 const SET_ACK_FIELDS = /`set` answers `\{([^}]*)\}`/;
 const UNSET_ACK_FIELDS = /`unset` `\{([^}]*)\}`/;
 const NOTIFY_ACK_FIELDS = /answers one `\{([^}]*)\}` object/;
+
+test("docs-cli-configure: parsedJson extracts the document and fails cleanly on brace-first noise", () => {
+  assert.deepEqual(parsedJson('{"command":"config","status":"ok"}'), { command: "config", status: "ok" });
+  // A capture that opens with `{` but never parses (a torn write, frame noise) must reach the
+  // assertion below: lastIndexOf("{", -1) clamps to position 0, so an unguarded walk-back
+  // re-tests index 0 forever and the run hangs instead of failing.
+  assert.throws(() => parsedJson("{ frame noise, never valid json"), /no JSON document/);
+});
 
 // --- the config verbs: bare dump, get, set, unset ---
 
