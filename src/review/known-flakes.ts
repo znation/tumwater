@@ -10,7 +10,7 @@
  * it is exactly the attribution this memory exists to avoid making twice. */
 
 import { DAY_MS } from "../text/datetime.js";
-import { TUMWATER_SOURCE, tryOrWarn, warnEventBestEffort, type HarnessEvent } from "../events/events.js";
+import { TUMWATER_SOURCE, tryOrWarn, warnEventBestEffort, warningMessage, type HarnessEvent } from "../events/events.js";
 import { readEventsSince } from "../events/event-window.js";
 import { increment } from "../collections.js";
 import { normalizeClusterKey } from "../failure/failure-cluster.js";
@@ -50,9 +50,9 @@ export const MERGE_FLAKY_WARNING_PREFIX = "merge check failed then passed on ret
 function flakeWarningKeys(events: readonly HarnessEvent[], cutoffMs?: number): string[] {
   const keys: string[] = [];
   for (const e of events) {
-    if (e.type !== "warning" || typeof e.message !== "string") continue;
+    const message = warningMessage(e);
+    if (message === null) continue;
     if (cutoffMs !== undefined && typeof e.ts === "number" && e.ts < cutoffMs) continue;
-    const message = e.message;
     const prefix = [FLAKY_WARNING_PREFIX, MERGE_FLAKY_WARNING_PREFIX].find((p) => message.includes(p));
     if (prefix === undefined) continue;
     keys.push(normalizeClusterKey(message.slice(message.indexOf(prefix) + prefix.length)));
