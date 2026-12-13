@@ -433,6 +433,36 @@ test("a valued role write flag followed by another flag refuses with its own nee
   assert.match(r.stderr, /--instructions-file needs a value \(the next token "--quiet-hours" is a flag, not a value\)/);
 });
 
+test("role --notes-file and --instructions-file refuse an empty value by name, leaving prior state untouched", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "cli role empty file values");
+
+  // The gate above refuses a missing value or a `--`-token value; an empty-string token is
+  // neither (it is not trailing and does not start with `--`), so the write helper's own
+  // `|| fail` guard is what refuses it — naming the flag, instead of reading "" as a path
+  // that fails deep with a misleading "cannot read prompt file". The refusal lands before any
+  // write, so a prior note and instruction survive it.
+  const notesFile = path.join(repo, "n.md");
+  fs.writeFileSync(notesFile, "use team.ts");
+  let r = await cli(repo, "role", "feature", "--notes-file", notesFile);
+  assert.equal(r.code, 0);
+  const notes = roleNotesPath(repo, "feature");
+  r = await cli(repo, "role", "feature", "--notes-file", "");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--notes-file needs a path/);
+  assert.equal(fs.readFileSync(notes, "utf8"), "use team.ts");
+
+  const config = () => readJson<TeamConfigFile>(path.join(repo, "tumwater.json"));
+  const instFile = path.join(repo, "inst.md");
+  fs.writeFileSync(instFile, "keep me");
+  r = await cli(repo, "role", "feature", "--instructions-file", instFile);
+  assert.equal(r.code, 0);
+  r = await cli(repo, "role", "feature", "--instructions-file", "");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /--instructions-file needs a path/);
+  assert.equal(config().roles.feature.instructions, "keep me");
+});
+
 test("role validates its arguments like every other command", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli role validation");
