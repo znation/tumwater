@@ -24,4 +24,12 @@ if (!fs.existsSync(cli)) {
   process.exit(1);
 }
 const result = spawnSync(process.execPath, [cli, ...process.argv.slice(2)], { stdio: "inherit" });
+// A signal-killed CLI (OOM, external kill) has a null status: exit 1 as before, but name the
+// signal so the death is not silent (the editor runner names signals the same way).
+if (result.signal) {
+  console.error(
+    `npm run tumwater: the compiled CLI was killed by ${result.signal}; no exit code to propagate.`,
+  );
+  process.exit(1);
+}
 process.exit(result.status ?? 1);

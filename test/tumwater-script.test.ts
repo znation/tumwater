@@ -9,7 +9,8 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 // scripts/tumwater.mjs — the `npm run tumwater` dev entry point the package exposes beside the
 // installed bin. It resolves the compiled CLI beside its own directory, names the missing-build
 // fix instead of letting the spawn die on a raw ERR_MODULE_NOT_FOUND for dist/src/cli.js, and
-// passes every argument through with the CLI's exit code. It runs before any compile and is
+// passes every argument through with the CLI's exit code, and names a signal-killed CLI instead
+// of exiting 1 silently. It runs before any compile and is
 // otherwise untested (release-status and stamp-build are the precedent for driving a scripts/
 // module as a subprocess), so these tests copy it into throwaway trees whose dist/ side is under
 // their control: only then can both the guard and the passthrough be reached offline.
@@ -53,8 +54,9 @@ test("tumwater.mjs passes every argument to the compiled CLI and propagates its 
   assert.equal(r.stdout, 'ARGS:["status","--json","extra"]\n');
 });
 
-test("tumwater.mjs exits 1 when the CLI is killed by a signal and reports no status", () => {
+test("tumwater.mjs exits 1 when the CLI is killed by a signal and names the signal", () => {
   const root = layout('process.kill(process.pid, "SIGKILL");\n');
   const r = run(root, "version");
   assert.equal(r.status, 1);
+  assert.match(r.stderr, /npm run tumwater: the compiled CLI was killed by SIGKILL/);
 });
