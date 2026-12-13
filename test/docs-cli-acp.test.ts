@@ -21,6 +21,7 @@ import { PassThrough } from "node:stream";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tableRowText } from "./helpers/doc-claims.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { startRpcServer } from "../src/acp/acp-rpc.js";
@@ -55,12 +56,7 @@ const FEED_TS = `${ROOT}/src/acp/acp-feed.ts`;
 /** The row: the one table line of the "Watch, check, steer, control, audit" table that opens
  * with this entry's name, whitespace-collapsed so a claim matches one regex. */
 function acpRow(): string {
-  const row = fs
-    .readFileSync(DOC_PATH, "utf8")
-    .split("\n")
-    .find((line) => line.startsWith("| Speak the team to Paseo |"));
-  assert.ok(row, "docs/cli.md no longer has a `| Speak the team to Paseo |` table row");
-  return row.replace(/\s+/g, " ");
+  return tableRowText(DOC_PATH, "Speak the team to Paseo");
 }
 
 function readSource(file: string): string {

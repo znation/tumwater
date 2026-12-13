@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { oneLine } from "./helpers/oracles.js";
+import { tableRowText } from "./helpers/doc-claims.js";
 import { readJson } from "./helpers/json-read.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import type { TeamConfigFile } from "./fixtures/config-fixtures.js";
@@ -46,12 +46,9 @@ const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_PATH = `${ROOT}/docs/cli.md`;
 const NO_MODELS = "/nonexistent/tumwater-test-models.json";
 
-/** The row's text with its table pipes stripped, whitespace-collapsed. */
+/** The "Watch one role" table row's text, whitespace-collapsed. */
 function roleRowText(): string {
-  const lines = fs.readFileSync(DOC_PATH, "utf8").split("\n");
-  const row = lines.find((line) => line.startsWith("| Watch one role |"));
-  assert.ok(row, "docs/cli.md no longer has a `Watch one role` row");
-  return oneLine(row!);
+  return tableRowText(DOC_PATH, "Watch one role");
 }
 
 /** cli-role-command.ts's write-flag SPEC constants at source level: each

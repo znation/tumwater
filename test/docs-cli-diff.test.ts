@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
+import { tableRowText } from "./helpers/doc-claims.js";
 import { initProject } from "../src/init/init.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo, sh } from "./fixtures/repo-fixtures.js";
@@ -60,14 +61,9 @@ const MSG_WIDGET = "add widget.md";
 const MSG_DOCS = "add docs/a.md";
 
 /** The row: the one table line of the "Watch, check, steer, control, audit" table that opens
- * with this entry's name. */
+ * with this entry's name, whitespace-collapsed so a claim matches one regex. */
 function diffRow(): string {
-  const row = fs
-    .readFileSync(DOC_PATH, "utf8")
-    .split("\n")
-    .find((line) => line.startsWith("| See a role's pending change |"));
-  assert.ok(row, "docs/cli.md no longer has a `| See a role's pending change |` table row");
-  return row;
+  return tableRowText(DOC_PATH, "See a role's pending change");
 }
 
 /** Every dashed flag token in a text, read with the leading character a flag may follow

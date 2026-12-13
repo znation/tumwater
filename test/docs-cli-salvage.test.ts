@@ -26,7 +26,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
 import { makeRepo, writeConfig, tmpdir } from "./fixtures/repo-fixtures.js";
 import { OLDER_TEXT, NEWER_TEXT, seedSalvage, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
 import { captureStdout } from "./helpers/exit-capture.js";
@@ -48,10 +48,7 @@ function srcText(rel: string): string {
 /** The "Read a kept patch" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  const doc = fs.readFileSync(DOC_PATH, "utf8");
-  const row = doc.split("\n").find((l) => l.startsWith("| Read a kept patch |"));
-  assert.ok(row !== undefined, "docs/cli.md's table no longer has a `Read a kept patch` row");
-  return row.replace(/\s+/g, " ");
+  return tableRowText(DOC_PATH, "Read a kept patch");
 }
 
 test("docs-cli-salvage: the row's list claim is renderSalvageRows' position-ordered rows naming file, saved-ago, size and the deadline from the patch's own age and the configured window", async () => {

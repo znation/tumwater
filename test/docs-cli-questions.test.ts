@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { expectFailAsync } from "./helpers/exit-capture.js";
 import { fakeReq, captureJson } from "./fakes/fake-res.js";
@@ -64,10 +64,7 @@ function srcText(rel: string): string {
 /** The "Answer open questions" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  const doc = fs.readFileSync(DOC_PATH, "utf8");
-  const row = doc.split("\n").find((l) => l.startsWith("| Answer open questions |"));
-  assert.ok(row !== undefined, "docs/cli.md's table no longer has an `Answer open questions` row");
-  return row.replace(/\s+/g, " ");
+  return tableRowText(DOC_PATH, "Answer open questions");
 }
 
 /** The shared QUESTIONS.md fixture: three open questions (one undated, one dated with an
