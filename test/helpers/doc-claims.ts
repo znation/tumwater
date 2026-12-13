@@ -15,7 +15,8 @@ export function collapsedDocText(file: string): string {
  * sentence fails pointing at itself.
  * Readers: test/docs-config-prose.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts, test/docs-cli-issues.test.ts,
- * test/docs-cli-guide.test.ts, test/docs-cli-questions.test.ts, and the
+ * test/docs-cli-guide.test.ts, test/docs-cli-questions.test.ts,
+ * test/docs-cli-status.test.ts, and the
  * how-it-works pins for backlog-files, configuration, gh-spawn, interruptions,
  * merge-pipeline, more-controls, prompts, scheduling, setup-run and spend. */
 export function quotedClaim(text: string, label: string, pattern: RegExp): RegExpMatchArray {
@@ -31,7 +32,7 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * test/docs-cli-guide.test.ts, test/docs-cli-issues.test.ts,
  * test/docs-cli-questions.test.ts,
  * test/docs-cli-role.test.ts, test/docs-cli-salvage.test.ts,
- * test/docs-cli-salvage-mutate.test.ts. */
+ * test/docs-cli-salvage-mutate.test.ts and test/docs-cli-status.test.ts. */
 export function tableRowText(file: string, rowLabel: string): string {
   const row = fs
     .readFileSync(file, "utf8")
@@ -44,7 +45,8 @@ export function tableRowText(file: string, rowLabel: string): string {
 /** A doc's `## <heading>` section's text: from the heading line up to the next `##` heading or
  * end of file, whitespace-collapsed so a wrapped sentence still matches one regex; a moved or
  * removed heading fails by name.
- * Readers: test/docs-how-it-works-configuration.test.ts,
+ * Readers: test/docs-cli-scripting.test.ts,
+ * test/docs-how-it-works-configuration.test.ts,
  * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-merge-pipeline.test.ts,
  * test/docs-how-it-works-prompts.test.ts, test/docs-how-it-works-setup-run.test.ts,
  * test/docs-how-it-works-spend.test.ts. */

@@ -21,7 +21,7 @@ export function repoRoot(from: string): string {
  * to source text, where `root` is the repo root (or the src/ directory).
  * Readers: test/docs-cli-issues.test.ts, test/docs-cli-questions.test.ts,
  * test/docs-cli-salvage.test.ts, test/docs-cli-salvage-mutate.test.ts,
- * test/docs-feature-doctor.test.ts,
+ * test/docs-cli-status.test.ts, test/docs-feature-doctor.test.ts,
  * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-prompts.test.ts,
  * test/gitignore-runtime-state.test.ts. */
 export function fileUnder(root: string, rel: string): string {
