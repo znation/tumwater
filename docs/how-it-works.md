@@ -696,7 +696,8 @@ anchor, or when git cannot read the range — its absence never fails a run.
 `tumwater.json` is untracked and seeded from the tracked `tumwater.example.json`; edit the example
 to share a baseline with collaborators. It sets enabled roles, provider, model, and thinking level
 (globally or per role), run intervals, sleep lengths, and the settings above. Edits apply within
-~2 s while the team runs, and each one logs a `config_changed` event. From the terminal,
+~2 s while the team runs; changes log a `config_changed` event naming the keys, with concurrency
+and retention changes logging their own events. From the terminal,
 `tumwater config get <key>` reads one resolved value, `tumwater config set <key> <value>`
 writes one, and `tumwater config unset <key>` removes one (the inverse of `set`, so a value
 reverts to its default or disappears from its map or section); `tumwater config edit` rewrites
@@ -712,8 +713,8 @@ stale settings.
 - **Custom roles:** add `customRoles` entries by hand or by prompting the director ("add a role
   named X that does Y"). The web dashboard marks them with a `custom` tag.
 - **Backend binary:** each backend resolves its own: `TUMWATER_<ID>_BIN`, then `backends.<id>.bin`
-  (pi also reads the legacy top-level `agentBin`), then the backend's default binary (`pi` or
-  `claude`) on PATH.
+  (pi also reads the legacy top-level `agentBin`), then the backend's default binary (`pi`,
+  `claude`, `opencode`, or `codex`) on PATH.
 
 ## More controls
 

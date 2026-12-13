@@ -49,7 +49,10 @@ import { archiveAtTeamStart } from "../backlog/backlog-archive.js";
 import { ModelCheckGate, type ModelCheckProber } from "../model-check/model-check-gate.js";
 import type { ModelCheckPolicy } from "../model-check/model-check.js";
 
-const POLL_MS = 2000;
+/** The scheduler cycle's sleep, in ms: the live config reloader is polled once per cycle, so a
+ * written edit is applied on the next poll — the ~2 s apply figure docs/how-it-works.md's
+ * Configuration section promises (pinned by test/docs-how-it-works-configuration.test.ts). */
+export const POLL_MS = 2000;
 
 interface RunOptions {
   root: string;
