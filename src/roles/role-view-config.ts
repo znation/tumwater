@@ -17,6 +17,7 @@ import { objectOrEmpty } from "../files/json-object.js";
 import { canonicalRoleId } from "./legacy-role-ids.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../team/team-orchestrator-info.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
+import type { RoleOverrideFields } from "./role-view-types.js";
 
 /** The roles.<base> entry the FILE actually holds, or undefined when the file never set
  * that role. Needed only for the seeded per-role fields: overlayDefaults fills every
@@ -139,13 +140,7 @@ export function resolveRoleConfig(
  * seeds every built-in role's minRunIntervalSeconds from the catalog, so the merged value
  * would make steward/qa/... always look overridden and the drawer's clear a no-op. Each is
  * present only when the file sets it, so a payload with no overrides stays byte-identical. */
-export function overrideFieldsOf(root: string, base: string): {
-  minRunIntervalOverride?: number;
-  providerOverride?: string;
-  modelOverride?: string;
-  thinkingOverride?: string;
-  backendOverride?: string;
-} {
+export function overrideFieldsOf(root: string, base: string): RoleOverrideFields {
   // The roles.<base>.minRunIntervalSeconds override, resolved through the base role like the
   // cap, quiet hours and instructions — an instance id shows (and can edit) the override its
   // runs carry. Presence is judged against the FILE (rawRoleEntry), not the merged cfg:

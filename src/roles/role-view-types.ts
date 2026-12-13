@@ -13,11 +13,40 @@ import type { FilingRow } from "../observer/feedback-filings.js";
 import type { ChainTierInfo } from "../team/team-orchestrator-info-types.js";
 import type { CiParityStatus } from "../status/status-polls.js";
 
+/** The role's raw per-role override fields as one unit — "what does the role's FILE override
+ * on its own?": the roles.<base>.minRunIntervalSeconds/provider/model/thinking/backend values,
+ * each present only when the file sets it (presence judged against the FILE, not the merged
+ * config — see overrideFieldsOf). The one name of the five-field group: a sixth override
+ * field lands here once, not in every copy. Readers: `RoleViewPayload` extends it (the
+ * payload contract), role-view-payload.ts's `AssemblePayloadParams` and role-view-config.ts's
+ * `overrideFieldsOf` name it. The dashboard reads the fields off the payload individually
+ * (gui-client-drawer-config.ts, gui-client-run-act.ts) — a String.raw region, no import. */
+export interface RoleOverrideFields {
+  /** The role's own min-run-interval override (roles.<base>.minRunIntervalSeconds), present
+   * only when set — so a payload without one renders the team default and every existing
+   * `role --json` golden stays byte-identical. */
+  minRunIntervalOverride?: number;
+  /** The role's own raw provider override (the FILE's roles.<base>.provider), present only
+   * when the file sets it — distinct from the resolved `provider` field, which merges the
+   * top-level value. Read through the base role, so an instance id shows the override its
+   * runs carry. Absent when unset, so a payload without one stays byte-identical. */
+  providerOverride?: string;
+  /** The role's own raw model override (roles.<base>.model), present only when set. */
+  modelOverride?: string;
+  /** The role's own raw thinking override (roles.<base>.thinking), present only when set. */
+  thinkingOverride?: string;
+  /** The role's own raw backend override (roles.<base>.backend), present only when the file
+   * sets it — distinct from the resolved `backend` field, which reflects selectors and the
+   * top-level agent. Read through the base role, so an instance id shows the override its
+   * runs carry. Absent when unset, so a payload without one stays byte-identical. */
+  backendOverride?: string;
+}
+
 /** The payload the role page renders: the persisted RunnerState plus the display-only
  * fields the role collector derives (model/backend wiring, tier, context window, queue,
  * instructions and notes). One shape shared by the CLI `roles view` and the dashboard's
  * role pages. */
-export interface RoleViewPayload {
+export interface RoleViewPayload extends RoleOverrideFields {
   /** The role's id as the caller named it. */
   id: string;
   /** The catalog title, or "user-defined role" for a customRoles entry. */
@@ -82,24 +111,6 @@ export interface RoleViewPayload {
   chainStep: ChainTierInfo | null;
   /** The effective min-run interval: the role's override or the global value. */
   minRunIntervalSeconds: number;
-  /** The role's own min-run-interval override (roles.<base>.minRunIntervalSeconds), present
-   * only when set — so a payload without one renders the team default and every existing
-   * `role --json` golden stays byte-identical. */
-  minRunIntervalOverride?: number;
-  /** The role's own raw provider override (the FILE's roles.<base>.provider), present only
-   * when the file sets it — distinct from the resolved `provider` field, which merges the
-   * top-level value. Read through the base role, so an instance id shows the override its
-   * runs carry. Absent when unset, so a payload without one stays byte-identical. */
-  providerOverride?: string;
-  /** The role's own raw model override (roles.<base>.model), present only when set. */
-  modelOverride?: string;
-  /** The role's own raw thinking override (roles.<base>.thinking), present only when set. */
-  thinkingOverride?: string;
-  /** The role's own raw backend override (roles.<base>.backend), present only when the file
-   * sets it — distinct from the resolved `backend` field, which reflects selectors and the
-   * top-level agent. Read through the base role, so an instance id shows the override its
-   * runs carry. Absent when unset, so a payload without one stays byte-identical. */
-  backendOverride?: string;
   /** The configured parallel-runner count (roles.<base>.instances), present only when set —
    * so a payload without one stays byte-identical to before. Resolved through the base role
    * like the min-run-interval override, so an instance id shows the count its runs carry. */

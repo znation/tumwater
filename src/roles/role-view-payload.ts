@@ -8,7 +8,7 @@
  * shape lives in role-view-types.ts. */
 
 import type { FallbackModelConfig, TumwaterConfig } from "../config/config-schema.js";
-import type { RoleViewPayload } from "./role-view-types.js";
+import type { RoleOverrideFields, RoleViewPayload } from "./role-view-types.js";
 import { enabledRoleIds, isCustomRole } from "../config/config.js";
 import { DIRECTOR_ROLE, roleTier } from "./roles.js";
 import { baseRoleOf } from "./runner-ids.js";
@@ -33,8 +33,9 @@ export interface RoleScheduleView {
   lastRunEndedAt?: number;
 }
 
-/** The pieces `rolePayload`'s collectors resolve, passed whole to the payload builders. */
-interface AssemblePayloadParams {
+/** The pieces `rolePayload`'s collectors resolve, passed whole to the payload builders. The
+ * five per-role override fields come in as one `RoleOverrideFields` unit. */
+interface AssemblePayloadParams extends RoleOverrideFields {
   role: string;
   resolved: { title: string; find: string };
   cfg: TumwaterConfig;
@@ -51,11 +52,6 @@ interface AssemblePayloadParams {
   billingBackend?: string;
   billingWindow?: string;
   chainStep: ChainTierInfo | null;
-  minRunIntervalOverride?: number;
-  providerOverride?: string;
-  modelOverride?: string;
-  thinkingOverride?: string;
-  backendOverride?: string;
   base: string;
   note: string | null;
   noteSavedAt: number | null;

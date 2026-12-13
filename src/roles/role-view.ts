@@ -54,7 +54,6 @@ export function rolePayload(
   const { dailyCap, dailyCapHitAt } = dailyCapOf(root, cfg, role, now, state);
   const { note, noteSavedAt, noteBytes, lessons, lessonsUsage, quietHours, contextWindow } = notesAndWindowsOf(root, cfg, role, now, modelsPath);
   const overrides = overrideFieldsOf(root, base);
-  const { minRunIntervalOverride, providerOverride, modelOverride, thinkingOverride, backendOverride } = overrides;
   const { flowCoverage, filings, ciParity } = observerLedgers(role, root, now, cfg);
   const paused = runnerPaused(new Set(pausedRoles(root)), role);
   const imageInfo = roleImageInfo(cfg, role, modelsPath, readPiListedModels(root));
@@ -72,11 +71,7 @@ export function rolePayload(
     billingBackend,
     billingWindow,
     chainStep,
-    minRunIntervalOverride,
-    providerOverride,
-    modelOverride,
-    thinkingOverride,
-    backendOverride,
+    ...overrides,
     base,
     paused,
     imageInput: imageInfo.imageInput,
