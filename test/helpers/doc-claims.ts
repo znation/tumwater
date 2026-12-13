@@ -15,9 +15,9 @@ export function collapsedDocText(file: string): string {
  * sentence fails pointing at itself.
  * Readers: test/docs-config-prose.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts, test/docs-cli-issues.test.ts,
- * test/docs-cli-questions.test.ts, and the how-it-works pins for backlog-files,
- * configuration, gh-spawn, interruptions, merge-pipeline, more-controls, prompts,
- * scheduling, setup-run and spend. */
+ * test/docs-cli-guide.test.ts, test/docs-cli-questions.test.ts, and the
+ * how-it-works pins for backlog-files, configuration, gh-spawn, interruptions,
+ * merge-pipeline, more-controls, prompts, scheduling, setup-run and spend. */
 export function quotedClaim(text: string, label: string, pattern: RegExp): RegExpMatchArray {
   const match = pattern.exec(text);
   assert.ok(match, `${label}: the doc no longer contains /${pattern.source}/`);
@@ -28,7 +28,8 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * a claim wrapped across the table's cell still matches one regex; a moved or renamed row fails
  * by name.
  * Readers: test/docs-cli-acp.test.ts, test/docs-cli-diff.test.ts,
- * test/docs-cli-issues.test.ts, test/docs-cli-questions.test.ts,
+ * test/docs-cli-guide.test.ts, test/docs-cli-issues.test.ts,
+ * test/docs-cli-questions.test.ts,
  * test/docs-cli-role.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts. */
 export function tableRowText(file: string, rowLabel: string): string {
