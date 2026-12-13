@@ -287,10 +287,11 @@ function inPath(f: string, path: string | undefined): boolean {
  * so they appear in the file list alone. */
 async function cappedWorkingDiff(wt: string, spec: string[] = []): Promise<string> {
   const full = await gitTryOrEmpty(wt, "diff", "HEAD", ...spec);
-  if (full.length <= DIFF_MAX_BYTES) return full;
+  const fullBytes = Buffer.byteLength(full, "utf8");
+  if (fullBytes <= DIFF_MAX_BYTES) return full;
   const stat = await gitTryOrEmpty(wt, "diff", "--stat", "HEAD", ...spec);
   return (
-    `[uncommitted diff truncated: the full diff is ${full.length} bytes; showing --stat]\n\n` + stat
+    `[uncommitted diff truncated: the full diff is ${fullBytes} bytes; showing --stat]\n\n` + stat
   );
 }
 

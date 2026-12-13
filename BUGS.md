@@ -6,28 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### Diff truncation caps compare string `.length` (UTF-16 code units) against `*_MAX_BYTES`, so a multi-byte diff can pass the cap and the truncation note reports code units as bytes (found by the bugfix role 2026-12-13)
-
-Symptom: the diff-size caps named in bytes are measured in string length, which counts UTF-16
-code units, not bytes. `src/git/git-diff.ts` `aheadOfMainDiff` compares `full.length <= maxBytes`
-and reports `the full ahead-of-main diff is ${full.length} bytes`; its section-fit loop uses
-`out.length + d.length + 2 > maxBytes`; `interdiffDiff` (or the interdiff path near it) compares
-`out.length <= maxBytes` and reports `${out.length} bytes`. `src/change/change-data.ts`
-`cappedWorkingDiff` does the same (`full.length <= DIFF_MAX_BYTES`, then
-`the full diff is ${full.length} bytes`). A diff whose content is multi-byte UTF-8 (em dashes,
-CJK, emoji — ordinary in this repo's own diffs) passes the cap at up to ~3-4x the named byte
-bound, and the truncation note's "bytes" figure understates the true size.
-
-How to reproduce: feed `aheadOfMainDiff` (or `cappedWorkingDiff` via a worktree diff) a patch
-over DIFF_MAX_BYTES in bytes but under it in characters — e.g. a line of CJK characters — and
-observe the full patch returned untruncated, or the note's byte count disagreeing with
-`Buffer.byteLength(patch)`. (Confirmed by reading the sites this run; no scratch repro written.)
-
-Suspected cause: `.length` on a JS string is code units; the constant and the note both say
-bytes. The fix is `Buffer.byteLength(s)` at each comparison and in each note, applied everywhere
-the theme holds (sweep `_MAX_BYTES` comparisons tree-wide), with a multi-byte regression test per
-site. Related, already fixed the same day: the ACP line-buffer cap (src/acp/acp-rpc.ts) had the
-same `.length`-vs-bytes bug and was fixed with `Buffer.byteLength`.
+_None yet._
 
 ## Fixed
 

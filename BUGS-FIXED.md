@@ -5,6 +5,42 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Diff truncation caps compare string `.length` (UTF-16 code units) against `*_MAX_BYTES`, so a multi-byte diff can pass the cap and the truncation note reports code units as bytes (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+Symptom: the diff-size caps named in bytes are measured in string length, which counts UTF-16
+code units, not bytes. `src/git/git-diff.ts` `aheadOfMainDiff` compares `full.length <= maxBytes`
+and reports `the full ahead-of-main diff is ${full.length} bytes`; its section-fit loop uses
+`out.length + d.length + 2 > maxBytes`; `interdiffDiff` (or the interdiff path near it) compares
+`out.length <= maxBytes` and reports `${out.length} bytes`. `src/change/change-data.ts`
+`cappedWorkingDiff` does the same (`full.length <= DIFF_MAX_BYTES`, then
+`the full diff is ${full.length} bytes`). A diff whose content is multi-byte UTF-8 (em dashes,
+CJK, emoji — ordinary in this repo's own diffs) passes the cap at up to ~3-4x the named byte
+bound, and the truncation note's "bytes" figure understates the true size.
+
+How to reproduce: feed `aheadOfMainDiff` (or `cappedWorkingDiff` via a worktree diff) a patch
+over DIFF_MAX_BYTES in bytes but under it in characters — e.g. a line of CJK characters — and
+observe the full patch returned untruncated, or the note's byte count disagreeing with
+`Buffer.byteLength(patch)`. (Confirmed by reading the sites this run; no scratch repro written.)
+
+Suspected cause: `.length` on a JS string is code units; the constant and the note both say
+bytes. The fix is `Buffer.byteLength(s)` at each comparison and in each note, applied everywhere
+the theme holds (sweep `_MAX_BYTES` comparisons tree-wide), with a multi-byte regression test per
+site. Related, already fixed the same day: the ACP line-buffer cap (src/acp/acp-rpc.ts) had the
+same `.length`-vs-bytes bug and was fixed with `Buffer.byteLength`.
+
+Fix: all three sites now compare and report `Buffer.byteLength(s, "utf8")`; `revisionInterdiff`'s
+prefix is now the longest prefix fitting the remaining BYTE budget (binary search over code-unit
+indices, still backing off a surrogate pair split). The tree sweep found no other site comparing
+string length against a `*_MAX_BYTES` constant: the image cap, the GUI drawer's TextEncoder count,
+and `readBoundedTailText` already count bytes; the role-notes caps are character-based by
+documented design. One new regression test per site (CJK diffs under the cap in units, over it in
+bytes) — each fails on the old `.length` comparisons and passes after. INV-AU3's wording now names
+the byte count.
+
+**Validation gap:** none — nothing made confirmation hard: a new multibyte regression test per
+site reproduced it deterministically (failing on the old `.length` comparisons, passing after the
+fix), though no pre-existing test covered the multi-byte path.
+
 ### `a child spawned through spawnReadyChild is stamped with the owner env and preload` failed, then passed on the same tree (found by the operator 2026-12-09) — fixed 2026-12-09 by the operator
 
 Symptom: the operator's full `npm test` on the tree committed as a340d7f84 failed this test in `test/victim-fixture.test.ts` with `SyntaxError: Unexpected end of JSON input` at its `JSON.parse` of the child's env file; the file passed 3/3 on re-run. It is the same test the archived 2026-12-01 entry fixed, recurring on a different signature.

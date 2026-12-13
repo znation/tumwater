@@ -64,6 +64,26 @@ test("an uncommitted diff over the cap truncates to a note plus the --stat summa
   assert.ok(renderRoleChange(view).includes("[uncommitted diff truncated"));
 });
 
+test("the uncommitted-diff cap counts UTF-8 bytes, not string units", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "change-render multibyte cap");
+  const wt = await ensureWorktree(repo, "feature", "main");
+  // 30,000 lines of 3 CJK characters: ~300KB in bytes but ~120K code units — over
+  // DIFF_MAX_BYTES in bytes, under it in `.length`.
+  fs.writeFileSync(path.join(wt, "cjk.md"), "字字字\n".repeat(30000));
+  sh(wt, "git", "add", "-A");
+  const full = sh(wt, "git", "diff", "HEAD");
+  const fullBytes = Buffer.byteLength(full, "utf8");
+  assert.ok(full.length <= 200_000, "the patch slips under the cap in units");
+  assert.ok(fullBytes > 200_000, "…but over it in bytes");
+  const view = await collectRoleChange(repo, "feature");
+  assert.ok(view.uncommittedDiff.startsWith("[uncommitted diff truncated:"));
+  assert.ok(
+    view.uncommittedDiff.includes(`the full diff is ${fullBytes} bytes`),
+    "the note reports bytes, not code units",
+  );
+});
+
 test("a detached primary checkout still resolves a baseline: main", async () => {
   const repo = makeRepo();
   await initProject(repo, "change-render detached");

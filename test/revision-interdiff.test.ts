@@ -46,6 +46,36 @@ test("revisionInterdiff returns an empty string when the prior object is gone", 
   assert.equal(await revisionInterdiff(root, "main", "0".repeat(40), head), "");
 });
 
+test("revisionInterdiff caps in UTF-8 bytes, not string units", async () => {
+  const root = makeRepo();
+  sh(root, "git", "checkout", "-b", "rejected-work");
+  fs.writeFileSync(path.join(root, "feature.ts"), "export const a = 1;\n");
+  commitIn(root, "the rejected change");
+  const priorSha = headSha(root);
+  // ~150KB of bytes in CJK padding but only ~50K code units: over a 100K byte cap, under it
+  // in `.length`.
+  fs.writeFileSync(path.join(root, "feature.ts"), "export const a = 2;\n" + "字".repeat(50000) + "\n");
+  sh(root, "git", "add", "-A");
+  sh(root, "git", "commit", "--amend", "-m", "the rejected change");
+  const head = await headOf(root, "HEAD");
+
+  const full = await revisionInterdiff(root, "main", priorSha, head, 10_000_000);
+  const fullBytes = Buffer.byteLength(full, "utf8");
+  assert.ok(full.length < 100_000, "the interdiff slips under the cap in units");
+  assert.ok(fullBytes > 100_000, "…but over it in bytes");
+
+  const capped = await revisionInterdiff(root, "main", priorSha, head, 100_000);
+  assert.ok(capped.startsWith("[interdiff truncated:"), "the truncation path runs");
+  assert.ok(Buffer.byteLength(capped, "utf8") <= 100_000, "total stays within the byte cap");
+  assert.ok(
+    capped.includes(`the full interdiff is ${fullBytes} bytes`),
+    "the note reports bytes, not code units",
+  );
+  // The cut never splits a multi-byte character: re-encoding the body round-trips exactly.
+  const body = capped.slice(capped.indexOf("\n") + 1);
+  assert.equal(Buffer.from(body, "utf8").toString("utf8"), body, "no split character in the body");
+});
+
 test("revisionInterdiff caps its total length and never splits a surrogate pair", async () => {
   const root = makeRepo();
   sh(root, "git", "checkout", "-b", "rejected-work");

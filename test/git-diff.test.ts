@@ -195,6 +195,28 @@ test("aheadOfMainDiff over the cap keeps --stat plus the largest files within bu
   assert.ok(out.length <= cap, `output stays within the cap (${out.length} <= ${cap})`);
 });
 
+test("aheadOfMainDiff caps in UTF-8 bytes, not string units", async () => {
+  const repo = makeRepo();
+  const wt = await ensureWorktree(repo, "cjk", "main");
+  // 2,000 lines of 50 CJK characters each: ~304KB in UTF-8 bytes but only ~102K code units —
+  // under the default 200K cap in `.length`, over it in bytes.
+  fs.writeFileSync(path.join(wt, "cjk.txt"), ("字".repeat(50) + "\n").repeat(2000));
+  await commitAll(wt, "multi-byte change");
+
+  const full = sh(wt, "git", "diff", "main...HEAD");
+  const fullBytes = Buffer.byteLength(full, "utf8");
+  assert.ok(full.length <= 200_000, "the diff slips under the cap in units");
+  assert.ok(fullBytes > 200_000, "…but over it in bytes");
+
+  const out = await aheadOfMainDiff(wt, "main");
+  assert.ok(out.startsWith("[diff truncated:"), `truncation note first:\n${out.slice(0, 120)}`);
+  assert.ok(
+    out.includes(`the full ahead-of-main diff is ${fullBytes} bytes`),
+    "the note reports bytes, not code units",
+  );
+  assert.ok(Buffer.byteLength(out, "utf8") <= 200_000, "output stays within the byte cap");
+});
+
 test("aheadOfMainDiff handles binary files ('-' numstat) without crashing", async () => {
   const repo = makeRepo();
   const wt = await ensureWorktree(repo, "improve", "main");

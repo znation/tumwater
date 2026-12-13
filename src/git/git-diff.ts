@@ -167,17 +167,23 @@ export async function aheadOfMainDiff(
 ): Promise<string> {
   const range = `${mainBranch}...HEAD`;
   const full = await git(wt, "diff", range, ...pathspec);
-  if (full.length <= maxBytes) return full;
+  const fullBytes = Buffer.byteLength(full, "utf8");
+  if (fullBytes <= maxBytes) return full;
   // Over the cap: rank files by change size and include the largest while budget allows.
   const ranked = splitDiffByFile(full).sort((a, b) => b.length - a.length);
   let out =
-    `[diff truncated: the full ahead-of-main diff is ${full.length} bytes; ` +
+    `[diff truncated: the full ahead-of-main diff is ${fullBytes} bytes; ` +
     `showing --stat plus the largest files]\n\n` + (await git(wt, "diff", "--stat", range, ...pathspec)) + "\n";
+  // The budget is UTF-8 bytes (the constant names bytes), tracked incrementally so each section
+  // is not re-encoded against the growing output.
+  let outBytes = Buffer.byteLength(out, "utf8");
   for (const d of ranked) {
     // Account for the surrounding newlines in the budget check so the output never exceeds maxBytes
     // even when a section ends exactly on the boundary.
-    if (out.length + d.length + 2 > maxBytes) break;
+    const dBytes = Buffer.byteLength(d, "utf8");
+    if (outBytes + dBytes + 2 > maxBytes) break;
     out += `\n${d}\n`;
+    outBytes += dBytes + 2;
   }
   return out;
 }
@@ -209,16 +215,24 @@ export async function revisionInterdiff(
       `${priorBase}..${priorSha}`,
       `${headBase}..${head}`,
     );
-    if (out.length <= maxBytes) return out;
+    const outBytes = Buffer.byteLength(out, "utf8");
+    if (outBytes <= maxBytes) return out;
     // Cap the total — note included — at maxBytes, like aheadOfMainDiff: counting the note
     // inside the budget keeps the old note-plus-full-prefix form from overshooting the cap by
-    // the note's own length. The body is the longest prefix that fits the remaining budget;
-    // a cut that would split an astral character's surrogate pair backs off one unit, so the
-    // re-review prompt never carries a lone surrogate.
-    const note = `[interdiff truncated: the full interdiff is ${out.length} bytes; showing an initial prefix]\n`;
-    let room = Math.max(0, maxBytes - note.length);
-    if (cutSplitsSurrogatePair(out, room)) room -= 1;
-    return note + out.slice(0, room);
+    // the note's own length. The body is the longest UTF-8-byte prefix that fits the remaining
+    // byte budget; a cut that would split an astral character's surrogate pair backs off one
+    // unit, so the re-review prompt never carries a lone surrogate.
+    const note = `[interdiff truncated: the full interdiff is ${outBytes} bytes; showing an initial prefix]\n`;
+    const room = Math.max(0, maxBytes - Buffer.byteLength(note, "utf8"));
+    let lo = 0;
+    let hi = out.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (Buffer.byteLength(out.slice(0, mid), "utf8") <= room) lo = mid;
+      else hi = mid - 1;
+    }
+    if (cutSplitsSurrogatePair(out, lo)) lo -= 1;
+    return note + out.slice(0, lo);
   } catch {
     return "";
   }

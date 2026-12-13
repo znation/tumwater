@@ -3731,15 +3731,16 @@ change to the diff reader".
 ### INV-AU3: the uncommitted half is `git diff HEAD`, bounded by DIFF_MAX_BYTES
 
 **Guarantee.** Staged and unstaged tracked edits both appear in the patch below the cap. Untracked
-paths appear in `dirtyFiles` only. Over `DIFF_MAX_BYTES` the patch becomes a truncation note plus
-the `--stat` summary.
+paths appear in `dirtyFiles` only. Over `DIFF_MAX_BYTES` — counted in UTF-8 bytes, never string
+code units — the patch becomes a truncation note (reporting the byte count) plus the `--stat`
+summary.
 
 **Binds.** `src/change/change-data.ts` (`cappedWorkingDiff`).
 
 **Pinned by.** `test/change-data-scope.test.ts` — "a staged and an unstaged edit below the cap
 both appear in the uncommitted patch"; `test/change-render.test.ts` — "untracked files show in the
-dirty list with no patch text" and "an uncommitted diff over the cap truncates to a note plus the
---stat summary".
+dirty list with no patch text", "an uncommitted diff over the cap truncates to a note plus the
+--stat summary" and "the uncommitted-diff cap counts UTF-8 bytes, not string units".
 
 ### INV-AU4: the team view has one entry per known role and no patch fields
 
