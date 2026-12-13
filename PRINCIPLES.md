@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 577 src / ~146,400 lines; 766 test / ~236,100 lines.
-- **Module-size ceiling**: 32 src files exceed 600 lines, 10 exceed 700, 5 exceed 800; the
+- **Code size**: 578 src / ~146,500 lines; 785 test / ~240,400 lines.
+- **Module-size ceiling**: 31 src files exceed 600 lines, 9 exceed 700, 4 exceed 800; the
   largest is src/cli/cli-help-text.ts at 1120. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,10 +41,10 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-12 by the steward role from main's tip b8bf5e7d4 (code size,
+_Last measured 2026-12-13 by the steward role from main's tip f5590a72b (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). src edged up 576→577 files (~146,000→~146,400 lines) and test
-763→766 files (~234,400→~236,100 lines); the >800 band grew 3→5 as src/prompt/prompt.ts reached
-816 and src/roles/role-catalog.ts reached 802; the >600 (32) and >700 (10) bands held, largest
-stayed cli-help-text.ts at 1120, and split count (289) and dependencies (0 runtime, 5 dev;
-plugin unchanged) held._
+paseo-plugin/package.json). src edged up 577→578 files (~146,400→~146,500 lines) while test grew
+766→785 files (~236,100→~240,400 lines) — the doc-pin test wave; the >800 band shrank 5→4 as
+src/cli.ts landed at exactly 800, >700 10→9 and >600 32→31 as one file stepped down through the
+bands; largest stayed cli-help-text.ts at 1120 (paths.ts 818, prompt.ts 816, role-catalog.ts 802
+held), and split count (289) and dependencies (0 runtime, 5 dev; plugin unchanged) held._
