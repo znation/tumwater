@@ -9,23 +9,24 @@ import { textOr } from "./text.js";
  * abbreviation length, decimal width, and compaction thresholds cannot drift per consumer. */
 
 /** Append a section note to a running prompt, separated from what precedes it by a blank line.
- * The run and authoring-run prompt assemblers (run-prompt.ts, runner-run.ts) build a prompt by
- * stacking nameless sections — assignment, held-entry, conflict-discard, conflict-handback and
- * cut-off notes appended this way. The rejected-review and revision notes deliberately LEAD the
- * run instead (prependPromptNote, plans/reviewer-as-role.md part 4/4) so the author cannot miss
- * them. This is the single append so the `\n\n` section separator stays in one place. The note
- * is appended unconditionally, exactly as the call sites appended the literal, so behavior is
- * unchanged for any note. */
+ * The run and authoring-run prompt assemblers (run-prompt.ts, runner-apply.ts,
+ * runner-leftover-recovery.ts, run-resume.ts) build a prompt by stacking nameless sections —
+ * assignment, held-entry, conflict-discard, conflict-handback and cut-off notes appended this
+ * way. The rejected-review and revision notes deliberately LEAD the run instead
+ * (prependPromptNote, plans/reviewer-as-role.md part 4/4) so the author cannot miss them. This
+ * is the single append so the `\n\n` section separator stays in one place. The note is appended
+ * unconditionally, exactly as the call sites appended the literal, so behavior is unchanged for
+ * any note. */
 export function appendPromptNote(prompt: string, note: string): string {
   return `${prompt}\n\n${note}`;
 }
 
 /** Prepend a section note to a running prompt, separated from what follows by a blank line — the
  * mirror of appendPromptNote, used where a note must LEAD the charter rather than trail it: the
- * rejected-review note (run-prompt.ts) and the revision note (runner-run.ts) of
- * plans/reviewer-as-role.md part 4/4, which the author must not miss. This is the single prepend
- * so the `\n\n` section separator stays in one place, the same way appendPromptNote owns the
- * append side. */
+ * rejected-review note (run-prompt.ts, runner-apply.ts) and the revision note
+ * (runner-apply.ts) of plans/reviewer-as-role.md part 4/4, which the author must not miss. This
+ * is the single prepend so the `\n\n` section separator stays in one place, the same way
+ * appendPromptNote owns the append side. */
 export function prependPromptNote(prompt: string, note: string): string {
   return `${note}\n\n${prompt}`;
 }
@@ -106,12 +107,11 @@ export function usdCap(n: number): string {
 /** A disk size in GB for display: one decimal and the unit (`12.3 GB`) — the single home of
  * the disk-size format shared by the event feed's disk lines (event-format-resource.ts),
  * the status header's disk badge (badges.ts's `diskBadge`), the team's low-disk alert
- * (team-alert-status.ts),
- * the doctor's disk check detail (doctor-project-checks.ts), and `tumwater reclaim`'s
- * freed-size line (cli-operator-commands.ts), so the decimal width and unit cannot drift per
- * consumer. A caller
- * reading the value from an untrusted event field applies event-format-fragments.ts's `gigabytes`
- * wrapper (finiteNumber's corrupt-field rule) over this. */
+ * (team-alert-status.ts), the doctor's disk check detail (doctor-project-checks.ts), and
+ * `tumwater reclaim`'s freed-size line (operator-intent.ts), so the decimal width and unit
+ * cannot drift per consumer. A caller reading the value from an untrusted event field applies
+ * event-format-fragments.ts's `gigabytes` wrapper (finiteNumber's corrupt-field rule) over
+ * this. */
 export function formatGB(n: number): string {
   return `${n.toFixed(1)} GB`;
 }

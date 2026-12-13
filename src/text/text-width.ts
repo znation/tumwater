@@ -2,9 +2,8 @@
  * padding to a column budget. Split from text.ts, whose other helpers budget by UTF-16 code
  * units (truncate's character count) — a different unit than the display column this module
  * measures, kept apart so the two meanings of "width" cannot be confused. Consumers: the event
- * log's aligned table (event-format.ts) and the CLI tables (status-render.ts, history.ts).
- * Presentation only:
- * depends on node built-ins alone. */
+ * log's aligned table (event-format.ts) and the CLI tables (status-render.ts,
+ * history-render.ts). Presentation only: depends on node built-ins alone. */
 
 /** East Asian Wide/Fullwidth and common emoji code-point ranges that render two terminal
  * columns wide — an approximate wcwidth table covering the CJK, Hangul, fullwidth, and emoji
@@ -39,7 +38,7 @@ export function displayWidth(s: string): number {
  * the display-width sibling of String#padEnd, which counts UTF-16 code units and under-pads
  * any cell holding wide characters (CJK, emoji), letting its column drift right. Text already
  * past `width` is returned unchanged; callers clip first when a cell must not exceed the
- * column. Shared by the aligned tables (status-render.ts, history.ts). */
+ * column. Shared by the aligned tables (event-format.ts, history-render.ts). */
 export function padToWidth(text: string, width: number): string {
   const pad = width - displayWidth(text);
   return pad > 0 ? text + " ".repeat(pad) : text;
