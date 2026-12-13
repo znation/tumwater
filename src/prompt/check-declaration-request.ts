@@ -89,14 +89,18 @@ const attemptsByRoot = new Map<string, CheckDeclarationAttempt>();
  * and a hand editor's `1e400` parses to Infinity, which would make `now - at` negative forever —
  * the one day-gate would never open and the declaration prompt would be silently suppressed for
  * good. `isDateInstant` is the one home of that range test, the same guard the observer ledgers'
- * stamps read through. A record this process cannot read falls back to its own remembered
- * attempt, so a record write that keeps failing cannot reopen the gate every poll. */
+ * stamps read through. The newer of the record and this process's own remembered attempt wins:
+ * the remembered attempt is set before every record write is tried, so a stale record left behind
+ * by a write that keeps failing cannot reopen the gate every poll — and a record another process
+ * wrote more recently still governs. */
 function retryDue(root: string, head: string, now: number): boolean {
   const record = readJsonFile<Partial<CheckDeclarationAttempt>>(checkDeclarationStatePath(root));
-  const usable =
+  const fromRecord =
     record && typeof record.at === "number" && isDateInstant(record.at) && typeof record.head === "string"
       ? { at: record.at, head: record.head }
-      : attemptsByRoot.get(root) ?? null;
+      : null;
+  const remembered = attemptsByRoot.get(root) ?? null;
+  const usable = fromRecord && (!remembered || fromRecord.at >= remembered.at) ? fromRecord : remembered;
   if (!usable) return true;
   return head !== usable.head && now - usable.at >= CHECK_DECLARATION_RETRY_MS;
 }

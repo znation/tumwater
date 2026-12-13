@@ -21,8 +21,10 @@ request again an hour later at the same head with the queue empty: before the fi
 call returned `{ requested: true }` and queued a second prompt.
 
 Fix: the process remembers its own attempt (a root-keyed map set after a successful submit) and
-`retryDue` falls back to it when the on-disk record is missing or unusable — the gate stays shut
-until the write works again or the process restarts. docs/invariants.md's poll section and its
+`retryDue` takes the newer of the on-disk record and the remembered attempt — so neither a record
+that was never written nor a stale one left by a write that keeps failing can reopen the gate —
+the gate stays shut until the write works again or the process restarts. docs/invariants.md's poll
+section and its
 "Pinned by" list updated in the same commit. Test: test/check-declaration-request.test.ts gains
 "a record write that keeps failing does not reopen the day-gate: the process holds the attempt"
 (fails before the fix — the second call re-offered; passes after).
