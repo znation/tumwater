@@ -87,8 +87,20 @@ const CORE_JS = String.raw`  const esc = (s) => String(s).replace(/[&<>"']/g, (c
     if (!r.ok) throw await apiError(path, r);
     return r;
   }
+  // The GET twin of that lenient parse: a 2xx whose body is not JSON — a proxy's error page,
+  // a captive portal, a server bug — would otherwise surface a bare SyntaxError naming neither
+  // the endpoint nor the status. Read the body as text and parse it; a parse failure refuses
+  // with the endpoint, the status, and the text it choked on (the quote-the-offending-value
+  // convention apiError and the 404 follow), never the parse error's own wording.
   async function getJson(path, init) {
-    return (await apiFetch(path, init)).json();
+    const r = await apiFetch(path, init);
+    const body = (await r.text()).trim();
+    try {
+      return JSON.parse(body);
+    } catch {
+      throw new Error(path + " returned a body that is not JSON (HTTP " + r.status + ")" +
+        (body === "" ? "" : ": " + JSON.stringify(body.slice(0, 200))));
+    }
   }
   // Bounded wait for the dashboard's periodic fetches (the 1 s status poll and the today/drawer
   // refreshes its await chain drives), tighter than apiFetch's default above: a server that

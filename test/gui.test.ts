@@ -745,8 +745,19 @@ test("apiError renders the operator-facing message for every error-body shape", 
   await assert.rejects(apiFetch("/api/backlog"), /\/api\/backlog failed: HTTP 404 — not found/);
   await assert.rejects(getJson("/api/backlog"), /HTTP 404/);
   const payload = { paused: false };
-  respond = () => ({ ok: true, status: 200, json: async () => payload });
-  assert.equal(await getJson("/api/status"), payload, "a 2xx response flows through to the caller");
+  respond = () => ({ ok: true, status: 200, text: async () => JSON.stringify(payload) });
+  // deepEqual, not equal: getJson parses the body, so the caller gets an equal object, not
+  // the stub's own reference.
+  assert.deepEqual(await getJson("/api/status"), payload, "a 2xx response flows through to the caller");
+
+  // A 2xx whose body is not JSON — a proxy's page, a server bug — refuses with the endpoint,
+  // the status and the text it choked on, never a bare SyntaxError.
+  respond = () => ({ ok: true, status: 200, text: async () => "<!doctype html>portal" });
+  await assert.rejects(getJson("/api/status"),
+    /\/api\/status returned a body that is not JSON \(HTTP 200\): "<!doctype html>portal"/);
+  // An empty or whitespace body on a 2xx names the endpoint and status with no dangling snippet.
+  respond = () => ({ ok: true, status: 200, text: async () => "   " });
+  await assert.rejects(getJson("/api/status"), /\/api\/status returned a body that is not JSON \(HTTP 200\)$/);
 });
 
 test("the dashboard's periodic fetches ride a bounded wait — pollSignal bounds the poll", async () => {
@@ -763,7 +774,7 @@ test("the dashboard's periodic fetches ride a bounded wait — pollSignal bounds
   let lastInit: unknown;
   const fetchStub = (_path: string, init: unknown) => {
     lastInit = init;
-    return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    return Promise.resolve({ ok: true, status: 200, text: async () => "{}", json: async () => ({}) });
   };
   const { getJson, pollSignal, postJson } = new Function(
     "fetch",
