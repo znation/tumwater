@@ -45,8 +45,7 @@ export function tableRowText(file: string, rowLabel: string): string {
 /** A doc's `## <heading>` section's text: from the heading line up to the next `##` heading or
  * end of file, whitespace-collapsed so a wrapped sentence still matches one regex; a moved or
  * removed heading fails by name.
- * Readers: test/docs-cli-scripting.test.ts,
- * test/docs-how-it-works-configuration.test.ts,
+ * Readers: test/docs-how-it-works-configuration.test.ts,
  * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-merge-pipeline.test.ts,
  * test/docs-how-it-works-prompts.test.ts, test/docs-how-it-works-setup-run.test.ts,
  * test/docs-how-it-works-spend.test.ts. */
