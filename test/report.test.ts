@@ -1325,13 +1325,21 @@ test("report tallies review_dropped events per role in day and --since reports",
 
 test("report prints no Dropped post-merge reviews line on a drop-free report", async () => {
   const root = makeRepo();
+  // todayTs() keeps the run_end inside both windows at any hour — at(0) is today at 12:00
+  // local, which is in the future before noon and can leave --since 1d empty, passing every
+  // absence pin below vacuously — so each pin is about the missing drop, not an empty window.
   writeEvents(root, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const md = await runCli(root, "report", "--days", "1");
   assert.doesNotMatch(md.out, /Dropped post-merge reviews/);
   const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
   assert.ok(!("droppedReviewsByRole" in json.series[0]), "a drop-free day omits the key");
+  // The --since markdown carries the same zero-means-absent gate as the day and JSON surfaces:
+  // a drop-free window prints no line at all, never an empty "-" tally.
+  const sinceMd = await runCli(root, "report", "--since", "1d");
+  assert.match(sinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence below is about the drop");
+  assert.doesNotMatch(sinceMd.out, /Dropped post-merge reviews/, "a drop-free --since window prints no line");
   const since = await runCli(root, "report", "--json", "--since", "1d");
   assert.ok(!("droppedReviewsByRole" in JSON.parse(since.out)), "a drop-free --since JSON omits the key");
 });
