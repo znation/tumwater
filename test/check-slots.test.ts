@@ -155,6 +155,19 @@ test("check-permit.mjs exits 1 with a failed-to-start warning when the wrapped c
   assert.match(stderr, /failed to start tumwater-nonexistent-binary-for-test/);
 });
 
+test("check-permit.mjs exits 1 and names the signal when the wrapped command is killed by a signal", { timeout: 30_000 }, () => {
+  const script = path.resolve("scripts/check-permit.mjs");
+  // A fresh cwd with no .tumwater/state ancestor: the wrapper takes no slot, so the kill is
+  // the child's own, not the wrapper forwarding a signal it received itself.
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    [script, process.execPath, "-e", "process.kill(process.pid, \"SIGKILL\")"],
+    { cwd: tmpdir(), encoding: "utf8", timeout: 20_000 },
+  );
+  assert.equal(status, 1);
+  assert.match(stderr, /the check command was killed by SIGKILL; no exit code to propagate/);
+});
+
 // A ledger whose parent dir cannot be created (an unwritable .tumwater/state) must degrade to
 // running the suite unpermitted with a one-line warning — the script's header contract: the
 // ledger is a throttle, never a gate on the suite. Skipped as root, where chmod cannot deny.

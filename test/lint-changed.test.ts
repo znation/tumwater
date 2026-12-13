@@ -104,3 +104,49 @@ test("lint-changed --alongside with nothing to lint runs just the command", () =
   assert.equal(r.status, 5);
   assert.deepEqual(r.stdout.trim().split("\n"), ["lint: no changed file to lint", "tests-output"]);
 });
+
+// A signal-killed child (OOM, external kill) has no exit code: the wrapper still exits 1, but
+// stderr names the signal and what died, so the death is never silent.
+
+test("lint-changed --alongside names the signal when the test step is killed by a signal", () => {
+  const { script, bin, mark } = lintRoot();
+  const r = spawnSync(
+    process.execPath,
+    [script, "--alongside", process.execPath, "-e", "process.kill(process.pid, \"SIGKILL\")"],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, LINT_MARK: mark, LINT_TEST_CHANGED: '["a.ts"]' },
+    },
+  );
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /the test step was killed by SIGKILL; no exit code to propagate/);
+  assert.match(r.stdout, /lint: clean/, "eslint itself finished cleanly; the command's death is the failure");
+});
+
+test("lint-changed --alongside names the signal when eslint itself is killed by a signal", () => {
+  const { script, bin, mark } = lintRoot();
+  // An eslint stand-in that dies by SIGKILL before it writes any report.
+  writeScript(path.join(bin, "eslint"), "kill -9 $$\n");
+  const r = spawnSync(
+    process.execPath,
+    [script, "--alongside", process.execPath, "-e", "process.exit(0)"],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, LINT_MARK: mark, LINT_TEST_CHANGED: '["a.ts"]' },
+    },
+  );
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /eslint was killed by SIGKILL; no exit code to propagate/);
+  assert.match(r.stdout, /lint: failed \(no report\)/, "no report exists to point above");
+});
+
+test("lint-changed without --alongside names the signal when eslint is killed by a signal", () => {
+  const { script, bin, mark } = lintRoot();
+  writeScript(path.join(bin, "eslint"), "kill -9 $$\n");
+  const r = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, LINT_MARK: mark, LINT_TEST_CHANGED: '["a.ts"]' },
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /eslint was killed by SIGKILL; no exit code to propagate/);
+});

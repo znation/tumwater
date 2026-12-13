@@ -46,7 +46,17 @@ const child = spawn(cmd, args, { stdio: "inherit", env: process.env });
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => child.kill(signal));
 try {
   const code = await new Promise((resolve) => {
-    child.on("exit", (code, signal) => resolve(signal === null ? code ?? 0 : 1));
+    child.on("exit", (code, signal) => {
+      // A signal-killed suite (OOM, external kill) has no exit code: exit 1 as before, but name
+      // the signal so the death is not silent — the same rule release.mjs and the dev wrapper
+      // (scripts/tumwater.mjs) apply to their own children.
+      if (signal !== null) {
+        process.stderr.write(`tumwater: the check command was killed by ${signal}; no exit code to propagate.\n`);
+        resolve(1);
+        return;
+      }
+      resolve(code ?? 0);
+    });
     child.on("error", () => {
       process.stderr.write(`tumwater: failed to start ${cmd}\n`);
       resolve(1);

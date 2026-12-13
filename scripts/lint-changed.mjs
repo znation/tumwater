@@ -11,6 +11,9 @@
 // on a loaded host, and nothing in either step reads the other's output. The command keeps the
 // terminal; eslint's report is held and printed once both are done, so it never splits the test
 // output the harness parses. The exit status is the command's when it failed, else eslint's.
+// A child killed by a signal (OOM, external kill) has no exit code: the wrapper still exits 1,
+// but stderr names the signal, so the death is never silent (release.mjs and scripts/tumwater.mjs
+// name signals the same way).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -57,17 +60,27 @@ if (alongside === null) {
   if (lintArgs === null) process.exit(0);
   const r = spawnSync("eslint", lintArgs, { cwd: root, env: lintEnv, stdio: "inherit" });
   if (r.error) process.stderr.write(`tumwater: could not start eslint: ${r.error.message}\n`);
+  // A signal-killed eslint has a null status: exit 1 as before, but name the signal.
+  if (r.signal) process.stderr.write(`tumwater: eslint was killed by ${r.signal}; no exit code to propagate.\n`);
   process.exit(r.status ?? 1);
 }
 
-/** Resolve with a child's exit status: its code, 1 for a signal or a failed start. */
-const exited = (child, onError) =>
+/** Resolve with a child's exit status: its code, 1 for a signal or a failed start. A signal
+ * death also names the child on stderr (`what`), so the death is never silent. */
+const exited = (child, what, onError) =>
   new Promise((resolve) => {
     child.on("error", (err) => {
       onError(err);
       resolve(1);
     });
-    child.on("exit", (code, signal) => resolve(signal === null ? (code ?? 1) : 1));
+    child.on("exit", (code, signal) => {
+      if (signal !== null) {
+        process.stderr.write(`tumwater: ${what} was killed by ${signal}; no exit code to propagate.\n`);
+        resolve(1);
+        return;
+      }
+      resolve(code ?? 1);
+    });
   });
 
 let lintOut = "";
@@ -77,7 +90,8 @@ const lint =
     : spawn("eslint", lintArgs, { cwd: root, env: lintEnv, stdio: ["ignore", "pipe", "pipe"] });
 lint?.stdout.on("data", (d) => (lintOut += d));
 lint?.stderr.on("data", (d) => (lintOut += d));
-const lintDone = lint === null ? Promise.resolve(0) : exited(lint, (err) => (lintOut += `tumwater: could not start eslint: ${err.message}\n`));
+const lintDone =
+  lint === null ? Promise.resolve(0) : exited(lint, "eslint", (err) => (lintOut += `tumwater: could not start eslint: ${err.message}\n`));
 
 const [cmd, ...args] = alongside;
 const child = spawn(cmd, args, { stdio: "inherit" });
@@ -86,9 +100,16 @@ for (const signal of ["SIGTERM", "SIGINT"])
     child.kill(signal);
     lint?.kill(signal);
   });
-const status = await exited(child, () => process.stderr.write(`tumwater: failed to start ${cmd}\n`));
+const status = await exited(child, "the test step", () =>
+  process.stderr.write(`tumwater: failed to start ${cmd}\n`),
+);
 const lintStatus = await lintDone;
 if (lintOut !== "") process.stdout.write(lintOut.endsWith("\n") ? lintOut : `${lintOut}\n`);
-if (lint !== null) console.log(lintStatus === 0 ? "lint: clean" : "lint: failed (eslint's report above)");
+// An eslint that died without a report (a signal, named on stderr above) has nothing "above"
+// to point at: the line says so instead of promising a report that never came.
+if (lint !== null)
+  console.log(
+    lintStatus === 0 ? "lint: clean" : lintOut === "" ? "lint: failed (no report)" : "lint: failed (eslint's report above)",
+  );
 // exitCode, not exit(): stdout may be a pipe still draining the report.
 process.exitCode = status !== 0 ? status : lintStatus;
