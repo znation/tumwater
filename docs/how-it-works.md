@@ -827,8 +827,8 @@ stale settings.
   push, closed upstream) and the backlog entry (file, section and heading) that mirrors it, read at
   the ledger's branch tip, and its body excerpt in the browser, in the CLI's own words, without
   opening a shell; it never calls `gh` — in `src/`, `gh` is spawned at one site (`src/github/gh.ts`) and only
-  the hourly scan, the close pass it runs, and the doctor's `github issues` and `feedback filing`
-  rows hold a runner.
+  the hourly scan, the close pass it runs, the doctor's `github issues` and `feedback filing`
+  rows, and `tumwater issues --scan` hold a runner.
 - Review runs show as `── review @ <ts> ──` in role transcripts.
 - Runtime state lives in `.tumwater/` (gitignored). Durable state lives in tracked markdown and
   `tumwater.json`.
