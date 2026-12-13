@@ -88,7 +88,9 @@ export function shortSha(sha: unknown): string {
  * (remoteCiBadge), roles/role-render.ts (inspectCiParityLines). String input only: each surface
  * keeps its own absent-value placeholder (the badge's empty string, the prompt block's "?").
  * The event feed's and the doctor's hash abbreviation is `shortSha`'s 8-character format, a
- * different convention pinned separately (INV-AA2 vs INV-AA7). */
+ * different convention pinned separately (INV-AA2 vs INV-AA7). The remaining `slice(0, 7)` sites
+ * — backlog/backlog-pending.ts and stage/stage-backlog-checks.ts — are non-ci contexts and stay
+ * inline deliberately; they are not ci surfaces and this helper does not bind them. */
 export function shortCiId(id: string): string {
   return id.slice(0, 7);
 }
