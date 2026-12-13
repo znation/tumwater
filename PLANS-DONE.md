@@ -5,6 +5,44 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Pin docs/how-it-works.md's "More controls" section's standing-alert-band claims — the eight standing doctor-twin alert keys it lists (`no-check`, `no-brief`, `brief-truncated`, `role-notes-truncated`, `role-lessons-over-cap`, `salvage-patches`, `instance-pool`, `config-problem`), the `teamAlerts`-in-`src/ui/team-alerts.ts` entry-point claim, and the "`tumwater status` renders the same set" claim — to the code that emits them, in a new test/docs-how-it-works-more-controls.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the one waiting `## Planned` entry takes docs/how-it-works.md's Configuration section plus a new test/docs-how-it-works-configuration.test.ts and the just-landed Setup/A-run pin took the Setup and A run sections plus a new test/docs-how-it-works-setup-run.test.ts, so this entry shares only the doc file and edits the More controls section, and no done entry pins this section's alert list — the landed test/docs-how-it-works-gh-spawn.test.ts slices the same section but pins only the two `gh` claims (the single spawn site src/github/gh.ts and the runner-holding surfaces), the landed Prompts-section pin covers `role-notes-truncated`/`role-lessons-over-cap` against the Prompts section's own sentence and the landed Interruptions-section pin covers `salvage-patches` against the Interruptions section's, the test-dir grep at main's tip for the eight-key list against the More controls slice finds no pin, test/docs-commands.test.ts checks backticked doctor row names against DOCTOR_CHECK_NAMES but never the alert keys, and the PLANS-DONE grep for a More-controls alert-key pin finds only the gh-spawn entry and a done mirror-family doc edit; anchors verified at 3ad7b0589 — the sentence "the standing doctor twins `no-check`, `no-brief`, `brief-truncated`, `role-notes-truncated`, `role-lessons-over-cap`, `salvage-patches`, `instance-pool` and `config-problem` (`teamAlerts` in `src/ui/team-alerts.ts` and its per-domain builders; `tumwater status` renders the same set)" sits in the More controls slice (docs/how-it-works.md, byte-identical between 3679fb8b8 and 3ad7b0589), `buildStandingAlerts` is exported from src/ui/team-alert-standings.ts and its emission-order comment names the same eight keys in the same order (the keys include `no-check` via `pushDoctorTwinAlert`, `instance-pool` and `config-problem` as its own arms), `teamAlerts` is exported at src/ui/team-alerts.ts and its own doc comment lists "the eight standing doctor twins" with the same eight names, src/ui/status-payload.ts imports `teamAlerts` from ./team-alerts.js, and test/docs-how-it-works-interruptions.test.ts already calls `buildStandingAlerts` with an object-literal fixture — `StandingAlertsInput` is module-private — the pattern this entry's fixture follows) — done 2026-12-13 by the feature role
+
+**Goal.** Make docs/how-it-works.md's "More controls" alert-band sentence machine-checked — the
+list of standing alert keys the dashboard band carries, and the two code locations it names — so a
+renamed, added, or dropped standing alert key breaks a test instead of drifting the doc.
+
+**Approach.** Add test/docs-how-it-works-more-controls.test.ts following the
+section-slice pattern test/docs-how-it-works-gh-spawn.test.ts and
+test/docs-how-it-works-interruptions.test.ts use: read
+docs/how-it-works.md, slice the section between its `## More controls` heading and the next `##`,
+and extract the backticked alert-key list that follows "the standing doctor twins". Compare it
+both ways against the keys `buildStandingAlerts` (src/ui/team-alert-standings.ts) emits given a
+fixture that drives every standing arm to fire — pass an object literal as the interruptions test
+does, since `StandingAlertsInput` is module-private — so each doc-named key is emitted and no
+emitted key is missing from the doc's list. Pin the two location claims at source level: that
+src/ui/team-alerts.ts exports `teamAlerts` and routes the standing alerts through
+`buildStandingAlerts`, and that src/ui/status-payload.ts imports `teamAlerts` from ./team-alerts.js
+(the "`tumwater status` renders the same set" path). Correct any claim the measurement finds
+drifted, in the doc's body text only. Do not re-pin the doctor row names test/docs-commands.test.ts
+already checks against DOCTOR_CHECK_NAMES, or the per-key pins the Prompts and Interruptions
+section slices hold.
+
+**Files touched.** A new test/docs-how-it-works-more-controls.test.ts; docs/how-it-works.md's
+More controls section only where a claim measures as drifted; at most an `export` keyword on a
+private symbol the test needs. No behavior change, so no behavior test moves.
+
+**Acceptance criteria.**
+
+- `npm test` passes with the new test file: the eight keys the More controls section lists are
+  exactly the standing keys `buildStandingAlerts` emits for a fired-every-arm fixture, and a
+  renamed, added, or removed standing alert key makes this test fail, naming the doc list.
+- The `teamAlerts` location sentence and the "`tumwater status` renders the same set" claim match
+  src/ui/team-alerts.ts and src/ui/status-payload.ts as they stand, or the sentence is corrected
+  to what the measurement finds.
+- The gh-spawn sentence and every other sentence in the section are byte-identical to before the
+  change, and docs/how-it-works.md outside the More controls section is byte-identical.
+- docs/invariants.md is untouched — the entry adds a pin test only — and no src logic changes.
+
 ### Pin docs/how-it-works.md's "Setup" and "A run" sections' machine-checkable claims — the doctor `brief` row, the two standing alert keys `no-brief`/`brief-truncated`, the `--once` "exits 3" figure with its four result names, the `.tumwater/worktrees/_slot-<n>` slot path, the `tumwater/<role>` persistent branch, the director's `.tumwater/worktrees/director` worktree, the `wrote outside the worktree` warning, and the `Model: <model> · backend <id>` commit trailer — to the code that emits them, in a new test/docs-how-it-works-setup-run.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the in-flight gh-spawn entry takes docs/how-it-works.md's More controls section plus a new test/docs-how-it-works-gh-spawn.test.ts, the waiting Spend entry takes the Spend and pausing section plus a new test/docs-how-it-works-spend.test.ts, and this entry takes the Setup and A run sections plus a new test/docs-how-it-works-setup-run.test.ts, so it shares only the doc file with the two doc pins and edits different sections; no done entry pins these claims — the done numeric-defaults pin in test/docs-how-it-works.test.ts covers the Setup section's 4096-character brief cap (BRIEF_TEXT_MAX_CHARS) which this entry deliberately leaves out, test/docs-how-it-works-scheduling.test.ts pins the `maxConcurrent + 1` slot default against the Scheduling section's sentence which this entry also leaves out, test/docs-readme-prose.test.ts pins README.md's `--once` "exits 3" line (a different doc surface) never this doc's, test/docs-commands.test.ts pins doctor-row names generally but not the `brief` row in this doc, and the Prompts-section pin covers the notes/lessons alert keys, never the brief ones; the test-dir grep for `_slot`, `slotWorktreePath`, `branchName`, `wrote outside`, `modelTrailerLine` and `worktrees/director` in test/docs-*.ts prints nothing, and the PLANS-DONE grep for a Setup-section or A-run-section pin finds only the steering-doc link sentence; anchors verified at 4084c38b — `"brief"` is a DOCTOR_CHECK_NAMES member (src/doctor/doctor-check-names.ts), `no-brief` and `brief-truncated` are the alert keys `pushDoctorTwinAlert` is called with around `checkBrief` (src/ui/team-alert-standings.ts), `ONCE_FAILED_EXIT_CODE = 3` (src/process/supervisor.ts) and `ONCE_FAILURE_RESULTS` holds exactly `error`, `review_error`, `merge_conflict`, `merge_blocked` (src/cli/cli-start-summary.ts, re-exported from src/cli/cli-start.ts), `slotWorktreePath` joins `worktreesDir(root)` with `_slot-${n}` (src/paths.ts), `branchName` returns `tumwater/${role}` (src/paths.ts), `worktreePath` joins `worktreesDir(root)` with the role id and `DIRECTOR_ROLE = "director"` (src/roles/roles.ts) so the director's worktree is `.tumwater/worktrees/director`, the `wrote outside the worktree (possibly another writer's): …` warning is emitted in src/runner/runner-run.ts, and `modelTrailerLine` returns `Model: ${modelLabel} · backend ${agent}` (src/run/commit-message.ts)) — done 2026-12-13 by the feature role
 
 **Goal.** docs/how-it-works.md's Setup and A run sections name nine operator-visible facts that
