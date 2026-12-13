@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
+import { fileUnder, repoRoot } from "./helpers/repo-root.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { runDoctor } from "../src/doctor/doctor.js";
 import { checkBuildCheck } from "../src/doctor/doctor-project-checks.js";
@@ -31,10 +31,6 @@ import {
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_TEXT = fs.readFileSync(path.join(ROOT, "docs/feature-doctor.md"), "utf8");
-
-function srcText(rel: string): string {
-  return fs.readFileSync(path.join(ROOT, rel), "utf8");
-}
 
 /** Collapse every whitespace run to one space, so a claim wrapped across lines matches one
  * regex regardless of how the markdown wraps it. */
@@ -85,7 +81,7 @@ const NON_CHECK_NAME_TOKENS = new Set([
  * compile-time shape, so its source text is the only runtime-readable form of it. */
 function doctorReportFields(): string[] {
   const m = /export interface DoctorReport \{([\s\S]*?)\n\}/.exec(
-    srcText("src/doctor/doctor-checks.ts"),
+    fileUnder(ROOT, "src/doctor/doctor-checks.ts"),
   );
   assert.ok(
     m !== null,
@@ -98,7 +94,7 @@ function doctorReportFields(): string[] {
  * both point at. */
 function runDoctorBody(): string {
   const body = /export async function runDoctor\([\s\S]*?\n\}/.exec(
-    srcText("src/doctor/doctor.ts"),
+    fileUnder(ROOT, "src/doctor/doctor.ts"),
   );
   assert.ok(
     body !== null,
@@ -244,7 +240,7 @@ test("docs/feature-doctor.md's Check families intro names the doctorSteps table 
     "docs/feature-doctor.md's Check families intro no longer names the ordered doctorSteps table in src/doctor/doctor.ts",
   );
   assert.ok(
-    srcText("src/doctor/doctor.ts").includes("function doctorSteps("),
+    fileUnder(ROOT, "src/doctor/doctor.ts").includes("function doctorSteps("),
     "src/doctor/doctor.ts no longer declares the doctorSteps table the doc's Check families intro names",
   );
   assert.ok(
@@ -263,17 +259,17 @@ test("docs/feature-doctor.md's Check families section names code surfaces the co
     );
   if (tokens.includes("github-upstream-closes"))
     assert.ok(
-      srcText("src/ui/team-alert-status.ts").includes('"github-upstream-closes"'),
+      fileUnder(ROOT, "src/ui/team-alert-status.ts").includes('"github-upstream-closes"'),
       "docs/feature-doctor.md's Check families section names the github-upstream-closes banner key, which src/ui/team-alert-status.ts no longer holds",
     );
   if (tokens.includes("tumwater doctor --list-checks"))
     assert.ok(
-      srcText("src/cli/cli-flag-specs.ts").includes('"--list-checks"'),
+      fileUnder(ROOT, "src/cli/cli-flag-specs.ts").includes('"--list-checks"'),
       "docs/feature-doctor.md's Check families section names tumwater doctor --list-checks, which src/cli/cli-flag-specs.ts no longer specs",
     );
   if (tokens.includes("git clean -nd"))
     assert.ok(
-      srcText("src/doctor/doctor-project-checks.ts").includes('["clean", "-nd"]'),
+      fileUnder(ROOT, "src/doctor/doctor-project-checks.ts").includes('["clean", "-nd"]'),
       "docs/feature-doctor.md's Check families section describes the clean blockers row's git clean -nd dry run, which src/doctor/doctor-project-checks.ts no longer spawns",
     );
 });

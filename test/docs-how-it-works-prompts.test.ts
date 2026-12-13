@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { roleNotesPath, roleLessonsPath } from "../src/paths.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { CUSTOM_TASK_MAX_CHARS } from "../src/config/config-schema.js";
 import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
+import { fileUnder } from "./helpers/repo-root.js";
 
 /** docs/how-it-works.md's "Prompts" section — the guard that keeps the guide's
  * machine-checkable role-notes/lessons claims (the two notes paths, the two standing alert keys,
@@ -18,11 +18,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
-
-/** A file's source under src/, read for the anchor-text assertions below. */
-function srcText(rel: string): string {
-  return fs.readFileSync(path.join(SRC, rel), "utf8");
-}
 
 /** The literal path fragments under the repo root, the tails the doc's paths name. */
 function tailUnderRoot(full: string): string {
@@ -55,7 +50,7 @@ test("the section's two alert keys are the literals the standing alerts push", (
   const noteKey = keys[1];
   const lessonsKey = keys[2];
   assert.ok(noteKey && lessonsKey, "the alert keys claim no longer matches");
-  const standings = srcText("ui/team-alert-standings.ts");
+  const standings = fileUnder(SRC, "ui/team-alert-standings.ts");
   for (const key of [noteKey, lessonsKey]) {
     assert.match(
       standings,
@@ -77,7 +72,7 @@ test("the section's doctor row name is a check name wired to checkRoleNotes", ()
     `doctor-check-names.ts no longer lists ${row} — the doc's row name has drifted`,
   );
   assert.match(
-    srcText("doctor/doctor.ts"),
+    fileUnder(SRC, "doctor/doctor.ts"),
     new RegExp(`name: "${row}", run: \\(\\) => checkRoleNotes\\(`),
     `doctor.ts no longer wires the ${row} row to checkRoleNotes`,
   );
@@ -94,10 +89,10 @@ test("the section's two status fields exist on the snapshot and are emitted by t
   const lessonsField = fields[2];
   const shape = fields[3];
   assert.ok(notesField && lessonsField && shape, "the status fields claim no longer matches");
-  const types = srcText("status/status-types.ts");
+  const types = fileUnder(SRC, "status/status-types.ts");
   assert.match(types, new RegExp(`${notesField}\\?:`), `status-types.ts no longer declares ${notesField} on the snapshot`);
   assert.match(types, new RegExp(`${lessonsField}\\?:`), `status-types.ts no longer declares ${lessonsField} on the snapshot`);
-  const payload = srcText("ui/status-payload.ts");
+  const payload = fileUnder(SRC, "ui/status-payload.ts");
   assert.match(
     payload,
     new RegExp(`${notesField}: snap\\.${notesField}`),
@@ -110,7 +105,7 @@ test("the section's two status fields exist on the snapshot and are emitted by t
   );
   // The doc's `{ role, bytes, lessons }` shape describes the lessons entries: compare the
   // doc's field list against the interface the reader's array carries (status-role-notes.ts).
-  const shapeFile = srcText("status/status-role-notes.ts");
+  const shapeFile = fileUnder(SRC, "status/status-role-notes.ts");
   const iface = /export interface RoleLessonOverCap \{([^}]+)\}/.exec(shapeFile);
   assert.ok(iface, "status-role-notes.ts no longer exports the RoleLessonOverCap interface");
   const ifaceBody = iface[1];
@@ -142,7 +137,7 @@ test("the section's task prefill wording is role-render's line against CUSTOM_TA
     `CUSTOM_TASK_MAX_CHARS is ${CUSTOM_TASK_MAX_CHARS}, not the ${lineFigure} in the doc's quoted line`,
   );
   assert.match(
-    srcText("roles/role-render.ts"),
+    fileUnder(SRC, "roles/role-render.ts"),
     /`task: \$\{p\.find\.length\} of \$\{CUSTOM_TASK_MAX_CHARS\} chars`/,
     "role-render.ts no longer builds the `task: N of <cap> chars` line from CUSTOM_TASK_MAX_CHARS",
   );

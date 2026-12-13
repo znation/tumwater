@@ -24,7 +24,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
+import { fileUnder, repoRoot } from "./helpers/repo-root.js";
 import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { expectFailAsync } from "./helpers/exit-capture.js";
@@ -54,12 +54,6 @@ import { GUI_CLIENT_RUN_ACT_JS } from "../src/ui/gui/gui-client-run-act.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_PATH = `${ROOT}/docs/cli.md`;
-
-/** A src file's text, for the source-level pins of the private emitters (the follow refusals,
- * the repaint cadence, the editor-buffer wiring, the dashboard's answered count). */
-function srcText(rel: string): string {
-  return fs.readFileSync(path.join(ROOT, rel), "utf8");
-}
 
 /** The "Answer open questions" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
@@ -162,7 +156,7 @@ test("docs-cli-questions: the row's follow cadence is FOLLOW_VIEW_INTERVAL_MS' f
     "docs-cli-questions: the follow cadence",
     /repaints the outbox every couple of seconds until Ctrl\+C or the process that started it exits, so a backgrounded follow does not outlive its parent/,
   );
-  const follow = srcText("src/follow.ts");
+  const follow = fileUnder(ROOT, "src/follow.ts");
   // "A couple of seconds" is the one default cadence: a fixed constant, no knob, and the
   // repaint loop's default interval reads it.
   assert.match(follow, /const FOLLOW_VIEW_INTERVAL_MS = 2000;/);
@@ -217,10 +211,10 @@ test("docs-cli-questions: the answer commit is stampedSubject's tumwater(operato
   assert.equal(stampedSubject("operator", "Answer question: Ship X?"), "tumwater(operator): Answer question: Ship X?");
   // Both answer surfaces build that subject the same way and wake after it; the wake reads the
   // heading's clause, so a heading with no clause wakes nobody.
-  const cli = srcText("src/cli/cli-question-commands.ts");
+  const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
   assert.match(cli, /stampedSubject\("operator", `Answer question: \$\{title\}`\)/);
   assert.match(cli, /wakeQuestionAsker\(root, title\)/);
-  const gui = srcText("src/gui/gui-backlog-commands.ts");
+  const gui = fileUnder(ROOT, "src/gui/gui-backlog-commands.ts");
   assert.match(gui, /stampedSubject\("operator", `Answer question: \$\{outcome\.title\}`\)/);
   assert.match(gui, /wakeQuestionAsker\(root, outcome\.title\)/);
   assert.equal(wakeQuestionAsker(questionRoot(), "Cap the spend?"), null);
@@ -236,10 +230,10 @@ test("docs-cli-questions: the bare answer form opens $VISUAL/$EDITOR and records
   // The marker line names the rule itself: the decision goes above it, everything below drops.
   assert.match(ANSWER_EDITOR_CUT, /write your decision above this line/);
   // The editor is $VISUAL, then $EDITOR — the two names the doc claims.
-  assert.match(srcText("src/editor.ts"), /process\.env\.VISUAL \|\| process\.env\.EDITOR/);
+  assert.match(fileUnder(ROOT, "src/editor.ts"), /process\.env\.VISUAL \|\| process\.env\.EDITOR/);
   // The CLI's bare form pipes the editor's buffer through the cut: the recorded decision is the
   // text above the marker, the question itself follows below it for reference.
-  const cli = srcText("src/cli/cli-question-commands.ts");
+  const cli = fileUnder(ROOT, "src/cli/cli-question-commands.ts");
   assert.match(cli, /decisionFromEditorBuffer\(\s*editInEditor\(answerEditorBuffer\(/);
   // The buffer's shape: the marker line ends the decision area, the question follows below it.
   assert.match(cli, /ANSWER_EDITOR_CUT, `### \$\{title\}`/);
@@ -253,7 +247,7 @@ test("docs-cli-questions: the --file answer form reads `-` from stdin and keeps 
     /`--file <path>`, `-` for stdin, records a multiline decision with its lines kept/,
   );
   // `-` is stdin (read once per process); any other value is a path.
-  const promptFile = srcText("src/cli/cli-prompt-file.ts");
+  const promptFile = fileUnder(ROOT, "src/cli/cli-prompt-file.ts");
   assert.match(promptFile, /file !== "-"/);
   assert.match(promptFile, /readFileSync\(0, "utf8"\)/);
   // The kept-lines rule: trailing whitespace and edge blank lines go, inner lines stay.
@@ -402,9 +396,9 @@ test("docs-cli-questions: the question drawer records an answer with its lines k
   // The button posts the answer to /api/question-answer, the route the server wires to
   // handleQuestionAnswer.
   assert.match(GUI_CLIENT_RUN_ACT_JS, /postAction\("\/api\/question-answer"/);
-  assert.match(srcText("src/gui/gui-routes.ts"), /"POST \/api\/question-answer": \(req, res\) => handleQuestionAnswer/);
+  assert.match(fileUnder(ROOT, "src/gui/gui-routes.ts"), /"POST \/api\/question-answer": \(req, res\) => handleQuestionAnswer/);
   // The handler keeps the decision's lines (the --file rule) behind the structure guard.
-  const handler = srcText("src/gui/gui-backlog-commands.ts");
+  const handler = fileUnder(ROOT, "src/gui/gui-backlog-commands.ts");
   assert.match(handler, /normalizeEntryBody\(decision\)/);
   assert.match(handler, /tryAnswerQuestion\(root, position, keptDecision, title, true\)/);
   // And the recorded answer really keeps its lines in the file.

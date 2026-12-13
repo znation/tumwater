@@ -57,10 +57,10 @@ import { PLAN_DEFECT_MARKER, PLAN_DEFECT_NOTE, RETIRED_NOTE } from "../src/roles
 import { ROLES } from "../src/roles/role-catalog.js";
 import { makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { quotedClaim } from "./helpers/doc-claims.js";
+import { fileUnder } from "./helpers/repo-root.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
-const src = (rel: string): string => fs.readFileSync(path.join(REPO, rel), "utf8");
 
 /** The "The backlog files" subsection's prose — from its `### The backlog files` heading to the
  * next `## ` heading, whitespace-collapsed so a sentence wrapped across lines still matches one
@@ -122,7 +122,7 @@ test("the section's commit-time move is wired right before the run's commit", ()
     "docs/how-it-works.md backlog files: the commit-time sweep sentence",
     /tumwater moves the entries a change added there into the archive right before that change commits/,
   );
-  const stage = src("src/run/run-stage.ts");
+  const stage = fileUnder(REPO, "src/run/run-stage.ts");
   const sweep = stage.indexOf("await archiveNewFinishedEntries(ctx.wt, ctx.mainBranch)");
   const commit = stage.indexOf("const commit = await commitAll(ctx.wt, message)");
   assert.ok(sweep >= 0, "run-stage.ts no longer runs the commit-time archive sweep");
@@ -161,14 +161,14 @@ test("the section's start and archive commands are wired to the bulk archive", (
     "docs/how-it-works.md backlog files: the start-and-archive sentence",
     /`tumwater start` moves anything else still there in one commit on main, such as legacy history or a hand commit's move, and so does `tumwater archive`/,
   );
-  assert.ok(src("src/orchestrator/orchestrator.ts").includes("await archiveAtTeamStart(root)"),
+  assert.ok(fileUnder(REPO, "src/orchestrator/orchestrator.ts").includes("await archiveAtTeamStart(root)"),
     "team start no longer calls the bulk archive");
-  const cli = src("src/cli.ts");
+  const cli = fileUnder(REPO, "src/cli.ts");
   assert.ok(cli.includes('archive: (root, _command, args) => cmdArchiveCase(root, args)'),
     "the CLI command table no longer dispatches `archive`");
   assert.ok(cli.includes("cmdArchive(root, args)"),
     "the archive command no longer reaches cmdArchive");
-  assert.ok(src("src/cli/cli-backlog.ts").includes("await archiveFinishedOnMain(root, { lockTimeoutMs: MERGE_LOCK_WAIT_MS })"),
+  assert.ok(fileUnder(REPO, "src/cli/cli-backlog.ts").includes("await archiveFinishedOnMain(root, { lockTimeoutMs: MERGE_LOCK_WAIT_MS })"),
     "cmdArchive no longer runs the committed bulk archive");
 });
 
@@ -436,7 +436,7 @@ test("the section's entry-level conflict merge settles different-entry sides and
     assert.ok(BACKLOG_FILES.has(file), `BACKLOG_FILES no longer carries ${file}, one of the doc's three live files`);
   }
   assert.ok(
-    src("src/merge/merge-backlog-conflicts.ts").includes("if (FINISHED_ARCHIVES.some((a) => a.archive === file)) return null;"),
+    fileUnder(REPO, "src/merge/merge-backlog-conflicts.ts").includes("if (FINISHED_ARCHIVES.some((a) => a.archive === file)) return null;"),
     "the entry-level merge no longer excludes the archive files",
   );
 });
@@ -500,7 +500,7 @@ test("the section's plan-defect close is the feature charter's hand-back, not a 
   assert.equal(PLAN_DEFECT_MARKER, "plan defect", "the plan-defect marker drifted");
   // The shared role-prompt rules carry the hand-back and the Refused reservation; the common
   // rules' template is private, so the claim is pinned on the source that emits every prompt.
-  const promptSrc = flat(src("src/prompt/prompt.ts"));
+  const promptSrc = flat(fileUnder(REPO, "src/prompt/prompt.ts"));
   assert.ok(promptSrc.includes("is a plan defect, not a refusal: hand it back to the plan role"),
     "the shared prompt rules no longer route a nothing-to-build plan back as a plan defect");
   assert.ok(promptSrc.includes("is reserved for a product or design decision that is the user's to make"),
@@ -559,7 +559,7 @@ test("the section's next-poll lift is the poll's interval-gated stale-refusal se
   await pollRefusalHeal(root, state, async () => { calls += 1; });
   assert.equal(calls, 1, "the poll heal is no longer gated to once per interval");
   assert.ok(
-    src("src/orchestrator/orchestrator-poll.ts").includes("heal: (root: string) => Promise<unknown> = releaseStaleRefusals"),
+    fileUnder(REPO, "src/orchestrator/orchestrator-poll.ts").includes("heal: (root: string) => Promise<unknown> = releaseStaleRefusals"),
     "the poll's default heal is no longer the stale-refusal release",
   );
   // The doc's trigger, measured through the self-heal itself: a note naming a part prerequisite

@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
+import { fileUnder, repoRoot } from "./helpers/repo-root.js";
 import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
 import { makeRepo, sh, headSha, tmpdir } from "./fixtures/repo-fixtures.js";
 import { OLDER_TEXT, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
@@ -46,13 +46,6 @@ import {
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_PATH = `${ROOT}/docs/cli.md`;
-
-/** A src file's text, for the source-level pins of the seams no run exposes: the --check read
- * behind the apply branches, the DRY_RUN_FLAG slot, the card's button/action wiring, and the
- * handlers' default operation functions. */
-function srcText(rel: string): string {
-  return fs.readFileSync(path.join(ROOT, rel), "utf8");
-}
 
 /** The "Read a kept patch" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
@@ -174,12 +167,12 @@ test("docs-cli-salvage-mutate: the row's --dry-run claim — the git apply --che
   // question the real apply runs first, so the two cannot disagree — and the preview branch
   // asks it through the DRY_RUN_FLAG slot scanPositionArgs carries only on --apply.
   assert.match(
-    srcText("src/git/slot-salvage.ts"),
+    fileUnder(ROOT, "src/git/slot-salvage.ts"),
     /gitTryStarted\(root, "apply", "--check"/,
     "the preview asks the apply's git apply --check question",
   );
   assert.match(
-    srcText("src/cli/cli-salvage-command.ts"),
+    fileUnder(ROOT, "src/cli/cli-salvage-command.ts"),
     /scanPositionArgs\(args, "--apply", "--apply 2", \[DRY_RUN_FLAG\.names\[0\]!\]\)/,
     "the apply branch carries the --dry-run boolean slot",
   );
@@ -267,7 +260,7 @@ test("docs-cli-salvage-mutate: the row's dashboard-card claim — the Settings S
   // The card's three per-row buttons, each keyed to its row's list position, and the two
   // action tails: a confirmed click posts { position } to /api/salvage-<action>, and the View
   // reads /api/salvage-show — the endpoints the CLI's --show/--apply/--drop twin below.
-  const cards = srcText("src/ui/gui/gui-client-settings-cards.ts");
+  const cards = fileUnder(ROOT, "src/ui/gui/gui-client-settings-cards.ts");
   for (const action of ["view", "apply", "drop"]) {
     assert.match(
       cards,
@@ -287,7 +280,7 @@ test("docs-cli-salvage-mutate: the row's dashboard-card claim — the Settings S
   );
   // The handlers' default operations are the CLI's own domain functions, so the card runs the
   // same --apply/--drop operations (the injection points exist only for tests).
-  const routes = srcText("src/gui/gui-salvage-commands.ts");
+  const routes = fileUnder(ROOT, "src/gui/gui-salvage-commands.ts");
   assert.match(
     routes,
     /apply: \(root: string, file: string\) => Promise<boolean> = applySalvagePatchForOperator/,

@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
+import { fileUnder, repoRoot } from "./helpers/repo-root.js";
 import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
 import { makeRepo, writeConfig, tmpdir } from "./fixtures/repo-fixtures.js";
 import { OLDER_TEXT, NEWER_TEXT, seedSalvage, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
@@ -38,12 +38,6 @@ import { prunePhrase } from "../src/text/datetime.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC_PATH = `${ROOT}/docs/cli.md`;
-
-/** A src file's text, for the source-level pin of the follow frame's wiring (the per-frame
- * re-read and its --grep filter), which no exported seam exposes. */
-function srcText(rel: string): string {
-  return fs.readFileSync(path.join(ROOT, rel), "utf8");
-}
 
 /** The "Read a kept patch" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
@@ -325,7 +319,7 @@ test("docs-cli-salvage: the row's follow --json refusal and its --grep compositi
   // The composition: the follow frame is renderSalvageRows(readSalvageRows()) — the same
   // per-frame read the --grep filter runs inside, so a followed list stays filtered under
   // whole-list numbers (the behavior test/cli-salvage-follow.test.ts drives at 5 ms).
-  const command = srcText("src/cli/cli-salvage-command.ts");
+  const command = fileUnder(ROOT, "src/cli/cli-salvage-command.ts");
   assert.match(command, /await followView\(\(\) => renderSalvageRows\(readSalvageRows\(\)\), seams\);/);
   assert.match(command, /grepSalvagePatches\(root, full, pattern\)/);
 });

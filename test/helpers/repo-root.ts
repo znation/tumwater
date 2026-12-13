@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-/** The tests' single home for "find the repo root from this test file": the suite runs both from
- * test/ (node --test on the source) and from dist/test/ (the compiled runner), so walk up from
- * `from` to the directory that has package.json and src/. Throws if there is none. */
+/** The tests' single home for "find the repo root from this test file" and "read a file under a
+ * root": the suite runs both from test/ (node --test on the source) and from dist/test/ (the
+ * compiled runner), so walk up from `from` to the directory that has package.json and src/.
+ * Throws if there is none. */
 export function repoRoot(from: string): string {
   let dir = from;
   for (;;) {
@@ -13,4 +14,14 @@ export function repoRoot(from: string): string {
     assert.notEqual(parent, dir, `no repo root above ${from}`);
     dir = parent;
   }
+}
+
+/** The text of the file at `root`/`rel`, read as UTF-8 — the tests' single home for the
+ * readFileSync(path.join(root, rel), "utf8") idiom the doc-pin tests use to anchor a doc claim
+ * to source text, where `root` is the repo root (or the src/ directory).
+ * Readers: test/docs-cli-questions.test.ts, test/docs-cli-salvage.test.ts,
+ * test/docs-cli-salvage-mutate.test.ts, test/docs-feature-doctor.test.ts,
+ * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-prompts.test.ts. */
+export function fileUnder(root: string, rel: string): string {
+  return fs.readFileSync(path.join(root, rel), "utf8");
 }
