@@ -44,6 +44,17 @@ export async function copyTumwaterConfigToWorktree(
   if (ignored === null) return { copied: [], reason: "tracked" };
   const target = path.join(worktreeRoot, "tumwater.json");
   if (fs.existsSync(target)) return { copied: [], reason: "exists" };
-  writeBytesAtomic(target, fs.readFileSync(path.join(sourceRoot, "tumwater.json")));
+  // The source config can vanish or turn unreadable between the existsSync check above and
+  // this read (the operator deleting the source checkout, a permission change): an unguarded
+  // read would throw out of the command, breaking the plugin's JSON-line contract with prose
+  // on stderr. An unreadable source config answers the contract's own `no-config` reason —
+  // from the caller's side there is nothing copyable either way.
+  let body: Buffer;
+  try {
+    body = fs.readFileSync(path.join(sourceRoot, "tumwater.json"));
+  } catch {
+    return { copied: [], reason: "no-config" };
+  }
+  writeBytesAtomic(target, body);
   return { copied: ["tumwater.json"] };
 }

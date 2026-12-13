@@ -54,6 +54,21 @@ test("a copy killed mid-write leaves no truncated config and reports the failure
   }
 });
 
+test("a source config that turns unreadable answers no-config instead of throwing", async () => {
+  const { repo, wt } = ignoredConfigRepoWithWorktree();
+  // The file exists (the existsSync check passes) but a permission change makes the read
+  // fail: the copy must answer the contract's own no-config reason, never throw out of the
+  // command — a throw would answer the plugin with prose on stderr instead of a JSON line.
+  fs.chmodSync(path.join(repo, "tumwater.json"), 0o000);
+  try {
+    const result = await copyTumwaterConfigToWorktree(repo, wt);
+    assert.deepEqual(result, { copied: [], reason: "no-config" });
+    assert.equal(fs.existsSync(path.join(wt, "tumwater.json")), false);
+  } finally {
+    fs.chmodSync(path.join(repo, "tumwater.json"), 0o644);
+  }
+});
+
 test("a tracked tumwater.json is left alone with reason tracked", async () => {
   const repo = makeRepo(tmpdir("paseo-worktree-tracked-"));
   fs.writeFileSync(path.join(repo, "tumwater.json"), CONFIG_BODY);
