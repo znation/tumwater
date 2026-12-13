@@ -200,6 +200,33 @@ test("an attempt-record write that throws reports the error and still counts the
   }
 });
 
+test("a record write that keeps failing does not reopen the day-gate: the process holds the attempt", async () => {
+  const root = makeRepo();
+  // Block the record file alone: .tumwater stays writable (the enqueue path is fine) and the
+  // record path is a directory, so writeJsonAtomic's tmp+rename throws on every attempt.
+  fs.mkdirSync(checkDeclarationStatePath(root), { recursive: true });
+  const rec = recorder();
+  const first = await requestCheckDeclaration(root, defaultConfig(), {
+    mainHead: "a",
+    now: T,
+    hasPin: async () => false,
+    submit: rec.submit,
+  });
+  assert.equal(first.requested, true, "the prompt was queued despite the record write's failure");
+  assert.ok(first.error, "the record write's failure is reported");
+  // The queued prompt is consumed (the recorder enqueues nothing, so the queue is empty and the
+  // queued-prompt guard is open). With no durable record, a retry gate that reads only the file
+  // re-offers at once — the once-a-day-per-head gate is lost for as long as the write fails.
+  const second = await requestCheckDeclaration(root, defaultConfig(), {
+    mainHead: "a",
+    now: T + HOUR,
+    hasPin: async () => false,
+    submit: rec.submit,
+  });
+  assert.equal(second.requested, false, "an hour later at the same head is still too soon");
+  assert.equal(rec.calls.length, 1, "no second declaration prompt goes out");
+});
+
 test("the declaration prompt names the request file and the nothing-to-do line, not the config file", () => {
   const prompt = checkDeclarationPrompt();
   assert.ok(prompt.startsWith(CHECK_DECLARATION_LEAD), "the prompt leads with the marker");

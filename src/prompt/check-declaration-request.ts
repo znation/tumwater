@@ -62,8 +62,8 @@ interface RequestCheckDeclarationOptions extends DirectorRequestSeams {
  * (`requested`), or the reason it was not. A thrown enqueue is caught into `error` rather than
  * propagated, so a broken inbox can never end the poll loop — and so is a thrown attempt-record
  * write: the prompt is already queued at that point, and `requested: true` with an `error` reports
- * the record write's failure (the retry gate then reads no record and re-offers on a later poll,
- * which the queued-prompt guard holds to one assignment). */
+ * the record write's failure (the attempt is remembered in-process, so the retry gate stays shut
+ * and the queued-prompt guard holds the episode to one assignment). */
 interface CheckDeclarationRequestResult {
   requested: boolean;
   error?: string;
@@ -76,19 +76,29 @@ interface CheckDeclarationAttempt {
   head: string;
 }
 
+/** The last declaration attempt this process made per project root, held in memory beside the
+ * on-disk records. A record is the durable memory; this is the process-lifetime memory for the
+ * window in which its write keeps failing — without it, a missing record reopens the retry gate
+ * every poll and the once-a-day-per-head promise is lost. Keyed by root: another project's
+ * attempt never gates this one. */
+const attemptsByRoot = new Map<string, CheckDeclarationAttempt>();
+
 /** The retry gate: a missing or unreadable record means request now; otherwise request again only
  * when main's head differs from the recorded one and the recorded attempt is at least a day old.
  * A stamp no clock can reach reads as a missing record, not as a wait: the file is hand-editable,
  * and a hand editor's `1e400` parses to Infinity, which would make `now - at` negative forever —
  * the one day-gate would never open and the declaration prompt would be silently suppressed for
  * good. `isDateInstant` is the one home of that range test, the same guard the observer ledgers'
- * stamps read through. */
+ * stamps read through. A record this process cannot read falls back to its own remembered
+ * attempt, so a record write that keeps failing cannot reopen the gate every poll. */
 function retryDue(root: string, head: string, now: number): boolean {
   const record = readJsonFile<Partial<CheckDeclarationAttempt>>(checkDeclarationStatePath(root));
-  if (!record || typeof record.at !== "number" || !isDateInstant(record.at) || typeof record.head !== "string") {
-    return true;
-  }
-  return head !== record.head && now - record.at >= CHECK_DECLARATION_RETRY_MS;
+  const usable =
+    record && typeof record.at === "number" && isDateInstant(record.at) && typeof record.head === "string"
+      ? { at: record.at, head: record.head }
+      : attemptsByRoot.get(root) ?? null;
+  if (!usable) return true;
+  return head !== usable.head && now - usable.at >= CHECK_DECLARATION_RETRY_MS;
 }
 
 /** Queue the director a declaration prompt when the project declares no check, at most one at
@@ -99,7 +109,8 @@ function retryDue(root: string, head: string, now: number): boolean {
  * `submitPrompt`, writes the attempt record, and returns `{ requested: true }`; an enqueue that
  * throws returns `{ requested: false, error }` and writes no record. An attempt-record write that
  * throws (an unwritable `.tumwater`, a full disk) returns `{ requested: true, error }` — the
- * prompt is queued, the failure is reported, and neither ends the poll loop. */
+ * prompt is queued, the failure is reported, and the attempt is remembered in-process so the
+ * retry gate stays shut while the write keeps failing. */
 export async function requestCheckDeclaration(
   root: string,
   config: TumwaterConfig,
@@ -114,13 +125,14 @@ export async function requestCheckDeclaration(
   if (!retryDue(root, head, now)) return { requested: false };
   const submitted = submitDirectorPrompt(root, checkDeclarationPrompt(), opts);
   if (!submitted.ok) return { requested: false, error: submitted.error };
+  attemptsByRoot.set(root, { at: now, head });
   try {
     writeJsonAtomic(checkDeclarationStatePath(root), { at: now, head } satisfies CheckDeclarationAttempt);
   } catch (err) {
     // The prompt is queued; only the retry gate's record is missing. The poll loop has no
     // catch around this step, so a throw here would end the team over bookkeeping — report
-    // it instead. No record means the next poll's retry gate opens, and the queued-prompt
-    // guard in directorIdleSlot keeps the episode to one assignment.
+    // it instead. The in-process attempt above keeps the gate shut until the write works
+    // again or the process restarts; the queued-prompt guard holds the episode meanwhile.
     return { requested: true, error: errorMessage(err) };
   }
   return { requested: true };

@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### A check-declaration attempt-record write that keeps failing reopens the once-a-day retry gate every poll (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+`requestCheckDeclaration` (`src/prompt/check-declaration-request.ts`) enqueues the declaration
+prompt, then writes the attempt record; when the write throws (the b32f70814 guard made it report
+instead of ending the poll), the record stays missing. `retryDue` reads a missing record as
+"request now", so once the queued prompt is consumed — the director ran and declared nothing —
+the next poll re-offers immediately, and a write that keeps failing (a blocked record path, a
+full disk) loses the documented "at most one at a time, and at most once a day per main head"
+gate: the director is re-prompted every poll for as long as the write fails.
+
+Repro (offline): block the record path alone — `.tumwater` writable, `.tumwater/check-declaration.json`
+a directory so the tmp+rename throws — then request once (`{ requested: true, error }`) and
+request again an hour later at the same head with the queue empty: before the fix the second
+call returned `{ requested: true }` and queued a second prompt.
+
+Fix: the process remembers its own attempt (a root-keyed map set after a successful submit) and
+`retryDue` falls back to it when the on-disk record is missing or unusable — the gate stays shut
+until the write works again or the process restarts. docs/invariants.md's poll section and its
+"Pinned by" list updated in the same commit. Test: test/check-declaration-request.test.ts gains
+"a record write that keeps failing does not reopen the day-gate: the process holds the attempt"
+(fails before the fix — the second call re-offered; passes after).
+
+**Validation gap:** none — nothing was missing but the test itself: the suite's existing
+write-throws test pinned the error report, not the re-offer, and the new regression test
+reproduces the bug deterministically.
+
 ### init's documented interface omits two things its behavior has: `help init`'s ack-field list drops `committedFiles`, and docs/cli.md's init block drops `--dry-run` (found by the qa role 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 Two divergences of one class — the documented interface of `tumwater init` is inconsistent with
