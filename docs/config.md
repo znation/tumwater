@@ -28,8 +28,7 @@ outputs once it has sat unused that long, whatever the free space; 0 disables), 
 `customRoles`, and an
 optional `notify` shell command run when the team needs a human (a budget pause, a budget warning
 at 80% of the cap while the gate is still open, a role's own cap warning or cap pause, low disk
-space holding new work, a claude subscription window nearing its limit or holding the claude
-model jobs, a repeated-failure pause, main's check failing, a failed merge, a blocked restart, a posted question, a blocked backlog entry, the
+space holding new work, a repeated-failure pause, main's check failing, a failed merge, a blocked restart, a posted question, a blocked backlog entry, the
 team going down — the command gets
 `TUMWATER_EVENT_TYPE` (the type names are in the Notify events table below), `TUMWATER_EVENT_SOURCE`, and `TUMWATER_EVENT_MESSAGE` in its environment;
 verify it with `tumwater notify --test`; a hook that exits nonzero logs a warning and raises a standing dashboard alert while a failed page is within the last day).
