@@ -13,7 +13,7 @@ import { pinCrashedRuns, retireLegacyRoleWorktrees } from "../src/git/worktree-p
 import { readSlotsState, slotForDir, writeSlotsState } from "../src/git/slots-state.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { readEvents } from "../src/events/event-read.js";
-import { slotCount } from "../src/config/config.js";
+import { defaultConfig, slotCount } from "../src/config/config.js";
 import { eventsLogPath, salvageDir, salvagePendingDir, slotWorktreePath, slotsStatePath, worktreeUsePath } from "../src/paths.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
 import { warningMessages } from "./fixtures/log-fixtures.js";
@@ -306,6 +306,17 @@ test("an invalid config still frees a held slot on release", async () => {
   writeConfig(root, { worktreeSlots: 0 }); // now invalid: liveCount falls back permissively
   lease.release();
   assert.equal(readSlotsState(root).slots[0]?.lease, null);
+});
+
+test("a repo with no tumwater.json budgets the default slots, not an unbounded pool", async () => {
+  const root = makeRepo(); // no writeConfig: liveCount's missing-file arm
+  // The promise (liveCount's doc): a missing config reads as the defaults — slotCount's
+  // documented maxConcurrent + 1 — never the unbounded budget a broken config gets.
+  const expected = slotCount(defaultConfig());
+  assert.equal(slotPoolSnapshot(root).limit, expected);
+  const lease = await leaseSlot(root, { role: "feature", purpose: "run", ref: "main" });
+  assert.equal(slotPoolSnapshot(root).limit, expected);
+  lease.release();
 });
 
 test("a lease whose worktree prepare fails frees the slot and can be retried", async () => {
