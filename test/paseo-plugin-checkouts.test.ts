@@ -14,6 +14,7 @@ import {
   createCheckoutRegistry,
   isWatchableState,
   type AgentOpenFields,
+  type CheckoutEnv,
   type CheckoutRegistry,
   type WatchSpawn,
 } from "../paseo-plugin/server/checkouts.js";
@@ -54,7 +55,7 @@ interface Fake {
   cards: Array<{ agentId: string; card: unknown }>;
 }
 
-function fake(states: Map<string, string>): Fake {
+function fake(states: Map<string, string>, overrides: Partial<CheckoutEnv> = {}): Fake {
   const spawns: WatchSpawn[] = [];
   const notifications: WatchNotificationInput[] = [];
   const logs: string[] = [];
@@ -93,6 +94,7 @@ function fake(states: Map<string, string>): Fake {
     appendCard: async (agentId, card) => {
       cards.push({ agentId, card });
     },
+    ...overrides,
   });
   return { registry, spawns, notifications, logs, timers, stopped, states, file, cards };
 }
@@ -370,6 +372,121 @@ test("plugin cleanup terminates every watch child and a late hook spawns nothing
     readDoc(f.file).checkouts.map((record) => record.cwd),
     ["/one", "/two"],
   );
+});
+
+// The registry's best-effort failure paths: every environment call that can fail (status,
+// notify, appendCard, child.stop, the document save) is wrapped so one failure becomes a
+// single log line and the registry keeps serving — these tests inject each failure through
+// the fake's overrides (or the fs-fault helpers) and pin the log line the operator reads.
+
+test("a status call that throws is logged, and the checkout stays unremembered", async () => {
+  const f = fake(new Map([["/repo", "running"]]), {
+    status: async () => {
+      throw new Error("tumwater not on PATH");
+    },
+  });
+  // remember never rejects (the interface's contract): the throw becomes one log line, and
+  // the checkout is neither recorded nor watched — nothing is persisted for it.
+  await f.registry.remember("/repo");
+  assert.ok(
+    f.logs.some((line) => line === "tumwater paseo status for /repo failed: tumwater not on PATH"),
+    `want the status-failure log, saw ${JSON.stringify(f.logs)}`,
+  );
+  assert.equal(f.spawns.length, 0);
+  assert.equal(fs.existsSync(f.file), false, "a failed status persists nothing");
+});
+
+test("a status that cannot answer is logged as not remembered and spawns no child", async () => {
+  // The env contract: undefined means the CLI could not answer (not installed, contract
+  // mismatch, bad directory) — a distinct line from a throw, and no record for the checkout.
+  const f = fake(new Map(), { status: async () => undefined });
+  await f.registry.remember("/repo");
+  assert.ok(
+    f.logs.some((line) => line === "tumwater paseo status could not read /repo — the checkout is not remembered"),
+    `want the could-not-read log, saw ${JSON.stringify(f.logs)}`,
+  );
+  assert.equal(f.spawns.length, 0);
+  assert.equal(fs.existsSync(f.file), false);
+});
+
+test("a rejected notification is logged and the registry keeps serving lines", async () => {
+  const f = fake(new Map([["/repo", "running"]]), {
+    notify: async () => {
+      throw new Error("channel down");
+    },
+  });
+  f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
+  await waitFor(() => f.spawns.length === 1, "the watch child");
+  only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
+  await waitFor(
+    () => f.logs.some((line) => line === "could not send the notification for /repo: channel down"),
+    "the notification-failure log",
+  );
+  assert.equal(f.notifications.length, 0, "the rejected notification recorded nothing");
+  // The catch kept the line handler alive: a later cursor line still lands in the document.
+  only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "cursor", ts: 1_733_000_000_000 }));
+  assert.equal(readDoc(f.file).checkouts[0]?.lastTs, 1_733_000_000_000);
+});
+
+test("a rejected card append is logged per agent and the registry survives", async () => {
+  const f = fake(new Map([["/repo", "running"]]), {
+    appendCard: async () => {
+      throw new Error("timeline full");
+    },
+  });
+  f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
+  await waitFor(() => f.spawns.length === 1, "the watch child");
+  f.registry.handleAgentClose({ agentId: "agent-1", cwd: "/repo", provider: "tumwater" });
+  const card = { id: "merge:abc123def@1000", kind: "tumwater-merge", version: 1, data: { sha: "abc123def" } };
+  only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "card", card }));
+  await waitFor(
+    () => f.logs.some((line) => line === "could not append card to agent-1: timeline full"),
+    "the card-failure log",
+  );
+  assert.equal(f.cards.length, 0, "the rejected append recorded nothing");
+  // One agent's failed append is not the line handler's death: a later cursor line still lands.
+  only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "cursor", ts: 1_733_000_000_000 }));
+  assert.equal(readDoc(f.file).checkouts[0]?.lastTs, 1_733_000_000_000);
+});
+
+test("a watch child whose stop rejects is logged and the none drop still completes", async () => {
+  const f = fake(new Map([["/repo", "running"]]), {
+    spawnWatch: () => ({
+      stop: async () => {
+        throw new Error("kill failed");
+      },
+    }),
+  });
+  await f.registry.remember("/repo");
+  f.states.set("/repo", "none");
+  // The drop persists before the stop, so a rejecting stop cannot leave the record behind —
+  // and its failure is one log line, not a rejection out of remember.
+  await f.registry.remember("/repo");
+  assert.deepEqual(readDoc(f.file).checkouts, []);
+  assert.ok(
+    f.logs.some((line) => line === "could not stop the watch child for /repo: kill failed"),
+    `want the stop-failure log, saw ${JSON.stringify(f.logs)}`,
+  );
+});
+
+test("a save that throws is logged and later saves still land", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  await f.registry.remember("/repo");
+  const spawn = only(f.spawns, "watch child");
+  // The document writer's tmp+rename: the first rename fails, so the cursor's persist throws
+  // inside handleLine — one log line, the in-memory record still advanced, and the next save lands.
+  const undo = failRenameSyncOn(f.file, "boom");
+  try {
+    spawn.onLine(JSON.stringify({ kind: "cursor", ts: 1_733_000_000_000 }));
+    assert.ok(
+      f.logs.some((line) => line.startsWith(`could not save ${f.file}: boom`)),
+      `want the save-failure log, saw ${JSON.stringify(f.logs)}`,
+    );
+  } finally {
+    undo();
+  }
+  spawn.onLine(JSON.stringify({ kind: "cursor", ts: 1_733_000_000_001 }));
+  assert.equal(readDoc(f.file).checkouts[0]?.lastTs, 1_733_000_000_001);
 });
 
 test("parseWatchLine keeps notify, cursor and card lines and drops the rest", () => {
