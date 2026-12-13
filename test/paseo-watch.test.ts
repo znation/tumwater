@@ -29,7 +29,7 @@ import {
   paseoNotifyLine,
 } from "../src/paseo/paseo-notify-line.js";
 import { watchCardsForEvent } from "../src/acp/acp-feed.js";
-import { cli } from "./helpers/cli-harness.js";
+import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo } from "./fixtures/repo-fixtures.js";
 import { waitFor } from "./helpers/wait.js";
 
@@ -410,7 +410,8 @@ test("watchCardsForEvent returns no card for a non-problem non-director run_end"
 
 // The spawn-path arms below are the plugin's parser surface: usage and contract refusals exit 2
 // with the error document, the not-a-checkout answer exits 0, and test-notify answers its one
-// value. A watch that would actually follow is never spawned here — it never exits on its own.
+// value. A following watch is spawned only by the signal-ending arm below, which ends with
+// exit 0 on SIGTERM and SIGINT — the ending releases stdin's handle (BUGS.md 2026-12-13).
 
 test("paseo watch usage and contract problems exit 2 with the error document", async () => {
   const root = await initializedRepo();
@@ -469,4 +470,29 @@ test("paseo test-notify usage problems exit 2", async () => {
   const res = await cli(tmpdir("paseo-test-notify-usage-"), "paseo", "test-notify", "--contract", "1");
   assert.equal(res.code, 2);
   assert.equal(JSON.parse(res.stdout).message, "test-notify needs --cwd <dir>");
+});
+
+// The signal endings, pinned at the process level: the watch runs the production path (real
+// process.stdin, piped by the spawn and held open by this process), so the bug this pins —
+// the ending resolving while stdin's ref'd handle kept the process alive — only shows in a
+// child. The replay line proves the watch booted, the cursor line proves the follow loop is
+// reading, and only then does the signal land.
+test("a spawned watch exits 0 on SIGTERM and on SIGINT — the ending releases stdin's handle", async () => {
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    const root = await initializedRepo();
+    appendRawEvent(root, Date.now(), PASEO_NOTIFY_TEST_EVENT_TYPE);
+    const watch = spawnCli(root, [
+      "paseo", "watch", "--contract", "1", "--cwd", root, "--since", "2000-01-01T00:00:00Z",
+    ]);
+    try {
+      await watch.waitFor((out) => out.includes(PASEO_NOTIFY_TEST_EVENT_TYPE), "the watch's replay line", 30_000);
+      appendRawEvent(root, Date.now() + 1, PASEO_NOTIFY_TEST_EVENT_TYPE);
+      await watch.waitFor((out) => out.includes('"kind":"cursor"'), "the watch's first followed event", 30_000);
+      watch.child.kill(signal);
+      const code = await exitCode(watch.child, 10_000);
+      assert.equal(code, 0, `${signal} should end the spawned watch with exit 0`);
+    } finally {
+      watch.kill();
+    }
+  }
 });

@@ -6,13 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `tumwater paseo watch` survives SIGTERM and SIGINT: the ending resolves, but the open stdin handle keeps the process alive (found by the feature role 2026-12-13)
-
-**Symptom.** docs/cli.md's "Watch a checkout for Paseo" row, `tumwater help`'s watch stanza and src/paseo/paseo-watch.ts's own header all promise the watch "ends with exit 0 … on SIGTERM". It does not: SIGTERM (or SIGINT — a terminal Ctrl-C) runs the watch's ending — the follow stops, the config poll clears, the promise resolves 0 — but the process keeps running, because the production path's `stdin.on("data", () => {})` listener keeps stdin's handle ref'd and `finish()` never releases it, so the event loop never drains. The process exits 0 only once the held stdin closes. A human at a terminal who Ctrl-C's a watch gets a hung process; the plugin route never reaches the arm (the Paseo SDK's `terminateProcess` SIGKILLs the child).
-
-**Repro.** Spawn the built CLI's `paseo watch` on a fixture repo with piped stdin; 2 s in, send the child SIGTERM: the child stops emitting (the follow is stopped) but never exits — 9 s and counting; ending the child's stdin then exits it 0 at once. Measured 2026-12-13 on 8216f9107 with a throwaway probe. No test in test/paseo-watch.test.ts or test/cli-paseo.test.ts pins the signal endings, which is why the gap went unnoticed.
-
-**Suspected cause.** `runPaseoWatch`'s `finish()` (src/paseo/paseo-watch.ts) removes its "end"/"error" listeners and clears its timers but leaves the anonymous "data" listener — and stdin's ref'd handle — in place. Release stdin on the production ending path (drop the data listener / `process.stdin.unref()` inside `finish`) so the SIGTERM/SIGINT endings drain the loop and exit 0 as documented, and pin the signal endings in test/paseo-watch.test.ts. The docs' stronger claim stays as written pending this fix: PLANS.md's three-Paseo-rows pin entry is retired (2026-12-13 by the plan role — its deliverable test/docs-cli-paseo.test.ts merged, and its endings case pins the measured behavior and passes both before and after this fix), so no doc edit waits on this fix.
+_None yet._
 
 ## Fixed
 

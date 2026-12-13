@@ -1162,7 +1162,7 @@ test("docs-cli-paseo: the row's 24-hour window claim: a replay reaches back at m
   }
 });
 
-test("docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch stops following and exits 0 with the stdin it holds", async () => {
+test("docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0", async () => {
   assert.match(
     watchRow(),
     /It ends with exit 0 when stdin closes, on SIGTERM, or when the checkout's `tumwater\.json` goes away/,
@@ -1176,20 +1176,14 @@ test("docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a S
   } finally {
     closed.kill();
   }
-  // The measured SIGTERM ending: the signal stops the watch's following at once, but the open
-  // stdin handle keeps the process alive until that stdin closes — then it exits 0. The row's
-  // "exit 0 ... on SIGTERM" arm is the bug filed in BUGS.md (2026-12-13); this case pins what
-  // the shipped code does, and it passes unchanged once the fix lands.
+  // The SIGTERM ending: the ending releases stdin's handle (the BUGS.md 2026-12-13 fix), so
+  // the process exits 0 at once — the exit precedes any stdin close and any later append,
+  // which is why this case waits on the exit itself, not the old close-stdin-then-exit shape.
   const signaledRoot = await initializedRepo();
   const signaled = await spawnWatch(signaledRoot);
   try {
     signaled.child.kill("SIGTERM");
-    await sleep(400); // the signal lands and the watch's ending runs
-    appendRawEvent(signaledRoot, Date.now(), "merge_failed");
-    await sleep(800); // a live follow reads new lines within its 500 ms poll
-    assert.ok(!signaled.out().includes("merge_failed"), "the SIGTERM'd watch stops following");
-    signaled.child.stdin?.end();
-    assert.equal(await exitCode(signaled.child), 0, "the watch exits 0 with the stdin it holds");
+    assert.equal(await exitCode(signaled.child, 10_000), 0, "the SIGTERM'd watch exits 0");
   } finally {
     signaled.kill();
   }

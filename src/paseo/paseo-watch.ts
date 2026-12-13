@@ -204,6 +204,9 @@ export async function runPaseoWatch(
     let settled = false;
     let stopFollow: (() => void) | undefined;
     let configTimer: NodeJS.Timeout | undefined;
+    // The data listener that keeps stdin flowing; the ending removes it and releases the
+    // stream's handle, so the ending drains the loop instead of leaving the process alive.
+    const onData = (): void => {};
     const finish = (): void => {
       if (settled) return;
       settled = true;
@@ -211,9 +214,14 @@ export async function runPaseoWatch(
       if (configTimer !== undefined) clearInterval(configTimer);
       stdin.off("end", finish);
       stdin.off("error", finish);
+      stdin.off("data", onData);
       if (production) {
         process.off("SIGTERM", finish);
         process.off("SIGINT", finish);
+        // Release stdin's handle: the data listener above ref'd it, and a ref'd handle keeps
+        // the process alive past the ending. destroy() is the release present on the stdin
+        // shapes measured here; unref() is undefined when stdin is not a pipe (Node 26).
+        process.stdin.destroy();
       }
       resolve(0);
     };
@@ -237,6 +245,6 @@ export async function runPaseoWatch(
       process.on("SIGINT", finish);
     }
     // Attach a data listener so the stream flows: a paused stdin never emits "end".
-    stdin.on("data", () => {});
+    stdin.on("data", onData);
   });
 }
