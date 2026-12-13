@@ -31,8 +31,8 @@ const FIRST_ISSUE_SCAN_DELAY_MS = 60_000;
 
 /** The listing asks for this many issues a page and reads at most this many pages, so one scan is
  * at most 500 issues (decision 5). */
-const ISSUES_PER_PAGE = 100;
-const MAX_ISSUE_PAGES = 5;
+export const ISSUES_PER_PAGE = 100;
+export const MAX_ISSUE_PAGES = 5;
 
 /** The most characters of a trusted issue's body the ledger keeps (decision 5). */
 export const BODY_EXCERPT_MAX_CHARS = 2500;
