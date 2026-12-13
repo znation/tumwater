@@ -45,7 +45,16 @@ test("claude's dialect differs only in the tool name and output-spill wording", 
   assert.ok(!claude.includes("head+tail"), "claude's spill is a named file, not a marker");
   assert.equal(dialectFor("claude"), CLAUDE_DIALECT);
   assert.equal(dialectFor("pi"), PI_DIALECT);
-  assert.equal(dialectFor(undefined), PI_DIALECT, "unknown or unset agents speak pi's dialect");
+  assert.equal(dialectFor(undefined), PI_DIALECT, "an unset agent speaks pi's dialect");
+});
+
+test("an unregistered backend id falls back to pi's dialect, the backend agent-run.ts routes it to", () => {
+  // agent-run.ts spawns `backendById(config.agent ?? DEFAULT_BACKEND) ?? piBackend`, so an
+  // unregistered id runs on pi — the dialect table must answer the same way, or buildRunPrompt
+  // reads `readRange` off undefined. The key must be defined-but-missing: undefined takes the
+  // first ?? and never reaches this fallback.
+  assert.equal(dialectFor("gemini"), PI_DIALECT);
+  assert.equal(dialectFor(""), PI_DIALECT);
 });
 
 test("every backend's run prompt names the tumwater-notes command, and none names the old tools", () => {
