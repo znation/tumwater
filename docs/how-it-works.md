@@ -69,7 +69,7 @@ entries itself; the same entry edited on both sides still goes to the conflict r
 
 A plan closed without being built is retired: it moves to `## Done` with a `retired YYYY-MM-DD`
 heading stamp (`, retired …`, `; retired …` or `…) — retired …)`) and a first body line reading
-`**Retired YYYY-MM-DD by <role>: <evidence>**`, whose evidence names the landed commit or the
+`**Retired <YYYY-MM-DD> by <role>: <evidence>**`, whose evidence names the landed commit or the
 surviving entry. `done` keeps meaning built — the report's features-done counts only built plans —
 but every reader that tells finished entries from open ones accepts `retired`: a `## Done` entry
 with a retired stamp is not stranded, and a `requires … landed` clause naming a retired part
