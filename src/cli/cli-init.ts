@@ -51,7 +51,7 @@ function printTemplateCatalog(): void {
  * the would-do mode, and the created/leftAlone lists hold what would happen. `branch` is null
  * when no repo was seeded (an existing repo's checked-out branch is the team's business, not
  * init's). */
-function initJson(result: Awaited<ReturnType<typeof initProject>>): Record<string, unknown> {
+export function initJson(result: Awaited<ReturnType<typeof initProject>>): Record<string, unknown> {
   return {
     command: "init",
     status: result.created.length === 0 ? "already_initialized" : "initialized",

@@ -45,44 +45,6 @@ private constant the test needs. No behavior change, so no behavior test moves.
   describes the shipped reload behavior; the doc no longer promises a figure the code cannot honor.
 - docs/how-it-works.md outside the Configuration section is byte-identical to before the change.
 
-### Pin docs/cli.md's "Start the team" fenced block's `tumwater init --json` claims — the fourteen-field acknowledgement list (command, status `initialized`/`already_initialized`, dryRun, template, adopted, readmeExists, wasRepo, repoInitialized, branch, created, leftAlone, committedFiles, committed, bootstrap), the `--list-templates --json` templates-array shape, the seeded `"bootstrap": {"untilPlansDone": 5}` figure, and the four template ids (`blank`, `python-cli`, `node-cli`, `static-site`) — to the code that emits them, in a new test/docs-cli-start.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting `## Planned` entries both read docs/how-it-works.md and add new test/docs-how-it-works-*.test.ts files, and no done entry pins this block — the done init `--json` feature entry touched the docs/cli.md line but no docs-parity test reads the ack-field claim, the done docs-cli-scripting pin slices only the "Scripting the writes" section, and the done docs-project-templates pin reads the template ids against docs/feature-project-templates.md, never this doc surface, so the id claim is re-pinned here per-surface; anchors verified at 0181cd399 — the block's ack list matches exactly the fourteen keys the private `initJson` function in src/cli/cli-init.ts returns, `--list-templates --json` is cli-init.ts's `sayJson({ command: "init", status: "templates", templates: templateCatalog() })` line, the four ids are the `id` fields of the template records behind `templateCatalog()` in src/init/init-templates.ts, the seeded bootstrap figure is the private `BOOTSTRAP_PLANS = 5` const in src/init/init.ts consumed at its `seed.bootstrap = { untilPlansDone: BOOTSTRAP_PLANS }` line, and test/cli.test.ts's `InitJson` interface mirrors the same fourteen fields but pins the payload's behavior and never reads the doc)
-
-**Goal.** Make docs/cli.md's "Start the team" block's `tumwater init --json` claims machine-checked,
-the way the "Scripting the writes" ack-field pin did, so a renamed or added ack field, a new
-bundled template, or a changed seeded bootstrap figure breaks a test instead of drifting the doc.
-
-**Approach.** Add test/docs-cli-start.test.ts following the ack-field pin pattern
-test/docs-cli-scripting.test.ts uses: read docs/cli.md, slice the block between its
-`## Start the team` heading and the next `##`, and extract the backtick-quoted field list that
-follows "one acknowledgement object (". Compare it both ways against the keys of the object
-`initJson` (src/cli/cli-init.ts) returns for a stub result fixture — export that function for
-the test. In the same block, compare the parenthetical template-id list against
-`templateCatalog()`'s ids (src/init/init-templates.ts) in both directions, and pin the seeded
-`"bootstrap": {"untilPlansDone": 5}` figure against the exported `BOOTSTRAP_PLANS` const
-(src/init/init.ts). Assert the `--list-templates --json` claim at source level: cli-init.ts's
-`--json` branch prints `{ command: "init", status: "templates", templates: templateCatalog() }`,
-a templates array. Correct any claim the measurement finds drifted, in the doc's body text only.
-Do not re-pin the command names, long flags, or numeric caps test/cli-doc.test.ts already checks,
-the ack fields test/docs-cli-scripting.test.ts pins in the other section, or the behavior payloads
-test/cli.test.ts and test/init.test.ts already assert.
-
-**Files touched.** A new test/docs-cli-start.test.ts; docs/cli.md's Start-the-team block only where
-a claim measures as drifted; at most two `export` keywords (`initJson` in src/cli/cli-init.ts,
-`BOOTSTRAP_PLANS` in src/init/init.ts). No behavior change, so no behavior test moves.
-
-**Acceptance criteria.**
-
-- `npm test` passes with the new test file: the fourteen fields the block's ack list names are
-  exactly the keys `initJson` returns for the fixture, and a renamed, added, or removed ack field
-  makes this test fail, naming the doc list.
-- The block's four template ids are exactly `templateCatalog()`'s ids, and adding or removing a
-  bundled template makes this test fail; the `"untilPlansDone": 5` figure equals the exported
-  `BOOTSTRAP_PLANS`, and changing that constant makes this test fail.
-- The `--list-templates --json` sentence matches cli-init.ts's templates-array emission, or the
-  sentence is corrected to what the measurement finds.
-- docs/cli.md outside the Start-the-team block is byte-identical, and docs/invariants.md is
-  untouched — the entry adds a pin test only.
-
 ### Pin docs/backends.md's "Codex (`backend: "codex"`)" section's machine-checkable claims — the `backends.codex.bin`/`args`/`configDir` rules with the `TUMWATER_CODEX_BIN` one-run override, the `CODEX_HOME` team-home default `<root>/.tumwater/codex-home` and the `codex home` doctor row's two outcomes, the subscription-only billing refusal and the `OPENAI_API_KEY`/`CODEX_API_KEY` scrub, the `Codex 5h`/`Codex 7d` window display on the badge and spend card, resume via `codex exec resume <id>` with retention pruning via `codex delete --force <id>`, and the disabled sandbox/sub-agents/tool surface — to the code that emits them, in a new test/docs-backends-codex.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting `## Planned` entries take docs/how-it-works.md's Configuration section and docs/cli.md's Start-the-team block, each with its own new test/docs-how-it-works-configuration.test.ts / test/docs-cli-start.test.ts, and the just-merged More-controls pin took docs/how-it-works.md plus test/docs-how-it-works-more-controls.test.ts, so this entry shares no file with any waiting or pending change; no done entry pins this section's non-guard claims — the landed test/docs-backends-codex-guards.test.ts pins only the "**The write guard.**" and "**The kill guard.**" paragraphs, the landed test/docs-model-defaults.test.ts pins only this section's tier-default sentence (`gpt-6.2-sol` strong, `gpt-6-luna` default and small), the landed test/docs-budget-badge.test.ts pins only the config section's budget-badge quote and its own comment states it does not pin this section's `Codex 5h · 37% …` fragment, and test/docs-commands.test.ts pins only the binEnv variables — the PLANS-DONE grep for a whole-Codex-section pin finds only the codex-guards entry; anchors verified at e2b18ea0b — the disabled surface and reserved-flag set are in src/agent/codex/codex-args.ts (`--dangerously-bypass-approvals-and-sandbox`, `agents.enabled=false`, `HARNESS_CODEX_FLAGS`/`HARNESS_CODEX_CONFIG_KEYS`/`isHarnessCodexConfigKey`, and `codexArgs`'s refusal of a passthrough arg that repeats a harness flag), the team home is `codexHomeDir(root)` = `<root>/.tumwater/codex-home` with `codexHome` resolving `configDir` (src/agent/codex/codex-catalog.ts), the `codex home` doctor row is in DOCTOR_CHECK_NAMES (src/doctor/doctor-check-names.ts) with the `~/.codex` warnOutcome and the `(unset backends.codex.configDir defaults to the team home)` okOutcome plus the `codex login status` probe in src/doctor/doctor-codex-checks.ts, the API-key refusal is `codexApiKeyRefusalMessage(home)` (src/agent/codex/codex-account.ts), the env scrub is `codexEnv`'s `OPENAI_API_KEY`/`CODEX_API_KEY` filter (src/agent/codex/codex-env.ts), resume is `findRollout`/`THREAD_ID_RE` (src/agent/codex/codex-rollout.ts) consumed by src/agent/codex/codex-backend.ts's continue rule, retention pruning is the `codex delete --force <id>` pass in src/agent/session-ledger.ts, the badge window format is src/ui/badges.ts's `· Codex 5h · <pct>% · resets in <when>` template with `windowLabel` from src/agent/subscription-account.ts feeding the spend card's `Codex 7d` line in src/roles/role-render.ts, and the no-`codex/<id>`-spelling rule is documented in src/config/config-model-selector.ts's selector comment)
 
 **Goal.** docs/backends.md's "## Codex" section is the largest backend section with no parity pin: its guards paragraph pair is pinned by test/docs-backends-codex-guards.test.ts and its tier-default sentence by test/docs-model-defaults.test.ts, but the bin/args/configDir rules, the team-home default, the doctor row, the billing refusal, the env scrub, the window display, the resume/prune rule and the disabled surface have never been pinned against the code that emits them, so any of them can drift silently.

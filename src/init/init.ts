@@ -51,7 +51,7 @@ function ensureGitignore(root: string, dryRun = false): boolean {
 
 /** New-project bootstrap (plans/work-ratio.md, "New-project bootstrap"): the plan count a
  * fresh project's config is seeded with. */
-const BOOTSTRAP_PLANS = 5;
+export const BOOTSTRAP_PLANS = 5;
 
 /** Names `tumwater init` itself seeds at the repo root — a project holding nothing but these is
  * "fresh" for bootstrap detection. A license (any `LICENSE*` spelling) counts too, so a repo
