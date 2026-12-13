@@ -1353,8 +1353,9 @@ test("formatEvent renders github_issue_upstream_closed naming the issue, the rep
 });
 
 // The close record's log line cites each fix commit at the shared 8-character abbreviation
-// (shortSha, INV-AA2) — the same home the merged/review lines use — and a line with no shas
-// array reads "?" through textOr, never the bare "undefined".
+// (shortSha, INV-AA2) — the same home the merged/review lines use — so a foreign entry inside
+// the shas array reads "?" too, and a line with no shas array reads "?" through textOr, never
+// the bare "undefined".
 test("formatEvent renders github_issue_closed citing each shas entry at its first 8 characters", () => {
   const closed = eventMessage({
     ts: 0,
@@ -1370,6 +1371,18 @@ test("formatEvent renders github_issue_closed citing each shas entry at its firs
   const torn = eventMessage({ ts: 0, source: "tumwater", type: "github_issue_closed", issue: 9 } as never);
   assert.equal(torn, "closed GitHub issue #9 on ?, citing ?");
   assert.doesNotMatch(torn, /undefined/);
+
+  // A foreign entry inside the shas array reads "?" through shortSha's contract, not the old
+  // idiom's String(null) — the one behavioral delta of routing this line through the helper.
+  const foreign = eventMessage({
+    ts: 0,
+    source: "tumwater",
+    type: "github_issue_closed",
+    repo: "o/r",
+    issue: 9,
+    shas: [null, "abcdef1234567890"],
+  } as never);
+  assert.equal(foreign, "closed GitHub issue #9 on o/r, citing ?, abcdef12");
 });
 
 // permit_reserve renders the withheld permit count as plural ("1 permit reserved",
