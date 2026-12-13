@@ -5543,7 +5543,7 @@ file, or a project that never ran qa — is not a stall, mirroring `ciParityStal
 missing parity record.
 
 **Binds.** `src/observer/qa-coverage.ts` (`newestExercise`, `qaCoverageStalled`,
-`QA_COVERAGE_STALE_MS`), `src/doctor/doctor-project-checks.ts` (`checkQaCoverage`),
+`QA_COVERAGE_STALE_MS`), `src/doctor/doctor-activity-checks.ts` (`checkQaCoverage`),
 `src/status/status-polls.ts` (`qaCoverageForPoll`), `src/ui/badges.ts` (`qaBadge`, `qaBadgeTone`).
 
 **Pinned by.** `test/qa-coverage.test.ts` — the `newestExercise` cases (empty ledger null, greatest
@@ -5586,13 +5586,13 @@ queued".
 **Guarantee.** `remoteCiStalled` (src/observer/remote-ci.ts) is the one predicate that decides
 when the remote-CI ledger is stale — no record, or a record older than `CI_PARITY_STALE_MS`
 (imported from src/observer/ci-parity.ts, the same three-day window the ci parity stall reads).
-The doctor's `remote CI` row (checkRemoteCi in src/doctor/doctor-project-checks.ts) is the only
+The doctor's `remote CI` row (checkRemoteCi in src/doctor/doctor-activity-checks.ts) is the only
 consumer of that decision, and it applies the stall before the result — a stale `failed` record
 reads as stalled, so the row and the ledger cannot disagree on when no recent check is a
 problem (the same one-predicate shape as `ciParityStalled`, the ci parity row's stall
 half).
 
-**Binds.** `src/observer/remote-ci.ts` (`remoteCiStalled`), `src/doctor/doctor-project-checks.ts`
+**Binds.** `src/observer/remote-ci.ts` (`remoteCiStalled`), `src/doctor/doctor-activity-checks.ts`
 (`checkRemoteCi`).
 
 **Pinned by.** `test/remote-ci.test.ts` — the `remoteCiStalled` boundary cases; `test/doctor-checks.test.ts` —
@@ -6580,7 +6580,7 @@ waitingPush record the scan dropped leaves githubCloseForStatus with nothing to 
 
 **Binds.** `src/github/github-issues-state.ts` (`GithubIssuesSummary.upstreamClosed`,
 `countUpstreamClosed`, `githubIssuesSummary`, `githubUpstreamClosedSentence`),
-`src/doctor/doctor-project-checks.ts` (`checkGithubIssues`), `src/ui/team-alert-status.ts`
+`src/doctor/doctor-activity-checks.ts` (`checkGithubIssues`), `src/ui/team-alert-status.ts`
 (`buildGithubScanAlerts`), `src/ui/team-alerts.ts` (its section order and `alertNeedsYou`), and
 `src/status/status-data.ts` (`githubIssuesForPoll`, which fills the summary both readers render).
 

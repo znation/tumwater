@@ -11,7 +11,7 @@ import { loadConfig, saveConfig } from "../src/config/config.js";
 import { recordParity } from "../src/observer/ci-parity.js";
 import { recordRemoteCi } from "../src/observer/remote-ci.js";
 import { QA_COVERAGE_STALE_MS, recordFlow } from "../src/observer/qa-coverage.js";
-import { checkQaCoverage } from "../src/doctor/doctor-project-checks.js";
+import { checkQaCoverage } from "../src/doctor/doctor-activity-checks.js";
 import { configPath, qaCoveragePath, remoteCiPath } from "../src/paths.js";
 import { commitIn, makeRepo, mainSha, writeConfig, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";

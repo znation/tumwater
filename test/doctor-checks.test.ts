@@ -23,7 +23,6 @@ import { PRINCIPLES_MAX_CHARS } from "../src/prompt/principles.js";
 import {
   checkBuild,
   checkBuildCheck,
-  checkCiParity,
   checkCleanBlockers,
   checkDurationPhrase,
   checkDiskSpace,
@@ -31,14 +30,17 @@ import {
   checkEmptyRootFiles,
   checkEventLog,
   checkFlakyChecks,
-  checkDroppedPostMergeReviews,
-  checkMainDiffRules,
   checkPostMergeChurn,
-  checkQaCoverage,
-  checkGithubIssues,
-  checkRemoteCi,
   checkStateDir,
 } from "../src/doctor/doctor-project-checks.js";
+import {
+  checkCiParity,
+  checkDroppedPostMergeReviews,
+  checkGithubIssues,
+  checkMainDiffRules,
+  checkQaCoverage,
+  checkRemoteCi,
+} from "../src/doctor/doctor-activity-checks.js";
 import {
   checkCheckContention,
   checkLeftoverRoleBranches,
@@ -105,7 +107,8 @@ import { writeEvents, writeLogLines } from "./fixtures/log-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 
 // Unit coverage for the pre-flight environment and repo checks, the project's on-disk
-// state/build checks (src/doctor/doctor-project-checks.ts), and the contention checks
+// state/build checks (src/doctor/doctor-project-checks.ts), the team-ledger rows
+// (src/doctor/doctor-activity-checks.ts), and the contention checks
 // (src/doctor/doctor-contention-checks.ts):
 // every check's ok/fail/warn branches. The binary checks take an
 // explicit PATH so the missing branch is exercised by passing "" — no PATH mutation, no

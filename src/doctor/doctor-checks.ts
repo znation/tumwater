@@ -54,7 +54,10 @@ import { spawnSync } from "node:child_process";
  * config-key/brief/bootstrap setup, the agent backends' CLI versions, and the operator
  * pi-extension/funes coordination. The checks that inspect the project's own on-disk state,
  * disk and build (a writable .tumwater, a readable event feed, disk headroom, the declared
- * check, the flake memory and build provenance) live in doctor-project-checks.ts; the
+ * check, the flake memory and build provenance) live in doctor-project-checks.ts, and the rows
+ * reading the ledgers and warning markers the team's own machinery writes (ci parity, remote CI,
+ * github issues, qa coverage, main diff rules, dropped post-merge reviews) live in
+ * doctor-activity-checks.ts; the
  * worktree/process contention checks (the merge lock, the worktree pool, the three wait rows,
  * the instance/pin/branch audits) live in doctor-contention-checks.ts; the model-readiness
  * checks (the cap fallback, the agent binary's credential probe, the declared tiers) live in

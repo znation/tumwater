@@ -1,7 +1,8 @@
 /** The doctor report's one-line outcome contract, in its own module so every check module
  * shares the shape and its constructors without a runtime import cycle: doctor-checks.ts
  * value-imports claudeSeamsInUse from doctor-model-checks.ts, so that pair cannot value-import
- * each other. doctor-checks.ts, doctor-project-checks.ts, doctor-contention-checks.ts,
+ * each other. doctor-checks.ts, doctor-project-checks.ts, doctor-activity-checks.ts,
+ * doctor-contention-checks.ts,
  * doctor-model-checks.ts, doctor-orphans.ts, doctor-backlog.ts, doctor-holds.ts, and
  * doctor-launch-services.ts all import from here. */
 

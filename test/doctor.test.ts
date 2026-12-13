@@ -23,7 +23,8 @@ import { BYTES_PER_GB } from "../src/gates/disk-gates.js";
 // (--kill-orphans, --commit-backlog, --resync-install) and doctor-reap-refs.test.ts
 // (--drop-broken-pins, --retire-leftovers), split off so each file fits the gate's 30 s budget.
 // The individual checks' ok/fail/warn branches are unit-covered in test/doctor-checks.test.ts
-// (it pins src/doctor/doctor-checks.ts, src/doctor/doctor-project-checks.ts and
+// (it pins src/doctor/doctor-checks.ts, src/doctor/doctor-project-checks.ts,
+// src/doctor/doctor-activity-checks.ts and
 // src/doctor/doctor-contention-checks.ts), the model-readiness checks in
 // test/doctor-model-checks.test.ts, the orphan check in test/doctor-orphans.test.ts, and the
 // fixtures all three files share live in test/fixtures/doctor-fixtures.ts.

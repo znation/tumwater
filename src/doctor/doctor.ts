@@ -35,20 +35,22 @@ import { checkPrinciples } from "./doctor-principles.js";
 import {
   checkBuild,
   checkBuildCheck,
-  checkCiParity,
   checkCleanBlockers,
   checkDiskSpace,
-  checkDroppedPostMergeReviews,
   checkEmptyRootFiles,
   checkEventLog,
   checkFlakyChecks,
-  checkMainDiffRules,
   checkPostMergeChurn,
-  checkQaCoverage,
-  checkGithubIssues,
-  checkRemoteCi,
   checkStateDir,
 } from "./doctor-project-checks.js";
+import {
+  checkCiParity,
+  checkDroppedPostMergeReviews,
+  checkGithubIssues,
+  checkMainDiffRules,
+  checkQaCoverage,
+  checkRemoteCi,
+} from "./doctor-activity-checks.js";
 import { sampleFreeBytes } from "../gates/disk-gates.js";
 import {
   checkCheckContention,
@@ -90,7 +92,8 @@ import { checkPostReviews, checkStaleQueuedMerges, checkStalePrompts, checkUncom
  * verdicts on the environment. Every check is read-only against .tumwater/ (works with or
  * without a running harness) and none runs the project's build/test: that can take minutes and
  * belongs in the review gate / red-main check, not a pre-flight. The individual checks live in
- * doctor-checks.ts, doctor-project-checks.ts, doctor-contention-checks.ts, doctor-model-checks.ts,
+ * doctor-checks.ts, doctor-project-checks.ts, doctor-activity-checks.ts,
+ * doctor-contention-checks.ts, doctor-model-checks.ts,
  * doctor-claude-checks.ts, doctor-opencode-checks.ts, doctor-backlog.ts,
  * doctor-backlog-plans.ts and doctor-backlog-bugs.ts;
  * this module composes them into the report. */

@@ -65,7 +65,7 @@ example rather than enumerated — the full list is `tumwater doctor --list-chec
 - **Budget and contention** — `budget`, `provider waits`, `provider contention`,
   `check contention` (src/doctor/doctor-contention-checks.ts).
 - **Main and the build** — `main's check`, `check` (`checkBuildCheck`,
-  src/doctor/doctor-project-checks.ts), `ci parity`, `remote CI`, `github issues` (src/doctor/doctor-project-checks.ts; `gh` readiness
+  src/doctor/doctor-project-checks.ts), `ci parity`, `remote CI`, `github issues` (src/doctor/doctor-activity-checks.ts; `gh` readiness
   for the GitHub issues mirror, and on its ok row a clause counting the issues
   GitHub closed upstream while tumwater held them open — the same sentence the dashboard's blue
   `github-upstream-closes` banner prints), `qa coverage`, `update`. The `github issues`
