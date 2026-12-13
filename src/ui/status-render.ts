@@ -460,7 +460,7 @@ function statusRoleRows(
       statusCell(lastRunCell(s.lastRunEndedAt)),
       statusCell(lastMergedCell(s.lastMergedAt)),
       s.lastResult
-        ? [{ text: eventTypeLabel(s.lastResult), ...(resultT ? { tone: resultT } : {}) }, { text: s.lastSummary ? ` — ${s.lastSummary}` : "" }]
+        ? [span(eventTypeLabel(s.lastResult), resultT), { text: s.lastSummary ? ` — ${s.lastSummary}` : "" }]
         : statusCell("-"),
       statusCell(next, next.startsWith("sleeping") ? "yellow" : undefined),
     ];
