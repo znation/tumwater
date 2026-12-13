@@ -422,6 +422,31 @@ test("report --since folds checkpoint compactions by role and narrows to the sco
   assert.deepEqual(scopedJson.checkpointCompactionsByRole, { feature: 4 }, "the scoped since JSON narrows checkpointCompactionsByRole");
 });
 
+test("report --since prints no compaction line for a compaction-free window and no checkpoint line when every compaction is automatic", async () => {
+  // The --since compaction pair's zero-means-absent contract, the twin of the day render's:
+  // an older log whose runs reported no compactions at all prints neither line, and a window
+  // whose compactions are all pi's own keeps the total line and prints no split line — the
+  // exact shapes these windows had before the pair existed. The presence pins above cannot
+  // catch a gate that flipped to always-print: a "-" line only shows in an empty window.
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: ago(30 * 60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--since", "6h");
+  assert.equal(quietMd.code, 0);
+  assert.ok(!quietMd.out.includes("**Compactions by role:**"), "a compaction-free window prints no compactions line");
+  assert.ok(!quietMd.out.includes("**Checkpoint compactions by role:**"), "and no checkpoint split line either");
+
+  const automatic = makeRepo();
+  writeEvents(automatic, [
+    JSON.stringify({ ts: ago(30 * 60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10, compactions: 2 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const automaticMd = await runCli(automatic, "report", "--since", "6h");
+  assert.equal(automaticMd.code, 0);
+  assert.match(automaticMd.out, /\*\*Compactions by role:\*\* feature — 2/, "the automatic-only window still prints the total line");
+  assert.ok(!automaticMd.out.includes("**Checkpoint compactions by role:**"), "an automatic-only window prints no split line");
+});
+
 test("renderReportMarkdown prints the fixed bugs' Validation gaps as a team-only line", () => {
   const base = collectReport(tmpdir(), 2);
   const data: ReportData = {
