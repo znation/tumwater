@@ -17,6 +17,7 @@ import { isJsonObject } from "../files/json-object.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { currentBranchFromHeadFile, readBranchHead, targetBranch } from "../git/git.js";
 import { DAY_MS, isDateInstant } from "../text/datetime.js";
+import { shortCiId } from "../text/format.js";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import path from "node:path";
@@ -162,12 +163,6 @@ export function parityIsCurrent(entry: CiParityEntry, tip: string, lockHash: str
   return entry.result === "passed" && tip !== "" && tip.startsWith(entry.tip) && entry.lockHash === lockHash;
 }
 
-/** Shorten an id for display without losing its discriminating prefix (a 40-char sha and a
- * 64-char lock hash both collapse to a 7-char prefix the model can compare). */
-function shortId(id: string): string {
-  return id.length > 7 ? id.slice(0, 7) : id;
-}
-
 /** Render the parity block for the next `ci` prompt from the last record and the current
  * main state. "current" only when the last run was green AND it covered exactly this tip with
  * exactly this lock hash — the cheap nothing-to-do case. Every other combination — a failed
@@ -177,14 +172,14 @@ export function renderParityBlock(entry: CiParityEntry, tip: string, lockHash: s
   const lines = ["CI parity (from this team's own record):"];
   if (parityIsCurrent(entry, tip, lockHash)) {
     lines.push(
-      `  current — main is unmoved since the last green run covered tip ${shortId(entry.tip)} with lock ${shortId(
+      `  current — main is unmoved since the last green run covered tip ${shortCiId(entry.tip)} with lock ${shortCiId(
         entry.lockHash,
       )}; declare nothing-to-do without running the suite.`,
     );
   } else {
-    const covered = `${shortId(entry.tip)} @ ${shortId(entry.lockHash)} (${entry.result})`;
+    const covered = `${shortCiId(entry.tip)} @ ${shortCiId(entry.lockHash)} (${entry.result})`;
     const now =
-      tip === "" ? "could not be resolved" : `tip ${shortId(tip)} @ ${shortId(lockHash)}`;
+      tip === "" ? "could not be resolved" : `tip ${shortCiId(tip)} @ ${shortCiId(lockHash)}`;
     lines.push(
       `  stale — the last run covered ${covered}; main is now ${now}. Run the full suite and e2e before declaring anything.`,
     );

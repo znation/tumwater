@@ -2680,6 +2680,24 @@ print a cataloged model's window as `<model> — <label>` through it.
 **Pinned by.** `test/format.test.ts` — "tokenWindowLabel thousands-separates a token count and
 appends the unit".
 
+### INV-AA7: the ci surfaces name a commit or lock hash by its first 7 characters
+
+**Guarantee.** `shortCiId` slices its string argument to 7 characters, so the parity block's tip
+and lock hash (`src/observer/ci-parity.ts`), the remote-CI prompt block's sha
+(`src/observer/remote-ci.ts`), the status table's github badge (`src/ui/badges.ts`) and the ci
+role view's parity line (`src/roles/role-render.ts`) all abbreviate through one home and the
+length cannot drift per consumer. Each surface keeps its own absent-value placeholder (the badge
+renders the empty string, the prompt block `?`). The event feed's and the doctor's hash
+abbreviation is `shortSha`'s 8-character format (INV-AA2) — a different convention, deliberately
+not unified with this one.
+
+**Binds.** `src/text/format.ts` (`shortCiId`), `src/observer/ci-parity.ts`,
+`src/observer/remote-ci.ts`, `src/ui/badges.ts`, `src/roles/role-render.ts`.
+
+**Pinned by.** `test/format.test.ts` — "shortCiId abbreviates a ci-surface id to its first 7
+characters"; each surface's rendered row is pinned by its own test (`test/ci-parity.test.ts`,
+`test/remote-ci.test.ts`, `test/badges.test.ts`, `test/role-view.test.ts`).
+
 ## Text shaping: a bounded line never overflows or splits a character, and a count is plain decimal
 
 `src/text/text.ts` is the single home of these one-line text rules, so a display surface, a prompt

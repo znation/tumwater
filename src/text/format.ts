@@ -82,6 +82,17 @@ export function shortSha(sha: unknown): string {
   return textOr(sha).slice(0, 8);
 }
 
+/** The ci surfaces' abbreviation: a commit sha or lock hash named by its first 7 characters —
+ * one home so the length cannot drift per consumer. Readers: observer/ci-parity.ts (the parity
+ * block's tip and lock hash), observer/remote-ci.ts (its prompt block's sha), ui/badges.ts
+ * (remoteCiBadge), roles/role-render.ts (inspectCiParityLines). String input only: each surface
+ * keeps its own absent-value placeholder (the badge's empty string, the prompt block's "?").
+ * The event feed's and the doctor's hash abbreviation is `shortSha`'s 8-character format, a
+ * different convention pinned separately (INV-AA2 vs INV-AA7). */
+export function shortCiId(id: string): string {
+  return id.slice(0, 7);
+}
+
 /** A USD amount with its dollar sign and exactly two decimals ($12.34) — the single home of
  * the cents-pinned money format shared by the event feed's budget/usage lines
  * (event-format-budget.ts and event-format-fragments.ts), the status table's cost/today cells

@@ -19,6 +19,7 @@ import { currentBranchFromHeadFile, targetBranch } from "../git/git.js";
 import { CI_PARITY_STALE_MS } from "./ci-parity.js";
 import { remoteCiPath } from "../paths.js";
 import { humanAgo, isDateInstant } from "../text/datetime.js";
+import { shortCiId } from "../text/format.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 
 /** Parse `owner/name` out of a GitHub remote URL: the https and http forms, the scp-like
@@ -203,7 +204,7 @@ export function renderRemoteCiBlock(
     // for it instead of asserting it away — the doctor's commit label (remoteCiCommitLabel) and
     // the status badge (remoteCiForPoll) read the same field defensively, and a renderer that
     // asserted would throw on `.slice` where they render.
-    lines.push(`  last checked ${entry.sha ? entry.sha.slice(0, 7) : "?"} — ${entry.result} ${humanAgo(entry.checkedAt, now)}`);
+    lines.push(`  last checked ${entry.sha ? shortCiId(entry.sha) : "?"} — ${entry.result} ${humanAgo(entry.checkedAt, now)}`);
   }
   lines.push(
     `  Check it this run with: gh run list --repo ${target.repo} --branch ${target.branch} --event push --limit 20 --json headSha,status,conclusion,workflowName,databaseId,url,createdAt`,

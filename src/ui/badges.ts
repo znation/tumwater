@@ -8,7 +8,7 @@ import { fallbackDisplayPair } from "../config/config-views.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import { clockHm, humanAgo, humanSince, humanUntil } from "../text/datetime.js";
 import { commitsBehindPhrase, pauseReasonSuffix, plural, restartHoldPhrase, restartHoldStagePhrase } from "../text/phrases.js";
-import { formatGB, shortSha, usd, usdCap } from "../text/format.js";
+import { formatGB, shortCiId, shortSha, usd, usdCap } from "../text/format.js";
 
 /** The status header's BADGE fragments, phrased once for both observer surfaces: the terminal
  * table (status-render.ts's renderStatus header) and the JSON/GUI payload
@@ -376,7 +376,7 @@ export function ciParityTone(parity: StatusSnapshot["ciParity"]): "green" | "red
  * phrase the parity badge uses. */
 export function remoteCiBadge(remote: StatusSnapshot["remoteCi"], now: number): string {
   if (!remote || remote.result === "unavailable") return "";
-  const sha = (remote.sha ?? "").slice(0, 7);
+  const sha = shortCiId(remote.sha ?? "");
   const age = humanAgo(remote.checkedAt, now);
   if (remote.result === "passed") return ` · github: passed at ${sha} ${age}`;
   if (remote.result === "failed") return ` · github: failed at ${sha} ${age}`;

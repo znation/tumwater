@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendPromptNote, compactTokens, contextShareLabel, formatBytes, formatGB, shortSha, tokenWindowLabel, usd, usdCap } from "../src/text/format.js";
+import { appendPromptNote, compactTokens, contextShareLabel, formatBytes, formatGB, shortCiId, shortSha, tokenWindowLabel, usd, usdCap } from "../src/text/format.js";
 
 // format.ts is the single home of the number, money, and hash formats every display surface
 // (status table, event feed, usage report, commit trailers) renders through. These tests pin
@@ -57,6 +57,15 @@ test("shortSha abbreviates a hash to its first 8 characters", () => {
   for (const sha of [undefined, null, {}, NaN, Number.POSITIVE_INFINITY] as const) {
     assert.equal(shortSha(sha), "?", `corrupt sha ${String(sha)} must read ?`);
   }
+});
+
+test("shortCiId abbreviates a ci-surface id to its first 7 characters", () => {
+  // The convention the ci surfaces pin in their rendered rows (the parity block, the remote-CI
+  // prompt block, the github badge, the role view's parity line): 7 characters, string input
+  // only — a shorter id stays whole, and each surface keeps its own absent-value placeholder.
+  assert.equal(shortCiId("abcdef1234567890"), "abcdef1");
+  assert.equal(shortCiId("abc123"), "abc123", "an id shorter than 7 stays whole");
+  assert.equal(shortCiId("3e450b0c4d9e8f7a"), "3e450b0");
 });
 
 test("formatGB renders one decimal and the unit", () => {

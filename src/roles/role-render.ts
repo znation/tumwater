@@ -1,6 +1,6 @@
 import { joinParts } from "../text/text.js";
 import { agree, shortSpanPhrase } from "../text/phrases.js";
-import { compactTokens, wholePercent, usd } from "../text/format.js";
+import { compactTokens, wholePercent, shortCiId, usd } from "../text/format.js";
 import { clockHm, formatAge, formatTimestamp, humanAgo, humanSeconds, nextRunPhrase, secondsUntil } from "../text/datetime.js";
 import { windowLabel } from "../agent/subscription-account.js";
 import { backendDefaultLabel, backendDisplayName } from "../agent/backend-traits.js";
@@ -188,7 +188,7 @@ function inspectFilingLines(p: RoleViewPayload, now: number): string[] {
 function inspectCiParityLines(p: RoleViewPayload, now: number): string[] {
   if (!p.ciParity) return [];
   const age = formatAge(now - p.ciParity.lastRunAt);
-  const covered = p.ciParity.covered.length > 7 ? p.ciParity.covered.slice(0, 7) : p.ciParity.covered;
+  const covered = shortCiId(p.ciParity.covered);
   const verdict = p.ciParity.state === "current"
     ? "the last green run covers this tip"
     : p.ciParity.state === "stale"
