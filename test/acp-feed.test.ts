@@ -13,18 +13,8 @@ import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { startActivityFeed, watchCardsForEvent } from "../src/acp/acp-feed.js";
 import type { HarnessEvent } from "../src/events/events.js";
-import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, agentText as text, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, agentText as text, sessionUpdates, runningTeamSessionOpen, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import type { TeamFacts } from "../src/acp/acp-session-open.js";
-
-const FACTS: TeamFacts = {
-  mergeBranch: null,
-  spend: null,
-  rolesRunning: null,
-  supervisorPid: 4242,
-  openQuestionCount: 0,
-};
 
 interface FeedRig {
   client: AcpClient;
@@ -54,15 +44,7 @@ async function feedRig(): Promise<FeedRig> {
     hasConfig: () => true,
     readBranch: async () => "main",
     feedIntervalMs: 20,
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root, pid: 4242 }),
-      launchTeam: async () => {
-        throw new Error("the team is running; nothing to launch");
-      },
-      readPaused: isTeamPaused,
-      readDefaultBranch: () => null,
-      readTeamFacts: () => FACTS,
-    },
+    sessionOpen: runningTeamSessionOpen(root),
   });
   const client = acpClientOver(toAgent, fromAgent);
   const result = (await client.request("session/new", { cwd: root })) as {
@@ -223,15 +205,7 @@ test("the tail starts at the log's end — history written before open is not re
     hasConfig: () => true,
     readBranch: async () => "main",
     feedIntervalMs: 20,
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root, pid: 4242 }),
-      launchTeam: async () => {
-        throw new Error("nothing to launch");
-      },
-      readPaused: isTeamPaused,
-      readDefaultBranch: () => null,
-      readTeamFacts: () => FACTS,
-    },
+    sessionOpen: runningTeamSessionOpen(root, "nothing to launch"),
   });
   const client = acpClientOver(toAgent, fromAgent);
   const result = (await client.request("session/new", { cwd: root })) as { sessionId: string };

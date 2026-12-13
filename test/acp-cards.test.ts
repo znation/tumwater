@@ -15,20 +15,10 @@ import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
-import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamSessionOpen, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath, piLogPath } from "../src/paths.js";
 import { CARD_VERSION } from "../src/acp/acp-cards.js";
-import type { TeamFacts } from "../src/acp/acp-session-open.js";
-
-const FACTS: TeamFacts = {
-  mergeBranch: null,
-  spend: null,
-  rolesRunning: null,
-  supervisorPid: 4242,
-  openQuestionCount: 0,
-};
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const TS = 1_700_000_000_000;
@@ -63,15 +53,7 @@ async function cardRig(cards: boolean): Promise<CardRig> {
     hasConfig: () => true,
     readBranch: async () => "main",
     feedIntervalMs: 20,
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root, pid: 4242 }),
-      launchTeam: async () => {
-        throw new Error("the team is running; nothing to launch");
-      },
-      readPaused: isTeamPaused,
-      readDefaultBranch: () => null,
-      readTeamFacts: () => FACTS,
-    },
+    sessionOpen: runningTeamSessionOpen(root),
   });
   const client = acpClientOver(toAgent, fromAgent);
   const params = cards ? { cwd: root, _meta: { "tumwater.cards": 1 } } : { cwd: root };

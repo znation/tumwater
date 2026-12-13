@@ -14,20 +14,10 @@ import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { runAcpServer } from "../src/acp/acp-server.js";
-import { isTeamPaused } from "../src/team/team-state.js";
-import { acpClientOver, sessionUpdates, waitForCard, agentMessageTexts, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, sessionUpdates, waitForCard, agentMessageTexts, runningTeamSessionOpen, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
 import { sendToFallbackMessage } from "../src/acp/acp-config-options.js";
-import type { TeamFacts } from "../src/acp/acp-session-open.js";
-
-const FACTS: TeamFacts = {
-  mergeBranch: null,
-  spend: null,
-  rolesRunning: null,
-  supervisorPid: 4242,
-  openQuestionCount: 0,
-};
 
 const TS = 1_700_000_000_000;
 
@@ -64,15 +54,7 @@ async function sendToRig(): Promise<SendToRig> {
     hasConfig: () => true,
     readBranch: async () => "main",
     feedIntervalMs: 20,
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root, pid: 4242 }),
-      launchTeam: async () => {
-        throw new Error("the team is running; nothing to launch");
-      },
-      readPaused: isTeamPaused,
-      readDefaultBranch: () => null,
-      readTeamFacts: () => FACTS,
-    },
+    sessionOpen: runningTeamSessionOpen(root),
   });
   const client = acpClientOver(toAgent, fromAgent);
   const result = (await client.request("session/new", { cwd: root, _meta: { "tumwater.cards": 1 } })) as {

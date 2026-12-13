@@ -7,12 +7,47 @@
  * `AcpUpdateNote`, `sessionUpdates` and `agentText` (read by test/acp-feed.test.ts,
  * test/acp-reattach.test.ts and test/acp-session-open.test.ts), the `_tumwater/card` readers
  * `cardsFrom`, `waitForCard` and `agentMessageTexts` (read by test/acp-cards.test.ts and
- * test/acp-send-to.test.ts). */
+ * test/acp-send-to.test.ts). It also owns the running-team rig's `sessionOpen` deps
+ * (`runningTeamSessionOpen`, read by test/acp-cards.test.ts, test/acp-feed.test.ts and
+ * test/acp-send-to.test.ts) so the four running-team rigs cannot drift from one another's
+ * liveness, pause or facts readings. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { CARD_METHOD, type TumwaterCard } from "../../src/acp/acp-cards.js";
+import type { SessionOpenDeps, TeamFacts } from "../../src/acp/acp-session-open.js";
+import { isTeamPaused } from "../../src/team/team-state.js";
 import { CLI } from "./cli-harness.js";
+
+/** The `TeamFacts` the running-team rigs report: no merge branch, spend or role count (the
+ * server renders those as n/a), supervisor pid 4242, no open questions. */
+const RUNNING_TEAM_FACTS: TeamFacts = {
+  mergeBranch: null,
+  spend: null,
+  rolesRunning: null,
+  supervisorPid: 4242,
+  openQuestionCount: 0,
+};
+
+/** The `SessionOpenDeps` of a rig whose checkout reads as a running team: liveness names
+ * `root` with pid 4242, the real `isTeamPaused` stands for the pause marker, no default
+ * branch, and `RUNNING_TEAM_FACTS` for the greeting's figures. `launchTeam` throws — a run
+ * that reaches it would detach a real team — with `launchMessage` naming why nothing should
+ * launch (default: the team is already up). */
+export function runningTeamSessionOpen(
+  root: string,
+  launchMessage = "the team is running; nothing to launch",
+): SessionOpenDeps {
+  return {
+    readLiveness: () => ({ state: "running", root, pid: 4242 }),
+    launchTeam: async () => {
+      throw new Error(launchMessage);
+    },
+    readPaused: isTeamPaused,
+    readDefaultBranch: () => null,
+    readTeamFacts: () => RUNNING_TEAM_FACTS,
+  };
+}
 
 interface Notification {
   method: string;
