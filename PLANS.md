@@ -125,6 +125,54 @@ confirms the `MERGE_CONFLICT_LIMIT` drift. No src file's logic changes.
   measures as drifted; every other section of the file is byte-identical.
 - No src file's logic changes; the project's check is green.
 
+### Pin docs/how-it-works.md's "The merge pipeline" section's machine-checkable claims — the `mergeApprovedChange` name, the dedicated `_merge` workspace, the `VERIFY_TIER`/`MERGE_TIER` permits, the bugfix prompt's flake list "in the last 24 h", the drain's "oldest eligible kept pin, by its commit's date" order, the `check.gateCommand` off-by-default rule, and the "Errors keep the commit for re-review, up to three strikes" sentence — to the code that emits them, in a new test/docs-how-it-works-merge-pipeline.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for a file's edits — the two waiting entries take docs/config.md's key-table cells and a new test/docs-config-table-claims.test.ts, and docs/how-it-works.md's Interruptions section and a new test/docs-how-it-works-interruptions.test.ts, the latter sharing only the doc file and editing a different section, so a later merge rebases; no done entry pins this section — the done how-it-works pins cover the numeric defaults family (maxConcurrentChecks, permit floor, diskReclaimGB, worktreeIdleReclaimHours, the 4-hour restart cooldown, the daily-cap default), the Updates section's quoted status strings, the Scheduling section, and test/docs-how-it-works.test.ts's check.timeoutSeconds/review.timeoutSeconds cases, and the file's "24 h" hits are the doctor `workspaces` row and the scheduling claim-idle sentences, never this section's flake list; the grep for `mergeApprovedChange`, `_merge`, `VERIFY_TIER`, `KNOWN_FLAKE`, `gateCommand` and "strike" across test/docs-how-it-works.test.ts and test/docs-how-it-works-scheduling.test.ts prints no case over this section's prose; anchors verified at 87baa9c — `mergeApprovedChange` exported (src/merge/merge-core.ts), `mergeWorktreePath` joining `worktreesDir(root)` with `_merge` (src/paths.ts), `VERIFY_TIER = -1` and `MERGE_TIER = VERIFY_TIER - 1` exported (src/merge/merge-author.ts), `KNOWN_FLAKE_WINDOW_MS = DAY_MS` (src/review/known-flakes.ts) read by `flakeCounts` in the run prompt (src/run/run-prompt.ts), `oldestPinFirst` sorting pins by `pinCommitDates` age with unreadable dates last (src/merge/merge-drain.ts), and `gateCommand` optional in `CHECK_KEYS` (src/config/config-schema.ts) and absent from `defaultConfig` (src/config/config.ts); measured drift the implementer re-checks before correcting — the section's "Errors keep the commit for re-review, up to three strikes" sentence promises a pre-merge strike cap the code no longer has: `unreviewFailures` occurs six times in src and nothing increments it (review.ts's reject closure only resets it, runner-state-load.ts only heals it), no path ever sets `GateResult.discarded` true (the pre-merge model reviewer's modules were deleted; `reviewAttempt` now ends at the deterministic diff rules plus the build pre-check), so the strike-cap discard branch in merge-core.ts's `settleGateVerdict` is dead and the doc sentence describes behavior the code cannot emit — the implementer confirms the measurement, then corrects the sentence to describe the shipped behavior (a failed gate verdict's `review_error` keeps the pin for the next re-merge; the failure-count cap the doc may still name is the post-landing review's `POST_REVIEW_FAILURE_LIMIT = 3` in src/review/post-merge-review.ts if the sentence keeps any number), and leaves the dead `discarded` plumbing in place — deleting it is a separate cleanup change, recorded in the run's summary, not this one; touches a new test/docs-how-it-works-merge-pipeline.test.ts and docs/how-it-works.md's "The merge pipeline" section only where a claim measures as drifted)
+
+**Goal.** docs/how-it-works.md's "The merge pipeline" section (the Run-ended-by-pin intro, the
+Rebase/Check/Gate/Merge/Gate-then-merge bullets, and the strikes-and-abort closing paragraph)
+states machine-checkable claims no test reads: it names `mergeApprovedChange` and the `_merge`
+workspace, says the gate holds a `VERIFY_TIER` permit "ahead of any waiting run" and the conflict
+resolver one at `MERGE_TIER`, says the bugfix prompt lists flake-excused checks "in the last 24 h",
+says the drain merges "the oldest eligible kept pin, by its commit's date", says `check.gateCommand`
+"is off by default", and promises "Errors keep the commit for re-review, up to three strikes".
+
+**Approach.** Add one new test file, test/docs-how-it-works-merge-pipeline.test.ts, following the
+done doc-pin family's pattern (test/helpers/doc-claims.ts's `collapsedDocText`/`quotedClaim`, and
+test/docs-how-it-works.test.ts's `pinned()`-style cases): slice the section between its `## The merge
+pipeline` heading and the next `##`, then pin each claim to its anchor — the section's `mergeApprovedChange`
+mention against the exported function in src/merge/merge-core.ts; the `_merge` workspace name against
+`mergeWorktreePath`'s joined suffix in src/paths.ts; the `VERIFY_TIER`/`MERGE_TIER` ordering sentence
+against the two exported constants in src/merge/merge-author.ts (`MERGE_TIER` is one below
+`VERIFY_TIER`, both below the pool's positive tiers, so "ahead of any waiting run" holds); the
+"last 24 h" flake window against `KNOWN_FLAKE_WINDOW_MS` equal to `DAY_MS` in src/review/known-flakes.ts;
+the drain order against `oldestPinFirst`'s age sort over `pinCommitDates` in src/merge/merge-drain.ts;
+and the `check.gateCommand` off-by-default claim against `gateCommand` being optional in `CHECK_KEYS`
+and absent from `defaultConfig()`. Then handle the strikes sentence as a measured drift: confirm that
+no src path increments `unreviewFailures` and no path constructs `GateResult.discarded: true` (the
+grep evidence is in the heading), and correct the sentence to describe the shipped behavior — a failed
+verdict's `review_error` keeps the pin for the next re-merge — keeping any number the sentence keeps
+tied to the post-landing review's `POST_REVIEW_FAILURE_LIMIT = 3` if the corrected wording still quotes
+one. Do not delete the dead `discarded` plumbing (GateResult's field, merge-core's branches, the
+stale comments in review.ts/merge-queue.ts); name it in the run summary as a cleanup candidate for a
+later change.
+
+**Files touched.**
+- New test/docs-how-it-works-merge-pipeline.test.ts.
+- docs/how-it-works.md's "The merge pipeline" section only where a claim measures as drifted (the
+  strikes sentence is the expected one); every other section of the file byte-identical.
+
+**Acceptance criteria.**
+- The new test file, run offline, passes: each pinned case reads the doc's section text and the
+  exported anchor and fails if the doc's claim or the anchor's value drifts (e.g. changing
+  `KNOWN_FLAKE_WINDOW_MS` away from a day, or renaming `mergeApprovedChange`, fails its case).
+- The section no longer promises "up to three strikes" as pre-merge behavior; the corrected sentence
+  matches what `settleGateVerdict`'s live branches do — an under-cap `review_error` keeps the pin —
+  and a test case pins the corrected sentence's wording (it is operator-visible contract text).
+- The strikes-sentence measurement is reproducible: `grep -rn "unreviewFailures" src/` shows no
+  increment, and no `discarded: true` is constructed anywhere in src.
+- No src logic changes; the dead `discarded` field and its readers stay in place.
+- docs/how-it-works.md outside the "The merge pipeline" section is byte-identical, and the project's
+  check is green.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
