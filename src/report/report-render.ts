@@ -89,6 +89,25 @@ export function promptTokensLine(prompt: [string, number][], cache: [string, num
   return `**${label}:** ${cells.length === 0 ? "-" : cells.join(" · ")}`;
 }
 
+/** Push the "**Prompt tokens by model:**" line only when some model sent a positive prompt
+ * total — the model prompt line's zero-means-absent gate: unlike the role prompt line (always
+ * printed, rendering "-" for an all-zero window), a window whose modelled runs sent no prompt
+ * prints no line at all, like pushPresentRankedLine and pushCostAndNotionalLines. The three
+ * ranker thunks let the day path (rankedBy) and the --since path (rankedRoleMap) rank their
+ * own maps, so the gate, the label and the share format cannot drift between the two reports;
+ * the cache and pre-edit maps are ranked only when the gate passes. */
+export function pushPresentPromptTokensLine(
+  lines: string[],
+  rankPrompt: () => [string, number][],
+  rankCache: () => [string, number][],
+  rankPreEdit: () => [string, number][],
+): void {
+  const prompt = rankPrompt();
+  if (prompt.some(([, n]) => n > 0)) {
+    lines.push(promptTokensLine(prompt, rankCache(), rankPreEdit(), "Prompt tokens by model"));
+  }
+}
+
 /** Push one "**Label:** …" ranked-role line, dropping roles with a non-positive value (zero
  * count/spend) before rendering, so an all-zero window still renders "-" exactly like the
  * unfiltered lines. fmt formats each role's number (default String for count lines; pass
@@ -492,20 +511,14 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
       rankedBy(data.series, "tokensByModel"),
       compactTokens,
     );
-    // The prompt twin of the token line above: each model's prompt-token total and, when
-    // some run reported a cache read, the share of it served from cache — the input side
-    // of the same bill, gated and formatted like Tokens by model.
-    const promptPairs = rankedBy(data.series, "promptTokensByModel");
-    if (promptPairs.some(([, n]) => n > 0)) {
-      lines.push(
-        promptTokensLine(
-          promptPairs,
-          rankedBy(data.series, "cacheReadTokensByModel"),
-          rankedBy(data.series, "preEditPromptTokensByModel"),
-          "Prompt tokens by model",
-        ),
-      );
-    }
+    // The prompt twin of the token line above: the input side of the same bill, gated
+    // zero-means-absent like the model lines around it (the role prompt line always prints).
+    pushPresentPromptTokensLine(
+      lines,
+      () => rankedBy(data.series, "promptTokensByModel"),
+      () => rankedBy(data.series, "cacheReadTokensByModel"),
+      () => rankedBy(data.series, "preEditPromptTokensByModel"),
+    );
     // The spend twins of the model lines above: each run's real and notional spend attributed
     // to the model it started on, beside the runs/tokens lines so a mixed team sees which
     // exact selector cost the window, not just its tokens. Gated to the team report like the
