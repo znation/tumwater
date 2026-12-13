@@ -14,20 +14,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { initializedRepo, makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { PRINCIPLES_MAX_CHARS } from "../src/prompt/principles.js";
 
-const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
-
 /** The "Read the principles" table row with its whitespace collapsed, so a claim wrapped
  * across the row still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Read the principles");
+  return cliDocRowText("Read the principles");
 }
 
 /** An initialized repo whose PRINCIPLES.md holds `content` (uncommitted — the command reads
