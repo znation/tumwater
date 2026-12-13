@@ -45,6 +45,44 @@ private constant the test needs. No behavior change, so no behavior test moves.
   describes the shipped reload behavior; the doc no longer promises a figure the code cannot honor.
 - docs/how-it-works.md outside the Configuration section is byte-identical to before the change.
 
+### Pin docs/how-it-works.md's "More controls" section's standing-alert-band claims — the eight standing doctor-twin alert keys it lists (`no-check`, `no-brief`, `brief-truncated`, `role-notes-truncated`, `role-lessons-over-cap`, `salvage-patches`, `instance-pool`, `config-problem`), the `teamAlerts`-in-`src/ui/team-alerts.ts` entry-point claim, and the "`tumwater status` renders the same set" claim — to the code that emits them, in a new test/docs-how-it-works-more-controls.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the one waiting `## Planned` entry takes docs/how-it-works.md's Configuration section plus a new test/docs-how-it-works-configuration.test.ts and the just-landed Setup/A-run pin took the Setup and A run sections plus a new test/docs-how-it-works-setup-run.test.ts, so this entry shares only the doc file and edits the More controls section, and no done entry pins this section's alert list — the landed test/docs-how-it-works-gh-spawn.test.ts slices the same section but pins only the two `gh` claims (the single spawn site src/github/gh.ts and the runner-holding surfaces), the landed Prompts-section pin covers `role-notes-truncated`/`role-lessons-over-cap` against the Prompts section's own sentence and the landed Interruptions-section pin covers `salvage-patches` against the Interruptions section's, the test-dir grep at main's tip for the eight-key list against the More controls slice finds no pin, test/docs-commands.test.ts checks backticked doctor row names against DOCTOR_CHECK_NAMES but never the alert keys, and the PLANS-DONE grep for a More-controls alert-key pin finds only the gh-spawn entry and a done mirror-family doc edit; anchors verified at 3ad7b0589 — the sentence "the standing doctor twins `no-check`, `no-brief`, `brief-truncated`, `role-notes-truncated`, `role-lessons-over-cap`, `salvage-patches`, `instance-pool` and `config-problem` (`teamAlerts` in `src/ui/team-alerts.ts` and its per-domain builders; `tumwater status` renders the same set)" sits in the More controls slice (docs/how-it-works.md, byte-identical between 3679fb8b8 and 3ad7b0589), `buildStandingAlerts` is exported from src/ui/team-alert-standings.ts and its emission-order comment names the same eight keys in the same order (the keys include `no-check` via `pushDoctorTwinAlert`, `instance-pool` and `config-problem` as its own arms), `teamAlerts` is exported at src/ui/team-alerts.ts and its own doc comment lists "the eight standing doctor twins" with the same eight names, src/ui/status-payload.ts imports `teamAlerts` from ./team-alerts.js, and test/docs-how-it-works-interruptions.test.ts already calls `buildStandingAlerts` with an object-literal fixture — `StandingAlertsInput` is module-private — the pattern this entry's fixture follows)
+
+**Goal.** Make docs/how-it-works.md's "More controls" alert-band sentence machine-checked — the
+list of standing alert keys the dashboard band carries, and the two code locations it names — so a
+renamed, added, or dropped standing alert key breaks a test instead of drifting the doc.
+
+**Approach.** Add test/docs-how-it-works-more-controls.test.ts following the
+section-slice pattern test/docs-how-it-works-gh-spawn.test.ts and
+test/docs-how-it-works-interruptions.test.ts use: read
+docs/how-it-works.md, slice the section between its `## More controls` heading and the next `##`,
+and extract the backticked alert-key list that follows "the standing doctor twins". Compare it
+both ways against the keys `buildStandingAlerts` (src/ui/team-alert-standings.ts) emits given a
+fixture that drives every standing arm to fire — pass an object literal as the interruptions test
+does, since `StandingAlertsInput` is module-private — so each doc-named key is emitted and no
+emitted key is missing from the doc's list. Pin the two location claims at source level: that
+src/ui/team-alerts.ts exports `teamAlerts` and routes the standing alerts through
+`buildStandingAlerts`, and that src/ui/status-payload.ts imports `teamAlerts` from ./team-alerts.js
+(the "`tumwater status` renders the same set" path). Correct any claim the measurement finds
+drifted, in the doc's body text only. Do not re-pin the doctor row names test/docs-commands.test.ts
+already checks against DOCTOR_CHECK_NAMES, or the per-key pins the Prompts and Interruptions
+section slices hold.
+
+**Files touched.** A new test/docs-how-it-works-more-controls.test.ts; docs/how-it-works.md's
+More controls section only where a claim measures as drifted; at most an `export` keyword on a
+private symbol the test needs. No behavior change, so no behavior test moves.
+
+**Acceptance criteria.**
+
+- `npm test` passes with the new test file: the eight keys the More controls section lists are
+  exactly the standing keys `buildStandingAlerts` emits for a fired-every-arm fixture, and a
+  renamed, added, or removed standing alert key makes this test fail, naming the doc list.
+- The `teamAlerts` location sentence and the "`tumwater status` renders the same set" claim match
+  src/ui/team-alerts.ts and src/ui/status-payload.ts as they stand, or the sentence is corrected
+  to what the measurement finds.
+- The gh-spawn sentence and every other sentence in the section are byte-identical to before the
+  change, and docs/how-it-works.md outside the More controls section is byte-identical.
+- docs/invariants.md is untouched — the entry adds a pin test only — and no src logic changes.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
