@@ -1716,6 +1716,30 @@ test("a model whose runs all reported zero tokens leaves no entry and no Tokens 
   assert.doesNotMatch(renderSinceReportMarkdown(since), /\*\*Tokens by model:/);
 });
 
+test("a modelled zero-token run prints Runs by model while Tokens by model stays silent, day and --since", () => {
+  // The model lines gate independently: "Runs by model" keys off runsByModel — one tally per
+  // run_start that named a model, whatever the run later reported — while "Tokens by model"
+  // keys off tokensByModel, and zero tokens leaves no entry (report-usage-fold.ts's
+  // tokens > 0 gate). The all-empty and all-present tests cannot see a gate coupled to the
+  // wrong map; this window — a modelled run reporting zero tokens — fails only on that.
+  const root = tmpdir();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_start", run: 1, model: "acme/m1" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 0 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const dayMd = renderReportMarkdown(collectReport(root, 2));
+  const sinceMd = renderSinceReportMarkdown(collectReportSince(root, 2 * 24 * HOUR));
+  // Non-vacuity: both surfaces folded the run — the always-printed role line carries it.
+  assert.match(dayMd, /\*\*Runs by role:\*\* feature — 1/, "the day folded the run");
+  assert.match(sinceMd, /\*\*Runs by role:\*\* feature — 1/, "the window folded the run");
+  // The runs line prints off runsByModel alone, even with no tokens behind it ...
+  assert.match(dayMd, /\*\*Runs by model:\*\* acme\/m1 — 1/, "the day prints Runs by model for the modelled start");
+  assert.match(sinceMd, /\*\*Runs by model:\*\* acme\/m1 — 1/, "the window prints the same line");
+  // ... while the tokens line stays silent: the zero-token run left no tokensByModel entry.
+  assert.doesNotMatch(dayMd, /\*\*Tokens by model:/, "zero tokens prints no Tokens by model line");
+  assert.doesNotMatch(sinceMd, /\*\*Tokens by model:/, "the window prints no Tokens by model line either");
+});
+
 test("a run whose start names no model still counts in Tokens by role and window totals, with no model entry", () => {
   const root = tmpdir();
   writeEvents(root, [
