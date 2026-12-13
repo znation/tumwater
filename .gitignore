@@ -10,3 +10,9 @@ coverage/
 *.pid
 # Stray editor/backup copies of markdown files (e.g. the backup committed by 3b8868bf)
 *.bak
+# Runtime-state strays no code reads or writes, each swept into main by a git add -A:
+# the pi-shim stub models.json (f23930a82), the feature-role note .note (6d4a67e39)
+# and the pre-migration notes dir .role-notes/ (25dad9c2f) — BUGS.md 2026-12-13
+models.json
+.note
+.role-notes/

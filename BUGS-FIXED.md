@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### Three runtime-state files are tracked at the repo root that no code writes or reads — `models.json`, `.note` and `.role-notes/tumwater/feature.md` (found by the plan role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+**Symptom.** `git ls-files` returns three files the current code never touches: `models.json` (a 51-byte pi-shim stub, `{"providers":{"local":{"models":[{"id":"text"}]}}}`), `.note` (a 3,785-byte feature-role note about the November "Subtract pin queue" work), and `.role-notes/tumwater/feature.md` (a 2,665-byte note). No src/ or test/ file reads or writes them: the notes store lives at `.tumwater/state/notes/<role>.md` (`roleNotesPath` in src/paths.ts, whose doc comment says notes are "never committed"), and a grep for the `.note` and `.role-notes` literals across src/ and test/ finds nothing. None is covered by .gitignore, and their content is November-era notes superseded by the live store — nothing of value is lost by removing them.
+
+**How they became tracked.** `models.json` was committed by f23930a82 (2026-11-01): a bugfix run whose gate flagged the untracked stub's missing final newline touched it to satisfy the gate, and the harness's `git add -A` swept it into main — its own commit message calls it an "untracked pi-shim stub at worktree root, not authored by this change". The two note files were committed by role runs during the notes-store migration (`.note` last at 6d4a67e39, 2026-11-21; `feature.md` at 25dad9c2f, 2026-11-09) and never cleaned up. The same class bit the repo before: `gui.pid` (ignored after a3894e90) and `*.bak` (removed and ignored by 4b584abf6); the `empty files` doctor check guards the zero-byte sibling class.
+
+**Risk while tracked.** Any runtime rewrite of one dirties the tree after a run — the pi shim writes `models.json` at the worktree root — and the next change whose `git add -A` touches the path re-commits it: the exact failure mode the .gitignore precedent (`*.pid` and `*.bak`, each commented with its incident) exists to prevent.
+
+**Fix.** Remove all three from the index and the working tree (the harness owns the git operation — the change deletes them and merges), and add ignore entries following the `*.pid`/`*.bak` precedent, each commented with its incident: `models.json`, `.note`, `.role-notes/`. Verify with `git ls-files` (the three gone, the tree otherwise untouched) and `tumwater doctor` (no new row). The plan role's `tracked-and-ignored` doctor-check entry (PLANS.md `## Planned`, added in the same change) guards the class going forward.
+
+**Validation gap:** none — the suite reproduced it: the .gitignore pin test fails while the three ignore entries are absent from the repo's .gitignore and passes once they are present.
+
 ### A check-declaration attempt-record write that keeps failing reopens the once-a-day retry gate every poll (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 `requestCheckDeclaration` (`src/prompt/check-declaration-request.ts`) enqueues the declaration
