@@ -1591,6 +1591,54 @@ test("report folds prompt tokens per model, day and --since, zero-means-absent",
   assert.ok(!("preEditPromptTokensByModel" in quietSinceJson), "its pre-edit twin is omitted too");
 });
 
+test("report --since prints no model or provider lines for a model-less window, zero-means-absent", async () => {
+  // A window whose only run never started on a model: the run_end folds into the role and
+  // total lines, but every model attribution (runsByModel, tokensByModel, their spend and
+  // compaction twins) and the provider maps stay empty. The zero-means-absent gate
+  // (pushPresentRankedLine / pushCostAndNotionalLines) must print no line for any of them —
+  // an always-printed "-" would claim a figure-free window as a zero — and the always-present
+  // maps must stay empty in the --since JSON rather than vanish (the prompt maps, omitted by
+  // nonemptyObj, are pinned in the test above).
+  // The stamp is todayTs(), not atLocalTs(0): a noon stamp is future-dated before local noon,
+  // and the --since fold drops future events (foldSinceWindow's ts filter), which would leave
+  // the window empty and make every absence assertion below vacuous.
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const md = await runCli(quiet, "report", "--since", "1d");
+  assert.equal(md.code, 0, "a model-less --since window renders cleanly");
+  // Non-vacuity: the window folded the run, so the role line carries it — the absences below
+  // are the gate at work, not an empty window.
+  assert.match(md.out, /\*\*Runs by role:\*\* feature — 1/, "the window is not empty: the role line carries the model-less run");
+  assert.doesNotMatch(md.out, /Runs by model/, "a window with no modelled start prints no Runs by model line");
+  assert.doesNotMatch(md.out, /Failed runs by model/, "no failed runs by model line");
+  assert.doesNotMatch(md.out, /Tokens by model/, "the run's tokens attribute to no model, so no Tokens by model line");
+  assert.doesNotMatch(md.out, /Prompt tokens by model/, "no prompt-by-model line for a model-less window");
+  assert.doesNotMatch(md.out, /Cost by model/, "no model spend line");
+  assert.doesNotMatch(md.out, /Estimated by model/, "no model notional line");
+  assert.doesNotMatch(md.out, /Compactions by model/, "no model compaction line");
+  assert.doesNotMatch(md.out, /Checkpoint compactions by model/, "no model checkpoint line");
+  assert.doesNotMatch(md.out, /Cost by provider/, "no provider spend line");
+  assert.doesNotMatch(md.out, /Estimated by provider/, "no provider notional line");
+  // The JSON twin: the always-present maps stay empty — the collector's "always present, empty
+  // when none" contract — so a consumer reading the window sees the shape, not a missing key.
+  const json = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  for (const key of [
+    "runsByModel",
+    "tokensByModel",
+    "failedRunsByModel",
+    "costByModel",
+    "notionalByModel",
+    "compactionsByModel",
+    "checkpointCompactionsByModel",
+    "costByProvider",
+    "notionalByProvider",
+  ]) {
+    assert.deepEqual(json[key], {}, `a model-less --since window carries an empty ${key} map`);
+  }
+});
+
 test("renderReportMarkdown names prompt tokens and the cache-read share on the Totals line", () => {
   const data: ReportData = {
     days: 2,
