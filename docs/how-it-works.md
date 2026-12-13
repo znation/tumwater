@@ -576,8 +576,9 @@ retries it the same way. A change kept because main's check was failing goes bac
 moves. A commit left unmerged by a crash or a restart (or one before it was queued) is re-pinned at
 the role's next run, which ends there instead of authoring, so the one merge step stays main's only
 writer. The director's next run is otherwise only ever your prompt, so while it holds a kept commit
-it is also due on its own min-run clock. A commit whose last three merges all hit conflicts that
-conflict resolution could not settle is dropped instead, and the role's next prompt says so.
+it is also due on its own min-run clock. A commit whose last two merges all hit conflicts that
+conflict resolution could not settle is handed back to its author to resolve in place, and is
+dropped instead — with the role's next prompt saying so — only if that hand-back was already used.
 
 ## Updates
 

@@ -9,69 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Pin docs/how-it-works.md's "Interruptions" section's machine-checkable claims — the two salvage-directory paths, the `maintenance_start`/`maintenance_done` event pair, the 60 s review-error first wait, the doctor `salvage patches` row with its `salvage-patches` alert and the "at the next prune pass" wording, and the merge-conflict drop limit the section states — to the code that emits them, in a new test/docs-how-it-works-interruptions.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting entries take docs/cli.md and a new test/docs-cli-scripting.test.ts (feature d095e1d, in flight) and docs/config.md's key-table cells and a new test/docs-config-table-claims.test.ts (plan branch a4212e4) respectively, and main's `## Planned` holds no other entry; no done entry pins this section — test/docs-how-it-works.test.ts pins numeric claims across the doc's other sections (its "maintenance permit floor" case is the Scheduling section's figure) and test/docs-how-it-works-scheduling.test.ts slices only the Scheduling section, and the PLANS-DONE grep hits for "Interruptions" are a done director-clause doc edit and the done scheduling pin's byte-identical acceptance line, never a pin test; the grep for `HOLD_BASE_MS` and `salvage/pending` in PLANS-DONE finds only behavior-split and doctor-behavior entries, no doc pin; anchors verified at cb4ab9f6 — `salvageDir`/`salvagePendingDir` (src/paths.ts), the `maintenance_start`/`maintenance_done` keys (src/events/event-labels.ts), `HOLD_BASE_MS = 60_000` (src/team/team-hold.ts, reached through `reviewBackoffMs`/`escalatedHoldMs` in src/merge/merge-post-review-drain.ts), `checkSalvagePatches` and its `at the next prune pass` half-second rule (src/doctor/doctor-salvage.ts), the `salvage-patches` alert key (src/ui/team-alerts.ts), and `MERGE_CONFLICT_LIMIT = 2` (src/runner/runner-leftover.ts, consumed in src/scheduling/skip.ts) against the section's "last three merges" drop sentence — the implementer measures the count's increment semantics and corrects whichever side drifted, the code being the contract; touches a new test/docs-how-it-works-interruptions.test.ts and docs/how-it-works.md's Interruptions section only where a claim measures as drifted)
-
-**Goal.** The "Interruptions" section of docs/how-it-works.md is the operator's spec for what
-crash recovery leaves on disk and in the feed: where salvaged edits live, which event codes the
-maintenance pass logs, how long a review error waits before its retry, which doctor row and alert
-name the kept patches, and when a commit keeps losing merge conflicts and is dropped. Operators
-and scripts read these — the salvage directories are paths on disk, the event codes appear in
-`tumwater logs` feeds — and nothing today ties the section's claims to the code that emits them:
-no test slices this section (test/docs-how-it-works.test.ts pins the doc's numeric claims across
-its other sections, test/docs-how-it-works-scheduling.test.ts the Scheduling section only), and
-the behavior tests (test/doctor-checks.test.ts's `checkSalvagePatches` cases, the salvage and
-merge-queue suites) pin the code without ever reading the doc. A renamed salvage directory, a
-re-thresholded review-error wait, or a moved conflict-drop limit can leave this section promising
-what the code no longer does.
-
-**Approach.** New test/docs-how-it-works-interruptions.test.ts following
-test/docs-how-it-works.test.ts's pattern: read docs/how-it-works.md, slice the section from its
-`## Interruptions` heading to the next `##` heading (guarding that the slice is non-empty so a
-moved heading fails the file, not silently passes), and assert each machine-checkable claim below
-against the code that emits it, importing the constant or calling the function — no re-derived
-literals:
-
-1. The section's salvage paths `.tumwater/salvage/pending/<role>/` and `.tumwater/salvage/` are
-   what `salvagePendingDir`/`salvageDir` (src/paths.ts) build under a fixture root — compare the
-   functions' output tails, so the assertion bites on a changed join or directory name.
-2. The `maintenance_start`/`maintenance_done` codes the section names are keys of the event
-   vocabulary (src/events/event-labels.ts).
-3. "a review error waits 60 s first" equals `HOLD_BASE_MS` (src/team/team-hold.ts) expressed in
-   seconds — the base the review-error retry path (`reviewBackoffMs` → `escalatedHoldMs`,
-   src/merge/merge-post-review-drain.ts) holds at escalation 0.
-4. The doctor row name "salvage patches" and the alert key `salvage-patches` exist: call
-   `checkSalvagePatches` (src/doctor/doctor-salvage.ts) as test/doctor-checks.test.ts does — the
-   empty-root `ok` detail and a deadline within the half-second window producing the
-   `at the next prune pass` wording the section quotes — and the `salvage-patches` key names the
-   standing alert (src/ui/team-alerts.ts).
-5. The drop-limit sentence: measure how many conflict-hit merges `MERGE_CONFLICT_LIMIT`
-   (src/runner/runner-leftover.ts) and its consumption in src/scheduling/skip.ts's
-   `mergeConflicts?.count` check take to drop a commit, then assert the doc's sentence names that
-   number. The section currently says "last three merges" while the constant is 2 — if the
-   measurement confirms the drift, the doc's number is corrected to the shipped behavior; if the
-   count semantics make the doc right, the test pins the doc to the measured semantics instead.
-
-Each case names its claim in the assertion message so a failure points at the sentence and the
-constant. No src logic change: every cited symbol is already exported (verified).
-
-**Files touched.** A new test/docs-how-it-works-interruptions.test.ts (its header comment names
-the pinned claims and the anchors above); docs/how-it-works.md's "## Interruptions" section only
-where a claim measures as drifted — expected at minimum the drop-limit number if the measurement
-confirms the `MERGE_CONFLICT_LIMIT` drift. No src file's logic changes.
-
-**Acceptance criteria.**
-- test/docs-how-it-works-interruptions.test.ts passes on the tree, and each case fails naming its
-  claim when the cited code or the doc's sentence changes by one: `HOLD_BASE_MS` moving off
-  60_000, the salvage join changing, an event key renamed, `checkSalvagePatches`' wording changing,
-  or the doc's "60 s"/path/row-name sentences reworded each trip the matching case; moving or
-  deleting the `## Interruptions` heading trips the slice guard.
-- The drop-limit case asserts the doc's sentence against the measured `MERGE_CONFLICT_LIMIT`
-  behavior, and docs/how-it-works.md carries the corrected number where the measurement found the
-  doc drifted.
-- docs/how-it-works.md changes only inside the "## Interruptions" section, and only where a claim
-  measures as drifted; every other section of the file is byte-identical.
-- No src file's logic changes; the project's check is green.
-
 ### Subtract the dead strike-cap plumbing — nothing increments `unreviewFailures` and nothing sets `GateResult.discarded`, so remove the two unreachable `gate.discarded` branches and the `discarded: true` result variant in src/merge/merge-core.ts, the never-written `discarded` field on `GateResult` in src/review/review.ts, the never-incremented `unreviewFailures` field with its reset and heal lines, and the comments that still promise a three-strike discard, as a behavior-identical cleanup (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting entries take docs/config.md's key-table cells plus a new test/docs-config-table-claims.test.ts and docs/how-it-works.md's Interruptions section plus a new test/docs-how-it-works-interruptions.test.ts, and the one unmerged plan branch takes docs/how-it-works.md's merge-pipeline section plus a new test/docs-how-it-works-merge-pipeline.test.ts; this entry touches no doc's body text and no new test file, and docs/invariants.md's only strike-cap mention is inside the already-retired struck-through INV-I1 block, so no invariant needs updating; the unmerged merge-pipeline pin deliberately rewords docs/how-it-works.md's "up to three strikes" sentence while leaving this plumbing in place and recording it as a cleanup candidate — this entry is that cleanup, and because it removes only unreachable code, the reworded sentence stays true whether this lands first or second; no done entry removed this plumbing — the PLANS-DONE grep hits for "strike" and "discarded" are prompt_discarded, conflict-handback and self-check-revert entries, none touching `GateResult.discarded` or `unreviewFailures`; anchors verified at 87baa9c — `unreviewFailures` is declared in src/runner/runner-state-types.ts, reset once in src/review/review.ts's `reject` closure and healed in src/runner/runner-state-load.ts, and the grep for any increment (`unreviewFailures++`, `unreviewFailures +=`, `unreviewFailures =` non-zero) across src finds none; `discarded?: boolean` on `GateResult` (src/review/review.ts) is never assigned — the only `discarded: true` assignment in src is the return inside merge-core.ts's own unreachable branch, and the grep for `.discarded` reads finds only merge-core.ts's two `if (gate.discarded)` guards, in `settleGateVerdict` and in the conflict re-review closure of `rebasePinThenReview`; the gate producers src/review/review.ts (`reviewPinnedChange`), src/review/review-precheck.ts and src/review/gate-result.ts construct no `discarded`; no test exercises either branch — the test-dir grep for `discarded` near merge-core symbols finds only abort/conflict cases; stale-comment sites measured: src/merge/merge-queue.ts's "governs the strike cap" line, src/runner/runner-state-types.ts's "Past the limit the leftover is discarded" doc, src/runner/runner-state-load.ts's "guard count (mergeConflicts, unreviewFailures)" comment, src/build/build-check.ts and src/build/build-check-scoped.ts's "3-strike discard" comments, src/config/config-schema.ts's "no strike" clause, src/run/run-outcome.ts's two strike mentions, and src/merge/merge-core.ts's own doc comments; touches src/merge/merge-core.ts, src/review/review.ts, src/runner/runner-state-types.ts, src/runner/runner-state-load.ts, the comment-only files above, and the four test files whose assertions name the removed field: test/review-precheck-verdict.test.ts, test/review-precheck-closed.test.ts, test/review.test.ts, test/runner-state.test.ts)
 
 **Goal.** The pre-merge model reviewer was deleted long ago: today's gate is the deterministic
