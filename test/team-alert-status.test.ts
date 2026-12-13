@@ -201,6 +201,9 @@ test("two unmirrored and three untrusted issues name the configured label in one
   assert.equal(alerts.length, 1);
   assert.equal(alerts[0]?.key, "github-mirror");
   assert.equal(alerts[0]?.tone, "blue");
+  // The banner's heading is the operator's first read of it; pin the exact title as the
+  // sibling GitHub banners' titles are pinned (the failed-scan and upstream-close tests).
+  assert.equal(alerts[0]?.title, "GitHub issues are waiting to be mirrored");
   assert.equal(
     alerts[0]?.detail,
     "2 open issues on acme/widgets are waiting for the director to mirror them · 3 from outside collaborators are not mirrored — add the label `tumwater` to let one in",

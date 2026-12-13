@@ -146,6 +146,9 @@ test("a spent budget pauses the roles, or hands them to the free fallback", () =
   const onFallback = teamAlerts({ ...spent, budget: { ...spent.budget, fallback: { provider: "local", model: "small-model" } } }, [], [], Date.now());
   assert.equal(onFallback[0]?.key, "fallback");
   assert.equal(onFallback[0]?.tone, "blue", "the team keeps working, so it informs rather than alarms");
+  // The heading is the operator's first read: it must say the roles SWITCHED (the paused
+  // variant's title says they stopped), or a spent cap reads as a halt that isn't happening.
+  assert.equal(onFallback[0]?.title, "Today's budget is spent — roles switched to the over-cap model");
   assert.match(onFallback[0]?.detail ?? "", /^small-model carries them/);
   // A claude fallback (PLANS.md "Mixed claude + pi fleets, part 3/4" gap 7): the pair's
   // provider IS the backend id, so it renders agent-qualified, never a bare model id.
@@ -594,6 +597,7 @@ test("root install drift raises one amber install alert naming up to five packag
   const two = installs(["ink", "typescript"]);
   assert.equal(two.length, 1);
   assert.equal(two[0]?.tone, "amber");
+  assert.equal(two[0]?.title, "The root install is behind package-lock.json");
   assert.match((two[0]?.detail ?? ""), /ink, typescript/);
   assert.match((two[0]?.detail ?? ""), /npm install/);
   assert.deepEqual(installs(), []);
