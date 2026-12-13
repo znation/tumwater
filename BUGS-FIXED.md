@@ -5,6 +5,63 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### init's documented interface omits two things its behavior has: `help init`'s ack-field list drops `committedFiles`, and docs/cli.md's init block drops `--dry-run` (found by the qa role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+Two divergences of one class — the documented interface of `tumwater init` is inconsistent with
+what the command actually prints and does.
+
+**1. `tumwater help init` enumerates 13 `--json` acknowledgement fields; the output carries 14.**
+The help string lists "command, status (initialized or already_initialized), dryRun, template,
+adopted, readmeExists, wasRepo, repoInitialized, branch, created, leftAlone, committed,
+bootstrap" — no `committedFiles`. The actual `init --json` output carries `committedFiles`
+between `leftAlone` and `committed`, docs/cli.md's init block lists all 14, and the field is
+pinned by tests (test/cli.test.ts, test/docs-cli-start.test.ts) — the behavior is contractual,
+the help lags. A script author working from help alone never learns the field exists.
+
+Repro (offline; fresh `npm run build`, then from a scratch dir with `git init -b main .`):
+- `node <build>/dist/src/cli.js help init` → the field list ends "…created, leftAlone, committed, bootstrap".
+- `node <build>/dist/src/cli.js init "x" --json` → the object carries `committedFiles` (14 fields).
+
+Expected: help names all 14 fields the command prints, matching docs/cli.md.
+Actual: help names 13; `committedFiles` is missing.
+Suspected cause: the hand-written help string at src/cli/cli-help-text.ts:25 was never updated
+when `committedFiles` was added to the acknowledgement object.
+
+**2. docs/cli.md's init block omits the `--dry-run` flag.**
+The README promises "Every command and flag is in docs/cli.md", and `tumwater help init`
+documents `--dry-run` ("write nothing"), but the `tumwater init` fenced block under the
+Start-the-team section lists --template, --branch, --file, --adopt, --json, --list-templates and
+no --dry-run (`grep -n "dry-run" docs/cli.md` finds no init hit — only salvage, revert, archive,
+reclaim and retire lines).
+
+Repro:
+- `node <build>/dist/src/cli.js help init` → usage line includes `[--dry-run]`.
+- In a scratch git repo: `node <build>/dist/src/cli.js init "x" --dry-run --json` → works
+  (`"dryRun": true`, `"committed": false`, nothing written to the directory).
+- `grep -n "dry-run" docs/cli.md` → no init line.
+
+Expected: docs/cli.md's init block names `--dry-run` like help does.
+Actual: the flag is absent from the reference doc the README points at.
+Suspected cause: the init block's flag comments predate (or skipped) `--dry-run`.
+
+Both are text-only fixes: add `committedFiles` to the help enumeration in src/cli/cli-help-text.ts,
+and add a `--dry-run` comment to docs/cli.md's init block. The doc pin
+(test/docs-cli-start.test.ts) asserts only the block's ack-field list against `initJson`'s keys —
+it already expects `committedFiles` (confirming docs/cli.md is the accurate surface and the help
+string is the laggard) and does not read the block's flag comments, so neither fix disturbs it;
+run that test file after the change.
+
+**Fix:** the help enumeration in src/cli/cli-help-text.ts now names all fourteen acknowledgement
+fields — `committedFiles` between `leftAlone` and `committed` — and docs/cli.md's init block gains
+a `--dry-run` comment. Regression tests, both watched failing before the fix and passing after:
+test/help.test.ts "init help enumerates exactly the fields initJson's ack object carries" compares
+the init topic's field list against `initJson`'s keys, and test/docs-cli-start.test.ts "docs-cli-start:
+the init block documents --dry-run like the help topic does" fails on the missing flag.
+
+**Validation gap:** none — the divergence reproduced deterministically offline: the help string
+and the doc block were the only surfaces that drifted, both now pinned by tests that fail without
+the fix, so no tooling was missing.
+
 ### Diff truncation caps compare string `.length` (UTF-16 code units) against `*_MAX_BYTES`, so a multi-byte diff can pass the cap and the truncation note reports code units as bytes (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 Symptom: the diff-size caps named in bytes are measured in string length, which counts UTF-16

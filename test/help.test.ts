@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HELP, HIDDEN_COMMAND_ALIASES, helpStanzas, helpTopic, helpTopicForArgs, suggestCommand } from "../src/cli/cli-help.js";
+import { initJson } from "../src/cli/cli-init.js";
+import { BOOTSTRAP_PLANS, type InitResult } from "../src/init/init.js";
 
 /** Every command the full help lists — the set a `tumwater help <command>` topic must cover. */
 const ALL_COMMANDS = [
@@ -187,6 +189,52 @@ test("reviews help names the kept-finding bracket and --accept --json payload", 
 test("quarantine help names the --release --json payload", () => {
   const topic = helpTopic("quarantine")!;
   assert.match(topic, /released: \{position, test\}/);
+});
+
+/** A stub init result for the keys-only shape check (the same stub docs-cli-start.test.ts uses).
+ * The field values do not matter; only that initJson's ack object carries exactly the fields the
+ * help topic enumerates. */
+function stubInitResult(): InitResult {
+  return {
+    created: ["tumwater.json"],
+    leftAlone: [],
+    committedFiles: [],
+    committed: false,
+    repoInitialized: true,
+    branch: "main",
+    adopted: false,
+    readmeExists: false,
+    wasRepo: false,
+    dryRun: false,
+    template: "blank",
+    bootstrap: BOOTSTRAP_PLANS,
+  };
+}
+
+// The init topic enumerates the --json acknowledgement fields, and the list must equal initJson's
+// keys — the same contract docs-cli-start.test.ts pins on the docs/cli.md side. A field added to
+// the ack object without the help list leaves a script author reading `tumwater help init` never
+// learning it exists (BUGS.md 2026-12-13: committedFiles was missing from the help while
+// docs/cli.md named it).
+test("init help enumerates exactly the fields initJson's ack object carries", () => {
+  const topic = helpTopic("init")!;
+  const flat = topic.replace(/\s+/g, " ");
+  const match = /one acknowledgement object — (.+?) — in place of the prose report/.exec(flat);
+  assert.ok(
+    match,
+    "the init topic no longer describes `one acknowledgement object — … — in place of the prose report`",
+  );
+  const helpFields = match[1]!
+    .split(",")
+    .map((item) => item.trim().split(/\s+/)[0]!)
+    .filter((word) => word.length > 0);
+  const codeFields = Object.keys(initJson(stubInitResult()));
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help init's ack field list drifted from initJson's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
 });
 
 // The issues read is read-only and never calls gh (plans/github-issues.md invariant 2), so its

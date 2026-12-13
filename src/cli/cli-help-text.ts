@@ -22,9 +22,9 @@ Usage:
                                    --json prints one acknowledgement object — command, status
                                    (initialized or already_initialized), dryRun, template,
                                    adopted, readmeExists, wasRepo, repoInitialized, branch,
-                                   created, leftAlone, committed, bootstrap — in place of the
-                                   prose report, and --list-templates --json prints the
-                                   template catalog as a templates array)
+                                   created, leftAlone, committedFiles, committed, bootstrap —
+                                   in place of the prose report, and --list-templates --json
+                                   prints the template catalog as a templates array)
   tumwater start [--branch <name>] [--once] [--json] [--for <duration>] [--role <id>[,<id>...]] [--detach] [--gui [--port <n>] [--all-interfaces] [--token <secret>]]
                                    Start the team: every enabled role runs in turn (headless;
                                    Ctrl+C finishes current work, then stops);

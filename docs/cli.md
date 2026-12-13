@@ -21,6 +21,7 @@ tumwater init "Build a tiny markdown-to-html converter CLI in Python."
                             # (a brief whose own text carries a tumwater:prompt marker is refused,
                             #  before anything is written — it would cut the managed block short)
                             # add --adopt to adopt an existing repo as-is
+                            # add --dry-run to preview what init would do, writing nothing
                             # add --json to print one acknowledgement object (command, status
                             # initialized or already_initialized, dryRun, template, adopted,
                             # readmeExists, wasRepo, repoInitialized, branch, created,

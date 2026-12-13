@@ -116,6 +116,18 @@ test("docs-cli-start: the seeded bootstrap figure equals BOOTSTRAP_PLANS", () =>
   );
 });
 
+test("docs-cli-start: the init block documents --dry-run like the help topic does", () => {
+  // BUGS.md 2026-12-13: the block listed every other init flag but --dry-run, so the reference
+  // the README points at hid a flag `tumwater help init` documents and the command accepts.
+  const text = blockText();
+  assert.match(text, /add --dry-run\b/, "the Start-the-team block does not document --dry-run");
+  assert.match(
+    text,
+    /--dry-run\b.*writing nothing/,
+    "the block's --dry-run note must say the mode writes nothing, like help's `write nothing`",
+  );
+});
+
 test("docs-cli-start: the --list-templates --json claim matches cli-init.ts's emission", () => {
   assert.ok(
     blockText().includes("--list-templates --json prints the catalog as a templates array"),
