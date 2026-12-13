@@ -291,7 +291,15 @@ export function writeOpencodeCache(root: string, cache: OpencodeCatalogCache): v
  * same binary the runs spawn. */
 function readCliVersion(bin = "opencode"): string | undefined {
   try {
-    const res = spawnSync(bin, ["--version"], { stdio: "pipe", encoding: "utf8", timeout: 5_000 });
+    // SIGKILL, not the default SIGTERM: a child that traps SIGTERM survives the timeout and
+    // spawnSync's synchronous block waits it out forever, wedging the refresh that seeds the
+    // catalog cache. The timeout's reading (empty stdout) stays the undefined-version fallback.
+    const res = spawnSync(bin, ["--version"], {
+      stdio: "pipe",
+      encoding: "utf8",
+      timeout: 5_000,
+      killSignal: "SIGKILL",
+    });
     const version = res.stdout?.trim();
     return version === undefined || version === "" ? undefined : version;
   } catch {

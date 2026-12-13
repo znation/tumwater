@@ -65,6 +65,11 @@ function rootCommitOf(root: string): string | undefined {
     const res = spawnSync("git", ["-C", root, "rev-list", "--max-parents=0", "HEAD"], {
       encoding: "utf8",
       timeout: 5_000,
+      // SIGKILL, not the default SIGTERM: a child that traps SIGTERM survives the timeout and
+      // spawnSync — a synchronous block — waits out the child forever, wedging the caller's
+      // process. The same bound the other bounded spawns in the tree carry (editor.ts,
+      // xcrun-git.ts, doctor-project-checks.ts).
+      killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "ignore"],
     });
     const line = res.stdout?.trim();
@@ -114,6 +119,11 @@ function runSessionExport(
       env,
       cwd,
       timeout: EXPORT_TIMEOUT_MS,
+      // SIGKILL, not the default SIGTERM: an opencode process that traps or misses SIGTERM
+      // survives the timeout, and spawnSync's synchronous block waits it out forever — the
+      // resume check or the after-run export would wedge the whole role runner. The timeout's
+      // reading (status null, error ETIMEDOUT) lands in both callers' documented failure arms.
+      killSignal: "SIGKILL",
       encoding: "utf8",
       stdio: capture ? "pipe" : "ignore",
     });
