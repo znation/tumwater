@@ -361,6 +361,33 @@ test("a line over the byte cap with no newline answers -32700 and resyncs on the
   assert.deepEqual(after, [{ jsonrpc: "2.0", id: 9, result: "ok" }]);
 });
 
+test("a multiline stream over the cap in BYTES answers -32700 even under it in code units", async (t: TestContext) => {
+  const errors = t.mock.method(console, "error", () => {});
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const lines: string[] = [];
+  fromAgent.on("data", (chunk: Buffer) => { lines.push(chunk.toString("utf8")); });
+  startRpcServer(toAgent, fromAgent, { request: () => "ok", notify: () => {} });
+  // The cap counts UTF-8 bytes, not string length: MAX_LINE_BYTES/2+1 two-byte "é" characters
+  // pass MAX_LINE_BYTES BYTES while staying far under MAX_LINE_BYTES code units, so a cap that
+  // measures .length never fires and the buffer keeps growing past the named bound.
+  toAgent.write("é".repeat(Math.floor(MAX_LINE_BYTES / 2) + 1));
+  await drain();
+  const frames = () => lines.join("").split("\n").filter((l) => l !== "").map((l) => JSON.parse(l));
+  const first = frames();
+  assert.equal(first.length, 1);
+  assert.equal(first[0]!.id, null);
+  assert.equal(first[0]!.error.code, PARSE_ERROR_CODE);
+  assert.match(String(first[0]!.error.message), /without a newline/);
+  assert.equal(errors.mock.callCount(), 1);
+  // The same resync the ASCII cap test pins: the tail is discarded through the first newline
+  // and the line after it is served again.
+  toAgent.write(`\n${JSON.stringify({ jsonrpc: "2.0", id: 12, method: "say", params: {} })}\n`);
+  await drain();
+  const after = frames().slice(first.length);
+  assert.deepEqual(after, [{ jsonrpc: "2.0", id: 12, result: "ok" }]);
+});
+
 test("an over-long line's continuation is discarded silently, and resync skips a non-empty garbage tail", async (t: TestContext) => {
   const errors = t.mock.method(console, "error", () => {});
   const toAgent = new PassThrough();

@@ -169,6 +169,9 @@ export function startRpcServer(
   // gui-http-body.ts's readBody decodes once at the end for).
   const decoder = new StringDecoder("utf8");
 
+  // The cap is counted in UTF-8 BYTES (Buffer.byteLength), not string length: a peer stream of
+  // multi-byte characters would otherwise reach 2-4x MAX_LINE_BYTES code units before the cap
+  // fires — the same hazard gui-http-body.ts guards by measuring the body in bytes.
   // True once a line passed MAX_LINE_BYTES without a newline: the bytes that arrive next are
   // the over-long line's remainder and are discarded through its first newline, resyncing on
   // the line after it. Only a never-terminated stream reaches this — one that ends the giant
@@ -192,7 +195,7 @@ export function startRpcServer(
       buffer = buffer.slice(newline + 1);
       newline = buffer.indexOf("\n");
     }
-    if (buffer.length > MAX_LINE_BYTES) {
+    if (Buffer.byteLength(buffer) > MAX_LINE_BYTES) {
       respondError(null, PARSE_ERROR_CODE,
         `parse error: line exceeded ${MAX_LINE_BYTES / (1024 * 1024)} MiB without a newline and was discarded through the next newline`);
       console.error(`acp: input line exceeded ${MAX_LINE_BYTES / (1024 * 1024)} MiB without a newline; discarded through the next newline`);
