@@ -83,6 +83,44 @@ private symbol the test needs. No behavior change, so no behavior test moves.
   change, and docs/how-it-works.md outside the More controls section is byte-identical.
 - docs/invariants.md is untouched — the entry adds a pin test only — and no src logic changes.
 
+### Pin docs/cli.md's "Start the team" fenced block's `tumwater init --json` claims — the fourteen-field acknowledgement list (command, status `initialized`/`already_initialized`, dryRun, template, adopted, readmeExists, wasRepo, repoInitialized, branch, created, leftAlone, committedFiles, committed, bootstrap), the `--list-templates --json` templates-array shape, the seeded `"bootstrap": {"untilPlansDone": 5}` figure, and the four template ids (`blank`, `python-cli`, `node-cli`, `static-site`) — to the code that emits them, in a new test/docs-cli-start.test.ts, and correct any claim the measurement finds drifted (planned 2026-12-13 by the plan role; no other entry contends for any file this entry touches — the two waiting `## Planned` entries both read docs/how-it-works.md and add new test/docs-how-it-works-*.test.ts files, and no done entry pins this block — the done init `--json` feature entry touched the docs/cli.md line but no docs-parity test reads the ack-field claim, the done docs-cli-scripting pin slices only the "Scripting the writes" section, and the done docs-project-templates pin reads the template ids against docs/feature-project-templates.md, never this doc surface, so the id claim is re-pinned here per-surface; anchors verified at 0181cd399 — the block's ack list matches exactly the fourteen keys the private `initJson` function in src/cli/cli-init.ts returns, `--list-templates --json` is cli-init.ts's `sayJson({ command: "init", status: "templates", templates: templateCatalog() })` line, the four ids are the `id` fields of the template records behind `templateCatalog()` in src/init/init-templates.ts, the seeded bootstrap figure is the private `BOOTSTRAP_PLANS = 5` const in src/init/init.ts consumed at its `seed.bootstrap = { untilPlansDone: BOOTSTRAP_PLANS }` line, and test/cli.test.ts's `InitJson` interface mirrors the same fourteen fields but pins the payload's behavior and never reads the doc)
+
+**Goal.** Make docs/cli.md's "Start the team" block's `tumwater init --json` claims machine-checked,
+the way the "Scripting the writes" ack-field pin did, so a renamed or added ack field, a new
+bundled template, or a changed seeded bootstrap figure breaks a test instead of drifting the doc.
+
+**Approach.** Add test/docs-cli-start.test.ts following the ack-field pin pattern
+test/docs-cli-scripting.test.ts uses: read docs/cli.md, slice the block between its
+`## Start the team` heading and the next `##`, and extract the backtick-quoted field list that
+follows "one acknowledgement object (". Compare it both ways against the keys of the object
+`initJson` (src/cli/cli-init.ts) returns for a stub result fixture — export that function for
+the test. In the same block, compare the parenthetical template-id list against
+`templateCatalog()`'s ids (src/init/init-templates.ts) in both directions, and pin the seeded
+`"bootstrap": {"untilPlansDone": 5}` figure against the exported `BOOTSTRAP_PLANS` const
+(src/init/init.ts). Assert the `--list-templates --json` claim at source level: cli-init.ts's
+`--json` branch prints `{ command: "init", status: "templates", templates: templateCatalog() }`,
+a templates array. Correct any claim the measurement finds drifted, in the doc's body text only.
+Do not re-pin the command names, long flags, or numeric caps test/cli-doc.test.ts already checks,
+the ack fields test/docs-cli-scripting.test.ts pins in the other section, or the behavior payloads
+test/cli.test.ts and test/init.test.ts already assert.
+
+**Files touched.** A new test/docs-cli-start.test.ts; docs/cli.md's Start-the-team block only where
+a claim measures as drifted; at most two `export` keywords (`initJson` in src/cli/cli-init.ts,
+`BOOTSTRAP_PLANS` in src/init/init.ts). No behavior change, so no behavior test moves.
+
+**Acceptance criteria.**
+
+- `npm test` passes with the new test file: the fourteen fields the block's ack list names are
+  exactly the keys `initJson` returns for the fixture, and a renamed, added, or removed ack field
+  makes this test fail, naming the doc list.
+- The block's four template ids are exactly `templateCatalog()`'s ids, and adding or removing a
+  bundled template makes this test fail; the `"untilPlansDone": 5` figure equals the exported
+  `BOOTSTRAP_PLANS`, and changing that constant makes this test fail.
+- The `--list-templates --json` sentence matches cli-init.ts's templates-array emission, or the
+  sentence is corrected to what the measurement finds.
+- docs/cli.md outside the Start-the-team block is byte-identical, and docs/invariants.md is
+  untouched — the entry adds a pin test only.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
