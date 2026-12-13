@@ -679,6 +679,17 @@ async function runCliBody(argv: string[], io: CliIo): Promise<void> {
  * overlapping calls with different cwds would each see the other's. */
 let cliQueue: Promise<void> = Promise.resolve();
 
+/** Echo an escaping error's stack under TUMWATER_DEBUG — a developer aid, not a supported
+ * feature — through the same terminal-control strip fail() applies, so a value in the trace
+ * cannot drive the terminal. It does nothing unless the flag is set, the error is an `Error`,
+ * and it carries a stack. The CLI's three error exits — the in-process pass's catch
+ * (`runCliLocked`), `main`'s catch, and the direct-invocation catch — funnel through this one
+ * shape so the echo cannot drift between them; `write` is each exit's own error stream. */
+function echoDebugStack(err: unknown, write: (text: string) => void): void {
+  if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
+    write(stripTerminalControls(err.stack) + "\n");
+}
+
 /** The CLI as a function: run one command against an explicit cwd and output sink, returning
  * the exit code the process would have used (0 when the command returns, 1 when fail() fires).
  * It never calls process.exit and never ends the process: cwd is restored before it resolves,
@@ -735,10 +746,9 @@ async function runCliLocked(argv: string[], io: CliIo): Promise<number> {
       } catch (err) {
         if (err instanceof CliExit) return err.code;
         if (errCode(err) === "EPIPE") return 0;
-        // An error escaping the handler, exactly like the process path: TUMWATER_DEBUG echoes
-        // the stack (through the same sanitize boundary), then the message becomes fail()'s.
-        if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
-          io.err(stripTerminalControls(err.stack) + "\n");
+        // An error escaping the handler, exactly like the process path: echo the debug stack,
+        // then the message becomes fail()'s.
+        echoDebugStack(err, io.err);
         try {
           fail(errorMessage(err));
         } catch (failErr) {
@@ -778,11 +788,8 @@ async function main(): Promise<void> {
     // An error reaches this catch when a command body throws it, rather than reporting through
     // fail() like the arg parsers and the repo gate do. Its message is what the operator needs,
     // but a genuine bug's stack is the only clue to where it was thrown, and fail() below drops
-    // it. TUMWATER_DEBUG (a developer aid, not a supported feature) echoes the stack first,
-    // through the same terminal-control strip fail() applies so a value in the trace cannot
-    // drive the terminal.
-    if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
-      process.stderr.write(stripTerminalControls(err.stack) + "\n");
+    // it — so echo the debug stack first, then fail().
+    echoDebugStack(err, (t) => process.stderr.write(t));
     fail(errorMessage(err));
   }
 }
@@ -794,7 +801,6 @@ const invokedDirectly =
 if (invokedDirectly) main().catch((err: unknown) => {
   // An error that never reaches the command body (e.g. a synchronous throw in the prelude)
   // funnels through the same debug-echo + fail() shape.
-  if (process.env.TUMWATER_DEBUG && err instanceof Error && err.stack)
-    process.stderr.write(stripTerminalControls(err.stack) + "\n");
+  echoDebugStack(err, (t) => process.stderr.write(t));
   fail(errorMessage(err));
 });
