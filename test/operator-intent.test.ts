@@ -13,6 +13,7 @@ import {
   renderWakeList,
   markerApplyNote,
   requestAbort,
+  requestAbortAll,
   requestModelCheck,
   requestResetCounters,
   requestScheduledStop,
@@ -23,12 +24,13 @@ import {
   submitRolePromptAndWake,
   timedPauseBits,
 } from "../src/operator/operator-intent.js";
+import { defaultConfig } from "../src/config/config.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { readScheduledWakes } from "./helpers/json-read.js";
-import { modelCheckRequestPath, orchestratorStatePath, pausedPath, scheduledStopPath, scheduledWakeDir, STATE_DIR, wakeRequestPath } from "../src/paths.js";
+import { configPath, modelCheckRequestPath, orchestratorStatePath, pausedPath, scheduledStopPath, scheduledWakeDir, STATE_DIR, wakeRequestPath } from "../src/paths.js";
 import { readEvents } from "../src/events/event-read.js";
-import { readJsonFile } from "../src/files/json-files.js";
+import { readJsonFile, writeJsonFile } from "../src/files/json-files.js";
 import { writeMarker } from "./fixtures/log-fixtures.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { patchFsMethod } from "./helpers/fs-faults.js";
@@ -376,6 +378,20 @@ test("requestAbort drops a per-role marker for a live team and notes the directo
   const d = requestAbort(root, "director");
   if (!d.ok) throw new Error("unreachable");
   assert.match(d.message, /in-flight prompt will be discarded/);
+});
+
+test("requestAbortAll refuses with the no-enabled-roles error and writes no marker", () => {
+  const root = liveRoot();
+  // A live team whose config enables no runner: abort --all has no id to name, so the
+  // marker-writing core refuses with its own error rather than the no-harness one — and
+  // writes nothing, since a marker no runner would consume is the harm the refusal avoids.
+  const cfg = defaultConfig();
+  for (const id of Object.keys(cfg.roles)) cfg.roles[id]!.enabled = false;
+  writeJsonFile(configPath(root), cfg);
+  const r = requestAbortAll(root);
+  assert.deepEqual(r, { ok: false, error: "no roles are enabled to abort" });
+  const markers = fs.readdirSync(path.join(root, STATE_DIR)).filter((f) => f.startsWith("abort-"));
+  assert.deepEqual(markers, [], "the refusal leaves no abort marker behind");
 });
 
 test("timedPauseBits renders the duration and resume-time phrases, empty for an indefinite pause", () => {
