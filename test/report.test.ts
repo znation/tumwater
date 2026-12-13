@@ -1369,7 +1369,7 @@ test("report folds cut-off runs per model, day and --since, zero-means-absent", 
   assert.deepEqual(scopedJson.cutOffRunsByModel, {});
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Cut-off runs by model/);
@@ -1405,7 +1405,7 @@ test("report folds self-check-reverted runs per model, day and --since, zero-mea
   assert.deepEqual(scopedJson.selfCheckRevertedRunsByModel, {});
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Self-check reverted runs by model/);
@@ -1440,7 +1440,7 @@ test("report folds compactions per model, day and --since, zero-means-absent", a
   assert.deepEqual(scopedJson.compactionsByModel, {});
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Compactions by model/);
@@ -1472,7 +1472,7 @@ test("report folds checkpointCompactions per model, day and --since, zero-means-
   assert.deepEqual(JSON.parse(scoped.out).checkpointCompactionsByModel, {}, "a scoped window carries an empty map");
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Checkpoint compactions by model/);
@@ -1508,7 +1508,7 @@ test("report folds cut-off runs per role, day and --since, zero-means-absent", a
 
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Cut-off runs/);
@@ -1545,7 +1545,7 @@ test("report folds self-check-reverted runs per role, day and --since, zero-mean
 
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Self-check reverted runs/);
@@ -1580,7 +1580,7 @@ test("report folds prompt tokens per model, day and --since, zero-means-absent",
   assert.doesNotMatch(scoped.out, /Prompt tokens by model/);
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietMd = await runCli(quiet, "report", "--days", "1");
   assert.doesNotMatch(quietMd.out, /Prompt tokens by model/);
@@ -1731,7 +1731,7 @@ test("report --json carries totals.promptTokens/cacheReadTokens only when positi
 
   const quiet = makeRepo();
   writeEvents(quiet, [
-    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
   ]);
   const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
   assert.ok(!("promptTokens" in quietJson.totals) && !("cacheReadTokens" in quietJson.totals), "a prompt-free window carries no prompt keys");
