@@ -227,7 +227,8 @@ test("a record write that keeps failing does not reopen the day-gate: the proces
   assert.equal(rec.calls.length, 1, "no second declaration prompt goes out");
 });
 
-test("a stale durable record does not reopen the day-gate while the record write keeps failing", async () => {
+test("a stale durable record does not reopen the day-gate while the record write keeps failing", async (t: TestContext) => {
+  if (skipIfRoot(t)) return;
   const root = makeRepo();
   // A successful attempt writes the durable record at head "a".
   const first = await requestCheckDeclaration(root, defaultConfig(), {
@@ -237,29 +238,33 @@ test("a stale durable record does not reopen the day-gate while the record write
     submit: () => "",
   });
   assert.equal(first.requested, true, "the first attempt requests");
-  // The record path breaks (now a directory): every later write throws while the stale record
-  // {at: T, head: "a"} stays readable.
-  fs.rmSync(checkDeclarationStatePath(root));
-  fs.mkdirSync(checkDeclarationStatePath(root), { recursive: true });
-  // A day later at a moved head the gate opens; the prompt queues and the record write fails.
-  const second = await requestCheckDeclaration(root, defaultConfig(), {
-    mainHead: "b",
-    now: T + 25 * HOUR,
-    hasPin: async () => false,
-    submit: () => "",
-  });
-  assert.equal(second.requested, true, "the moved head after a day re-opens the gate");
-  assert.ok(second.error, "the record write's failure is reported");
-  // The queued prompt is consumed. Reading only the stale record, the gate re-opens every poll —
-  // head "b" differs from "a" and 25h passed since the record's stamp. The process's newer
-  // remembered attempt at head "b" must hold the gate shut.
-  const third = await requestCheckDeclaration(root, defaultConfig(), {
-    mainHead: "b",
-    now: T + 25 * HOUR + 1000,
-    hasPin: async () => false,
-    submit: () => "",
-  });
-  assert.equal(third.requested, false, "an hour after the failed-write attempt at head b is still too soon");
+  // Make .tumwater read-only: the record {at: T, head: "a"} stays readable while every later
+  // tmp+rename write throws (EACCES) — the stale record stays on disk, exactly the state a
+  // failing writer leaves behind.
+  fs.chmodSync(path.join(root, ".tumwater"), 0o555);
+  try {
+    // A day later at a moved head the gate opens; the prompt queues and the record write fails.
+    const second = await requestCheckDeclaration(root, defaultConfig(), {
+      mainHead: "b",
+      now: T + 25 * HOUR,
+      hasPin: async () => false,
+      submit: () => "",
+    });
+    assert.equal(second.requested, true, "the moved head after a day re-opens the gate");
+    assert.ok(second.error, "the record write's failure is reported");
+    // The queued prompt is consumed. Reading only the stale record, the gate re-opens every poll —
+    // head "b" differs from "a" and 25h passed since the record's stamp. The process's newer
+    // remembered attempt at head "b" must hold the gate shut.
+    const third = await requestCheckDeclaration(root, defaultConfig(), {
+      mainHead: "b",
+      now: T + 25 * HOUR + 1000,
+      hasPin: async () => false,
+      submit: () => "",
+    });
+    assert.equal(third.requested, false, "an hour after the failed-write attempt at head b is still too soon");
+  } finally {
+    fs.chmodSync(path.join(root, ".tumwater"), 0o755);
+  }
 });
 
 test("the declaration prompt names the request file and the nothing-to-do line, not the config file", () => {

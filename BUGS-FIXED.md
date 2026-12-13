@@ -24,10 +24,13 @@ Fix: the process remembers its own attempt (a root-keyed map set after a success
 `retryDue` takes the newer of the on-disk record and the remembered attempt — so neither a record
 that was never written nor a stale one left by a write that keeps failing can reopen the gate —
 the gate stays shut until the write works again or the process restarts. docs/invariants.md's poll
-section and its
-"Pinned by" list updated in the same commit. Test: test/check-declaration-request.test.ts gains
-"a record write that keeps failing does not reopen the day-gate: the process holds the attempt"
-(fails before the fix — the second call re-offered; passes after).
+section and its "Pinned by" list updated in the same commit. Tests:
+test/check-declaration-request.test.ts gains "a record write that keeps failing does not reopen
+the day-gate: the process holds the attempt" (fails before the fix — the second call re-offered;
+passes after) and "a stale durable record does not reopen the day-gate while the record write
+keeps failing" (the record stays readable and stale while the write keeps failing, so the newer
+remembered attempt must win; fails before the newer-of fix — the stale record re-offers — passes
+after).
 
 **Validation gap:** none — nothing was missing but the test itself: the suite's existing
 write-throws test pinned the error report, not the re-offer, and the new regression test
