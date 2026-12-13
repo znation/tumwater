@@ -34,7 +34,6 @@ const TITLE_WHAT: Record<string, string> = {
   budget_warning: "budget warning — daily spend crossed 80% of the cap",
   role_cap_warning: "role budget warning — one role crossed 80% of its cap",
   budget_paused: "budget paused — the spend cap is hit and roles are stopped",
-  subscription_window_warning: "subscription window warning — the window reported allowed_warning",
   subscription_window_limited: "subscription window limited — subscriptions are on hold",
   role_streak_paused: "role paused — the error-streak breaker fired",
   role_cap_paused: "role cap reached — the role stops starting runs",

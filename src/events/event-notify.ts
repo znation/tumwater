@@ -28,7 +28,6 @@ export const NOTIFY_EVENT_TYPES = [
   "budget_warning", // daily spend crossed 80% of the cap, gate still open — time to raise it or fix the fallback before the page below
   "role_cap_warning", // one role's own daily spend crossed 80% of its cap, still running — time to raise it before the page below
   "budget_paused", // spend cap hit with no usable free fallback — roles are stopped
-  "subscription_window_warning", // the subscription window first reported allowed_warning — subscription seams still run; the heads-up before the hold below
   "subscription_window_limited", // a rejected subscription window holds every subscription seam until it resets — the subscription team's binding stop
   "role_streak_paused", // the error-streak circuit breaker auto-paused a role
   "role_cap_paused", // the role's own daily cost cap is reached — it stops starting runs
@@ -40,7 +39,7 @@ export const NOTIFY_EVENT_TYPES = [
   "question_posted", // a merge posted a new QUESTIONS.md ## Open entry — only a human can answer it
   "entry_refused", // a refusal note merged — the entry is held until a human or the director releases it
   "supervisor_exit", // the supervisor gave up — the team is down; paged from the supervisor process by notifyTeamDown, since no orchestrator is left to hear it
-] as const;
+] as const satisfies readonly HarnessEvent["type"][];
 
 type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 

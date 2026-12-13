@@ -46,7 +46,6 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "budget_warning",
       "role_cap_warning",
       "budget_paused",
-      "subscription_window_warning",
       "subscription_window_limited",
       "role_streak_paused",
       "role_cap_paused",
