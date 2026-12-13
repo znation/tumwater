@@ -163,7 +163,8 @@ reads only the live merge pins.)
   resolver holds another (`MERGE_TIER`) for its run, so merges never add streams to the
   provider beyond `maxConcurrent` plus the director.
 
-Errors keep the commit for re-review, up to three strikes. `tumwater abort --role <id>`
+Errors keep the commit for re-review: a failed gate verdict keeps the pin, and the next
+re-merge reviews it again. `tumwater abort --role <id>`
 discards a role's in-flight merge and stops the change's gate build check mid-run — an abort
 never has to wait a parked check out.
 
