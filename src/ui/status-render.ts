@@ -131,6 +131,14 @@ interface StatusSpan {
 /** One status line as spans. */
 type StatusLine = StatusSpan[];
 
+/** One span of text, toned only when a tone is given — an absent tone leaves the `tone` key
+ * out entirely, so plain renderings and JSON comparisons never see `tone: undefined`. The one
+ * home of the span idiom: toneLine, alertLines, badgeSpans and statusCell build their spans
+ * through it (the role state cell goes through statusCell). */
+function span(text: string, tone?: StatusSpan["tone"]): StatusSpan {
+  return { text, ...(tone ? { tone } : {}) };
+}
+
 const plainText = (line: readonly StatusSpan[]): string => line.map((s) => s.text).join("");
 
 /** Clip a line of spans to `width` display columns exactly as clipToWidth clips its joined text
@@ -169,7 +177,7 @@ const ALERT_MARKS: Record<TeamAlert["tone"], { mark: string; tone: Tone | undefi
 
 /** A plain line clipped to a width, in one tone. */
 function toneLine(text: string, width: number, tone?: StatusSpan["tone"]): StatusLine {
-  return clipSpans([{ text, ...(tone ? { tone } : {}) }], width);
+  return clipSpans([span(text, tone)], width);
 }
 
 /** The attention lines under a header: one per alert — its mark and title in its tone, then
@@ -180,8 +188,7 @@ export function alertLines(alerts: readonly TeamAlert[], width: number, max = 3)
   const shown = alerts.length > max ? alerts.slice(0, max - 1) : alerts;
   const lines = shown.map((a) => {
     const { mark, tone } = ALERT_MARKS[a.tone];
-    const t = tone ? { tone } : {};
-    return clipSpans([{ text: `${mark} `, ...t }, { text: a.title, ...t }, { text: a.detail ? ` — ${a.detail}` : "" }], width);
+    return clipSpans([span(`${mark} `, tone), span(a.title, tone), span(a.detail ? ` — ${a.detail}` : "")], width);
   });
   if (shown.length < alerts.length) lines.push(toneLine(`  +${alerts.length - shown.length} more — the dashboard lists them all`, width, "dim"));
   return lines;
@@ -192,7 +199,7 @@ export function alertLines(alerts: readonly TeamAlert[], width: number, max = 3)
 function badgeSpans(badge: string, tone?: StatusSpan["tone"]): StatusSpan[] {
   if (!badge) return [];
   const sep = /^(?: · |, )/.exec(badge)?.[0] ?? "";
-  return [{ text: sep }, { text: badge.slice(sep.length), ...(tone ? { tone } : {}) }];
+  return [span(sep), span(badge.slice(sep.length), tone)];
 }
 
 /** The daily budget badge's tone: yellow from 85% of the cap, red once it is spent; the
@@ -240,7 +247,7 @@ interface StatusRowMetric {
 
 /** Status stage: one status cell — a toned span (or an untoned one). */
 function statusCell(text: string, tone?: StatusSpan["tone"]): StatusSpan[] {
-  return [{ text, ...(tone ? { tone } : {}) }];
+  return [span(text, tone)];
 }
 
 /** The model suffix for one role's name cell (tier + model, the pi-default marker on a plain
@@ -431,7 +438,7 @@ function statusRoleRows(
     const tone = phaseTone(phase);
     // The whole state cell carries the phase's tone: a work item leads the cell (so it
     // survives clipping), and clipping often leaves only it — the color still tells the state.
-    const stateSpans: StatusSpan[] = [{ text: state, ...(tone ? { tone } : {}) }];
+    const stateSpans: StatusSpan[] = statusCell(state, tone);
     const next = nextRunCell(s, phase, now, snap.running);
     const wakeMark = roleWakeMarker(snap.scheduledWakes, s.role, s.instanceOf, now);
     const resultT = resultTone(s.lastResult);
