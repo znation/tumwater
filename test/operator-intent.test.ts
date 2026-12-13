@@ -15,6 +15,7 @@ import {
   requestAbort,
   requestModelCheck,
   requestResetCounters,
+  requestScheduledStop,
   requestWake,
   requestWakeOutcome,
   rolePauseMessage,
@@ -25,7 +26,7 @@ import {
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { readScheduledWakes } from "./helpers/json-read.js";
-import { modelCheckRequestPath, orchestratorStatePath, pausedPath, scheduledWakeDir, STATE_DIR, wakeRequestPath } from "../src/paths.js";
+import { modelCheckRequestPath, orchestratorStatePath, pausedPath, scheduledStopPath, scheduledWakeDir, STATE_DIR, wakeRequestPath } from "../src/paths.js";
 import { readEvents } from "../src/events/event-read.js";
 import { readJsonFile } from "../src/files/json-files.js";
 import { writeMarker } from "./fixtures/log-fixtures.js";
@@ -320,6 +321,24 @@ test("submitRolePromptAndWake queues the prompt and wakes only that role", () =>
   // …and the wake marker targets exactly that role.
   assert.deepEqual(readJsonFile<{ roles: string[] }>(path.join(root, STATE_DIR, "wake.json"))?.roles, ["fix"]);
   assert.match(msg, /^wake requested for fix — /);
+});
+
+test("requestScheduledStop refuses with NO_HARNESS_ERROR when nothing is running", () => {
+  const root = deadRoot();
+  const r = requestScheduledStop(root, 3_600_000);
+  assert.deepEqual(r, { ok: false, error: NO_HARNESS_ERROR });
+});
+
+test("requestScheduledStop schedules the stop and confirms for a live team", () => {
+  const root = liveRoot();
+  const r = requestScheduledStop(root, 3_600_000);
+  assert.equal(r.ok, true);
+  if (!r.ok) throw new Error("unreachable");
+  assert.equal(
+    r.message,
+    "stop scheduled in 1h — the team finishes current work, then stops; `tumwater stop --cancel` drops it",
+  );
+  assert.ok(fs.existsSync(scheduledStopPath(root)), "the scheduled-stop marker stands");
 });
 
 test("requestAbort refuses with NO_HARNESS_ERROR when nothing is running", () => {
