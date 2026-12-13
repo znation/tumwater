@@ -15,8 +15,8 @@ export function collapsedDocText(file: string): string {
  * sentence fails pointing at itself.
  * Readers: test/docs-config-prose.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts, test/docs-cli-issues.test.ts,
- * test/docs-cli-guide.test.ts, test/docs-cli-questions.test.ts,
- * test/docs-cli-status.test.ts, and the
+ * test/docs-cli-guide.test.ts, test/docs-cli-logs-backlog.test.ts,
+ * test/docs-cli-questions.test.ts, test/docs-cli-status.test.ts, and the
  * how-it-works pins for backlog-files, configuration, gh-spawn, interruptions,
  * merge-pipeline, more-controls, prompts, scheduling, setup-run and spend. */
 export function quotedClaim(text: string, label: string, pattern: RegExp): RegExpMatchArray {
@@ -30,6 +30,7 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * by name.
  * Readers: test/docs-cli-acp.test.ts, test/docs-cli-diff.test.ts,
  * test/docs-cli-guide.test.ts, test/docs-cli-issues.test.ts,
+ * test/docs-cli-logs-backlog.test.ts,
  * test/docs-cli-questions.test.ts,
  * test/docs-cli-role.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts and test/docs-cli-status.test.ts. */
