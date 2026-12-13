@@ -1,23 +1,20 @@
-# tumwater 0.17.0
-
-## Highlights
-
-- `tumwater doctor` warns when pi sends a local reasoning model no thinking cap.
-- Assigned feature and bugfix runs get a goal-first charter and shorter rules.
+# tumwater 0.17.1
 
 ## Fixes
 
-- Diff truncation and the ACP line buffer cap in UTF-8 bytes, not string code units.
-- A failed write of the check-declaration attempt record reports instead of ending the poll.
-- An unreadable worktree config source answers "no config" instead of failing the run.
-- The opencode backend's spawn timeouts end in SIGKILL, so none can hang.
-- Session-ledger stamps reject Infinity.
-- The suite's fake npm registry is written atomically, so a concurrent fake npm never runs an empty script.
-- Dead strike-cap and `subscription_window_*` plumbing removed.
+- `tumwater paseo watch` exits on SIGTERM and SIGINT instead of surviving them.
+- A failing check-declaration record write can no longer reopen the day gate.
+- The Paseo plugin's `checkouts.json` is written atomically.
+- Three tracked runtime-state files are ignored.
+- Dashboard errors name the endpoint and status when a request returns non-JSON.
+- A signal-killed gate wrapper or dev CLI wrapper names the signal.
+- The per-poll slot-budget config read is cached.
+- `help init` lists `committedFiles`; `docs/cli.md` corrects stale init and Audit-row claims.
+- The `qa` role's flow menu grows to 20 flows.
 
 ## Build and tests
 
-- New tests pin the claims in `docs/how-it-works.md`, `docs/cli.md` and the merge-pipeline docs.
-- `doctor-project-checks.ts` split; the dashboard's success-message guard shared.
+- New tests pin the claims in `docs/cli.md`, `docs/how-it-works.md`, `docs/backends.md` and `docs/feature-doctor.md`, and more report and refusal arms.
+- Shared helpers replace copies of sha abbreviation, doc-row reads and status-render spans.
 
-105 files changed, +4545 / −783 over 54 commits since v0.16.0
+110 files changed, +13533 / −560 over 101 commits since v0.17.0
