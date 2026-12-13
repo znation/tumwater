@@ -141,8 +141,8 @@ interface ReviewConfig {
   /** pi thinking-level override for reviewer runs; falls back to the top-level value. */
   thinking?: string;
   /** Wall-clock budget for one reviewer run, in seconds (default 900, capped by
-   * runTimeoutSeconds). A review that outruns it is a failed run — commit kept, no strike —
-   * so one wedged reviewer cannot hold the merge queue for a whole authoring run. On a
+   * runTimeoutSeconds). A review that outruns it is a failed run — commit kept — so one
+   * wedged reviewer cannot hold the merge queue for a whole authoring run. On a
    * starved host (load average above the core count) the budget stretches by the load-to-cores
    * ratio, capped at 2×, mirroring the merge-scope check's starvation-aware deadline, so a
    * progressing review is not killed at the 900 s wall by host load it does not control. A

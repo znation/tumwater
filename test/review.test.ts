@@ -180,7 +180,6 @@ test("gate runs no reviewer on a shutdown, leaving the commit and no reject book
     assert.ok(!fs.existsSync(marker), "no reviewer run at all on a shutdown");
     assert.equal(await aheadOfMain(wt, "main"), 1); // the commit stays; the resumed run re-reviewes it
     assert.equal(state.lastReview, undefined); // no reject bookkeeping on the shutdown
-    assert.equal(state.unreviewFailures, undefined);
   });
 });
 

@@ -53,7 +53,6 @@ test("gate pre-check rejects a failing build with zero reviewer runs", async () 
     const reasons = state.lastReview?.reasons ?? [];
     assert.match(reasons[0] ?? "", /^check failed \(\`npm run build\`\): src\/bad\.ts\(3,5\)/); // header + first output line
     assert.ok(!reasons.some((r) => r.includes("baseline")), "a green main needs no attribution note");
-    assert.equal(state.unreviewFailures, 0); // a deterministic verdict resets strikes like a model reject
     const rejected = readEvents(root).find((e) => e.type === "review_rejected");
     assert.ok(rejected, "the rejection is logged for tumwater logs");
     assert.match(String(rejected?.reasons), /TS2345/); // the compiler tail rides on the event
@@ -78,7 +77,6 @@ test("a red pre-check on the declared test script rejects with zero pi runs", as
     assert.match(result.detail ?? "", /^check failed \(\`npm run test\`\): /);
     const reasons = state.lastReview?.reasons ?? [];
     assert.match(reasons[0] ?? "", /^check failed \(\`npm run test\`\): 1 failing/); // header names the script that ran
-    assert.equal(state.unreviewFailures, 0); // a deterministic verdict resets strikes like a model reject
   });
 });
 

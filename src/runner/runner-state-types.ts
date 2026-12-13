@@ -172,10 +172,6 @@ export interface RunnerState {
   /** Branch HEAD that passed review most recently. Leftover commits at exactly this HEAD
    * merge without re-review (a merge_blocked retry must not burn another review run). */
   lastApprovedHead?: string;
-  /** Consecutive failed reviews of the SAME branch HEAD (reset when the reviewed HEAD
-   * changes or a review succeeds). Past the limit the leftover is discarded with a warning,
-   * so a misconfigured reviewer cannot wedge a runner re-reviewing one commit forever. */
-  unreviewFailures?: number;
   /** Consecutive merges of the SAME pinned sha that ended `merge_conflict` — each one a failed
    * conflict-resolution run. Keyed by sha: a pin that rebased cleanly onto a moved main is a new
    * attempt and starts fresh. At MERGE_CONFLICT_LIMIT leftover recovery stops re-queuing: it

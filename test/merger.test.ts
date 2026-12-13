@@ -471,9 +471,9 @@ test("a merge pinned behind main's advance is rebased onto main BEFORE the gate 
 });
 
 test("a synced rebase moves the merge ref so a gate that keeps the pin keeps the tree that can merge", async () => {
-  // The strike-cap tell compares the merger worktree's HEAD against req.sha: when the
+  // The sync tell compares the merger worktree's HEAD against req.sha: when the
   // pre-gate rebase rewrote the pin, the request (and the ref) must name the synced head, or
-  // an under-cap failure would look like a strike-cap discard and delete the pinned work. A
+  // a kept pin would still name the stale tree the next re-merge reviews. A
   // shutdown mid-check is the gate outcome that keeps the pin (fail closed for the next run's
   // re-merge), so the declared check parks until the test aborts the verify under it.
   const dir = tmpdir("merger-sync-");

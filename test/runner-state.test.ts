@@ -297,7 +297,6 @@ test("loadRunnerState heals a corrupt persisted numeric field", () => {
       consecutiveErrors: -1,
       noChangeStreak: "lots",
       skippedStreak: "lots",
-      unreviewFailures: "lots",
       parkedSince: "soon",
       streakAcked: -3, // the breaker's excused-streak ack heals like the error streak it excuses
     }),
@@ -320,7 +319,6 @@ test("loadRunnerState heals a corrupt persisted numeric field", () => {
     "consecutiveErrors",
     "noChangeStreak",
     "skippedStreak",
-    "unreviewFailures",
     "parkedSince",
     "streakAcked",
   ] as const) {

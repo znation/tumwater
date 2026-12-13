@@ -483,8 +483,8 @@ test("an unmergeable leftover is retried on the next run and keeps its merge pin
       assert.equal(await mergeHead(repo, runner, defaultConfig(), "improve"), "merge_conflict");
 
       // merge_conflict is non-terminal: a fresh-context retry may resolve what two consecutive
-      // attempts could not (a bounded attempt count ships with merge queue 3/5; review failures
-      // have their own strike cap). The pin survives for the next run's retry, and main keeps
+      // attempts could not (a bounded attempt count ships with merge queue 3/5; a review
+      // failure keeps the pin for the next run's re-merge). The pin survives, and main keeps
       // its version either way.
       const pinned = sh(repo, "git", "rev-parse", "--verify", mergeRefName("improve")).trim();
       assert.ok(pinned.length === 40, "the unmergeable commit is kept for the next run's retry");

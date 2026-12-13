@@ -109,12 +109,10 @@ export interface MergerContext extends PiRunWiring, MergeScopeContext {
 
 /** A gate invocation's outcome: `gate` when the change is approved/exempt and may be merged
  * (`sha` is the head to merge — the pin as the gate judged it), `result` when it is already
- * terminal (aborted, rejected, or review_error).
- * `discarded` tells a strike-cap review_error (ref deleted — as final as a rejection) from an
- * under-cap one (ref kept for recovery). */
+ * terminal (aborted, rejected, or review_error). */
 export type GateOutcome =
   | { kind: "gate"; gate: GateResult; sha: string }
-  | { kind: "result"; result: RunResult; discarded?: true };
+  | { kind: "result"; result: RunResult };
 
 /** The identity every gate invocation needs from its caller — MergerContext satisfies it, so
  * the gate never hand-assembles its ReviewContext argument object. */
@@ -128,8 +126,8 @@ interface ReviewGateContext extends GateRunsPi, MergeScopeContext {}
  * reviewer whose checkout is behind main reads main's newer commits as the change deleting
  * them (BUGS.md 2026-09-23: d13cf2e, a sound feature, rejected for "reverting" five commits
  * that merged after its pin). A no-op when main has not moved; on a clean rebase the ref and
- * the request track the synced head so the strike-cap tell and the merge ref name the tree
- * that can actually merge. On a conflict rebaseOntoMain has already aborted and restored the
+ * the request track the synced head so the merge ref names the tree that can actually merge. On
+ * a conflict rebaseOntoMain has already aborted and restored the
  * detached pin — the gate reviews the pinned tree and mergeToMain's resolver merges it. Every
  * gate runs it before the review (reviewQueuedChange, below), so a gate never judges a stale
  * pin; each call rebases only its own worktree, onto main itself — never onto another queued
@@ -194,9 +192,8 @@ function reviewContextFor(
  * immediate bookkeeping — the heart of the one-step merge's gate (reviewQueuedChange). Persists the
  * verdict at once, folds the reviewer's usage, and routes
  * the three terminal outcomes: aborted (ref kept — fail closed, the next run re-merges it),
- * rejected (ref deleted — final for this sha), and failed (a strike-cap discard — the gate
- * reports it as `discarded` — deletes the ref; an under-cap failure, a red main's included,
- * keeps it for the next re-merge). Returns
+ * rejected (ref deleted — final for this sha), and failed (ref kept for the next re-merge,
+ * a red main's failure included). Returns
  * the gate result only when the change may be merged, alongside the head to merge it at. An
  * abort that has already fired is observed HERE, before the gate starts, not only by the
  * gate's pi runs: a gate that short-circuits on an already-approved head (a re-verified change's)
@@ -213,8 +210,8 @@ export async function reviewPinnedChange(
   const { root } = ctx;
   const { role } = req;
   const ref = mergeRefName(role);
-  // Both uses below — a rejection and a strike-cap discard — end a pinned change without
-  // keeping it: drop the pin ref. Both callers run the gate in a shared, reused checkout — the
+  // The rejection below is the one use that ends a pinned change without keeping it: drop
+  // the pin ref. Both callers run the gate in a shared, reused checkout — the
   // pipelined `_merge` worktree or a pooled slot (plans/worktree-pool.md, "Vets and merges") — so
   // this path must not remove the worktree it ran in.
   const discardPin = async () => {
@@ -283,8 +280,8 @@ async function applyGateVerdictBookkeeping(
 }
 
 /** How each post-gate decision settles a pinned change: a consumed abort fails closed (the
- * ref stays for the next run), a final rejection discards the pin, a failed verdict either
- * discards it at the strike cap or keeps it (naming the failure), and an approved or exempt
+ * ref stays for the next run), a final rejection discards the pin, a failed verdict keeps it
+ * (naming the failure), and an approved or exempt
  * verdict re-tracks the pin to the head the gate judged. The discarded ref is the change's
  * merge ref in the shared checkout — this path never removes the worktree it ran in. */
 async function settleGateVerdict(
@@ -310,14 +307,8 @@ async function settleGateVerdict(
 
   if (gate.decision === "failed") {
     state.lastError = `review failed: ${gate.detail}`;
-    // Strike-cap discard: the gate says so directly (it reset the worktree off the pin) — the
-    // commit is gone and the ref goes too. An under-cap failure — a dead reviewer — keeps the
-    // pin as it is: the gate never commits, so the pin still names the tree the next re-merge
-    // reviews.
-    if (gate.discarded) {
-      await discardPin();
-      return { kind: "result", result: "review_error", discarded: true };
-    }
+    // A failed review — a dead reviewer, a red pre-check — keeps the pin as it is: the gate
+    // never commits, so the pin still names the tree the next re-merge reviews.
     return { kind: "result", result: "review_error" };
   }
 
@@ -349,8 +340,8 @@ export async function reviewQueuedChange(
   return reviewPinnedChange(ctx, synced, wt, state, foldUsage);
 }
 
-/** The failed merge outcomes that KEEP the pin for another attempt: an under-cap review
- * failure, or a merge that could not be rebased/merged. They are exactly a merge's
+/** The failed merge outcomes that KEEP the pin for another attempt: a review failure, or a
+ * merge that could not be rebased/merged. They are exactly a merge's
  * non-terminal failures (`rejected` is final and deletes the pin; `aborted` is a shutdown;
  * `changed` merged), so a run of them on the leftover-recovery path is what feeds the error
  * streak — a dead reviewer backend raises the alarm instead of resetting it every run
@@ -527,14 +518,9 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
           ctx.state.lastError = "merge failed: conflict resolution rejected on re-review";
           return { verdict: "rejected" };
         }
-        // A failed gate (dead reviewer, aborted run) is no verdict about the tree: under the
-        // strike cap the pin stays for recovery's re-merge (the gate's own discard fires here as
-        // "discarded", and then the commit is gone anyway).
+        // A failed gate (dead reviewer, aborted run) is no verdict about the tree: the pin
+        // stays for recovery's re-merge.
         ctx.state.lastError = `merge failed: re-review failed: ${gate.detail}`;
-        if (gate.discarded) {
-          await deleteRef(ctx.root, mergeRefName(req.role));
-          return { verdict: "rejected" };
-        }
         return { verdict: "retry" };
       },
     },

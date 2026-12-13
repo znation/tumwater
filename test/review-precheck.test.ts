@@ -2,7 +2,7 @@
  * check in the merge lock): a pre-check failure that survives its one re-run is attributed
  * through main's own verdict at its tip (main-red.ts's mainTipVerdict), never handed to a model
  * run. When neither the change's failure nor main's red names a test, the change is not to blame:
- * the gate fails without a strike and the commit stays. A red main excuses only its own
+ * the gate fails and the commit stays. A red main excuses only its own
  * failures, so a change that also fails another test, or fails outside the tests main's red
  * names, is rejected as on a green main. Extracted from review.test.ts (2026-09-29); its sibling
  * slices are review-precheck-verdict.test.ts (the gate deciding alone),

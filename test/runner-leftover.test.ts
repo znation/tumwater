@@ -517,8 +517,8 @@ test("an unpinned commit ahead of main (crash in the commit→pin window) is ado
   assert.equal(recovered?.kind, "pinned");
   assert.deepEqual(queuedMerges(root), [], "no queue file is written — the pin is the waiting state");
   assert.equal(recovered?.kind === "pinned" ? recovered.entry.sha : null, tip, "the branch tip is the recovered sha when no pin survived");
-  // The unpinned commit was adopted into the pin scheme: an under-cap review failure keeps this
-  // ref for the strike cap's retry exactly as for a normally pinned one.
+  // The unpinned commit was adopted into the pin scheme: a review failure keeps this
+  // ref for the retry exactly as for a normally pinned one.
   assert.equal(await refSha(root, mergeRefName(ROLE)), tip, "the fallback adopts the pin");
 });
 

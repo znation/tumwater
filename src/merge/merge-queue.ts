@@ -39,7 +39,7 @@ export interface PriorReview {
  * the run pinned by `refs/tumwater/landing/<role>` and enqueued at run end. One file per
  * entry, filename-ordered (`<ts>-<seq>-<pid>.json`); the entry is dropped after EVERY merge
  * outcome, so the queue holds only unattempted merges. No attempt counter lives in the file —
- * retry bookkeeping is the persisted `RunnerState.unreviewFailures`, which governs the strike cap.
+ * a failed merge's pin stays for leftover recovery to re-merge, and that re-merge is the retry.
  */
 export interface MergeEntry {
   /** The owning runner — events, session naming and the authoring state its merge runs with

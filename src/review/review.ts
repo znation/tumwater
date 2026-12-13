@@ -85,14 +85,9 @@ export interface GateResult {
   /** The reviewer run was killed by harness shutdown mid-review: fail closed, leave the
    * commit, and let the run report aborted (resume re-reviews via the combined diff). */
   aborted?: boolean;
-  /** The strike-cap discard fired: the gate itself reset the worktree off the reviewed head,
-   * so the commit is gone and any pin naming the old head must go too. An under-cap failure
-   * leaves this absent — its commit stays for re-review. The discard is invisible in the
-   * decision alone, which is the same "failed" shape an under-cap failure reports. */
-  discarded?: boolean;
   /** The pre-check's every attempt spanned a host sleep, so nothing judged the tree
-   * ("failed"): not this change's failure either — its merge keeps the pin for a re-merge
-   * with no strike, and the detail names the sleep (BUGS.md 2026-09-30). */
+   * ("failed"): not this change's failure either — its merge keeps the pin for a re-merge,
+   * and the detail names the sleep (BUGS.md 2026-09-30). */
   unverified?: boolean;
   /** Failure message ("failed") or first rejection reason ("rejected"), for lastSummary. */
   detail?: string;
@@ -176,11 +171,9 @@ async function reviewAttempt(
 
   // The one reject path: every rejection of this HEAD — the deterministic build-check
   // outcome — shares this bookkeeping. Record lastReview (injected into the role's next
-  // run prompt), reset the failure count (a verdict about this HEAD is a successful review
-  // either way), discard the branch by resetting it to main, and log review_rejected.
+  // run prompt), discard the branch by resetting it to main, and log review_rejected.
   const reject = async (reasons: string[], durationMs?: number): Promise<GateResult> => {
     recordReview(state, "reject", reasons, head);
-    state.unreviewFailures = 0;
     await resetWorktreeToMain(wt, mainBranch);
     logEventBestEffort(root, {
       source: role,

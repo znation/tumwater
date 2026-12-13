@@ -14,8 +14,8 @@ import type { RunnerState } from "./runner-state-types.js";
 /** Salvaging a commit a previous run left unmerged (plans/merge-queue.md). Since merge queue
  * 2/5 the role's branch is reset to main the moment its commit is pinned, so the leftover
  * normally lives in `refs/tumwater/landing/<role>`: recovery re-pins that sha — the pin is the
- * waiting state — and logs `merge_queued`, so the poll's drain merges it through the SAME slot,
- * gate, and strike cap a fresh run's change does — no queue file is written (part 3e/7 made a
+ * waiting state — and logs `merge_queued`, so the poll's drain merges it through the SAME slot
+ * and gate a fresh run's change does — no queue file is written (part 3e/7 made a
  * fresh run's pin the waiting state; this recovery follows suit). No crash or abort path
  * smuggles unreviewed work into main (invariant 1), and main keeps exactly one writer, the
  * orchestrator's merge slot (an in-run recovery merge used to race the slot's batches into
@@ -304,8 +304,8 @@ export async function recoverLeftover(ctx: LeftoverContext): Promise<LeftoverRec
     if (ahead <= 0) return null;
     sha = await headOf(ctx.wt, "HEAD").catch(() => null);
     if (!sha) return null;
-    // Adopt the unpinned commit into the pin scheme so every downstream outcome — kept on an
-    // under-cap review failure (the strike cap's retry), deleted on reject/merge/discard,
+    // Adopt the unpinned commit into the pin scheme so every downstream outcome — kept on a
+    // review failure (the retry), deleted on reject/merge/discard,
     // discarded on a user abort — behaves exactly as for a normally pinned one. A failed
     // adoption is logged and leaves the commit on the branch (see `unpinned`).
     if (!(await setRef(ctx.root, ref, sha))) {

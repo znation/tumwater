@@ -140,7 +140,7 @@ test("a slept pre-check under a fired abort fails closed as aborted, not unverif
 });
 
 // BUGS.md 2026-09-30: a pre-check whose every attempt spanned a host sleep made no verdict
-// about the tree. The gate attributes nothing — no main consultation, no strike, no
+// about the tree. The gate attributes nothing — no main consultation, no
 // rejection — the commit stays for a re-merge, and the warning names the sleep.
 test("a pre-check that sleeps and fails on every attempt keeps the commit and reports the sleep", async () => {
   const { root, wt } = await gateBuildFixture(
@@ -148,7 +148,6 @@ test("a pre-check that sleeps and fails on every attempt keeps the commit and re
     "#!/bin/sh\necho 'error TS2345: boom' >&2\nexit 1\n",
   );
   const state = freshRunnerState(ROLE);
-  state.unreviewFailures = 1; // an earlier reviewer strike stays exactly as it was
   const head = await headOf(wt, "HEAD");
   // runScopedBuildCheck retries a slept failure internally, so two attempts, four samples —
   // each attempt opens awake and closes after a 119 s sleep.
@@ -164,8 +163,6 @@ test("a pre-check that sleeps and fails on every attempt keeps the commit and re
   const result = await reviewAheadOfMain({ ...gateCtx(root, wt), sampleSleep: sampler }, state);
   assert.equal(result.decision, "failed");
   assert.equal(result.unverified, true, "the failure is unverified, not the change's");
-  assert.equal(result.discarded, undefined, "not a discard: the pin must stay");
-  assert.equal(state.unreviewFailures, 1, "no strike: nothing judged this diff");
   assert.equal(state.lastReview, undefined, "no rejection recorded against the author");
   assert.equal(await headOf(wt, "HEAD"), head, "the commit stays for the next re-merge");
   assert.deepEqual(buildCheckEvents(root), ["gate:failed", "gate:failed", "gate:failed", "gate:failed"], "each attempt is priced");

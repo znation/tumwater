@@ -39,8 +39,8 @@ export type RunResult =
    * role backed off. */
   | "user_aborted"
   /** The change works on a backlog entry main no longer lists (the operator withdrew it, or
-   * another change took it): the merge dropped it unmerged and deleted its pin, with no strike
-   * and no revision (src/merge/merge-withdrawn.ts). */
+   * another change took it): the merge dropped it unmerged and deleted its pin, with no
+   * revision (src/merge/merge-withdrawn.ts). */
   | "withdrawn"
   /** Nothing to run (e.g. director with an empty inbox). */
   | "skipped";
@@ -127,8 +127,7 @@ export interface RunOutcome {
 }
 
 /** Record the review gate's verdict on a HEAD into `lastReview` — the field the author's next
- * run prompt injects (run-prompt.ts's buildRejectedReviewNote) and the same-head strike
- * counter reads (review.ts's unreviewFailures). Mutates `s` in place; the timestamp is
- * stamped here so every call site shares one Date.now() read and the shape stays in one place
- * (runner-state-types.ts's lastReview). */
+ * run prompt injects (run-prompt.ts's buildRejectedReviewNote). Mutates `s` in place; the
+ * timestamp is stamped here so every call site shares one Date.now() read and the shape stays
+ * in one place (runner-state-types.ts's lastReview). */
 

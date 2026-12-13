@@ -234,8 +234,8 @@ function warnScopedCheck(
     // about: the caller (the gate pre-check) fails closed as aborted on its way out, so no
     // "proceeding to model review" warning may suggest the check still stands.
     if (outcome.skipReason === "aborted") return;
-    // Environmental — deliberately NOT fail-closed, so a hung build script cannot wedge every
-    // code run into the 3-strike discard (gate) or a merge behind the merge lock.
+    // Environmental — deliberately NOT fail-closed, so a hung build script cannot fail every
+    // code run at the gate or wedge a merge behind the merge lock.
     const w = SCOPE_WORDS[scope];
     warnEventBestEffort(
       root,

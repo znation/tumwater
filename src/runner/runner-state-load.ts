@@ -21,10 +21,9 @@ import { allRoleIds } from "../roles/roles.js";
  * absent, foreign, NaN/±Infinity, or negative). Every numeric field on RunnerState — top-level or
  * inside one of the nested records below — is a count, a duration, an epoch-ms stamp, or an
  * amount, so zero is the only sensible repair; the `run-usage.ts` and `budget.ts` writers floor
- * the same three quantities they own. A guard count (mergeConflicts, unreviewFailures) heals
- * to 0 like the rest: a corrupt strike tally re-accumulates from the
- * next attempt, the same "the field is unusable, start the count over" repair the top-level heal
- * already gives the error streak. */
+ * the same three quantities they own. A guard count (mergeConflicts) heals to 0 like the rest:
+ * a corrupt tally re-accumulates from the next attempt, the same "the field is unusable, start
+ * the count over" repair the top-level heal already gives the error streak. */
 function healNumber(value: unknown, fallback: number): number {
   return nonNegativeNumber(value, fallback);
 }
@@ -122,7 +121,6 @@ function healScalarNumbers(s: RunnerState): void {
   // NaN, or foreign type) would otherwise silently defeat or mistime the breaker's bar on the
   // next poll, so it heals to 0 (a fresh ack) the same way the error streak itself does.
   healOptionalNumber(s, "streakAcked");
-  healOptionalNumber(s, "unreviewFailures");
   healOptionalNumber(s, "parkedSince");
 }
 

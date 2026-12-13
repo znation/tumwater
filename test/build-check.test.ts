@@ -460,7 +460,7 @@ test("runBuildCheck skips (not fails closed) when npm is missing from PATH", asy
   const { root, wt } = buildCheckFixture();
 
   // A spawn failure before anything ran must classify as environmental: a machine without npm
-  // would otherwise fail-closed and discard every code change through the strike cap.
+  // would otherwise fail-closed and reject every code change on a machine error.
   const emptyBin = tmpdir("no-npm-");
   const restorePath = pathReplace(emptyBin); // no npm (execFile resolves bare commands via PATH)
   try {
