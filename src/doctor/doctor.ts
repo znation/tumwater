@@ -42,6 +42,7 @@ import {
   checkFlakyChecks,
   checkPostMergeChurn,
   checkStateDir,
+  checkTrackedAndIgnored,
 } from "./doctor-project-checks.js";
 import {
   checkCiParity,
@@ -226,6 +227,7 @@ function doctorSteps(
     { name: "state dir", run: () => checkStateDir(root) },
     { name: "event log", run: () => checkEventLog(root) },
     { name: "empty files", run: () => checkEmptyRootFiles(root) },
+    { name: "tracked-and-ignored", run: () => checkTrackedAndIgnored(root) },
     { name: "notify", run: () => checkNotify(root, config) },
     { name: "merge lock", run: () => checkMergeLock(root) },
     { name: "workspaces", run: () => checkWorktreePool(root) },

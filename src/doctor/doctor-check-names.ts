@@ -52,6 +52,7 @@ export const DOCTOR_CHECK_NAMES = [
   "state dir",
   "event log",
   "empty files",
+  "tracked-and-ignored",
   "notify",
   "merge lock",
   "workspaces",

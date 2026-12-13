@@ -32,6 +32,7 @@ import {
   checkFlakyChecks,
   checkPostMergeChurn,
   checkStateDir,
+  checkTrackedAndIgnored,
 } from "../src/doctor/doctor-project-checks.js";
 import {
   checkCiParity,
@@ -1136,6 +1137,101 @@ test("a wedged git cannot hang the empty-files row: the probe is bounded and the
     assert.equal(out.level, "fail");
     assert.match(out.detail, /did not finish within 0\.5 s/);
     assert.ok(elapsed < 5000, `the probe was not bounded: it took ${elapsed}ms`);
+  }
+  finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// The tracked-and-ignored row (BUGS.md 2026-12-13): a file git tracks while an ignore rule
+// covers it — a runtime artifact that slipped into version control (`git add -f` or a blanket
+// `git add -A` before the rule existed). The row exists so the next models.json-class stray
+// surfaces as a standing doctor row instead of a dirty tree or an accidental re-commit. The
+// fixtures seed the stray the way f23930a82 swept models.json in: an ignore rule committed,
+// then the matching file force-added.
+/** A makeRepo'd repo whose committed .gitignore rule covers a file committed with `git add -f`. */
+function repoWithTrackedIgnoredFile(root: string, rule: string, name: string): string {
+  fs.writeFileSync(path.join(root, ".gitignore"), `${rule}\n`);
+  commitVia(root, "add", "-A");
+  commitVia(root, "commit", "-m", "ignore");
+  fs.writeFileSync(path.join(root, name), "runtime artifact\n");
+  commitVia(root, "add", "-f", name);
+  commitVia(root, "commit", "-m", "stray");
+  return root;
+}
+test("checkTrackedAndIgnored fails naming a tracked file an ignore rule covers", () => {
+  const root = repoWithTrackedIgnoredFile(makeRepo(), "*.pid", "app.pid");
+  const out = checkTrackedAndIgnored(root);
+  assert.equal(out.level, "fail");
+  assert.match(out.detail, /1 tracked-but-ignored file: app\.pid/);
+  assert.match(out.detail, /git rm --cached/);
+});
+test("checkTrackedAndIgnored passes a root with no tracked-but-ignored file", () => {
+  const clean = makeRepo();
+  assert.equal(checkTrackedAndIgnored(clean).level, "ok");
+  // The rule working as intended — a matching file that stays untracked — is not a stray:
+  // only tracked matches fail the row.
+  const untracked = makeRepo();
+  fs.writeFileSync(path.join(untracked, ".gitignore"), "*.pid\n");
+  commitVia(untracked, "add", "-A");
+  commitVia(untracked, "commit", "-m", "ignore");
+  fs.writeFileSync(path.join(untracked, "app.pid"), "");
+  assert.equal(checkTrackedAndIgnored(untracked).level, "ok");
+});
+test("checkTrackedAndIgnored names every tracked-but-ignored file and the extras count", () => {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, ".gitignore"), "*.pid\n");
+  commitVia(root, "add", "-A");
+  commitVia(root, "commit", "-m", "ignore");
+  const names = ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"].map((n) => `${n}.pid`);
+  for (const name of names) fs.writeFileSync(path.join(root, name), "");
+  commitVia(root, "add", "-f", ...names);
+  commitVia(root, "commit", "-m", "strays");
+  const out = checkTrackedAndIgnored(root);
+  assert.equal(out.level, "fail");
+  assert.match(out.detail, /9 tracked-but-ignored files/);
+  assert.match(out.detail, /p1\.pid, p2\.pid, p3\.pid, p4\.pid, p5\.pid, p6\.pid, p7\.pid, p8\.pid/);
+  assert.match(out.detail, /\(and 1 more\)/);
+});
+test("checkTrackedAndIgnored reads ok for a directory that is not a git checkout", () => {
+  const out = checkTrackedAndIgnored(tmpdir());
+  assert.deepEqual(out, { level: "ok", detail: "not a git checkout — no tracked files to scan" });
+});
+// The bound mirrors the empty-files probe's: the synchronous spawnSync blocks the whole event
+// loop until the child returns, so a wedged git must be killed at the timeout and the row fail
+// loudly naming the deadline rather than hang the doctor the operator ran.
+test("a wedged git cannot hang the tracked-and-ignored row: the probe is bounded and the row fails", () => {
+  const root = makeRepo(); // a real checkout (its .git is what makes the probe run)
+  const scratch = tmpdir("tw-wedged-git-ti-");
+  const bin = path.join(scratch, "bin");
+  fs.mkdirSync(bin);
+  const fake = path.join(bin, "git");
+  fs.writeFileSync(fake, "#!/bin/sh\nexec sleep 30\n");
+  fs.chmodSync(fake, 0o755);
+  try {
+    const started = Date.now();
+    const out = checkTrackedAndIgnored(root, { gitBin: () => fake, timeoutMs: 500 });
+    const elapsed = Date.now() - started;
+    assert.equal(out.level, "fail");
+    assert.match(out.detail, /did not finish within 0\.5 s/);
+    assert.ok(elapsed < 5000, `the probe was not bounded: it took ${elapsed}ms`);
+  }
+  finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+test("checkTrackedAndIgnored fails naming the read error when the listing cannot be read", () => {
+  const root = makeRepo();
+  const scratch = tmpdir("tw-bad-listing-ti-");
+  const bin = path.join(scratch, "bin");
+  fs.mkdirSync(bin);
+  const fake = path.join(bin, "git");
+  fs.writeFileSync(fake, "#!/bin/sh\necho 'fatal: unable to read index' >&2\nexit 128\n");
+  fs.chmodSync(fake, 0o755);
+  try {
+    const out = checkTrackedAndIgnored(root, { gitBin: () => fake });
+    assert.equal(out.level, "fail");
+    assert.match(out.detail, /could not read the tracked-but-ignored file list: fatal: unable to read index/);
   }
   finally {
     fs.rmSync(scratch, { recursive: true, force: true });

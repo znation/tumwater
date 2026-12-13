@@ -4,7 +4,8 @@
  * agent backends' CLI versions and the operator pi-extension/funes coordination). This module
  * holds the checks that look at the project itself: a writable .tumwater (checkStateDir), a
  * readable event feed (checkEventLog), a root free of leaked zero-byte files
- * (checkEmptyRootFiles), enough free disk (checkDiskSpace), a declared project
+ * (checkEmptyRootFiles) and of tracked files an ignore rule covers
+ * (checkTrackedAndIgnored), enough free disk (checkDiskSpace), a declared project
  * check (checkBuildCheck), the review gate's flake memory (checkFlakyChecks) and build
  * provenance (checkBuild), and the review gate's churn memory (checkPostMergeChurn). The rows
  * reading the ledgers and warning-event markers the team's own machinery writes (ci parity,
@@ -154,6 +155,58 @@ export function checkEmptyRootFiles(root: string, seams: { timeoutMs?: number; g
   return failOutcome(`${plural(empty.length, "empty tracked root file")}: ${listed.join(", ")}` +
     (more > 0 ? ` (and ${more} more)` : "") +
     " — leaked shell artifacts (a redirected word, not real content); remove them with `git rm <path>`");
+}
+
+/** Bound on one `git ls-files -z -i -c --exclude-standard` probe, mirroring the empty-files
+ * probe's. */
+const TRACKED_IGNORED_TIMEOUT_MS = 10_000;
+
+/** The doctor's `tracked-and-ignored` row. A file git tracks while an ignore rule covers it is
+ * a runtime artifact that slipped into version control: `gui.pid` (ignored after a3894e90) and a
+ * `*.bak` copy (removed and ignored by 4b584abf6) were swept in by `git add -A`, and models.json,
+ * .note and .role-notes/tumwater/feature.md sit tracked at the root today (BUGS.md 2026-12-13).
+ * Tracked-and-ignored is the worst of both states: a runtime rewrite (the pi shim writes
+ * models.json at the worktree root) dirties the tree, and the next `git add -A` that touches the
+ * path re-commits it. `git ls-files -z -i -c --exclude-standard` lists exactly that set — the
+ * tracked paths the standard ignore rules match — and NUL-splitting keeps non-ASCII names raw
+ * (the same reason the empty-files probe splits on NUL). A directory that is not a git checkout
+ * holds no tracked files, so it reads ok (the `repo` row already fails a non-repo; this row must
+ * not double-count it). An empty listing reads ok; any path fails, naming up to 8 with the
+ * itemize-then-count pattern, and the remediation leaves the choice to the operator: untrack
+ * with `git rm --cached <path>`, or drop the ignore rule covering it. A listing that
+ * errors fails naming the read error, and the same wedged-git wall-clock bound applies — the
+ * synchronous spawnSync blocks the whole event loop until the child returns, so the bound kills
+ * it with SIGKILL and the row fails loudly naming the deadline. Read-only. */
+export function checkTrackedAndIgnored(root: string, seams: { timeoutMs?: number; gitBin?: () => string } = {}): CheckOutcome {
+  if (!fs.existsSync(path.join(root, ".git")))
+    return okOutcome("not a git checkout — no tracked files to scan");
+  const timeoutMs = seams.timeoutMs ?? TRACKED_IGNORED_TIMEOUT_MS;
+  const gitBin = seams.gitBin ? seams.gitBin() : resolvedGitBin();
+  const res = spawnSync(gitBin, ["ls-files", "-z", "-i", "-c", "--exclude-standard"], {
+    cwd: root,
+    encoding: "buffer",
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+  });
+  if (res.status !== 0) {
+    // res.error carries the spawn's failure: an unkillable child on the timeout (ETIMEDOUT),
+    // a binary that could not be started (ENOENT), or the child's own nonzero exit stderr.
+    const err = res.error ?? (res.stderr?.toString("utf8") || `exit ${res.status}`);
+    const detail =
+      errCode(res.error) === "ETIMEDOUT"
+        ? `git ls-files did not finish within ${timeoutMs / 1000} s`
+        : err;
+    return failOutcome(`could not read the tracked-but-ignored file list: ${detail}`);
+  }
+  // -z lists NUL-separated, unquoted paths: a non-ASCII name is raw bytes, so split on NUL —
+  // newline-splitting would glue two names together.
+  const paths = (res.stdout?.toString("utf8") ?? "").split("\u0000").filter((p) => p !== "");
+  if (paths.length === 0) return okOutcome("no tracked file is covered by an ignore rule");
+  const listed = paths.slice(0, 8);
+  const more = paths.length - listed.length;
+  return failOutcome(`${plural(paths.length, "tracked-but-ignored file")}: ${listed.join(", ")}` +
+    (more > 0 ? ` (and ${more} more)` : "") +
+    " — untrack with `git rm --cached <path>`, or drop the ignore rule covering it");
 }
 /** Bound on one `git clean -nd` probe, mirroring the empty-files probe's. */
 const CLEAN_BLOCKERS_TIMEOUT_MS = 10_000;
