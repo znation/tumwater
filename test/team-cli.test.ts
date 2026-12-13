@@ -678,6 +678,33 @@ test("runs -n missing or flag-shaped value refuses naming the token", async () =
   assert.match(negative.stderr, /-n takes a whole number, not -5/);
 });
 
+test("runs -n's malformed counts each name the slip to fix", async () => {
+  const root = tmpdir();
+  await initProject(root, "team runs -n slip clauses");
+  // The project's one count rule (parsePositiveInt + decimalSlipClause) behind team-cli's -n:
+  // each refusal keeps the pinned prefix and appends the clause naming the slip, and no
+  // non-count spelling (zero, zero-padded, fraction, hex, exponent, past-exact digits) slips
+  // through as a count the old /^\d+$/ read accepted.
+  const cases: Array<[string, RegExp]> = [
+    ["0", /must be at least 1/],
+    ["007", /may not start with 0/],
+    ["2.5", /whole number, not a decimal fraction/],
+    ["0x10", /decimal, not a hexadecimal/],
+    ["1e3", /scientific notation is not a count/],
+    ["1,000", /grouped with , or ;/],
+    ["99911111111111999999", /past what tumwater can hold exactly/],
+  ];
+  for (const [value, clause] of cases) {
+    const res = run(["runs", "-n", value], root);
+    assert.equal(res.status, 1, `-n ${value} should refuse`);
+    assert.match(res.stderr, new RegExp(`-n takes a whole number, not ${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    assert.match(res.stderr, clause, `-n ${value} should name its slip`);
+  }
+  // A count within the bound still runs: the rule only refuses the slips above.
+  const ok = run(["runs", "-n", "2"], root);
+  assert.equal(ok.status, 0);
+});
+
 test("runs refuses a repeated --role or -n", async () => {
   const root = tmpdir();
   await initProject(root, "team runs repeated flags");

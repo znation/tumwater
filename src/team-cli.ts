@@ -45,7 +45,7 @@ import { readRunRows, type RunRow } from "./history/history-data.js";
 import { clockHm, formatDate, humanAgo, humanSince } from "./text/datetime.js";
 import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
-import { squash, stripTerminalControls } from "./text/text.js";
+import { squash, stripTerminalControls, decimalSlipClause, parsePositiveInt } from "./text/text.js";
 import { typoSuffix } from "./text/suggest.js";
 import { plural, shortSpanPhrase } from "./text/phrases.js";
 import { backlogHolds } from "./backlog/backlog-eligibility.js";
@@ -344,8 +344,15 @@ function cmdRuns(root: string, args: string[]): number {
     if (flag === "--role") {
       role = value;
     } else {
-      if (!/^\d+$/.test(value)) return refuse(`-n takes a whole number, not ${value}`);
-      limit = Number(value);
+      // The project's one count rule (parsePositiveInt's plain-decimal shape, the same
+      // parsePositiveInt every CLI count flag reads through) so team-cli refuses the slips
+      // everywhere else refuses them — a signed, hex, exponent, zero-padded or past-exact
+      // count — and decimalSlipClause appends the one clause naming what to retype, after the
+      // pinned refusal prefix (append-only; the prefix and its value echo keep their wording).
+      const parsed = parsePositiveInt(value);
+      if (parsed === null)
+        return refuse(`-n takes a whole number, not ${value}${decimalSlipClause(value, "positive")}`);
+      limit = parsed;
     }
   }
   if (limit < 1 || limit > RUNS_MAX) return refuse(`-n must be from 1 to ${RUNS_MAX}, not ${limit}`);
