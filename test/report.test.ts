@@ -1578,6 +1578,17 @@ test("report folds prompt tokens per model, day and --since, zero-means-absent",
   assert.doesNotMatch(quietMd.out, /Prompt tokens by model/);
   const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
   assert.ok(!("promptTokensByModel" in quietJson.series[0]), "a prompt-free day omits the key");
+  // The --since twin of the same gate: the window's prompt maps are omitted (nonemptyObj),
+  // so the renderer reads the missing key — it must still print no line, and the JSON must
+  // keep the exact pre-feature shape (report-types.ts: "zero means absent, so a prompt-free
+  // window keeps the exact pre-feature shape").
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.equal(quietSinceMd.code, 0, "a prompt-free --since window renders cleanly");
+  assert.doesNotMatch(quietSinceMd.out, /Prompt tokens by model/);
+  const quietSinceJson = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.ok(!("promptTokensByModel" in quietSinceJson), "a prompt-free --since window omits the key");
+  assert.ok(!("cacheReadTokensByModel" in quietSinceJson), "its cache-read twin is omitted too");
+  assert.ok(!("preEditPromptTokensByModel" in quietSinceJson), "its pre-edit twin is omitted too");
 });
 
 test("renderReportMarkdown names prompt tokens and the cache-read share on the Totals line", () => {
