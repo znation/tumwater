@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { modelChecksPath } from "../src/paths.js";
 import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's "Spend and pausing" section — the guard that keeps the section's
  * feed-event names, its three notify-page claims, its two doctor row names and its model-check
@@ -19,19 +19,6 @@ import { quotedClaim } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const EVENTS = fileURLToPath(new URL("../../src/events/events.ts", import.meta.url));
-
-/** The section between `## Spend and pausing` and the next `##` heading, whitespace-collapsed so
- * a wrapped sentence still matches one regex; a moved heading fails the file, not silently. */
-function sectionText(): string {
-  const doc = fs.readFileSync(DOC, "utf8");
-  const start = doc.indexOf("## Spend and pausing");
-  assert.ok(start >= 0, "docs/how-it-works.md no longer has a `## Spend and pausing` heading");
-  const next = doc.indexOf("\n## ", start + 5);
-  assert.ok(next > start, "the Spend and pausing section runs to the end of the file — no next heading");
-  const section = doc.slice(start, next).replace(/\s+/g, " ");
-  assert.ok(section.length > 200, "the Spend and pausing section is nearly empty — the slice looks wrong");
-  return section;
-}
 
 /** The literal `| "name"` arms of HarnessEvent's type union, read from events.ts's source. */
 function harnessEventTypes(): Set<string> {
@@ -53,7 +40,7 @@ function tailUnderRoot(full: string): string {
 }
 
 test("the section's snake_case backtick names are exactly the eleven feed events the union declares", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Spend and pausing");
   const quoted = [...section.matchAll(/`([a-z_]+_[a-z_]+)`/g)].map((m) => {
     const name = m[1];
     assert.ok(name, "an empty snake_case token matched");
@@ -75,7 +62,7 @@ test("the section's snake_case backtick names are exactly the eleven feed events
 });
 
 test("the section's three notify-page claims name NOTIFY_EVENT_TYPES members", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Spend and pausing");
   const daily = quotedClaim(section, "docs spend: the team budget page claim", /logs one `([^`]+)` event when spend crosses a fixed 80% of the cap/)[1];
   const perRole = quotedClaim(section, "docs spend: the per-role cap page claim", /the role logs one `([^`]+)` event when its own spend/)[1];
   const disk = quotedClaim(section, "docs spend: the disk page claim", /and `([^`]+)` pages a configured `notify` command\)/)[1];
@@ -89,7 +76,7 @@ test("the section's three notify-page claims name NOTIFY_EVENT_TYPES members", (
 });
 
 test("the section's two doctor row names are DOCTOR_CHECK_NAMES members", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Spend and pausing");
   const modelCheck = quotedClaim(section, "docs spend: the doctor model-check row", /shows on doctor's `([^`]+)` row/)[1];
   const overCap = quotedClaim(section, "docs spend: the doctor over-cap model row", /the `([^`]+)` row then says whether the fallback answered/)[1];
   assert.ok(modelCheck && overCap, "the doctor row claims no longer match");
@@ -102,7 +89,7 @@ test("the section's two doctor row names are DOCTOR_CHECK_NAMES members", () => 
 });
 
 test("the section's model-check store path is what modelChecksPath joins", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Spend and pausing");
   const claimed = quotedClaim(section, "docs spend: the model-check store path", /kept in `([^`]+)`/)[1];
   assert.ok(claimed, "the store path claim no longer matches");
   const built = tailUnderRoot(modelChecksPath("/repo"));

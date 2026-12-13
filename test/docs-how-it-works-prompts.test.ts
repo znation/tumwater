@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { roleNotesPath, roleLessonsPath } from "../src/paths.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { CUSTOM_TASK_MAX_CHARS } from "../src/config/config-schema.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's "Prompts" section — the guard that keeps the guide's
  * machine-checkable role-notes/lessons claims (the two notes paths, the two standing alert keys,
@@ -18,17 +18,6 @@ import { quotedClaim } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
-
-/** The section between `## Prompts` and the next `##` heading, whitespace-collapsed so a
- * wrapped sentence still matches one regex; a moved heading fails the file, not silently passes. */
-function sectionText(): string {
-  const doc = fs.readFileSync(DOC, "utf8");
-  const start = doc.indexOf("## Prompts");
-  assert.ok(start >= 0, "docs/how-it-works.md no longer has a `## Prompts` heading");
-  const next = doc.indexOf("\n## ", start + 5);
-  assert.ok(next > start, "the Prompts section runs to the end of the file — no next heading");
-  return doc.slice(start, next).replace(/\s+/g, " ");
-}
 
 /** A file's source under src/, read for the anchor-text assertions below. */
 function srcText(rel: string): string {
@@ -43,7 +32,7 @@ function tailUnderRoot(full: string): string {
 }
 
 test("the section's two notes paths are what the path builders join", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Prompts");
   const paths = quotedClaim(section, "docs prompts: the two notes paths", /They live at `([^`]+)` and `([^`]+)` respectively/);
   const note = paths[1];
   const lessons = paths[2];
@@ -61,7 +50,7 @@ test("the section's two notes paths are what the path builders join", () => {
 });
 
 test("the section's two alert keys are the literals the standing alerts push", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Prompts");
   const keys = quotedClaim(section, "docs prompts: the two standing alert keys", /standing amber alert \(`([^`]+)`, `([^`]+)`\)/);
   const noteKey = keys[1];
   const lessonsKey = keys[2];
@@ -77,7 +66,7 @@ test("the section's two alert keys are the literals the standing alerts push", (
 });
 
 test("the section's doctor row name is a check name wired to checkRoleNotes", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Prompts");
   const row = quotedClaim(
     section,
     "docs prompts: the doctor `role notes` row",
@@ -95,7 +84,7 @@ test("the section's doctor row name is a check name wired to checkRoleNotes", ()
 });
 
 test("the section's two status fields exist on the snapshot and are emitted by the payload", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Prompts");
   const fields = quotedClaim(
     section,
     "docs prompts: the two status --json array fields",
@@ -137,7 +126,7 @@ test("the section's two status fields exist on the snapshot and are emitted by t
 });
 
 test("the section's task prefill wording is role-render's line against CUSTOM_TASK_MAX_CHARS", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Prompts");
   const figures = quotedClaim(section, "docs prompts: the task prefill wording", /the (\d+)-character prefill cap \(`task: N of (\d+) chars`\)/);
   const capFigure = figures[1];
   const lineFigure = figures[2];

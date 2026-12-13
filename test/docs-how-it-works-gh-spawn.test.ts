@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's "More controls" section pins two of its claims about `gh` by measuring
  * the tree: that `gh` is spawned at exactly one site under src/ (`src/github/gh.ts`), and that
@@ -23,17 +23,6 @@ function srcFiles(dir: string, out: string[] = []): string[] {
     else if (entry.isFile() && entry.name.endsWith(".ts")) out.push(full);
   }
   return out;
-}
-
-/** The "More controls" section from its heading to the next `##` heading (or end of file),
- * whitespace-collapsed so a wrapped sentence matches one regex; a missing heading fails. */
-function sectionText(): string {
-  const doc = fs.readFileSync(DOC, "utf8");
-  const start = doc.indexOf("## More controls");
-  assert.ok(start >= 0, "docs/how-it-works.md no longer has a `## More controls` heading");
-  const next = doc.indexOf("\n## ", start + 5);
-  const end = next > start ? next : doc.length;
-  return doc.slice(start, end).replace(/\s+/g, " ");
 }
 
 /** Spawn-family calls in a source file whose program argument is the literal "gh" — the doc's
@@ -83,7 +72,7 @@ test("the doc's gh-spawn sentence names every surface that value-imports ghRunne
   const expected = Object.keys(HOLDER_SURFACES).sort();
   assert.deepEqual(holders, expected, `the ghRunner holder set drifted — value-import files: ${holders.join(", ") || "none"}`);
 
-  const section = sectionText();
+  const section = sectionText(DOC, "More controls");
   const sentence = quotedClaim(
     section,
     "docs more-controls: the gh-spawn sentence",

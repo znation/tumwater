@@ -26,7 +26,7 @@ import { repoRoot } from "./helpers/repo-root.js";
 import { makeRoleRunner } from "./fixtures/runner-fixtures.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's "Configuration" section — the guard that keeps the section's quoted
  * event name, CLI verb wording, example-file name, standing alert key, status field, dashboard
@@ -38,23 +38,10 @@ import { quotedClaim } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 
-/** The section between `## Configuration` and the next `##` heading, whitespace-collapsed so
- * a wrapped sentence still matches one regex; a moved heading fails the file, not silently. */
-function sectionText(): string {
-  const doc = fs.readFileSync(DOC, "utf8");
-  const start = doc.indexOf("## Configuration");
-  assert.ok(start >= 0, "docs/how-it-works.md no longer has a `## Configuration` heading");
-  const next = doc.indexOf("\n## ", start + 5);
-  assert.ok(next > start, "the Configuration section runs to the end of the file — no next heading");
-  const section = doc.slice(start, next).replace(/\s+/g, " ");
-  assert.ok(section.length > 200, "the Configuration section is nearly empty — the slice looks wrong");
-  return section;
-}
-
 const ALL_BACKENDS = [piBackend, claudeBackend, codexBackend, opencodeBackend];
 
 test("the section's `config_changed` claim names the event the live reloader emits and labels", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   const claimed = quotedClaim(section, "docs configuration: the config_changed event claim", /log(?:s|ged)? a `([^`]+)` event/)[1];
   assert.ok(claimed, "the config_changed claim no longer matches");
   // The label map is the union-keyed home: a renamed event type renames its key here and the
@@ -72,7 +59,7 @@ test("the section's `config_changed` claim names the event the live reloader emi
 });
 
 test("the section's config verb claims match CONFIG_USAGE's wording, verbs, and flags", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   // The four verbs the section quotes, in the order the section introduces them.
   for (const verb of ["get", "set", "unset", "edit"]) {
     assert.ok(
@@ -100,7 +87,7 @@ test("the section's config verb claims match CONFIG_USAGE's wording, verbs, and 
 });
 
 test("the section's example-file claim is EXAMPLE_CONFIG_BASENAME, which init seeds from", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   const claimed = quotedClaim(section, "docs configuration: the example-file claim", /tracked `([^`]+)`/)[1];
   assert.ok(claimed, "the example-file claim no longer matches");
   assert.equal(claimed, EXAMPLE_CONFIG_BASENAME, `paths.ts names ${EXAMPLE_CONFIG_BASENAME}, not the ${claimed} the doc quotes`);
@@ -116,7 +103,7 @@ test("the section's example-file claim is EXAMPLE_CONFIG_BASENAME, which init se
 });
 
 test("the section's config-problem alert and configProblem field are raised together", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   const alertKey = quotedClaim(section, "docs configuration: the config-problem alert claim", /standing amber `([^`]+)` alert/)[1];
   const field = quotedClaim(section, "docs configuration: the configProblem field claim", /status `([^`]+)` field/)[1];
   assert.ok(alertKey && field, "the alert/field claims no longer match");
@@ -138,7 +125,7 @@ test("the section's config-problem alert and configProblem field are raised toge
 });
 
 test("the section's custom-tag claim is the dashboard's tag span, over a real config key", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   const tag = quotedClaim(section, "docs configuration: the custom tag claim", /marks them with a `([^`]+)` tag/)[1];
   const key = quotedClaim(section, "docs configuration: the customRoles key claim", /add `([^`]+)` entries/)[1];
   assert.ok(tag && key, "the tag/key claims no longer match");
@@ -150,7 +137,7 @@ test("the section's custom-tag claim is the dashboard's tag span, over a real co
 });
 
 test("every config write the section names shares the lock, validation, and atomic write", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   assert.ok(section.includes("same lock, validation, and atomic write"), "the section no longer promises the shared write path");
   // The shared idiom: one locked load → mutate → validate → atomic-write home.
   const coreSrc = fs.readFileSync(fileURLToPath(new URL("../../src/config/config-write-core.ts", import.meta.url)), "utf8");
@@ -167,7 +154,7 @@ test("every config write the section names shares the lock, validation, and atom
 });
 
 test("the section's backend resolution sentence matches the env → config → default chain", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   // The order the section quotes: env override, then the config key, then the default binary.
   const order = quotedClaim(section, "docs configuration: the resolution-order claim", /resolves its own: `([^`]+)`, then `([^`]+)`/);
   assert.equal(order[1], "TUMWATER_<ID>_BIN", "the section no longer quotes the TUMWATER_<ID>_BIN env override first");
@@ -212,7 +199,7 @@ test("the section's backend resolution sentence matches the env → config → d
 });
 
 test("the section's ~2 s apply figure is the orchestrator poll interval the reloader rides", () => {
-  const section = sectionText();
+  const section = sectionText(DOC, "Configuration");
   const claimed = quotedClaim(section, "docs configuration: the apply figure claim", /apply within ~(\d+) s/)[1];
   assert.ok(claimed, "the apply figure no longer matches");
   // The mechanism: the live reloader is polled once per scheduler cycle, and the cycle sleeps
