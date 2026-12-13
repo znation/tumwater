@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { loadConfigSafe } from "../config/config.js";
-import { subscribeEvents, TUMWATER_SOURCE, warnEventBestEffort, type HarnessEvent } from "./events.js";
+import { subscribeEvents, TUMWATER_SOURCE, warnEventBestEffort, warningMessage, type HarnessEvent } from "./events.js";
 import { formatEvent } from "./event-format.js";
 import { errorMessage, stripTerminalControls } from "../text/text.js";
 import { childEnv } from "../process/process.js";
@@ -157,7 +157,9 @@ const NOTIFY_FAILURE_PREFIX = "notify command ";
 
 /** True for a warning that spawnNotifyCommand logged for a failed page. */
 export function isNotifyFailure(ev: HarnessEvent): boolean {
-  return ev.type === "warning" && ev.source === TUMWATER_SOURCE && typeof ev.message === "string" && ev.message.startsWith(NOTIFY_FAILURE_PREFIX);
+  const message = warningMessage(ev);
+  if (message === null) return false;
+  return ev.source === TUMWATER_SOURCE && message.startsWith(NOTIFY_FAILURE_PREFIX);
 }
 
 /** The warning for a notify hook that did not exit cleanly, or undefined for exit code 0.

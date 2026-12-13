@@ -10,7 +10,7 @@ import { BUGFIX_WAIT_QUIET_DAYS } from "../roles/role-guidance.js";
 import { formatTimestamp } from "../text/datetime.js";
 import { stringList } from "../files/json-object.js";
 import { readEventsSince } from "../events/event-window.js";
-import type { HarnessEvent } from "../events/events.js";
+import { warningMessage, type HarnessEvent } from "../events/events.js";
 import { type CheckOutcome, okOutcome, warnOutcome } from "./doctor-outcome.js";
 
 /** The doctor's open-bug and question checks, split out of doctor-backlog.ts: questions that
@@ -148,7 +148,8 @@ function isCheckFailure(text: string, name: string): boolean {
 export function failureMentions(events: readonly HarnessEvent[], name: string, sinceMs: number): { ts: number; text: string }[] {
   return events.flatMap((e) => {
     if (typeof e.ts !== "number" || e.ts < sinceMs) return [];
-    if (e.type === "warning" && typeof e.message === "string" && isCheckFailure(e.message, name)) return [{ ts: e.ts, text: e.message }];
+    const message = warningMessage(e);
+    if (message !== null && isCheckFailure(message, name)) return [{ ts: e.ts, text: message }];
     if (e.type === "review_rejected") {
       const reason = stringList(e.reasons).find((r) => isCheckFailure(r, name));
       if (reason !== undefined) return [{ ts: e.ts, text: reason }];

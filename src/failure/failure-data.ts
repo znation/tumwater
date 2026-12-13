@@ -16,7 +16,7 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { scopeBases } from "../report/report-fold.js";
 import { OUTCOME_CLASS, timeAndSpend } from "./failure-time-spend.js";
 import { promptStatsFor, promptModelStatsFor } from "./failure-prompt-stats.js";
-import type { HarnessEvent } from "../events/events.js";
+import { warningMessage, type HarnessEvent } from "../events/events.js";
 import { dayAt, dayKey, dayWindow, DAY_MS, formatDate } from "../text/datetime.js";
 import { describeStateChange, STATE_CHANGE_TOP, STATE_CHANGE_TYPES } from "./failure-state-change.js";
 import { clusterMessages, errorTextOrPlaceholder, truncateExample, type Cluster } from "./failure-cluster.js";
@@ -150,8 +150,9 @@ function mergeFailureMessage(
   lastWarning: Map<string, string>,
 ): { message: string; role: string; ts: number; keyPrefix: string } | undefined {
   const role = eventRole(ev);
-  if (ev.type === "warning" && typeof ev.message === "string" && ev.message !== "") {
-    lastWarning.set(role, ev.message.replace(OLD_MERGE_CHECK_WORDING, "merge check failed (kept for one retry)"));
+  const message = warningMessage(ev);
+  if (message !== null && message !== "") {
+    lastWarning.set(role, message.replace(OLD_MERGE_CHECK_WORDING, "merge check failed (kept for one retry)"));
     return undefined;
   }
   if (ev.type === "merge_done") {
@@ -527,11 +528,12 @@ function errorSection(runEvents: HarnessEvent[]): ClusterSection {
  * pre-07b2664a wording with its current form so a window spanning the change counts one cause. */
 function warningSection(current: HarnessEvent[]): ClusterSection {
   return messageSection(
-    current.map((ev) =>
-      ev.type === "warning" && typeof ev.message === "string"
-        ? { ...ev, message: ev.message.replace(OLD_MERGE_CHECK_WORDING, "merge check failed (kept for one retry)") }
-        : ev,
-    ),
+    current.map((ev) => {
+      const message = warningMessage(ev);
+      return message !== null
+        ? { ...ev, message: message.replace(OLD_MERGE_CHECK_WORDING, "merge check failed (kept for one retry)") }
+        : ev;
+    }),
     "warning",
     WARNING_TOP,
     (m) => URGENT_WARNING.test(m),

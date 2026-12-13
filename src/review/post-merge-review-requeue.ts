@@ -7,6 +7,7 @@
  * (rotated files included) and writes the queue only through addPostReview. */
 
 import { readWindowEvents } from "../events/event-window.js";
+import { warningMessage } from "../events/events.js";
 import { isMergedInto, resolveCommitSha, subjectOfCommit } from "../git/git.js";
 import { addPostReview, readPostReviews } from "./post-merge-review.js";
 
@@ -56,7 +57,8 @@ async function droppedCommits(root: string, since: string): Promise<{ drops: Dro
       }
       continue;
     }
-    const match = type === "warning" && typeof event.message === "string" ? LEGACY_DROP.exec(event.message) : null;
+    const message = warningMessage(event);
+    const match = message !== null ? LEGACY_DROP.exec(message) : null;
     if (match === null || typeof event.source !== "string") continue;
     const full = await resolveCommitSha(root, match[1]!);
     if (full === null) {

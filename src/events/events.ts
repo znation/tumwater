@@ -212,6 +212,16 @@ export function warnEvent(root: string, source: string, message: string): Harnes
   return logEvent(root, { source, type: "warning", message });
 }
 
+/** A warning event's message, or null when the event is not a warning or its message is
+ * missing or not a string (an older or torn line). The read side of the shape warnEvent
+ * writes: the readers that layer a predicate on a warning's text — the doctor's marker and
+ * check-failure rows, the failure digest, the post-merge review requeue, the notify
+ * recognizer — go through here, so the narrowing cannot drift between them. A reader that
+ * also skips empty messages checks `message !== ""` itself; the helper does not. */
+export function warningMessage(ev: HarnessEvent): string | null {
+  return ev.type === "warning" && typeof ev.message === "string" ? ev.message : null;
+}
+
 /** logEvent for a caller on a path that cannot handle a throw — the orchestrator's
  * catch-less poll loop and the gate family it runs every couple of seconds. An unwritable
  * events feed (ENOSPC, EACCES, the path replaced) must not skip the caller's real work; the

@@ -16,7 +16,7 @@ import {
   countUpstreamClosed, githubUpstreamClosedSentence, readGithubIssues,
 } from "../github/github-issues-state.js";
 import { mirroredNumbersOf } from "../github/issue-mirrors.js";
-import type { HarnessEvent } from "../events/events.js";
+import { warningMessage, type HarnessEvent } from "../events/events.js";
 import { readEventsSince } from "../events/event-window.js";
 import { readCiParity, currentCiParityState, parityIsCurrent, ciParityStalled, CI_PARITY_STALE_MS } from "../observer/ci-parity.js";
 import { githubTarget, readRemoteCi, type RemoteCiEntry, remoteCiStalled, remoteCiTarget } from "../observer/remote-ci.js";
@@ -252,11 +252,11 @@ const MAIN_RULE_FAILURE_MARKER = "fails the diff rules";
  * checkDroppedPostMergeReviews) ask for, so their
  * filter predicate cannot drift: a warning whose message is absent (an older event) is
  * never a hit, and the marker match is a plain substring like the watch's wording.
- * `e.type === "warning"` gates on the literal type, mirroring the warn shape warnEvent
- * writes. Since every hit is a `warning`, `String` on its message downstream reads safely
- * for the events this returns. */
+ * `warningMessage` gates on the literal type and a string message, mirroring the warn
+ * shape warnEvent writes. Since every hit is a `warning`, `String` on its message
+ * downstream reads safely for the events this returns. */
 function warningEventsWithMarker(events: readonly HarnessEvent[], marker: string): HarnessEvent[] {
-  return events.filter((e) => e.type === "warning" && typeof e.message === "string" && e.message.includes(marker));
+  return events.filter((e) => warningMessage(e)?.includes(marker) ?? false);
 }
 
 /** The skeleton both marker-driven trailing-day doctor rows share (checkMainDiffRules and
