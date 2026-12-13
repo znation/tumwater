@@ -28,7 +28,6 @@ export const NOTIFY_EVENT_TYPES = [
   "budget_warning", // daily spend crossed 80% of the cap, gate still open — time to raise it or fix the fallback before the page below
   "role_cap_warning", // one role's own daily spend crossed 80% of its cap, still running — time to raise it before the page below
   "budget_paused", // spend cap hit with no usable free fallback — roles are stopped
-  "subscription_window_limited", // a rejected subscription window holds every subscription seam until it resets — the subscription team's binding stop
   "role_streak_paused", // the error-streak circuit breaker auto-paused a role
   "role_cap_paused", // the role's own daily cost cap is reached — it stops starting runs
   "disk_low", // free space on the worktrees volume dropped below diskHoldGB — new work is held

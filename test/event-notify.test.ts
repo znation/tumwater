@@ -46,7 +46,6 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "budget_warning",
       "role_cap_warning",
       "budget_paused",
-      "subscription_window_limited",
       "role_streak_paused",
       "role_cap_paused",
       "disk_low",
@@ -65,7 +64,7 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
   );
   assert.ok(
     !(NOTIFY_EVENT_TYPES as readonly string[]).includes("subscription_window_reset"),
-    "a window lift is good news; the limited page is the actionable one",
+    "window events are legacy-render-only — a window lift pages nothing",
   );
   assert.equal(NOTIFY_MIN_GAP_MS, 60_000);
 });
@@ -138,29 +137,6 @@ test("a main_red_hold spawns the notify command once with the harness role and t
   }
 });
 
-test("claude window events each spawn the notify command with the rendered line", async () => {
-  const root = tmpdir();
-  const out = path.join(root, "notify-out.txt");
-  const notifier = newNotifier(root);
-  notifier.update({ notify: recorderCommand(out) });
-  try {
-    const resetsAt = Date.now() + 3_600_000;
-    const event = logEvent(root, { source: TUMWATER_SOURCE, type: "subscription_window_limited", windowType: "five_hour", resetsAt, backend: "claude" });
-    await waitFor(() => recordedLines(out).length === 1, "one recorded line");
-    const line = parseLine(recordedLines(out)[0] ?? "");
-    assert.equal(line.type, "subscription_window_limited");
-    assert.equal(line.source, "tumwater");
-    assert.equal(line.message, formatEvent(event));
-    // A different notifiable type is not suppressed by the limited page's throttle slot
-    // (the throttles are keyed per type).
-    logEvent(root, { source: TUMWATER_SOURCE, type: "role_streak_paused", role: "docs", reason: "streak" });
-    await waitFor(() => recordedLines(out).length === 2, "a second recorded line");
-    assert.equal(parseLine(recordedLines(out)[1] ?? "").type, "role_streak_paused");
-  } finally {
-    notifier.dispose();
-  }
-});
-
 test("non-allowlisted events spawn nothing, and an absent or empty notify disables the hook", async () => {
   const root = tmpdir();
   const out = path.join(root, "notify-out.txt");
@@ -171,6 +147,7 @@ test("non-allowlisted events spawn nothing, and an absent or empty notify disabl
     logEvent(root, { source: TUMWATER_SOURCE, type: "warning", message: "not page-worthy" });
     logEvent(root, { source: "feature", type: "merge_done" });
     logEvent(root, { source: TUMWATER_SOURCE, type: "subscription_window_reset", windowType: "five_hour", backend: "claude" });
+    logEvent(root, { source: TUMWATER_SOURCE, type: "subscription_window_limited", windowType: "five_hour", resetsAt: Date.now() + 3_600_000, backend: "claude" });
     await sleep(400);
     assert.equal(recordedLines(out).length, 0, "off-allowlist events must spawn nothing");
     // Empty string means off — the same disabled state as an absent key.
