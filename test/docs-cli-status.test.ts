@@ -29,7 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
 import { snapshotWith, headerOf, tableCells, rowOf, SESSION, writePiLog } from "./fixtures/status-fixtures.js";
@@ -71,12 +71,11 @@ import { handleBrief } from "../src/gui/gui-admin-endpoints.js";
 import { GUI_CLIENT_SETTINGS_CARDS_JS } from "../src/ui/gui/gui-client-settings-cards.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 
 /** The "Check state" table row with its whitespace collapsed, so a claim wrapped across the
  * row still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Check state");
+  return cliDocRowText("Check state");
 }
 
 interface Alert {

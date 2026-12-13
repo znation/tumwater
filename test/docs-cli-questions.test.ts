@@ -25,7 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { expectFailAsync } from "./helpers/exit-capture.js";
 import { fakeReq, captureJson } from "./fakes/fake-res.js";
@@ -53,12 +53,11 @@ import { GUI_CLIENT_DRAWER_ENTRY_JS } from "../src/ui/gui/gui-client-drawer-entr
 import { GUI_CLIENT_RUN_ACT_JS } from "../src/ui/gui/gui-client-run-act.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 
 /** The "Answer open questions" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Answer open questions");
+  return cliDocRowText("Answer open questions");
 }
 
 /** The shared QUESTIONS.md fixture: three open questions (one undated, one dated with an

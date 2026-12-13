@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
 import { githubIssuesPath } from "../src/paths.js";
@@ -53,12 +53,11 @@ import { handleIssuesList, handleIssuesShow } from "../src/gui/gui-issues-comman
 import { GUI_CLIENT_SETTINGS_CARDS_JS } from "../src/ui/gui/gui-client-settings-cards.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 
 /** The "Read the GitHub-issues mirror" table row with its whitespace collapsed, so a claim
  * wrapped across the table's cell still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Read the GitHub-issues mirror");
+  return cliDocRowText("Read the GitHub-issues mirror");
 }
 
 /** The one capture of a quotedClaim match, or a failure naming the group: noUncheckedIndexedAccess

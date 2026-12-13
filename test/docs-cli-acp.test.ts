@@ -21,7 +21,7 @@ import { PassThrough } from "node:stream";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText } from "./helpers/doc-claims.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { startRpcServer } from "../src/acp/acp-rpc.js";
@@ -47,7 +47,6 @@ import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { eventsLogPath } from "../src/paths.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 const CLI_TS = `${ROOT}/src/cli.ts`;
 const HANDLERS_TS = `${ROOT}/src/acp/acp-server-handlers.ts`;
 const COMMAND_TS = `${ROOT}/src/acp/acp-command.ts`;
@@ -56,7 +55,7 @@ const FEED_TS = `${ROOT}/src/acp/acp-feed.ts`;
 /** The row: the one table line of the "Watch, check, steer, control, audit" table that opens
  * with this entry's name, whitespace-collapsed so a claim matches one regex. */
 function acpRow(): string {
-  return tableRowText(DOC_PATH, "Speak the team to Paseo");
+  return cliDocRowText("Speak the team to Paseo");
 }
 
 function readSource(file: string): string {

@@ -16,9 +16,7 @@
 // behavior change.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fileURLToPath } from "node:url";
-import { repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { oneLine } from "./helpers/oracles.js";
 import { cli } from "./helpers/cli-harness.js";
 import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
@@ -26,13 +24,10 @@ import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { guideText } from "../src/operator/operator-guide.js";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 
-const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
-
 /** The "Steer from your own agent" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Steer from your own agent");
+  return cliDocRowText("Steer from your own agent");
 }
 
 /** The whitespace-collapsed text of a `## <heading>` section of the printed guide body, so a

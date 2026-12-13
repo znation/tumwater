@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText } from "./helpers/doc-claims.js";
 import { readJson } from "./helpers/json-read.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import type { TeamConfigFile } from "./fixtures/config-fixtures.js";
@@ -43,12 +43,11 @@ import type { RoleViewPayload } from "../src/roles/role-view-types.js";
 import type { HarnessEvent } from "../src/events/events.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 const NO_MODELS = "/nonexistent/tumwater-test-models.json";
 
 /** The "Watch one role" table row's text, whitespace-collapsed. */
 function roleRowText(): string {
-  return tableRowText(DOC_PATH, "Watch one role");
+  return cliDocRowText("Watch one role");
 }
 
 /** cli-role-command.ts's write-flag SPEC constants at source level: each

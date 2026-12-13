@@ -15,7 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText } from "./helpers/doc-claims.js";
 import { initProject } from "../src/init/init.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo, sh } from "./fixtures/repo-fixtures.js";
@@ -52,7 +52,6 @@ import { captureStdout } from "./helpers/exit-capture.js";
 import { humanAgo } from "../src/text/datetime.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 const QUERY_COMMANDS_PATH = `${ROOT}/src/cli/cli-query-commands.ts`;
 const FOLLOW_PATH = `${ROOT}/src/follow.ts`;
 const LOG_COMMANDS_PATH = `${ROOT}/src/cli/cli-log-commands.ts`;
@@ -63,7 +62,7 @@ const MSG_DOCS = "add docs/a.md";
 /** The row: the one table line of the "Watch, check, steer, control, audit" table that opens
  * with this entry's name, whitespace-collapsed so a claim matches one regex. */
 function diffRow(): string {
-  return tableRowText(DOC_PATH, "See a role's pending change");
+  return cliDocRowText("See a role's pending change");
 }
 
 /** Every dashed flag token in a text, read with the leading character a flag may follow

@@ -30,7 +30,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
-import { quotedClaim, tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { makeRepo, sh, headSha, tmpdir } from "./fixtures/repo-fixtures.js";
 import { OLDER_TEXT, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
@@ -45,12 +45,11 @@ import {
 } from "../src/gui/gui-endpoint-commands.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 
 /** The "Read a kept patch" table row with its whitespace collapsed, so a claim wrapped
  * across the table's lines still matches one regex; a moved row fails the file by name. */
 function rowText(): string {
-  return tableRowText(DOC_PATH, "Read a kept patch");
+  return cliDocRowText("Read a kept patch");
 }
 
 /** A one-commit repo whose file `f` holds the content OLDER_TEXT expects ("old"), with the

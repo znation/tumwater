@@ -28,7 +28,7 @@ import { PassThrough } from "node:stream";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
-import { tableRowText } from "./helpers/doc-claims.js";
+import { cliDocRowText } from "./helpers/doc-claims.js";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
 import { tmpdir, initializedRepo, makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { writeEvents, writeLogLines, writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
@@ -58,7 +58,6 @@ import { NO_HARNESS_ERROR } from "../src/operator/operator-intent.js";
 import { eventsLogPath, piLogPath } from "../src/paths.js";
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
-const DOC_PATH = `${ROOT}/docs/cli.md`;
 const CLI_PASEO_TS = `${ROOT}/src/cli/cli-paseo.ts`;
 const PASEO_STATUS_TS = `${ROOT}/src/paseo/paseo-status.ts`;
 const PASEO_WATCH_TS = `${ROOT}/src/paseo/paseo-watch.ts`;
@@ -68,13 +67,13 @@ const PLUGIN_WORKTREE_TS = `${ROOT}/paseo-plugin/server/worktree.ts`;
 /** The three rows, each read with the family's row reader and whitespace-collapsed so a claim
  * matches one regex. */
 function answerRow(): string {
-  return tableRowText(DOC_PATH, "Answer the Paseo plugin");
+  return cliDocRowText("Answer the Paseo plugin");
 }
 function watchRow(): string {
-  return tableRowText(DOC_PATH, "Watch a checkout for Paseo");
+  return cliDocRowText("Watch a checkout for Paseo");
 }
 function pointRow(): string {
-  return tableRowText(DOC_PATH, "Point other agents at the team");
+  return cliDocRowText("Point other agents at the team");
 }
 
 function readSource(file: string): string {

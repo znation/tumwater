@@ -3,6 +3,8 @@
  * claim is gone from the doc. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { repoRoot } from "./repo-root.js";
 
 /** A doc file's text with every whitespace run collapsed to a single space, so prose claims
  * match one regex regardless of how the markdown wraps them.
@@ -29,12 +31,9 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
 /** A docs table row's text: the one line opening with `| <rowLabel> |`, whitespace-collapsed so
  * a claim wrapped across the table's cell still matches one regex; a moved or renamed row fails
  * by name.
- * Readers: test/docs-cli-acp.test.ts, test/docs-cli-diff.test.ts,
- * test/docs-cli-guide.test.ts, test/docs-cli-issues.test.ts,
- * test/docs-cli-logs-backlog.test.ts,
- * test/docs-cli-principles.test.ts, test/docs-cli-questions.test.ts,
- * test/docs-cli-role.test.ts, test/docs-cli-salvage.test.ts,
- * test/docs-cli-salvage-mutate.test.ts and test/docs-cli-status.test.ts. */
+ * Readers: test/docs-cli-principles.test.ts, which reads the row directly with its own
+ * DOC_PATH, and cliDocRowText below, which anchors it to docs/cli.md for every docs/cli.md
+ * pin file. */
 export function tableRowText(file: string, rowLabel: string): string {
   const row = fs
     .readFileSync(file, "utf8")
@@ -42,6 +41,18 @@ export function tableRowText(file: string, rowLabel: string): string {
     .find((line) => line.startsWith(`| ${rowLabel} |`));
   assert.ok(row !== undefined, `${file} has no table row opening with \`| ${rowLabel} |\``);
   return row.replace(/\s+/g, " ");
+}
+
+/** The docs/cli.md table row's text: tableRowText anchored to the one doc every CLI pin file
+ * reads, with the repo root derived from this module's location so each pin file no longer
+ * re-derives it for the row read.
+ * Readers: test/docs-cli-acp.test.ts, test/docs-cli-diff.test.ts, test/docs-cli-guide.test.ts,
+ * test/docs-cli-issues.test.ts, test/docs-cli-logs-backlog.test.ts, test/docs-cli-paseo.test.ts,
+ * test/docs-cli-questions.test.ts, test/docs-cli-role.test.ts, test/docs-cli-salvage.test.ts,
+ * test/docs-cli-salvage-mutate.test.ts and test/docs-cli-status.test.ts. */
+export function cliDocRowText(rowLabel: string): string {
+  const root = repoRoot(fileURLToPath(import.meta.url));
+  return tableRowText(`${root}/docs/cli.md`, rowLabel);
 }
 
 /** A doc's `## <heading>` section's text: from the heading line up to the next `##` heading or
