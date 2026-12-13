@@ -45,7 +45,7 @@ import { todayStamp } from "../src/budget/budget.js";
 import { teamLeasePath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 
 const FACTS: TeamFacts = {
   mergeBranch: "trunk",
@@ -95,20 +95,6 @@ function serverRig(opts: {
   return { client: acpClientOver(toAgent, fromAgent), launches };
 }
 
-/** One initialized git repository for the cwd (the resolver is the product's own). */
-function repo(branch = "main"): string {
-  const dir = tmpdir("acp-open-");
-  const git = (...args: string[]): void => {
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.com", ...args], { cwd: dir });
-  };
-  git("init", "-b", branch);
-  fs.writeFileSync(path.join(dir, "tumwater.json"), "{}\n");
-  fs.writeFileSync(path.join(dir, "file.txt"), "seed\n");
-  git("add", ".");
-  git("commit", "-m", "seed");
-  return dir;
-}
-
 interface NewResult {
   sessionId: string;
   modes?: { currentModeId: string; availableModes: { id: string }[] };
@@ -116,7 +102,7 @@ interface NewResult {
 }
 
 test("down opens the session after one detached launch and announces started", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const { client, launches } = serverRig({ states: [
     { state: "down" },
     { state: "running", root: dir, pid: 4321 },
@@ -137,7 +123,7 @@ test("down opens the session after one detached launch and announces started", a
 
 test("running and restarting attach without launching", async () => {
   const running = serverRig({ states: [{ state: "running", root: "/x", pid: 4321 }] });
-  const r1 = await running.client.request("session/new", { cwd: repo() }) as NewResult;
+  const r1 = await running.client.request("session/new", { cwd: acpRepo() }) as NewResult;
   assert.match(r1.sessionId, /^tw-open-/);
   let notes = await sessionUpdates(running.client, 2);
   assert.match(agentText(notes[1]!), /^Attached to the Tumwater team \(supervisor pid 7777\); it merges into trunk\./);
@@ -145,7 +131,7 @@ test("running and restarting attach without launching", async () => {
   assert.equal(r1.modes?.currentModeId, "running");
 
   const restarting = serverRig({ states: [{ state: "restarting", root: "/x", branch: "main", pid: 55 }] });
-  await restarting.client.request("session/new", { cwd: repo() });
+  await restarting.client.request("session/new", { cwd: acpRepo() });
   notes = await sessionUpdates(restarting.client, 2);
   assert.match(agentText(notes[1]!), /^The Tumwater team is restarting onto a new build \(supervisor pid 55\); it merges into trunk\./);
   assert.equal(restarting.launches.length, 0, "restarting attaches, it never launches");
@@ -156,7 +142,7 @@ test("elsewhere refuses with the sentence naming the other checkout and branch, 
     states: [{ state: "elsewhere", root: "/other/checkout", branch: "feature-x", pid: 9 }],
   });
   await assert.rejects(
-    client.request("session/new", { cwd: repo() }),
+    client.request("session/new", { cwd: acpRepo() }),
     (err: Error) => {
       assert.match(err.message, /running in \/other\/checkout on feature-x/);
       assert.match(err.message, /Open the Tumwater agent there, or stop that team first/);
@@ -169,7 +155,7 @@ test("elsewhere refuses with the sentence naming the other checkout and branch, 
 });
 
 test("a failing launch still opens the session with the log tail and the retry hint", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const { client } = serverRig({
     states: [{ state: "down" }, { state: "down" }],
     outcome: {
@@ -209,7 +195,7 @@ test("the current mode follows liveness and the pause marker", () => {
   assert.equal(currentModeId({ state: "restarting" }, true), "paused");
   assert.equal(currentModeId({ state: "down" }, true), "stopped", "a pause marker outlives the team");
   assert.equal(currentModeId({ state: "down" }, false), "stopped");
-  const dir = repo();
+  const dir = acpRepo();
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], paused: true });
   return rig.client.request("session/new", { cwd: dir }).then((res) => {
     assert.equal((res as NewResult).modes?.currentModeId, "paused");
@@ -223,7 +209,7 @@ test("the current mode follows liveness and the pause marker", () => {
 });
 
 test("the title update and the one message follow the response, in order", async () => {
-  const dir = repo("trunk");
+  const dir = acpRepo("trunk");
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }], defaultBranch: "main" });
   const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
   const notes = await sessionUpdates(rig.client, 3);
@@ -265,7 +251,7 @@ test("repoDefaultBranch reads origin/HEAD's symbolic ref, null when unset", () =
 });
 
 test("the response carries the feed select option with merges as the default", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const rig = serverRig({ states: [{ state: "running", root: dir, pid: 1 }] });
   const result = await rig.client.request("session/new", { cwd: dir }) as NewResult;
   // Part 12/13: the `feed` select leads and stays exactly as part 4b pinned; the `send to`
@@ -315,7 +301,7 @@ test("openTeamSession refuses before launching anywhere else", async () => {
 test("defaultTeamFacts reads the config's baseBranch, the cap and the questions", () => {
   // The fixture repo has a tumwater.json of "{}" and no QUESTIONS.md: no baseBranch, the
   // default cap (0 disables it), zero running roles with no orchestrator, no questions.
-  const dir = repo();
+  const dir = acpRepo();
   const facts = defaultTeamFacts(dir, { branch: "trunk", state: "down" });
   assert.equal(facts.mergeBranch, "trunk", "no baseBranch: the checkout's own branch");
   assert.ok(facts.spend !== null && facts.spend.capUsd >= 0);
@@ -358,14 +344,14 @@ test("defaultTeamFacts reads the lease's supervisorPid, and a malformed lease re
   // The lease lives in the repository's shared git dir (teamLeasePath): a valid record gives
   // the facts its pid, and a record the lease's shape gate rejects (a non-integer pid) drops
   // the whole lease to "no data", so the facts answer null — never a crash, never a stale pid.
-  const dir = repo();
+  const dir = acpRepo();
   const leaseFile = teamLeasePath(dir);
-  assert.notEqual(leaseFile, undefined, "repo()'d dir has a shared git dir");
+  assert.notEqual(leaseFile, undefined, "acpRepo()'d dir has a shared git dir");
   writeJsonFile(leaseFile!, { root: dir, branch: "main", supervisorPid: 9001, startedAt: 1 });
   const facts = defaultTeamFacts(dir, { branch: "trunk", state: "down" });
   assert.equal(facts.supervisorPid, 9001, "the lease record's pid, verbatim");
 
-  const torn = repo();
+  const torn = acpRepo();
   const tornFile = teamLeasePath(torn);
   assert.notEqual(tornFile, undefined);
   writeJsonFile(tornFile!, { root: torn, branch: "main", supervisorPid: 1.5, startedAt: 1 });

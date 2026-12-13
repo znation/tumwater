@@ -19,7 +19,7 @@ import { INVALID_PARAMS_CODE, METHOD_NOT_FOUND_CODE } from "../src/acp/acp-rpc.j
 import { installStdoutGuard } from "../src/acp/acp-command.js";
 import { acpClientOver, spawnAcpClient, type AcpClient } from "./helpers/acp-client.js";
 import { cli } from "./helpers/cli-harness.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
 
 const drain = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
@@ -79,17 +79,6 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
 }
 
-/** An initialized git repository on `branch`, with a tumwater.json at its toplevel. */
-function initializedRepo(branch = "main"): string {
-  const repo = tmpdir();
-  git(repo, "init", "-b", branch);
-  fs.writeFileSync(path.join(repo, "tumwater.json"), "{}\n");
-  fs.writeFileSync(path.join(repo, "file.txt"), "seed\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-m", "seed");
-  return repo;
-}
-
 test("initialize answers protocol version 1 with the capabilities the parts advertise", async () => {
   const { client } = serverRig();
   const result = await client.request("initialize", { protocolVersion: 1 }) as {
@@ -108,7 +97,7 @@ test("initialize answers protocol version 1 with the capabilities the parts adve
 });
 
 test("session/new on an initialized checkout answers the session id, modes and the config option, then the title and one message", async () => {
-  const repo = initializedRepo("trunk");
+  const repo = acpRepo("trunk");
   const { client } = serverRig();
   const result = await client.request("session/new", { cwd: repo }) as {
     sessionId: string;
@@ -140,7 +129,7 @@ test("session/new on an initialized checkout answers the session id, modes and t
 });
 
 test("session/new on a linked worktree names the worktree's own branch in the title", async () => {
-  const repo = initializedRepo("main");
+  const repo = acpRepo("main");
   const worktree = path.join(tmpdir(), "wt");
   git(repo, "worktree", "add", "-b", "paseo-workspace", worktree);
   const { client } = serverRig();
@@ -218,7 +207,7 @@ test("session/new with no branch name shows the project name without parentheses
 });
 
 test("session/prompt: /help lists the commands, a prompt with no text gets the one-line refusal", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -236,7 +225,7 @@ test("session/prompt: /help lists the commands, a prompt with no text gets the o
 });
 
 test("session/prompt: /status answers the status message instead of the one-line refusal", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig({
     controls: {
       readLiveness: () => ({ state: "running", root: "/fixture", pid: 4242 }),
@@ -276,7 +265,7 @@ test("session/prompt: /status answers the status message instead of the one-line
 });
 
 test("session/prompt with plain text queues a director prompt and answers the team-down turn", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -299,7 +288,7 @@ test("session/prompt with plain text queues a director prompt and answers the te
 });
 
 test("session/prompt with a plain string instead of a block array reads as empty text and gets the refusal", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -311,7 +300,7 @@ test("session/prompt with a plain string instead of a block array reads as empty
 });
 
 test("a session/cancel that lands during the prompt ends the turn cancelled", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -328,7 +317,7 @@ test("a session/cancel that lands during the prompt ends the turn cancelled", as
 });
 
 test("a session/cancel during the second prompt's yield window parks even though a finished turn lingers on the session", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -398,7 +387,7 @@ test("session/prompt on an unknown session answers -32602 naming the id", async 
 });
 
 test("session/prompt concatenates only text blocks: a textless block adds nothing, and an image block on a command is refused", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);
@@ -427,7 +416,7 @@ test("session/prompt concatenates only text blocks: a textless block adds nothin
 });
 
 test("session/prompt skips null blocks: a null block is not a text block and adds nothing", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   await chunkText(client, 0);

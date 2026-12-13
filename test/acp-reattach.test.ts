@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { runAcpServer, agentCapabilities } from "../src/acp/acp-server.js";
 import { loadSessionState } from "../src/acp/acp-session-state.js";
 import { logEvent } from "../src/events/events.js";
@@ -23,7 +22,7 @@ import type { SessionOpenDeps } from "../src/acp/acp-session-open.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
 import { acpClientOver, agentText, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { acpRepo } from "./fixtures/repo-fixtures.js";
 
 interface Rig {
   client: AcpClient;
@@ -61,20 +60,6 @@ function serverRig(opts: { states: TeamLiveness[]; outcome?: DetachedStartOutcom
   return { client: acpClientOver(toAgent, fromAgent), launches };
 }
 
-/** One initialized git repository for the cwd (the resolver is the product's own). */
-function repo(): string {
-  const dir = tmpdir("acp-reattach-");
-  const git = (...args: string[]): void => {
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.com", ...args], { cwd: dir });
-  };
-  git("init", "-b", "main");
-  fs.writeFileSync(path.join(dir, "tumwater.json"), "{}\n");
-  fs.writeFileSync(path.join(dir, "file.txt"), "seed\n");
-  git("add", ".");
-  git("commit", "-m", "seed");
-  return dir;
-}
-
 interface ResumeResult {
   sessionId: string;
   modes?: { currentModeId: string; availableModes: { id: string }[] };
@@ -104,7 +89,7 @@ test("initialize advertises the session.resume capability", () => {
 });
 
 test("resume counts the gap across a rotation, reports nothing else, and the feed continues clean", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
   const sessionId = await openSession(first.client, dir);
   // Paseo closes the idle process: the peer stream ends, the state file is flushed.
@@ -146,7 +131,7 @@ test("resume counts the gap across a rotation, reports nothing else, and the fee
 });
 
 test("resume skips a rotated archive the cursor has already seen and counts only the gap's events", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
   // One oversized line lands first: it pushes the archive past the 64 KB tail window so the
   // skip's windowed read is distinguishable from a whole-file read below, and the window then
@@ -200,7 +185,7 @@ test("resume skips a rotated archive the cursor has already seen and counts only
 });
 
 test("resume reports a pending prompt read in the gap and one still queued with its position", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   // The turn's own liveness read is the product's: an orchestrator.json naming this process
   // makes the checkout read as running, so the prompts' turns stay open (queued, never taken).
   fs.mkdirSync(path.dirname(orchestratorStatePath(dir)), { recursive: true });
@@ -249,7 +234,7 @@ test("resume reports a pending prompt read in the gap and one still queued with 
 });
 
 test("resume reports a team down in the gap and never starts one", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
   const sessionId = await openSession(first.client, dir);
   first.client.close();
@@ -268,7 +253,7 @@ test("resume reports a team down in the gap and never starts one", async () => {
 });
 
 test("resume with an unknown session id asks for a new agent", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const rig = serverRig({ states: [{ state: "running", pid: 101 }] });
   await assert.rejects(
     rig.client.request("session/resume", { sessionId: "tw-0123456789abcdef", cwd: dir }),
@@ -283,7 +268,7 @@ test("resume with an unknown session id asks for a new agent", async () => {
 });
 
 test("a state file with a malformed pending prompt reads as an unknown session", () => {
-  const dir = repo();
+  const dir = acpRepo();
   const sessionId = "tw-aabbccdd";
   const file = acpSessionStatePath(dir, sessionId);
   const base = { cwd: dir, cursor: { offset: 0, ts: 0 }, feed: "merges", updatedAt: 0 };
@@ -306,7 +291,7 @@ test("a state file with a malformed pending prompt reads as an unknown session",
 });
 
 test("a state file whose cursor carries an unusable stamp reads as an unknown session", () => {
-  const dir = repo();
+  const dir = acpRepo();
   const sessionId = "tw-aabbccdd";
   const file = acpSessionStatePath(dir, sessionId);
   const base = { cwd: dir, feed: "merges", updatedAt: 0, pendingPrompts: [] };
@@ -340,7 +325,7 @@ test("a state file whose cursor carries an unusable stamp reads as an unknown se
 });
 
 test("resume from a state file with a malformed pending prompt asks for a new agent", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const sessionId = "tw-aabbccdd";
   const file = acpSessionStatePath(dir, sessionId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -359,7 +344,7 @@ test("resume from a state file with a malformed pending prompt asks for a new ag
 });
 
 test("a resumed session keeps its feed level and an empty gap still answers", async () => {
-  const dir = repo();
+  const dir = acpRepo();
   const first = serverRig({ states: [{ state: "running", pid: 101 }] });
   const sessionId = await openSession(first.client, dir);
   await first.client.request("session/set_config_option", { sessionId, optionId: "feed", value: "all" });

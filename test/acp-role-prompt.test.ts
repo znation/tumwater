@@ -11,13 +11,12 @@ import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
 import { startPromptTurn, type PromptTurn } from "../src/acp/acp-turn.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";
 import { eventsLogPath, roleInboxDir, piLogPath } from "../src/paths.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
 import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
-import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { waitFor } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
@@ -112,19 +111,6 @@ test("an end from a different runner is not this turn's end", async () => {
 // The server's `/prompt` dispatch over injected controls on a real temp repo. The turn is the
 // product's own: the temp checkout's team is down, so a queued role prompt answers "the team
 // is stopped" at once — enough to see whose queue took the prompt.
-function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd });
-}
-
-function initializedRepo(): string {
-  const repo = tmpdir();
-  git(repo, "init", "-b", "main");
-  fs.writeFileSync(path.join(repo, "tumwater.json"), "{}\n");
-  fs.writeFileSync(path.join(repo, "file.txt"), "seed\n");
-  git(repo, "add", ".");
-  git(repo, "commit", "-m", "seed");
-  return repo;
-}
 
 function serverRig(): { client: AcpClient } {
   const toAgent = new PassThrough();
@@ -175,7 +161,7 @@ async function agentTexts(client: AcpClient): Promise<string[]> {
 }
 
 test("/prompt <role> <text> queues the prompt for that role, not the director's", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   const result = await client.request("session/prompt", {
@@ -193,7 +179,7 @@ test("/prompt <role> <text> queues the prompt for that role, not the director's"
 });
 
 test("/prompt with a wider gap between role and text keeps the body whole", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   const result = await client.request("session/prompt", {
@@ -206,7 +192,7 @@ test("/prompt with a wider gap between role and text keeps the body whole", asyn
 });
 
 test("/prompt with an unknown role answers the suggestion wording and queues nothing", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   const result = await client.request("session/prompt", {
@@ -223,7 +209,7 @@ test("/prompt with an unknown role answers the suggestion wording and queues not
 });
 
 test("/prompt without a role or a body answers the shape error and queues nothing", async () => {
-  const repo = initializedRepo();
+  const repo = acpRepo();
   const { client } = serverRig();
   const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
   for (const text of ["/prompt", "/prompt feature"]) {

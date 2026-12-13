@@ -1,7 +1,8 @@
 /** The git-repo and project-dir fixtures tests stand their scenarios on: the per-process
  * temp root (tmpdir), raw shell plumbing (sh), makeRepo / initializedRepo (a repo, plain or
- * run through initProject), worktreeAt (a linked role worktree), writeConfig (a seeded
- * tumwater.json), and mergeWork (a commit on main that counts as work for the deferral rule).
+ * run through initProject), worktreeAt (a linked role worktree), acpRepo (an ACP session cwd —
+ * config marker plus a committed seed), writeConfig (a seeded tumwater.json), and mergeWork (a
+ * commit on main that counts as work for the deferral rule).
  * Split from the old util.ts grab-bag, now dissolved into the topic-named modules
  * (oracles.ts, log-fixtures.ts, runner-fixtures.ts, gui-fixtures.ts); the live-orchestrator,
  * fake-pi, and fake-command families live in their own modules (orchestrator-fixtures.ts,
@@ -72,8 +73,8 @@ export function sh(cwd: string, cmd: string, ...args: string[]): string {
  * stdout. The one home of the github-issue tests' hand-rolled per-fixture `git` closure
  * (close, outcome, scan, queue, ledger-race each carried an identical copy), so the identity
  * flags and the failure message cannot drift between them. Callers that only commit ignore
- * the returned string. Sites that spell their own git invocation differently (no identity
- * flags, `-C <repo>`) deliberately keep their own wrapper — see headSha's note. */
+ * the returned string. Sites that spell their own git invocation differently (a different or
+ * absent identity, `-C <repo>`) deliberately keep their own wrapper — see headSha's note. */
 export function gitRunner(dir: string): (...args: string[]) => string {
   return (...args: string[]): string => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
@@ -339,6 +340,23 @@ export async function initializedWorktree(role = "improve"): Promise<{ root: str
   const root = await initializedRepo();
   const wt = await ensureWorktree(root, role, "main");
   return { root, wt };
+}
+
+/** An initialized git repo for an ACP session cwd: `git init -b <branch>`, a `tumwater.json`
+ * of `{}` at the toplevel (the marker the session resolver reads), and one committed seed
+ * file. The single home of the four ACP test files' copy-pasted initializedRepo/repo fixtures
+ * (acp-session-open, acp-reattach, acp-server, acp-role-prompt — identical bodies differing
+ * only in their temp-dir prefix, branch argument, and commit-identity spelling); the commits
+ * go through gitRunner, and no test asserts on the fixture's author or commit shas. */
+export function acpRepo(branch = "main"): string {
+  const dir = tmpdir();
+  const git = gitRunner(dir);
+  git("init", "-b", branch);
+  fs.writeFileSync(path.join(dir, "tumwater.json"), "{}\n");
+  fs.writeFileSync(path.join(dir, "file.txt"), "seed\n");
+  git("add", ".");
+  git("commit", "-m", "seed");
+  return dir;
 }
 
 /** Stage everything and commit in a fixture dir — the tests' one way to put work on a branch
