@@ -1352,6 +1352,26 @@ test("formatEvent renders github_issue_upstream_closed naming the issue, the rep
   assert.doesNotMatch(torn, /undefined/);
 });
 
+// The close record's log line cites each fix commit at the shared 8-character abbreviation
+// (shortSha, INV-AA2) — the same home the merged/review lines use — and a line with no shas
+// array reads "?" through textOr, never the bare "undefined".
+test("formatEvent renders github_issue_closed citing each shas entry at its first 8 characters", () => {
+  const closed = eventMessage({
+    ts: 0,
+    source: "tumwater",
+    type: "github_issue_closed",
+    repo: "o/r",
+    issue: 9,
+    shas: ["abcdef1234567890abcdef", "fedcba9876543210"],
+  } as never);
+  assert.equal(closed, "closed GitHub issue #9 on o/r, citing abcdef12, fedcba98");
+
+  // A torn or hand-edited line with no shas array at all cites "?", never "undefined".
+  const torn = eventMessage({ ts: 0, source: "tumwater", type: "github_issue_closed", issue: 9 } as never);
+  assert.equal(torn, "closed GitHub issue #9 on ?, citing ?");
+  assert.doesNotMatch(torn, /undefined/);
+});
+
 // permit_reserve renders the withheld permit count as plural ("1 permit reserved",
 // "N permits reserved"), with an unreadable reserve read as 0 — the event is a routine
 // state change, never a warning.

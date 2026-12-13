@@ -25,7 +25,7 @@ export function configEventMessage(e: HarnessEvent): string {
     case "github_issue_closed": {
       // tumwater closed a mirrored issue because its fix is on GitHub's base branch: a routine
       // outcome, so no warning prefix.
-      return `closed GitHub issue #${textOr(e.issue)} on ${textOr(e.repo)}, citing ${Array.isArray(e.shas) ? e.shas.map((sha) => String(sha).slice(0, 8)).join(", ") : textOr(e.shas)}`;
+      return `closed GitHub issue #${textOr(e.issue)} on ${textOr(e.repo)}, citing ${Array.isArray(e.shas) ? e.shas.map((sha) => shortSha(sha)).join(", ") : textOr(e.shas)}`;
     }
     case "github_issue_declined": {
       // A director declined an open issue: a routine outcome of a run that succeeded, so no warning

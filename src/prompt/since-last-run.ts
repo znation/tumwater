@@ -8,6 +8,7 @@ import { readTextOrNull } from "../files/files.js";
 import { entryKey } from "../backlog/backlog-parts.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { humanSince } from "../text/datetime.js";
+import { shortSha } from "../text/format.js";
 
 /** The block's hard size ceiling, in characters (plans/since-last-run.md "Size"): about 1k
  * tokens, well under a quarter of a run's first prompt. Truncation cuts the file list before
@@ -155,7 +156,7 @@ function headerLine(state: RunnerState, commitCount: number, main: string, now: 
   const summary = state.lastSummary ? ` (${state.lastSummary})` : "";
   return `Since your last run (${since}) — ${result}${summary}; ${commitCount} commit${
     commitCount === 1 ? "" : "s"
-  } merged to ${main} since ${state.lastMainHead.slice(0, 8)}.`;
+  } merged to ${main} since ${shortSha(state.lastMainHead)}.`;
 }
 
 /** Assemble and cap the block. The file list is capped at MAX_FILES before the subjects, the

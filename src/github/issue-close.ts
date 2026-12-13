@@ -9,6 +9,7 @@ import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { branchHead, subjectOfCommit } from "../git/git.js";
 import { gitTry } from "../git/git-run.js";
 import { githubTarget } from "../observer/remote-ci.js";
+import { shortSha } from "../text/format.js";
 import type { GhRunner } from "./gh.js";
 import { isReopened, keepNewestIssueRows, readGithubIssues, updateGithubIssuesLedger, type GithubIssueRow, type GithubIssuesLedger } from "./github-issues-state.js";
 import { isFinishedMirror, mirroredNumbersOf, mirrorsAtTip, type MirrorEntry } from "./issue-mirrors.js";
@@ -198,7 +199,7 @@ function groupFixWalk(out: string | null): Map<number, FixCommit[]> | null {
 
 /** The comment that cites the fix commits and the backlog entry that mirrored the issue. */
 function closeComment(branch: string, commits: FixCommit[], entry: MirrorEntry): string {
-  const fixed = commits.map((commit) => `${commit.sha.slice(0, 8)} ("${commit.subject}")`).join(" and ");
+  const fixed = commits.map((commit) => `${shortSha(commit.sha)} ("${commit.subject}")`).join(" and ");
   const title = entry.heading.split(" (")[0]?.trim() ?? entry.heading;
   const file = entry.file.startsWith("BUGS") ? "BUGS.md" : "PLANS.md";
   return `Fixed on ${branch} in ${fixed}. Closed by tumwater, which mirrored this issue as ${file} entry "${title}".`;
