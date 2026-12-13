@@ -1402,6 +1402,12 @@ test("report folds cut-off runs per model, day and --since, zero-means-absent", 
   assert.ok(!("cutOffRunsByModel" in quietJson.series[0]), "a cut-off-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.deepEqual(quietSince.cutOffRunsByModel, {}, "a cut-off-free --since JSON carries an empty map");
+  // The --since markdown twin of the day gate: a cut-off-free window prints no line at all,
+  // never an always-printed "-" — zero-means-absent holds on the since render too, which the
+  // empty JSON map above cannot see.
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.match(quietSinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence is about the cut-off");
+  assert.doesNotMatch(quietSinceMd.out, /Cut-off runs by model/, "a cut-off-free --since window prints no line");
 });
 
 test("report folds self-check-reverted runs per model, day and --since, zero-means-absent", async () => {
@@ -1438,6 +1444,12 @@ test("report folds self-check-reverted runs per model, day and --since, zero-mea
   assert.ok(!("selfCheckRevertedRunsByModel" in quietJson.series[0]), "a revert-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.deepEqual(quietSince.selfCheckRevertedRunsByModel, {}, "a revert-free --since JSON carries an empty map");
+  // The --since markdown twin of the day gate: a revert-free window prints no line at all,
+  // never an always-printed "-" — zero-means-absent holds on the since render too, which the
+  // empty JSON map above cannot see.
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.match(quietSinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence is about the revert");
+  assert.doesNotMatch(quietSinceMd.out, /Self-check reverted runs by model/, "a revert-free --since window prints no line");
 });
 
 test("report folds compactions per model, day and --since, zero-means-absent", async () => {
@@ -1541,6 +1553,12 @@ test("report folds cut-off runs per role, day and --since, zero-means-absent", a
   assert.ok(!("cutOffRunsByRole" in quietJson.series[0]), "a cut-off-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.ok(!("cutOffRunsByRole" in quietSince), "a cut-off-free --since JSON omits the key");
+  // The --since markdown twin of the day gate: a cut-off-free window prints no line at all,
+  // never an always-printed "-" — zero-means-absent holds on the since render too, which the
+  // omitted JSON key above cannot see.
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.match(quietSinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence is about the cut-off");
+  assert.doesNotMatch(quietSinceMd.out, /Cut-off runs by role/, "a cut-off-free --since window prints no line");
 });
 
 test("report folds self-check-reverted runs per role, day and --since, zero-means-absent", async () => {
@@ -1578,6 +1596,12 @@ test("report folds self-check-reverted runs per role, day and --since, zero-mean
   assert.ok(!("selfCheckRevertedRunsByRole" in quietJson.series[0]), "a reverted-free day omits the key");
   const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
   assert.ok(!("selfCheckRevertedRunsByRole" in quietSince), "a reverted-free --since JSON omits the key");
+  // The --since markdown twin of the day gate: a revert-free window prints no line at all,
+  // never an always-printed "-" — zero-means-absent holds on the since render too, which the
+  // omitted JSON key above cannot see.
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.match(quietSinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence is about the revert");
+  assert.doesNotMatch(quietSinceMd.out, /Self-check reverted runs by role/, "a revert-free --since window prints no line");
 });
 
 test("report folds prompt tokens per model, day and --since, zero-means-absent", async () => {
