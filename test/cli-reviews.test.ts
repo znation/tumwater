@@ -225,6 +225,30 @@ test("reviews --status keeps only the listed states under their whole-queue posi
   );
 });
 
+test("reviews --status refuses an empty, comma-only, or trailing value with the one wording", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "reviews status refusals");
+  seed(repo);
+  // The wording has three homes that must not drift: the gate's statusFlagSpec missingValue
+  // (the trailing token, failed before any environment check), takeValuedFlag's empty-value
+  // fail, and parseReviewStatusList's zero-piece fail (splitCommaList drops blanks, so ","
+  // parses to no states at all). Each arm must name the same string, and none may fall
+  // through to a silent whole-queue read.
+  for (const value of ["", ","]) {
+    const r = await cli(repo, "reviews", "--status", value);
+    assert.notEqual(r.code, 0, `--status ${JSON.stringify(value)} must refuse`);
+    assert.match(r.stderr, /reviews --status needs a value/, `--status ${JSON.stringify(value)}`);
+  }
+  const trailing = await cli(repo, "reviews", "--status");
+  assert.notEqual(trailing.code, 0, "a trailing --status must refuse");
+  assert.match(trailing.stderr, /reviews --status needs a value/, "trailing --status");
+  assert.deepEqual(
+    readPostReviews(repo).map((e) => e.role),
+    ["improve", "clean"],
+    "a refused --status value changes nothing",
+  );
+});
+
 // `tumwater reviews --grep <text>`: keep only the entries whose role, role label, commit,
 // summary, body, a rejection reason or the last failure contains the text, case-insensitively,
 // under their whole-queue positions — the text filter beside --role/--status, the missing
