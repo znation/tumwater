@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 578 src / ~146,500 lines; 785 test / ~240,400 lines.
-- **Module-size ceiling**: 31 src files exceed 600 lines, 9 exceed 700, 4 exceed 800; the
+- **Code size**: 578 src / ~146,600 lines; 797 test / ~247,300 lines.
+- **Module-size ceiling**: 31 src files exceed 600 lines, 10 exceed 700, 4 exceed 800; the
   largest is src/cli/cli-help-text.ts at 1120. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,10 +41,10 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-13 by the steward role from main's tip f5590a72b (code size,
+_Last measured 2026-12-13 by the steward role from main's tip 9229804ba (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). src edged up 577→578 files (~146,400→~146,500 lines) while test grew
-766→785 files (~236,100→~240,400 lines) — the doc-pin test wave; the >800 band shrank 5→4 as
-src/cli.ts landed at exactly 800, >700 10→9 and >600 32→31 as one file stepped down through the
-bands; largest stayed cli-help-text.ts at 1120 (paths.ts 818, prompt.ts 816, role-catalog.ts 802
-held), and split count (289) and dependencies (0 runtime, 5 dev; plugin unchanged) held._
+paseo-plugin/package.json). src held at 578 files, ~146,500→~146,600 lines, while test grew
+785→797 files (~240,400→~247,300 lines) — the doc-pin test wave continued; >700 rose 9→10 as
+report-render.ts crossed to 713, >600 (31) and >800 (4) held with cli.ts still at exactly 800;
+largest stayed cli-help-text.ts at 1120 (paths.ts 818, prompt.ts 816, role-catalog.ts 802 held),
+and split count (289) and dependencies (0 runtime, 5 dev; plugin unchanged) held._
