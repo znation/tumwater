@@ -234,6 +234,43 @@ test("revert <role> --last takes the newest completed run", async () => {
   assert.match(r.stdout, new RegExp(`^run clean #1 merged as ${one.merged.slice(0, 8)}\\nwould revert`));
 });
 
+test("revert <role> --last refuses when the event log holds no completed run of that role, and passes the gate for a role that has one", async () => {
+  // The `run === null` arm of revertRunSha: `--last` reads the newest run row of the role
+  // (readRunRows' role scope), and a role with no row at all — an empty log, or a log whose
+  // runs belong to another role — fails here, before any lookup or write. parseCountFlag
+  // never returns null, so this arm is reachable only through --last.
+  const repo = makeRepo();
+  await initProject(repo, "cli revert last empty");
+  const before = headSha(repo);
+
+  // Empty log: no run of any role has ever completed.
+  let r = await cli(repo, "revert", "clean", "--last");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /tumwater: no completed run of clean in the event log/);
+  assert.equal(headSha(repo), before, "no commit was written");
+  assert.equal(sh(repo, "git", "status", "--porcelain"), "", "the tree is untouched");
+
+  // A log holding feature's merged run only: clean still has no row to take, so the same
+  // refusal fires — the role scope, not merely an empty file, decides the miss.
+  seedCommit(repo, "to-undo.txt", "work\n", "work to undo");
+  const merged = headSha(repo);
+  writeEvents(repo, [
+    { ts: 1000, source: "feature", type: "run_start", run: 1 },
+    { ts: 1100, source: "feature", type: "merge_done", run: 1, commit: merged },
+    { ts: 1200, source: "feature", type: "run_end", run: 1, result: "merged" },
+  ]);
+  r = await cli(repo, "revert", "clean", "--last");
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /tumwater: no completed run of clean in the event log/);
+  assert.equal(headSha(repo), merged, "no commit was written past the seeded one");
+
+  // Control: the same log serves feature's --last, so the gate passes for the role that
+  // has a row and the preview renders it — the refusal above is role-specific, not the log's.
+  r = await cli(repo, "revert", "feature", "--last", "--dry-run");
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, new RegExp(`^run feature #1 merged as ${merged.slice(0, 8)}\\nwould revert`));
+});
+
 test("revert refuses a run that did not merge, an unknown run and an unknown role, writing nothing", async () => {
   const { repo } = await revertRunRepo(true);
   const before = headSha(repo);
