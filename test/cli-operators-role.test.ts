@@ -8,8 +8,10 @@ import { readJson } from "./helpers/json-read.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { initProject } from "../src/init/init.js";
 import { roleLessonsPath, roleNotesPath } from "../src/paths.js";
+import { oneLine } from "./helpers/oracles.js";
 import { readRoleLessons, writeRoleLessons } from "../src/roles/role-notes-write.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { queuedRolePromptCount } from "../src/inbox/inbox.js";
@@ -361,6 +363,115 @@ test("role --clear-instructions and --instructions-file write the role's instruc
     key: "roles.director.instructions",
     status: "not_set",
   });
+});
+
+// The role stanza's nine --json brace lists are the ack contract a script reads — the main
+// stanza says the acks exist "so a script can hold or release a role without parsing the
+// prose" — and the family is behavior-pinned by whole-object deepEquals in three test files,
+// so a payload change fails those. This check ties each list to the ack object its stanza
+// names, the way the init check in test/help.test.ts ties the init list to initJson's keys:
+// a field added to an ack without the help's list growing fails here instead of shipping
+// silent. The sayJson emitters in src/cli/cli-role-command.ts are module-private, so every
+// payload is measured through a cli() run on one fixture repo, in the help's stanza order.
+
+/** One brace list's keys in help order: the (...) annotation groups are stripped — an
+ * annotation naming `oldValue` is reported so the caller can extend the keys the way the
+ * cleared ack does — the remainder splits on commas, and each token keeps its leading
+ * identifier, so `command:"role"` and `key:"roles.<base>.enabled"` yield their key names. */
+function helpListKeys(list: string): { keys: string[]; namesOldValue: boolean } {
+  const namesOldValue = /\([^()]*oldValue[^()]*\)/.test(list);
+  const bare = list.replace(/[{}]/g, "").replace(/\([^()]*\)/g, "");
+  const keys = bare
+    .split(",")
+    .map((token) => token.trim().split(":")[0]!.trim())
+    .filter((key) => key.length > 0);
+  return { keys, namesOldValue };
+}
+
+test("role help's nine --json brace lists deepEqual the measured ack objects' keys", async () => {
+  const topic = helpTopic("role");
+  assert.ok(topic, "the role help topic is missing");
+  const lists = oneLine(topic).match(/\{[^{}]*\}/g) ?? [];
+  assert.ok(
+    lists.length === 9,
+    `role help's ack brace lists drifted in count: expected nine, got ${lists.length}`,
+  );
+
+  // The nine lists in stanza order: the main stanza's set and clear shapes, the --clear-notes,
+  // --clear-lessons, --retire-lesson, --notes-file, --clear-instructions and --instructions-file
+  // stanzas' lists, and the --enable/--disable stanza's set list.
+  // The count assert above guarantees the nine slots, so the tuple cast is safe.
+  const [mainSet, mainClear, notesClear, lessonsClear, retire, notesSet, instClear, instSet, enableSet] =
+    lists as [string, string, string, string, string, string, string, string, string];
+
+  const repo = makeRepo();
+  await initProject(repo, "cli role ack keys");
+  const ack = async (...args: string[]): Promise<Record<string, unknown>> => {
+    const r = await cli(repo, "role", "feature", ...args);
+    assert.equal(r.code, 0, `role feature ${args.join(" ")} refused: ${r.stderr}`);
+    return JSON.parse(r.stdout) as Record<string, unknown>;
+  };
+
+  // not_set: the hold pair's unset arm on the untouched repo (no cap key to clear).
+  const notSet = await ack("--clear-cap", "--json");
+  // The hold pair's set arm, then its immediate clear — the cleared ack adds oldValue.
+  const setAck = await ack("--quiet-hours", "23:00-07:00", "--json");
+  const clearedAck = await ack("--clear-quiet-hours", "--json");
+  // The notes pair: the set carries the note text as value; the clear is always five keys.
+  const notesFile = path.join(repo, "notes.md");
+  fs.writeFileSync(notesFile, "use team.ts");
+  const notesSetAck = await ack("--notes-file", notesFile, "--json");
+  const notesCleared = await ack("--clear-notes", "--json");
+  // The lessons pair: retire names the dropped lesson as value; clear empties the store.
+  const store = roleLessonsPath(repo, "feature");
+  writeRoleLessons(store, 3, [{ id: "L1", date: "2026-11-20", text: "first" }]);
+  const retired = await ack("--retire-lesson", "L1", "--json");
+  const lessonsCleared = await ack("--clear-lessons", "--json");
+  // The instructions pair: a clear before any set is not_set; after a set it is cleared
+  // with oldValue.
+  const instNotSet = await ack("--clear-instructions", "--json");
+  const instFile = path.join(repo, "inst.md");
+  fs.writeFileSync(instFile, "keep me");
+  const instSetAck = await ack("--instructions-file", instFile, "--json");
+  const instCleared = await ack("--clear-instructions", "--json");
+  // The enable/disable list: the already-enabled role answers unchanged, the same six keys.
+  const enableAck = await ack("--enable", "--json");
+
+  const drift = (list: string, ackName: string, helpKeys: string[], ackKeys: string[]): string =>
+    `role help's brace list ${list} drifted from the ${ackName} ack's keys — ` +
+    `help says [${helpKeys.join(", ")}], ack returns [${ackKeys.join(", ")}]`;
+
+  const check = (list: string, ackName: string, ackObj: Record<string, unknown>): void => {
+    const { keys } = helpListKeys(list);
+    assert.deepEqual(keys, Object.keys(ackObj), drift(list, ackName, keys, Object.keys(ackObj)));
+  };
+
+  // The four set lists deepEqual the set ack's six keys.
+  check(mainSet, "set", setAck);
+  check(notesSet, "notes set", notesSetAck);
+  check(instSet, "instructions set", instSetAck);
+  check(enableSet, "enable", enableAck);
+  // The retire list deepEqual the retire ack's six keys.
+  check(retire, "retire", retired);
+  // The --clear-notes and --clear-lessons lists deepEqual their five-key acks.
+  check(notesClear, "notes clear", notesCleared);
+  check(lessonsClear, "lessons clear", lessonsCleared);
+  // The two annotated clear lists deepEqual the base five against the not_set ack, and the
+  // base five plus oldValue against the cleared ack — the extension is driven by the list's
+  // own annotation, so an annotation that drops oldValue fails the cleared comparison.
+  for (const [list, notSetAck, cleared] of [
+    [mainClear, notSet, clearedAck],
+    [instClear, instNotSet, instCleared],
+  ] as const) {
+    const { keys, namesOldValue } = helpListKeys(list);
+    assert.deepEqual(keys, Object.keys(notSetAck), drift(list, "not_set", keys, Object.keys(notSetAck)));
+    const clearedKeys = namesOldValue ? [...keys, "oldValue"] : keys;
+    assert.deepEqual(
+      clearedKeys,
+      Object.keys(cleared),
+      drift(list, "cleared", clearedKeys, Object.keys(cleared)),
+    );
+  }
 });
 
 test("role writes report a broken tumwater.json instead of crashing on it", async () => {
