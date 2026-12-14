@@ -1,10 +1,11 @@
 /** The client's decision logic (plans/paseo-plugin.md "Lint and compile scope"): the card
  * label maps, the question card's answer guard and RPC arguments, the status-row lookup the
  * badges and panel share, and the tone-to-color map the cards and panel share, extracted from
- * the JSX components so the main suite can import and test them with node:test. Pure and import-free — structural types only, no imports at
- * all — so the file compiles under both the main tsconfig (NodeNext, no DOM lib) and the
- * plugin's own (Bundler, react-jsx), gives the client import boundary nothing to forbid, and
- * passes the DOM audit with its comments included. */
+ * the JSX components so the main suite can import and test them with node:test. Pure and
+ * import-free — structural types only, no imports at all — so the file compiles under both
+ * the main tsconfig (NodeNext, no DOM lib) and the plugin's own (Bundler, react-jsx), gives
+ * the client import boundary nothing to forbid, and passes the DOM audit with its comments
+ * included. */
 
 /** The workspace a question card's answer needs: the checkout directory, nothing else. */
 interface ClientWorkspaceLike {
