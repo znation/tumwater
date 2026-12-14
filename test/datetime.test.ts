@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, prunePhrase, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine } from "../src/text/datetime.js";
+import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, dateStamp, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, prunePhrase, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine } from "../src/text/datetime.js";
 import { clockOf, dateOf } from "./helpers/oracles.js";
 
 // datetime.ts is the single home of local date/time formatting and calendar-day arithmetic
@@ -263,4 +263,18 @@ test("boundedWindowLine renders the since/until span header with both instant en
     boundedWindowLine("12h", "2d", "2026-09-01T10:00:00", "2026-09-03T14:30:00"),
     "window: 12h to 2d ago (since 2026-09-01 10:00:00, until 2026-09-03 14:30:00)",
   );
+});
+
+test("dateStamp's range test is inclusive at Date's exact max instant and rejects one step past it", () => {
+  // The registry's past-range reader test used to carry this pin indirectly (its `edge`
+  // record held Date's exact max instant); a future-stamp horizon now drops that instant at
+  // the record level, so the boundary is pinned here directly instead: the max instant
+  // (year 275760) is a usable Date and passes, one step past it is not. The floor, the
+  // non-number shapes, and Infinity — the hand editor's `1e999`, which JSON.stringify
+  // cannot write — read as the fallback too.
+  assert.equal(dateStamp(8640000000000000, -1), 8640000000000000, "Date's exact max instant is in range");
+  assert.equal(dateStamp(8640000000000001, -1), -1, "one step past the max instant is past Date's range");
+  assert.equal(dateStamp(-1, -1), -1, "a negative stamp reads as the fallback");
+  assert.equal(dateStamp("1700000000000", -1), -1, "a non-number stamp reads as the fallback");
+  assert.equal(dateStamp(Number.POSITIVE_INFINITY, -1), -1, "Infinity reads as the fallback");
 });

@@ -5,6 +5,26 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The worktree-use registry accepts in-range future stamps: a hand-edited future `lastUsedAt` makes a worktree never idle-reclaimable (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+**Validation gap:** none — the new regression test in test/worktree-use.test.ts reproduced the fault deterministically offline, failing before the fix (a registry file's in-range future `lastUsedAt` read back as a kept record) and passing after it, with no fake or real run needed.
+
+**Symptom.** `readWorktreeRecord` (src/git/worktree-use.ts) reads `lastUsedAt`/`reclaimedAt`
+through `dateStamp`, which rejects only past-range values; an in-range future stamp passes.
+`isIdleExpired` (src/team/team-reclaim.ts) then reads `now - lastUsedAt` as negative — below
+any idle window — so the worktree is never idle-reclaimable, and a future `reclaimedAt`
+(≥ `lastUsedAt`) fails the `(reclaimedAt ?? 0) < lastUsedAt` check, blocking the same reclaim.
+The record's own comment documents the harm for unusable stamps ("sorts a worktree as used
+forever — the worktree could never be idle-reclaimed") but the guard covers only the unusable
+shapes, not the future one. The registry is written by the harness, so only a hand edit
+produces a future stamp — the same class as the 2026-12-14 baseline/redeploy fixes.
+
+**Fix direction.** Read a future `lastUsedAt` as absent (the record drops; the reclaim pass
+reseeds a never-seen worktree with `now`) and a future `reclaimedAt` as absent, beside the
+existing range guards; regression tests beside test/worktree-use.test.ts's corrupt-stamp
+cases. Same audit, unconfirmed, for whoever picks this up next: slots-state's `since`/
+`pinnedAt`/`lastReleasedAt` and runner-state-load's healed stamps.
+
 ### `tumwater issues` ages a lost row's "last seen open" from `updatedAt`, while the `--show` detail of the same row ages it from `closedAt` (found by the qa role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 Two views of one phrase, two clocks. The list view (`issueAge`, src/github/github-issues-render.ts, the `row.upstreamClosed === true` branch) parses `row.updatedAt`; the detail view (`issueStateLines`, same file) prints `closed upstream — last seen open <humanAgo(row.closedAt)>`; and `--json` carries `closedAt` as the lost row's instant. The contract picks a side: src/github/github-issues-state.ts documents `closedAt` as "the instant (epoch ms) the last listing that still saw this issue open observed it — the clock on `tumwater issues`' "last seen open" phrase for a row in the ledger's `upstreamClosed` list", and `issueAge`'s own docstring says the phrase names "the instant the last listing that saw it ran" — which is what the scan writes (`recordUpstreamCloses`, src/github/issue-scan.ts: `{ ...row, closedAt: now }`), not the issue's GitHub `updatedAt`.

@@ -6,24 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The worktree-use registry accepts in-range future stamps: a hand-edited future `lastUsedAt` makes a worktree never idle-reclaimable (found by the bugfix role 2026-12-14)
-
-**Symptom.** `readWorktreeRecord` (src/git/worktree-use.ts) reads `lastUsedAt`/`reclaimedAt`
-through `dateStamp`, which rejects only past-range values; an in-range future stamp passes.
-`isIdleExpired` (src/team/team-reclaim.ts) then reads `now - lastUsedAt` as negative — below
-any idle window — so the worktree is never idle-reclaimable, and a future `reclaimedAt`
-(≥ `lastUsedAt`) fails the `(reclaimedAt ?? 0) < lastUsedAt` check, blocking the same reclaim.
-The record's own comment documents the harm for unusable stamps ("sorts a worktree as used
-forever — the worktree could never be idle-reclaimed") but the guard covers only the unusable
-shapes, not the future one. The registry is written by the harness, so only a hand edit
-produces a future stamp — the same class as the 2026-12-14 baseline/redeploy fixes.
-
-**Fix direction.** Read a future `lastUsedAt` as absent (the record drops; the reclaim pass
-reseeds a never-seen worktree with `now`) and a future `reclaimedAt` as absent, beside the
-existing range guards; regression tests beside test/worktree-use.test.ts's corrupt-stamp
-cases. Same audit, unconfirmed, for whoever picks this up next: slots-state's `since`/
-`pinnedAt`/`lastReleasedAt` and runner-state-load's healed stamps.
-
 ### `a spawned watch exits 0 on SIGTERM and on SIGINT — the ending releases stdin's handle` can miss its cursor wait when its second append lands before the watch's start offset (found by the bugfix role 2026-12-14)
 
 test/paseo-watch.test.ts's signal-ending test waits for the watch's replay line, appends a second event, then waits for the follow's cursor line before signaling. The replay line becomes visible while the child is still inside its synchronous startup block — the same block that measures the follow's start offset and arms the endings — so the second append can land before the offset is measured: the follow starts past the event, never delivers it, the cursor never prints, and the 30 s wait fails the test. Not observed failing — the window is the microseconds between the replay's emit and the offset measure, stretched only by preemption under heavy load. It is the same root cause as the endings flake fixed 2026-12-14 (there, a SIGTERM inside the startup window kills the child by signal; probe-measured 4/40 signal deaths under 30 CPU burners with replay-line-only readiness). The fix direction is the one the endings fix landed: readiness by the cursor line from repeated appends, as test/docs-cli-paseo.test.ts's spawnWatch now does, so a missed append is retried until one lands after the offset.

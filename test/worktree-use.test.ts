@@ -146,12 +146,12 @@ test("a past-Date-range registry stamp reads as absent, not as used-forever", ()
   // hugely negative, below any idle window, so the worktree could never be idle-reclaimed,
   // while a huge `reclaimedAt` reads as reclaimed after every use and blocks the same
   // reclaim. Each reads as absent: the record drops (a never-seen worktree the reclaim pass
-  // reseeds with `now`) or the field. Date's exact max instant is in range and is kept.
+  // reseeds with `now`) or the field. Date's exact max instant is in range — and future,
+  // dropped by the reader's horizon — so the future-stamp test below covers it.
   fs.writeFileSync(
     file,
     `{"stale":{"lastUsedAt":1e16},` +
-      `"half":{"lastUsedAt":1700000000000,"reclaimedAt":1e16},` +
-      `"edge":{"lastUsedAt":8640000000000000,"reclaimedAt":8640000000000000}}`,
+      `"half":{"lastUsedAt":1700000000000,"reclaimedAt":1e16}}`,
   );
   const registry = readWorktreeUse(root);
   assert.equal(registry["stale"], undefined, "a past-Date-range lastUsedAt drops the record");
@@ -160,9 +160,33 @@ test("a past-Date-range registry stamp reads as absent, not as used-forever", ()
     { lastUsedAt: 1700000000000 },
     "a past-Date-range reclaimedAt drops the field, the record stays",
   );
-  assert.deepEqual(
-    registry["edge"],
-    { lastUsedAt: 8640000000000000, reclaimedAt: 8640000000000000 },
-    "Date's exact max instant is in range",
+});
+
+test("an in-range future registry stamp reads as absent too: a future lastUsedAt never idle-reclaims", () => {
+  const root = tmpdir("wt-use-future-");
+  const file = worktreeUsePath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // dateStamp's range test admits any instant inside ±8.64e15, so a hand editor's in-range
+  // future stamp passes it — and both stamps here record when something happened, never a
+  // deadline, so one ahead of the reading clock was not written within any interval. A
+  // future `lastUsedAt` keeps `now - lastUsedAt` negative, below any idle window, so the
+  // worktree could never be idle-reclaimed; a future `reclaimedAt` (≥ `lastUsedAt`) fails
+  // `(reclaimedAt ?? 0) < lastUsedAt`, blocking the same reclaim. The reader's own horizon
+  // catches them: the record drops (the reclaim pass reseeds a never-seen worktree with
+  // `now`) or the field. Date's exact max instant is in range — and future — so it drops too.
+  const far = Date.now() + 100 * 60 * 60_000;
+  fs.writeFileSync(
+    file,
+    `{"future":{"lastUsedAt":${far}},` +
+      `"half":{"lastUsedAt":1700000000000,"reclaimedAt":${far}},` +
+      `"edge":{"lastUsedAt":8640000000000000,"reclaimedAt":8640000000000000}}`,
   );
+  const registry = readWorktreeUse(root);
+  assert.equal(registry["future"], undefined, "an in-range future lastUsedAt drops the record");
+  assert.deepEqual(
+    registry["half"],
+    { lastUsedAt: 1700000000000 },
+    "an in-range future reclaimedAt drops the field, the record stays",
+  );
+  assert.equal(registry["edge"], undefined, "Date's exact max instant is in range, and future");
 });

@@ -65,12 +65,21 @@ function liveEntry(dir: string): LiveEntry {
  * sort a worktree as used forever — `now - stamp` is below any idle window — so the
  * worktree could never be idle-reclaimed; an unusable `reclaimedAt` would read as reclaimed
  * after every use, blocking the same reclaim. Either reads as absent: the record drops (a
- * never-seen worktree the reclaim pass reseeds with `now`) or the field. */
+ * never-seen worktree the reclaim pass reseeds with `now`) or the field. The range test also
+ * admits in-range FUTURE stamps, so the reader's own horizon catches them: both stamps record
+ * when something happened, never a deadline, and every writer stamps `Date.now()` at the
+ * write — a stamp ahead of the reading clock was not written within any interval. A future
+ * `lastUsedAt` keeps `now - lastUsedAt` negative, below any idle window (the worktree never
+ * idle-reclaimable), and a future `reclaimedAt` fails `(reclaimedAt ?? 0) < lastUsedAt`
+ * (blocking the same reclaim); each reads as absent beside the range guards. */
 function readWorktreeRecord(value: unknown): WorktreeUseRecord | null {
   if (!isJsonObject(value)) return null;
+  const now = Date.now();
   const lastUsedAt = dateStamp(value.lastUsedAt, undefined);
-  if (lastUsedAt === undefined) return null;
-  const reclaimedAt = dateStamp(value.reclaimedAt, undefined);
+  if (lastUsedAt === undefined || lastUsedAt > now) return null;
+  const rawReclaimedAt = dateStamp(value.reclaimedAt, undefined);
+  const reclaimedAt =
+    rawReclaimedAt !== undefined && rawReclaimedAt > now ? undefined : rawReclaimedAt;
   return reclaimedAt === undefined ? { lastUsedAt } : { lastUsedAt, reclaimedAt };
 }
 
