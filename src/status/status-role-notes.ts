@@ -13,10 +13,10 @@ export interface RoleNoteOverCap {
   chars: number;
 }
 
-/** The per-file lengths, keyed by absolute path. One stat per unchanged file per poll (the
- * same stat-keyed contract status-inbox.ts relies on for the inbox's prompt cache), so the
- * dashboards' once-a-second poll never re-reads an unchanged notes file. */
-const noteLengthCache = new Map<string, StatKeyedValue<number>>();
+/** The per-file over-cap facts, keyed by absolute path. One stat per unchanged file per poll
+ * (the same stat-keyed contract status-inbox.ts relies on for the inbox's prompt cache), so
+ * the dashboards' once-a-second poll never re-reads an unchanged notes file. */
+const noteLengthCache = new Map<string, StatKeyedValue<RoleNoteOverCap>>();
 
 /** The notes directory's listing, keyed by the directory's own stat. A notes file appears,
  * vanishes, or is renamed only when a note is first written, cleared, or a role is added or
@@ -24,10 +24,59 @@ const noteLengthCache = new Map<string, StatKeyedValue<number>>();
  * costs one stat per poll instead of re-readdir'ing it every second (the same stat-keyed
  * listing cache liveClaimRunnerIds keeps for the runner-state directory). A note's CONTENT
  * changing in place does not touch the directory's mtime/size (only the file's own stat),
- * so the entry set stays served while the per-file length cache below still sees the new
+ * so the entry set stays served while the per-file fact cache below still sees the new
  * bytes; the atomic tmp+rename write path bumps the dir mtime transiently, which invalidates
  * the listing like any add/remove — both correct and cheap. Bounded inside cachedByStat. */
 const notesDirListingCache = new Map<string, StatKeyedValue<string[]>>();
+
+/** The over-cap walk both arms of the doctor `role notes` row share: a directory's stat-keyed
+ * listing → its `.md` entries → each one's stat-keyed fact (loaded through `loadFact` off a
+ * regular-file read, so a symlink is never followed — INV-G3) → the over-cap ones, heaviest
+ * first. The notes and lessons arms differ only in their fact shape, their cap, and the sort
+ * key, so the readdir + try/catch + copy listing scaffold, the `.md` filter, the role-id
+ * derivation (`<role>.md` → role), and the per-file stat-keyed fact cache live here. A file
+ * whose text cannot be read loads null and is skipped, never counted. Returns null when the
+ * directory is missing or unreadable — the notes arm keeps that null as its "nothing recorded
+ * yet" reading, the lessons arm maps it to []. Never throws. */
+function walkOverCapMdFiles<T extends object>(
+  dir: string,
+  listingCache: Map<string, StatKeyedValue<string[]>>,
+  fileCache: Map<string, StatKeyedValue<T>>,
+  loadFact: (role: string, file: string) => T | null,
+  isOverCap: (fact: T) => boolean,
+  heaviestFirst: (fact: T) => number,
+): T[] | null {
+  const names = cachedByStat(
+    listingCache,
+    dir,
+    dir,
+    () => {
+      try {
+        return fs.readdirSync(dir);
+      } catch {
+        // Missing or unreadable directory: the caller's "nothing recorded yet" reading.
+        return null;
+      }
+    },
+    (ns) => [...ns], // A copy: callers may treat the result as their own.
+  );
+  if (names === null) return null;
+  const over: T[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".md")) continue; // The lessons/ subdirectory is no role's file.
+    const file = path.join(dir, name);
+    const fact = cachedByStat(
+      fileCache,
+      file,
+      file,
+      () => loadFact(name.slice(0, -3), file),
+      (f) => ({ ...f }), // A copy: callers may treat the result as their own.
+    );
+    if (fact !== null && isOverCap(fact)) over.push(fact);
+  }
+  over.sort((a, b) => heaviestFirst(b) - heaviestFirst(a));
+  return over;
+}
 
 /** Every role whose notes file runs past the read bound, in descending-char order — the
  * single home of the role-notes over-cap walk, shared by the status snapshot's
@@ -40,46 +89,17 @@ const notesDirListingCache = new Map<string, StatKeyedValue<string[]>>();
  * Returns null when the notes dir is missing or unreadable (the write path creates it on first
  * write), whose callers each map to their own "nothing recorded yet" reading. Never throws. */
 export function readRoleNotesOverCap(root: string): RoleNoteOverCap[] | null {
-  const notesDir = path.dirname(roleNotesPath(root, "role"));
-  // The notes dir's listing from the stat-keyed cache: a fresh readdir only when a note file
-  // was added, removed, or renamed (the same contract the queue and runner-state listings
-  // keep), one stat otherwise. A missing or unreadable directory loads null — and, like every
-  // cachedByStat caller, a dir that cannot be stat'd reads null too — so the "nothing recorded
-  // yet" reading is preserved exactly (an existing EMPTY dir loads []).
-  const entries = cachedByStat(
+  return walkOverCapMdFiles(
+    path.dirname(roleNotesPath(root, "role")),
     notesDirListingCache,
-    notesDir,
-    notesDir,
-    () => {
-      try {
-        return fs.readdirSync(notesDir);
-      } catch {
-        // Missing or unreadable notes dir: nothing recorded yet (the write path creates it).
-        return null;
-      }
+    noteLengthCache,
+    (role, file) => {
+      const text = readRegularTextOrNull(file);
+      return text === null ? null : { role, chars: text.length };
     },
-    (names) => [...names], // A copy: callers may treat the result as their own.
+    (fact) => fact.chars > ROLE_NOTES_MAX_BYTES,
+    (fact) => fact.chars,
   );
-  if (entries === null) return null;
-  const over: RoleNoteOverCap[] = [];
-  for (const name of entries) {
-    if (!name.endsWith(".md")) continue;
-    const file = path.join(notesDir, name);
-    const chars = cachedByStat(
-      noteLengthCache,
-      file,
-      file,
-      () => {
-        const text = readRegularTextOrNull(file);
-        return text === null ? null : text.length;
-      },
-      (n) => n,
-    );
-    if (chars === null) continue;
-    if (chars > ROLE_NOTES_MAX_BYTES) over.push({ role: name.slice(0, -3), chars });
-  }
-  over.sort((a, b) => b.chars - a.chars);
-  return over;
 }
 
 /** The role-notes slice of a status snapshot as a plain array for the dashboard payloads:
@@ -108,7 +128,7 @@ export interface RoleLessonOverCap {
 const lessonsDirListingCache = new Map<string, StatKeyedValue<string[]>>();
 
 /** The per-file lesson facts, keyed by absolute path — the same stat-keyed contract the notes
- * arm's per-file length cache keeps: one stat per unchanged file per poll, a re-read only when
+ * arm's per-file fact cache keeps: one stat per unchanged file per poll, a re-read only when
  * the file changed. Every readable file is cached (not just over-cap ones), so a healthy store
  * still serves from one stat; the caps only gate which entries the caller keeps. */
 const lessonsFileCache = new Map<string, StatKeyedValue<RoleLessonOverCap>>();
@@ -122,49 +142,24 @@ const lessonsFileCache = new Map<string, StatKeyedValue<RoleLessonOverCap>>();
  * reads [] (no lessons recorded yet); a file whose text cannot be read is skipped rather than
  * counted. Never throws, like every check's reads. */
 export function readRoleLessonsOverCap(root: string): RoleLessonOverCap[] {
-  const lessonsDir = path.dirname(roleLessonsPath(root, "role"));
-  // The listing from the stat-keyed cache: a fresh readdir only when a lessons file was
-  // added, removed, or renamed (the atomic tmp+rename write path bumps the dir mtime, so an
-  // in-place rewrite invalidates it like any add/remove — correct and cheap). A missing or
-  // unreadable directory loads null, which the `?? []` maps to the same "nothing recorded yet"
-  // reading the old dirEntryNames gave.
-  const names = (
-    cachedByStat(
+  return (
+    walkOverCapMdFiles(
+      path.dirname(roleLessonsPath(root, "role")),
       lessonsDirListingCache,
-      lessonsDir,
-      lessonsDir,
-      () => {
-        try {
-          return fs.readdirSync(lessonsDir);
-        } catch {
-          return null;
-        }
-      },
-      (ns) => [...ns], // A copy: callers may treat the result as their own.
-    ) ?? []
-  ).filter((name) => name.endsWith(".md"));
-  const over: RoleLessonOverCap[] = [];
-  for (const name of names) {
-    const file = path.join(lessonsDir, name);
-    const fact = cachedByStat(
       lessonsFileCache,
-      file,
-      file,
-      () => {
+      (role, file) => {
         const text = readRegularTextOrNull(file);
         if (text === null) return null;
         return {
-          role: name.slice(0, -3),
+          role,
           bytes: Buffer.byteLength(text, "utf8"),
           lessons: (text.match(/^- L\d+ \(/gm) || []).length,
         };
       },
-      (f) => ({ ...f }), // A copy: callers may treat the result as their own.
-    );
-    if (fact !== null && (fact.bytes > ROLE_LESSONS_MAX_BYTES || fact.lessons > ROLE_LESSONS_MAX_COUNT)) over.push(fact);
-  }
-  over.sort((a, b) => b.bytes - a.bytes);
-  return over;
+      (fact) => fact.bytes > ROLE_LESSONS_MAX_BYTES || fact.lessons > ROLE_LESSONS_MAX_COUNT,
+      (fact) => fact.bytes,
+    ) ?? []
+  );
 }
 
 /** The role-lessons slice of a status snapshot as a plain array for the dashboard payloads:
