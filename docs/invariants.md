@@ -1818,7 +1818,11 @@ head when no merge precedes it), never a merge that landed while the run was in 
 it.
 Each falls back to main's branch head, then to the other merge. The event tail grows up to
 `MAIN_CHECK_SCAN_MAX_EVENTS`, past which the badge drops. A check whose status is not one of the
-three (`isMainCheckStatus`) or which has no numeric ts reads as no check. A verdict that ran
+three (`isMainCheckStatus`) or which has no numeric ts reads as no check. The window scan reads
+each event's stamp through `eventTs`, the one home of the usable-instant test, so a hand-edited
+stamp a `new Date` cannot represent — a finite `1e16` past Date's ±8.64e15 ms range — is no data
+here: it neither becomes the newest check, nor joins the merge_done pairing that names the sha a
+check covers, nor holds the cleared state live against the newest full build_check. A verdict that ran
 carries `checkedAt` (the event's settle stamp, else its log time) and, when it passed,
 `nextDueAt` (`checkedAt` + `check.fullIntervalMinutes`, absent when the interval is 0 or the
 check was skipped); a red carries no clock due because the watch rechecks the next head rather
@@ -1828,7 +1832,7 @@ full run has not settled — the newest `main_check` carrying `cleared: true`, n
 newest full build_check and followed by no settled `main_check` — reads as `cleared` (the
 clearing head at its clearing time), never as the older red verdict.
 
-**Binds.** `src/status/status-main-check.ts` (`mainCheckForPoll`, `scanMainCheck`, `isMainCheckStatus`,
+**Binds.** `src/status/status-main-check.ts` (`mainCheckForPoll`, `scanMainCheck`, `scanMainCheckWindow`, `isMainCheckStatus`,
 `MAIN_CHECK_SCAN_MAX_EVENTS`, `MainCheckStatus`), `src/build/build-check-events.ts`
 (`isFullCheckScope`).
 
@@ -1842,7 +1846,9 @@ nextDueAt (a red is rechecked on each new head)", "a baseline check names the he
 not a merge that landed after it (part 4/4)", "a baseline check names the head it ran on when a
 merge lands during its run", "an interval of 0 (one full run per new head)
 leaves nextDueAt absent", "a cleared red whose confirming full run has not settled reads cleared
-(part 4/4)" and "a cleared red ends when its confirming full run settles".
+(part 4/4)", "a cleared red ends when its confirming full run settles", "a corrupt future-stamped
+cleared red is no data, so the confirming verdict still reads" and "a corrupt future-stamped merge
+is no data, so the check still names the head it covered".
 
 ### INV-T3: the merge marker displays only while the orchestrator lives and a queued change it names is unfinished
 

@@ -482,6 +482,36 @@ test("a cleared red ends when its confirming full run settles", () => {
   assert.equal(result?.at, 4_000);
 });
 
+test("a corrupt future-stamped cleared red is no data, so the confirming verdict still reads", () => {
+  const root = makeRepo();
+  const tip = mainSha(root);
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", ts: 1_000 },
+    // A hand-edited stamp past Date's ±8.64e15 ms range: pre-fix it outranked every real
+    // stamp, so the cleared state stayed live and masked the confirming verdict below.
+    { source: "tumwater", type: "main_check", sha: tip, status: "passed", cleared: true, durationMs: 0, covered: 2, ts: 1e16 },
+    // The confirming full run settled green after the clearing.
+    { source: "tumwater", type: "build_check", scope: "baseline", status: "passed", script: "npm test", ts: 4_000 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.cleared, undefined, "the corrupt clearing stamp is no data");
+  assert.equal(result?.status, "passed");
+  assert.equal(result?.at, 4_000, "the settled confirming verdict reads, not the corrupt clearing");
+});
+
+test("a corrupt future-stamped merge is no data, so the check still names the head it covered", () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    { source: "merge", type: "merge_done", commit: sha("b"), ts: 3_000 },
+    { source: "merge", type: "build_check", scope: "merge", status: "passed", script: "npm test", ts: 2_000 },
+    // A hand-edited stamp past Date's range: pre-fix the after-check pairing's `e.ts > checkTs`
+    // held forever, so this event won and the badge named its commit as the verified head.
+    { source: "merge", type: "merge_done", commit: sha("c"), ts: 1e16 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.sha, sha("b"), "the corrupt merge is no data: the real post-check merge is named");
+});
+
 test("configStateForStatus reports why the live config is not fresh while configForStatus keeps the last known-good one", () => {
   const root = makeRepo();
   // A valid config loads with no problem and becomes the last known-good one.

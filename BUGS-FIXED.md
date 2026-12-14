@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The status main-check scan reads raw `ts` in its window scan: a hand-edited `1e16` cleared stamp hijacks the badge forever and a corrupt `merge_done` stamp misnames the verified head (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+Symptom and reproduce: `mainCheckForPoll`'s event-tail scan (`scanMainCheckWindow`,
+src/status/status-main-check.ts) guarded only `typeof e.ts === "number"`, so a finite stamp past
+Date's ±8.64e15 ms range — a hand-edited `1e16`, or `Infinity` from JSON's `1e999` — entered the
+scan. As the newest `cleared` main_check it outranked every real stamp, so `clearedRedIsLive`
+stayed true forever and the badge kept returning the clearing verdict (at the corrupt stamp) even
+after the confirming full run settled — the settled verdict was masked permanently; as a
+`merge_done` it won the after-check pairing (`e.ts > checkTs` held forever), so the status named
+its commit as the head a passing check verified; as a `build_check` it passed the numeric-ts guard
+carrying garbage `at`/`checkedAt`/`nextDueAt` while killing the cleared state. Both severe shapes
+reproduced deterministically pre-fix — the feed lets the corrupt stamp through: over a corrupt
+`1e16` cleared stamp plus a settled baseline check, `mainCheckForPoll` returned `cleared: true`
+at `1e16`; over a corrupt `1e16` merge_done plus the real post-check merge it returned the corrupt
+commit as the covered sha.
+
+Fix: the window scan reads each event's stamp through `eventTs`, the one home of the
+usable-instant test, and skips a null stamp — a corrupt stamp reads as no data: it neither becomes
+the newest check, nor joins the merge_done pairing, nor holds the cleared state (the same boundary
+the red-window scan uses, INV-AZ4). Two regression tests in test/status-polls.test.ts watched the
+failure pre-fix (2 fail on the unfixed tree) and pass after. INV-T1 in docs/invariants.md
+extended: guarantee sentence, Binds gains `scanMainCheckWindow`, Pinned-by cites the two new
+titles.
+
+**Validation gap:** none — the two new regression tests reproduced and confirmed both shapes deterministically on the unfixed tree (cleared-badge hijack, corrupt sha attribution) before the fix; nothing was missing.
+
 ### `this repo's docs/invariants.md is honest` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
