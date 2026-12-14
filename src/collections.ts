@@ -75,10 +75,11 @@ export function filterKeepPositions<T>(items: readonly T[], keep: (item: T) => b
  * (doctor/doctor-project-checks.ts), the multi-runner base tally
  * (orchestrator/orchestrator-scheduling.ts), the running/idle per-base permit tallies
  * (scheduling/claims.ts), the live-series first-word tally
- * (prompt/notes-backlog.ts), and the post-merge review rejections' per-role tally
- * (review/post-merge-review.ts) — the exit-summary round's outcome tally
- * (cli/cli-start-summary.ts) seeds its own copy of this step inline — so those sites cannot
- * drift on how a missing key is seeded. */
+ * (prompt/notes-backlog.ts), the post-merge review rejections' per-role tally
+ * (review/post-merge-review.ts), the issues mirror's fix-walk issue tally
+ * (github/issue-close.ts's groupFixWalk), and the prompt anchor's changed-file rank tally
+ * (prompt/since-last-run.ts's rankedFiles) — so those sites cannot drift on how a missing
+ * key is seeded. */
 export function increment<K>(map: Map<K, number>, key: K): void {
   map.set(key, (map.get(key) ?? 0) + 1);
 }
@@ -87,8 +88,9 @@ export function increment<K>(map: Map<K, number>, key: K): void {
  * sibling of `increment`, the single home of the `record[key] = (record[key] ?? 0) + n`
  * step (the seed matters because `noUncheckedIndexedAccess` reads every entry as possibly
  * undefined), shared by the failure digest's outcome tally per role (failure-data.ts), the
- * usage report's window role totals (report-render.ts), and its per-day fold's run and cost
- * tallies (report-usage-fold.ts), so those sites cannot drift on how a missing key is seeded. The
+ * usage report's window role totals (report-render.ts), its per-day fold's run and cost
+ * tallies (report-usage-fold.ts), and the exit-summary round's outcome tally
+ * (cli/cli-start-summary.ts), so those sites cannot drift on how a missing key is seeded. The
  * test duration reporter (test/test-durations-reporter.ts) keeps its own copy: it imports no
  * tumwater module by design, since node --test loads it into its own parent process.
  *

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import type { TumwaterConfig } from "../config/config-schema.js";
+import { increment } from "../collections.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { resolvedGitBin } from "../git/git-run.js";
 import { currentBranchFromHeadFile, targetBranch } from "../git/git.js";
@@ -140,7 +141,7 @@ function rankedFiles(commits: ParsedCommit[]): string[] {
   const counts = new Map<string, number>();
   for (const c of commits)
     for (const f of c.files) {
-      counts.set(f, (counts.get(f) ?? 0) + 1);
+      increment(counts, f);
     }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([f]) => f);
 }

@@ -8,7 +8,7 @@
  * home of every way a run's tally is shaped.
  * `parseRunWindow` keeps `--for`'s shape and ceiling rules together with the window summary
  * they feed. */
-import { compareCodeUnits } from "../collections.js";
+import { addTo, compareCodeUnits } from "../collections.js";
 import { plural } from "../text/phrases.js";
 import { SPARSE_WINDOW_NOTE } from "../events/event-window.js";
 import { renderSummary } from "../history/history-render.js";
@@ -197,7 +197,7 @@ export function onceReport(
     if (ran > 0) {
       report.runs += ran;
       const key = state.lastResult ?? "no_change";
-      report.outcomes[key] = (report.outcomes[key] ?? 0) + 1;
+      addTo(report.outcomes, key, 1);
     } else {
       const reason =
         settled?.get(role) ??

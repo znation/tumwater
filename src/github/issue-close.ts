@@ -4,6 +4,7 @@
  * it cites the fix commits, checks each is on GitHub, and closes the issue as the operator's
  * `gh` login. */
 
+import { increment } from "../collections.js";
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { branchHead, subjectOfCommit } from "../git/git.js";
@@ -164,9 +165,6 @@ function groupFixWalk(out: string | null): Map<number, FixCommit[]> | null {
   let commit: FixCommit | null = null;
   let added = new Map<number, number>();
   let removed = new Map<number, number>();
-  const bump = (counts: Map<number, number>, n: number): void => {
-    counts.set(n, (counts.get(n) ?? 0) + 1);
-  };
   const flush = (): void => {
     if (commit === null) return;
     for (const n of new Set([...added.keys(), ...removed.keys()])) {
@@ -191,7 +189,7 @@ function groupFixWalk(out: string | null): Map<number, FixCommit[]> | null {
     if (counts === null) continue;
     const text = line.slice(1);
     if (!text.startsWith("### ")) continue;
-    for (const n of mirroredNumbersOf(text.slice(4))) bump(counts, n);
+    for (const n of mirroredNumbersOf(text.slice(4))) increment(counts, n);
   }
   flush();
   return byIssue;
