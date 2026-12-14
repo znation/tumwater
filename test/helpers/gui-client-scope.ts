@@ -18,11 +18,11 @@ export function clientRegion(name: string): string {
 export const ESC_LINE = (/^\s*const esc = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
 
 /** The script's shared server-message reader, as served — CORE_JS's serverMessage beside
- * postAction, exported for the region tests that run the row-action, wake, run-act or
- * stop-control regions alone: their postAction callbacks reach for serverMessage, so the
- * primitive must be in scope exactly as ESC_LINE is (clientScope prepends both). A one-line
+ * postAction. No test imports it: the region tests that run the row-action, wake, run-act or
+ * stop-control regions alone reach serverMessage through clientScope, which prepends it beside
+ * ESC_LINE so the primitive is in scope exactly as the served script has it. A one-line
  * const in the source keeps this regex extract exact. */
-export const SERVER_MESSAGE_LINE = (/^\s*const serverMessage = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
+const SERVER_MESSAGE_LINE = (/^\s*const serverMessage = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
 
 /** The script's shared title-casing helper, as served — format region's capitalize, exported
  * for the full-asset tests that run a single GUI_CLIENT_*_JS alone (which have no format
@@ -34,8 +34,8 @@ export const CAPITALIZE_LINE = (/^\s*const capitalize = .*$/m.exec(GUI_CLIENT_JS
  * must provide the primitive the history window phrase reaches for. */
 export const TIMESPAN_LINE = (/^\s*const timeSpan = .*$/m.exec(GUI_CLIENT_JS))?.[0] ?? "";
 
-/** Run `regions` (in order, after esc) in one scope with `inject` bound as free variables, and
- * return the declarations named in `names`. */
+/** Run `regions` (in order, after esc and the serverMessage primitive) in one scope with
+ * `inject` bound as free variables, and return the declarations named in `names`. */
 export function clientScope<T>(regions: string[], names: string[], inject: Record<string, unknown> = {}): T {
   const code = [ESC_LINE, SERVER_MESSAGE_LINE, ...regions.map(clientRegion)].join("\n");
   const keys = Object.keys(inject);

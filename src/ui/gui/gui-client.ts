@@ -147,7 +147,7 @@ const CORE_JS = String.raw`  const esc = (s) => String(s).replace(/[&<>"']/g, (c
   // The one guarded success-message read: the endpoint's JSON answer's message when it is a
   // string, else null — the success twin of errMessage, so a callback writes
   // serverMessage(d) ?? "<fallback>" and the fallback wording stays at the call site. Shared by
-  // the row-action, wake, run-act and stop-control callbacks (exported to the region tests as
+  // the row-action, wake, run-act and stop-control callbacks (extracted to the region tests as
   // SERVER_MESSAGE_LINE, like ESC_LINE, so the read cannot drift across them); callbacks that
   // read d.message directly, trusting the endpoint to set it, stay as they are. A one-line const,
   // no backticks (this is one String.raw template), so the test helper's regex extract picks up
