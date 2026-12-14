@@ -528,6 +528,54 @@ test("the Usage render chain gates the Self-check reverted runs by role chart ri
   assert.equal((chain.match(/block\("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole\(d\)\)/g) || []).length, 1);
 });
 
+test("the High-friction runs by role chart stacks per role and seriesHasAny gates it", () => {
+  interface Builders {
+    reportRoleOrder(d: ReportData): Array<[string, number]>;
+    chartRunsByRole(d: ReportData): string;
+    chartHighFrictionRunsByRole(d: ReportData): string;
+    seriesHasAny(d: ReportData, field: string): boolean;
+  }
+  const { reportRoleOrder, chartRunsByRole, chartHighFrictionRunsByRole, seriesHasAny } = clientScope<Builders>(
+    ["format", "report-chart"],
+    ["reportRoleOrder", "chartRunsByRole", "chartHighFrictionRunsByRole", "seriesHasAny"],
+  );
+  const mkDay = (date: string, runsByRole: Record<string, number>, extra: Partial<ReportDay> = {}): ReportDay => ({
+    date, tokensOut: 0, runsByRole, costByRole: {}, commits: 0, costUsd: 0, featuresDone: 0, bugsFixed: 0, ...extra,
+  });
+  const totals = zeroReportTotals();
+  const mk = (series: ReportDay[]): ReportData => ({ days: 2, from: "2026-09-01", to: "2026-09-02", series, totals, coversFullWindow: true });
+  const data = mk([
+    mkDay("2026-09-01", { feature: 3 }, { highFrictionRunsByRole: { feature: 2, bugfix: 1 } }),
+    mkDay("2026-09-02", { feature: 1 }, { highFrictionRunsByRole: { qa: 1 } }),
+  ]);
+  const titles = (svg: string) => [...svg.matchAll(/<rect [^>]*><title>([^<]*)<\/title><\/rect>/g)].map((r) => r[1]!);
+  const ts = titles(chartHighFrictionRunsByRole(data));
+  assert.equal(ts.length, 3);
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · feature: 2 high-friction runs")));
+  assert.ok(ts.some((t) => t.includes("2026-09-01 · bugfix: 1 high-friction run")));
+  assert.ok(ts.some((t) => t.includes("2026-09-02 · qa: 1 high-friction run")));
+  const legendOf = (svg: string) => svg.slice(svg.indexOf("<div class='legend'>"));
+  assert.equal(legendOf(chartHighFrictionRunsByRole(data)), legendOf(chartRunsByRole(data)));
+  const plain = mk([mkDay("2026-09-01", { feature: 1 }), mkDay("2026-09-02", { feature: 1 }, { highFrictionRunsByRole: { feature: 0 } })]);
+  assert.equal(seriesHasAny(plain, "highFrictionRunsByRole"), false);
+  assert.equal(seriesHasAny(data, "highFrictionRunsByRole"), true);
+  const onlyHighFriction = mk([mkDay("2026-09-01", {}, { highFrictionRunsByRole: { clean: 1 } }), mkDay("2026-09-02", {})]);
+  assert.ok(reportRoleOrder(onlyHighFriction).some(([role]) => role === "clean"));
+  assert.ok(titles(chartHighFrictionRunsByRole(onlyHighFriction)).some((t) => t.includes("clean: 1 high-friction run")));
+});
+
+test("the Usage render chain gates the High-friction runs by role chart right after Self-check reverted runs by role", () => {
+  const chain = [GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS].join("\n");
+  const selfCheck = chain.indexOf('block("Self-check reverted runs by role"');
+  const highFriction = chain.indexOf('block("High-friction runs by role"');
+  const merged = chain.indexOf('block("Merged by role"');
+  assert.ok(selfCheck >= 0, "the Self-check reverted runs by role term exists");
+  assert.ok(highFriction > selfCheck, "High-friction runs by role sits after Self-check reverted runs by role");
+  assert.ok(highFriction < merged, "High-friction runs by role sits before Merged by role");
+  assert.match(chain, /seriesHasAny\(d, "highFrictionRunsByRole"\) \? block\("High-friction runs by role", chartHighFrictionRunsByRole\(d\)\) : ""/);
+  assert.equal((chain.match(/block\("High-friction runs by role", chartHighFrictionRunsByRole\(d\)\)/g) || []).length, 1);
+});
+
 test("the Merged by role chart stacks per role and seriesHasAny gates it", () => {
   interface Builders {
     reportRoleOrder(d: ReportData): Array<[string, number]>;

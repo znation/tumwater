@@ -49,7 +49,7 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // Object.prototype key whose inherited value would otherwise seed the counter and satisfy
   // the membership test (the browser twin of addTo's fix; BUGS.md 2026-10-10).
   function reportRoleOrder(data) {
-    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole", "compactionsByRole", "checkpointCompactionsByRole", "cutOffRunsByRole", "selfCheckRevertedRunsByRole"]);
+    return tallyAcross(data.series, ["runsByRole"], ["costByRole", "notionalByRole", "rejectionsByRole", "revisionsByRole", "refusalsByRole", "imageReroutesByRole", "failedRunsByRole", "mergeFailedByRole", "commitsByRole", "mergedByRole", "droppedReviewsByRole", "compactionsByRole", "checkpointCompactionsByRole", "cutOffRunsByRole", "selfCheckRevertedRunsByRole", "highFrictionRunsByRole"]);
   }
 
   // X-axis labels: MM-DD, thinned to at most seven, counted back from the newest day so today
@@ -510,6 +510,12 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   // two lines.
   function chartSelfCheckRevertedRunsByRole(data) {
     return roleStackChart(data, "selfCheckRevertedRunsByRole", (n) => plural(n, "self-check reverted run"), countAxis, true);
+  }
+  // High-friction runs per role, the browser twin of the report's "High-friction runs by
+  // role" line — changed runs past both thrash thresholds — drawn beside the cut-off and
+  // self-check-reverted charts as the report prints the three lines.
+  function chartHighFrictionRunsByRole(data) {
+    return roleStackChart(data, "highFrictionRunsByRole", (n) => plural(n, "high-friction run"), countAxis, true);
   }
   // Merges that were blocked or conflicted, per role, drawn the same way.
   function chartMergeFailuresByRole(data) {

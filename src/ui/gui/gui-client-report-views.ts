@@ -217,6 +217,7 @@ export const GUI_CLIENT_REPORT_VIEWS_JS = String.raw`
       (seriesHasAny(d, "failedRunsByRole") ? block("Failed runs by role", chartFailedRunsByRole(d)) : ""),
       (seriesHasAny(d, "cutOffRunsByRole") ? block("Cut-off runs by role", chartCutOffRunsByRole(d)) : ""),
       (seriesHasAny(d, "selfCheckRevertedRunsByRole") ? block("Self-check reverted runs by role", chartSelfCheckRevertedRunsByRole(d)) : ""),
+      (seriesHasAny(d, "highFrictionRunsByRole") ? block("High-friction runs by role", chartHighFrictionRunsByRole(d)) : ""),
       (seriesHasAny(d, "mergedByRole") ? block("Merged by role", chartMergedByRole(d)) : ""),
       (!d.role && seriesHasAny(d, "runsByModel") ? block("Runs by model", chartRunsByModel(d)) : ""),
       (!d.role && seriesHasAny(d, "failedRunsByModel") ? block("Failed runs by model", chartFailedRunsByModel(d)) : ""),
