@@ -675,6 +675,27 @@ test("a refusal and a malformed answer come back as ok false without a throw", a
   assert.equal(messageless.ok, false);
 });
 
+test("an answer whose ok is neither true nor false-with-message reads as the plugin's disagreement", async () => {
+  const missing = await runTeamControl("pause", "/repo", async () => ({
+    ok: true as const,
+    value: { contract: 1 },
+  }));
+  assert.equal(missing.ok, false);
+  assert.match(missing.message, /does not understand/);
+  const truthy = await runTeamControl("stop", "/repo", async () => ({
+    ok: true as const,
+    value: { contract: 1, ok: "yes" },
+  }));
+  assert.equal(truthy.ok, false);
+  assert.match(truthy.message, /does not understand/);
+  const messagelessRefusal = await runTeamControl("wake", "/repo", async () => ({
+    ok: true as const,
+    value: { contract: 1, ok: false },
+  }));
+  assert.equal(messagelessRefusal.ok, false);
+  assert.match(messagelessRefusal.message, /does not understand/);
+});
+
 test("the plugin's agent tool names equal PASEO_AGENT_TOOLS", () => {
   const text = fs.readFileSync(path.join(PLUGIN, "server", "agent-tools.ts"), "utf8");
   const found = [...text.matchAll(/^\s*name: "([a-z_]+)",$/gmu)].map((m) => m[1] ?? "");
