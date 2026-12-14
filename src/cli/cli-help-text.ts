@@ -371,11 +371,14 @@ Usage:
   tumwater backlog [--ready] [--held] [--grep <text>] [-f/--follow] [--json]
                                    Show planned features, open bugs, and open questions (the
                                    dashboards' backlog view); --json prints machine-readable
-                                   backlog data — the three entry arrays, each row carrying
-                                   position, title and body, plus — on a row whose heading carries
-                                   a filing stamp — since and ageDays, the same pair the entry's
-                                   own list prints; position is the 1-based number the
-                                   entry's own list prints and plan|bug --show/--cancel <n> or
+                                   backlog data — the plans, bugs, questions, holds, inProgress
+                                   keys: plan and bug rows carry position, title, body, hold,
+                                   inProgress, plus — on a row whose heading carries a filing
+                                   stamp — since and ageDays, the same pair the entry's own list
+                                   prints; question rows carry position, title, body, askedBy,
+                                   plus the same pair on a dated heading; position is the
+                                   1-based number the entry's own list prints and plan|bug
+                                   --show/--cancel <n> or
                                    questions answer <n> take; a series with two or more
                                    blocked parts prints as one heading (--json still lists every
                                    entry); an entry a role is

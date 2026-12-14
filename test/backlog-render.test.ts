@@ -4,10 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { backlogPayload } from "../src/backlog/backlog.js";
 import { readyBacklog, heldBacklog, grepBacklog, positionBacklog, renderBacklogMarkdown, type BacklogView } from "../src/backlog/backlog-render.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { runCli } from "./helpers/cli-harness.js";
+import { oneLine } from "./helpers/oracles.js";
 
 const PLANS_MD = `# Plans
 
@@ -632,4 +634,74 @@ test("filtered rows keep their own hold/inProgress and unfiltered position", () 
   assert.equal(ready.plans[0]!.hold, null);
   assert.equal(ready.plans[0]!.inProgress, null);
   assert.deepEqual(ready.bugs.map((b) => b.inProgress), ["bugfix-2", null]);
+});
+
+// The backlog stanza's three --json field lists and the positioned payload behind them:
+// positionBacklog's rows and the document it returns are the payload `tumwater backlog --json`
+// prints (cmdBacklog positions the view once), so the stanza's lists deepEqual the builders'
+// actual keys in insertion order — the contract the init and questions keys checks in
+// help.test.ts pin — and a row key added to positionBacklog without the stanza growing fails
+// here naming the extra key.
+
+/** The keys-check view: an undated plan and bug (the base row keys), a dated plan and bug
+ * (the filing stamp's since/ageDays pair), and questions — one carrying an `(asked by …)`
+ * clause with a filing stamp, one undated — with holds and inProgress passed so every plan/bug
+ * row carries both keys. */
+const BACKLOG_KEYS_VIEW: BacklogView = {
+  plans: [
+    { title: "Show open bugs (planned 2026-09-25)", body: "b" },
+    { title: "Undated plan", body: "b" },
+  ],
+  bugs: [
+    { title: "Logs rotate (reported 2026-09-25)", body: "b" },
+    { title: "Undated bug", body: "b" },
+  ],
+  questions: [
+    { title: "Which backend? (asked by feature-1 2026-10-01)", body: "b" },
+    { title: "Undated question", body: "b" },
+  ],
+  holds: { plans: [null, null], bugs: [null, null] },
+  inProgress: { plans: [null, null], bugs: ["bugfix-1", null] },
+};
+
+/** One field list out of the backlog topic: the pattern quotes the amended stanza wording, and
+ * the captured list splits on commas like the init and questions checks'. */
+function backlogFieldList(topic: string, pattern: RegExp): string[] {
+  const match = pattern.exec(topic);
+  assert.ok(match, `the backlog topic no longer carries ${pattern}`);
+  return match[1]!.split(",").map((word) => word.trim()).filter((word) => word.length > 0);
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertBacklogFields(surface: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help backlog's ${surface} field list drifted from the builder's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("backlog help's --json field lists deepEqual the positioned payload's keys", () => {
+  const topic = oneLine(helpTopic("backlog")!);
+  const out = positionBacklog(BACKLOG_KEYS_VIEW, Date.parse("2026-12-14T00:00:00Z"));
+
+  // The document's top-level keys: the three entry arrays plus holds and inProgress.
+  assertBacklogFields(
+    "document's",
+    backlogFieldList(topic, /backlog data — the ((?:\w+, )+\w+) keys:/),
+    Object.keys(out),
+  );
+
+  // Plan/bug rows: the base five on an undated row; the dated row adds the clause's pair.
+  const rowList = backlogFieldList(topic, /plan and bug rows carry ((?:\w+, )+\w+), plus/);
+  assertBacklogFields("plan rows'", rowList, Object.keys(out.plans[1]!));
+  assertBacklogFields("bug rows'", rowList, Object.keys(out.bugs[1]!));
+  assert.deepEqual(Object.keys(out.plans[0]!), [...rowList, "since", "ageDays"]);
+  assert.deepEqual(Object.keys(out.bugs[0]!), [...rowList, "since", "ageDays"]);
+
+  // Question rows: the base four on an undated row; the dated asker row adds the same pair.
+  const questionList = backlogFieldList(topic, /question rows carry ((?:\w+, )+\w+), plus/);
+  assertBacklogFields("question rows'", questionList, Object.keys(out.questions[1]!));
+  assert.deepEqual(Object.keys(out.questions[0]!), [...questionList, "since", "ageDays"]);
 });
