@@ -53,7 +53,7 @@ test("parseCountFlag's optional max caps the value with the shared wording", () 
 test("parseCountFlag refuses a flag-looking value as a slipped flag, not a malformed count", () => {
   // `logs -n --json` (or any `--`-token) is a rival flag in the count's slot, never a
   // count — refuse it with rejectFlagLookingValue's shared wording instead of reporting
-  // the dropped flag as a malformed count ("got \"--json\""). A single-dash token stays a
+  // the dropped flag as a malformed count (got "--json"). A single-dash token stays a
   // malformed count, so `-5` still reads as the positive-integer error.
   const r = expectFail(() => parseCountFlag("-n", "--json"));
   assert.equal(r.code, 1);
@@ -64,7 +64,7 @@ test("parseCountFlag refuses a flag-looking value as a slipped flag, not a malfo
 
 test("parsePositionFlag refuses a flag-looking value as a slipped flag, not a malformed position", () => {
   // The position twin carries the same guard: `--cancel --json` names its own slipped
-  // flag rather than reporting "(got \"--json\")" as a bad position number.
+  // flag rather than reporting (got "--json") as a bad position number.
   const r = expectFail(() => parsePositionFlag("--cancel", "--json", "--cancel 2"));
   assert.equal(r.code, 1);
   assert.match(r.stderr, /--cancel needs a value \(the next token "--json" is a flag, not a value\)/);

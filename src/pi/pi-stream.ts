@@ -159,7 +159,7 @@ const TRANSIENT_SERVER_TIMEOUT = /predict stream timed out/i;
 /** The provider rejecting the request with HTTP 429 — rate limiting. This is the world saying
  * "later", not the session failing: the team's single largest error source (BUGS.md 2026-09-21)
  * and by definition retryable. Matched against every error text feedLine sees, since pi renders
- * the provider's status and message variously ("429 \"Rate limit exceeded\"", OpenAI's
+ * the provider's status and message variously (429 "Rate limit exceeded", OpenAI's
  * "Too Many Requests"). Retry-After, when the provider echoes it into the error text, is
  * captured in retryAfterSeconds. Module-private: only PiStreamParser.feedLine matches it. */
 const TRANSIENT_RATE_LIMIT = /\b429\b|too many requests|rate limit/i;

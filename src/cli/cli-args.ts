@@ -231,7 +231,7 @@ export function parseCountFlag(flag: string, raw: string | undefined, max?: numb
   // A `--`-token in the count's slot is the operator's slipped value (`logs -n --json`, a
   // `--cancel --json`), never a count — counts never start with `-`, so refuse it up front
   // with rejectFlagLookingValue's shared wording instead of reporting the dropped flag as a
-  // malformed count ("got \"--json\""). A single-dash token like `-5` is a malformed count
+  // malformed count (got "--json"). A single-dash token like `-5` is a malformed count
   // and still reads as one. The sibling parsePositionFlag applies the same guard.
   rejectFlagLookingValue(flag, raw);
   const n = parsePositiveInt(raw);
@@ -253,7 +253,7 @@ export function parsePositionFlag(flag: string, raw: string | undefined, example
   if (raw === undefined) fail(`${flag} needs a position number (e.g. \`${example}\`)`);
   // The same slipped-`--`-flag guard parseCountFlag applies: a position never starts with
   // `-`, so `--cancel --json` (or any `--`-token) names its own slipped flag rather than
-  // reporting "(got \"--json\")" as a malformed position number.
+  // reporting (got "--json") as a malformed position number.
   rejectFlagLookingValue(flag, raw);
   const n = parsePositiveInt(raw);
   if (n === null) fail(`${flag} needs a positive integer${gotSuffix(raw)}${decimalSlipClause(raw, "positive")}`);
@@ -395,7 +395,7 @@ export function parseDurationFlag(flag: string, raw: string | undefined): number
   // never a duration — durations never start with `-` — so refuse it up front with
   // rejectFlagLookingValue's shared wording, the same guard history's --result/--model/--by,
   // reviews --status and role-command's write flags apply, instead of misreading the next
-  // flag as a duration and reporting it as malformed ("got \"--json\"").
+  // flag as a duration and reporting it as malformed (got "--json").
   rejectFlagLookingValue(flag, raw);
   const ms = parseDurationMs(raw);
   if (ms === null)

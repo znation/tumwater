@@ -131,8 +131,8 @@ test("history --summary --by model tallies runs per model", async () => {
   assert.match(bare.stderr, /history --by needs role or model/);
   // A flag-looking value is a slipped value, not a bad grouping: `--by --json` must name
   // the slip with the shared needs-a-value wording (the same guard --result/--model
-  // apply), not misread `--json` as a `--by` grouping and report "must be one of
-  // role, model (got \"--json\")".
+  // apply), not misread `--json` as a `--by` grouping and report must be one of
+  // role, model (got "--json").
   const flagged = await cli(repo, "history", "--summary", "--by", "--json");
   assert.notEqual(flagged.code, 0);
   assert.match(flagged.stderr, /history --by needs a value \(the next token \"--json\" is a flag, not a value\)/);
@@ -205,7 +205,7 @@ test("history --model/--result followed by a flag names the forgotten value in t
   writeModelFixture(repo);
   // `history --role feature --model --last`: --role (not a positional) routes to the listing
   // form, which would otherwise treat "--last" as a model filter and exit 0 showing nothing
-  // ("no runs on model \"--last\""). The flag-looking-value guard refuses up front.
+  // (no runs on model "--last"). The flag-looking-value guard refuses up front.
   const model = await cli(repo, "history", "--role", "feature", "--model", "--last");
   assert.notEqual(model.code, 0);
   assert.match(model.stderr, /history --model needs a value \(the next token "--last" is a flag, not a value\)/);

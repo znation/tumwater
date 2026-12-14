@@ -246,7 +246,7 @@ function historySummaryGroup(q: HistoryQuery): boolean {
   // in the value slot is the operator's slipped value (`--by --json`): refuse it up front
   // with rejectFlagLookingValue's shared wording — the same guard --result and --model
   // apply — instead of misreading the next flag as a `--by` value and reporting it as a
-  // bad grouping ("must be one of role, model (got \"--json\")").
+  // bad grouping (must be one of role, model (got "--json")).
   const byRaw = rejectFlagLookingValue("history --by", flagValue(q.rest, "--by"));
   let byModel = false;
   if (q.rest.includes("--by")) {

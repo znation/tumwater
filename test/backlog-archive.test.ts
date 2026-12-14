@@ -313,7 +313,7 @@ test("archiveFinishedOnMain commits the bulk move on the base branch, and refuse
 });
 
 test("tumwater archive dispatches through the CLI to archive finished entries and commit, then finds nothing", async () => {
-  // cli.ts's `case \"archive\"` glue (arg rejection, ready-repo gate, cmdArchive dispatch) was
+  // cli.ts's `cmdArchiveCase` glue (arg rejection, ready-repo gate, cmdArchive dispatch) was
   // reached only through the archiveFinishedOnMain unit tests, never by a spawned `tumwater`
   // command; a dispatch regression (a wrong import or gate) would pass those yet break the CLI.
   const root = await initializedRepo();

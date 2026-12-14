@@ -1,4 +1,4 @@
-/** The backend-neutral agent runner (plans/agent-backends.md \"The seam\"): everything a run
+/** The backend-neutral agent runner (plans/agent-backends.md "The seam"): everything a run
  * needs regardless of which agent it drives — the watchdog wiring, abort, and stderr capture.
  * The backend (src/agent/agent-backend.ts, with
  * pi in src/pi/pi-backend.ts) provides the argv/stdin/env, the native-to-canonical stdout
