@@ -123,3 +123,59 @@ test("observeAccount converts resetsAt to ms and round-trips", () => {
   assert.equal(out?.windows.five_hour?.resetsAt, 1_700_000_000_000, "unix seconds stored as epoch ms");
   assert.deepEqual(readAccount(root, "codex", 42_000), out);
 });
+
+test("readAccount: a corrupt stamp reads as no reset time, never as a deadline no clock reaches", () => {
+  const root = tmpdir();
+  // 1e16 is finite but past Date's ±8.64e15 range (year 318870); -5 is negative. Both are
+  // corrupt instants: the window keeps its reported status with no resetsAt, rather than a
+  // "reset" that hides a limit or a countdown no clock reaches.
+  writeFileDeep(accountPath(root, "codex"),
+    '{"billing":"subscription","observedAt":2000,"windows":{' +
+      '"five_hour":{"status":"rejected","resetsAt":1e16,"observedAt":2000},' +
+      '"seven_day":{"status":"allowed","resetsAt":-5,"observedAt":2000}}}');
+  const read = readAccount(root, "codex", 5_000);
+  assert.equal(read?.windows.five_hour?.status, "rejected", "a past-range stamp is not a reset");
+  assert.equal(read?.windows.five_hour?.resetsAt, undefined, "no countdown from a corrupt stamp");
+  assert.equal(read?.windows.seven_day?.status, "allowed", "a negative stamp does not flip to reset");
+  assert.equal(read?.windows.seven_day?.resetsAt, undefined);
+  assert.equal(read?.observedAt, 2_000, "the usable top-level stamp still reads");
+});
+
+test("readAccount: a past-Date-range top-level observedAt reads as no subscription", () => {
+  const root = tmpdir();
+  // The torn-file rule: "usable" is dateStamp's rule — a finite past-range stamp is not a
+  // usable instant, so the file reads as absent and the next run re-observes billing.
+  writeFileDeep(accountPath(root, "codex"),
+    '{"billing":"subscription","observedAt":1e16,"windows":{}}');
+  assert.equal(readAccount(root, "codex"), null, "year 318870 is not an instant this clock reads");
+});
+
+test("readAccount: a corrupt per-window observedAt falls back to the file's", () => {
+  const root = tmpdir();
+  writeFileDeep(accountPath(root, "claude"),
+    '{"billing":"subscription","observedAt":2000,"windows":{' +
+      '"five_hour":{"status":"allowed","observedAt":1e16}}}');
+  const read = readAccount(root, "claude", 5_000);
+  assert.equal(read?.windows.five_hour?.observedAt, 2_000, "the file's stamp heals the window's");
+});
+
+test("observeAccount: a corrupt wire resetsAt is never saved", () => {
+  const root = tmpdir();
+  // 1e13 unix seconds would convert to 1e16 ms — past Date's range. The writer drops it
+  // rather than saving an instant no reader can use; a usable one still round-trips.
+  const out = observeAccount(root, "codex", {
+    billing: "subscription",
+    rateWindows: [
+      { type: "five_hour", status: "allowed", resetsAt: 1e13 },
+      { type: "seven_day", status: "allowed", resetsAt: 1_700_000_000 },
+    ],
+  }, 42_000);
+  assert.equal(out?.windows.five_hour?.resetsAt, undefined, "past-range resetsAt dropped");
+  assert.equal(out?.windows.seven_day?.resetsAt, 1_700_000_000_000, "a usable one round-trips");
+  const raw = JSON.parse(fs.readFileSync(accountPath(root, "codex"), "utf8")) as {
+    windows: Record<string, { resetsAt?: number }>;
+  };
+  const fh = raw.windows.five_hour;
+  assert.ok(fh, "the window was saved");
+  assert.equal(Object.hasOwn(fh, "resetsAt"), false, "and never reaches the file");
+});

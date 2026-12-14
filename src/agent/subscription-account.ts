@@ -9,16 +9,19 @@
  * The file is a cache, never a source of truth: a run that reports billing overwrites it, and a
  * missing or unreadable file reads as "no subscription". `resetsAt` is stored as epoch
  * milliseconds (the run parser reports unix seconds; observeAccount converts once here), so
- * consumers compare it to `Date.now()` directly. The claude account (src/agent/claude/
- * claude-account.ts) is this module specialized to the "claude" backend: for its file the
- * logical `plan` field is stored under the historical key `subscriptionType`, so claude's file
- * keeps today's shape. */
+ * consumers compare it to `Date.now()` directly. Stamps read and write through dateStamp: a
+ * corrupt one (negative, or finite but past Date's ±8.64e15 range) is never stored or read
+ * back as a reset time — the window keeps its reported status, with no countdown. The claude
+ * account (src/agent/claude/claude-account.ts) is this module specialized to the "claude"
+ * backend: for its file the logical `plan` field is stored under the historical key
+ * `subscriptionType`, so claude's file keeps today's shape. */
 import { writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber, isJsonObject, setOwn } from "../files/json-object.js";
 import { cachedJsonBodyByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { accountPath } from "../paths.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RateWindow } from "../pi/pi-stream-types.js";
+import { dateStamp } from "../text/datetime.js";
 
 /** How a backend's run is paid for: a subscription, or API credit (an API key or a
  * third-party provider). */
@@ -159,7 +162,10 @@ function readAccountBody(file: string): Record<string, unknown> | null {
 /** Read the persisted account state for a backend, or null when it is absent or unreadable. A
  * file without a usable top-level `observedAt` reads as absent (the plan's torn-file rule),
  * and a window whose `resetsAt` is at or before `now` reads back with `status: "reset"` — the
- * reader, not every consumer, decides that the window no longer limits. */
+ * reader, not every consumer, decides that the window no longer limits. Both stamps read
+ * through dateStamp: "usable" is a non-negative instant within Date's ±8.64e15 range, so a
+ * finite past-range stamp (JSON `1e16`, year 318870) reads as absent rather than winning
+ * every `now - stamp` comparison its consumers fold. */
 export function readAccount(
   root: string,
   backend: string,
@@ -169,7 +175,7 @@ export function readAccount(
   if (doc === null) return null;
   const billing =
     doc.billing === "subscription" || doc.billing === "api" ? (doc.billing) : undefined;
-  const observedAt = finiteNumber(doc.observedAt, Number.NaN);
+  const observedAt = dateStamp(doc.observedAt, Number.NaN);
   if (billing === undefined || !Number.isFinite(observedAt)) return null;
   const windows: Record<string, SubscriptionWindow> = {};
   if (isJsonObject(doc.windows)) {
@@ -188,15 +194,18 @@ export function readAccount(
 
 /** One window entry from the file, healed: a non-object or a status-less entry is dropped, a
  * missing per-window `observedAt` falls back to the file's, and a past `resetsAt` flips the
- * status to `reset` and drops the overage flags. */
+ * status to `reset` and drops the overage flags. A corrupt stamp (negative, or finite but
+ * past Date's range — `1e16` is year 318870) reads as no reset time: the window keeps its
+ * reported status with no countdown, rather than a "reset" that hides a limit or a
+ * 300,000-year "resets in" that no clock reaches. */
 function readWindow(
   value: unknown,
   fileObservedAt: number,
   now: number,
 ): SubscriptionWindow | undefined {
   if (!isJsonObject(value) || typeof value.status !== "string") return undefined;
-  const observedAt = finiteNumber(value.observedAt, fileObservedAt);
-  const resetsAt = finiteNumber(value.resetsAt, Number.NaN);
+  const observedAt = dateStamp(value.observedAt, fileObservedAt);
+  const resetsAt = dateStamp(value.resetsAt, Number.NaN);
   const resets = Number.isFinite(resetsAt);
   // utilization heals like the two stamps above: JSON's `1e999` parses to Infinity, and a
   // non-finite fraction would render as `Infinity%` in the badges and poison the
@@ -280,12 +289,17 @@ export function observeAccount(
 /** One run's rate-window reading in the file's shape: unix-seconds `resetsAt` becomes epoch ms,
  * and absent optional fields stay absent. */
 function windowFromRun(w: RateWindow, now: number): SubscriptionWindow {
-  // The write choke point heals utilization like readWindow does, so a non-finite value
-  // handed straight to observeAccount can never re-enter the file through a save.
+  // The write choke point heals stamps and utilization like the readers do, so a corrupt
+  // value handed straight to observeAccount can never re-enter the file through a save:
+  // unix seconds convert once here, and only a usable instant is stored.
   const utilization = finiteNumber(w.utilization, undefined);
+  const resetsAt = dateStamp(
+    typeof w.resetsAt === "number" ? w.resetsAt * 1000 : Number.NaN,
+    Number.NaN,
+  );
   return {
     status: w.status,
-    ...(typeof w.resetsAt === "number" ? { resetsAt: w.resetsAt * 1000 } : {}),
+    ...(Number.isFinite(resetsAt) ? { resetsAt } : {}),
     ...(utilization !== undefined ? { utilization } : {}),
     ...(typeof w.overageStatus === "string" ? { overageStatus: w.overageStatus } : {}),
     ...(w.isUsingOverage === true ? { isUsingOverage: true } : {}),

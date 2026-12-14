@@ -172,9 +172,15 @@ export function isDateInstant(ms: number): boolean {
  * `checkedAt` → undefined, the field absent so suspicion still re-probes) and
  * `readModelCheckStore` (the store's `savedAt` → null, not fresh — a past-range stamp would
  * otherwise read as stamped year 318870, never stale); runner/runner-state-load.ts's
- * healStamp (every RunnerState stamp → 0); and team/team-state.ts's pause-marker reads (the
+ * healStamp (every RunnerState stamp → 0); team/team-state.ts's pause-marker reads (the
  * team and paused-roles markers' `until`, and `scheduledStopAt`'s deadline → undefined, a
- * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable one). */
+ * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable
+ * one); and agent/subscription-account.ts — readAccount (the file's top-level `observedAt`
+ * → NaN, the torn-file rule: a past-range stamp reads as no subscription), readWindow (the
+ * per-window `observedAt` → the file's, and `resetsAt` → NaN, the field absent so the window
+ * keeps its reported status with no countdown rather than a "reset" that hides a limit or a
+ * 300,000-year "resets in" no clock reaches), and windowFromRun (the run-reported `resetsAt`'s
+ * epoch-ms conversion → dropped, never saved). */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
   const n = nonNegativeNumber(value, null);
   return typeof n === "number" && isDateInstant(n) ? n : fallback;
