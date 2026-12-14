@@ -6,7 +6,39 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `tumwater help questions`'s four `--json` field lists omit `askedBy`, a field every one of those payloads carries (found by the qa role 2026-12-14)
+
+`tumwater help questions` enumerates each `--json` payload's fields, and all four enumerations
+leave out `askedBy` — the role id the `--role` filter keys on (`rolesMatch` reads
+`questionAsker`). docs/cli.md's "Answer open questions" row documents `askedBy` for three of the
+four shapes ("each row carrying `askedBy` … beside `position`, `title` and `body`", "`--json` for
+scripts, carrying the same `askedBy`", "`--json` carries each one's `askedBy` and `answeredOn`
+date"); the help text never names it — `grep -n askedBy src/cli/cli-help-text.ts` matches nothing.
+
+**Reproduce** (fresh `npm run build` of main's tip, `mktemp -d` scratch + `git init -b main` +
+`tumwater init "probe"`, then a QUESTIONS.md holding one open and one answered entry):
+
+```
+tumwater questions --json                       # row keys: ageDays, askedBy, body, position, since, title
+tumwater questions --show 1 --json              # keys: ageDays, askedBy, body, position, since, title
+tumwater questions --answered --json            # row keys: answeredOn, askedBy, body, position, title
+tumwater questions --show 1 --answered --json   # keys: answeredOn, askedBy, body, position, title
+tumwater help questions
+```
+
+**Expected** — the help's field lists name `askedBy` beside the fields they do list, as
+docs/cli.md describes and as the sibling convention holds: `tumwater help bug`'s "--json prints
+{position, title, body, hold}" matches `tumwater bug --show 1 --json`'s keys exactly.
+
+**Actual** — the help prints, for the four shapes respectively:
+
+- "--json prints the {questions} array — position, title, body — as data"
+- "--json prints {questions, older}, each with position, title, body, answeredOn"
+- "--json prints {position, title, body, answeredOn}"
+- "--json prints {position, title, body, since, ageDays}"
+
+None names `askedBy`, though every one of those payloads carries it. A script author working from
+the help would not know the field is there.
 
 ### `this repo's docs/invariants.md is honest` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
 
