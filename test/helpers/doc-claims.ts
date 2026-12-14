@@ -8,7 +8,8 @@ import { repoRoot } from "./repo-root.js";
 
 /** A doc file's text with every whitespace run collapsed to a single space, so prose claims
  * match one regex regardless of how the markdown wraps them.
- * Readers: test/docs-config-prose.test.ts, test/docs-how-it-works-scheduling.test.ts. */
+ * Readers: test/docs-config-prose.test.ts, test/docs-how-it-works-scheduling.test.ts,
+ * test/paseo-plugin-overview.test.ts. */
 export function collapsedDocText(file: string): string {
   return fs.readFileSync(file, "utf8").replace(/\s+/g, " ");
 }
@@ -32,7 +33,8 @@ export function collapsedDocText(file: string): string {
  * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-interruptions.test.ts,
  * test/docs-how-it-works-merge-pipeline.test.ts, test/docs-how-it-works-more-controls.test.ts,
  * test/docs-how-it-works-prompts.test.ts, test/docs-how-it-works-scheduling.test.ts,
- * test/docs-how-it-works-setup-run.test.ts and test/docs-how-it-works-spend.test.ts. */
+ * test/docs-how-it-works-setup-run.test.ts, test/paseo-plugin-overview.test.ts and
+ * test/docs-how-it-works-spend.test.ts. */
 export function quotedClaim(text: string, label: string, pattern: RegExp): RegExpMatchArray {
   const match = pattern.exec(text);
   assert.ok(match, `${label}: the doc no longer contains /${pattern.source}/`);
