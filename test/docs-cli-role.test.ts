@@ -426,6 +426,44 @@ test("docs-cli-role: historyOf sums the window's usage and omits a missing model
   assert.match(row, /the model selector is omitted when the run's start is outside the read window or named no model/);
 });
 
+test("docs-cli-role: historyOf drops a run_end whose ts carries no usable instant from both the outcome list and the usage fold", async () => {
+  const repo = await freshRepo("docs-cli-role corrupt stamp");
+  const ts = 1_765_689_600_000;
+  logEvent(repo, {
+    source: "feature",
+    type: "run_end",
+    run: "1",
+    ts,
+    result: "merged",
+    tokens: 100,
+    costUsd: 1,
+  });
+  // A hand-edited stamp: finite, so a finiteness-only floor keeps the row, but past Date's
+  // ±8.64e15 ms range, so `new Date(ts)` is Invalid Date. The fold's documented rule — the
+  // usable-instant rule eventTs holds for every event stamp — drops it: no outcome slot, and
+  // its usage never folds into the role's spend ("a torn run never silently spends").
+  logEvent(repo, {
+    source: "feature",
+    type: "run_end",
+    run: "2",
+    ts: 1e16,
+    result: "changed",
+    tokens: 999,
+    costUsd: 9,
+  });
+  const { recentOutcomes, usage } = historyOf(repo, "feature");
+  assert.equal(recentOutcomes.length, 1, "the corrupt-stamp run_end took an outcome slot");
+  assert.equal(recentOutcomes[0]!.result, "merged");
+  assert.deepEqual(usage, {
+    tokens: 100,
+    costUsd: 1,
+    notionalCostUsd: 0,
+    promptTokens: 0,
+    cacheReadTokens: 0,
+    preEditPromptTokens: 0,
+  });
+});
+
 test("docs-cli-role: the recent-runs bullet carries time, result, model, duration, usage and summary in order", async () => {
   const repo = await freshRepo("docs-cli-role bullets");
   const p = rolePayload(repo, "feature", NO_MODELS);

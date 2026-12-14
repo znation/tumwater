@@ -940,11 +940,11 @@ test("the role drawer shows the recent run outcomes from the role payload", asyn
 });
 
 test("the role drawer's Recent outcomes title reads the em dash for a stamp Date cannot represent", async () => {
-  // role-view-history's finiteNumber floor lets a hand-edited 1e16 — finite but past Date's
-  // ±8.64e15 range — reach the drawer, where the title's new Date(ts).toLocaleString()
-  // printed "Invalid Date". The title reads the project's em-dash no-value marker, the
-  // format-region fmtClock/clockHm twin's contract; the in-range row still shows its locale
-  // clock. The corrupt row's visible age is fmtAgo's shared clamp ("just now"), untouched.
+  // role-view-history's fold reads ts through eventTs and drops a hand-edited 1e16 — finite
+  // but past Date's ±8.64e15 range — so the live path never reaches the drawer with one; the
+  // guard stands for a payload handed to the drawer directly, where the title's
+  // new Date(ts).toLocaleString() printed "Invalid Date". The corrupt row's visible age is
+  // fmtAgo's shared clamp ("just now"), untouched.
   const responses: Record<string, unknown> = {
     "/api/role?role=clean": {
       notes: null,

@@ -33,11 +33,12 @@ export function historyOf(
   const runModels = runStartModelMap(events);
   const runEnds = events.filter((ev) => ev.type === "run_end" && eventRole(ev) === role);
   // The event log is read without a shape filter, so a torn or hand-edited run_end line can
-  // carry a foreign ts/durationMs or an empty result: every consumer guards ts through eventTs
-  // (the usable-instant home — a finite-but-past-Date-range `1e16` reads as no timestamp) and
-  // durationMs through finiteNumber. A line with no usable ts or result is as unusable as an
-  // absent one, so it contributes no outcome; a non-numeric durationMs is dropped like a
-  // missing one.
+  // carry a foreign ts/durationMs or an empty result: the ts guard is the usable-instant test
+  // eventTs holds for every event stamp — the usable-instant home, where absent, non-finite, or
+  // finite past Date's ±8.64e15 ms range (like a hand edit's `1e16`) reads as no timestamp —
+  // and durationMs through finiteNumber. A line whose ts carries no usable instant or result is
+  // as unusable as an absent one: it contributes no outcome and no usage fold; a non-numeric
+  // durationMs is dropped like a missing one.
   const recentOutcomes = runEnds
     .filter((ev) => {
       return eventTs(ev) !== null && typeof ev.result === "string" && ev.result !== "";
