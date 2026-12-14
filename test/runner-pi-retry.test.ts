@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { sessionDir } from "../src/paths.js";
 import { defaultConfig } from "../src/config/config.js";
 import { configForRole, reviewConfig } from "../src/config/config-views.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { piRunResult, withPi } from "./fakes/fake-pi.js";
 import { assistantLine, errorLine } from "./fixtures/pi-events.js";
-import { makeHost, recordingFakePi, runArgs } from "./fixtures/runner-pi-fixtures.js";
+import { makeHost, recordingFakePi, reviewerGateRun, runArgs } from "./fixtures/runner-pi-fixtures.js";
 import { RoleRunner } from "../src/runner/runner.js";
 import { mergeUsage } from "../src/merge/merge-slot.js";
 
@@ -90,17 +89,7 @@ test("a 429 on a non-default reviewer seam folds that seam's hold key through fo
     cfg.provider = "omlx";
     cfg.model = "qwen";
     const { runnerPi, mergeUsage, mergeFoldProviders } = makeHost(root, cfg);
-    const result = await runnerPi.runGatePi({
-      cwd: root,
-      kind: "gate",
-      prompt: "review the change",
-      config: configForRole(cfg, "feature"),
-      sessionDir: sessionDir(root, "feature"),
-      sessionName: "tumwater-review-feature-1",
-      rawLogFile: path.join(root, "log.jsonl"),
-      nativeLogFile: path.join(root, "native.jsonl"),
-      label: "review",
-    });
+    const result = await runnerPi.runGatePi(reviewerGateRun(root, configForRole(cfg, "feature")));
     assert.equal(result.ok, true, "the retry succeeds");
     assert.equal(mergeUsage.length, 1, "the failed attempt folds through foldMergeUsage");
     assert.deepEqual(mergeFoldProviders, ["omlx"], "the reviewer storm folds omlx");
@@ -202,17 +191,7 @@ test("runGatePi gives the reviewer the same 429 retry, folding only the failed a
   });
   try {
     const { runnerPi, warns, usage, mergeUsage, sleeps } = makeHost(root);
-    const result = await runnerPi.runGatePi({
-      cwd: root,
-      kind: "gate",
-      prompt: "review the change",
-      config: defaultConfig(),
-      sessionDir: sessionDir(root, "feature"),
-      sessionName: "tumwater-review-feature-1",
-      rawLogFile: path.join(root, "log.jsonl"),
-      nativeLogFile: path.join(root, "native.jsonl"),
-      label: "review",
-    });
+    const result = await runnerPi.runGatePi(reviewerGateRun(root, defaultConfig()));
     assert.equal(result.ok, true, "the retry succeeds");
     assert.equal(usage.length, 0, "a reviewer agent run never folds through the run's authoring fold");
     assert.equal(mergeUsage.length, 1, "the failed attempt folds through foldMergeUsage; the final agent run is the caller's");

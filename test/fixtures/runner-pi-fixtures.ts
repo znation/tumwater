@@ -1,6 +1,10 @@
 import fs from "node:fs";
+import path from "node:path";
 import { RunnerPi } from "../../src/runner/runner-pi.js";
+import { sessionDir } from "../../src/paths.js";
 import { defaultConfig } from "../../src/config/config.js";
+import type { ResolvedModelConfig } from "../../src/config/config-views.js";
+import type { PiRunOptions } from "../../src/pi/pi.js";
 import type { TumwaterConfig } from "../../src/config/config-schema.js";
 import type { PiRunResult } from "../../src/pi/pi-run-result.js";
 import { fakePi } from "../fakes/fake-pi.js";
@@ -90,6 +94,24 @@ export function recordingFakePi(
     );
   }
   return fakePi(lines.join("\n"));
+}
+
+/** The post-merge review's runGatePi options: everything but `config` is fixed by the review
+ * seam (gate kind, the review prompt and session, the repo's log paths under root). Readers:
+ * runner-pi.test.ts and runner-pi-retry.test.ts. `config` varies per test — the default config,
+ * or the role config a provider-storm test pins. */
+export function reviewerGateRun(root: string, config: ResolvedModelConfig): PiRunOptions {
+  return {
+    cwd: root,
+    kind: "gate",
+    prompt: "review the change",
+    config,
+    sessionDir: sessionDir(root, "feature"),
+    sessionName: "tumwater-review-feature-1",
+    rawLogFile: path.join(root, "log.jsonl"),
+    nativeLogFile: path.join(root, "native.jsonl"),
+    label: "review",
+  };
 }
 
 export function runArgs(argsFile: string): string[] {

@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { RunnerPi } from "../src/runner/runner-pi.js";
-import { piLogPath, roleNotesPath, sessionDir } from "../src/paths.js";
+import { piLogPath, roleNotesPath } from "../src/paths.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { defaultConfig } from "../src/config/config.js";
 import { resolverConfig } from "../src/config/config-views.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { fakePi, withPi } from "./fakes/fake-pi.js";
 import { assistantLine } from "./fixtures/pi-events.js";
-import { makeHost, recordingFakePi, runArgs } from "./fixtures/runner-pi-fixtures.js";
+import { makeHost, recordingFakePi, reviewerGateRun, runArgs } from "./fixtures/runner-pi-fixtures.js";
 import { makeRoleRunner } from "./fixtures/runner-fixtures.js";
 
 // RunnerPi (src/runner/runner-pi.ts) is the pi-invocation plumbing of one role's runner: the shared
@@ -123,17 +123,7 @@ test("conflict, merge, and review runs carry no notes", async () => {
     // (merge-to-main.ts's MergeContext); merge and gate runs have their own entry points.
     await runnerPi.runRolePi(root, "resolve the conflict", "tumwater-feature-1-conflict");
     await runnerPi.runMergePi(root, "resolve the conflict", "tumwater-feature-1-conflict");
-    await runnerPi.runGatePi({
-      cwd: root,
-      kind: "gate",
-      prompt: "review the change",
-      config: defaultConfig(),
-      sessionDir: sessionDir(root, "feature"),
-      sessionName: "tumwater-review-feature-1",
-      rawLogFile: path.join(root, "log.jsonl"),
-      nativeLogFile: path.join(root, "native.jsonl"),
-      label: "review",
-    });
+    await runnerPi.runGatePi(reviewerGateRun(root, defaultConfig()));
     // One empty env line per agent run: the variable exists in neither child's environment.
     assert.equal(fs.readFileSync(env, "utf8"), "\n\n\n", "none of the three agent runs exports a notes path");
   } finally {
