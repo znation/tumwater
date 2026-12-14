@@ -7,6 +7,8 @@ import { postReviewPath } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
+import { oneLine } from "./helpers/oracles.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 
 // The `reviews` command: the post-merge review queue, via the CLI — an initialized repo,
 // child-process runs, output assertions.
@@ -538,6 +540,74 @@ test("reviews --accept <n> --json prints the accepted object", async () => {
     commit: "b".repeat(40),
     summary: "rework the docs",
   });
+});
+
+// The reviews topic's two --json brace lists — the plain stanza's `{ pending: [...] }`
+// list and the accept ack's `{role, commit, summary}` inner list — are the contract a
+// script reads when it drains the queue as data. The whole-object deepEquals above
+// behavior-pin the payload values, but nothing tied the lists to the payloads' keys: a key
+// added to or renamed in a reviews payload without the stanza's list growing ships silent
+// on the help side, the drift class the init/questions, bug/plan, backlog, history-summary,
+// prompt, role, notify and operator-acks keys-only checks were built to stop. The --show
+// object and the --requeue-dropped counts carry no brace list in their stanzas, so the two
+// lists below are the topic's whole check. The sayJson emitters in
+// src/cli/cli-review-commands.ts are module-private, so each payload is measured through a
+// cli() run on a fresh fixture repo, in the help's stanza order.
+
+/** The reviews topic's two --json brace lists' keys in stanza order: each token keeps its
+ * leading identifier, so `{ pending: [...] }` yields `pending` and the accept ack's inner
+ * `{role, commit, summary}` yields its three keys. A stanza rewording that breaks the
+ * extraction fails the count loudly, never passing silently. */
+function reviewsHelpFieldLists(topic: string): [string[], string[]] {
+  const found = oneLine(topic).match(/\{[^{}]*\}/g) ?? [];
+  assert.ok(
+    found.length === 2,
+    `the reviews topic carries ${found.length} brace lists, expected exactly two`,
+  );
+  const [pendingList, acceptedList] = found as [string, string];
+  const keys = (list: string): string[] =>
+    list
+      .replace(/[{}]/g, "")
+      .split(",")
+      .map((token) => token.trim().split(":")[0]!.trim())
+      .filter((key) => key.length > 0);
+  return [keys(pendingList), keys(acceptedList)];
+}
+
+/** The init check's drift message, naming the list whose keys moved. */
+function assertReviewsFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `reviews help's ${surface} field list drifted from the measured payload's keys — ` +
+      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("reviews help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("reviews");
+  assert.ok(topic, "the reviews help topic is missing");
+  const [pendingList, acceptedList] = reviewsHelpFieldLists(topic);
+
+  const repo = makeRepo();
+  await initProject(repo, "reviews keys test");
+  seed(repo);
+  const list = await cli(repo, "reviews", "--json");
+  assert.equal(list.code, 0);
+  assertReviewsFields(
+    pendingList,
+    Object.keys(JSON.parse(list.stdout) as Record<string, unknown>),
+    "plain stanza's pending list",
+  );
+
+  const ack = await cli(repo, "reviews", "--accept", "2", "--json");
+  assert.equal(ack.code, 0);
+  const doc = JSON.parse(ack.stdout) as { accepted: Record<string, unknown> };
+  assertReviewsFields(
+    acceptedList,
+    Object.keys(doc.accepted),
+    "--accept ack's accepted object",
+  );
 });
 
 test("reviews --accept failures leave the file unchanged", async () => {
