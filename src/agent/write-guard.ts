@@ -1,5 +1,5 @@
 /** The write guard on a run's file-editing tools: pi's `edit`/`write` (src/pi-extension/
- * write-guard.ts), claude's `Edit`/`Write` (src/agent/claude/claude-write-guard-hook.ts) and
+ * write-guard.ts), claude's `Edit`/`Write` (src/agent/claude/claude-write-guard.ts) and
  * OpenCode's
  * `edit` permission (src/agent/opencode/write-guard-plugin/index.ts) refuse a write that would
  * land under the team root but outside the run's own checkout.
