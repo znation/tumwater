@@ -26,6 +26,22 @@ export function badRequest(res: http.ServerResponse, message: string): void {
   sendJson(res, 400, { error: message });
 }
 
+/** Run a domain call for a GUI handler, mapping a thrown filesystem/validation error onto the
+ * same 400 `{error}` reply the handlers' explicit validation arms send — so a thrown check and
+ * an explicit one answer identically and the try/catch no longer opens at every call site, one
+ * return each. Readers: gui-backlog-commands.ts (backlog/QUESTIONS handlers) and
+ * gui-prompt-commands.ts (queued-prompt edit/move handlers). Every guarded outcome type is a
+ * union of object shapes (never null), so null is a safe "already answered" sentinel: the
+ * caller returns early on it, matching the `return` the inline try/catch used. */
+export function outcomeOrBadRequest<T>(res: http.ServerResponse, run: () => T): T | null {
+  try {
+    return run();
+  } catch (err) {
+    badRequest(res, errorMessage(err));
+    return null;
+  }
+}
+
 /** Send 200 with the {"ok":true,"status":"gone"} body every file-addressed handler that answers
  * for a vanished entry (the role already dequeued it) replies with — data for the UI's flash
  * line, not a server fault — so the status and the `{ ok, status }` wrapper live here instead

@@ -29,12 +29,12 @@ type BottomOutcome = { status: "bottomed"; preview: string } | { status: "gone" 
 /** Outcome of topQueuedFile: TopOutcome's `topped`/`gone`, or `already_first` when the named
  * file is already the queue head — a no-op, never a write, so the first row's absent button
  * is the common case and a race onto the head needs no reorder. */
-export type FileTopOutcome = TopOutcome | { status: "already_first" };
+type FileTopOutcome = TopOutcome | { status: "already_first" };
 
 /** Outcome of bottomQueuedFile: BottomOutcome's `bottomed`/`gone`, or `already_last` when the
  * named file is already the queue's last entry — a no-op, never a write, the mirror of
  * FileTopOutcome's `already_first`. */
-export type FileBottomOutcome = BottomOutcome | { status: "already_last" };
+type FileBottomOutcome = BottomOutcome | { status: "already_last" };
 
 /** The rename-and-event pairing behind every reorder, given a resolved queue file and the stem
  * it moves to: the file's text (and its `tumwater:not-before` marker, which rides in the text)

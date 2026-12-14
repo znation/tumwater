@@ -11,14 +11,14 @@ import { imagePromptGuidance } from "../inbox/inbox-submit.js";
 import { promptImagesProblem, type PromptImageInput } from "../inbox/inbox-attachments.js";
 import { promptPreview } from "../inbox/inbox.js";
 import { cancelQueuedFile } from "../inbox/inbox-cancel.js";
-import { editQueuedFile, type EditOutcome, type PromptDeferralEdit } from "../inbox/inbox-edit.js";
-import { bottomQueuedFile, topQueuedFile, type FileBottomOutcome, type FileTopOutcome } from "../inbox/inbox-top.js";
+import { editQueuedFile, type PromptDeferralEdit } from "../inbox/inbox-edit.js";
+import { bottomQueuedFile, topQueuedFile } from "../inbox/inbox-top.js";
 import { durationLabel, durationSlipClause, parseDurationMs } from "../text/duration.js";
 import { PAUSE_FOR_MAX_MS, submitRolePromptAndWake } from "../operator/operator-intent.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { requireQueueFileName, requireRole, requirePromptText } from "./gui-args.js";
-import { badRequest, OK_GONE, sendJson } from "./gui-http-body.js";
-import { errorMessage, gotSuffix, joinParts } from "../text/text.js";
+import { badRequest, OK_GONE, outcomeOrBadRequest, sendJson } from "./gui-http-body.js";
+import { gotSuffix, joinParts } from "../text/text.js";
 import { readPostBody, readRoleBody } from "./gui-endpoint-common.js";
 import type http from "node:http";
 
@@ -242,13 +242,8 @@ export async function handlePromptEdit(req: http.IncomingMessage, res: http.Serv
   // tier reroutes it) — the same gate submitRolePrompt enforces — before anything is written.
   // The edit handler does not flash a reroute notice, so it ignores the helper's return.
   if (promptImageGate(res, root, target.role, (fields.images?.length ?? 0) > 0) === null) return;
-  let outcome: EditOutcome;
-  try {
-    outcome = editQueuedFile(root, target.role, target.file, fields.text, fields.images, deferral);
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-    return;
-  }
+  const outcome = outcomeOrBadRequest(res, () => editQueuedFile(root, target.role, target.file, fields.text, fields.images, deferral));
+  if (outcome === null) return;
   sendJson(
     res,
     200,
@@ -272,13 +267,8 @@ export async function handlePromptTop(req: http.IncomingMessage, res: http.Serve
   if (!body) return;
   const target = promptFileTarget(body, res, root);
   if (target === null) return;
-  let outcome: FileTopOutcome;
-  try {
-    outcome = topQueuedFile(root, target.role, target.file);
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-    return;
-  }
+  const outcome = outcomeOrBadRequest(res, () => topQueuedFile(root, target.role, target.file));
+  if (outcome === null) return;
   sendJson(
     res,
     200,
@@ -301,13 +291,8 @@ export async function handlePromptBottom(req: http.IncomingMessage, res: http.Se
   if (!body) return;
   const target = promptFileTarget(body, res, root);
   if (target === null) return;
-  let outcome: FileBottomOutcome;
-  try {
-    outcome = bottomQueuedFile(root, target.role, target.file);
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-    return;
-  }
+  const outcome = outcomeOrBadRequest(res, () => bottomQueuedFile(root, target.role, target.file));
+  if (outcome === null) return;
   sendJson(
     res,
     200,

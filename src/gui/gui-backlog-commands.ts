@@ -20,8 +20,8 @@ import { tryRetireBug, tryRetirePlan, type RetireEntryOutcome } from "../backlog
 import { tryMoveEntryToBottom, tryMoveEntryToTop, tryReleaseEntry, type MoveEntryOutcome, type MoveEntryToBottomOutcome, type ReleaseEntryOutcome } from "../backlog/backlog-release.js";
 import { tryAnswerQuestion, UNCLOSED_FENCE_MESSAGE, type AnswerOutcome } from "../backlog/backlog-question-answer.js";
 import { requestWake, wakeQuestionAsker } from "../operator/operator-intent.js";
-import { badRequest, okGone, sendJson } from "./gui-http-body.js";
-import { collapseWhitespace, errorMessage, gotSuffix } from "../text/text.js";
+import { badRequest, okGone, outcomeOrBadRequest, sendJson } from "./gui-http-body.js";
+import { collapseWhitespace, gotSuffix } from "../text/text.js";
 import { typoSuffix } from "../text/suggest.js";
 import { readPostBody } from "./gui-endpoint-common.js";
 import type http from "node:http";
@@ -76,21 +76,6 @@ function checkedEntryTarget(
   const pair = checkedEntryPositionAndTitle(res, body);
   if (pair === null) return null;
   return { kind, position: pair.position, title: pair.title };
-}
-
-/** Run a backlog/QUESTIONS domain call, mapping a thrown filesystem/validation error onto the
- * same 400 `{error}` reply the handlers' explicit validation arms send — so a thrown check and
- * an explicit one answer identically and the try/catch no longer opens at every call site, one
- * return each. Every try* outcome type is a union of object shapes (never null), so null is a
- * safe "already answered" sentinel: the caller returns early on it, matching the `return` the
- * inline try/catch used. */
-function outcomeOrBadRequest<T>(res: http.ServerResponse, run: () => T): T | null {
-  try {
-    return run();
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-    return null;
-  }
 }
 
 /** Handle POST /api/question-answer: record the operator's answer to the Nth open question
