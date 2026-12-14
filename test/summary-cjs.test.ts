@@ -17,13 +17,9 @@ import path from "node:path";
 import { runNodeScript } from "./helpers/child-process.js";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const SUMMARY = fileURLToPath(new URL("../../docs/code-metrics/summary.cjs", import.meta.url));
-
-/** Join fixture paths from parts so no path-shaped token appears as a literal on an added line.
- * The merge path scan reads such tokens as tree references; these names exist only as data in the
- * synthetic metrics JSON and are never read from disk. */
-const key = (...parts: string[]): string => parts.join("/");
 
 type Tok = [number, string, number];
 
@@ -48,14 +44,14 @@ function seedFull(): string {
   const markers = { any: [0], as: [1], nonNull: [0], todo: [], decision: [0, 1] };
   const tsFile = (file: string, cat: string, tokens: Tok[], code: number) =>
     ({ file, cat, lang: "ts", lines: code + 2, code, comment: 1, blank: 1, words: 0, cls: "c".repeat(code) + "mb", tokens, markers });
-  const A = key("src", "a.ts"), B = key("src", "b.ts"), C = key("src", "ui", "c.ts"), D = key("test", "d.test.ts");
+  const A = fixtureKey("src", "a.ts"), B = fixtureKey("src", "b.ts"), C = fixtureKey("src", "ui", "c.ts"), D = fixtureKey("test", "d.test.ts");
   const metrics = {
     files: [
       tsFile(A, "src", toks("s"), 11),
       tsFile(B, "src", toks("s"), 11),
       tsFile(C, "src/ui", toks("u"), 11),
       tsFile(D, "test:spec", toks("d"), 5),
-      { file: key("scripts", "e.mjs"), cat: "scripts", lang: "js", lines: 3, code: 3, comment: 0, blank: 0, words: 0, cls: "ccc", tokens: [], markers },
+      { file: fixtureKey("scripts", "e.mjs"), cat: "scripts", lang: "js", lines: 3, code: 3, comment: 0, blank: 0, words: 0, cls: "ccc", tokens: [], markers },
       { file: "README.md", cat: "docs:prose", lang: "md", lines: 4, words: 10, code: 0, comment: 0, blank: 1, cls: "", tokens: [], markers },
       { file: "PLANS.md", cat: "docs:backlog", lang: "md", lines: 3, words: 7, code: 0, comment: 0, blank: 0, cls: "", tokens: [], markers },
     ],
@@ -141,7 +137,7 @@ test("summary.cjs reports a metrics set with no functions or imports without cra
   const data = tmpdir("summary-min-");
   const file = (f: string, cat: string) => ({ file: f, cat, lang: "ts", lines: 0, code: 0, comment: 0, blank: 0, words: 0, cls: "", tokens: [], markers: {} });
   fs.writeFileSync(path.join(data, "metrics.json"), JSON.stringify({
-    files: [file(key("src", "empty.ts"), "src"), file(key("test", "x.test.ts"), "test:spec")],
+    files: [file(fixtureKey("src", "empty.ts"), "src"), file(fixtureKey("test", "x.test.ts"), "test:spec")],
     functions: [],
     imports: [],
   }));
@@ -159,7 +155,7 @@ test("summary.cjs reports a checkout with no test files instead of crashing", ()
   // spec-only ratio must read as zero rather than throw on `.reduce` of undefined — the shape a
   // docs-only or freshly bootstrapped checkout produces. Only src files reach the report here.
   const data = tmpdir("summary-notests-");
-  const src = { file: key("src", "only.ts"), cat: "src", lang: "ts", lines: 12, code: 10, comment: 1, blank: 1, words: 0, cls: "c".repeat(10) + "mb", tokens: [], markers: {} };
+  const src = { file: fixtureKey("src", "only.ts"), cat: "src", lang: "ts", lines: 12, code: 10, comment: 1, blank: 1, words: 0, cls: "c".repeat(10) + "mb", tokens: [], markers: {} };
   fs.writeFileSync(path.join(data, "metrics.json"), JSON.stringify({ files: [src], functions: [], imports: [] }));
   const r = run(data);
   assert.equal(r.status, 0, r.stderr);

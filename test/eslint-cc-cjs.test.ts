@@ -16,12 +16,9 @@ import path from "node:path";
 import { runNodeScript } from "./helpers/child-process.js";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const SCRIPT = fileURLToPath(new URL("../../docs/code-metrics/eslint-cc.cjs", import.meta.url));
-
-/** Join fixture paths from parts so no path-shaped token appears as a literal on an added line.
- * These names exist only as data in the synthetic report and are never read from disk. */
-const key = (...parts: string[]): string => parts.join("/");
 
 interface Message { ruleId: string | null; severity: number; message: string; line: number; column: number }
 
@@ -39,11 +36,11 @@ test("eslint-cc.cjs summarizes complexity messages and ignores every other messa
   // Four complexity messages across two files, plus two non-complexity messages (one whose text
   // mentions "complexity" but not "complexity of N") that must not enter the counts.
   const r = run(JSON.stringify([
-    { filePath: key("src", "a.ts"), messages: [
+    { filePath: fixtureKey("src", "a.ts"), messages: [
       complexity(3), complexity(5),
       { ruleId: "no-unused-vars", severity: 2, message: "complexity is not what this rule reports", line: 2, column: 1 },
     ] },
-    { filePath: key("src", "b.ts"), messages: [
+    { filePath: fixtureKey("src", "b.ts"), messages: [
       complexity(12), complexity(25),
       { ruleId: "no-console", severity: 1, message: "Unexpected console statement.", line: 3, column: 1 },
     ] },
@@ -60,7 +57,7 @@ test("eslint-cc.cjs summarizes complexity messages and ignores every other messa
 test("eslint-cc.cjs reports a report with no complexity messages without arithmetic noise", () => {
   // A clean run (no functions over the limit) or an empty report has no numbers to summarize; the
   // line must read as "-" placeholders rather than NaN/undefined from dividing by an empty list.
-  const clean = run(JSON.stringify([{ filePath: key("src", "a.ts"), messages: [] }]));
+  const clean = run(JSON.stringify([{ filePath: fixtureKey("src", "a.ts"), messages: [] }]));
   assert.equal(clean.status, 0, clean.stderr);
   assert.equal(
     clean.stdout,

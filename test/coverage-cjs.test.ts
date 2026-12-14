@@ -21,13 +21,9 @@ import { runNodeScript } from "./helpers/child-process.js";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const COVERAGE = fileURLToPath(new URL("../../docs/code-metrics/coverage.cjs", import.meta.url));
-
-/** The script keys its result by the compiled path with the extension swapped to .ts. Built by
- * join so no literal src/<x>.ts token lands in this file: stageCheckFindings reads test fixtures
- * as tree paths and flags such a token as missing (BUGS.md, open). */
-const tsKey = (...parts: string[]): string => parts.join("/");
 
 function runCoverage(checkout: string, v8dir: string, mapdist: string, out: string): { status: number | null; stdout: string; stderr: string } {
   return runNodeScript(COVERAGE, [checkout, v8dir, mapdist, out]);
@@ -131,7 +127,7 @@ test("coverage.cjs maps V8 ranges onto TS lines, merging any process and taking 
   // generated line they start on: the module root to TS 10, add's to TS 11, sub's to TS 14,
   // nested's root to TS 17 and its if block to TS 18.
   assert.deepEqual(readJson(out), {
-    [tsKey("src", "foo.ts")]: {
+    [fixtureKey("src", "foo.ts")]: {
       loaded: true,
       lines: [[10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 0], [20, 0], [21, 1], [22, 1], [23, 1]],
       branches: [[10, 1], [11, 1], [11, 1], [14, 1], [14, 1], [17, 1], [18, 0]],
@@ -159,6 +155,6 @@ test("coverage.cjs keeps a module no process loaded at zero", () => {
   assert.match(r.stdout, /never-loaded src files: src\/bar\.ts/);
   // A source-map line still appears, at zero, so an untested module does not vanish from the docs.
   assert.deepEqual(readJson(out), {
-    [tsKey("src", "bar.ts")]: { loaded: false, lines: [[2, 0]], branches: [], funcs: [] },
+    [fixtureKey("src", "bar.ts")]: { loaded: false, lines: [[2, 0]], branches: [], funcs: [] },
   });
 });

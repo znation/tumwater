@@ -16,18 +16,15 @@ import { fileURLToPath } from "node:url";
 import { gitInit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { readJson } from "./helpers/json-read.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const ANALYZE = fileURLToPath(new URL("../../docs/code-metrics/analyze.cjs", import.meta.url));
 
-/** Join fixture paths from parts so no path-shaped token appears as a literal on an added line.
- * The merge path scan reads such tokens as tree references; these names exist only as data. */
-const key = (...parts: string[]): string => parts.join("/");
-
-const SAMPLE = key("src", "sample.ts");
-const NOTES = key("docs", "notes.md");
-const SHIM = key("test", "fixtures", "script-shim");
-const LOGO = key("assets", "logo.png");
-const BLOB = key("data", "blob.bin");
+const SAMPLE = fixtureKey("src", "sample.ts");
+const NOTES = fixtureKey("docs", "notes.md");
+const SHIM = fixtureKey("test", "fixtures", "script-shim");
+const LOGO = fixtureKey("assets", "logo.png");
+const BLOB = fixtureKey("data", "blob.bin");
 const IGNORED = "ignored.skip";
 
 // Each function exercises one analyzer branch: else-if/else, nested loops + a logical chain,

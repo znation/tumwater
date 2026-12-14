@@ -17,6 +17,7 @@ import path from "node:path";
 import { runNodeScript } from "./helpers/child-process.js";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const AUTHORS = fileURLToPath(new URL("../../docs/code-metrics/authors.cjs", import.meta.url));
 
@@ -26,10 +27,6 @@ type Tok = [number, string, number];
  * minLines cutoff). Two files sharing a tag share every token; a third tag is unique. */
 const toks = (tag: string): Tok[] =>
   Array.from({ length: 50 }, (_, i) => [0, `${tag}${i}`, Math.floor(i / 10)] as Tok);
-
-/** Join fixture paths from parts so no path-shaped token appears as a literal on an added line.
- * These names exist only as data keys in the synthetic metrics/blame JSON, never on disk. */
-const key = (...parts: string[]): string => parts.join("/");
 
 interface Blame { cls: string[]; t: number[] }
 
@@ -54,7 +51,7 @@ function seed(): string {
     return { file, cat, lang: "md", lines: lineWords.length, code: 0, comment: 0, blank: 0, words, cls: "", markers: {}, tokens: [] as Tok[], lineWords };
   };
 
-  const A = key("src", "a.ts"), B = key("src", "b.ts"), CU = key("src", "ui", "c.ts"), X = key("test", "x.test.ts"), E = key("scripts", "e.mjs");
+  const A = fixtureKey("src", "a.ts"), B = fixtureKey("src", "b.ts"), CU = fixtureKey("src", "ui", "c.ts"), X = fixtureKey("test", "x.test.ts"), E = fixtureKey("scripts", "e.mjs");
   const metrics = {
     files: [
       // a: five tumwater code lines; b: five claude code lines, same tokens as a.

@@ -18,14 +18,10 @@ import { runNodeScript } from "./helpers/child-process.js";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { readJson, type JsonTree } from "./helpers/json-read.js";
+import { fixtureKey } from "./helpers/fixture-key.js";
 
 const COMPARE = fileURLToPath(new URL("../../docs/code-metrics/compare.cjs", import.meta.url));
 const REPOS_TSV = fileURLToPath(new URL("../../docs/code-metrics/oss-repos.tsv", import.meta.url));
-
-/** Join fixture paths from parts so no path-shaped token appears as a literal on an added line.
- * The merge path scan reads such tokens as tree references; these names exist only as data in
- * the synthetic JSON and are never read from disk. */
-const key = (...parts: string[]): string => parts.join("/");
 
 type Tok = [number, string, number];
 
@@ -44,7 +40,7 @@ function median(vals: number[]): number {
 /** One checkout as analyze.cjs would emit it: `n` code lines, one function, no tokens. The OSS
  * files vary only in `n`, which makes the OSS median/min/max a checkable spread. */
 function ossMetrics(n: number): unknown {
-  const file = key("src", "a.ts");
+  const file = fixtureKey("src", "a.ts");
   return {
     files: [{ file, cat: "src", lang: "ts", lines: n, code: n, comment: 0, blank: 0, words: 0, cls: "c".repeat(n), tokens: [], markers: {} }],
     functions: [{ file, cat: "src", line: 1, span: n, cc: 1, cog: 1, codeLines: n, params: 0, depth: 0, mi: 100 }],
@@ -64,7 +60,7 @@ test("compare.cjs builds repo/author/core metrics and the OSS spread, and prints
   // `cls`, so a.ts is 2 tumwater + 1 claude + 2 human and b.ts is 3 claude + 1 human. The test file
   // is 1 tumwater + 1 claude + 1 human. Two functions: a.ts line 1 span 3 is 2 tumwater/1 claude
   // (majority tumwater), b.ts line 1 span 4 is 3 claude/1 human (majority claude).
-  const A = key("src", "a.ts"), B = key("src", "ui", "b.ts"), T = key("test", "a.test.ts");
+  const A = fixtureKey("src", "a.ts"), B = fixtureKey("src", "ui", "b.ts"), T = fixtureKey("test", "a.test.ts");
   const metrics = {
     files: [
       { file: A, cat: "src", lang: "ts", lines: 5, code: 3, comment: 2, blank: 0, words: 0, cls: "cccmm",
@@ -72,7 +68,7 @@ test("compare.cjs builds repo/author/core metrics and the OSS spread, and prints
         markers: { decision: [0, 1], as: [2], nonNull: [3], any: [4], todo: [5] }, tsIgnore: 1, eslintDisable: 0 },
       { file: B, cat: "src/ui", lang: "ts", lines: 4, code: 4, comment: 0, blank: 0, words: 0, cls: "cccc", tokens: [] as Tok[], markers: {}, tsIgnore: 0, eslintDisable: 2 },
       { file: T, cat: "test:spec", lang: "ts", lines: 3, code: 2, comment: 1, blank: 0, words: 0, cls: "ccm", tokens: [] as Tok[], markers: {} },
-      { file: key("scripts", "e.mjs"), cat: "scripts", lang: "js", cls: "cc", tokens: [] as Tok[], markers: {} },
+      { file: fixtureKey("scripts", "e.mjs"), cat: "scripts", lang: "js", cls: "cc", tokens: [] as Tok[], markers: {} },
       { file: "README.md", cat: "docs:prose", lang: "md", lines: 5, words: 100, code: 0, comment: 0, blank: 1, cls: "", tokens: [] as Tok[], markers: {} },
     ],
     functions: [
@@ -188,9 +184,9 @@ test("compare.cjs counts duplicated line windows and ignores same-line repeats",
     cls: "ccc", tokens, markers: {},
   });
 
-  const A = key("src", "a.ts"), B = key("src", "b.ts"), C = key("src", "c.ts");
-  const D = key("src", "d.ts"), E = key("src", "e.ts");
-  const T1 = key("test", "a.test.ts"), T2 = key("test", "b.test.ts");
+  const A = fixtureKey("src", "a.ts"), B = fixtureKey("src", "b.ts"), C = fixtureKey("src", "c.ts");
+  const D = fixtureKey("src", "d.ts"), E = fixtureKey("src", "e.ts");
+  const T1 = fixtureKey("test", "a.test.ts"), T2 = fixtureKey("test", "b.test.ts");
   const metrics = {
     files: [
       prod(A, block("x")), prod(B, block("x")),
