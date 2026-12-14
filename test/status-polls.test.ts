@@ -530,6 +530,23 @@ test("a corrupt future-stamped cleared red does not end a live cleared state", (
   assert.equal(result?.at, 3_000, "the clearing time reads, not the corrupt stamp");
 });
 
+test("a corrupt future-stamped passing main_check does not close the open red spell", () => {
+  const root = makeRepo();
+  // The same corrupt-stamp rule the cleared state gets: the one main_check that could close the
+  // spell carries a hand-edited stamp past Date's ±8.64e15 ms range — no data for its whole
+  // branch, so it must not reset the opener either. durationMs > 0 makes the event a real
+  // passing full check: pre-fix its corrupt stamp still closed the spell, dropping the opener
+  // the red detail publishes the blame through.
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    { source: "tumwater", type: "main_culprit", commit: sha("c"), runner: "feature", failingTests: ["a"], ts: 2_000 },
+    { source: "tumwater", type: "main_check", sha: sha("d"), status: "passed", durationMs: 120_000, ts: 1e16 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.status, "failed");
+  assert.deepEqual(result?.red, { failingTests: ["a"], culprit: { commit: sha("c"), runner: "feature" } });
+});
+
 test("a corrupt future-stamped main_culprit is no data, so the real verdict still blames", () => {
   const root = makeRepo();
   const tip = mainSha(root);
