@@ -443,7 +443,10 @@ export async function dirtyBacklogFiles(root: string, config: TumwaterConfig | u
     // check or `--commit-backlog`, so the tracked backlog set is watched without it.
   }
   const watched = distinctOrdered([...BACKLOG_FILES, ...(brief ? [brief] : [])]);
-  const out = await gitTry(root, "status", "--porcelain", "--", ...watched);
+  // --no-optional-locks: this read answers without writing — taking the index lock here would
+  // collide with any concurrent git writer on the same repo, and a -f/--follow repaint re-runs
+  // this many times (the convention git-diff.ts and merge-git.ts already follow).
+  const out = await gitTry(root, "--no-optional-locks", "status", "--porcelain", "--", ...watched);
   if (out === null) return { base, primary, watched, dirty: null };
   const dirtySet = new Set(out.split("\n")
     .filter((line) => line.length > 3 && !line.startsWith("??"))

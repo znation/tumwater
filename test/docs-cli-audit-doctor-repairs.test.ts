@@ -846,13 +846,21 @@ test("the Audit row's -f/--follow claim: it repaints the named checks' report un
     assert.match(cap.out(), /1 ok check hidden/);
     assert.doesNotMatch(cap.out(), /not paused/, "the follow printed an ok row under --problems");
     // Clean the file between frames: the next repaint must re-run the checks and drop the
-    // stale warn row — the follow reruns, it does not replay.
+    // stale warn row — the follow reruns, it does not replay. Wait for that contract, not for
+    // any repaint: the frame whose check was already in flight when the checkout landed still
+    // answers what it read and can paint the stale row once more, and latching on the first
+    // change lands on exactly that stale frame when git reads run long (a loaded host).
     sh(root, "git", "checkout", "--", "PLANS.md");
+    const lastFrameOf = (out: string): string => out.slice(out.lastIndexOf("tumwater doctor — "));
     const before = cap.out();
-    for (let i = 0; i < 600 && cap.out() === before; i++) await sleep(10);
-    const after = cap.out();
+    let after = before;
+    for (let i = 0; i < 600; i++) {
+      await sleep(10);
+      after = cap.out();
+      if (after !== before && !lastFrameOf(after).includes("uncommitted changes")) break;
+    }
     assert.notEqual(after, before, "the follow never repainted after the state changed");
-    const lastFrame = after.slice(after.lastIndexOf("tumwater doctor — "));
+    const lastFrame = lastFrameOf(after);
     assert.doesNotMatch(lastFrame, /uncommitted changes/, "the repainted frame still shows the stale warn row");
     assert.match(lastFrame, /2 ok checks hidden/);
     // The parent is gone: the death watch clears the repaint interval and the follow ends.

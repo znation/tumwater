@@ -926,6 +926,21 @@ test("dirtyBacklogFiles lists the modified tracked backlog files with the base b
   assert.deepEqual(d.dirty, ["PLANS.md"]);
 });
 
+test("dirtyBacklogFiles' status read never writes the index — a read-only audit takes no optional lock", async () => {
+  const root = backlogRepo();
+  // Clean but racy: the edit leaves the content identical and only moves the file's mtime, so a
+  // `git status` without --no-optional-locks refreshes the index's stat cache and rewrites
+  // .git/index — the write that takes the lock and collides with a concurrent git writer while a
+  // -f/--follow repaint re-runs this check.
+  fs.utimesSync(path.join(root, "PLANS.md"), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  const index = path.join(root, ".git", "index");
+  const before = fs.readFileSync(index);
+  const d: DirtyBacklogFiles = await dirtyBacklogFiles(root, undefined);
+  assert.deepEqual(d.dirty, [], "the clean read still answers with no dirty files");
+  assert.deepEqual(fs.readFileSync(index), before,
+    "the status read rewrote the index: without --no-optional-locks it takes the optional lock, and a repaint collides with any concurrent git writer on the repo (index.lock exists)");
+});
+
 test("commitUncommittedBacklog commits each dirty backlog file and the check reads ok afterwards", async () => {
   const root = backlogRepo();
   fs.appendFileSync(path.join(root, "PLANS.md"), "edit\n");
