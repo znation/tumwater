@@ -7,10 +7,12 @@
  * Every read-modify-write goes through withStateLock on the lock beside the file, because `retire`
  * writes it from the CLI process while the orchestrator may be leasing from its own. */
 
+import fs from "node:fs";
+import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber, isJsonObject, nonNegativeNumber } from "../files/json-object.js";
 import { withStateLock } from "../concurrency/lock.js";
-import { slotsLockPath, slotsStatePath, worktreePath } from "../paths.js";
+import { slotsLockPath, slotsStatePath, worktreePath, worktreesDir } from "../paths.js";
 import { isUsableWorktree } from "./worktree.js";
 import { CUSTOM_NAME_RE } from "../config/config-schema.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
@@ -66,13 +68,63 @@ function withSlotsLock<T>(root: string, fn: () => T): T {
  * the reader and the operator view degrade instead of crashing. Each readable entry's known
  * fields are defaulted by readSlotRecord (a `lease` that is not a complete claim reads as no
  * lease, and pinnedFor/lastRole/lastReleasedAt/unsettledRun as null), while any field it does
- * not know rides along so an update's read-modify-write still round-trips it. */
+ * not know rides along so an update's read-modify-write still round-trips it. A record whose
+ * `dir` is not a direct child of the project's worktrees directory reads as absent too (see
+ * isOwnedSlotDir): the field is hand-editable and every reader uses it as a real path, so a
+ * foreign value must never reach one. */
 export function readSlotsState(root: string): SlotsState {
   const state = readJsonFile<SlotsState>(slotsStatePath(root));
   if (state === null || !Array.isArray(state.slots)) return { slots: [] };
   return {
-    slots: state.slots.map(readSlotRecord).filter((slot): slot is SlotRecord => slot !== null),
+    slots: state.slots
+      .map(readSlotRecord)
+      .filter((slot): slot is SlotRecord => slot !== null && isOwnedSlotDir(root, slot.dir)),
   };
+}
+
+/** Whether a persisted slot record's `dir` names a direct child of this project's worktrees
+ * directory. slots.json is hand-editable, and `dir` is used as a real path downstream — the
+ * checkout cwd `ensureDetachedWorktree` resets and `removeWorktreeDir`/`removeTree` deletes on
+ * release — so a foreign value (an absolute path outside the team root, a `..` traversal) would
+ * send git work and a recursive removal outside the team root. The note isCanonicalSlotDir gives
+ * (a `_slot-<n>` basename) does not settle this: `/elsewhere/_slot-1` passes it. Every writer
+ * constructs `dir` as `path.join(worktreesDir(root), name)` — pooled slots and the startup
+ * migration's legacy role dirs alike — so a direct-child string check is exactly the shape the
+ * file legitimately holds, and a record failing it is dropped at read (and so out of the file on
+ * the next write) instead of being deleted from disk: removal sinks only ever see owned dirs. */
+function isOwnedSlotDir(root: string, dir: string): boolean {
+  const base = worktreesDir(root);
+  const name = path.basename(dir);
+  if (dir === base || name === "" || name === "." || name === "..") return false;
+  const parent = path.dirname(dir);
+  if (parent === base) return true;
+  // A different spelling of the same directory: a CLI child process's cwd is the getcwd spelling
+  // of the directory the writer used (macOS `/var` is `/private/var`, so the two differ as
+  // strings and name one dir). Compare each path's deepest existing ancestor's realpath plus the
+  // not-yet-existing suffix below it, so a record whose slot directory is already gone (the
+  // pin-outlives-a-dead-checkout case retire handles) still reads against its own root's
+  // spelling.
+  const a = realpathTail(parent);
+  const b = realpathTail(base);
+  return a.head === b.head && a.tail === b.tail;
+}
+
+/** The realpath of the deepest existing ancestor of `p`, plus the suffix below it that does not
+ * exist yet (empty when `p` exists). A missing directory has the same physical location under
+ * either spelling of its ancestors, so this settles same-dir-ness for a gone slot too. */
+function realpathTail(p: string): { head: string; tail: string } {
+  let dir = p;
+  const missing: string[] = [];
+  for (;;) {
+    try {
+      return { head: fs.realpathSync(dir), tail: missing.join(path.sep) };
+    } catch {
+      const parent = path.dirname(dir);
+      if (parent === dir) return { head: path.resolve(dir), tail: missing.join(path.sep) };
+      missing.unshift(path.basename(dir));
+      dir = parent;
+    }
+  }
 }
 
 /** True when a persisted `lease` is a complete claim: role string, purpose, since, and owner

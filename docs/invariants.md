@@ -288,14 +288,24 @@ liveEnd at the last complete line".
 **Guarantee.** A `slots.json` value that a hand edit can write but `JSON.stringify` cannot
 (`1e999` parses to a non-finite number) reads as absent: a non-finite `pinnedAt` or
 `lastReleasedAt` is no pin and no last release, and an incomplete lease frees the slot rather
-than reading as a live claim.
+than reading as a live claim. A record whose `dir` is not a direct child of the project's
+worktrees directory (`.tumwater/worktrees`) also reads as absent: `dir` is used as a real path
+downstream — the checkout cwd `ensureDetachedWorktree` resets and `removeWorktreeDir`/`removeTree`
+deletes on release — so a foreign value (an absolute path outside the team root, a `..` traversal)
+never reaches those sinks; a role-id field (`pinnedFor`/`lastRole`/`unsettledRun`) that is not
+id-shaped reads as null for the same reason. The parent-directory comparison is spelling-tolerant
+(realpath of the deepest existing ancestor plus the missing suffix), so a record written under one
+spelling of the root — a CLI child process's getcwd path, macOS `/var` vs `/private/var` — still
+reads, including when its slot directory is already gone.
 
 **Binds.** `src/git/slots-state.ts` (`readSlotsState`, `writeSlotsState`),
 `src/files/json-object.ts` (`finiteNumber`), with `src/git/worktree-pool.ts` and
 `src/git/worktree-pool-startup.ts` as the readers' consumers.
 
 **Pinned by.** `test/worktree-pool.test.ts` — "a slot record's non-finite timestamps read as
-absent, not as a stuck pin" and "a slot record's non-finite lease numbers read as no lease".
+absent, not as a stuck pin", "a slot record's non-finite lease numbers read as no lease", "a slot
+record's unsafe role-id fields read as null, not as a path", and "a slot record's dir outside the
+worktrees directory reads as absent, not as a path".
 
 ### INV-B3: a whole-config write preserves the file's own roles section
 

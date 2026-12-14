@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { leaseSlot, slotPoolSnapshot, tryLeaseSlot, removeDroppedSlots, type SlotLeaseHandle } from "../src/git/worktree-pool.js";
 import { pinCrashedRuns, retireLegacyRoleWorktrees } from "../src/git/worktree-pool-startup.js";
-import { readSlotsState, slotForDir, writeSlotsState } from "../src/git/slots-state.js";
+import { readSlotsState, roleWorktreeDir, slotForDir, updateSlotsState, writeSlotsState } from "../src/git/slots-state.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { readEvents } from "../src/events/event-read.js";
 import { defaultConfig, slotCount } from "../src/config/config.js";
@@ -615,11 +615,14 @@ test("a pin left by a removed role on a non-canonical slot is retired with its c
   // A leftover slot whose dir is NOT a canonical `_slot-<n>` checkout (a migrated legacy path)
   // and whose pin belongs to a role no longer in the config must be dropped outright — clearing
   // only the pin (as a canonical slot is) would orphan the legacy checkout on disk with no slot
-  // record to ever remove it. The dir sits outside the worktrees dir so the legacy-name pass
-  // does not already handle it; only the pin-retirement pass sees it.
+  // record to ever remove it. The dir sits in the worktrees dir but carries a `_`-prefixed name,
+  // so the legacy-name pass does not already handle it and the pin-retirement pass's
+  // non-canonical check is the one that sees it; a dir OUTSIDE the worktrees dir never reads as
+  // a slot at all (isOwnedSlotDir drops it), so the migrated-legacy shape this pins is the
+  // direct-child one.
   const root = makeRepo();
   writeConfig(root, { worktreeSlots: 2 });
-  const stray = join(root, "elsewhere");
+  const stray = join(root, ".tumwater", "worktrees", "_legacy-clean");
   mkdirSync(stray, { recursive: true });
   writeFileSync(join(stray, "stale.txt"), "kept pin\n");
   writeSlotsState(root, {
@@ -723,7 +726,7 @@ test("a lease an old build wrote with the legacy purpose vet reads as verify and
   const root = makeRepo();
   writeFileDeep(
     slotsStatePath(root),
-    JSON.stringify({ slots: [{ dir: "/x", lease: { role: "feature", purpose: "vet", since: 1, pid: process.pid } }] }), // vocabulary-ok: legacy value
+    JSON.stringify({ slots: [{ dir: slotWorktreePath(root, 1), lease: { role: "feature", purpose: "vet", since: 1, pid: process.pid } }] }), // vocabulary-ok: legacy value
   );
   assert.equal(readSlotsState(root).slots[0]!.lease?.purpose, "verify");
   writeSlotsState(root, readSlotsState(root));
@@ -891,7 +894,9 @@ test("the crash pin skips a role that is not configured, not resuming, already p
   const second = await crashedRun(root, "feature");
   saveRunnerState(root, { ...freshRunnerState("feature"), resumePending: true });
   const state = readSlotsState(root);
-  state.slots.push({ dir: join(root, "elsewhere"), lease: null, pinnedFor: "feature", lastRole: null, lastReleasedAt: null });
+  // The "already pinned" slot is a second pooled slot pinned for feature: a dir outside the
+  // worktrees dir reads as absent (isOwnedSlotDir), so it can no longer stand in for the pin.
+  state.slots.push({ dir: slotWorktreePath(root, 9), lease: null, pinnedFor: "feature", lastRole: null, lastReleasedAt: null });
   writeSlotsState(root, state);
 
   pinCrashedRuns(root, ["docs", "security", "feature"]);
@@ -915,4 +920,43 @@ test("a slot record's unsafe role-id fields read as null, not as a path", () => 
   assert.equal(record?.pinnedFor, null, "a path-like pinnedFor reads as null");
   assert.equal(record?.lastRole, "feature", "a valid lastRole still surfaces");
   assert.equal(record?.unsettledRun, null, "a path-like unsettledRun reads as null");
+});
+
+test("a slot record's dir outside the worktrees directory reads as absent, not as a path", async () => {
+  const root = makeRepo();
+  const dir = slotWorktreePath(root, 1);
+  // A hand edit (or a stale build) leaves a dir that is not a direct child of the worktrees
+  // directory. Its basename can still pass isCanonicalSlotDir, but readers use dir as a real
+  // path: the checkout cwd ensureDetachedWorktree resets, and the removeTree target a release
+  // deletes — a foreign value would send git work and a recursive removal outside the team root.
+  const foreign = join(root, "..", "outside", "_slot-1");
+  mkdirSync(join(root, ".tumwater", "state"), { recursive: true });
+  writeFileSync(
+    slotsStatePath(root),
+    JSON.stringify({
+      slots: [
+        { dir, lease: null, pinnedFor: null, lastRole: null, lastReleasedAt: null },
+        {
+          dir: foreign,
+          lease: { role: "feature", purpose: "run", since: 1, pid: process.pid },
+          pinnedFor: null,
+          lastRole: null,
+          lastReleasedAt: null,
+        },
+      ],
+    }),
+  );
+  const slots = readSlotsState(root).slots;
+  assert.equal(slots.length, 1, "the foreign-dir record reads as absent");
+  assert.equal(slots[0]?.dir, dir, "the owned record still surfaces");
+  // The leased foreign dir must not resolve as the role's checkout (roleWorktreeDir's result
+  // becomes a run's cwd); the legacy fallback is not a usable worktree here, so it reads null.
+  assert.equal(await roleWorktreeDir(root, "feature"), null);
+  // A read-modify-write persists the drop: the foreign record leaves the file.
+  updateSlotsState(root, () => {});
+  const raw = JSON.parse(readFileSync(slotsStatePath(root), "utf8")) as { slots: { dir: string }[] };
+  assert.deepEqual(
+    raw.slots.map((slot) => slot.dir),
+    [dir],
+  );
 });
