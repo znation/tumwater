@@ -5,7 +5,7 @@ import path from "node:path";
 import { cmdDoctor } from "../src/cli/cli-doctor-command.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { diskHermeticRepo, hermeticHostBins } from "./fixtures/doctor-fixtures.js";
-import { pathPrepend } from "./fakes/fake-commands.js";
+import { pathPrepend, writeScript } from "./fakes/fake-commands.js";
 import { attemptAsync, captureStdout } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
@@ -327,7 +327,19 @@ test("doctor -f as a CLI child repaints at the real cadence and ends with its pa
   // real 2 s interval (two frames need ~4 s even unloaded; the 30 s deadline is the
   // cli-diff-follow waitForFollow's), and a killed child's exit code is 0 — the parent-death
   // end, not the one-shot's fail exit, even though a bare tree carries failing rows.
+  // The child's host probes come from a fixture, never the host's PATH: every frame re-runs
+  // the checks, whose ps/lsof/top probes cost seconds on a loaded host (each carries a 10 s
+  // timeout, and the checks run one after another), so the real-probe frame stretched past
+  // the deadline and flaked the test (BUGS.md 2026-12-14 quarantine). The slow probes below
+  // stand in for that loaded host — the hermetic bins must hide them, or the wait times out
+  // the way the flake did.
   const repo = makeRepo();
+  const slowDir = tmpdir("doctor-follow-slow-probes-");
+  writeScript(path.join(slowDir, "ps"), "sleep 9\n");
+  writeScript(path.join(slowDir, "top"), "sleep 9\necho \"  PID COMMAND          #PORTS\"\n");
+  const restoreSlow = pathPrepend(slowDir);
+  const psRan = path.join(tmpdir("doctor-follow-ps-"), "ran");
+  const restoreBins = pathPrepend(hermeticHostBins(psRan));
   const s = spawnCli(repo, ["doctor", "-f"]);
   try {
     await s.waitFor((o) => (o.match(/^tumwater doctor — /gm) ?? []).length >= 2, "the report to repaint twice", 30_000);
@@ -340,5 +352,7 @@ test("doctor -f as a CLI child repaints at the real cadence and ends with its pa
     assert.ok(code === 0 || code === null, `the follow ends with its parent's death, not a fail exit (got ${String(code)})`);
   } finally {
     s.kill();
+    restoreBins();
+    restoreSlow();
   }
 });

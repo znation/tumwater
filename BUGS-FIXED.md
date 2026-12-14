@@ -5,6 +5,19 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `doctor -f as a CLI child repaints at the real cadence and ends with its parent` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+doctor -f as a CLI child repaints at the real cadence and ends with its parent
+docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0
+~~~~
+
+**Fix:** The flake was the test's own 30 s wait deadline, the only assertion that can fail: every `doctor -f` frame re-runs the doctor checks, whose ps/lsof/top probes carry 10 s timeouts and run one after another, so on a loaded host the probes stretched and two frames plus the 2 s interval outgrew the deadline (measured 3.5 s → 9.5 s at 2× CPU load; worst case four probes at 10 s each ≈ 40 s for one frame). The spawned child now gets the hermetic host bins (test/fixtures/doctor-fixtures.ts's hermeticHostBins — fake pi, ps and top) first on its PATH, so the frame cost is a property of the fixture, not the host's process table — the same reasoning the file's one-shot test documents. A slow-probe directory (9 s ps and top, under the 10 s probe timeout) stands in for the loaded host and stays as the regression pin: without the fixture bins the wait times out exactly as the flake did.
+
+**Validation gap:** none — the suite reproduced the failure: the test fails at its 30 s deadline ("timed out waiting for the report to repaint twice") with the slow probes and no fixture bins, and passes with them (2.2 s idle, 2.4 s under 36-way CPU load).
+
 ### The model-check store accepts in-range future stamps: a hand-edited future `probeAt` holds a failed pair's roles for centuries, a future `checkedAt` silences suspicion re-checks, and a future `savedAt` forges store freshness (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 **Validation gap:** none — no tag fits exactly: the existing suite had no in-range-future case,
