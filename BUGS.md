@@ -6,7 +6,13 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame` failed, then passed on the same tree (quarantined by tumwater 2026-12-13)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame
+~~~~
 
 ## Fixed
 
