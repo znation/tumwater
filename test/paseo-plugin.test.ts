@@ -475,14 +475,15 @@ test("server code imports no client, react or react-native, and client code no s
   assert.deepEqual(importProblems(PLUGIN), []);
 });
 
-test("every contribution registers synchronously: no RPC handler, hook or usage source sits after an await", () => {
+test("every contribution registers synchronously: no RPC handler or hook sits after an await", () => {
   // Paseo snapshots a plugin's contributions when contribute() returns; 0.1.0/0.1.1 registered the
   // RPCs after the async start handshake and the app got "does not contribute RPC tumwater.status".
+  // (The usage source is the exception: Paseo 0.18.2 rejects it during contribute.)
   const source = fs.readFileSync(path.join(PLUGIN, "index.server.ts"), "utf8");
   const handshakeAt = source.indexOf("async function handshake");
   assert.ok(handshakeAt > 0, "the handshake function exists");
   const handshakeBody = source.slice(handshakeAt);
-  for (const call of ["server.handle(", "server.addHook(", "registerUsageSource(", "registerWorktreeCopyHook("]) {
+  for (const call of ["server.handle(", "server.addHook(", "registerWorktreeCopyHook("]) {
     assert.ok(!handshakeBody.includes(call), `${call} must not be called from the async handshake`);
   }
   const contributeBody = source.slice(source.indexOf("export default function contribute"), source.indexOf("function buildCheckoutEnv"));

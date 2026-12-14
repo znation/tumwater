@@ -42,7 +42,7 @@ export default function contribute(server: PluginServerContext): () => void {
   let paseoHandle: PaseoApi | undefined;
   const registry = createCheckoutRegistry(buildCheckoutEnv(server, () => paseoHandle));
   registerContributions(server, unregisters, registry, (h) => { paseoHandle = h; }, () => handshakeOk);
-  void handshake(registry, () => disposed, () => { handshakeOk = true; });
+  void handshake(server, registry, () => disposed, () => { handshakeOk = true; });
   return () => {
     disposed = true;
     for (const unregister of unregisters) unregister();
@@ -171,12 +171,7 @@ function registerContributions(
       return { ok: value["ok"] === true, message: value["message"] };
     return { ok: false, message: "the answer call carried no message" };
   });
-  server.registerUsageSource(
-    createUsageSource({
-      loadCheckouts: () => loadCheckoutsDocument(defaultCheckoutsFile()),
-      fetchRows: fetchStatusRows,
-    }),
-  );
+
 }
 
 /** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
@@ -184,6 +179,7 @@ function registerContributions(
  * contributions stay inert; on success it flips the gate and starts the registry, which re-checks
  * every remembered checkout and spawns one `tumwater paseo watch` child per watchable one. */
 async function handshake(
+  server: PluginServerContext,
   registry: ReturnType<typeof createCheckoutRegistry>,
   disposed: () => boolean,
   pass: () => void,
@@ -196,5 +192,15 @@ async function handshake(
   // The handshake spawns a subprocess, so dispose can run before this point: stay inert then.
   if (disposed()) return;
   pass();
+  // The usage source is the one contribution that registers after the handshake, on purpose:
+  // Paseo 0.18.2 rejects a registration made during `contribute` ("Unrecognized keys: refresh,
+  // cacheTtlMs" at usageSources[0], which fails the whole plugin load), while a late one is
+  // ignored without harm. Move it into registerContributions when a Paseo release accepts it.
+  server.registerUsageSource(
+    createUsageSource({
+      loadCheckouts: () => loadCheckoutsDocument(defaultCheckoutsFile()),
+      fetchRows: fetchStatusRows,
+    }),
+  );
   void registry.start();
 }
