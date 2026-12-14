@@ -558,6 +558,35 @@ test("the checkouts document reads a missing or malformed file as empty and roun
   assert.deepEqual(parseCheckoutsDocument(JSON.parse(serializeCheckoutsDocument(doc))), doc);
 });
 
+test("the checkouts document keeps each record's valid fields and drops bad records individually", () => {
+  // parseRecord's contract (settings.ts): a record survives when its cwd is a non-empty
+  // string; tumwaterAgentIds keeps its string entries in order (a non-array, or a missing
+  // one, reads as the empty list); a wrong-type workspaceId/lastTs drops to absent, and a
+  // non-finite lastTs too — JSON's 1e999 parses to Infinity — while lastTs 0 must survive
+  // (a truthiness check would drop it). parseCheckoutsDocument's contract: records inside a
+  // valid list are kept individually, dropping only the ones that do not parse.
+  const doc = parseCheckoutsDocument({
+    version: 1,
+    checkouts: [
+      { cwd: "/a", workspaceId: 7, tumwaterAgentIds: ["a1", 42, null, "a2"], lastTs: "5" },
+      { cwd: "/b", tumwaterAgentIds: [], lastTs: 1e999 },
+      { cwd: "/c" },
+      { cwd: "", tumwaterAgentIds: [] },
+      { cwd: 42, tumwaterAgentIds: [] },
+      { cwd: "/d", tumwaterAgentIds: ["a3"], lastTs: 0 },
+    ],
+  });
+  assert.deepEqual(doc, {
+    version: 1,
+    checkouts: [
+      { cwd: "/a", tumwaterAgentIds: ["a1", "a2"] },
+      { cwd: "/b", tumwaterAgentIds: [] },
+      { cwd: "/c", tumwaterAgentIds: [] },
+      { cwd: "/d", tumwaterAgentIds: ["a3"], lastTs: 0 },
+    ],
+  });
+});
+
 test("the default checkouts file is one per host user, under the user's config directory", () => {
   // The contract (settings.ts's doc comment): one file per host user, under the user's config
   // directory — never a cwd-relative or baked-in path. The function only composes a path;
