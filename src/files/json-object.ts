@@ -38,8 +38,8 @@ export function stringList(value: unknown): string[] {
  * event-format-fragments.ts's elapsed (ms → null), gigabytes (v → 0), minutes (ms → 0), and
  * waitedSpan (waitedMs → 0); phrases.ts's commitsBehindPhrase (aheadCommits → 0) and
  * budgetPhrase (spentUsd, capUsd → 0); event-format-image-restart.ts's restart (abortedRuns →
- * 0) and event-format-run.ts's permit_reserve (reserve → 0); redeploy.ts's
- * autoRestartRecord (lastAt → null); build/build-info.ts's readBuildInfo (builtAt → 0);
+ * 0) and event-format-run.ts's permit_reserve (reserve → 0); build/build-info.ts's
+ * readBuildInfo (builtAt → 0);
  * failure/failure-state-change.ts's build_stale renderer (aheadCommits → 0);
  * gates/maintenance-quota-gates.ts's foldLine and seed (ev.ts → null);
  * team/team-orchestrator-info.ts's isFiniteNumber (v → undefined);
