@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { enqueueRolePrompt, inboxSize, dequeuePrompt, dequeueRolePrompt, listWideScope, queuedListRows, queuedRolePrompts, renderQueuedList } from "../src/inbox/inbox.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
 import { notBeforeMs } from "../src/inbox/prompt-not-before.js";
@@ -14,6 +15,7 @@ import { defaultConfig } from "../src/config/config.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { configPath, roleInboxDir } from "../src/paths.js";
 import { editorStub } from "./helpers/editor-stub.js";
+import { oneLine } from "./helpers/oracles.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
@@ -452,6 +454,75 @@ test("prompt --edit --at now clears a pending deferral: the prompt delivers at o
   enqueueRolePrompt(root, "bugfix", "held again", NOW + 45 * 60_000);
   const json = await expectOk(() => cmdPrompt(root, ["--role", "bugfix", "--edit", "2", "released", "--at", "now", "--json"]));
   assert.deepEqual(JSON.parse(json.stdout), { position: 2, role: "bugfix", status: "edited", preview: "released", notBefore: null });
+});
+
+// The prompt topic's --json acknowledgement brace lists and the ack objects cmdPrompt emits
+// are one contract written twice: sayPromptOutcome's doc comment says the ack exists "so a
+// script can steer a list-wide position without parsing prose", but nothing tied the help's
+// lists to the payloads — a field added to an ack without the help's list growing ships
+// silent on the help side, the drift class the init/questions/bug/plan/backlog/history
+// keys-only checks were built to stop. The ack builders are module-private, so — like the
+// bug/plan entry's check, whose builders are measured through CLI runs — the payloads are
+// measured through cmdPrompt itself: a submit, a resolved cancel, and a gone bare-edit, each
+// --json, their Object.keys deepEqual'd against the help's parsed lists in insertion order.
+// The notBefore addition on the --at forms and the preview absence on gone/noChange stay
+// described by the stanza's prose, not the base field list.
+
+/** The prompt topic's acknowledgement brace lists in topic order, each item reduced to its
+ * field name: the submit list's items carry values (`command:"prompt"`, `status:"queued"`)
+ * while the mutation and editor/gone lists' items are bare names, so an item's leading word
+ * before any `:` is its field. The `{prompts}` list array says "prints the {prompts} array",
+ * never "prints one {…} acknowledgement", so the pattern skips it. */
+function promptAckFieldLists(topic: string): string[][] {
+  return [...topic.matchAll(/prints one \{([^}]*)\} acknowledgement/g)].map((match) =>
+    match[1]!
+      .split(",")
+      .map((item) => item.trim().split(":")[0]!.trim())
+      .filter((word) => word.length > 0),
+  );
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertPromptAckFields(surface: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help prompt's ${surface} field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("prompt help's --json ack field lists deepEqual the ack objects cmdPrompt emits", async () => {
+  const root = makeRoot();
+  const lists = promptAckFieldLists(oneLine(helpTopic("prompt")!));
+  // The stanza's three distinct ack lists: one submit list (the only one naming a command),
+  // the five cancel/top/bottom/edit forms' identical mutation list, and the bare --edit
+  // form's editor/gone list. A reworded or added list fails these counts loudly.
+  const submit = lists.filter((fields) => fields.includes("command"));
+  const mutation = lists.filter((fields) => !fields.includes("command") && fields.includes("preview"));
+  const editorGone = lists.filter((fields) => !fields.includes("command") && !fields.includes("preview"));
+  assert.equal(submit.length, 1, `the prompt topic carries ${submit.length} submit ack lists, expected 1`);
+  assert.equal(mutation.length, 5, `the prompt topic carries ${mutation.length} mutation ack lists, expected 5`);
+  assert.equal(editorGone.length, 1, `the prompt topic carries ${editorGone.length} editor/gone ack lists, expected 1`);
+
+  // (1) The submit ack: a plain submit (no --at, so no notBefore) prints the
+  // command/role/status list.
+  const submitAck = JSON.parse((await expectOk(() => cmdPrompt(root, ["do the thing", "--json"]))).stdout) as Record<string, unknown>;
+  assertPromptAckFields("submit", submit[0]!, Object.keys(submitAck));
+
+  // (2) The resolved mutation ack: cancelling the queued prompt list-wide prints the
+  // position/role/status/preview list the five mutation forms carry.
+  const cancelAck = JSON.parse((await expectOk(() => cmdPrompt(root, ["--cancel", "1", "--json"]))).stdout) as Record<string, unknown>;
+  assertPromptAckFields("mutation", mutation[0]!, Object.keys(cancelAck));
+
+  // (3) The editor/gone ack: a bare edit whose file vanished before its body was read (a
+  // dangling symlink holds position 1 — the file's existing gone fixture, no editor opened)
+  // prints the position/role/status list.
+  const dir = dirOf(root, "clean");
+  fs.mkdirSync(dir, { recursive: true }); // the bare-edit command never queues, so the inbox dir is not yet made
+  fs.symlinkSync(path.join(dir, "vanished-target.md"), path.join(dir, `${Date.now()}-000001-${process.pid}.md`));
+  const goneAck = JSON.parse((await expectOk(() => cmdPrompt(root, ["--role", "clean", "--edit", "1", "--json"]))).stdout) as Record<string, unknown>;
+  assertPromptAckFields("editor/gone", editorGone[0]!, Object.keys(goneAck));
 });
 
 test("prompt --edit <n> --at now with an untouched editor buffer still writes, and bare --edit without --at is still a no-op", async (t) => {
