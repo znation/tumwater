@@ -1004,8 +1004,9 @@ Usage:
                                    abort marker per role, applied by the next poll), for
                                    stopping all work now; bare abort still fails asking for
                                    --role or --all; --json prints one acknowledgement object
-                                   ({command, scope, status:"requested"}, scope "roles" with
-                                   the resolved role list, or "all")
+                                   ({command, scope, roles (roles only for scope "roles"),
+                                   status:"requested"}, scope "roles" with the resolved role
+                                   list, or "all")
   tumwater restart [--json]        Apply a pending self-redeploy now, waiving the restart
                                    cooldown (the dashboard's update-alert refresh button; a
                                    passing check on main, a successful compile, and in-flight
@@ -1016,17 +1017,17 @@ Usage:
                                    runs; --role takes a comma list, pausing each listed
                                    role; --reason states why the whole team is paused (no
                                    per-role reason); --for auto-resumes (capped at 90d);
-                                   --json prints one acknowledgement object ({command,
-                                   scope:"team", status "paused"|"already_paused",
-                                   untilMs, reason} or, with --role, scope "roles" with
-                                   one {role, status} per named role plus the shared
-                                   untilMs)
+                                   --json prints one acknowledgement object: the team form
+                                   {command, scope:"team", status "paused"|"already_paused",
+                                   untilMs, reason}, or the --role form {command,
+                                   scope:"roles", roles, untilMs} carrying one {role, status}
+                                   per named role
   tumwater resume [--role <id>[,<id>...]] [--json]
                                    Lift a team or per-role pause; --json prints one
-                                   acknowledgement object ({command, scope, status, plus
-                                   stillPaused for a team resume listing the roles still
-                                   individually paused, or one {role, status} per named
-                                   role})
+                                   acknowledgement object: the team form {command, scope,
+                                   status, stillPaused} lists the roles still individually
+                                   paused, the --role form {command, scope, roles} carries
+                                   one {role, status} per named role
   tumwater retire --role <id> [--force] [--dry-run] [--json]
                                    Remove a disabled role's workspace, branch, and per-role
                                    state (merge ref, pause marker); --force overrides the
@@ -1042,7 +1043,7 @@ Usage:
                                    --in schedules the stop, --cancel drops it; --json prints
                                    one acknowledgement object ({command, status
                                    "requested"|"not_running"|"scheduled"|"cancelled"|
-                                   "no_scheduled_stop", inMs for a scheduled stop})
+                                   "no_scheduled_stop", inMs (inMs only for a scheduled stop)})
   tumwater guide                 Print the working rules for an interactive agent that steers
                                    this project's backlog: what to investigate, how to write a
                                    plan or bug entry, and how to get an edit onto main. Inside a

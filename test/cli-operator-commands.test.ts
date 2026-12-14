@@ -43,6 +43,8 @@ import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { ensureParentDir } from "../src/files/files.js";
 import { attemptAsync, expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { spawnLiveChild, stopChild } from "./helpers/child-process.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
 
 /** Producer-side tests for the operator-intent protocol (src/operator/operator-intent.ts, with the
  * CLI command layer in src/cli/cli-operator-commands.ts). Its
@@ -1193,4 +1195,156 @@ test("cmdStop --json with no live harness fails and prints no JSON", async () =>
   const root = tmpdir();
   const stderr = await expectFailAsync(() => cmdStop(root, ["--json"]));
   assert.match(stderr, /tumwater is not running/);
+});
+
+// The operator commands' --json acks are the contract a script reads when it steers a running
+// team, and nothing tied the help's brace lists to the objects the commands emit: a top-level
+// key added to an ack without its help list growing ships silent on the help side — the drift
+// class the init/questions/bug/plan/backlog/history/prompt/role/notify keys-only checks were
+// built to stop. The check parses each topic's brace lists out of oneLine(helpTopic(cmd)!),
+// reduces every item to its leading identifier (before a `:`, quote or whitespace, so
+// status:"reset" and status "paused"|"already_paused" both yield status), strips (...) annotation
+// groups while recording the key each names (abort's conditional roles, stop's conditional
+// inMs), and deepEquals the lists against Object.keys of acks measured through the same
+// command calls the section's ack tests use — one fresh tmpdir root per measurement, in the
+// insertion order the emitter writes. The {role, status} row lists stay skipped as
+// non-top-level: the rows' keys stay pinned by the section's whole-object deepEquals, the way
+// the prompt entry skipped its {prompts} array. No src behavior changes — the emitters are
+// untouched, and the amended stanzas name keys the acks already carry.
+
+/** One parsed brace list: `keys` in list order with the annotation groups stripped, and
+ * `conditional` naming the keys the (...) groups carry (abort's roles, stop's inMs). */
+interface OperatorHelpList {
+  keys: string[];
+  conditional: string[];
+}
+
+/** Reduce one brace-list item to its leading identifier: the text before the first `:`, quote
+ * or whitespace, so `status:"reset"` and `status "paused"|"already_paused"` both yield
+ * `status`, and spaced `{ command, roles }` items still yield bare names. */
+function operatorItemKey(item: string): string {
+  return item.trim().split(/[\s:"]/)[0]!;
+}
+
+/** Parse one brace list's content: (...) annotation groups are stripped while the key each
+ * names rides `conditional`; the remainder splits on commas and every item reduces to its
+ * leading identifier. */
+function parseOperatorHelpList(content: string): OperatorHelpList {
+  const conditional: string[] = [];
+  const bare = content.replace(/\(([^)]*)\)/g, (_all: string, group: string) => {
+    const named = operatorItemKey(group);
+    if (named.length > 0) conditional.push(named);
+    return " ";
+  });
+  const keys = bare.split(",").map(operatorItemKey).filter((key) => key.length > 0);
+  return { keys, conditional };
+}
+
+/** The operator topic's brace lists in help order, loud on a count other than `expected` —
+ * a stanza rewording that breaks the extraction fails here, never passing silently. */
+function operatorHelpLists(topic: string, expected: number): OperatorHelpList[] {
+  const lists = [...oneLine(helpTopic(topic)!).matchAll(/\{([^{}]*)\}/g)]
+    .map((match) => parseOperatorHelpList(match[1]!));
+  assert.ok(
+    lists.length === expected,
+    `help ${topic} carries ${lists.length} brace lists, expected ${expected}`,
+  );
+  return lists;
+}
+
+/** The {role, status} row list: pause's and resume's roles-scope acks describe one row per
+ * named role, and the row's keys stay pinned by the section's whole-object deepEquals, so
+ * the top-level check skips the row list — exactly the two names role and status. */
+function isOperatorRowList(list: OperatorHelpList): boolean {
+  return list.keys.length === 2 && list.keys[0] === "role" && list.keys[1] === "status";
+}
+
+/** pause's and resume's three lists — team, roles, row — with the row list dropped and its
+ * absence a loud failure: the two top-level lists then deepEqual the team and roles acks. */
+function operatorTopLevelLists(topic: string): OperatorHelpList[] {
+  const lists = operatorHelpLists(topic, 3);
+  const rows = lists.filter(isOperatorRowList);
+  assert.ok(rows.length === 1, `help ${topic} carries ${rows.length} row lists, expected one {role, status}`);
+  return lists.filter((list) => !isOperatorRowList(list));
+}
+
+/** The init check's drift message, naming the topic whose list moved. */
+function assertOperatorAckFields(topic: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help ${topic}'s --json ack field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("the six operator topics' help field lists deepEqual the ack objects the commands emit", async () => {
+  // reset-counters: one list, one ack — the resolved-role form the section's ack test measures.
+  {
+    const root = tmpdir();
+    const { stdout } = await expectOk(() => cmdResetCounters(root, ["--role", "clean", "--json"]));
+    const lists = operatorHelpLists("reset-counters", 1);
+    assertOperatorAckFields("reset-counters", lists[0]!.keys, Object.keys(JSON.parse(stdout)));
+  }
+  // restart: one list, one ack — the stale-build marker the section's restart test writes.
+  {
+    const root = tmpdir();
+    markLive(root);
+    writeOrchestratorMarker(root, [], { build: { sha: "a".repeat(40), builtAt: 1, stale: true } });
+    const { stdout } = await expectOk(() => cmdRestart(root, ["--json"]));
+    const lists = operatorHelpLists("restart", 1);
+    assertOperatorAckFields("restart", lists[0]!.keys, Object.keys(JSON.parse(stdout)));
+  }
+  // abort: one list carrying the conditional roles — the base names the --all ack, the
+  // annotation-extended list the --role ack, in the emitter's insertion order.
+  {
+    const root = tmpdir();
+    markLive(root);
+    const roleOut = await expectOk(() => cmdAbort(root, ["--role", "feature", "--json"]));
+    // --all resolves against the config's enabled roles, so exactly one is enabled, the way
+    // the section's abort ack test configures it.
+    const cfg = defaultConfig();
+    for (const id of Object.keys(cfg.roles)) if (id !== "feature") cfg.roles[id]!.enabled = false;
+    cfg.roles.feature = { enabled: true, instances: 1 };
+    writeJsonFile(configPath(root), cfg);
+    const allOut = await expectOk(() => cmdAbort(root, ["--all", "--json"]));
+    const list = operatorHelpLists("abort", 1)[0]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("abort", base, Object.keys(JSON.parse(allOut.stdout)));
+    assertOperatorAckFields("abort", list.keys, Object.keys(JSON.parse(roleOut.stdout)));
+  }
+  // stop: one list carrying the conditional inMs — the base names the cancel ack, the
+  // extension the scheduled ack.
+  {
+    const root = tmpdir();
+    markLive(root);
+    const cancelOut = await expectOk(() => cmdStop(root, ["--cancel", "--json"]));
+    const schedOut = await expectOk(() => cmdStop(root, ["--in", "2h", "--json"]));
+    const list = operatorHelpLists("stop", 1)[0]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("stop", base, Object.keys(JSON.parse(cancelOut.stdout)));
+    assertOperatorAckFields("stop", list.keys, Object.keys(JSON.parse(schedOut.stdout)));
+  }
+  // pause: the team, roles and row lists — the two top-level lists deepEqual the team and
+  // roles acks; the row list stays skipped.
+  {
+    const root = tmpdir();
+    const teamOut = await expectOk(() => cmdPause(root, ["--json"]));
+    const rolesOut = await expectOk(() => cmdPause(root, ["--role", "clean", "--json"]));
+    const lists = operatorTopLevelLists("pause");
+    assertOperatorAckFields("pause", lists[0]!.keys, Object.keys(JSON.parse(teamOut.stdout)));
+    assertOperatorAckFields("pause", lists[1]!.keys, Object.keys(JSON.parse(rolesOut.stdout)));
+  }
+  // resume: the same three-list shape — the team form needs a standing pause to resume, the
+  // roles form a paused role.
+  {
+    const root = tmpdir();
+    await expectOk(() => cmdPause(root));
+    await expectOk(() => cmdPause(root, ["--role", "clean"]));
+    const teamOut = await expectOk(() => cmdResume(root, ["--json"]));
+    const rolesOut = await expectOk(() => cmdResume(root, ["--role", "clean", "--json"]));
+    const lists = operatorTopLevelLists("resume");
+    assertOperatorAckFields("resume", lists[0]!.keys, Object.keys(JSON.parse(teamOut.stdout)));
+    assertOperatorAckFields("resume", lists[1]!.keys, Object.keys(JSON.parse(rolesOut.stdout)));
+  }
 });
