@@ -210,23 +210,13 @@ export function pollMaintenanceQuotaGate(
   }
   const verdict = maintenanceQuota({ work, maint, inFlight, perWorkMerge });
   if (verdict.held !== state.prevHeld) {
-    if (verdict.held) {
-      logEventBestEffort(root, {
-        source: TUMWATER_SOURCE,
-        type: "maintenance_quota_hold",
-        work,
-        maint,
-        allowance: verdict.allowance,
-      });
-    } else {
-      logEventBestEffort(root, {
-        source: TUMWATER_SOURCE,
-        type: "maintenance_quota_resumed",
-        work,
-        maint,
-        allowance: verdict.allowance,
-      });
-    }
+    logEventBestEffort(root, {
+      source: TUMWATER_SOURCE,
+      type: verdict.held ? "maintenance_quota_hold" : "maintenance_quota_resumed",
+      work,
+      maint,
+      allowance: verdict.allowance,
+    });
     state.prevHeld = verdict.held;
   }
   return verdict;
