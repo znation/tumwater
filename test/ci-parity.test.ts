@@ -102,6 +102,10 @@ test("parityIsCurrent is the one current rule", () => {
   assert.equal(parityIsCurrent(entry, TIP, "9999" + HASH.slice(4)), false, "a changed lock hash is not current");
   assert.equal(parityIsCurrent({ ...entry, result: "failed" }, TIP, HASH), false, "a failed last run is not current");
   assert.equal(parityIsCurrent(entry, "", HASH), false, "an unresolvable tip is never current");
+  // A hand-edited or corrupt record can carry tip: "" (isParityEntry only checks typeof):
+  // startsWith("") is true for every tip, so without a non-empty guard the record would read
+  // current against every future main tip forever.
+  assert.equal(parityIsCurrent({ ...entry, tip: "" }, TIP, HASH), false, "an empty recorded tip is never current");
 });
 
 test("renderParityBlock declares current for the recorded green tip with a matching lock hash", () => {
@@ -152,6 +156,23 @@ test("renderParityBlock renders stale when the last run failed even on the same 
   );
   assert.match(block, /  stale /);
   assert.match(block, /\(failed\)/);
+});
+
+test("parityBlockFor renders stale, never current, for a hand-edited empty-tip record", () => {
+  // The lock hash matches the tree exactly, so the empty recorded tip is the only thing that
+  // must keep the record from reading current: a false "current" tells the ci role to skip the
+  // full suite against every future tip, and the doctor's stall warn (stale-only) never fires.
+  const root = makeRepo();
+  fs.mkdirSync(path.dirname(ciParityPath(root)), { recursive: true });
+  fs.writeFileSync(
+    ciParityPath(root),
+    JSON.stringify({ parity: { tip: "", lockHash: lockHashOf(root), result: "passed", lastRunAt: NOW } }),
+  );
+  const block = parityBlockFor(root, { baseBranch: "main" });
+  assert.ok(block, "a readable empty-tip record still renders a block, as stale");
+  assert.match(block!, /  stale /);
+  assert.doesNotMatch(block!, /current/);
+  assert.match(block!, /Run the full suite and e2e/);
 });
 
 test("parityBlockFor omits the block entirely when there is no record", () => {

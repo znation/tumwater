@@ -151,9 +151,19 @@ export function currentCiParityState(
  * disagree on what "current" means. `entry.tip` is whatever the run named on its `CI:` line — a
  * 7-64-char abbreviated sha (the model's own shorthand) or the full 40-char head; match it as a
  * prefix of the current tip so an abbreviated recorded tip still reads current once the full
- * head shares that prefix. */
+ * head shares that prefix. The recorded tip must also be non-empty: `startsWith("")` is true for
+ * every tip, so a hand-edited or corrupt record carrying an empty tip (isParityEntry checks
+ * typeof only) would otherwise read current against every future main tip — the ci role would
+ * skip the full suite forever, and the doctor's stall warn (stale-only) would never surface it.
+ * An empty-tip record reads stale, and the next green run overwrites it. */
 export function parityIsCurrent(entry: CiParityEntry, tip: string, lockHash: string): boolean {
-  return entry.result === "passed" && tip !== "" && tip.startsWith(entry.tip) && entry.lockHash === lockHash;
+  return (
+    entry.result === "passed" &&
+    tip !== "" &&
+    entry.tip !== "" &&
+    tip.startsWith(entry.tip) &&
+    entry.lockHash === lockHash
+  );
 }
 
 /** Render the parity block for the next `ci` prompt from the last record and the current
