@@ -1073,6 +1073,22 @@ test("checkEventLog's history phrase reads no history from a first line that car
   assert.equal(out.level, "ok");
   assert.doesNotMatch(out.detail, /history from/);
 });
+
+test("checkEventLog's history phrase names no history from a first line whose ts is past Date's range", () => {
+  // JSON's `1e999` parses to Infinity and `1e16` stays finite but past Date's ±8.64e15 ms
+  // range: both pass a bare `typeof ts === "number"` guard, and dayKey of either renders the
+  // NaN day key. The phrase must go through eventDayKey's finite-and-in-range test — the one
+  // home the event feed's day bucketing applies — so an unusable ts reads as no history.
+  for (const ts of ["1e999", "1e16"]) {
+    const root = makeRepo();
+    writeLogLines(path.join(root, ".tumwater", "log", "events.jsonl.1"), [
+      `{"source":"feature","type":"team_started","ts":${ts}}`,
+    ]);
+    const out = checkEventLog(root);
+    assert.equal(out.level, "ok");
+    assert.doesNotMatch(out.detail, /history from/);
+  }
+});
 // checkEmptyRootFiles resolves git through the harness's own resolvedGitBin, so the fixtures
 // commit through the same resolution to stay honest about which binary the check will read.
 function commitVia(root: string, ...args: string[]): void {

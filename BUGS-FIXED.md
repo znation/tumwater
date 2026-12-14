@@ -5,6 +5,33 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater doctor`'s event-log row printed `history from NaN-NaN-NaN` when the oldest generation's first line carried a `ts` past Date's range (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+Symptom: the doctor's event-log check (ok level) printed `history from NaN-NaN-NaN, N files`
+when the oldest event-log generation's first complete line carried a `ts` JSON parses past
+Date's representable range — `1e999` (Infinity) or `1e16` (finite but past ±8.64e15 ms).
+Reproduce: an `events.jsonl.1` whose first line is
+`{"source":"feature","type":"team_started","ts":1e999}`; the doctor's detail named the NaN
+day key.
+
+Root cause: `eventLogHistoryPhrase` (src/doctor/doctor-project-checks.ts) guarded the first
+line's `ts` with a bare `typeof ev.ts !== "number"`, which both corrupt values pass, and
+`dayKey(ev.ts)` rendered `formatDate(new Date(Infinity))`'s NaN key into the phrase.
+`eventDayKey` (src/events/event-read.ts) is the event feed's one home of the
+finite-and-in-range test — its doc comment describes this exact failure mode — but the doctor
+read the first line directly with no window comparison, unlike every other direct
+`dayKey(e.ts)` site (failure-data, report-main-red, report-holds), whose window bounds
+(`ts` inside `[cutoff, now]`) already exclude any ts Date cannot represent.
+
+Fix: route the phrase through `eventDayKey` — null (no history phrase) for any ts that is not
+a usable instant. Regression test: test/doctor-checks.test.ts's "checkEventLog's history phrase
+names no history from a first line whose ts is past Date's range" — failed before the fix with
+`history from NaN-NaN-NaN, 1 file`, passes after.
+
+**Validation gap:** none — nothing made confirmation hard: a one-line corrupt-ts fixture
+reproduced the NaN phrase immediately; the existing suite simply lacked that fixture, and the
+new test pins both `1e999` and `1e16`.
+
 ### The misplaced-plan gate check lets an unstamped `## Planned` → `## Done` demotion of a live entry pass, reddening main's repo-structure test (found by the ci role 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 **Symptom.** Main's tip 1a07283f7 (the part 1/4 doc-pin feature) moved its unfinished sibling — part 2/4 of the "Steer the project" row's pin series — from PLANS.md's `## Planned` to `## Done` with no done stamp, and the merge gate let the change through. After the merge, `npm test` reddened on test/backlog-structure.test.ts's "this repo's current PLANS.md and PLANS-DONE.md yield nothing": `strandedPlanEntries` (src/backlog/backlog-structure.ts) flags a `## Done` heading carrying a `(planned …)` parenthetical but no done/retired stamp, and its AssertionError named the demoted entry. The stranded entry itself was repaired in the same commit as this entry (moved back under `## Planned` verbatim, `npm test` green after); what remains open is the gate gap that let the demotion merge.

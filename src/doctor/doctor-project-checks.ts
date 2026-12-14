@@ -27,11 +27,11 @@ import { resolvedGitBin } from "../git/git-run.js";
 import { errCode } from "../errno.js";
 import { STATE_DIR, eventsArchivePath, eventsLogPath, isCanonicalSlotDir, worktreesDir } from "../paths.js";
 import { BYTES_PER_GB, diskVolumePath, sampleFreeBytes } from "../gates/disk-gates.js";
-import { DAY_MS, dayKey, humanSince } from "../text/datetime.js";
+import { DAY_MS, humanSince } from "../text/datetime.js";
 import { errorMessage } from "../text/text.js";
 import { medianAndMax } from "../collections.js";
 import { formatGB, shortSha } from "../text/format.js";
-import { parseEventLine } from "../events/event-read.js";
+import { eventDayKey, parseEventLine } from "../events/event-read.js";
 import { eventLogState, readEventsSince, type EventLogState } from "../events/event-window.js";
 import { EVENTS_KEEP, type HarnessEvent } from "../events/events.js";
 import { finiteNumber } from "../files/json-object.js";
@@ -300,7 +300,9 @@ export function checkCleanBlockers(
 /** The `history from <date>, <n> files` phrase for checkEventLog's ok detail (G4): the first
  * complete line of the oldest event-log generation present names how far back the kept history
  * reaches, and the count is how many generations (live file plus archives) exist. Undefined
- * when no generation parses an event, so a readable-but-shapeless log still reads as readable. */
+ * when no generation parses an event or the first line's `ts` is not a usable instant
+ * (eventDayKey's finite-and-in-Date-range test), so a readable-but-shapeless log still
+ * reads as readable. */
 function eventLogHistoryPhrase(root: string): string | undefined {
   const present: string[] = [];
   const livePath = eventsLogPath(root);
@@ -312,9 +314,14 @@ function eventLogHistoryPhrase(root: string): string | undefined {
   if (present.length === 0) return undefined;
   const oldest = present[present.length - 1]!;
   const ev = firstEventLine(oldest);
-  if (!ev || typeof ev.ts !== "number") return undefined;
+  if (!ev) return undefined;
+  // A bare `typeof ts === "number"` let JSON's `1e999` (Infinity) and `1e16` (finite but
+  // past Date's ±8.64e15 ms range) through to dayKey, whose NaN day key rendered into this
+  // phrase; eventDayKey is the event feed's one home of the usable-instant test.
+  const day = eventDayKey(ev);
+  if (day === null) return undefined;
   const noun = plural(present.length, "file", "files");
-  return `history from ${dayKey(ev.ts)}, ${noun}`;
+  return `history from ${day}, ${noun}`;
 }
 
 
