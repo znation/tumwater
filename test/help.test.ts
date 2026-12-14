@@ -197,6 +197,14 @@ test("reviews help lists the four --status states and the kept-finding grep fiel
   assert.match(topic, /a rejection reason, a kept finding or the last failure contains the text/);
 });
 
+test("questions help names askedBy in each of its four --json field lists", () => {
+  const topic = oneLine(helpTopic("questions")!);
+  assert.match(topic, /--json prints the \{questions\} array — position, title, body, askedBy — as data/);
+  assert.match(topic, /older\}, each with position, title, body, askedBy, answeredOn/);
+  assert.match(topic, /prints \{position, title, body, askedBy, answeredOn\}/);
+  assert.match(topic, /prints \{position, title, body, askedBy, since, ageDays\}/);
+});
+
 test("quarantine help names the --release --json payload", () => {
   const topic = helpTopic("quarantine")!;
   assert.match(topic, /released: \{position, test\}/);

@@ -689,7 +689,7 @@ Usage:
                                    heading's "(asked by <role> …)" clause names a listed role
                                    (a base id includes its instances), composing with --grep
                                    and -f; --json prints the {questions}
-                                   array — position, title, body — as data
+                                   array — position, title, body, askedBy — as data
                                    -f/--follow repaints the outbox every couple of seconds
                                    until Ctrl+C or the process that started it exits, so a
                                    backgrounded follow does not outlive its parent; it refuses
@@ -697,7 +697,7 @@ Usage:
   tumwater questions --answered [-f/--follow] [-n <count>] [--grep <text>] [--role <id>[,<id>...]] [--json]
                                    List the newest answered questions, numbered, newest first
                                    (default 10), each with its answer line; --json prints {questions,
-                                   older}, each with position, title, body, answeredOn
+                                   older}, each with position, title, body, askedBy, answeredOn
                                    --grep keeps the questions whose heading or body contains the
                                    text, case-insensitively, numbered as without it; --role keeps
                                    only the questions whose heading's "(asked by <role> …)" clause
@@ -710,12 +710,12 @@ Usage:
   tumwater questions --show <n> --answered [--json]
                                    Print the Nth entry of "questions --answered" (newest
                                    first) in full, context and recorded answer; --json
-                                   prints {position, title, body, answeredOn}
+                                   prints {position, title, body, askedBy, answeredOn}
   tumwater questions --show <n> [--json]
                                    Print the Nth open question in full (heading, blank line,
                                    body), the numbering "questions" lists and "questions
                                    answer <n>" takes; --json prints {position, title, body,
-                                   since, ageDays}
+                                   askedBy, since, ageDays}
   tumwater questions answer [--json] <n> "<decision>"
                                    Answer the Nth open question: stamps today's date on the
                                    entry and moves it to ## Answered with your decision.
