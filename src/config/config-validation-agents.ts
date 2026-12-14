@@ -25,22 +25,13 @@ import {
   checkObjectSection,
   checkReservedArgs,
   show,
+  type FieldCheckers,
 } from "./config-field-checks.js";
 
 /** The closures the gate binds once and hands to the agent block: the problems-bound field
- * checkers and the per-backend config-dir / codex-config-key scans. */
-interface AgentsBlockHelpers {
-  checkString: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    key: string,
-    allowEmpty?: boolean,
-  ) => void;
-  checkStringArray: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    key: string,
-  ) => void;
+ * checkers (from the shared FieldCheckers catalog) and the per-backend config-dir /
+ * codex-config-key scans. */
+interface AgentsBlockHelpers extends Pick<FieldCheckers, "checkString" | "checkStringArray"> {
   checkKnownKeys: (
     obj: Record<string, unknown>,
     allowed: readonly string[],

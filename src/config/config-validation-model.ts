@@ -24,7 +24,7 @@ import {
   checkKnownKeys,
   checkObjectSection,
   show,
-  type ModelShape,
+  type FieldCheckers,
 } from "./config-field-checks.js";
 import {
   checkEntryBackend,
@@ -35,22 +35,14 @@ import {
   checkSelectorValue,
 } from "./config-selector-checks.js";
 
+/** The problems-bound legacy-provider pair check the gate hands to both model blocks. */
+type LegacyProviderCheck = (provider: unknown, at: string, backend: string) => void;
+
 /** The closures the gate binds once and hands to the model blocks: the problems-bound field
- * checkers and the r-derived backend resolution. */
-interface ModelBlockHelpers {
-  checkModelTriple: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    modelShape?: ModelShape,
-  ) => void;
-  checkString: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    key: string,
-    allowEmpty?: boolean,
-  ) => void;
+ * checkers (from the shared FieldCheckers catalog) and the r-derived backend resolution. */
+interface ModelBlockHelpers extends Pick<FieldCheckers, "checkModelTriple" | "checkString"> {
   topBackend: string;
-  checkLegacyProvider: (provider: unknown, at: string, backend: string) => void;
+  checkLegacyProvider: LegacyProviderCheck;
 }
 
 /** Validate the top-level `model` selector-or-map block and its provider/backend resolution.
@@ -99,13 +91,8 @@ export function validateModelBlock(
 /** The fallback helpers the gate binds once and hands to the fallback block: `tierBackend`
  * (the backend a tier's fallback steps inherit) and `eachTierBackend` plus the shared
  * legacy-provider pair check. */
-interface FallbackBlockHelpers {
-  checkModelTriple: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    modelShape?: ModelShape,
-  ) => void;
-  checkLegacyProvider: (provider: unknown, at: string, backend: string) => void;
+interface FallbackBlockHelpers extends Pick<FieldCheckers, "checkModelTriple"> {
+  checkLegacyProvider: LegacyProviderCheck;
   tierBackend: (tier: string) => string;
   eachTierBackend: (check: (backend: string, out: string[]) => void) => void;
 }

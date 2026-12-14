@@ -27,6 +27,7 @@ import { TUMWATER_SOURCE } from "../events/events.js";
 import {
   DOLLAR_CAP,
   DURATION_NON_NEGATIVE,
+  type FieldCheckers,
   type NumberRule,
   checkKnownKeys,
   checkKnownRoleId,
@@ -69,21 +70,10 @@ function checkPerRoleMap(
 }
 
 /** The closures the gate binds once and hands to the per-role and cross-field block: the
- * problems-bound field checkers and the shared model-triple sequence. */
-interface RolesCrossFieldHelpers {
-  checkString: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    key: string,
-    allowEmpty?: boolean,
-  ) => void;
-  checkBoolean: (obj: Record<string, unknown>, prefix: string, key: string) => void;
-  checkNumber: (
-    obj: Record<string, unknown>,
-    prefix: string,
-    key: string,
-    rule: NumberRule,
-  ) => void;
+ * problems-bound field checkers (from the shared FieldCheckers catalog) and the shared
+ * model-triple sequence. */
+interface RolesCrossFieldHelpers
+  extends Pick<FieldCheckers, "checkString" | "checkBoolean" | "checkNumber"> {
   checkPromptLength: (label: string, value: unknown, max: number) => void;
   checkModelTripleEntry: (o: Record<string, unknown>, at: string, atBase: string) => void;
 }

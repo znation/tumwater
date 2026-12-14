@@ -17,6 +17,38 @@ import { truncate, isNonBlankString } from "../text/text.js";
  * table it applies. Every checker collects into the caller's `problems` array rather than
  * throwing, so one load reports every problem in the file. */
 
+/** The problems-bound closure shapes the gate (config-validation.ts) builds from this module's
+ * field checkers and hands to the validation blocks (config-validation-agents/-model/-roles).
+ * Each block's helpers interface Picks the subset it needs from here, so every bound-checker
+ * signature is written once, beside the unbound function it wraps. Checkers the gate binds
+ * from other modules' machinery (prompt length, the legacy-provider pair, the per-backend
+ * config-dir scans, the model-triple entry sequence) keep their signatures at their use. */
+export interface FieldCheckers {
+  checkString: (
+    obj: Record<string, unknown>,
+    prefix: string,
+    key: string,
+    allowEmpty?: boolean,
+  ) => void;
+  checkStringArray: (
+    obj: Record<string, unknown>,
+    prefix: string,
+    key: string,
+  ) => void;
+  checkNumber: (
+    obj: Record<string, unknown>,
+    prefix: string,
+    key: string,
+    rule: NumberRule,
+  ) => void;
+  checkBoolean: (obj: Record<string, unknown>, prefix: string, key: string) => void;
+  checkModelTriple: (
+    obj: Record<string, unknown>,
+    prefix: string,
+    modelShape?: ModelShape,
+  ) => void;
+}
+
 /** The longest value rendered in an error message. A wrongly-typed section (the whole `roles`
  * object under `autoRestart`, say) would otherwise dump kilobytes into a message meant to be
  * read at a glance; the cut goes through text.ts's surrogate-safe truncate, so it never emits a
