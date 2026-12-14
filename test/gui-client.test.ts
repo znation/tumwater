@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { rolePhase, roleRank, sortRolesByState } from "../src/ui/status-model.js";
-import { clientScope, iconStub, byId } from "./helpers/gui-client-scope.js";
+import { clientScope, iconStub, byId, sidebarScope } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_JS } from "../src/ui/gui/gui-client.js";
 import { shortSha as tsShortSha, usd as tsUsd, usdCap as tsUsdCap } from "../src/text/format.js";
 import { inFlightDetail } from "../src/ui/run-progress-model.js";
@@ -845,30 +845,6 @@ test("the browser stall check matches the silent-run text inFlightDetail renders
 // payload's preformatted mainCheckBadge — the same string badges.ts builds for the status
 // header — so the card cannot re-derive (or drift from) the covered sha, the verdict age and
 // the next due.
-function sidebarScope(): { renderSidebar: (d: unknown) => void; panels: Record<string, string> } {
-  const panels: Record<string, string> = {};
-  const scope = clientScope<{ renderSidebar: (d: unknown) => void }>(
-    ["restart-button", "sidebar"],
-    ["renderSidebar"],
-    {
-      offline: false,
-      $: () => ({ textContent: "" }),
-      plural: (n: number, word: string) => `${n} ${n === 1 ? word : word + "s"}`,
-      capitalize: (s: string) => s.charAt(0).toUpperCase() + s.slice(1),
-      icon: iconStub,
-      shortSha: (s: string) => String(s).slice(0, 8),
-      localizeInstants: (s: string) => s,
-      fmtAgo: () => "just now",
-      mergeTitle: () => "",
-      paintPanel: (id: string, html: string) => { panels[id] = html; },
-      renderBudgetBadge: () => {},
-      renderPauseBadge: () => {},
-      renderStopControl: () => {},
-    },
-  );
-  return { renderSidebar: scope.renderSidebar, panels };
-}
-
 test("the sidebar's main row carries the payload's badge text for green, red and cleared (part 4/4)", () => {
   const gone = sidebarScope();
   gone.renderSidebar({

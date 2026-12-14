@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientRegion, clientScope, ESC_LINE, iconStub, noopMarkActive, noopStore } from "./helpers/gui-client-scope.js";
+import { clientRegion, clientScope, ESC_LINE, iconStub, noopMarkActive, noopStore, sidebarScope } from "./helpers/gui-client-scope.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { GUI_CLIENT_FEED_JS } from "../src/ui/gui/gui-client-feed.js";
 import { GUI_PAGE } from "../src/ui/gui/gui-page.js";
@@ -1801,26 +1801,7 @@ test("the doctor-band control disappears when the feed empties", () => {
 // shared remoteCiTone map — so the panel cannot drift from the status header. Without a
 // record or for an `unavailable` one the badge is empty and the panel stays byte-identical.
 test("the team panel carries the remote-CI row after the ci parity row, absent without a record", () => {
-  const panels: Record<string, string> = {};
-  const { renderSidebar } = clientScope<{ renderSidebar: (d: unknown) => void }>(
-    ["restart-button", "sidebar"],
-    ["renderSidebar"],
-    {
-      offline: false,
-      $: () => ({ textContent: "" }),
-      plural: (n: number, word: string) => `${n} ${n === 1 ? word : word + "s"}`,
-      capitalize: (s: string) => s.charAt(0).toUpperCase() + s.slice(1),
-      icon: iconStub,
-      shortSha: (s: string) => String(s).slice(0, 8),
-      localizeInstants: (s: string) => s,
-      fmtAgo: () => "1m ago",
-      mergeTitle: () => "",
-      paintPanel: (id: string, html: string) => { panels[id] = html; },
-      renderBudgetBadge: () => {},
-      renderPauseBadge: () => {},
-      renderStopControl: () => {},
-    },
-  );
+  const { renderSidebar, panels } = sidebarScope(() => "1m ago");
   const d = {
     running: true,
     pid: 1,
@@ -1853,26 +1834,7 @@ test("the team panel carries the remote-CI row after the ci parity row, absent w
 // drift from the status header. Without a ledger the badge is empty and the panel stays
 // byte-identical.
 test("the team panel carries the QA row after the remote-CI row, amber when stale, absent without a ledger", () => {
-  const panels: Record<string, string> = {};
-  const { renderSidebar } = clientScope<{ renderSidebar: (d: unknown) => void }>(
-    ["restart-button", "sidebar"],
-    ["renderSidebar"],
-    {
-      offline: false,
-      $: () => ({ textContent: "" }),
-      plural: (n: number, word: string) => `${n} ${n === 1 ? word : word + "s"}`,
-      capitalize: (s: string) => s.charAt(0).toUpperCase() + s.slice(1),
-      icon: iconStub,
-      shortSha: (s: string) => String(s).slice(0, 8),
-      localizeInstants: (s: string) => s,
-      fmtAgo: () => "1m ago",
-      mergeTitle: () => "",
-      paintPanel: (id: string, html: string) => { panels[id] = html; },
-      renderBudgetBadge: () => {},
-      renderPauseBadge: () => {},
-      renderStopControl: () => {},
-    },
-  );
+  const { renderSidebar, panels } = sidebarScope(() => "1m ago");
   const d = {
     running: true,
     pid: 1,

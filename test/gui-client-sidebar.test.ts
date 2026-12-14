@@ -5,31 +5,7 @@
  * drifting from the header badge the same payload already carries. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
-
-function sidebarScope(): { renderSidebar: (d: unknown) => void; panels: Record<string, string> } {
-  const panels: Record<string, string> = {};
-  const { renderSidebar } = clientScope<{ renderSidebar: (d: unknown) => void }>(
-    ["restart-button", "sidebar"],
-    ["renderSidebar"],
-    {
-      offline: false,
-      $: () => ({ textContent: "" }),
-      plural: (n: number, word: string) => `${n} ${n === 1 ? word : word + "s"}`,
-      capitalize: (s: string) => s.charAt(0).toUpperCase() + s.slice(1),
-      icon: iconStub,
-      shortSha: (s: string) => String(s).slice(0, 8),
-      localizeInstants: (s: string) => s,
-      fmtAgo: () => "just now",
-      mergeTitle: () => "",
-      paintPanel: (id: string, html: string) => { panels[id] = html; },
-      renderBudgetBadge: () => {},
-      renderPauseBadge: () => {},
-      renderStopControl: () => {},
-    },
-  );
-  return { renderSidebar, panels };
-}
+import { sidebarScope } from "./helpers/gui-client-scope.js";
 
 test("the sidebar's main row renders the payload's counts fragment, skips and failures named", () => {
   const { renderSidebar, panels } = sidebarScope();

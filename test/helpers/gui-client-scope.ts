@@ -46,6 +46,37 @@ export function clientScope<T>(regions: string[], names: string[], inject: Recor
 /** An icon() stand-in: the icon's name in a marker the assertions can find. */
 export const iconStub = (name: string): string => `<i:${name}>`;
 
+/** The sidebar seam's scope: runs the restart-button+sidebar regions and hands back
+ * renderSidebar plus the panels record paintPanel writes into. fmtAgo is the one stub a
+ * test varies (the age its badge assertions expect); the rest are the sidebar's fixed
+ * stand-ins — identity formatters, a $ handing back an empty textContent element, and
+ * no-op badge/stop renders. */
+export function sidebarScope(
+  fmtAgo: () => string = () => "just now",
+): { renderSidebar: (d: unknown) => void; panels: Record<string, string> } {
+  const panels: Record<string, string> = {};
+  const { renderSidebar } = clientScope<{ renderSidebar: (d: unknown) => void }>(
+    ["restart-button", "sidebar"],
+    ["renderSidebar"],
+    {
+      offline: false,
+      $: () => ({ textContent: "" }),
+      plural: (n: number, word: string) => `${n} ${n === 1 ? word : word + "s"}`,
+      capitalize: (s: string) => s.charAt(0).toUpperCase() + s.slice(1),
+      icon: iconStub,
+      shortSha: (s: string) => String(s).slice(0, 8),
+      localizeInstants: (s: string) => s,
+      fmtAgo,
+      mergeTitle: () => "",
+      paintPanel: (id: string, html: string) => { panels[id] = html; },
+      renderBudgetBadge: () => {},
+      renderPauseBadge: () => {},
+      renderStopControl: () => {},
+    },
+  );
+  return { renderSidebar, panels };
+}
+
 /** Shared report-test stand-ins: the trivial formatters the report/usage regions reach for.
  * One home so the ~9 report-test call sites cannot drift on the stub — identity token counts,
  * two-decimal dollars, the Number(x) || 0 scalar guard, and the "<n> <one>" pluralizer. */
