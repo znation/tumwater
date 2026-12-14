@@ -14,7 +14,8 @@ import { policyOffenderLine } from "../src/build/policy-offenders.js";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = repoRoot(TEST_DIR);
-const SCAN_ROOTS = ["src", "test", "scripts"].map((dir) => path.join(ROOT, dir));
+const SCAN_DIRS = ["src", "test", "scripts"];
+const SCAN_ROOTS = SCAN_DIRS.map((dir) => path.join(ROOT, dir));
 // The Paseo plugin package joins the scan: its 68eb823c6 sweep un-exported 39 plugin-internal
 // exports with no regression pin, so the next unused one would merge silently. Walk its server/,
 // shared/ and client/ directories — never the package root, which carries its own node_modules
@@ -23,11 +24,13 @@ const SCAN_ROOTS = ["src", "test", "scripts"].map((dir) => path.join(ROOT, dir))
 // consumed only by index.server.ts, and a scan without it flags all four as false offenders.
 const PLUGIN_SCAN_ROOTS = ["server", "shared", "client"].map((dir) => path.join(ROOT, "paseo-plugin", dir));
 const PLUGIN_ENTRY_FILES = ["index.server.ts", "index.client.tsx"].map((file) => path.join(ROOT, "paseo-plugin", file));
-// Declarations are flagged only under these repo-relative prefixes. Client files and the client
-// entry join the user set but are never flagged: the Paseo SDK consumes them through
-// registrations. Client text still counts as users — client .tsx files import shared modules,
-// so a shared export used only by client code would otherwise be flagged.
-const FLAG_PREFIXES = ["paseo-plugin/server/", "paseo-plugin/shared/"];
+// Declarations are flagged under these repo-relative prefixes: the scan roots plus the plugin's
+// server/ and shared/ directories. The plugin's client files and its client entry join the user
+// set but are never flagged: the Paseo SDK consumes them through registrations. Client text still
+// counts as users — client .tsx files import shared modules, so a shared export used only by
+// client code would otherwise be flagged. The scan-root prefixes derive from SCAN_DIRS so a later
+// root addition cannot silently lose its flag coverage.
+const FLAG_PREFIXES = [...SCAN_DIRS.map((dir) => `${dir}/`), "paseo-plugin/server/", "paseo-plugin/shared/"];
 
 // Genuine entry points with no in-tree user yet, as "src/file.ts: Name". Keep it short and
 // commented; the goal is an empty list.
