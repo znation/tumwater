@@ -82,6 +82,23 @@ export function cliDocRowText(rowLabel: string): string {
   return row.replace(/\s+/g, " ");
 }
 
+/** The docs/config.md key-table row's text for one key, e.g. the
+ * `` | `quietHoursPerRole` | …`` line, whitespace-collapsed like cliDocRowText; a moved or
+ * renamed row fails by name. The repo root comes from this module's location, so no pin file
+ * re-derives it or the doc's path for the row read.
+ * Readers: test/docs-config-per-role-gates.test.ts,
+ * test/docs-config-table-claims.test.ts. */
+export function configDocRowText(key: string): string {
+  const root = repoRoot(fileURLToPath(import.meta.url));
+  const file = `${root}/docs/config.md`;
+  const row = fs
+    .readFileSync(file, "utf8")
+    .split("\n")
+    .find((line) => line.startsWith(`| \`${key}\` `));
+  assert.ok(row !== undefined, `${file} has no key-table row for \`${key}\``);
+  return row.replace(/\s+/g, " ");
+}
+
 /** The docs/cli.md "Audit" row's text — the one row the audit doc-pin family pins its claims
  * against, so the family's seven files read the row through one named place instead of six
  * copies of `cliDocRowText("Audit")` plus two inline reads.

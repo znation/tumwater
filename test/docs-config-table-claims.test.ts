@@ -18,8 +18,6 @@
 // keywords in src/github/issue-scan.ts; no behavior change.
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { defaultConfig } from "../src/config/config.js";
 import { validateConfig } from "../src/config/config-validation.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
@@ -28,19 +26,7 @@ import { ISSUES_PER_PAGE, MAX_ISSUE_PAGES } from "../src/github/issue-scan.js";
 import { ISSUE_ROW_LIST_MAX } from "../src/github/github-issues-state.js";
 import { EVENTS_MAX_BYTES, EVENTS_KEEP } from "../src/events/events.js";
 import { runnerIds } from "../src/roles/runner-ids.js";
-
-const CONFIG_DOC_TEXT = fs.readFileSync(
-  fileURLToPath(new URL("../../docs/config.md", import.meta.url)),
-  "utf8",
-);
-
-/** The docs/config.md key-table row for one key, e.g. the `| \`review\` | …` line (same
- * lookup as docs-config-per-role-gates.test.ts). */
-function configRow(key: string): string {
-  const row = CONFIG_DOC_TEXT.split("\n").find((line) => line.startsWith(`| \`${key}\` `));
-  assert.ok(row !== undefined, `docs/config.md has no key-table row for \`${key}\``);
-  return row as string;
-}
+import { configDocRowText } from "./helpers/doc-claims.js";
 
 /** Run `validateConfig` on `defaultConfig()` with `githubIssues.scanIntervalMinutes` set to n:
  * returns undefined when it accepts, or the rejection message. */
@@ -84,7 +70,7 @@ const SPELLINGS: Record<number, string> = {
 };
 
 test("the review row's timeoutSeconds default and free-reviewer floor match the constants", () => {
-  const row = configRow("review");
+  const row = configDocRowText("review");
   assert.ok(
     row.includes(`default ${REVIEW_TIMEOUT_S}`),
     `the \`review\` row must state timeoutSeconds' default ${REVIEW_TIMEOUT_S} — REVIEW_TIMEOUT_S`,
@@ -97,7 +83,7 @@ test("the review row's timeoutSeconds default and free-reviewer floor match the 
 });
 
 test("the githubIssues row's scan-interval floor matches validateConfig's accepted minimum", () => {
-  const row = configRow("githubIssues");
+  const row = configDocRowText("githubIssues");
   const floor = acceptedScanFloor();
   // Both halves of the rule: the floor itself is accepted, one below it is refused with a
   // message naming the floor.
@@ -115,7 +101,7 @@ test("the githubIssues row's scan-interval floor matches validateConfig's accept
 });
 
 test("the githubIssues row's scan cap is ISSUES_PER_PAGE × MAX_ISSUE_PAGES", () => {
-  const row = configRow("githubIssues");
+  const row = configDocRowText("githubIssues");
   const cap = ISSUES_PER_PAGE * MAX_ISSUE_PAGES;
   assert.ok(
     row.includes(`(at most ${cap})`),
@@ -125,7 +111,7 @@ test("the githubIssues row's scan cap is ISSUES_PER_PAGE × MAX_ISSUE_PAGES", ()
 });
 
 test("the githubIssues row's closed-upstream ledger keeps ISSUE_ROW_LIST_MAX records", () => {
-  const row = configRow("githubIssues");
+  const row = configDocRowText("githubIssues");
   assert.ok(
     row.includes(`keeping the ${ISSUE_ROW_LIST_MAX} most recent`),
     `the \`githubIssues\` row must keep ${ISSUE_ROW_LIST_MAX} closed-upstream records — ` +
@@ -134,7 +120,7 @@ test("the githubIssues row's closed-upstream ledger keeps ISSUE_ROW_LIST_MAX rec
 });
 
 test("the logMaxBytes row's event-log rotation claim matches the events constants", () => {
-  const row = configRow("logMaxBytes");
+  const row = configDocRowText("logMaxBytes");
   const mib = EVENTS_MAX_BYTES / (1024 * 1024);
   assert.ok(
     row.includes(`a fixed ${mib} MiB`),
@@ -149,7 +135,7 @@ test("the logMaxBytes row's event-log rotation claim matches the events constant
 });
 
 test("the instances row's runner-id range matches runnerIds at five instances", () => {
-  const row = configRow("instances");
+  const row = configDocRowText("instances");
   const instances = 5;
   const cfg = defaultConfig();
   const feature = cfg.roles.feature;

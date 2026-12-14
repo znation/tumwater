@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 import { defaultConfig } from "../src/config/config.js";
 import { validationError } from "./fixtures/config-fixtures.js";
+import { configDocRowText } from "./helpers/doc-claims.js";
 
 /** The per-role-map rows in docs/config.md's key table are the operator's only map of the two
  * gates' rules: docs/config.md's `maxDailyCostUsdPerRole` and `quietHoursPerRole` rows must
@@ -15,29 +14,17 @@ import { validationError } from "./fixtures/config-fixtures.js";
  * rows claim is pinned here too — `validateConfig` rejects an unknown id in each section with an
  * error naming the key and id — so a doc claim without shipped behavior behind it goes red. */
 
-const CONFIG_DOC_TEXT = fs.readFileSync(
-  fileURLToPath(new URL("../../docs/config.md", import.meta.url)),
-  "utf8",
-);
-
-/** The docs/config.md key-table row for one key, e.g. the `| \`quietHoursPerRole\` | …` line. */
-function configRow(key: string): string {
-  const row = CONFIG_DOC_TEXT.split("\n").find((line) => line.startsWith(`| \`${key}\` `));
-  assert.ok(row !== undefined, `docs/config.md has no key-table row for \`${key}\``);
-  return row as string;
-}
-
 for (const key of ["maxDailyCostUsdPerRole", "quietHoursPerRole"] as const) {
   test(`${key}'s docs/config.md row states the director exemption`, () => {
     assert.match(
-      configRow(key),
+      configDocRowText(key),
       /director is exempt/i,
       `docs/config.md's \`${key}\` row must say the director is exempt — the gate code exempts the director`,
     );
   });
 
   test(`${key}'s docs/config.md row states the unknown-key validation rule`, () => {
-    const row = configRow(key);
+    const row = configDocRowText(key);
     assert.match(
       row,
       /unknown role id fails config validation/i,
