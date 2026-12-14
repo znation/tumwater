@@ -8,6 +8,12 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Fixed
 
+### `this repo's docs/invariants.md is honest` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+Root cause: a stale citation, not test instability — INV-S1's Pinned-by named a test title e2733c5ef had renamed ("runSpanMs and the run_start pairing read an out-of-range stamp as no instant" no longer exists in test/event-read.test.ts; the current title is "run timestamps finite but past Date's range pair and span to nothing"), so the honesty check's citation cross-check flagged it on any tree carrying the rename. docs/invariants.md's citation is updated in place to the current title; invariants-doc is 20/0 after the fix and 19/20 on the untouched base (confirmed via git stash), so the failure was deterministic.
+
+**Validation gap:** none — the honesty check's own citation cross-check reproduces the failure on the untouched base and passes after the one-line citation fix.
+
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role
 
 Root cause: the same fake-npm `kill`-then-`exit` race the sibling quarantined entries carried — the shim could close with exit 137 instead of the signal the harness reads, so the gate test saw `failed` where it expected `skipped`. `test/fixtures/fake-npm.sh` now `exec`s the registered body, so the shim process itself dies with the body's signal. The failure block was identical to the merge-scope entry's, which this same fix closed.
