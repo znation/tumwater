@@ -592,6 +592,29 @@ test("a failed rename rethrows and leaves the previous document and no tmp remna
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.includes(".tmp-")), []);
 });
 
+test("a save whose tmp cleanup also fails rethrows the write failure, not the cleanup error", () => {
+  const dir = tmpdir("paseo-plugin-checkouts-");
+  const file = path.join(dir, "checkouts.json");
+  const doc: CheckoutsDocument = { version: 1, checkouts: [{ cwd: "/r", tumwaterAgentIds: [] }] };
+  saveCheckoutsDocument(file, doc);
+  // Pre-create the writer's tmp name as a directory: the write fails opening a directory for
+  // write (EISDIR), and the failed-write cleanup — rmSync of that directory without recursive —
+  // fails too (ERR_FS_EISDIR). The cleanup failure must never surface over the failure the
+  // caller needs to see: the rethrown error is the write's, not the cleanup's.
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.mkdirSync(tmp);
+  try {
+    assert.throws(
+      () => saveCheckoutsDocument(file, emptyCheckoutsDocument()),
+      (err: unknown) => (err as NodeJS.ErrnoException).code === "EISDIR",
+      "the save rethrows the write failure (EISDIR), not the cleanup failure (ERR_FS_EISDIR)",
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  assert.deepEqual(loadCheckoutsDocument(file), doc, "the failed save leaves the target whole");
+});
+
 test("isWatchableState covers running, restarting and down only", () => {
   assert.equal(isWatchableState("running"), true);
   assert.equal(isWatchableState("restarting"), true);
