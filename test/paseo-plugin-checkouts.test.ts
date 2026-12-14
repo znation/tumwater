@@ -678,6 +678,29 @@ test("the checkouts document keeps each record's valid fields and drops bad reco
   });
 });
 
+test("the checkouts document reads a valid-JSON wrong-shape document as empty and drops non-object records", () => {
+  // The loader hands JSON.parse's output straight to parseCheckoutsDocument: a file holding
+  // `null`, a number, a string or a boolean is valid JSON but not the document's shape, and
+  // must read as the empty one rather than throw — a bad file must never stop the plugin
+  // (settings.ts's doc comment). The empty document is version 1 with no checkouts.
+  for (const bad of [null, 42, "text", true]) {
+    assert.deepEqual(parseCheckoutsDocument(bad), emptyCheckoutsDocument());
+  }
+  // A version-1 document whose checkouts is not a list reads as empty too — an object list
+  // slips past the typeof guard (objects include plain objects) and must fail the array check.
+  assert.deepEqual(parseCheckoutsDocument({ version: 1, checkouts: "nope" }), emptyCheckoutsDocument());
+  assert.deepEqual(parseCheckoutsDocument({ version: 1, checkouts: {} }), emptyCheckoutsDocument());
+  // Records inside a valid list are kept individually: an entry that is not an object is
+  // dropped the same way a null one is, and the valid record beside it survives.
+  assert.deepEqual(
+    parseCheckoutsDocument({
+      version: 1,
+      checkouts: ["str", 42, null, { cwd: "/ok", tumwaterAgentIds: [] }],
+    }),
+    { version: 1, checkouts: [{ cwd: "/ok", tumwaterAgentIds: [] }] },
+  );
+});
+
 test("the default checkouts file is one per host user, under the user's config directory", () => {
   // The contract (settings.ts's doc comment): one file per host user, under the user's config
   // directory — never a cwd-relative or baked-in path. The function only composes a path;
