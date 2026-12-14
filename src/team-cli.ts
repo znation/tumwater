@@ -24,10 +24,11 @@
  *                                     the run's spend (real cost then subscription-equivalent
  *                                     estimated spend, each named only when positive);
  *                                     a run whose run_end was truncated at the model's
- *                                     context ceiling names ` (cut off)` and a run whose pre-queue
+ *                                     context ceiling names ` (cut off)`, a run whose pre-queue
  *                                     self-check reverted its whole change names
- *                                     ` (self-check reverted)`, the same suffix `tumwater
- *                                     history`'s result cell appends;
+ *                                     ` (self-check reverted)`, and a run whose authoring burned
+ *                                     past both thrash thresholds names ` (high friction)` — the
+ *                                     same suffixes `tumwater history`'s result cell appends;
  *                                     a base id --role also takes its instances' runs
  *
  * Both views are bounded at 4,096 bytes: past that the output cuts at a line boundary and ends
@@ -67,7 +68,7 @@ const RUNS_MAX = 30;
 const USAGE = [
   "usage: tumwater-team <status | runs [--role <id>] [-n <n>]>",
   "  status shows the team state (paused markers, a pending scheduled wake and a scheduled stop), the new-project bootstrap's progress while the hold is active, main's check (naming its first failing tests when red), the merge queue (each queued line names its whole-queue position, its wait and, while merging, the live merge stage), the backlog's ready/plans/bugs (and held) counts, each role's claim (with its pause state and how long it has held it) and each claim-less role's last outcome and how long ago, plus its next run while it waits one out",
-  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took, the model selector its run_start named, and its prompt tokens with their cache-read and pre-edit shares (` · prompt <compact> tok` plus a parenthetical naming each share), its spend (` · $0.05` for real cost, ` · $0.42 est.` for subscription-equivalent spend, both in that order when both are positive, omitted when neither is), and a run whose run_end was truncated at the model's context ceiling names ` (cut off)` and a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`",
+  "  runs shows the newest runs (default 10, at most 30); --role keeps one role's runs and a base id's instances too, and each run names how long it took, the model selector its run_start named, and its prompt tokens with their cache-read and pre-edit shares (` · prompt <compact> tok` plus a parenthetical naming each share), its spend (` · $0.05` for real cost, ` · $0.42 est.` for subscription-equivalent spend, both in that order when both are positive, omitted when neither is), and a run whose run_end was truncated at the model's context ceiling names ` (cut off)`, a run whose pre-queue self-check reverted its whole change names ` (self-check reverted)`, and a run whose authoring burned past both thrash thresholds names ` (high friction)`",
   "  both only read; the team root comes from TUMWATER_TEAM_ROOT",
 ].join("\n");
 
@@ -290,9 +291,11 @@ function spendFragment(row: RunRow): string {
  * run_start-to-run_end duration (omitted when the run's start is not in the scanned log),
  * the ` (cut off)` suffix on a run whose run_end was truncated at the model's context
  * ceiling (omitted otherwise), the ` (self-check reverted)` suffix on a run whose run_end
- * was reverted by the pre-queue self-check (omitted otherwise), the prompt-token fragment
- * (omitted when the row carries no positive prompt total), the spend fragment (omitted when
- * neither cost nor notional cost is positive), and the detail squashed to TEXT_MAX.
+ * was reverted by the pre-queue self-check (omitted otherwise), the ` (high friction)` suffix
+ * on a run whose authoring burned past both thrash thresholds (omitted otherwise), the
+ * prompt-token fragment (omitted when the row carries no positive prompt total), the spend
+ * fragment (omitted when neither cost nor notional cost is positive), and the detail squashed
+ * to TEXT_MAX.
  * The model rides the same control-strip and TEXT_MAX squash as the detail. */
 function runLine(row: RunRow): string {
   // A corrupt `ts` — finite but past Date's ±8.64e15 range, the JSON `1e16` a hand edit
@@ -305,9 +308,10 @@ function runLine(row: RunRow): string {
   const span = row.durationMs === null ? "" : ` · ${shortSpanPhrase(row.durationMs)}`;
   const cutOff = row.cutOff === true ? " (cut off)" : "";
   const reverted = row.selfCheckReverted === true ? " (self-check reverted)" : "";
+  const highFriction = row.highFriction === true ? " (high friction)" : "";
   const prompt = promptFragment(row);
   const spend = spendFragment(row);
-  return `${when} ${row.role} #${row.run} ${row.result}${cutOff}${reverted}${model}${span}${prompt}${spend} — ${displayText(row.detail)}`;
+  return `${when} ${row.role} #${row.run} ${row.result}${cutOff}${reverted}${highFriction}${model}${span}${prompt}${spend} — ${displayText(row.detail)}`;
 }
 
 /** The status subcommand: the team's live state, read through the snapshot `tumwater status`
