@@ -20,7 +20,8 @@ export interface CheckoutRecord {
   /** Tumwater-provider agent ids seen on this checkout, oldest first; the newest is the
    * notification's open target. */
   tumwaterAgentIds: string[];
-  /** The newest event stamp the watch child reported, ms — the `--since` a restart resumes from. */
+  /** The newest event stamp the watch child reported, ms — the `--since` a restart resumes
+   * from; always inside JS Date's range, so the ISO conversion never throws. */
   lastTs?: number;
 }
 
@@ -38,6 +39,14 @@ export function emptyCheckoutsDocument(): CheckoutsDocument {
   return { version: CHECKOUTS_DOCUMENT_VERSION, checkouts: [] };
 }
 
+/** Whether an epoch-ms stamp is one the plugin can turn back into a date: non-negative and
+ * inside JS Date's ±8.64e15 ms range. A finite stamp outside it — a hand-edited 1e16 in the
+ * document, a corrupted stream line — reads as absent: `new Date` rejects those stamps, and
+ * checkouts.ts's launch turns lastTs into an ISO string on every restart. */
+export function isDateStamp(ms: number): boolean {
+  return ms >= 0 && Number.isFinite(new Date(ms).getTime());
+}
+
 /** Read one record's fields, or null when any required field is missing or of the wrong type. */
 function parseRecord(value: unknown): CheckoutRecord | null {
   if (value === null || typeof value !== "object") return null;
@@ -47,8 +56,8 @@ function parseRecord(value: unknown): CheckoutRecord | null {
     ? record["tumwaterAgentIds"].filter((id): id is string => typeof id === "string")
     : [];
   const workspaceId = typeof record["workspaceId"] === "string" ? record["workspaceId"] : undefined;
-  const lastTs =
-    typeof record["lastTs"] === "number" && Number.isFinite(record["lastTs"]) ? record["lastTs"] : undefined;
+  const stamp = record["lastTs"];
+  const lastTs = typeof stamp === "number" && isDateStamp(stamp) ? stamp : undefined;
   const parsed: CheckoutRecord = { cwd: record["cwd"], tumwaterAgentIds: agentIds };
   if (workspaceId !== undefined) parsed.workspaceId = workspaceId;
   if (lastTs !== undefined) parsed.lastTs = lastTs;

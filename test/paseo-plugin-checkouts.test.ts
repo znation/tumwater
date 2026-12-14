@@ -260,6 +260,25 @@ test("a cursor line updates lastTs in the document, monotonic, and a restart res
   assert.equal(second.sinceIso, new Date(1_733_000_000_000).toISOString());
 });
 
+test("a cursor line with a past-Date-range stamp reads as absent, and the restart resumes without one", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  await f.registry.remember("/repo");
+  const first = only(f.spawns, "watch child");
+  // 1e16 is finite, so the old guard kept it as lastTs — then launch's
+  // new Date(1e16).toISOString() threw a RangeError inside the restart timer, an uncaught
+  // exception in the host. A stamp outside JS Date's range reads as absent, never kept.
+  first.onLine(JSON.stringify({ kind: "cursor", ts: 1e16 }));
+  assert.equal(readDoc(f.file).checkouts[0]?.lastTs, undefined);
+  first.onExit(100, 1);
+  lastTimer(f).fn();
+  assert.equal(at(f.spawns, 1, "the restarted watch child").sinceIso, undefined);
+  // A valid stamp still records and still anchors the next resume.
+  at(f.spawns, 1, "the restarted watch child").onLine(
+    JSON.stringify({ kind: "cursor", ts: 1_733_000_000 }),
+  );
+  assert.equal(readDoc(f.file).checkouts[0]?.lastTs, 1_733_000_000);
+});
+
 test("a spawn that throws arms the restart backoff instead of abandoning the session", async () => {
   const timers: FakeTimer[] = [];
   const logs: string[] = [];
@@ -558,6 +577,10 @@ test("parseWatchLine drops JSON scalars and missing or non-finite fields, and ke
   // cursor: the raw JSON literal 1e999 parses to Infinity, not a stamp (JSON.stringify would
   // write null, so the line must be raw text); 0 is a valid number (not a truthiness check)
   assert.equal(parseWatchLine('{"kind":"cursor","ts":1e999}'), null);
+  // A finite stamp past Date's ±8.64e15 range, or negative, reads as absent too — launch turns
+  // lastTs into an ISO string, and new Date rejects those stamps with a RangeError
+  assert.equal(parseWatchLine('{"kind":"cursor","ts":1e16}'), null);
+  assert.equal(parseWatchLine('{"kind":"cursor","ts":-5}'), null);
   assert.deepEqual(parseWatchLine(JSON.stringify({ kind: "cursor", ts: 0 })), { kind: "cursor", ts: 0 });
   // card: the field must be present; null is a present value
   assert.equal(parseWatchLine(JSON.stringify({ kind: "card" })), null);
@@ -625,13 +648,17 @@ test("the checkouts document keeps each record's valid fields and drops bad reco
   // string; tumwaterAgentIds keeps its string entries in order (a non-array, or a missing
   // one, reads as the empty list); a wrong-type workspaceId/lastTs drops to absent, and a
   // non-finite lastTs too — JSON's 1e999 parses to Infinity — while lastTs 0 must survive
-  // (a truthiness check would drop it). parseCheckoutsDocument's contract: records inside a
-  // valid list are kept individually, dropping only the ones that do not parse.
+  // (a truthiness check would drop it). A stamp outside JS Date's ±8.64e15 range, or negative,
+  // reads as absent too: new Date rejects those, and launch turns lastTs into an ISO string.
+  // parseCheckoutsDocument's contract: records inside a valid list are kept individually,
+  // dropping only the ones that do not parse.
   const doc = parseCheckoutsDocument({
     version: 1,
     checkouts: [
       { cwd: "/a", workspaceId: 7, tumwaterAgentIds: ["a1", 42, null, "a2"], lastTs: "5" },
       { cwd: "/b", tumwaterAgentIds: [], lastTs: 1e999 },
+      { cwd: "/b2", tumwaterAgentIds: [], lastTs: 1e16 },
+      { cwd: "/b3", tumwaterAgentIds: [], lastTs: -5 },
       { cwd: "/c" },
       { cwd: "", tumwaterAgentIds: [] },
       { cwd: 42, tumwaterAgentIds: [] },
@@ -643,6 +670,8 @@ test("the checkouts document keeps each record's valid fields and drops bad reco
     checkouts: [
       { cwd: "/a", tumwaterAgentIds: ["a1", "a2"] },
       { cwd: "/b", tumwaterAgentIds: [] },
+      { cwd: "/b2", tumwaterAgentIds: [] },
+      { cwd: "/b3", tumwaterAgentIds: [] },
       { cwd: "/c", tumwaterAgentIds: [] },
       { cwd: "/d", tumwaterAgentIds: ["a3"], lastTs: 0 },
     ],

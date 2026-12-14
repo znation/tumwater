@@ -5,7 +5,7 @@
  * replay line, a malformed line) is dropped. The notify mapping and the restart backoff are the
  * two decisions the watcher makes; both live here as pure functions the tests drive. */
 
-import type { CheckoutRecord } from "./settings.js";
+import { isDateStamp, type CheckoutRecord } from "./settings.js";
 
 /** A `notify` line: one notify-worthy event, shaped by src/paseo/paseo-notify-line.ts. */
 export interface NotifyWatchLine {
@@ -16,7 +16,9 @@ export interface NotifyWatchLine {
   key?: string;
 }
 
-/** A `cursor` line: the newest event stamp the child has seen, ms. */
+/** A `cursor` line: the newest event stamp the child has seen, ms — non-negative and inside
+ * JS Date's ±8.64e15 range; a stamp outside it parses to null like a missing field, so a
+ * corrupted or hand-edited line never becomes a lastTs `new Date` would later reject. */
 export interface CursorWatchLine {
   kind: "cursor";
   ts: number;
@@ -54,7 +56,7 @@ export function parseWatchLine(text: string): WatchLine | null {
       return parsed;
     }
     case "cursor":
-      return typeof line["ts"] === "number" && Number.isFinite(line["ts"])
+      return typeof line["ts"] === "number" && isDateStamp(line["ts"])
         ? { kind: "cursor", ts: line["ts"] }
         : null;
     case "card":
