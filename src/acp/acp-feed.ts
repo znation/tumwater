@@ -134,43 +134,107 @@ export function stateChangeText(ev: HarnessEvent): string | undefined {
   }
 }
 
+/** The id a run's card carries, from the run's source, number and a timestamp: the live feed
+ * names a run at its `run_start` ts and closes its card at `run_end` under the same id. */
+function runCardId(ev: HarnessEvent, ts: number): string {
+  return `run:${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}@${ts}`;
+}
+
+/** The run card's closing payload: the result, its summary or error, and the run's cost and
+ * span when the event recorded them. The live feed's run_end branches and the closed-agent
+ * watcher's run_end card both carry it, so a run's closing card reads the same on either path. */
+function runCardExtras(ev: HarnessEvent, result: string | undefined): {
+  result?: string;
+  summary?: string;
+  costUsd?: number;
+  durationMs?: number;
+  error?: string;
+} {
+  return {
+    ...(result !== undefined ? { result } : {}),
+    ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+    ...(typeof ev.costUsd === "number" ? { costUsd: ev.costUsd } : {}),
+    ...(typeof ev.durationMs === "number" ? { durationMs: ev.durationMs } : {}),
+    ...(ev.error !== undefined ? { error: textOr(ev.error) } : {}),
+  };
+}
+
+/** The sha a merged event records ("?" when it records none): the merge card and the card-less
+ * merge tool call's id both name it (`merge:<sha>@<ts>`). */
+function mergedShaOf(ev: HarnessEvent): string {
+  return typeof ev.commit === "string" ? ev.commit : "?";
+}
+
+/** The merged event's card: the full sha, the merger's role, the event's summary and timestamp.
+ * The live feed and the closed-agent watcher both emit it for a `merged` event. */
+function mergedCardFor(ev: HarnessEvent) {
+  return mergeCard({
+    sha: mergedShaOf(ev),
+    role: eventRole(ev),
+    ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
+    ts: ev.ts,
+  });
+}
+
+/** The run_end event's card at the given id: the run's source and number, failed on a problem
+ * result and completed otherwise, plus the extras. The live feed passes the id it named the run
+ * at `run_start` (or `runCardId` when the run was never opened); the closed-agent watcher passes
+ * the id its own run cards carry. */
+function runEndCardFor(ev: HarnessEvent, cardId: string) {
+  const result = typeof ev.result === "string" ? ev.result : undefined;
+  const problem = result !== undefined && PROBLEM_RESULTS.has(result);
+  return runCard({
+    id: cardId,
+    source: eventRole(ev),
+    run: eventRun(ev),
+    state: problem ? "failed" : "completed",
+    ...runCardExtras(ev, result),
+  });
+}
+
+/** The state-change card a card-asking session gets beside the message every client reads: the
+ * team state change as `tumwater-team`, a new open question as `tumwater-question`, or null for
+ * an event that shows neither. Shared by the live feed and the closed-agent watcher so both
+ * name the card the same way (`team:<type>@<ts>`, `question:<position>@<ts>`). */
+function stateCardFor(ev: HarnessEvent): TumwaterCard | null {
+  const state = stateChangeText(ev);
+  if (state === undefined) return null;
+  const teamState = teamStateOf(ev);
+  if (teamState !== null) {
+    return teamCard({ id: `team:${ev.type}@${ev.ts}`, state: teamState, sentence: state });
+  }
+  if (ev.type === "question_posted") {
+    const title = textOr(ev.question);
+    const position = typeof ev.position === "number" ? ev.position : 0;
+    return questionCard({
+      id: `question:${position}@${ev.ts}`,
+      number: position,
+      title,
+      asker: questionAsker(title),
+      answered: false,
+    });
+  }
+  return null;
+}
+
 /** Classify a single event into the cards the `merges` feed level produces (part 8/13). Returns
  * an array of zero or more cards for the event at the "merges" level: team state changes as
  * `tumwater-team`, new questions as `tumwater-question`, merges as `tumwater-merge`, problem run
- * ends and director run ends as `tumwater-run`. The same function the ACP feed calls (factored
- * out so both paths produce identical cards with identical ids) and `paseo watch` uses to emit
- * `{ kind: "card", card }` lines for the plugin to append to closed agents (plans/paseo-plugin.md
- * "The timeline while the agent is closed", part 8/13). */
+ * ends and director run ends as `tumwater-run`. The card builders it calls (stateCardFor,
+ * mergedCardFor, runEndCardFor) are the ones the live feed emits through, so the watcher's cards
+ * and the feed's cards carry the same fields for the same event; `paseo watch` uses this
+ * function to emit `{ kind: "card", card }` lines for the plugin to append to closed agents
+ * (plans/paseo-plugin.md "The timeline while the agent is closed", part 8/13). */
 export function watchCardsForEvent(ev: HarnessEvent): TumwaterCard[] {
   const cards: TumwaterCard[] = [];
   const type = ev.type;
   // Team state changes and new questions show at every level.
-  const state = stateChangeText(ev);
-  if (state !== undefined) {
-    const teamState = teamStateOf(ev);
-    if (teamState !== null) {
-      cards.push(teamCard({ id: `team:${type}@${ev.ts}`, state: teamState, sentence: state }));
-    } else if (type === "question_posted") {
-      const title = textOr(ev.question);
-      cards.push(questionCard({
-        id: `question:${typeof ev.position === "number" ? ev.position : 0}@${ev.ts}`,
-        number: typeof ev.position === "number" ? ev.position : 0,
-        title,
-        asker: questionAsker(title),
-        answered: false,
-      }));
-    }
-  }
+  const stateCard = stateCardFor(ev);
+  if (stateCard !== null) cards.push(stateCard);
   // "merges" level: merges, problem run ends, director run ends.
   switch (type) {
     case "merged": {
-      const sha = typeof ev.commit === "string" ? ev.commit : "?";
-      cards.push(mergeCard({
-        sha,
-        role: eventRole(ev),
-        ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
-        ts: ev.ts,
-      }));
+      cards.push(mergedCardFor(ev));
       break;
     }
     case "run_end": {
@@ -178,17 +242,7 @@ export function watchCardsForEvent(ev: HarnessEvent): TumwaterCard[] {
       const problem = result !== undefined && PROBLEM_RESULTS.has(result);
       const isDirector = ev.source === "director";
       if (!problem && !isDirector) break;
-      cards.push(runCard({
-        id: `run:${eventRole(ev)}#${eventRun(ev)}@${ev.ts}`,
-        source: eventRole(ev),
-        run: eventRun(ev),
-        state: problem ? "failed" : "completed",
-        ...(result !== undefined ? { result } : {}),
-        ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
-        ...(typeof ev.costUsd === "number" ? { costUsd: ev.costUsd } : {}),
-        ...(typeof ev.durationMs === "number" ? { durationMs: ev.durationMs } : {}),
-        ...(ev.error !== undefined ? { error: textOr(ev.error) } : {}),
-      }));
+      cards.push(runEndCardFor(ev, `run:${eventRole(ev)}#${eventRun(ev)}@${ev.ts}`));
       break;
     }
     default:
@@ -238,9 +292,6 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
 
   const message = (text: string): boolean => emit(agentMessageChunk(text), true);
 
-  const runCardId = (ev: HarnessEvent, ts: number): string =>
-    `run:${textOr(ev.source, "?")}#${ev.run === undefined ? "?" : String(ev.run)}@${ts}`;
-
   /** The run_end line's words: the result label plus its explaining payload, the same shape
    * the event feed prints (`run #N merged — summary` / `— error`). */
   const runEndText = (ev: HarnessEvent): string => {
@@ -249,22 +300,6 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     const extra = ev.summary !== undefined ? ` — ${textOr(ev.summary)}` : ev.error !== undefined ? ` — ${textOr(ev.error)}` : "";
     return `run #${ev.run === undefined ? "?" : String(ev.run)} ${label}${extra}`;
   };
-
-  /** The run card's closing payload: the result, its summary or error, and the run's cost and
-   * span when the event recorded them. */
-  const runCardExtras = (ev: HarnessEvent, result: string | undefined): {
-    result?: string;
-    summary?: string;
-    costUsd?: number;
-    durationMs?: number;
-    error?: string;
-  } => ({
-    ...(result !== undefined ? { result } : {}),
-    ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
-    ...(typeof ev.costUsd === "number" ? { costUsd: ev.costUsd } : {}),
-    ...(typeof ev.durationMs === "number" ? { durationMs: ev.durationMs } : {}),
-    ...(ev.error !== undefined ? { error: textOr(ev.error) } : {}),
-  });
 
   /** Maps one event to the updates its level admits. Returns the number of updates the burst
    * cap folded away, so the batch can answer one "N more events — /status" message. */
@@ -283,34 +318,18 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
     // Part 6/13: a card-asking session also gets the state change as its own card — the team
     // state changes as `tumwater-team` and a new question as `tumwater-question` — beside the
     // message every client reads. The message itself never changes.
-    if (deps.sendCard !== undefined && state !== undefined) {
-      const teamState = teamStateOf(ev);
-      if (teamState !== null) {
-        count(emitCard(teamCard({ id: `team:${type}@${ev.ts}`, state: teamState, sentence: state }), true));
-      } else if (type === "question_posted") {
-        const title = textOr(ev.question);
-        count(emitCard(questionCard({
-          id: `question:${typeof ev.position === "number" ? ev.position : 0}@${ev.ts}`,
-          number: typeof ev.position === "number" ? ev.position : 0,
-          title,
-          asker: questionAsker(title),
-          answered: false,
-        }), true));
-      }
+    if (deps.sendCard !== undefined) {
+      const stateCard = stateCardFor(ev);
+      if (stateCard !== null) count(emitCard(stateCard, true));
     }
     if (level === "quiet") return folded;
     switch (type) {
       case "merged": {
-        const sha = typeof ev.commit === "string" ? ev.commit : "?";
         if (deps.sendCard !== undefined) {
-          count(emitCard(mergeCard({
-            sha,
-            role: eventRole(ev),
-            ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),
-            ts: ev.ts,
-          }), true));
+          count(emitCard(mergedCardFor(ev), true));
           break;
         }
+        const sha = mergedShaOf(ev);
         count(emit(toolCall({
           toolCallId: `merge:${sha}@${ev.ts}`,
           status: "completed",
@@ -342,13 +361,7 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
           openRuns.delete(key);
           const cardId = open?.cardId ?? runCardId(ev, ev.ts);
           if (deps.sendCard !== undefined) {
-            count(emitCard(runCard({
-              id: cardId,
-              source: eventRole(ev),
-              run: eventRun(ev),
-              state: problem ? "failed" : "completed",
-              ...runCardExtras(ev, result),
-            }), true));
+            count(emitCard(runEndCardFor(ev, cardId), true));
             break;
           }
           count(emit(toolCallUpdate({
@@ -363,13 +376,7 @@ export function startActivityFeed(deps: FeedDeps): ActivityFeed {
         const isDirector = ev.source === "director";
         if (!problem && !isDirector) break;
         if (deps.sendCard !== undefined) {
-          count(emitCard(runCard({
-            id: runCardId(ev, ev.ts),
-            source: eventRole(ev),
-            run: eventRun(ev),
-            state: problem ? "failed" : "completed",
-            ...runCardExtras(ev, result),
-          }), true));
+          count(emitCard(runEndCardFor(ev, runCardId(ev, ev.ts)), true));
           break;
         }
         count(emit(toolCall({
