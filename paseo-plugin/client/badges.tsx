@@ -17,6 +17,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
 import { tumwaterStatusContract } from "../shared/status.js";
+import { findStatusRow, statusRowDrawsBadges } from "./logic.js";
 
 /** The refetch period the design names: one status call per row every 10 s. */
 const REFRESH_MS = 10_000;
@@ -34,10 +35,8 @@ export function TumwaterRowBadge(props: PluginWorkspaceRowBadgeItemProps): React
     refetchInterval: REFRESH_MS,
   });
   if (directory === null || status.data === undefined) return null;
-  const row = status.data.rows.find(
-    (candidate) => candidate.cwd === directory || candidate.toplevel === directory,
-  );
-  if (row === undefined || row.state === "none") return null;
+  const row = findStatusRow(status.data.rows, directory);
+  if (!statusRowDrawsBadges(row)) return null;
   return (
     <>
       {row.badges.map((badge, index) => (

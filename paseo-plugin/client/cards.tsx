@@ -8,6 +8,14 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useRpc, useAgent, useWorkspace } from "@getpaseo/plugin/client";
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import {
+  promptCardLabel,
+  runCardStateLabel,
+  reviewCardVerdictLabel,
+  mergeCardShortSha,
+  questionAnswerDisabled,
+  questionAnswerRequest,
+} from "./logic.js";
+import {
   promptCardDataSchema,
   runCardDataSchema,
   reviewCardDataSchema,
@@ -20,7 +28,7 @@ import {
 /** The prompt card: the prompt's progress in its own turn. */
 export function PromptCard(props: PluginTimelineItemProps): ReactElement {
   const data = props.item.data as unknown as typeof promptCardDataSchema._output;
-  const label = data.state === "queued" ? `queued (#${data.position})` : data.state;
+  const label = promptCardLabel(data.state, data.position);
   return (
     <View style={styles.card}>
       <Text style={styles.kind}>prompt</Text>
@@ -35,7 +43,7 @@ export function PromptCard(props: PluginTimelineItemProps): ReactElement {
 /** The run card: one run, updated in place. */
 export function RunCard(props: PluginTimelineItemProps): ReactElement {
   const data = props.item.data as unknown as typeof runCardDataSchema._output;
-  const stateLabel = data.state === "in_progress" ? "running" : data.state;
+  const stateLabel = runCardStateLabel(data.state);
   return (
     <View style={styles.card}>
       <Text style={styles.kind}>run</Text>
@@ -52,7 +60,7 @@ export function RunCard(props: PluginTimelineItemProps): ReactElement {
 /** The review card: the collapsed review gate. */
 export function ReviewCard(props: PluginTimelineItemProps): ReactElement {
   const data = props.item.data as unknown as typeof reviewCardDataSchema._output;
-  const verdictLabel = data.verdict === null ? "reviewing…" : data.verdict;
+  const verdictLabel = reviewCardVerdictLabel(data.verdict);
   return (
     <View style={styles.card}>
       <Text style={styles.kind}>review</Text>
@@ -71,7 +79,7 @@ export function ReviewCard(props: PluginTimelineItemProps): ReactElement {
 /** The merge card: a merged change. */
 export function MergeCard(props: PluginTimelineItemProps): ReactElement {
   const data = props.item.data as unknown as typeof mergeCardDataSchema._output;
-  const shortSha = data.sha.slice(0, 8);
+  const shortSha = mergeCardShortSha(data.sha);
   return (
     <View style={styles.card}>
       <Text style={styles.kind}>merge</Text>
@@ -104,14 +112,11 @@ export function QuestionCard(props: PluginTimelineItemProps): ReactElement {
   const [reply, setReply] = useState(null as string | null);
 
   async function submit() {
-    if (workspace === null || decision.trim() === "") return;
+    const request = questionAnswerRequest(data.number, decision, workspace);
+    if (request === null) return;
     setBusy(true);
     try {
-      const result = await answer({
-        cwd: workspace.directory,
-        question: data.number,
-        decision: decision.trim(),
-      });
+      const result = await answer(request);
       setReply(result.message);
     } catch {
       setReply("the answer call failed");
@@ -119,7 +124,7 @@ export function QuestionCard(props: PluginTimelineItemProps): ReactElement {
     setBusy(false);
   }
 
-  const disabled = data.answered || busy || workspace === null;
+  const disabled = questionAnswerDisabled(data.answered, busy, workspace);
 
   return (
     <View style={styles.card}>

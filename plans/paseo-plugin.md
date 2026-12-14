@@ -347,7 +347,12 @@ paseo-plugin/
   registry validator rejects.
 - **Lint and compile scope.** eslint.config.js ignores `paseo-plugin/**`; tsconfig.json keeps its
   `src`/`test` include. The plugin's logic is glue by P1, so the type check plus the static test is
-  its verification; everything with a decision in it is under `src/paseo/` and tested there.
+  its verification; everything with a decision in it is under `src/paseo/` and tested there. The
+  refinement (2026-12-14): the client's decision logic now lives in `paseo-plugin/client/logic.ts`
+  — pure, import-free, structural types only — and is imported and tested by the main suite
+  (test/paseo-plugin-client-logic.test.ts, compiled into the program the way the plugin's server
+  modules already are); the JSX components stay verified by the plugin's typecheck and the static
+  audit alone.
 
 ## Publishing (P2, P3, P7)
 

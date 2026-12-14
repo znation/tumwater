@@ -14,6 +14,7 @@ import { useRpc, useWorkspace, type PluginWorkspacePanelProps } from "@getpaseo/
 import { Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { TEAM_CONTROL_ACTIONS, tumwaterControlContract, type TeamControlAction } from "../shared/control.js";
 import { tumwaterStatusContract } from "../shared/status.js";
+import { findStatusRow } from "./logic.js";
 
 /** The refetch period the badges use: one status call per row every 10 s. */
 const REFRESH_MS = 10_000;
@@ -56,9 +57,10 @@ export function TumwaterTeamPanel(props: PluginWorkspacePanelProps): ReactElemen
     queryFn: async () => (cwds.length === 0 ? { rows: [] } : await status({ cwds })),
     refetchInterval: REFRESH_MS,
   });
-  const row = statusQuery.data?.rows.find(
-    (candidate) => candidate.cwd === directory || candidate.toplevel === directory,
-  );
+  const row =
+    directory === null || statusQuery.data === undefined
+      ? undefined
+      : findStatusRow(statusQuery.data.rows, directory);
 
   async function runAction(action: TeamControlAction) {
     if (directory === null) return;
