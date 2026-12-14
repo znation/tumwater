@@ -580,8 +580,11 @@ Usage:
                                    List the entries in BUGS.md ## Open, numbered (the read
                                    half of --edit/--cancel), each with its eligibility mark;
                                    --json prints the {entries} array — position, title, body,
-                                   hold, inProgress — as data; \`[working on it: …]\` marks an
-                                   entry a role is working on; --ready keeps only the entries
+                                   hold, inProgress, since, ageDays, waitClosesInDays — as data;
+                                   since and ageDays only on a heading that carries a filing
+                                   stamp; waitClosesInDays only on an awaiting-recurrence bug;
+                                   \`[working on it: …]\` marks an entry a role is working on;
+                                   --ready keeps only the entries
                                    no hold keeps from being picked (entries a role is working
                                    on stay), and --held its inverse, only the ones a hold
                                    keeps from being picked, each under their unfiltered
@@ -654,7 +657,9 @@ Usage:
                                    List the entries in PLANS.md ## Planned, numbered (the
                                    read half of --edit/--cancel), each with its eligibility
                                    mark; --json prints the {entries} array — position, title,
-                                   body, hold, inProgress — as data; \`[working on it: …]\`
+                                   body, hold, inProgress, since, ageDays — as data; since and
+                                   ageDays only on a heading that carries a filing stamp;
+                                   \`[working on it: …]\`
                                    marks an entry a role is working on; a series' blocked
                                    parts show as one line naming their positions; --ready keeps
                                    only the entries no hold keeps from being picked (entries a

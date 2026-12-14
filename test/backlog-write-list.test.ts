@@ -5,10 +5,12 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
 import { openBugs, plannedPlans, entryAgeSuffix } from "../src/backlog/backlog.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { oneLine } from "./helpers/oracles.js";
 
 // The list half (`tumwater plan/bug --list`): the numbered read counterpart of the
 // --edit/--cancel writes, sharing one fixture shape (a plan blocked by a still-planned
@@ -741,4 +743,104 @@ test("bug --list names the recurrence wait's days left, and --json carries waitC
   assert.equal(parsed.entries[1]!.waitClosesInDays, 0);
   assert.equal("waitClosesInDays" in parsed.entries[2]!, false);
   assert.equal("waitClosesInDays" in parsed.entries[3]!, false);
+});
+
+// The help topics' --json field lists and the payloads the CLI actually prints: the four list
+// shapes' keys, measured through `cli()` against a fixture repo. The row builders are
+// module-private, so — unlike the init/questions checks in test/help.test.ts, which compare
+// against exported builders — this check measures the payloads through CLI runs and deepEquals
+// each measured key list against the list the command's own help topic enumerates: a payload
+// field added without its help list growing fails here instead of shipping silent.
+
+/** The keys every active row carries unconditionally; the help's condition clause names when
+ * the rest appear — since/ageDays on a heading that carries a filing stamp, waitClosesInDays
+ * on an awaiting-recurrence bug. */
+const BASE_ROW_KEYS = ["position", "title", "body", "hold", "inProgress"];
+
+/** One field list out of a help topic: the pattern anchors the list on its surrounding wording,
+ * and the captured list splits on commas like the init check's, each item one field name. */
+function topicFieldList(topic: string, pattern: RegExp): string[] {
+  const match = pattern.exec(topic);
+  assert.ok(match, `the help topic no longer carries ${pattern}`);
+  return match[1]!
+    .split(",")
+    .map((word) => word.trim())
+    .filter((word) => word.length > 0);
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertKeysOnlyFields(surface: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `the ${surface} field list drifted from the payload's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("bug|plan help's --json field lists deepEqual the payloads' measured keys", async () => {
+  const repo = makeRepo();
+  const day = 24 * 60 * 60 * 1000;
+  const daysAgo = (n: number) => new Date(Date.now() - n * day).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(repo, "BUGS.md"), [
+    "# Bugs", "", "## Open", "",
+    "### waiting one (reported by the operator 2026-10-01)", "",
+    `**Needs review ${daysAgo(6)} by bugfix: waiting for the next failure**`, "",
+    "### open bug", "", "body two", "",
+    "## Fixed", "",
+    "### done bug (fixed 2026-10-05 by the bugfix role)", "", "body three", "",
+  ].join("\n"));
+  fs.writeFileSync(path.join(repo, "PLANS.md"), [
+    "# Plans", "", "## Planned", "",
+    "### dated plan (planned 2026-10-02)", "", "body one", "",
+    "### undated plan", "", "body two", "",
+    "## Done", "",
+    "### done plan (done 2026-10-06)", "", "body three", "",
+  ].join("\n"));
+
+  for (const command of ["bug", "plan"] as const) {
+    const topic = oneLine(helpTopic(command)!);
+
+    // --list: the {entries} array's field list against the rows it enumerates — position 1
+    // carries every conditional key (a filed awaiting-recurrence bug for bug, a filed plan
+    // for plan), position 2 the base five an undated, unheld entry keeps.
+    const listFields = topicFieldList(topic, /the \{entries\} array — (.+?) — as data/);
+    const list = JSON.parse((await cli(repo, command, "--list", "--json")).stdout) as {
+      entries: Record<string, unknown>[];
+    };
+    assertKeysOnlyFields(`${command} --list's all-fields row`, listFields, Object.keys(list.entries[0]!));
+    assertKeysOnlyFields(`${command} --list's undated row`, BASE_ROW_KEYS, Object.keys(list.entries[1]!));
+
+    // --list --done: the {entries, older} document and its rows' keys.
+    const done = JSON.parse((await cli(repo, command, "--list", "--done", "--json")).stdout) as {
+      entries: Record<string, unknown>[];
+      older: number;
+    };
+    assertKeysOnlyFields(
+      `${command} --list --done's document`,
+      topicFieldList(topic, /--json prints \{((?:\w+, )*?\w+)\}, each entry with/),
+      Object.keys(done),
+    );
+    assertKeysOnlyFields(
+      `${command} --list --done's rows`,
+      topicFieldList(topic, /each entry with ((?:\w+, )*?\w+) --grep/),
+      Object.keys(done.entries[0]!),
+    );
+
+    // --show and --show --done: the single objects, each list parsed from its own anchor.
+    const shown = JSON.parse((await cli(repo, command, "--show", "1", "--json")).stdout) as Record<string, unknown>;
+    assertKeysOnlyFields(
+      `${command} --show's object`,
+      topicFieldList(topic, /indentation kept\); --json prints \{((?:\w+, )*?\w+)\}/),
+      Object.keys(shown),
+    );
+    const shownDone = JSON.parse(
+      (await cli(repo, command, "--show", "1", "--done", "--json")).stdout,
+    ) as Record<string, unknown>;
+    assertKeysOnlyFields(
+      `${command} --show --done's object`,
+      topicFieldList(topic, /in full; --json prints \{((?:\w+, )*?\w+)\}/),
+      Object.keys(shownDone),
+    );
+  }
 });
