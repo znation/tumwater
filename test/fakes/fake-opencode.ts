@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { pathPrepend, RUN_MARKER, writeScript } from "./fake-commands.js";
+import { pathPrepend, RUN_MARKER, writeScript, withReplay } from "./fake-commands.js";
 import { tmpdir } from "../fixtures/repo-fixtures.js";
 import { opencodeCaptures } from "../fixtures/opencode-events.js";
 
@@ -109,8 +109,9 @@ export function fakeOpencodeReplay(
 }
 
 /** Run one async block with a fake opencode replay installed for its duration, restoring
- * afterwards even when the block throws — the opencode twin of withClaudeReplay. The block
- * receives the installed replay. `opts` is fakeOpencodeReplay's own options. */
+ * afterwards even when the block throws — the opencode twin of withClaudeReplay, on
+ * fake-commands' withReplay pairing. The block receives the installed replay. `opts` is
+ * fakeOpencodeReplay's own options. */
 export async function withOpencodeReplay<T>(
   lines: readonly string[],
   optsOrFn: FakeOpencodeOptions | ((fake: FakeOpencodeReplay) => Promise<T>),
@@ -118,12 +119,7 @@ export async function withOpencodeReplay<T>(
 ): Promise<T> {
   const opts = typeof optsOrFn === "function" ? undefined : optsOrFn;
   const fn = typeof optsOrFn === "function" ? optsOrFn : maybeFn!;
-  const fake = fakeOpencodeReplay(lines, opts);
-  try {
-    return await fn(fake);
-  } finally {
-    fake.restore();
-  }
+  return withReplay(() => fakeOpencodeReplay(lines, opts), fn);
 }
 
 interface FakeOpencodeOptions {

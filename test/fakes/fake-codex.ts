@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { pathPrepend, RUN_MARKER, writeScript } from "./fake-commands.js";
+import { pathPrepend, RUN_MARKER, writeScript, withReplay } from "./fake-commands.js";
 import { tmpdir } from "../fixtures/repo-fixtures.js";
 
 // --- The fake codex shim (fakeCodexReplay), the twin of fake-opencode.ts ---
@@ -238,8 +238,9 @@ function fakeCodexReplay(
 }
 
 /** Run one async block with a fake codex replay installed for its duration, restoring
- * afterwards even when the block throws — the codex twin of withOpencodeReplay. The block
- * receives the installed replay. `opts` is fakeCodexReplay's own options. */
+ * afterwards even when the block throws — the codex twin of withOpencodeReplay, on
+ * fake-commands' withReplay pairing. The block receives the installed replay. `opts` is
+ * fakeCodexReplay's own options. */
 export async function withCodexReplay<T>(
   lines: readonly string[],
   optsOrFn: FakeCodexOptions | ((fake: FakeCodexReplay) => Promise<T>),
@@ -247,12 +248,7 @@ export async function withCodexReplay<T>(
 ): Promise<T> {
   const opts = typeof optsOrFn === "function" ? undefined : optsOrFn;
   const fn = typeof optsOrFn === "function" ? optsOrFn : maybeFn!;
-  const fake = fakeCodexReplay(lines, opts);
-  try {
-    return await fn(fake);
-  } finally {
-    fake.restore();
-  }
+  return withReplay(() => fakeCodexReplay(lines, opts), fn);
 }
 
 interface FakeCodexOptions {

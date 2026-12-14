@@ -102,6 +102,27 @@ export function pathReplace(value: string | undefined): () => void {
   return setEnv("PATH", value);
 }
 
+/** The shared pairing of the fake backends' withXReplay wrappers (fake-claude's
+ * withClaudeReplay, fake-codex's withCodexReplay, fake-opencode's withOpencodeReplay):
+ * install the fake through `install`, hand it to the async `body`, and restore the fake
+ * afterwards even when the body throws — the save/restore pairing the three wrappers once
+ * spelled by hand, in one home so the twins cannot drift. `after` is an extra teardown
+ * (withClaudeReplay's fresh temp $HOME) that runs after the restore, also when the body
+ * throws. */
+export async function withReplay<T, F extends { restore: () => void }>(
+  install: () => F,
+  body: (fake: F) => Promise<T>,
+  after?: () => void,
+): Promise<T> {
+  const fake = install();
+  try {
+    return await body(fake);
+  } finally {
+    fake.restore();
+    if (after !== undefined) after();
+  }
+}
+
 /** The POSIX `cksum` algorithm (IEEE 1003.2): CRC-32 with polynomial 0x04C11DB7 (the 32-bit
  * lower half of x^32 + x^26 + x^23 + x^22 + x^16 + x^12 + x^11 + x^10 + x^8 + x^7 + x^5
  * + x^4 + x^2 + x + 1),

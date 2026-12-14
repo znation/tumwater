@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { pathPrepend, RUN_MARKER, writeScript } from "./fake-commands.js";
+import { pathPrepend, RUN_MARKER, writeScript, withReplay } from "./fake-commands.js";
 import { tmpdir } from "../fixtures/repo-fixtures.js";
 import { setEnv } from "../helpers/env.js";
 
@@ -62,8 +62,8 @@ export function fakeClaudeReplay(
 
 /** Run one async block with a fake claude replay installed and a fresh temp `$HOME` for its
  * duration, restoring both afterwards even when the block throws — the claude twin of
- * fake-pi.ts's withPi, and the single home of the `setEnv("HOME", tmpdir())` + fakeClaudeReplay
- * + `try/finally { fake.restore(); restoreHome(); }` pairing the claude tests repeated. The
+ * fake-pi.ts's withPi, on fake-commands' withReplay pairing, and the single home of the
+ * `setEnv("HOME", tmpdir())` + fakeClaudeReplay + restore pairing the claude tests repeated. The
  * block receives the installed replay (its argvFile/stdinFile), so a test writes only its body
  * and the save/restore pairing cannot be forgotten or double-restore. `opts` is
  * fakeClaudeReplay's own options; a test with more env vars around the replay or its own
@@ -76,13 +76,7 @@ export async function withClaudeReplay<T>(
   const opts = typeof optsOrFn === "function" ? undefined : optsOrFn;
   const fn = typeof optsOrFn === "function" ? optsOrFn : maybeFn!;
   const restoreHome = setEnv("HOME", tmpdir());
-  const fake = fakeClaudeReplay(lines, opts);
-  try {
-    return await fn(fake);
-  } finally {
-    fake.restore();
-    restoreHome();
-  }
+  return withReplay(() => fakeClaudeReplay(lines, opts), fn, restoreHome);
 }
 
 /** Read back a run-block log written by fakeClaudeReplay's RUN_MARKER: fake-commands'
