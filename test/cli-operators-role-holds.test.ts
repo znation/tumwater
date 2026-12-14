@@ -1,5 +1,6 @@
 // The `tumwater role` writes that hold a role back (see cli-operators.test.ts for the split):
-// --quiet-hours, --cap and --min-run-interval, each set and cleared in tumwater.json.
+// --quiet-hours, --cap and --min-run-interval, each set and cleared in tumwater.json, plus the
+// exponent-spelling refusal the three numeric holds share (rejectExponentSpelling).
 
 import test from "node:test";
 import { readJson } from "./helpers/json-read.js";
@@ -446,4 +447,41 @@ test("role --cap/--min-run-interval --json acknowledge the write as one JSON obj
   assert.equal(intervalAgain.status, "not_set");
   assert.equal(intervalAgain.oldValue, undefined, "not_set carries no oldValue");
   assert.equal(readBytes(), intervalClearedBytes, "clearing an unset key writes nothing");
+});
+
+test("the numeric role holds refuse an exponent spelling, naming the key and writing nothing", async () => {
+  // The silent misread rejectExponentSpelling exists to stop: JSON.parse reads "1e2" as 100,
+  // so `--cap 1e2` would store a $100 cap past both the plain-decimal rewrite and the write
+  // path's numeric check. Each numeric hold (cap, min run interval, instances) refuses the
+  // spelling before any write, and the message names the config key and the offending value —
+  // the same phrasing `config set` and the GUI Settings rows carry (cli-config-commands.test.ts,
+  // gui-client-settings.test.ts).
+  const repo = makeRepo();
+  await initProject(repo, "cli role exponent holds");
+  const configPath = path.join(repo, "tumwater.json");
+  const before = fs.readFileSync(configPath, "utf8");
+
+  const refusals: Array<[string[], string]> = [
+    [
+      ["role", "feature", "--cap", "1e2"],
+      'maxDailyCostUsdPerRole.feature must be a plain dollar amount like 25, 12.50, or .5 — no +/-, exponent, or hex notation (got "1e2")',
+    ],
+    [
+      ["role", "feature", "--min-run-interval", "1e2"],
+      'roles.feature.minRunIntervalSeconds must be a plain second count like 300, 0.5, or .5 — no +/-, exponent, or hex notation (got "1e2")',
+    ],
+    [
+      ["role", "feature", "--instances", "2e1"],
+      'roles.feature.instances must be a plain integer from 1 to 8 — no exponent notation (got "2e1")',
+    ],
+  ];
+  for (const [args, message] of refusals) {
+    const r = await cli(repo, ...args);
+    assert.notEqual(r.code, 0, `${args.join(" ")} is refused`);
+    assert.ok(
+      r.stderr.includes(`tumwater: ${message}`),
+      `${args.join(" ")} refuses with the key-naming message, got: ${r.stderr}`,
+    );
+  }
+  assert.equal(fs.readFileSync(configPath, "utf8"), before, "a refusal writes nothing to tumwater.json");
 });
