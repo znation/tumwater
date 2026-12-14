@@ -4,7 +4,9 @@
  * checkout's event log from its end at submit — the same follow the activity feed rides — and
  * walks the prompt through its lifecycle events: `prompt_taken` opens the run's card,
  * `run_end` closes it with the run's result as the final agent message, `prompt_requeued` puts
- * the card back to pending, a discard or a cancel from elsewhere names the drop, and
+ * the card back to pending, a discard or a cancel from elsewhere names the drop, a team-down
+ * event (`supervisor_exit`, a non-restart `orchestrator_stop`) answers the queued prompt with
+ * the team-stopped wording instead of following a dead log forever, and
  * `session/cancel` withdraws the queue file before the take or reports the live run after.
  * Part 5b hangs the run's output streaming off the take: from `prompt_taken` the run's pi log
  * is followed (startRunStream) and its author segment's text, thinking and tool calls stream
@@ -39,6 +41,13 @@ import { promptCard, type PromptCardState, type TumwaterCard } from "./acp-cards
 /** The turn's stop reasons: the run's answer (`end_turn`, ACP having no failed stop) or a
  * `session/cancel` (`cancelled`). */
 type TurnStopReason = "end_turn" | "cancelled";
+
+/** The wording a turn ends with when the team is stopped with a prompt still queued — the
+ * same situation whether liveness read `down` at submit or the team went down mid-turn
+ * (`supervisor_exit`, or an `orchestrator_stop` whose cause is not a restart): the prompt
+ * stays queued and the wake marker rides to the next start. One wording for one situation,
+ * sent by both paths so they cannot drift apart. */
+const TEAM_STOPPED_MESSAGE = "the team is stopped; pick running or /start to start it";
 
 /** The turn's callback points, part 5b's seam: `taken` fires when the run reads the prompt
  * (the run's source, number and the event's timestamp), `ended` when the turn answers. Both
@@ -235,6 +244,25 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
         finish("end_turn");
         return;
       }
+      case "supervisor_exit": {
+        // The supervisor gave up: the team is down and nothing will respawn it. The follow
+        // would poll a log no generation appends to again and the turn would never answer —
+        // the session's request would hang forever. The prompt stays queued for the next
+        // start, so answer with the team-stopped wording instead.
+        deps.send(agentMessageChunk(TEAM_STOPPED_MESSAGE));
+        finish("end_turn");
+        return;
+      }
+      case "orchestrator_stop": {
+        // A restart swaps in the next generation, which reads the queued prompt: the turn
+        // keeps following. Every other cause — once, signal, error — ends the team for good,
+        // the same situation as supervisor_exit. (A restart that then fails logs a
+        // supervisor_exit, which the case above answers.)
+        if (ev.cause === "restart") return;
+        deps.send(agentMessageChunk(TEAM_STOPPED_MESSAGE));
+        finish("end_turn");
+        return;
+      }
       case "merge_queued": {
         if (ev.source === role && typeof ev.commit === "string") queuedSha = ev.commit;
         return;
@@ -332,7 +360,7 @@ export function startPromptTurn(deps: PromptTurnDeps): PromptTurn {
   // will read it now — say so and end the turn at once.
   const liveness = (deps.readLiveness ?? (() => teamLiveness(deps.root)))();
   if (liveness.state === "down") {
-    deps.send(agentMessageChunk("the team is stopped; pick running or /start to start it"));
+    deps.send(agentMessageChunk(TEAM_STOPPED_MESSAGE));
     finish("end_turn");
     return { done, cancel, isOwnEvent, promptId: () => promptId, stop: () => {} };
   }

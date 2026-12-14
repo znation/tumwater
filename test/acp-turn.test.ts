@@ -13,7 +13,7 @@ import { startActivityFeed } from "../src/acp/acp-feed.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { eventsLogPath, roleInboxDir, abortRequestPath, piLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { waitFor } from "./helpers/wait.js";
+import { waitFor, within } from "./helpers/wait.js";
 
 /** Append one lifecycle event line to the checkout's event log, ts-stamped like logEvent. */
 function appendEvent(root: string, ev: Record<string, unknown>): void {
@@ -313,5 +313,44 @@ test("the turn's stop ends its follow without answering", async () => {
   rig.turn.cancel(); // A cancel still answers, without a queue file to withdraw.
   const stop = await rig.turn.done;
   assert.equal(stop.stopReason, "cancelled");
+});
+
+test("a team-down event mid-turn ends it: the prompt stays queued for the next start", async () => {
+  const rig = turnRig();
+  // The supervisor gave up: the team is down and nothing will respawn it. The turn's follow
+  // would poll a log no generation appends to again — done must answer, not hang the request.
+  appendEvent(rig.root, { source: "tumwater", type: "supervisor_exit", generation: 1, code: 1, reason: "restarted itself more than 5 times within 60s — giving up" });
+  assert.equal(await within(rig.turn.done, 5_000), true, "the turn ends when the team goes down");
+  const stop = await rig.turn.done;
+  assert.equal(stop.stopReason, "end_turn");
+  // The same wording the down-at-submit turn sends, and nothing else.
+  assert.deepEqual(messages(rig), ["the team is stopped; pick running or /start to start it"]);
+  // The prompt is still queued: the wake marker rides to the next start.
+  assert.ok(promptIdOf(rig.root).length > 0);
+});
+
+test("an orchestrator_stop restart keeps the turn following until the next generation answers", async () => {
+  const rig = turnRig();
+  // A self-redeploy stops the orchestrator, but the supervisor respawns it and the new
+  // generation reads the queued prompt: the turn must stay open across the gap.
+  appendEvent(rig.root, { source: "tumwater", type: "orchestrator_stop", cause: "restart" });
+  assert.equal(await within(rig.turn.done, 300), false, "a restart generation follows: the turn stays open");
+  appendEvent(rig.root, { source: "director", type: "prompt_taken", run: 7, promptId: rig.promptId });
+  await waitFor(() => statuses(rig).includes("in_progress"), "the in_progress card");
+  appendEvent(rig.root, { source: "director", type: "run_end", run: 7, result: "no_change", summary: "nothing to do" });
+  const stop = await rig.turn.done;
+  assert.equal(stop.stopReason, "end_turn");
+  assert.match(messages(rig)[0]!, /run #7 no change — nothing to do/);
+});
+
+test("an orchestrator_stop with a terminal cause ends the turn", async () => {
+  for (const cause of ["signal", "once", "error"]) {
+    const rig = turnRig();
+    appendEvent(rig.root, { source: "tumwater", type: "orchestrator_stop", cause });
+    assert.equal(await within(rig.turn.done, 5_000), true, `the turn ends on orchestrator_stop cause ${cause}`);
+    const stop = await rig.turn.done;
+    assert.equal(stop.stopReason, "end_turn");
+    assert.deepEqual(messages(rig), ["the team is stopped; pick running or /start to start it"]);
+  }
 });
 

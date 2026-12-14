@@ -242,6 +242,8 @@ role's queue (part 8). One turn follows one prompt:
 | `run_end {source, run}` | Card → `completed` (or `failed` for a problem result); final agent message: result, summary, cost, and for `queued` "queued for merge as `<sha>` — the merge shows in the feed" | `end_turn` |
 | `prompt_requeued {promptId}` (run aborted, failed unfulfilled, team restarted) | Card back to `pending` with the reason | open |
 | `prompt_discarded {promptId}` (user abort) or `prompt_cancelled {promptId}` from elsewhere | Agent message naming who dropped it | `end_turn` |
+| `supervisor_exit`, or `orchestrator_stop` whose cause is not `restart` (the team goes down mid-turn) | Agent message "the team is stopped; pick running or /start to start it" — the same wording a down-at-submit turn sends; the prompt stays queued for the next start | `end_turn` |
+| `orchestrator_stop` cause `restart` | Nothing: the supervisor respawns the generation that reads the queued prompt (a restart that then fails logs a `supervisor_exit`, answered above) | open |
 | `session/cancel` before it is taken | Withdraw the queue file by id (`cancelQueuedFile`), card `failed` "withdrawn" | `cancelled` |
 | `session/cancel` after it is taken | Stop streaming; message "the run continues; /abort director stops it" (D11) | `cancelled` |
 
