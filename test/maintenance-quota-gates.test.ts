@@ -149,6 +149,24 @@ test("records that age past the rolling window are dropped from the memo", () =>
   assert.equal(counter.records.length, 0);
 });
 
+test("a merged line whose ts is finite but past the Date range contributes nothing", () => {
+  const root = tmpdir();
+  const now = Date.now();
+  writeEvents(root, [{ ts: now - 2 * HOUR, loop: "clean", type: "merged", commit: "a" }]); // retired-name-ok: legacy event field in a fixture
+  const counter = newMaintenanceWindowCounter();
+  assert.deepEqual(countMaintenanceWindow(root, counter, now), { work: 0, maint: 1 });
+  // A corrupt append whose ts parses as a finite number past Date's ±8.64e15 ms range:
+  // finiteness alone let it through, and 1e16 sits past every cutoff, so it counted as a
+  // merge forever and never aged out of the memo. The fold path (not the seed read, whose
+  // day-keyed window scan already drops it) is the hole this pins.
+  fs.appendFileSync(
+    eventsLogPath(root),
+    JSON.stringify({ ts: 1e16, loop: "feature", type: "merged", commit: "far" }) + "\n", // retired-name-ok: legacy event field in a fixture
+  );
+  assert.deepEqual(countMaintenanceWindow(root, counter, now), { work: 0, maint: 1 });
+  assert.equal(counter.records.length, 1, "the corrupt stamp must never enter the memo");
+});
+
 test("a torn trailing merged line is counted once, not again when its newline arrives", () => {
   const root = tmpdir();
   const now = Date.now();

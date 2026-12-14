@@ -317,7 +317,8 @@ function eventLogHistoryPhrase(root: string): string | undefined {
   if (!ev) return undefined;
   // A bare `typeof ts === "number"` let JSON's `1e999` (Infinity) and `1e16` (finite but
   // past Date's ±8.64e15 ms range) through to dayKey, whose NaN day key rendered into this
-  // phrase; eventDayKey is the event feed's one home of the usable-instant test.
+  // phrase; eventTs is the event feed's one home of the usable-instant test, and eventDayKey
+  // reads through it.
   const day = eventDayKey(ev);
   if (day === null) return undefined;
   const noun = plural(present.length, "file", "files");

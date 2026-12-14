@@ -4274,15 +4274,19 @@ roles count as in flight toward the used figure"; `test/maintenance-quota-gates-
 ### INV-BA2: the window counts merges by tier and a vanished log never drops them
 
 **Guarantee.** The window counts `merged` events by tier (legacy ids under their canonical role),
-folds only appended complete lines, reseeds after rotation, and a missing, vanished or non-file log
-never throws and never drops counted merges.
+folds only appended complete lines, reseeds after rotation, a missing, vanished or non-file log
+never throws and never drops counted merges, and a merged line whose `ts` is absent, non-finite,
+or past Date's ±8.64e15 range contributes nothing — a finite `1e16` would otherwise sit past
+every cutoff, count as a merge forever, and never age out of the memo (event-read.ts's
+`eventTs` is the one home of the usable-instant test).
 
 **Binds.** `src/gates/maintenance-quota-gates.ts` (`countMaintenanceWindow`).
 
 **Pinned by.** `test/maintenance-quota-gates.test.ts` — "countMaintenanceWindow counts merged events by
 tier inside the last 24 h", "a rotated log is reseeded from the live file and its archive, not
 folded from the old offset", "a torn trailing merged line is counted once, not again when its
-newline arrives", "a missing events log counts zero and seeds an empty memo";
+newline arrives", "a missing events log counts zero and seeds an empty memo", "a merged line whose
+ts is finite but past the Date range contributes nothing";
 `test/maintenance-quota-gates-edges.test.ts` — "a vanished or replaced events log keeps the window's
 counted merges and does not throw".
 

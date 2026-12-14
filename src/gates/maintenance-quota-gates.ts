@@ -21,8 +21,7 @@ import { sameStatIdentity, statIdentityOrZero, statOrNull } from "../files/files
 import { readCompleteLines } from "../files/tail.js";
 import { eventsLogPath } from "../paths.js";
 import { readWindowEvents } from "../events/event-window.js";
-import { eventRole, parseEventLine } from "../events/event-read.js";
-import { finiteNumber } from "../files/json-object.js";
+import { eventRole, eventTs, parseEventLine } from "../events/event-read.js";
 import { dayKey, DAY_MS } from "../text/datetime.js";
 import { commitTier } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -93,13 +92,13 @@ function tierOfEvent(ev: HarnessEvent): "work" | "maintenance" | null {
 }
 
 /** Parse one appended log line and keep it when it is a tier-counted merge; a torn, non-event,
- * non-merged, tierless, or timestamp-less line contributes nothing. */
+ * non-merged, tierless, or unusable-stamp line contributes nothing. */
 function foldLine(records: MergedRecord[], line: string): void {
   const ev = parseEventLine(line);
   if (!ev) return;
   const tier = tierOfEvent(ev);
   if (tier === null) return;
-  const ts = finiteNumber(ev.ts, null);
+  const ts = eventTs(ev);
   if (ts === null) return;
   records.push({ ts, tier });
 }
@@ -121,7 +120,7 @@ function seed(
   for (const ev of window.events) {
     const tier = tierOfEvent(ev);
     if (tier === null) continue;
-    const ts = finiteNumber(ev.ts, null);
+    const ts = eventTs(ev);
     if (ts === null || ts < cutoff) continue;
     records.push({ ts, tier });
   }
