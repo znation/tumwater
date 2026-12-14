@@ -178,16 +178,19 @@ export function isDateInstant(ms: number): boolean {
  * one); operator/operator-requests.ts's wakeDeadlineMs (the scheduled-wake marker's
  * `notBeforeMs` → undefined, the immediate reading a non-finite stamp already gets — a
  * past-range deadline would otherwise strand the wake for ~115M years, reachable only by a
- * hand edit since the CLI caps `--in` at 90 days); redeploy/redeploy.ts's autoRestartRecord (the
- * completed-restart stamp's `at` → null, no completed restart yet — a past-range stamp would
- * otherwise read as a cooldown start ~115M years out, blocking every auto-restart); and
+ * hand edit since the CLI caps `--in` at 90 days); redeploy/redeploy.ts's autoRestartRecord
+ * (the completed-restart stamp's `at` → null, no completed restart yet — a past-range stamp
+ * would otherwise read as a cooldown start ~115M years out, blocking every auto-restart);
  * agent/subscription-account.ts —
  * readAccount (the file's top-level `observedAt`
  * → NaN, the torn-file rule: a past-range stamp reads as no subscription), readWindow (the
  * per-window `observedAt` → the file's, and `resetsAt` → NaN, the field absent so the window
  * keeps its reported status with no countdown rather than a "reset" that hides a limit or a
  * 300,000-year "resets in" no clock reaches), and windowFromRun (the run-reported `resetsAt`'s
- * epoch-ms conversion → dropped, never saved). */
+ * epoch-ms conversion → dropped, never saved); and baseline/main-baseline.ts's
+ * restoreGreenVerdict/restoreRedVerdict (a saved verdict's `checkedAt` → undefined, the field
+ * absent, so the hourly full check reads as due now rather than never due — a past-range stamp
+ * would otherwise anchor the cadence past every clock after every restart). */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
   const n = nonNegativeNumber(value, null);
   return typeof n === "number" && isDateInstant(n) ? n : fallback;
