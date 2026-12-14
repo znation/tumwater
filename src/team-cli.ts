@@ -54,6 +54,7 @@ import { compactTokens, wholePercent, usd } from "./text/format.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
 import { rolePhase, restingStreakSuffix } from "./ui/status-model.js";
+import type { StatusRoleRow } from "./status/status-roles.js";
 
 /** The team root, read ONLY from the environment — never from an argument or the cwd. */
 const TEAM_ROOT = process.env.TUMWATER_TEAM_ROOT;
@@ -113,6 +114,25 @@ function lastOutcomeText(
 /** One line of display text: control characters stripped, then squashed to TEXT_MAX. */
 function displayText(s: string): string {
   return squash(stripTerminalControls(s), TEXT_MAX);
+}
+
+/** One role line's tail after `<role> — <middle>`: the claim line when the row holds a claim
+ * — its title through displayText (operator text crosses this view's terminal boundary like
+ * every other free-text field here; status-model.ts's idleClaimText serves the status table's
+ * own cell and does not strip), plus ` · claimed <ago>` when the hold carries a positive
+ * stamp — else the claim-less last outcome with its age, else the bare middle. Both of
+ * statusLines' row arms end their line here: the gate-held arm returns this tail as the whole
+ * line, the claim-less plain arm may append its next-run suffix — a claim-holding role's line
+ * ends at the claim, next-run suffix or no. */
+function roleLineTail(row: StatusRoleRow, middle: string, now: number): string {
+  if (row.claim) {
+    const held = Number.isFinite(row.claim.at) && row.claim.at > 0
+      ? ` · claimed ${humanAgo(row.claim.at, now)}`
+      : "";
+    return `${row.role} — ${middle} — ${displayText(row.claim.title)}${held}`;
+  }
+  const last = lastOutcomeText(row, now);
+  return last ? `${row.role} — ${middle} — ${last}` : `${row.role} — ${middle}`;
 }
 
 /** The build fragment: the run's twin of `statusHeaderLine`'s build fragment (`buildBadge` is
@@ -224,25 +244,13 @@ function statusLines(root: string, now: number): string[] {
         hold === "waiting: low disk" ||
         hold.startsWith("waiting: maintenance allowance used ")
       ) {
-        if (row.claim) {
-          const held = Number.isFinite(row.claim.at) && row.claim.at > 0
-            ? ` · claimed ${humanAgo(row.claim.at, now)}`
-            : "";
-          return `${row.role} — ${hold} — ${displayText(row.claim.title)}${held}`;
-        }
-        const last = lastOutcomeText(row, now);
-        return last ? `${row.role} — ${hold} — ${last}` : `${row.role} — ${hold}`;
+        return roleLineTail(row, hold, now);
       }
     }
-    if (row.claim) {
-      const held = Number.isFinite(row.claim.at) && row.claim.at > 0
-        ? ` · claimed ${humanAgo(row.claim.at, now)}`
-        : "";
-      return `${row.role} — ${state} — ${displayText(row.claim.title)}${held}`;
-    }
-    const last = lastOutcomeText(row, now);
-    const line = last ? `${row.role} — ${state} — ${last}` : `${row.role} — ${state}`;
-    if (state === "idle") {
+    const line = roleLineTail(row, state, now);
+    // A claim-holding role's line ends at the claim: the next-run suffix belongs to the
+    // claim-less arms only (the gate-held arm returned above before reaching here).
+    if (state === "idle" && !row.claim) {
       const next = nextRunCell(row, state, now, snap.running);
       if (next !== "-" && next !== "now") return `${line} · next run: ${next}`;
     }
