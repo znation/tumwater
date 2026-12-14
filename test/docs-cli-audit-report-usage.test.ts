@@ -335,7 +335,7 @@ test("the row's median backlog lag: whole days from each finished plan's and bug
   ]);
   writeBacklogFile(root, "BUGS.md", [
     { heading: "## Open" },
-    { heading: "## Fixed", body: `### Aged bug (found by the qa role ${daysAgoKey(1)}); fixed ${today}; commit def4567)` },
+    { heading: "## Fixed", body: `### Aged bug (found by the qa role ${daysAgoKey(1)}; fixed ${today}; commit def4567)` },
   ]);
   const team = (await reportRun(root, ["--days", "4"])).out;
   assert.equal(lineOf(team, "Backlog lag median"), `**Backlog lag median:** ${md(today)} 1d`);
