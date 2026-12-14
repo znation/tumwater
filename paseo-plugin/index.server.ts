@@ -32,10 +32,17 @@ export default function contribute(server: PluginServerContext): () => void {
   server.registerProvider(buildTumwaterProvider());
   const unregisters: Array<() => void> = [];
   let disposed = false;
+  // The start handshake's verdict. Everything below registers synchronously, inside this call:
+  // Paseo snapshots a plugin's contributions when `contribute` returns ("Plugin ready"), and an
+  // RPC handler added after an await is never routed to (0.1.0/0.1.1 registered after the
+  // handshake and the app saw "Plugin tumwater does not contribute RPC tumwater.status"). So the
+  // handshake gates behavior, never registration.
+  let handshakeOk = false;
   // The most recent paseo handle from any hook or handler call; used by appendCard.
   let paseoHandle: PaseoApi | undefined;
   const registry = createCheckoutRegistry(buildCheckoutEnv(server, () => paseoHandle));
-  void handshake(server, unregisters, () => disposed, registry, (h) => { paseoHandle = h; });
+  registerContributions(server, unregisters, registry, (h) => { paseoHandle = h; }, () => handshakeOk);
+  void handshake(registry, () => disposed, () => { handshakeOk = true; });
   return () => {
     disposed = true;
     for (const unregister of unregisters) unregister();
@@ -89,54 +96,41 @@ async function checkoutStatus(cwd: string): Promise<{ state: string; toplevel: s
   };
 }
 
-/** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
- * with no `--cwd`. On failure it logs one line naming the reason and what to update; on success
- * the hooks gate their registration (the worktree config copy, server/worktree.ts, and the
- * checkout registry's two hooks, server/checkouts.ts) and the registry starts. */
-async function handshake(
+/** Register every contribution — hooks, RPC handlers, the usage source — synchronously. Each
+ * hook and handler that needs a working `tumwater` checks `ok()` (the start handshake's verdict,
+ * still pending or failed until it passes) and otherwise answers as the CLI's failure would. */
+function registerContributions(
   server: PluginServerContext,
   unregisters: Array<() => void>,
-  disposed: () => boolean,
   registry: ReturnType<typeof createCheckoutRegistry>,
   setHandle: (h: PaseoApi) => void,
-): Promise<void> {
-  const answer = await runTumwaterPaseo(["paseo", "status"]);
-  if (!answer.ok) {
-    console.error(`[tumwater] ${answer.message} — update tumwater from ${TUMWATER_INSTALL_URL}`);
-    return;
-  }
-  // The handshake spawns a subprocess, so dispose can run before this point: if it already
-  // has, unregister at once instead of leaking a hook past the server's teardown.
-  const register = (): Array<() => void> => {
-    const unopenedAgent = server.addHook("agent.open.before", async (payload, context) => {
-      setHandle(context.paseo);
-      registry.handleAgentOpen(payload.request);
-      // Part 10/13: another provider's foreground agent on a team checkout gets the team's
-      // context appended and the four tumwater tools; every other open stays as it was.
-      const decorations = await agentOpenDecorations(payload.request, checkoutStatus);
-      if (decorations === undefined) return undefined;
-      return { ...payload.request, ...decorations };
+  ok: () => boolean,
+): void {
+  const unopenedAgent = server.addHook("agent.open.before", async (payload, context) => {
+    setHandle(context.paseo);
+    if (!ok()) return undefined;
+    registry.handleAgentOpen(payload.request);
+    // Part 10/13: another provider's foreground agent on a team checkout gets the team's
+    // context appended and the four tumwater tools; every other open stays as it was.
+    const decorations = await agentOpenDecorations(payload.request, checkoutStatus);
+    if (decorations === undefined) return undefined;
+    return { ...payload.request, ...decorations };
+  });
+  const closedAgent = server.addHook("agent.close.after", async (payload, context) => {
+    setHandle(context.paseo);
+    if (!ok()) return;
+    registry.handleAgentClose({
+      agentId: payload.agent.id,
+      cwd: payload.agent.cwd,
+      provider: payload.agent.provider,
     });
-    const closedAgent = server.addHook("agent.close.after", async (payload, context) => {
-      setHandle(context.paseo);
-      registry.handleAgentClose({
-        agentId: payload.agent.id,
-        cwd: payload.agent.cwd,
-        provider: payload.agent.provider,
-      });
-    });
-    const unopenedWorkspace = server.addHook("workspace.create.after", async (payload, context) => {
-      setHandle(context.paseo);
-      registry.handleWorkspaceCreate(payload.workspace);
-    });
-    return [unopenedAgent, closedAgent, unopenedWorkspace, registerWorktreeCopyHook(server)];
-  };
-  if (disposed()) {
-    for (const unregister of register()) unregister();
-    return;
-  }
-  // The status RPC and the usage source (part 4/13) gate on the same handshake: without a
-  // working CLI they would answer with the same failure every poll.
+  });
+  const unopenedWorkspace = server.addHook("workspace.create.after", async (payload, context) => {
+    setHandle(context.paseo);
+    if (!ok()) return;
+    registry.handleWorkspaceCreate(payload.workspace);
+  });
+  unregisters.push(unopenedAgent, closedAgent, unopenedWorkspace, registerWorktreeCopyHook(server));
   server.handle(tumwaterStatusContract, async (input, context) => {
     setHandle(context.paseo);
     const answer = await fetchStatusRows(input.cwds);
@@ -183,6 +177,24 @@ async function handshake(
       fetchRows: fetchStatusRows,
     }),
   );
-  unregisters.push(...register());
+}
+
+/** The start handshake (plans/paseo-plugin.md "Setup"): `tumwater paseo status --contract 1`
+ * with no `--cwd`. On failure it logs one line naming the reason and what to update and the
+ * contributions stay inert; on success it flips the gate and starts the registry, which re-checks
+ * every remembered checkout and spawns one `tumwater paseo watch` child per watchable one. */
+async function handshake(
+  registry: ReturnType<typeof createCheckoutRegistry>,
+  disposed: () => boolean,
+  pass: () => void,
+): Promise<void> {
+  const answer = await runTumwaterPaseo(["paseo", "status"]);
+  if (!answer.ok) {
+    console.error(`[tumwater] ${answer.message} — update tumwater from ${TUMWATER_INSTALL_URL}`);
+    return;
+  }
+  // The handshake spawns a subprocess, so dispose can run before this point: stay inert then.
+  if (disposed()) return;
+  pass();
   void registry.start();
 }
