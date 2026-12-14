@@ -33,22 +33,32 @@ export function stringList(value: unknown): string[] {
  * absent, not a number, or not finite (NaN/±Infinity poison arithmetic and comparisons: a
  * NaN costUsd makes every budget-cap comparison false, so the cap never trips) — the one
  * home of the "the field is the number or it is nothing" read. The call sites, by the
- * fallback each passes: event-read.ts's eventRun (run → 0), eventUsage (tokens, costUsd →
- * 0), eventTs (ts → null — the usable-instant home the run pairing, the span's end guard,
- * and the role view's history fold read through), and runStartMap (ts → 0, on starts eventTs
- * already passed); roles/role-view-history.ts's historyOf (durationMs → null);
- * event-format-fragments.ts's elapsed (ms → null), gigabytes (v → 0), minutes (ms → 0), and
- * waitedSpan (waitedMs → 0); phrases.ts's commitsBehindPhrase (aheadCommits → 0) and
- * budgetPhrase (spentUsd, capUsd → 0); event-format-image-restart.ts's restart (abortedRuns →
- * 0) and event-format-run.ts's permit_reserve (reserve → 0); build/build-info.ts's
- * readBuildInfo (builtAt → 0);
- * failure/failure-state-change.ts's build_stale renderer (aheadCommits → 0);
+ * fallback each passes: event-read.ts's eventRun (run → 0), eventUsage (tokens, costUsd,
+ * notionalCostUsd → 0), eventTs (ts → null — the usable-instant home the run pairing, the
+ * span's end guard, and the role view's history fold read through), and runStartMap (ts →
+ * 0, on starts eventTs already passed); roles/role-view-history.ts's historyOf (durationMs
+ * → null); event-format-fragments.ts's elapsed (ms → null), gigabytes (v → 0), minutes (ms
+ * → 0), waitedSpan (waitedMs → 0), untilClockSuffix (until → null) and windowResetPhrase
+ * (resetsAt → null); event-format-run.ts's permit_reserve (reserve → 0), runPromptSuffix
+ * (promptTokens, cacheReadTokens, preEditPromptTokens → 0) and runCompactionSuffix
+ * (compactions, checkpointCompactions → 0); event-format-image-restart.ts's restartMessage
+ * (abortedRuns → 0); event-format-budget.ts's opencodeBillingEventMessage (costUsd → 0);
+ * event-format-check-wait.ts's checkWaitEventMessage (limit → null); event-format-merge.ts's
+ * mainCheckMessage (covered → null); phrases.ts's commitsBehindPhrase (aheadCommits → 0) and
+ * budgetPhrase (spentUsd, capUsd → 0); build/build-info.ts's readBuildInfo (builtAt → 0);
  * team/team-orchestrator-info.ts's isFiniteNumber (v → undefined);
- * operator/operator-requests.ts's consumeWakeRequest (notBeforeMs → undefined);
+ * agent/codex/codex-catalog.ts's parseModelEntry (context_window,
+ * effective_context_window_percent → Number.NaN); agent/subscription-account.ts's readWindow
+ * and windowFromRun (utilization → undefined); doctor/doctor-backlog.ts's mergeWaitPhrase
+ * (queuedMs → 0); doctor/doctor-contention-checks.ts's sumWaits, providerWaitContention and
+ * checkWaitContention (waitedMs → 0); doctor/doctor-project-checks.ts's diskReclaimPhrase
+ * (freedGB → 0) and checkDurationPhrase (durationMs → 0); model-check/model-check.ts's
+ * parseModelCheckEntry (retryMs, failures → 0); report/report-usage-fold.ts's folds (costUsd,
+ * notionalCostUsd, durationMs, waitedMs, queuedMs and each per-backend notional amount → 0);
  * dateStamp in text/datetime.ts (the stamp counterpart, which floors through this file's
- * nonNegativeNumber before its range test); this file's own nonNegativeNumber
- * (whose call sites are enumerated below); and test/test-runner.ts's
- * orderByDuration cost (→ Infinity, the "no recorded duration" marker). */
+ * nonNegativeNumber before its range test); this file's own nonNegativeNumber (whose call
+ * sites are enumerated below); and test/test-runner.ts's orderByDuration cost (→ Infinity,
+ * the "no recorded duration" marker). */
 export function finiteNumber<T>(value: unknown, fallback: T): number | T {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -59,24 +69,40 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * amount is as poisonous as NaN: it runs a spend total backwards and makes every `>= cap`
  * comparison false, so the daily budget's safety valve would never trip. The call sites, by
  * the fallback each passes: budget/budget.ts's spendNumber (dayCostUsd/usd → 0),
- * runner/runner-state-load.ts's healNumber (every numeric RunnerState field → 0),
+ * runner/runner-state-load.ts's healNumber (every numeric RunnerState field → 0) and
+ * healPairCosts (each per-pair spend entry drops when negative or non-finite),
  * run/run-usage.ts's counter (each persisted usage count → 0), pi/pi-stream.ts's usageNumber
  * (one wire usage number → 0), ui/progress-data.ts's message_end read (totalTokens → the
  * previous context, output and its peak floor → 0), failure-time-spend.ts's runDurationMs (an
  * event's durationMs → null, the "no own duration" marker) and its merge_blocked_deadline
- * example (the deadline-killed check's timeoutMs → 0, so a torn deadline prices as 0s, never NaN);
- * pi-extension/context-budget.ts's
- * contextNote (usedTokens, usedWindow → null), pi-extension/context-shake.ts's percentOf
- * (tokens, contextWindow → null), merge/merge-queue.ts's isMergeEntry (run, enqueuedAt,
- * revisionRound → null), dateStamp in text/datetime.ts (the stamp counterpart — leases'
- * `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's `lastUsedAt`/`reclaimedAt`, the
- * pause markers' `until`, and RunnerState's stamps — which floors through this function before
- * its range test),
- * git/slots-state.ts's isSlotLease (pid → null),
- * text/phrases.ts's restartHoldStagePhrase (a drain's run count → null); and
- * agent/claude/claude-stream.ts's canonicalUsage (each wire usage
- * number → 0) and its result/retry/rate-limit reads (api_error_status, attempt,
- * maxAttempts, error_status, resetsAt, utilization, total_cost_usd → undefined). */
+ * example (the deadline-killed check's timeoutMs → 0, so a torn deadline prices as 0s, never
+ * NaN); event-read.ts's eventUsage (promptTokens, cacheReadTokens, preEditPromptTokens → 0);
+ * event-format-fragments.ts's runUsageText (the same three token counts → 0);
+ * failure/failure-prompt-stats.ts's foldPromptRuns (the same three → 0);
+ * report/report-usage-fold.ts's folds (the same three token counts, plus compactions and
+ * checkpointCompactions → 0); history/history-data.ts's runRowFromEnd (peakContextTokens,
+ * compactions, checkpointCompactions, promptTokens, preEditPromptTokens, cacheReadTokens →
+ * 0) and history/run-detail-data.ts's runPromptFields and runPeakContextOf (the same fields
+ * → 0); text/phrases.ts's restartHoldStagePhrase (a drain's run count → null);
+ * git/slots-state.ts's isSlotLease (pid → null) and merge/merge-slot.ts's isMergeChange
+ * (stageSince → null); merge/merge-queue.ts's isMergeEntry (run, enqueuedAt, revisionRound,
+ * notBefore, retryCount and the counts entries → null); pi-extension/context-budget.ts's
+ * contextNote (usedTokens, usedWindow → null), pi-extension/context-window.ts's declaredWindow
+ * (window → null) and pi-extension/context-shake.ts's percentOf (tokens, contextWindow →
+ * null) and replacementFor (a read's offset → 1); dateStamp in text/datetime.ts (the stamp
+ * counterpart — leases' `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's
+ * `lastUsedAt`/`reclaimedAt`, the pause markers' `until`, and RunnerState's stamps — which
+ * floors through this function before its range test); the backend translators —
+ * agent/claude/claude-stream.ts's canonicalUsage (each wire usage number → 0) and its
+ * result/retry/rate-limit reads (api_error_status, attempt, maxAttempts, error_status,
+ * resetsAt, utilization, total_cost_usd → undefined),
+ * agent/codex/codex-stream.ts's readTurnFailedFields (status → undefined),
+ * rateLimitReading (the rate-limit minutes and resets_at → undefined) and codexTranslator
+ * (usage input/cacheRead/cacheWrite/output → 0, exit_code → undefined),
+ * agent/opencode/opencode-stream.ts's canonicalUsage (input, cache.read, cache.write,
+ * output → 0), opencodeTranslator (a part's cost → 0) and opencodeExportLines (cost →
+ * undefined, its token and cache counts → 0); and agent/codex/codex-rollout.ts's finite
+ * (each wire number → undefined). */
 export function nonNegativeNumber<T>(value: unknown, fallback: T): number | T {
   const n = finiteNumber(value, fallback);
   return typeof n === "number" && n >= 0 ? n : fallback;
