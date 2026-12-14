@@ -5,7 +5,7 @@
  * join (history-data.ts's runRows, failure/failure-time-spend.ts, run-detail-data.ts) import it
  * from here. */
 import type { HarnessEvent } from "../events/events.js";
-import { runStartTs } from "../events/event-read.js";
+import { eventTs, runStartTs } from "../events/event-read.js";
 import { textOr } from "../text/text.js";
 import { groupBy } from "../collections.js";
 
@@ -69,7 +69,10 @@ export function bucketMergeEvents(events: HarnessEvent[]): {
  *
  * `joinStarts` maps role#run to its run_start's ts; when `floorTs` (a since-window's cutoff,
  * null in the count view) sits after that start, the row's join evidence is not whole in the
- * windowed read and the row keeps its raw "queued" label (null). A MISSING start needs no
+ * windowed read and the row keeps its raw "queued" label (null). A row whose own end carries no
+ * usable instant (eventTs — absent, non-finite, or past Date's ±8.64e15 ms range) claims no pin
+ * either: a corrupt stamp places the row nowhere in time, and the newest-pin claim is reserved
+ * for rows whose end is a real instant. A MISSING start needs no
  * guard — it joins, because rotation drops a prefix, so every pin older than the lost start is
  * lost with it and nothing can be mis-claimed (and a skipped run has no start at all but is
  * never queued). A merge with no outcome event in the join set also keeps the raw label: the
@@ -119,11 +122,21 @@ function queuedRowEvidenceWhole(end: HarnessEvent, joinStarts: Map<string, numbe
 /** Claim the newest unclaimed merge_queued pin at or before the row's end and consume it from the
  * caller's `claimTop` cursor. The cursor (mutated in place) walks the pin list newest-first and
  * hands each queued run the newest unclaimed pin at or before its end, so several queued runs
- * cannot claim one pin. Returns the pin's index, or -1 when no pin is at or before the
- * row's end. */
+ * cannot claim one pin. Both stamps read through eventTs, the one home of the usable-instant
+ * test: a row whose end carries no usable instant claims nothing (its raw comparison would let a
+ * corrupt 1e16 end claim the newest pin outright), and a pin with no readable stamp is skipped
+ * as unplaceable (a `-1e16` pin would otherwise read as claimable AND match every outcome's
+ * `>= pin.ts` bound). Returns the pin's index, or -1 when no pin is at or before the
+ * row's end or either stamp is unusable. */
 function claimQueuedPin(end: HarnessEvent, queuedList: HarnessEvent[], claimTop: Map<string, number>): number {
+  const endTs = eventTs(end);
+  if (endTs === null) return -1;
   let top = claimTop.get(end.source) ?? queuedList.length - 1;
-  while (top >= 0 && queuedList[top]!.ts > end.ts) top--;
+  while (top >= 0) {
+    const pinTs = eventTs(queuedList[top]!);
+    if (pinTs !== null && pinTs <= endTs) break;
+    top--;
+  }
   if (top < 0) return -1;
   claimTop.set(end.source, top - 1);
   return top;
@@ -140,8 +153,14 @@ function authoringRowVerdict(queuedList: HarnessEvent[], outcomes: HarnessEvent[
   let resolved: QueuedVerdict | null = null;
   for (;;) {
     const pin = queuedList[idx]!;
+    const pinTs = eventTs(pin);
+    // The outcome's ts orders it against the pin's, both through eventTs: a corrupt stamp on
+    // either side matches nothing, so a torn line never lends its verdict to this attempt.
     const outcome = outcomes.findLast(
-      (o) => o.ts >= pin.ts && textOr(o.commit, "") === textOr(pin.commit, ""),
+      (o) => {
+        const oTs = eventTs(o);
+        return oTs !== null && pinTs !== null && oTs >= pinTs && textOr(o.commit, "") === textOr(pin.commit, "");
+      },
     );
     // No outcome on the run's own pin, or on a recovery pin the walk reached: that attempt is
     // still pending, so the change is waiting to merge — keep the raw label. The previous
@@ -195,8 +214,18 @@ function recoveredAttemptVerdict(queuedList: HarnessEvent[], idx: number, outcom
   const pin = queuedList[idx]!;
   const prev = queuedList[idx - 1];
   if (prev === undefined || !isRecoveryPin(pin)) return null;
+  // The same eventTs reading the authoring walk applies: the outcome must sit between the two
+  // pins' usable instants, so a corrupt stamp on any side matches no outcome.
+  const prevTs = eventTs(prev);
+  const pinTs = eventTs(pin);
   const outcome = outcomes.findLast(
-    (o) => o.ts >= prev.ts && o.ts <= pin.ts && textOr(o.commit, "") === textOr(prev.commit, ""),
+    (o) => {
+      const oTs = eventTs(o);
+      return (
+        oTs !== null && prevTs !== null && pinTs !== null &&
+        oTs >= prevTs && oTs <= pinTs && textOr(o.commit, "") === textOr(prev.commit, "")
+      );
+    },
   );
   const verdict = outcome === undefined ? null : attemptVerdict(prev, outcome);
   return verdict === null || endsChange(verdict.result) ? null : verdict;

@@ -1758,12 +1758,16 @@ the authoring rule" and "a retriable verdict is not swept up by the next FRESH c
 
 **Guarantee.** `resolveQueuedResult` returns null (the row stays "queued") when the merge has no
 outcome yet, when no outcome matches the pin's sha, when the run_end carries `heldOnBranch` (a
-held relief run enqueued nothing, so nothing claims the earlier change's pin), or when the row's
-run_start sits before a since-read's `floorTs`. Pins and outcomes are bucketed per role
+held relief run enqueued nothing, so nothing claims the earlier change's pin), when the row's
+run_start sits before a since-read's `floorTs`, or when the row's end, the pin it would claim, or
+the outcome it would read carries no usable instant: `eventTs`, the one home of the
+usable-instant test, guards every stamp the join orders by, so a corrupt stamp fabricates no
+ordering — a past-Date-range `1e16` end claims no pin outright, and a corrupt pin or outcome ts
+matches nothing. Pins and outcomes are bucketed per role
 (`bucketMergeEvents`), so a `--role` filter or a role list never lends one role's verdict to
 another. A torn outcome falls back to its type's default text.
 
-**Binds.** `src/history/history-queued.ts` (`resolveQueuedResult`, `attemptVerdict`,
+**Binds.** `src/history/history-queued.ts` (`resolveQueuedResult`, `claimQueuedPin`, `attemptVerdict`,
 `bucketMergeEvents`), `src/history/history-data.ts` (`runRows`).
 
 **Pinned by.** `test/history-data.test.ts` — "a queued run whose merge is still in the pipeline
@@ -1772,7 +1776,11 @@ queued row whose run_start predates the join read's floor keeps the raw label", 
 run_end is not joined, and the earlier queued run keeps its own verdict (interlock relief 1/4)",
 "the resolution survives the --role filter and never crosses roles", "runRows takes a list of role
 ids, joining each queued row's merge verdict" and "a queued run's torn merge outcome reads as its
-type default, never [object Object]".
+type default, never [object Object]". `test/history-queued.test.ts` — "a queued row whose run_end
+carries no usable instant (an out-of-range 1e16, a torn string stamp) claims no pin and keeps the
+raw queued label", "a merge_done whose ts carries no usable instant matches no pin, so the queued
+row keeps the raw queued label" and "a merge_queued pin whose ts carries no usable instant is
+claimed by no row, so the queued row keeps the raw queued label".
 
 ### INV-S5: the --since view holds exactly the window's runs, with a wider read for the join
 
