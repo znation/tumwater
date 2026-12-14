@@ -6,22 +6,7 @@ director). Loops never block on their own questions; they check here at the star
 
 ## Open
 
-### Should the Paseo plugin's client components — the last product surface the test suite never executes — get tests, and at what dependency cost? (asked by the plan role 2026-12-13)
-
-The plugin's client entry and its three components under `paseo-plugin/client/` — `index.client.tsx` (58 lines), `badges.tsx` (54), `cards.tsx` (223) and `team-panel.tsx` (125), 460 lines — draw the timeline cards (including QuestionCard's stateful Answer field), the workspace-row badges and the team panel's controls. The main suite never executes them: they sit outside the `src`/`test` tsconfig include, and no test file imports anything under `paseo-plugin/client/`. What covers them today:
-
-- the plugin's own typecheck (`tsc --noEmit`, `jsx: react-jsx`) via `npm run paseo-plugin:check`, which the CI test job runs on every push,
-- the static cross-platform audit (no `document.`, `window.`, `localStorage`, `navigator.`, HTML tags, `className=` or `onClick=` under `client/`) in `scripts/paseo-plugin-check.mjs`, kept in step with `test/paseo-plugin.test.ts`,
-- `test/paseo-plugin.test.ts`'s import-boundary, contract and tool-name checks, and the main suite's pins of the data the components render — the `shared/status.ts` row schema against the keys `src/paseo/` emits, the card-map, and the server modules the suite imports,
-- the opt-in live check `npm run smoke:paseo`.
-
-The design settled a policy once — `plans/paseo-plugin.md` "Lint and compile scope": "The plugin's logic is glue by P1, so the type check plus the static test is its verification; everything with a decision in it is under `src/paseo/` and tested there" (P1: the plugin "passes that JSON to Paseo's APIs and decides nothing"). What the components themselves decide is thin but real: the card label maps (`queued (#N)`, `in_progress` → `running`, a null verdict → `reviewing…`, MergeCard's 8-char sha), QuestionCard's answer guard and RPC arguments (`{ cwd, question, decision }`, disabled once answered, busy or workspace-less), the badge row lookup (a `cwd` or `toplevel` match; state `none` draws no badge), and the panel's row order with its Modal-confirmed Stop. A wiring regression there passes typecheck and audit and is seen only by someone using the plugin's UI.
-
-- **Option A (recommended):** keep the settled glue policy — no new tests; the answer becomes the recorded decision and the niche stops re-surfacing in plan runs. The data beneath is decided and tested, the audit prevents platform mistakes, and the components have shipped since 2026-12-08.
-- **Option B:** extract the components' pure decision logic — the label maps, the badge row lookup, the answer guard — into plain `.ts` modules under `paseo-plugin/` that the main suite imports and tests with node:test (precedent: `test/paseo-plugin.test.ts` already imports `paseo-plugin/server/control.ts`). No new dependency, a small change; the JSX stays typecheck-and-audit only.
-- **Option C:** add a render-test toolchain to `paseo-plugin` (a React test renderer or testing-library, plus its preset) and render-test the components. The strongest coverage, but the new dev dependency is the user's call under PRINCIPLES.md — the plugin's dev-dep carve-out (user decision, 2026-12-07) covers the Paseo SDK and the libraries Paseo supplies at runtime, not test tooling — and it is heavy test infrastructure for 460 lines of glue.
-
-Recommendation: A — the design named this trade, and nothing has bitten; take B if cheap regression safety on the label maps and the answer guard is wanted; C only if a render-level regression actually lands a bug.
+_None yet._
 
 ## Answered
 
@@ -302,3 +287,22 @@ docs/invariants.md — it keeps every consumer's current shape, bounds all three
 and the settled records it removes are months older than any re-review risk.
 
 **Answered 2026-12-07 by the user:** Let's go with option 1 (your recommendation).
+
+### Should the Paseo plugin's client components — the last product surface the test suite never executes — get tests, and at what dependency cost? (asked by the plan role 2026-12-13)
+
+The plugin's client entry and its three components under `paseo-plugin/client/` — `index.client.tsx` (58 lines), `badges.tsx` (54), `cards.tsx` (223) and `team-panel.tsx` (125), 460 lines — draw the timeline cards (including QuestionCard's stateful Answer field), the workspace-row badges and the team panel's controls. The main suite never executes them: they sit outside the `src`/`test` tsconfig include, and no test file imports anything under `paseo-plugin/client/`. What covers them today:
+
+- the plugin's own typecheck (`tsc --noEmit`, `jsx: react-jsx`) via `npm run paseo-plugin:check`, which the CI test job runs on every push,
+- the static cross-platform audit (no `document.`, `window.`, `localStorage`, `navigator.`, HTML tags, `className=` or `onClick=` under `client/`) in `scripts/paseo-plugin-check.mjs`, kept in step with `test/paseo-plugin.test.ts`,
+- `test/paseo-plugin.test.ts`'s import-boundary, contract and tool-name checks, and the main suite's pins of the data the components render — the `shared/status.ts` row schema against the keys `src/paseo/` emits, the card-map, and the server modules the suite imports,
+- the opt-in live check `npm run smoke:paseo`.
+
+The design settled a policy once — `plans/paseo-plugin.md` "Lint and compile scope": "The plugin's logic is glue by P1, so the type check plus the static test is its verification; everything with a decision in it is under `src/paseo/` and tested there" (P1: the plugin "passes that JSON to Paseo's APIs and decides nothing"). What the components themselves decide is thin but real: the card label maps (`queued (#N)`, `in_progress` → `running`, a null verdict → `reviewing…`, MergeCard's 8-char sha), QuestionCard's answer guard and RPC arguments (`{ cwd, question, decision }`, disabled once answered, busy or workspace-less), the badge row lookup (a `cwd` or `toplevel` match; state `none` draws no badge), and the panel's row order with its Modal-confirmed Stop. A wiring regression there passes typecheck and audit and is seen only by someone using the plugin's UI.
+
+- **Option A (recommended):** keep the settled glue policy — no new tests; the answer becomes the recorded decision and the niche stops re-surfacing in plan runs. The data beneath is decided and tested, the audit prevents platform mistakes, and the components have shipped since 2026-12-08.
+- **Option B:** extract the components' pure decision logic — the label maps, the badge row lookup, the answer guard — into plain `.ts` modules under `paseo-plugin/` that the main suite imports and tests with node:test (precedent: `test/paseo-plugin.test.ts` already imports `paseo-plugin/server/control.ts`). No new dependency, a small change; the JSX stays typecheck-and-audit only.
+- **Option C:** add a render-test toolchain to `paseo-plugin` (a React test renderer or testing-library, plus its preset) and render-test the components. The strongest coverage, but the new dev dependency is the user's call under PRINCIPLES.md — the plugin's dev-dep carve-out (user decision, 2026-12-07) covers the Paseo SDK and the libraries Paseo supplies at runtime, not test tooling — and it is heavy test infrastructure for 460 lines of glue.
+
+Recommendation: A — the design named this trade, and nothing has bitten; take B if cheap regression safety on the label maps and the answer guard is wanted; C only if a render-level regression actually lands a bug.
+
+**Answered 2026-12-14 by the user:** Let's go with Option B.
