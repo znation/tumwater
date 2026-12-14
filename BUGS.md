@@ -6,27 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The model-check store accepts in-range future stamps: a hand-edited future `probeAt` never probes, a future `checkedAt` silences suspicion, and a future `savedAt` fakes freshness (found by the bugfix role 2026-12-14)
-
-**Symptom.** A model-check state file carrying in-range future stamps (e.g. `4e15` — inside
-Date's ±8.64e15 range, so `dateStamp` passes it) reads as valid data: a future `probeAt` keeps
-`now >= e.probeAt` false forever, so the pair never probes; a future `checkedAt` pushes
-`now - checkedAt >= suspectMinMs` out of reach, silencing the suspicion re-probe; a future
-`savedAt` reads as a fresh save. The store is written by the harness, so only a hand edit
-produces one — the same threat model the 2026-12-14 baseline/redeploy fixes defend, and the
-same class: `dateStamp` rejects only past-range stamps, so in-range FUTURE record stamps pass
-every gate that uses it.
-
-**Fix direction.** A 2026-12-14 bugfix run fixed this and verified it, then aborted before
-merge — the fix never reached main. Its shape: `parseModelCheckEntry` clamps a `probeAt` past
-`Date.now() + policy.maxRetryMs` to the corrupt fallback (`verified ? null : 0` — a legitimate
-future probeAt is bounded by maxRetryMs, so the horizon clamp is safe), reads a future
-`checkedAt` as absent, and `readModelCheckStore` reads a future `savedAt` as null — all beside
-the existing past-Date-range guards. Regression test: in test/model-check.test.ts, an
-in-range future stamp reads as corrupt too — no held pair, no silenced suspicion, no false
-freshness; the aborted run saw it fail before the fix (the far `probeAt` pair never probed)
-and pass after.
-
 ### The worktree-use registry accepts in-range future stamps: a hand-edited future `lastUsedAt` makes a worktree never idle-reclaimable (found by the bugfix role 2026-12-14)
 
 **Symptom.** `readWorktreeRecord` (src/git/worktree-use.ts) reads `lastUsedAt`/`reclaimedAt`
