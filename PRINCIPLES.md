@@ -27,8 +27,8 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 578 src / ~146,900 lines; 824 test / ~263,300 lines.
-- **Module-size ceiling**: 32 src files exceed 600 lines, 10 exceed 700, 5 exceed 800; the
+- **Code size**: 578 src / ~147,100 lines; 827 test / ~264,300 lines.
+- **Module-size ceiling**: 32 src files exceed 600 lines, 11 exceed 700, 5 exceed 800; the
   largest is src/cli/cli-help-text.ts at 1122. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
@@ -41,12 +41,12 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-14 by the steward role from main's tip d3856a8e9 (code size,
+_Last measured 2026-12-14 by the steward role from main's tip a171a6aec (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). src held at 578 files, ~146,700→~146,900 lines, while test grew
-811→824 files (~257,500→~263,300 lines) — the doc-pin test wave continued; >600 rose 31→32 as
-gui-client-drawer.ts crossed to 604 (71e7744b3's NaN guards), >700 (10) and >800 (5) held with
-report-render.ts grown 713→748 (c8a090513's high-friction report line) and main-baseline.ts still
-at 699; largest stayed cli-help-text.ts, 1120→1122 (paths.ts 818, prompt.ts 816, cli.ts 806,
-role-catalog.ts 802 held), and split count (289) and dependencies (0 runtime, 5 dev; plugin
-0 runtime, 7 dev) held._
+paseo-plugin/package.json). 65 commits since d3856a8e9: src held 578 files, ~146,900→~147,100
+lines, while test grew 824→827 files (~263,300→~264,300 lines) — the doc-pin wave continued,
+adding docs-table-structure.test.ts, gui-quarantine.test.ts and the editor-stub helper; >600
+(32) and >800 (5) held while >700 rose 10→11 as main-baseline.ts grew 699→707 (17a04afbc's
+dateStamp guards on restored checkedAt stamps); largest stayed cli-help-text.ts at 1122 (paths.ts
+818, prompt.ts 816, cli.ts 806, role-catalog.ts 802 held), and split count (289) and dependencies
+(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
