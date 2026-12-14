@@ -136,6 +136,19 @@ test("the panel headline follows the team state, and a paused running team reads
   assert.match(elsewhere.detail, /\/w\/other on dev/);
 });
 
+test("an elsewhere row without its checkout info falls back to the generic detail", () => {
+  // The wire may report state "elsewhere" with no elsewhere field (missing or explicitly
+  // undefined); the guard keeps the headline from dereferencing it, and the generic sentence
+  // is what the panel prints instead.
+  const bare = teamHeadline({ state: "elsewhere", paused: false });
+  assert.equal(bare.title, "Running in another checkout");
+  assert.equal(bare.detail, "This repository's team runs from another checkout.");
+  assert.equal(bare.icon, "ArrowUpRight");
+  assert.equal(bare.tone, "muted");
+  const explicit = teamHeadline({ state: "elsewhere", paused: false, elsewhere: undefined });
+  assert.equal(explicit.detail, bare.detail);
+});
+
 test("the panel offers only the controls the state allows", () => {
   assert.deepEqual(panelActions({ state: "running", paused: false }), ["pause", "wake", "stop", "test-notify"]);
   assert.deepEqual(panelActions({ state: "running", paused: true }), ["resume", "wake", "stop", "test-notify"]);
