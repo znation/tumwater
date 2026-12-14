@@ -65,10 +65,7 @@ export function quotedFieldList(segment: string, label: string, pattern: RegExp)
  * test/docs-cli-reviews-quarantine.test.ts, test/docs-cli-role.test.ts,
  * test/docs-cli-role-reference.test.ts,
  * test/docs-cli-salvage.test.ts, test/docs-cli-salvage-mutate.test.ts,
- * test/docs-cli-status.test.ts, test/docs-cli-steer-git.test.ts,
- * test/docs-cli-steer-prompt.test.ts, test/docs-cli-steer-backlog-list.test.ts,
- * test/docs-cli-control-holds.test.ts,
- * test/docs-cli-control-actions.test.ts, test/docs-cli-steer-backlog-mutate.test.ts,
+ * test/docs-cli-status.test.ts,
  * test/docs-cli-watch-team.test.ts, test/docs-cli-audit-doctor-repairs.test.ts,
  * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-models.test.ts,
  * test/docs-cli-audit-report-usage.test.ts. */
