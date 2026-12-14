@@ -656,7 +656,7 @@ test("a budgetCapped claude run keeps the worktree and hands off to the fallback
 });
 
 // takesSalvagedWork is the one home of "does this run's plan carry salvaged work" the resume path
-// (src/run/run-resume.ts) and the run gate (src/runner/runner-run.ts:428) both branch on. The
+// (src/run/run-resume.ts) and the run gate (src/runner/runner-run.ts) both branch on. The
 // consumer test (test/runner-salvage.test.ts) drives only the true arm end-to-end, so the two
 // false arms are pinned here, directly, against a minimal plan stub: a flip of either false arm
 // (say the && becoming ||) would let planWithSalvagedWork run on a plan with no salvaged work.

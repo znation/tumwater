@@ -398,7 +398,7 @@ function codexResumeRoot(root: string, home: string): void {
   fs.writeFileSync(path.join(root, "tumwater.json"), JSON.stringify({ backends: { codex: { configDir: home } } }));
 }
 
-/** The `resumable` hook (the seam's id-scoped resume gate, agent-backend.ts:198) is the
+/** The `resumable` hook (the seam's id-scoped resume gate, agent-backend.ts) is the
  * resume rule `resolveCodexSession` already holds for `invocation`, so it must agree with it:
  * a codex record whose id is a real thread id AND whose rollout exists under the configured
  * home is resumable; anything else — no matching record, a non-UUID id, or a rollout that
