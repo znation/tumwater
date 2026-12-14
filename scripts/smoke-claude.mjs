@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
 import { SmokeFailure, check, compareVersions, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
+import { makeSessionRunner } from "./smoke-runs.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -21,7 +22,7 @@ requireDistBuild(
 );
 
 // agent-run registers the backends on import, so this import brings `claude` online too.
-const { runAgent } = await import("../dist/src/agent/agent-run.js");
+await import("../dist/src/agent/agent-run.js");
 const { defaultConfig } = await import("../dist/src/config/config.js");
 const { routeModel } = await import("../dist/src/config/config-model-selector.js");
 const { readSessions } = await import("../dist/src/agent/session-ledger.js");
@@ -69,19 +70,13 @@ const MODEL = Object.fromEntries(
 );
 const BASE = { ...defaultConfig(), agent: "claude", model: MODEL.default };
 
-let logSeq = 0;
+const run = await makeSessionRunner({ root: ROOT, cwd: CWD, sessionDir: SESSIONS, config: BASE });
 /** One live run through the real adapter, exactly as a run builds it. */
 function runClaude({ model, prompt, sessionName, continueSession = false, signal, onToolCallStart, notesPath }) {
-  logSeq += 1;
-  return runAgent({
-    cwd: CWD,
-    prompt,
+  return run({
     config: { ...BASE, model },
-    sessionDir: SESSIONS,
+    prompt,
     sessionName,
-    rawLogFile: path.join(ROOT, `raw-${logSeq}.jsonl`),
-    nativeLogFile: path.join(ROOT, `native-${logSeq}.jsonl`),
-    kind: "author",
     continueSession,
     ...(notesPath !== undefined ? { notesPath } : {}),
     ...(signal !== undefined ? { signal } : {}),

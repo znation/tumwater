@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
 import { SmokeFailure, check, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
+import { makeSessionRunner } from "./smoke-runs.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -19,7 +20,7 @@ requireDistBuild(
 );
 
 // agent-run registers the backends on import, so this import brings `opencode` online too.
-const { runAgent } = await import("../dist/src/agent/agent-run.js");
+await import("../dist/src/agent/agent-run.js");
 const { defaultConfig } = await import("../dist/src/config/config.js");
 const { readSessions } = await import("../dist/src/agent/session-ledger.js");
 const { opencodeBackend } = await import("../dist/src/agent/opencode/opencode-backend.js");
@@ -40,19 +41,12 @@ const SESSIONS = path.join(ROOT, ".tumwater", "sessions");
 fs.mkdirSync(SESSIONS, { recursive: true });
 const BASE = { ...defaultConfig(), agent: "opencode", model: FREE_MODEL };
 
-let logSeq = 0;
+const run = await makeSessionRunner({ root: ROOT, cwd: CWD, sessionDir: SESSIONS, config: BASE });
 /** One live run through the real adapter, exactly as a run builds it. */
 function runOpencode({ prompt, sessionName, continueSession = false, signal, notesPath }) {
-  logSeq += 1;
-  return runAgent({
-    cwd: CWD,
+  return run({
     prompt,
-    config: BASE,
-    sessionDir: SESSIONS,
     sessionName,
-    rawLogFile: path.join(ROOT, `raw-${logSeq}.jsonl`),
-    nativeLogFile: path.join(ROOT, `native-${logSeq}.jsonl`),
-    kind: "author",
     continueSession,
     ...(signal !== undefined ? { signal } : {}),
     ...(notesPath !== undefined ? { notesPath } : {}),

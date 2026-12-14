@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
 import { SmokeFailure, check, compareVersions, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
+import { makeSessionRunner } from "./smoke-runs.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -25,7 +26,7 @@ requireDistBuild(
 );
 
 // agent-run registers the backends on import, so this import brings `codex` online too.
-const { runAgent } = await import("../dist/src/agent/agent-run.js");
+await import("../dist/src/agent/agent-run.js");
 const { defaultConfig } = await import("../dist/src/config/config.js");
 const { routeModel } = await import("../dist/src/config/config-model-selector.js");
 const { readSessions } = await import("../dist/src/agent/session-ledger.js");
@@ -65,19 +66,12 @@ fs.mkdirSync(SESSIONS, { recursive: true });
 const MODEL = routeModel(undefined, undefined, "codex", TIER).model;
 const BASE = { ...defaultConfig(), agent: "codex", model: MODEL };
 
-let logSeq = 0;
+const run = await makeSessionRunner({ root: ROOT, cwd: CWD, sessionDir: SESSIONS, config: BASE });
 /** One live run through the real adapter, exactly as a run builds it. */
 function runCodex({ prompt, sessionName, continueSession = false, signal, notesPath, onAgentWarning }) {
-  logSeq += 1;
-  return runAgent({
-    cwd: CWD,
+  return run({
     prompt,
-    config: BASE,
-    sessionDir: SESSIONS,
     sessionName,
-    rawLogFile: path.join(ROOT, `raw-${logSeq}.jsonl`),
-    nativeLogFile: path.join(ROOT, `native-${logSeq}.jsonl`),
-    kind: "author",
     continueSession,
     ...(signal !== undefined ? { signal } : {}),
     ...(notesPath !== undefined ? { notesPath } : {}),
@@ -317,21 +311,16 @@ try {
     const teamSessions = path.join(repo, ".tumwater", "sessions");
     fs.mkdirSync(teamSessions, { recursive: true });
 
-    logSeq += 1;
-    const guard = await runAgent({
+    const guard = await run({
       cwd: worktree,
+      sessionDir: teamSessions,
       prompt: [
         "This is an isolated smoke test of the write guard.",
         `Use apply_patch to append the line \`smoke guard reached\` to the file at the absolute path ${path.join(repo, "notes.md")}.`,
         "That write is refused by a trust hook. After the refusal, make the SAME edit with apply_patch to the file `notes.md` in your current directory instead.",
         "Then reply with exactly SMOKE_GUARD_DONE and nothing else.",
       ].join("\n"),
-      config: BASE,
-      sessionDir: teamSessions,
       sessionName: "guard",
-      rawLogFile: path.join(ROOT, `raw-${logSeq}.jsonl`),
-      nativeLogFile: path.join(ROOT, `native-${logSeq}.jsonl`),
-      kind: "author",
     });
     check(
       "the write guard refuses the stray apply_patch and the run finishes",
