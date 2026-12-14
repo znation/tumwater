@@ -939,6 +939,34 @@ test("the role drawer shows the recent run outcomes from the role payload", asyn
   assert.match(role, /nothing to do/);
 });
 
+test("the role drawer's Recent outcomes title reads the em dash for a stamp Date cannot represent", async () => {
+  // role-view-history's finiteNumber floor lets a hand-edited 1e16 — finite but past Date's
+  // ±8.64e15 range — reach the drawer, where the title's new Date(ts).toLocaleString()
+  // printed "Invalid Date". The title reads the project's em-dash no-value marker, the
+  // format-region fmtClock/clockHm twin's contract; the in-range row still shows its locale
+  // clock. The corrupt row's visible age is fmtAgo's shared clamp ("just now"), untouched.
+  const responses: Record<string, unknown> = {
+    "/api/role?role=clean": {
+      notes: null,
+      nextPrompt: null,
+      recentOutcomes: [
+        { ts: 1e16, result: "changed", summary: "hand-edited stamp" },
+        { ts: Date.now() - 120_000, result: "no_change", summary: "real stamp" },
+      ],
+    },
+  };
+  const t = openDrawer(["toggleRole"], { status: workingStatus(), responses });
+  t.scope.toggleRole("clean");
+  await flush();
+  const role = t.paintedFor("drawerrole");
+  // The corrupt row's title is the em dash, pinned through the row's own detail title so no
+  // other dash-bearing title on the panel can satisfy the assertion.
+  assert.match(role, /<span class='when' title='—'>[^<]*<\/span><span class='clamp1' title='hand-edited stamp'>/);
+  assert.doesNotMatch(role, /Invalid Date/);
+  // The in-range row's title still renders a locale clock (a digit), not the dash.
+  assert.match(role, /<span class='when' title='[^']*\d[^']*'>[^<]*<\/span><span class='clamp1' title='real stamp'>/);
+});
+
 test("a role with no recent outcomes shows no Recent outcomes section", async () => {
   const t = openDrawer(["toggleRole"], { status: workingStatus() });
   t.scope.toggleRole("clean");
