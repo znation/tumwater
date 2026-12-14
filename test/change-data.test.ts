@@ -250,6 +250,40 @@ test("a role's unmerged commit carries a committedAt close to its committer time
   assert.ok(Math.abs((view.commits[0]?.committedAt ?? 0) - twoHoursAgo) < 5000, "committedAt tracks the commit time");
 });
 
+test("an untracked file both roles hold overlaps even when one role's parent directory is wholly untracked", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "change-data overlap untracked dir");
+  // feature's worktree: docs/ holds a tracked file, so its untracked docs/only-f2.md is listed
+  // individually by git status.
+  const fw = await ensureWorktree(repo, "feature", "main");
+  writeFileDeep(path.join(fw, "docs", "notes.md"), "tracked doc\n");
+  commitIn(fw, "seed docs/notes.md");
+  writeFileDeep(path.join(fw, "docs", "only-f2.md"), "shared untracked\n");
+  // bugfix's worktree: docs/ is wholly untracked, so git status collapses it to `docs/`.
+  const bw = await ensureWorktree(repo, "bugfix", "main");
+  writeFileDeep(path.join(bw, "docs", "only-f2.md"), "shared untracked\n");
+  const view = await collectChangeOverlaps(repo);
+  assert.equal(view.state, "ready");
+  const shared = view.overlaps.find((o) => o.path === "docs/only-f2.md");
+  assert.ok(shared, "the file both roles hold untracked must be listed");
+  assert.deepEqual([...shared.roles].sort(), ["bugfix", "feature"]);
+  // A collapsed untracked directory is a claim about a whole subtree, not a path two roles can
+  // hold: no directory entry may surface as an overlap file.
+  assert.equal(view.overlaps.find((o) => o.path.endsWith("/")), undefined);
+});
+
+test("two wholly-untracked directories holding different files do not overlap", async () => {
+  const repo = makeRepo();
+  await initProject(repo, "change-data overlap untracked dirs differ");
+  const fw = await ensureWorktree(repo, "feature", "main");
+  const bw = await ensureWorktree(repo, "bugfix", "main");
+  writeFileDeep(path.join(fw, "extra", "a.md"), "a\n");
+  writeFileDeep(path.join(bw, "extra", "b.md"), "b\n");
+  const view = await collectChangeOverlaps(repo);
+  assert.equal(view.state, "ready");
+  assert.deepEqual(view.overlaps, []);
+});
+
 test("a log line with a missing or malformed timestamp omits committedAt", () => {
   assert.deepEqual(parseLog("abc123\u0000\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);
   assert.deepEqual(parseLog("abc123\u0000notanumber\u0000subject\n"), [{ sha: "abc123", subject: "subject" }]);

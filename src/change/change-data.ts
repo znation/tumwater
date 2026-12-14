@@ -338,6 +338,31 @@ export function scopeChangeOverlapsToPath(view: ChangeOverlapsView, path: string
   return { ...view, overlaps: view.overlaps.filter((o) => inPath(o.path, path)) };
 }
 
+/** Replace the collapsed untracked-directory entries (`dir/`) that `git status`'s default
+ * untracked mode emits for a wholly untracked directory with the files they hold, so the overlap
+ * comparison sees real file paths: one role's `docs/` and another's `docs/only-f2.md` are the same
+ * held file, and two roles' wholly-untracked directories holding different files are no overlap at
+ * all (the collapsed entry read as a shared path either way). The listing is
+ * `git ls-files --others --exclude-standard` — the same ignore rules `git status` applies, read
+ * individually. A failed listing keeps the entries as git reported them; a directory whose
+ * expanded set comes back empty (a file removed between the two reads) drops the entry, since no
+ * file remains to hold. */
+async function expandUntrackedDirs(wt: string, files: string[]): Promise<string[]> {
+  if (!files.some((f) => f.endsWith("/"))) return files;
+  const listing = await gitTry(wt, "ls-files", "--others", "--exclude-standard", "-z");
+  if (listing === null) return files;
+  const untracked = listing.split("\0").filter((p) => p !== "");
+  const out: string[] = [];
+  for (const f of files) {
+    if (!f.endsWith("/")) {
+      out.push(f);
+      continue;
+    }
+    out.push(...untracked.filter((u) => u.startsWith(f)));
+  }
+  return out;
+}
+
 /** Collect the files two or more roles hold, committed ahead of main or uncommitted. Computes
  * file names only — no patch — and skips a role with no usable checkout. */
 export async function collectChangeOverlaps(root: string): Promise<ChangeOverlapsView> {
@@ -349,7 +374,8 @@ export async function collectChangeOverlaps(root: string): Promise<ChangeOverlap
       if (wt === null || !(await isUsableWorktree(wt))) return null;
       const committed =
         (await aheadOfMain(wt, mainBranch)) > 0 ? await aheadOfMainFiles(wt, mainBranch).catch(() => []) : [];
-      return { role, files: [...committed, ...(await changedFiles(wt).catch(() => []))] };
+      const dirty = await changedFiles(wt).catch(() => []);
+      return { role, files: [...committed, ...(await expandUntrackedDirs(wt, dirty))] };
     }),
   );
   const holdings = held.filter((h): h is { role: string; files: string[] } => h !== null);

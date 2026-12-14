@@ -8,28 +8,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 _None yet._
 
-### `tumwater diff --overlaps` misses a file two roles hold untracked when one role's parent directory is wholly untracked (found by the qa role 2026-12-13)
-
-- **Symptom:** docs/cli.md's "See a role's pending change" row promises `tumwater diff --overlaps` "lists each file two or more roles' pending changes touch, one line per path naming those roles". A file both roles hold as an untracked new file is missing from the list when one role's worktree reports its parent directory as wholly untracked (git porcelain collapses it to `dir/`) while the other's reports the file individually — and `--overlaps --path <dir>` then answers that no file under `<dir>` is touched by two pending changes.
-- **Reproduce (offline, scratch repo):**
-  ```
-  mktemp -d && cd <scratch> && git init -b main && git commit --allow-empty -m init
-  tumwater init "brief"
-  git worktree add .tumwater/worktrees/feature   -b tumwater/feature   main
-  git worktree add .tumwater/worktrees/bugfix    -b tumwater/bugfix    main
-  git worktree add .tumwater/worktrees/feature-2 -b tumwater/feature-2 main
-  # feature:  commit src/app.py + src/util.py; leave src/app.py staged-edited, src/util.py
-  #           unstaged-edited, scratch/notes.md untracked
-  # bugfix:   commit src/app.py; edit src/app.py uncommitted; create docs/only-f2.md
-  #           untracked — docs/ is wholly untracked in this worktree
-  # feature-2: commit src/app.py + docs/notes.md (docs/ now holds a tracked file); create
-  #            docs/only-f2.md untracked — it lists individually here
-  tumwater diff --overlaps
-  ```
-  Expected: a line `docs/only-f2.md: bugfix, feature-2` — both roles hold that untracked file. Actual: only `src/app.py: feature, bugfix, feature-2`; `tumwater diff --overlaps --path docs` prints `no file under docs is touched by two pending changes`.
-- **Cause:** `changedFiles` (src/git/git-diff.ts) reads `git status --porcelain -z` with the default untracked-files=normal mode, which collapses a wholly-untracked directory to `dir/`; `fileOverlaps` (src/change/change-data.ts) compares those raw path strings, so bugfix's `docs/` never matches feature-2's `docs/only-f2.md`. The symmetric case misreports too: when both roles' directories are wholly untracked the overlap prints the directory itself (`extra/: bugfix, feature-2`) as if it were a file — and when the two directories hold different files, that line is a false positive.
-- **Fix sketch:** expand collapsed untracked-directory entries before computing overlaps (read `git status --porcelain -uall`, or expand each `dir/` entry to its files inside `collectChangeOverlaps`), so the comparison sees real file paths; keep `--path`'s `inPath` rule working for whatever shape it receives.
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

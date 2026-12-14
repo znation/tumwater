@@ -5,6 +5,32 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater diff --overlaps` misses a file two roles hold untracked when one role's parent directory is wholly untracked (found by the qa role 2026-12-13) — fixed 2026-12-13 by the bugfix role
+
+- **Symptom:** docs/cli.md's "See a role's pending change" row promises `tumwater diff --overlaps` "lists each file two or more roles' pending changes touch, one line per path naming those roles". A file both roles hold as an untracked new file is missing from the list when one role's worktree reports its parent directory as wholly untracked (git porcelain collapses it to `dir/`) while the other's reports the file individually — and `--overlaps --path <dir>` then answers that no file under `<dir>` is touched by two pending changes.
+- **Reproduce (offline, scratch repo):**
+  ```
+  mktemp -d && cd <scratch> && git init -b main && git commit --allow-empty -m init
+  tumwater init "brief"
+  git worktree add .tumwater/worktrees/feature   -b tumwater/feature   main
+  git worktree add .tumwater/worktrees/bugfix    -b tumwater/bugfix    main
+  git worktree add .tumwater/worktrees/feature-2 -b tumwater/feature-2 main
+  # feature:  commit src/app.py + src/util.py; leave src/app.py staged-edited, src/util.py
+  #           unstaged-edited, scratch/notes.md untracked
+  # bugfix:   commit src/app.py; edit src/app.py uncommitted; create docs/only-f2.md
+  #           untracked — docs/ is wholly untracked in this worktree
+  # feature-2: commit src/app.py + docs/notes.md (docs/ now holds a tracked file); create
+  #            docs/only-f2.md untracked — it lists individually here
+  tumwater diff --overlaps
+  ```
+  Expected: a line `docs/only-f2.md: bugfix, feature-2` — both roles hold that untracked file. Actual: only `src/app.py: feature, bugfix, feature-2`; `tumwater diff --overlaps --path docs` prints `no file under docs is touched by two pending changes`.
+- **Cause:** `changedFiles` (src/git/git-diff.ts) reads `git status --porcelain -z` with the default untracked-files=normal mode, which collapses a wholly-untracked directory to `dir/`; `fileOverlaps` (src/change/change-data.ts) compares those raw path strings, so bugfix's `docs/` never matches feature-2's `docs/only-f2.md`. The symmetric case misreports too: when both roles' directories are wholly untracked the overlap prints the directory itself (`extra/: bugfix, feature-2`) as if it were a file — and when the two directories hold different files, that line is a false positive.
+- **Fix sketch:** expand collapsed untracked-directory entries before computing overlaps (read `git status --porcelain -uall`, or expand each `dir/` entry to its files inside `collectChangeOverlaps`), so the comparison sees real file paths; keep `--path`'s `inPath` rule working for whatever shape it receives.
+
+**Fix:** `collectChangeOverlaps` (src/change/change-data.ts) now expands each collapsed untracked-directory entry through a new `expandUntrackedDirs` helper — `git ls-files --others --exclude-standard -z` in the role's worktree, the same ignore rules `git status` applies, read individually — before `fileOverlaps` compares, so bugfix's `docs/` and feature-2's `docs/only-f2.md` meet as the same file and two wholly-untracked directories holding different files no longer print the directory as a shared path; a failed listing keeps the entries as git reported them. The fix sits only in the overlap collector — `changedFiles`, the dirty-file views, and `inPath`'s trailing-slash rule are unchanged.
+
+**Validation gap:** none — the suite reproduced the miss and the false positive before the fix (both new tests in test/change-data.test.ts failed on the unfixed collector, including the `extra/` directory line printed as an overlap), and pass with it.
+
 ### the stage self-check finding "this change adds a duplicate of the planned entry "Pin docs/cli.md's "Start the team" section's `tumwater start` flag b…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 - **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
