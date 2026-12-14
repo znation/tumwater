@@ -1822,7 +1822,7 @@ three (`isMainCheckStatus`) or which has no numeric ts reads as no check. The wi
 each event's stamp through `eventTs`, the one home of the usable-instant test, so a hand-edited
 stamp a `new Date` cannot represent — a finite `1e16` past Date's ±8.64e15 ms range — is no data
 here: it neither becomes the newest check, nor joins the merge_done pairing that names the sha a
-check covers, nor holds the cleared state live against the newest full build_check, nor wins the
+check covers, nor holds the cleared state live against the newest full build_check, nor closes the open red spell, nor wins the
 blame the red detail publishes — a corrupt `main_culprit` neither takes the last-wins culprit pick
 nor opens the red spell, so it replaces no real verdict's blame and fabricates none. A verdict that ran
 carries `checkedAt` (the event's settle stamp, else its log time) and, when it passed,
@@ -1851,7 +1851,7 @@ leaves nextDueAt absent", "a cleared red whose confirming full run has not settl
 (part 4/4)", "a cleared red ends when its confirming full run settles", "a corrupt future-stamped
 cleared red is no data, so the confirming verdict still reads", "a corrupt future-stamped merge
 is no data, so the check still names the head it covered", "a corrupt future-stamped cleared red
-does not end a live cleared state", "a corrupt future-stamped main_culprit is no data, so the real
+does not end a live cleared state", "a corrupt future-stamped passing main_check does not close the open red spell", "a corrupt future-stamped main_culprit is no data, so the real
 verdict still blames" and "a corrupt future-stamped main_culprit alone carries no red detail".
 
 ### INV-T3: the merge marker displays only while the orchestrator lives and a queued change it names is unfinished
