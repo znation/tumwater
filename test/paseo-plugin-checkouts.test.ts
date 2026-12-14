@@ -527,6 +527,45 @@ test("parseWatchLine keeps notify, cursor and card lines and drops the rest", ()
   );
 });
 
+test("parseWatchLine drops JSON scalars and missing or non-finite fields, and keeps the notify key passthrough", () => {
+  // JSON scalars parse, but they are not objects the watcher understands
+  assert.equal(parseWatchLine("null"), null);
+  assert.equal(parseWatchLine("42"), null);
+  assert.equal(parseWatchLine('"notify"'), null);
+  // cursor: the raw JSON literal 1e999 parses to Infinity, not a stamp (JSON.stringify would
+  // write null, so the line must be raw text); 0 is a valid number (not a truthiness check)
+  assert.equal(parseWatchLine('{"kind":"cursor","ts":1e999}'), null);
+  assert.deepEqual(parseWatchLine(JSON.stringify({ kind: "cursor", ts: 0 })), { kind: "cursor", ts: 0 });
+  // card: the field must be present; null is a present value
+  assert.equal(parseWatchLine(JSON.stringify({ kind: "card" })), null);
+  assert.deepEqual(parseWatchLine(JSON.stringify({ kind: "card", card: null })), { kind: "card", card: null });
+  // notify: type defaults to ""; key passes through only when it is a string
+  assert.deepEqual(
+    parseWatchLine(JSON.stringify({ kind: "notify", title: "T", body: "B", type: "x", key: "k" })),
+    { kind: "notify", type: "x", title: "T", body: "B", key: "k" },
+  );
+  assert.deepEqual(
+    parseWatchLine(JSON.stringify({ kind: "notify", title: "T", body: "B" })),
+    { kind: "notify", type: "", title: "T", body: "B" },
+  );
+  assert.deepEqual(
+    parseWatchLine(JSON.stringify({ kind: "notify", title: "T", body: "B", key: 42 })),
+    { kind: "notify", type: "", title: "T", body: "B" },
+  );
+  // notify with a non-string body drops
+  assert.equal(parseWatchLine(JSON.stringify({ kind: "notify", title: "T", body: 7 })), null);
+});
+
+test("watchNotificationInput passes the notify key through to the send input", () => {
+  const line = { kind: "notify", type: "t", title: "T", body: "B", key: "k" } as const;
+  assert.deepEqual(watchNotificationInput(line, { cwd: "/r", tumwaterAgentIds: ["a1"] }), {
+    title: "T",
+    body: "B",
+    key: "k",
+    open: { type: "agent", agentId: "a1" },
+  });
+});
+
 test("watchNotificationInput resolves the open target from the record", () => {
   const base = { kind: "notify", type: "t", title: "T", body: "B" } as const;
   assert.deepEqual(watchNotificationInput(base, { cwd: "/r", tumwaterAgentIds: ["a1", "a2"] }), {
