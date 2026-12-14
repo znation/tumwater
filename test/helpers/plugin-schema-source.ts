@@ -1,0 +1,62 @@
+/** The single home for executing the plugin's schema source in tests: the modules under
+ * paseo-plugin/shared/ import zod and the SDK, and the root package holds neither (Budgets) —
+ * only paseo-plugin/node_modules has them, and the check's checkouts do not install them
+ * there — so a static import would drag the plugin's source into the root tsc program, where
+ * neither module resolves (TS2307). Instead the modules load through computed specifiers tsc
+ * cannot follow, run directly by node's native type stripping, and the resolve hook registered
+ * here re-resolves `zod` and `@getpaseo/*` as if the importer sat inside paseo-plugin/, where
+ * the plugin package's own node_modules and ESM export conditions apply. The hook is inert for
+ * every other test in the suite: nothing else imports those specifiers.
+ *
+ * Where the plugin's deps are absent — the check's checkouts — or node cannot strip types,
+ * `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as undefined, so the
+ * checks skip instead of failing.
+ * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts. */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { registerHooks } from "node:module";
+import { repoRoot } from "./repo-root.js";
+
+const ROOT = repoRoot(fileURLToPath(import.meta.url));
+/** An importer inside the plugin package: node reads its package.json (type module) and finds
+ * the plugin package's node_modules walking up from there. */
+const PLUGIN_PARENT = pathToFileURL(path.join(ROOT, "paseo-plugin", "index.server.ts")).href;
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "zod" || specifier.startsWith("@getpaseo/"))
+      return nextResolve(specifier, { ...context, parentURL: PLUGIN_PARENT });
+    return nextResolve(specifier, context);
+  },
+});
+
+const depsInstalled = fs.existsSync(path.join(ROOT, "paseo-plugin", "node_modules", "zod"));
+const typeStripping = process.features.typescript !== false;
+
+/** The reason the plugin's schema source cannot run here, or false when it can: the skip
+ * value the schema-source tests pass to node:test. */
+export const pluginSchemaSkip =
+  depsInstalled && typeStripping
+    ? false
+    : `needs paseo-plugin/node_modules installed and a node that strips types (running node ${process.version})`;
+
+/** The shape a loaded schema module's exports are typed as by the tests that execute them:
+ * the import's specifier is computed, so tsc types the module `any` — the shape is pinned by
+ * hand here instead. */
+export interface Schema {
+  safeParse(value: unknown): { success: true; data: unknown } | { success: false; error: { issues: unknown[] } };
+}
+export interface Contract {
+  name: string;
+  input: Schema;
+  output: Schema;
+}
+
+/** Loads a module under paseo-plugin/ — `relPath` relative to that directory, e.g.
+ * "shared/cards.ts" — through a computed specifier, or undefined when the plugin's deps are
+ * absent or node cannot strip types (the same condition `pluginSchemaSkip` names). */
+export async function loadPluginSource<T>(relPath: string): Promise<T | undefined> {
+  if (!depsInstalled || !typeStripping) return undefined;
+  return (await import(pathToFileURL(path.join(ROOT, "paseo-plugin", relPath)).href)) as T;
+}

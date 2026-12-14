@@ -9,23 +9,15 @@
  * builders would make every card read as a failed validation on the client — the mirror and
  * the rejections are both the plugin's card views' guarantee.
  *
- * The schema modules import zod and the SDK, and the root package holds neither (Budgets): only
- * paseo-plugin/node_modules has them, and the check's checkouts do not install them there — a
- * static import would drag the plugin's source into the root tsc program, where neither module
- * resolves (TS2307). So this file loads the plugin's SOURCE modules through computed specifiers
- * tsc cannot follow, run directly by node's native type stripping, and registers a scoped
- * resolve hook that re-resolves `zod` and `@getpaseo/*` as if the importer sat inside
- * paseo-plugin/. Where the plugin's deps are absent — the check's checkouts — or node cannot
- * strip types, the tests skip instead of failing, as test/paseo-plugin-status-schema.test.ts
- * does. */
+ * The schema modules import zod and the SDK, which the root package holds neither of (Budgets):
+ * this file loads the plugin's SOURCE modules through test/helpers/plugin-schema-source.ts,
+ * whose doc explains the resolve hook and the skip. Where the plugin's deps are absent — the
+ * check's checkouts — or node cannot strip types, the tests skip instead of failing, as
+ * test/paseo-plugin-status-schema.test.ts does. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { registerHooks } from "node:module";
-import { repoRoot } from "./helpers/repo-root.js";
+import { loadPluginSource, pluginSchemaSkip, type Contract, type Schema } from "./helpers/plugin-schema-source.js";
 import {
   promptCard,
   runCard,
@@ -37,29 +29,6 @@ import {
   CARD_VERSION as SRC_CARD_VERSION,
 } from "../src/acp/acp-cards.js";
 
-const ROOT = repoRoot(fileURLToPath(import.meta.url));
-/** An importer inside the plugin package: node reads its package.json (type module) and finds
- * the plugin package's node_modules walking up from there. */
-const PLUGIN_PARENT = pathToFileURL(path.join(ROOT, "paseo-plugin", "index.server.ts")).href;
-
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === "zod" || specifier.startsWith("@getpaseo/"))
-      return nextResolve(specifier, { ...context, parentURL: PLUGIN_PARENT });
-    return nextResolve(specifier, context);
-  },
-});
-
-/** The exports the tests execute, typed as the tests use them: the import's specifier is
- * computed, so tsc types it `any` — the shape is pinned here by hand instead. */
-interface Schema {
-  safeParse(value: unknown): { success: true; data: unknown } | { success: false; error: { issues: unknown[] } };
-}
-interface Contract {
-  name: string;
-  input: Schema;
-  output: Schema;
-}
 interface Descriptor {
   id: string;
   title: string;
@@ -69,32 +38,27 @@ interface Descriptor {
   search: Contract;
 }
 
-const depsInstalled = fs.existsSync(path.join(ROOT, "paseo-plugin", "node_modules", "zod"));
-const SKIP =
-  depsInstalled && process.features.typescript !== false
-    ? false
-    : `needs paseo-plugin/node_modules installed and a node that strips types (running node ${process.version})`;
+/** The exports the tests execute from shared/cards.ts, typed as the tests use them. */
+interface CardsModule {
+  promptCardDataSchema: Schema;
+  runCardDataSchema: Schema;
+  reviewCardDataSchema: Schema;
+  mergeCardDataSchema: Schema;
+  teamCardDataSchema: Schema;
+  questionCardDataSchema: Schema;
+  CARD_METHOD: string;
+  CARD_VERSION: number;
+  tumwaterAnswerContract: Contract;
+}
+/** The exports the tests execute from shared/attachments.ts, typed as the tests use them. */
+interface AttachmentsModule {
+  searchItemSchema: Schema;
+  tumwaterSearchContract: Contract;
+  attachmentSourceDescriptor: Descriptor;
+}
 
-const cardsModule = (depsInstalled
-  ? await import(pathToFileURL(path.join(ROOT, "paseo-plugin", "shared", "cards.ts")).href)
-  : undefined) as
-  | {
-      promptCardDataSchema: Schema;
-      runCardDataSchema: Schema;
-      reviewCardDataSchema: Schema;
-      mergeCardDataSchema: Schema;
-      teamCardDataSchema: Schema;
-      questionCardDataSchema: Schema;
-      CARD_METHOD: string;
-      CARD_VERSION: number;
-      tumwaterAnswerContract: Contract;
-    }
-  | undefined;
-const attachmentsModule = (depsInstalled
-  ? await import(pathToFileURL(path.join(ROOT, "paseo-plugin", "shared", "attachments.ts")).href)
-  : undefined) as
-  | { searchItemSchema: Schema; tumwaterSearchContract: Contract; attachmentSourceDescriptor: Descriptor }
-  | undefined;
+const cardsModule = await loadPluginSource<CardsModule>("shared/cards.ts");
+const attachmentsModule = await loadPluginSource<AttachmentsModule>("shared/attachments.ts");
 
 const promptCardData = cardsModule?.promptCardDataSchema as Schema;
 const runCardData = cardsModule?.runCardDataSchema as Schema;
@@ -135,7 +99,7 @@ function searchHit(overrides: Record<string, unknown> = {}): Record<string, unkn
   };
 }
 
-test("each card schema accepts the data the src builders emit, unchanged", { skip: SKIP }, () => {
+test("each card schema accepts the data the src builders emit, unchanged", { skip: pluginSchemaSkip }, () => {
   // The mirror promise: each schema declares exactly what its builder emits — no field dropped,
   // renamed, or reshaped on the way through — and the vocabulary admits the built values.
   for (const [kind, schema, data] of builtCardData()) {
@@ -145,7 +109,7 @@ test("each card schema accepts the data the src builders emit, unchanged", { ski
   }
 });
 
-test("the card state vocabularies reject states outside them", { skip: SKIP }, () => {
+test("the card state vocabularies reject states outside them", { skip: pluginSchemaSkip }, () => {
   // Each schema's own enum: a state word its kind never sends must read as a failed card, not
   // a half-card the client cannot render. The run card's list is the feed's run states — a
   // prompt state like "done" crossed onto it is exactly the drift this check exists for.
@@ -155,7 +119,7 @@ test("the card state vocabularies reject states outside them", { skip: SKIP }, (
   assert.equal(reviewCardData.safeParse({ verdict: "maybe", reasons: [] }).success, false);
 });
 
-test("the review schema takes a null verdict while the gate works, and requires reasons", { skip: SKIP }, () => {
+test("the review schema takes a null verdict while the gate works, and requires reasons", { skip: pluginSchemaSkip }, () => {
   // ReviewCardVerdict carries null while the gate segment is still working; the reasons list is
   // a required field (the builder defaults it to []), not an optional one.
   const working = reviewCardData.safeParse({ verdict: null, reasons: [] });
@@ -164,7 +128,7 @@ test("the review schema takes a null verdict while the gate works, and requires 
   assert.equal(reviewCardData.safeParse({ verdict: "approve" }).success, false);
 });
 
-test("the question schema requires the asker key even when null, and requires answered", { skip: SKIP }, () => {
+test("the question schema requires the asker key even when null, and requires answered", { skip: pluginSchemaSkip }, () => {
   // asker is string | null — the key must be present either way; a heading that names no asker
   // still carries the key. answered is a required boolean: the card's whole state.
   assert.equal(questionCardData.safeParse({ number: 1, title: "t", asker: null, answered: true }).success, true);
@@ -172,7 +136,7 @@ test("the question schema requires the asker key even when null, and requires an
   assert.equal(questionCardData.safeParse({ number: 1, title: "t", asker: "coverage", answered: "yes" }).success, false);
 });
 
-test("the plugin's card method and version are the ones src sends", { skip: SKIP }, () => {
+test("the plugin's card method and version are the ones src sends", { skip: pluginSchemaSkip }, () => {
   // The server builds every card with src's CARD_METHOD/CARD_VERSION (src/acp/acp-cards.ts);
   // the plugin registers its renderers under its own declarations. The two must be identical —
   // a drift here means no card ever reaches a renderer.
@@ -182,7 +146,7 @@ test("the plugin's card method and version are the ones src sends", { skip: SKIP
   assert.equal(pluginCardVersion, 1);
 });
 
-test("the answer contract is the tumwater.answer RPC the card's Answer button calls", { skip: SKIP }, () => {
+test("the answer contract is the tumwater.answer RPC the card's Answer button calls", { skip: pluginSchemaSkip }, () => {
   assert.equal(answerContract.name, "tumwater.answer");
   // `{ cwd, question, decision }` in: the question NUMBER and the decision text — a string
   // question or a missing cwd is not the call the server handler runs.
@@ -195,7 +159,7 @@ test("the answer contract is the tumwater.answer RPC the card's Answer button ca
   assert.equal(answerContract.output.safeParse({ ok: true }).success, false);
 });
 
-test("the search item schema accepts the CLI's SearchItem shape and rejects incomplete hits", { skip: SKIP }, () => {
+test("the search item schema accepts the CLI's SearchItem shape and rejects incomplete hits", { skip: pluginSchemaSkip }, () => {
   // The item schema mirrors SearchItem (src/paseo/paseo-search.ts): all seven keys required,
   // all strings. A hit missing one reads as a failed item on the wire, not a half-row.
   const parsed = searchItemSchema.safeParse(searchHit());
@@ -206,7 +170,7 @@ test("the search item schema accepts the CLI's SearchItem shape and rejects inco
   assert.equal(searchItemSchema.safeParse(searchHit({ id: 42 })).success, false);
 });
 
-test("the search contract is the tumwater.search RPC the source descriptor registers", { skip: SKIP }, () => {
+test("the search contract is the tumwater.search RPC the source descriptor registers", { skip: pluginSchemaSkip }, () => {
   assert.equal(searchContract.name, "tumwater.search");
   // `{ query }` in: the picker's text — nothing else, and not optional.
   assert.equal(searchContract.input.safeParse({ query: "budget" }).success, true);
