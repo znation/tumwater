@@ -45,6 +45,7 @@ import { attemptAsync, expectFailAsync, expectOkAsync as expectOk } from "./help
 import { spawnLiveChild, stopChild } from "./helpers/child-process.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 /** Producer-side tests for the operator-intent protocol (src/operator/operator-intent.ts, with the
  * CLI command layer in src/cli/cli-operator-commands.ts). Its
@@ -1270,11 +1271,11 @@ function operatorTopLevelLists(topic: string): OperatorHelpList[] {
 
 /** The init check's drift message, naming the topic whose list moved. */
 function assertOperatorAckFields(topic: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help ${topic}'s --json ack`,
+    "the ack object's keys",
     helpFields,
     codeFields,
-    `help ${topic}'s --json ack field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

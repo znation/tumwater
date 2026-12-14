@@ -16,6 +16,7 @@ import { writeJsonFile } from "../src/files/json-files.js";
 import { configPath, roleInboxDir } from "../src/paths.js";
 import { editorStub } from "./helpers/editor-stub.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
@@ -484,11 +485,11 @@ function promptAckFieldLists(topic: string): string[][] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertPromptAckFields(surface: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help prompt's ${surface}`,
+    "the ack object's keys",
     helpFields,
     codeFields,
-    `help prompt's ${surface} field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

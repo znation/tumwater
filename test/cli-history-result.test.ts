@@ -5,6 +5,7 @@ import { writeEvents } from "./fixtures/log-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { formatTimestamp } from "../src/text/datetime.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { seededHistoryRepo, seedWindowedHistory } from "./fixtures/history-fixtures.js";
@@ -247,11 +248,11 @@ function historySummaryFieldLists(topic: string): string[][] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertSummaryKeysOnly(surface: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help history's ${surface}`,
+    "the payload's keys",
     helpFields,
     codeFields,
-    `help history's ${surface} field list drifted from the payload's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

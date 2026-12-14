@@ -8,6 +8,7 @@ import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { oneLine, stripDiffAgeSuffix } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { ROLE_VALUE_ERROR } from "../src/cli/cli-args.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { NOT_A_REPO_MESSAGE, NOT_INITIALIZED_MESSAGE } from "../src/gates/readiness-gates.js";
@@ -357,11 +358,11 @@ function diffHelpFieldLists(topic: string): [string[], string[], string[]] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertDiffFields(helpFields: string[], codeFields: string[], surface: string): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `diff help's ${surface}`,
+    "the measured payload's keys",
     helpFields,
     codeFields,
-    `diff help's ${surface} field list drifted from the measured payload's keys — ` +
-      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
   );
 }
 

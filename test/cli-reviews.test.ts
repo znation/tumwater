@@ -8,6 +8,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 
 // The `reviews` command: the post-merge review queue, via the CLI — an initialized repo,
@@ -576,11 +577,11 @@ function reviewsHelpFieldLists(topic: string): [string[], string[]] {
 
 /** The init check's drift message, naming the list whose keys moved. */
 function assertReviewsFields(helpFields: string[], codeFields: string[], surface: string): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `reviews help's ${surface}`,
+    "the measured payload's keys",
     helpFields,
     codeFields,
-    `reviews help's ${surface} field list drifted from the measured payload's keys — ` +
-      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
   );
 }
 

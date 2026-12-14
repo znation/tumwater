@@ -10,6 +10,7 @@ import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { runCli } from "./helpers/cli-harness.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 const PLANS_MD = `# Plans
 
@@ -674,11 +675,11 @@ function backlogFieldList(topic: string, pattern: RegExp): string[] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertBacklogFields(surface: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help backlog's ${surface}`,
+    "the builder's keys",
     helpFields,
     codeFields,
-    `help backlog's ${surface} field list drifted from the builder's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

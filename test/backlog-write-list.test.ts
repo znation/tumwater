@@ -11,6 +11,7 @@ import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The list half (`tumwater plan/bug --list`): the numbered read counterpart of the
 // --edit/--cancel writes, sharing one fixture shape (a plan blocked by a still-planned
@@ -770,11 +771,11 @@ function topicFieldList(topic: string, pattern: RegExp): string[] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertKeysOnlyFields(surface: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `the ${surface}`,
+    "the payload's keys",
     helpFields,
     codeFields,
-    `the ${surface} field list drifted from the payload's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

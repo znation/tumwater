@@ -6,6 +6,7 @@ import { initJson } from "../src/cli/cli-init.js";
 import { answeredQuestionAt, answeredQuestionPayload, openQuestionAt, questionListPayload } from "../src/backlog/backlog-question-answer.js";
 import { writeTextAtomic } from "../src/files/files.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { BOOTSTRAP_PLANS, type InitResult } from "../src/init/init.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
@@ -252,12 +253,7 @@ test("init help enumerates exactly the fields initJson's ack object carries", ()
     .map((item) => item.trim().split(/\s+/)[0]!)
     .filter((word) => word.length > 0);
   const codeFields = Object.keys(initJson(stubInitResult()));
-  assert.deepEqual(
-    helpFields,
-    codeFields,
-    `help init's ack field list drifted from initJson's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
-  );
+  assertFieldListDrift("help init's ack", "initJson's keys", helpFields, codeFields);
 });
 
 // The questions topic's four --json field lists and the payload builders behind them drifted
@@ -307,11 +303,11 @@ function questionsFieldList(topic: string, pattern: RegExp): string[] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertQuestionsFields(surface: string, helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help questions' ${surface}`,
+    "the builder's keys",
     helpFields,
     codeFields,
-    `help questions' ${surface} field list drifted from the builder's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 

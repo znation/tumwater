@@ -8,6 +8,7 @@ import { setConfigKey } from "../src/config/config-write.js";
 import { runNotifyHook, testNotifyHook, NOTIFY_TEST_TIMEOUT_MS } from "../src/events/notify-test.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The `notify --test` command: run the configured notify hook once with a synthetic event, via
 // the CLI — an initialized repo, child-process runs, output assertions. The real hook is a shell
@@ -145,11 +146,11 @@ function notifyAckFieldList(topic: string): string[] {
 
 /** The init check's drift message, naming the surface whose list moved. */
 function assertNotifyAckFields(helpFields: string[], codeFields: string[]): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    "help notify's --json ack",
+    "the ack object's keys",
     helpFields,
     codeFields,
-    `help notify's --json ack field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
-      `code returns [${codeFields.join(", ")}]`,
   );
 }
 
