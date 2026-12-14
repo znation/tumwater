@@ -6,7 +6,23 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### `doctor -f as a CLI child repaints at the real cadence and ends with its parent` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+doctor -f as a CLI child repaints at the real cadence and ends with its parent
+docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0
+~~~~
+
+### `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+doctor -f as a CLI child repaints at the real cadence and ends with its parent
+docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0
+~~~~
 
 ## Fixed
 
