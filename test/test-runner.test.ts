@@ -149,10 +149,35 @@ test("noNameMatchReason reads the run's TAP side-channel: all-file ok lines mean
   assert.equal(noNameMatchReason(tap("")), null);
 });
 
-test("no match reports every available name so one edit fixes it", () => {
+test("a no-match under the listing cap reports every available name so one edit fixes it", () => {
   const dir = fakeDistDir("merge.test.js", "view.test.js");
   const sel = selectTestFiles(["nosuch"], dir);
   assert.match(sel.error ?? "", /no test file matches "nosuch" — available: merge\.test\.ts, view\.test\.ts/);
+});
+
+test("past the listing cap a no-match error names the count and the rule, not the wall", () => {
+  // 21 files cross NO_MATCH_LIST_MAX: the error says how many test files exist and what shape
+  // a filter takes, and names none of them — a wall of names is unreadable and buries the hint.
+  const dir = fakeDistDir(...Array.from({ length: 21 }, (_, i) => `file-${String(i).padStart(2, "0")}.test.js`));
+  const err = selectTestFiles(["nosuch"], dir).error ?? "";
+  assert.match(err, /no test file matches "nosuch" — available: 21 test files/);
+  assert.match(err, /a filter is a plain substring of a file's name/);
+  assert.doesNotMatch(err, /file-00\.test\.ts/);
+  // At the cap the names still list, so the one-edit fix holds exactly there.
+  const atCap = fakeDistDir(...Array.from({ length: 20 }, (_, i) => `file-${String(i).padStart(2, "0")}.test.js`));
+  assert.match(selectTestFiles(["nosuch"], atCap).error ?? "", /available: file-00\.test\.ts, file-01\.test\.ts/);
+});
+
+test("a path-shaped filter gets the not-a-path rule and the bare-name hint", () => {
+  const dir = fakeDistDir("json-object.test.js", "view.test.js");
+  // The shape copied from the file tree: the filter reads file NAMES, so the error says so,
+  // and the did-you-mean answers through the bare form (`json-object` would match).
+  const err = selectTestFiles(["test/json-object.test.ts"], dir).error ?? "";
+  assert.match(err, /no test file matches "test\/json-object\.test\.ts"/);
+  assert.match(err, /a filter selects by a file's name, not a path/);
+  assert.match(err, /did you mean `json-object`\?/);
+  // A bare filter with no slash keeps the plain wording — no rule clause.
+  assert.doesNotMatch(selectTestFiles(["nosuch"], dir).error ?? "", /not a path/);
 });
 
 test("a near-miss filter names the file it probably meant", () => {
@@ -798,10 +823,12 @@ test("under --coverage the runner prints the deterministic table, and a caller's
   }
 });
 
-test("the spawned runner exits 1 and lists candidates when a filter matches nothing", () => {
+test("the spawned runner exits 1 and reports a no-match filter with the available-names error", () => {
   const r = runRunner(["nosuchfilter"]);
   assert.equal(r.status, 1);
   assert.match(r.stderr ?? "", /^tumwater: no test file matches "nosuchfilter" — available:/m);
+  // The real tree is past the listing cap, so the spawned runner takes the count branch.
+  assert.match(r.stderr ?? "", /available: \d+ test files — a filter is a plain substring of a file's name/m);
 });
 
 test("splitRepeatArgv lifts --repeat=<n> off a filtered argv and rejects bad counts or a missing filter", () => {

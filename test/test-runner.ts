@@ -38,9 +38,11 @@ function fakeNpmScript(): string {
  * `npm run test:e2e` deliberately brings the tier back. A filter may carry a `#name` part
  * (`npm test 'runner#resume'`), which additionally filters the individual tests inside the selected
  * files by name substring — with 2,000+ tests, running one module still runs its whole file, and
- * the failing test's name is usually known. A filter that matches nothing is an error listing what
- * exists (a `#name` that matches nothing fails the run too — a silent empty pass would look
- * exactly like a green suite), and node --test's exit code always propagates, so both humans and
+ * the failing test's name is usually known. A filter that matches nothing is an error naming
+ * what exists — the file names when there are few of them, the count and the filter rule when
+ * there are many, with the shared did-you-mean for a near miss (a `#name` that matches nothing
+ * fails the run too — a silent empty pass would look exactly like a green suite), and node
+ * --test's exit code always propagates, so both humans and
  * the gate can rely on it. Files start longest-first by the durations earlier runs recorded
  * (orderByDuration), and the run gets a hermetic, git-cheap environment (suiteEnv). The
  * selection and ordering logic is pure and exported (selectTestFiles, orderByDuration) so
@@ -139,6 +141,12 @@ export function isE2eTier(files: readonly string[]): boolean {
   return files.length > 0 && files.every((file) => path.basename(file).endsWith(E2E_SUFFIX));
 }
 
+/** At or below this many compiled test files the no-match error lists every name, so the
+ * one-edit fix (copy a name, rerun) holds; above it the error names the count and the filter
+ * rule instead — a busy tree's hundreds of names are a wall no developer reads, and the
+ * did-you-mean plus the rule answer what the listing used to. */
+const NO_MATCH_LIST_MAX = 20;
+
 /** Pick which compiled test files under `distDir` to run. No filters → every file except the
  * `.e2e.test.js` tier (run that via `npm run test:e2e`). Otherwise a file is selected when its
  * source-style name contains at least one filter as a plain substring (no regex, case-sensitive
@@ -191,17 +199,32 @@ export function selectTestFiles(filters: readonly string[], distDir: string): Te
   if (picked.length === 0) {
     // A near-miss filter gets the shared did-you-mean every other unknown-value error
     // carries, computed against each file's stem (the substring a developer usually types,
-    // `runner` for runner.test.ts) as well as its full source-style name — the listing alone
-    // leaves a one-letter slip like `lopp` unmatched. Only the first file filter is hinted;
-    // this branch is reached only when none of them matched.
+    // `runner` for runner.test.ts) as well as its full source-style name — a bare listing
+    // leaves a one-letter slip like `lopp` unmatched. A path-shaped filter (`test/x.test.ts`,
+    // the shape copied from the file tree) is hinted through its bare name — the file name
+    // without its path or extension — and the error says the filter selects by name, not
+    // path. Only the first file filter is hinted; this branch is reached only when none of
+    // them matched.
     const firstFileFilter = parsed.find((p) => p.file !== "")?.file ?? "";
     const candidates = named.flatMap((n) => [n.name.replace(/\.test\.ts$/, ""), n.name]);
+    const pathShaped = firstFileFilter.includes("/");
+    const hintFilter = pathShaped
+      ? path.basename(firstFileFilter).replace(/(\.test)?\.(ts|js|mjs|cjs|cts|mts)$/, "")
+      : firstFileFilter;
+    const rule = pathShaped
+      ? "a filter selects by a file's name, not a path"
+      : "a filter is a plain substring of a file's name";
+    const listed =
+      named.length <= NO_MATCH_LIST_MAX
+        ? named.map((n) => n.name).join(", ")
+        : `${named.length} test files`;
+    const ruleClause = pathShaped || named.length > NO_MATCH_LIST_MAX ? ` — ${rule}` : "";
     return {
       names: [],
       files: [],
-      error: `no test file matches ${filters.map((f) => JSON.stringify(f)).join(" or ")} — available: ${named
-        .map((n) => n.name)
-        .join(", ")}${typoSuffix(firstFileFilter, candidates)}`,
+      error:
+        `no test file matches ${filters.map((f) => JSON.stringify(f)).join(" or ")} — available: ${listed}` +
+        `${ruleClause}${typoSuffix(hintFilter, candidates)}`,
     };
   }
   const nameParts = parsed.flatMap((p) => (p.name === null ? [] : [p.name]));
