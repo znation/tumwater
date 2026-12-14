@@ -628,7 +628,8 @@ test("docs-cli-issues: the row's follow claim is the per-frame ledger re-read sh
   assert.match(query, /const readIssues = \(\): \{[^}]*\} => \{\s*const ledger = readGithubIssues\(root\);/);
   assert.match(query, /await followView\(renderIssuesFrame, seams\);/);
   // Behaviorally: drive the follow on the mock clock, land a scan between frames, and the next
-  // repaint carries it — the shape test/cli-issues-follow.test.ts drives the family's follows in.
+  // repaint carries it — the shape test/fixtures/follow-fixtures.ts's driveFollowedView drives
+  // the family's follows in.
   const repo = makeRepo();
   await initProject(repo, "docs-cli-issues follow");
   writeFileDeep(

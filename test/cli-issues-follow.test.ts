@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { TestContext } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -13,7 +12,7 @@ import { sleep } from "./helpers/wait.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { writeScript } from "./fakes/fake-commands.js";
 import { CLI, cliWithEnv } from "./helpers/cli-harness.js";
-import { CLEAR } from "./fixtures/follow-fixtures.js";
+import { CLEAR, driveFollowedView } from "./fixtures/follow-fixtures.js";
 
 // `issues -f` runs in-process on the mock clock, the shape the family's follow tests share (see
 // test/fixtures/follow-fixtures.ts): the repaint interval, the parent-death poll and the frame
@@ -61,69 +60,6 @@ function maskAges(text: string): string {
   return text.replace(/checked \d+[smhd] ago/g, "checked AGO").replace(/updated \d+[smhd] ago/g, "updated AGO");
 }
 
-/** Drive `issues -f` in-process until `drive` returns. `drive` gets the capture, a `step` that
- * advances the mock clock (one repaint per `intervalMs` elapsed, and the frame ages' clock with
- * it), and the repo — a mid-follow ledger rewrite goes between steps. The harness waits in real
- * time for the first frame (it renders from microtasks, before the mock intervals exist), then
- * after `drive` flips the fake parent, ticks the death-watch poll once, awaits the follow, and
- * checks nothing prints once it has ended. Every path through here ends the follow even when
- * `drive` throws, so a failing branch never leaves it repainting into real stdout. */
-async function withIssuesFollow(
-  t: TestContext,
-  seed: (repo: string) => void,
-  args: string[],
-  intervalMs: number,
-  tty: boolean,
-  drive: (h: { cap: { out: () => string }; step: (ms: number) => void; repo: string }) => Promise<void> | void,
-): Promise<void> {
-  const repo = makeRepo();
-  await initProject(repo, "issues follow");
-  seed(repo);
-  const cap = captureStdout();
-  const parent = { value: 4242 };
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: Date.now() });
-  const promise = cmdIssues(repo, args, { ppid: () => parent.value, intervalMs, tty }).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
-    },
-  );
-  try {
-    // Wait in real time for the first frame: a generous bound that depends only on the render,
-    // not on the cadence the flake was about.
-    let out = cap.out();
-    for (let i = 0; i < 3000 && out === "" && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.notEqual(out, "", "the first frame rendered");
-    await drive({ cap, step: (ms: number) => t.mock.timers.tick(ms), repo }); // retired-name-ok: node:test mock clock
-    parent.value = 1;
-    t.mock.timers.tick(intervalMs); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-    // Nothing is repainted once the follow ended: both intervals were cleared on resolve, so
-    // advancing the mock clock far cannot change the captured output.
-    const settled = cap.out();
-    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
-    assert.equal(cap.out(), settled, "nothing printed after the follow ended");
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(intervalMs); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // The follow failed; whatever it printed is already captured. Nothing to rethrow here.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
-}
-
 /** The last frame a captured non-TTY stream painted: frames are separated by a blank line, so
  * the trailing separator leaves the last element empty. */
 function lastFrame(text: string): string {
@@ -154,7 +90,7 @@ test("issues -f's first frame is the one-shot list, and it repaints until its pa
   seed(oneShotRepo);
   const oneShot = (await expectOkAsync(() => cmdIssues(oneShotRepo, []))).stdout.trim();
   assert.match(oneShot, /github issues — znation\/proj \(main\): 2 open, checked \d+s ago/);
-  await withIssuesFollow(t, seed, ["-f"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/github issues — znation\/proj \(main\): 2 open/g) ?? []).length >= 2, "at least two frames repainted");
@@ -165,12 +101,12 @@ test("issues -f's first frame is the one-shot list, and it repaints until its pa
 });
 
 test("issues -f re-reads the ledger each frame — an added and a dropped issue show next frame", async (t) => {
-  await withIssuesFollow(
+  await driveFollowedView(
     t,
     (repo) => writeLedger(repo, [issueRow(7, "Reclaim leaves a stale lock")]),
+    cmdIssues,
     ["-f"],
-    5,
-    false,
+    { label: "issues follow", intervalMs: 5, tty: false, clockDate: true },
     async ({ cap, step, repo }) => {
       step(10);
       assert.match(cap.out(), /1\. #7 — Reclaim leaves a stale lock/);
@@ -190,12 +126,12 @@ test("issues -f re-reads the ledger each frame — an added and a dropped issue 
 });
 
 test("issues -f's ages advance between frames — no frozen first-frame age", async (t) => {
-  await withIssuesFollow(
+  await driveFollowedView(
     t,
     (repo) => writeLedger(repo, [issueRow(7, "Reclaim leaves a stale lock")], 40_000),
+    cmdIssues,
     ["-f"],
-    20,
-    false,
+    { label: "issues follow", intervalMs: 20, tty: false, clockDate: true },
     async ({ cap, step }) => {
       step(1_100);
       const out = cap.out();
@@ -207,14 +143,14 @@ test("issues -f's ages advance between frames — no frozen first-frame age", as
 
 test("issues -f --grep keeps the whole-list numbering and repaints its no-match line", async (t) => {
   const seed = (repo: string) => writeLedger(repo, [issueRow(7, "Reclaim leaves a stale lock"), issueRow(9, "Mirror skips a renamed issue")]);
-  await withIssuesFollow(t, seed, ["-f", "--grep", "stale"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f", "--grep", "stale"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/1\. #7 — Reclaim leaves a stale lock/g) ?? []).length >= 2, "the kept row repaints");
     assert.doesNotMatch(frames, /#9/, "the filtered-out issue never appears");
     assert.match(frames, /github issues — znation\/proj \(main\): 2 open/, "the header names the mirror's own open count, not the kept rows");
   });
-  await withIssuesFollow(t, seed, ["-f", "--grep", "nomatch"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f", "--grep", "nomatch"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/no GitHub issues match "nomatch"/g) ?? []).length >= 2, "the filter's line repaints");
@@ -238,14 +174,14 @@ test("issues -f --closed repaints the closed subset at its whole-list position",
       }),
     );
   };
-  await withIssuesFollow(t, seed, ["-f", "--closed"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f", "--closed"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/3\. #9 — A closed request/g) ?? []).length >= 2, "the closed row repaints every frame");
     assert.doesNotMatch(frames, /#7|#8/, "the open issues never appear behind --closed");
     assert.match(frames, /github issues — znation\/proj \(main\): 2 open, 1 closed by tumwater/, "the header keeps the mirror's own counts");
   });
-  await withIssuesFollow(t, seed, ["-f", "--open"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f", "--open"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/1\. #7 — Reclaim leaves a stale lock/g) ?? []).length >= 2, "the open rows repaint");
@@ -271,7 +207,7 @@ test("issues -f --lost repaints the lost subset at its whole-list position", asy
       }),
     );
   };
-  await withIssuesFollow(t, seed, ["-f", "--lost"], 5, false, async ({ cap, step }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f", "--lost"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step }) => {
     step(25);
     const frames = cap.out();
     assert.ok((frames.match(/4\. #10 — A lost request/g) ?? []).length >= 2, "the lost row repaints every frame");
@@ -286,7 +222,7 @@ test("issues -f --lost repaints the lost subset at its whole-list position", asy
 });
 
 test("issues -f prints the not-read frame until a ledger appears, then the list", async (t) => {
-  await withIssuesFollow(t, () => {}, ["-f"], 5, false, async ({ cap, step, repo }) => {
+  await driveFollowedView(t, () => {}, cmdIssues, ["-f"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap, step, repo }) => {
     step(10);
     const frames = cap.out();
     assert.ok((frames.match(/the GitHub issues mirror has not been read yet/g) ?? []).length >= 2, "the not-read frame repaints");
@@ -318,10 +254,10 @@ test("issues -f --json is refused before any frame, and -f beside --show is refu
 
 test("issues -f clears the screen only on a TTY", async (t) => {
   const seed = (repo: string) => writeLedger(repo, [issueRow(7, "Reclaim leaves a stale lock")]);
-  await withIssuesFollow(t, seed, ["-f"], 5, true, async ({ cap }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f"], { label: "issues follow", intervalMs: 5, tty: true, clockDate: true }, async ({ cap }) => {
     assert.ok(cap.out().startsWith(CLEAR), "a TTY follow starts with a clear-screen");
   });
-  await withIssuesFollow(t, seed, ["-f"], 5, false, async ({ cap }) => {
+  await driveFollowedView(t, seed, cmdIssues, ["-f"], { label: "issues follow", intervalMs: 5, tty: false, clockDate: true }, async ({ cap }) => {
     assert.ok(!cap.out().includes(CLEAR), "a non-TTY follow never clears the screen");
   });
 });
