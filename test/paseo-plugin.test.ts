@@ -363,7 +363,12 @@ function cardSchemaDriftProblems(root: string): string[] {
       problems.push(`${acpInterface} data block not closed in src/acp/acp-cards.ts`);
       continue;
     }
-    const dataBlock = acpText.slice(dataStart + 6, dataEnd);
+    // `data: {...} & Extras` mixes in another exported interface: its fields count as data too.
+    const mixin = /^\s*&\s*(\w+)/u.exec(acpText.slice(dataEnd + 1, acpText.indexOf(";", dataEnd)))?.[1];
+    const mixinStart = mixin === undefined ? -1 : acpText.indexOf(`interface ${mixin} {`);
+    const mixinBlock =
+      mixinStart === -1 ? "" : acpText.slice(mixinStart, acpText.indexOf("\n}", mixinStart));
+    const dataBlock = acpText.slice(dataStart + 6, dataEnd) + mixinBlock.slice(mixinBlock.indexOf("{"));
     // Extract field names: match `word:` or `word?:` where the word starts lowercase (field names,
     // not type names like `PromptCardState` or `number`).
     const acpFields = [...dataBlock.matchAll(/(\w+)[?:]/gmu)].map((m) => m[1] ?? "").filter((f) => /^[a-z]/.test(f)).sort();
