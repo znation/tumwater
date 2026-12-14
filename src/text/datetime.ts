@@ -178,7 +178,10 @@ export function isDateInstant(ms: number): boolean {
  * one); operator/operator-requests.ts's wakeDeadlineMs (the scheduled-wake marker's
  * `notBeforeMs` → undefined, the immediate reading a non-finite stamp already gets — a
  * past-range deadline would otherwise strand the wake for ~115M years, reachable only by a
- * hand edit since the CLI caps `--in` at 90 days); and agent/subscription-account.ts —
+ * hand edit since the CLI caps `--in` at 90 days); redeploy/redeploy.ts's autoRestartRecord (the
+ * completed-restart stamp's `at` → null, no completed restart yet — a past-range stamp would
+ * otherwise read as a cooldown start ~115M years out, blocking every auto-restart); and
+ * agent/subscription-account.ts —
  * readAccount (the file's top-level `observedAt`
  * → NaN, the torn-file rule: a past-range stamp reads as no subscription), readWindow (the
  * per-window `observedAt` → the file's, and `resetsAt` → NaN, the field absent so the window

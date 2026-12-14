@@ -697,6 +697,21 @@ test("the completion timestamp survives process restart via its state file", asy
   assert.equal(stored.at, secondSwap, "the file holds the LATEST completion for the next process");
 });
 
+test("a past-Date-range completion stamp reads as no completed restart yet", async () => {
+  const root = tmpdir();
+  // A hand edit's finite 1e16 (year 318870, past Date's ±8.64e15 range) passes a finiteness-only
+  // gate; as the cooldown's start it would hold every auto-restart out for ~115M years — the file
+  // is written by the redeployer itself (record()), so only a hand edit produces one.
+  fs.mkdirSync(path.dirname(autoRestartStampPath(root)), { recursive: true });
+  fs.writeFileSync(autoRestartStampPath(root), `{"at":1e16}`);
+  assert.equal(autoRestartRecord(root).lastAt, null, "a past-range stamp reads as no completed restart yet");
+  // The harm the reading prevents: a fresh process finding that file on disk must not defer the
+  // episode to a cooldown that never ends — a stale head starts an episode now.
+  const f = fakeDeps();
+  const { r } = harness(f.deps, true, undefined, autoRestartRecord(root));
+  assert.equal(await r.poll(HEAD_C, IDLE, true), "hold", "the stamp never blocked the episode");
+});
+
 test("a completion write killed mid-flight leaves the previous timestamp intact", () => {
   const root = tmpdir("auto-restart-atomic-");
   const first = 1_000_000;
