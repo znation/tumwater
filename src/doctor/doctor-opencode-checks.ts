@@ -224,6 +224,19 @@ function opencodeOutcome(
   return (warns.length > 0 ? warnOutcome : okOutcome)(base);
 }
 
+/** The config an opencode readiness row reads, or the warn outcome a broken `tumwater.json`
+ * earns, or the ok stand-down when no seam routes to opencode. The two opencode rows —
+ * checkOpencode here and its sibling checkOpencodeVersion in doctor-checks.ts — repeat the same
+ * three-line guard and seam stand-down (`loadConfigForCheck` + `opencodeSeamsInUse`); folding
+ * them here mirrors claudeCheckBase and codexCheckBase, so a change to how doctor guards an
+ * opencode check touches one spot instead of two. */
+export function opencodeCheckBase(root: string): TumwaterConfig | CheckOutcome {
+  const config = loadConfigForCheck(root);
+  if ("level" in config) return config;
+  if (!opencodeSeamsInUse(config)) return seamStandDown("opencode");
+  return config;
+}
+
 /** OpenCode model, credential and leak readiness (plans/opencode-backend.md §7, part 7/7):
  * every model routed to opencode must be in the catalog cache — an unknown model fails, a
  * cached one reads "free" or its per-M prices and context window, and a thinking level with no
@@ -246,9 +259,8 @@ export async function checkOpencode(
   xdgConfigHome: string = process.env.XDG_CONFIG_HOME ?? "",
   timeoutMs: number = AUTH_CHECK_TIMEOUT_MS,
 ): Promise<CheckOutcome> {
-  const config = loadConfigForCheck(root);
+  const config = opencodeCheckBase(root);
   if ("level" in config) return config;
-  if (!opencodeSeamsInUse(config)) return seamStandDown("opencode");
   const rows = await collectOpencodeModelRows(
     readOpencodeCache(root),
     seamedModels(config, "opencode"),

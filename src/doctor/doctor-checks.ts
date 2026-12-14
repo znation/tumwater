@@ -38,7 +38,8 @@ import { formatBytes } from "../text/format.js";
 import { BRIEF_TEXT_MAX_CHARS, briefFile, promptBlockOf, readBrief } from "../brief/brief.js";
 import { plural } from "../text/phrases.js";
 import { backendsInUse, unregisteredBackendInUse } from "../gates/startup-gates.js";
-import { claudeSeamsInUse, loadConfigForCheck, minVersionOutcome, opencodeSeamsInUse, seamStandDown, versionFromProbe, piSeamsInUse } from "./doctor-model-checks.js";
+import { claudeSeamsInUse, minVersionOutcome, seamStandDown, versionFromProbe, piSeamsInUse } from "./doctor-model-checks.js";
+import { opencodeCheckBase } from "./doctor-opencode-checks.js";
 import { claudeConfigDir } from "../agent/claude/claude-backend.js";
 import { AUTH_CHECK_MAX_OUTPUT_BYTES, AUTH_CHECK_TIMEOUT_MS, boundedProbe } from "../process/bounded-probe.js";
 import { childEnv } from "../process/process.js";
@@ -322,9 +323,8 @@ export async function checkOpencodeVersion(
   pathEnv: string = envPath(),
   timeoutMs: number = AUTH_CHECK_TIMEOUT_MS,
 ): Promise<CheckOutcome> {
-  const config = loadConfigForCheck(root);
+  const config = opencodeCheckBase(root);
   if ("level" in config) return config;
-  if (!opencodeSeamsInUse(config)) return seamStandDown("opencode");
   const resolved = opencodeBackend.resolveBin(config);
   const result = await boundedProbe(
     resolved.bin,
