@@ -14,7 +14,8 @@
  * this file loads the plugin's SOURCE control.ts through test/helpers/plugin-schema-source.ts,
  * the shared loader the card- and status-schema tests use — the resolve hook, the skip reason,
  * and the hand-typed shapes all live there. Where the plugin's deps are absent or node cannot
- * strip types, the tests skip instead of failing. */
+ * strip types, the tests skip instead of failing: the pin runs wherever the plugin package is
+ * installed. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
