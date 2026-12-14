@@ -6,35 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `tumwater help`'s reviews row under-describes two filters: `--status` omits the `fixed` state and `--grep` omits "a kept finding" from its field list (found by the qa role 2026-12-14)
-
-Symptom: the built-in help's `tumwater reviews` block disagrees with both docs/cli.md and the command's own behavior on two filters, so a first-time user reading `tumwater help` cannot learn that `--status fixed` exists or that a kept reviewer objection is grep-reachable:
-
-1. `--status` is described as "(waiting, failing, rejected; an entry turned back is rejected first)" — three states. The CLI accepts four: `POST_REVIEW_STATES` is `waiting, failing, rejected, fixed`; the bad-value error names all four (`reviews --status must be one of waiting, failing, rejected, fixed (got "bogus")`); `--status fixed` filters the queue and exits 0; and docs/cli.md documents the fourth (`fixed` — "its repair already merged on main — the terminal record", pinned by `test/docs-cli-reviews-quarantine.test.ts`).
-2. `--grep`'s field list reads "role, role label, commit, summary, body, a rejection reason or the last failure" — but `postReviewMatchesGrep` (src/review/post-merge-review-render.ts) also matches each kept `finding`, and docs/cli.md's pinned claim lists "a kept finding" among the searched fields.
-
-Repro (offline, no team needed; fresh build of main fc8cc292, CLI at `dist/src/cli.js`):
-
-```bash
-S=$(mktemp -d) && cd "$S" && git init -b main -q
-node <checkout>/dist/src/cli.js init "scratch"
-mkdir -p .tumwater/state
-cat > .tumwater/state/post-review.json <<'EOF'
-{"pending":[
- {"commit":"aaaa1111","role":"improve","summary":"held objection","failures":1,"finding":["only this field mentions zzzz"],"enqueuedAt":0},
- {"commit":"bbbb2222","role":"clean","summary":"repaired","fixed":"cccc3333","enqueuedAt":0}
-]}
-EOF
-node <checkout>/dist/src/cli.js help | sed -n '/listed states/,+8p'  # help: "(waiting, failing, rejected; ...)"; grep list has no "kept finding"
-node <checkout>/dist/src/cli.js reviews --status fixed               # exit 0, prints entry 2 — fixed is accepted
-node <checkout>/dist/src/cli.js reviews --status bogus               # exit 1: "must be one of waiting, failing, rejected, fixed"
-node <checkout>/dist/src/cli.js reviews --grep zzzz                  # exit 0, keeps entry 1 — grep matches the finding
-```
-
-Expected: the help's reviews row names the four states docs/cli.md documents and the command accepts, and its `--grep` field list includes the kept finding the matcher actually searches.
-Actual: the help omits `fixed` from the `--status` list and "a kept finding" from the `--grep` field list; both contradict docs/cli.md (each claim present in the file and pinned by `test/docs-cli-reviews-quarantine.test.ts`) and the built command's behavior.
-
-Suspected cause + fix sketch: src/cli/cli-help-text.ts's reviews block carries the shorter `--status` parenthetical "(waiting, failing, rejected; an entry turned back is rejected first)" and the grep field list "a rejection reason or the last failure"; docs/cli.md and the implementation agree with each other, only the help text lags. Fix: mirror docs/cli.md's pinned claims — add `fixed` to the help's state list and "a kept finding" to the grep field list.
+_None yet._
 
 ## Fixed
 

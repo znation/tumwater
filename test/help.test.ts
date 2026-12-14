@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HELP, HIDDEN_COMMAND_ALIASES, helpStanzas, helpTopic, helpTopicForArgs, suggestCommand } from "../src/cli/cli-help.js";
 import { initJson } from "../src/cli/cli-init.js";
+import { oneLine } from "./helpers/oracles.js";
 import { BOOTSTRAP_PLANS, type InitResult } from "../src/init/init.js";
 
 /** Every command the full help lists — the set a `tumwater help <command>` topic must cover. */
@@ -184,6 +185,16 @@ test("reviews help names the kept-finding bracket and --accept --json payload", 
   const topic = helpTopic("reviews")!;
   assert.match(topic, /accepted: \{role, commit,\s*summary\}/);
   assert.match(topic, /\[reviewer's finding — <first finding> \(\+N\s*more\)\]/);
+});
+
+test("reviews help lists the four --status states and the kept-finding grep field", () => {
+  const topic = oneLine(helpTopic("reviews")!);
+  assert.match(
+    topic,
+    /--status keeps only the entries in the listed states \(waiting, failing, rejected, fixed;/,
+  );
+  assert.match(topic, /fixed means its repair already merged on main — the terminal record/);
+  assert.match(topic, /a rejection reason, a kept finding or the last failure contains the text/);
 });
 
 test("quarantine help names the --release --json payload", () => {

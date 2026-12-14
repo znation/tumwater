@@ -328,13 +328,15 @@ Usage:
                                    keeps only the listed roles' entries (a base role id taking
                                    its instances too), each under its position in the whole
                                    queue; --status keeps only the entries in the listed states
-                                   (waiting, failing, rejected; an entry turned back is rejected
-                                   first), each under its position in the whole queue, and
-                                   composes with --role; --grep <text> keeps only the
-                                   entries whose role, role label, commit, summary, body,
-                                   a rejection reason or the last failure contains the text,
-                                   case-insensitively, each under its position in the whole
-                                   queue, matching before the list's 80/60-character squashes;
+                                   (waiting, failing, rejected, fixed; an entry turned back is
+                                   rejected first, and fixed means its repair already merged on
+                                   main — the terminal record), each under its position in the
+                                   whole queue, and composes with --role; --grep <text> keeps
+                                   only the entries whose role, role label, commit, summary,
+                                   body, a rejection reason, a kept finding or the last failure
+                                   contains the text, case-insensitively, each under its
+                                   position in the whole queue, matching before the list's
+                                   80/60-character squashes;
                                    composes with --role, --status and -f/--follow;
                                    -f/--follow repaints the queue every
                                    couple of seconds until Ctrl+C or the process that started it
