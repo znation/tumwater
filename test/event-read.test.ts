@@ -180,3 +180,22 @@ test("run timestamps that are not finite numbers never yield a NaN span", () => 
   // A finite end still measures against the good start: the guards do not over-reject.
   assert.equal(runSpanMs(ev({ run: 3, ts: 900 }), starts), 400);
 });
+
+test("runSpanMs and the run_start pairing read an out-of-range stamp as no instant", () => {
+  // A hand-edited `1e16` is finite but past Date's ±8.64e15 ms range, so `new Date` of it is
+  // Invalid: as an end stamp it would pair and fabricate a ~1e16 ms span; as a start stamp it
+  // would pair and read every honest end as 0 ms. Both ends read through eventTs, so an
+  // out-of-range stamp carries no instant — the pairing holds no entry, the span is null.
+  const starts = runStartMap([ev({ type: "run_start", source: "feature", run: 1, ts: 500 })]);
+  assert.equal(runSpanMs(ev({ run: 1, ts: 1e16 }), starts), null);
+  assert.equal(runSpanMs(ev({ run: 1, ts: -1e16 }), starts), null);
+  const corruptStart = runStartMap([
+    ev({ type: "run_start", source: "feature", run: 2, ts: 1e16 }),
+  ]);
+  assert.equal(corruptStart.size, 0);
+  assert.equal(runSpanMs(ev({ run: 2, ts: 2000 }), corruptStart), null);
+  const models = runStartModelMap([
+    ev({ type: "run_start", source: "feature", run: 3, ts: 1e16, model: "m" }),
+  ]);
+  assert.equal(models.size, 0);
+});

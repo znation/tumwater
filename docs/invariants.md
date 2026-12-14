@@ -1696,13 +1696,18 @@ queued.
 **Guarantee.** `runRows` pairs each run_end with its run_start through the shared
 `runStartMap` and `runStartModelMap`. A row whose start is not in the read gets `durationMs: null`
 (a dash), never a made-up span, and its model is null when the start is absent or carries no
-model. Rows come back newest first, at most `limit` of them, filtered by role.
+model. A start or end `ts` that a hand edit can write but `new Date` cannot represent — a finite
+`1e16`, past Date's ±8.64e15 ms range — reads as no instant the same way: `eventTs`, the one home
+of the usable-instant test, guards both ends of the pairing, so the corrupt start pairs no entry
+and the corrupt end reads unpaired, never a fabricated ~1e16 ms span. Rows come back newest
+first, at most `limit` of them, filtered by role.
 
 **Binds.** `src/history/history-data.ts` (`runRows`, `RunRow`), `src/events/event-read.ts`
 (`runStartMap`, `runSpanMs`, `runStartModel`, and the pairing's keyed lookups `runStartTs` and
 `applyRunStartModel`, which the report's streaming folds use instead of re-formatting the key).
 
-**Pinned by.** `test/history-data.test.ts` — "runRows pairs each run_end with its run_start for
+**Pinned by.** `test/event-read.test.ts` — "runSpanMs and the run_start pairing read an
+out-of-range stamp as no instant"; `test/history-data.test.ts` — "runRows pairs each run_end with its run_start for
 the duration", "runRows renders no duration when the run's start is outside the scanned window",
 "runRows names the model its run_start carried, or none when the start is absent or unnamed" and
 "runRows returns the newest limit rows, newest first, and filters by role" and "runRows keeps a

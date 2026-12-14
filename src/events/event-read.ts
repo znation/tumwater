@@ -107,15 +107,15 @@ export function eventUsage(ev: HarnessEvent): { tokens: number; costUsd: number;
 /** Pair the run_start events of `events` by run, keyed `${role}#${run}` → the start event
  * itself — the one home of that pairing and its key format, shared by the timestamps
  * (runStartMap), the models (runStartModelMap), and the run drill-down's duration
- * (history/run-detail-data.ts uses runSpanMs' key). A run_start whose `ts` is not a finite
- * number is as unusable as an absent one and adds no entry either (the same "a torn or
- * hand-edited line carries no usable timestamp" policy eventRun/eventUsage apply to their
- * fields), so every entry is a real start the projections below can trust. Private: external
+ * (history/run-detail-data.ts uses runSpanMs' key). A run_start whose `ts` carries no usable
+ * instant (eventTs — absent, non-finite, or a finite past Date's ±8.64e15 ms range, like a
+ * hand edit's `1e16`) is as unusable as an absent one and adds no entry, so every entry is a
+ * real start the projections below can trust. Private: external
  * consumers read one of the projections, not this raw pairing. */
 function runStartEvents(events: HarnessEvent[]): Map<string, HarnessEvent> {
   const starts = new Map<string, HarnessEvent>();
   for (const e of events) {
-    const ts = finiteNumber(e.ts, null);
+    const ts = eventTs(e);
     if (e.type === "run_start" && ts !== null) starts.set(runStartKey(e), e);
   }
   return starts;
@@ -157,7 +157,7 @@ export function runStartMap(events: HarnessEvent[]): Map<string, number> {
  * clears it, so the LAST start for a run number decides and a run number reused after
  * `reset-counters` never inherits the earlier run's model. Every other event type leaves the map
  * untouched. Mutates `models`; no return. Takes no `ts` guard: the batch read filters
- * non-finite-timestamped starts through runStartEvents, and each streaming caller applies its own
+ * unusable-timestamped starts through runStartEvents, and each streaming caller applies its own
  * window filter before calling, so the guard would be spelled twice here. */
 export function applyRunStartModel(models: Map<string, string>, ev: HarnessEvent): void {
   if (ev.type !== "run_start") return;
@@ -172,7 +172,7 @@ export function applyRunStartModel(models: Map<string, string>, ev: HarnessEvent
  * config-views.ts's backendQualifiedSelector). A run_start with no `model`, or an empty or
  * non-string one, leaves no entry, so `tumwater history`'s model cell renders empty for a start
  * that named none — exactly the empty-usage convention applied to cells. The pairing rule itself
- * is applyRunStartModel's; this is the whole-list read of it. The finite-`ts` guard rides
+ * is applyRunStartModel's; this is the whole-list read of it. The usable-`ts` guard rides
  * runStartEvents, the one home of the pairing. */
 export function runStartModelMap(events: HarnessEvent[]): Map<string, string> {
   const models = new Map<string, string>();
@@ -192,16 +192,17 @@ export function runStartModel(ev: HarnessEvent, models: Map<string, string>): st
 /** The start→end span of the `run_end` event `ev` against `starts` (runStartMap's pairing):
  * the `${role}#${run}` lookup and the clamp to non-negative, in one place beside the map
  * they index, so the key format and the span rule are spelled once. null when the start is
- * missing (rotation cut it) or when `ev.ts` is not a finite number (a torn or hand-edited end
- * line can carry no usable timestamp); callers decide what an unpaired end costs — the failure
+ * missing (rotation cut it) or when `ev.ts` carries no usable instant (eventTs — absent,
+ * non-finite, or finite but past Date's ±8.64e15 ms range: a corrupt end stamp reads as no
+ * end, never as a fabricated span); callers decide what an unpaired end costs — the failure
  * digest prices it as 0, history renders it as "—", run detail omits the duration. The end's
- * guard is the same finiteness check eventRun/eventUsage apply to their fields: without it,
- * `Math.max(0, undefined - start)` was NaN, and the failure digest's `runDurationMs`
- * (`runSpanMs(ev, starts) ?? 0`) folded that NaN straight into its agent-hour totals —
- * `NaN ?? 0` is still NaN. */
+ * guard is the same usable-instant test eventTs holds for every event stamp: finiteness alone
+ * once let a JSON `1e16` through to the span arithmetic, where `Math.max(0, 1e16 - start)`
+ * priced a corrupt line as a 317,000-year run, and before eventTs the bare
+ * `Math.max(0, undefined - start)` NaN folded into the digest's agent-hour totals. */
 export function runSpanMs(ev: HarnessEvent, starts: Map<string, number>): number | null {
   const startTs = runStartTs(ev, starts);
-  const endTs = finiteNumber(ev.ts, null);
+  const endTs = eventTs(ev);
   return startTs === undefined || endTs === null ? null : Math.max(0, endTs - startTs);
 }
 
