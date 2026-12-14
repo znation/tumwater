@@ -9,6 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   createCheckoutRegistry,
@@ -19,6 +20,7 @@ import {
   type WatchSpawn,
 } from "../paseo-plugin/server/checkouts.js";
 import {
+  defaultCheckoutsFile,
   loadCheckoutsDocument,
   parseCheckoutsDocument,
   serializeCheckoutsDocument,
@@ -554,6 +556,34 @@ test("the checkouts document reads a missing or malformed file as empty and roun
     checkouts: [{ cwd: "/r", workspaceId: "w", tumwaterAgentIds: ["a"], lastTs: 5 }],
   };
   assert.deepEqual(parseCheckoutsDocument(JSON.parse(serializeCheckoutsDocument(doc))), doc);
+});
+
+test("the default checkouts file is one per host user, under the user's config directory", () => {
+  // The contract (settings.ts's doc comment): one file per host user, under the user's config
+  // directory — never a cwd-relative or baked-in path. The function only composes a path;
+  // nothing here writes to any home directory.
+  const real = defaultCheckoutsFile();
+  assert.ok(path.isAbsolute(real), "the default path is absolute");
+  assert.equal(
+    real,
+    path.join(os.homedir(), ".config", "tumwater-paseo", "checkouts.json"),
+    "the default path is the user's config directory plus tumwater-paseo/checkouts.json",
+  );
+  // Host-scoped, proven by following a fake home: a hardcoded or cwd-relative path fails here.
+  // The mutation is synchronous, so no other test can observe it.
+  const prevHome = process.env.HOME;
+  const fakeHome = path.join(tmpdir("paseo-plugin-checkouts-home-"), "host");
+  try {
+    process.env.HOME = fakeHome;
+    assert.equal(
+      defaultCheckoutsFile(),
+      path.join(fakeHome, ".config", "tumwater-paseo", "checkouts.json"),
+      "the default path follows the host user's home directory",
+    );
+  } finally {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+  }
 });
 
 test("a kill landing mid-save leaves the previous document whole and no tmp remnant", () => {
