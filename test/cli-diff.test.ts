@@ -7,8 +7,9 @@ import { loadConfig } from "../src/config/config.js";
 import { ensureWorktree } from "../src/git/worktree.js";
 import { commitIn, makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
-import { stripDiffAgeSuffix } from "./helpers/oracles.js";
+import { oneLine, stripDiffAgeSuffix } from "./helpers/oracles.js";
 import { ROLE_VALUE_ERROR } from "../src/cli/cli-args.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { NOT_A_REPO_MESSAGE, NOT_INITIALIZED_MESSAGE } from "../src/gates/readiness-gates.js";
 import { allRoleIds } from "../src/roles/roles.js";
 
@@ -323,6 +324,67 @@ test("diff --overlaps names each file two roles' pending changes touch", async (
     state: "ready",
     overlaps: [{ path: "widget.md", roles: ["feature", "clean"] }],
   });
+});
+
+// The diff topic's three --json brace lists — the plain stanza's `{mainBranch, roles}`
+// roster, the `--role` comma list's `{mainBranch, roles}` and the `--overlaps` stanza's
+// `{mainBranch, state, overlaps}` — are the contract a script reads when it takes the
+// pending-change view as data. The whole-object deepEquals above behavior-pin the payload
+// values, but nothing tied the lists to the payloads' top-level keys: a key added to or
+// renamed in a diff payload without the stanza's list growing ships silent on the help
+// side, the drift class the init/questions, bug/plan, backlog, history-summary, prompt,
+// role and notify keys-only checks were built to stop. The three collectors run inside the
+// CLI, so each payload is measured through a cli() run on one fixture repo, in stanza order.
+
+/** The diff topic's three --json brace lists' keys in stanza order: each list's items are
+ * bare comma-separated field names, so the braces and whitespace are stripped. A stanza
+ * rewording that breaks the extraction fails the count loudly, never passing silently. */
+function diffHelpFieldLists(topic: string): [string[], string[], string[]] {
+  const found = oneLine(topic).match(/\{[^{}]*\}/g) ?? [];
+  assert.ok(
+    found.length === 3,
+    `the diff topic carries ${found.length} brace lists, expected exactly three`,
+  );
+  const [roster, role, overlaps] = found as [string, string, string];
+  const keys = (list: string): string[] =>
+    list
+      .replace(/[{}]/g, "")
+      .split(",")
+      .map((key) => key.trim())
+      .filter((key) => key.length > 0);
+  return [keys(roster), keys(role), keys(overlaps)];
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertDiffFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `diff help's ${surface} field list drifted from the measured payload's keys — ` +
+      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("diff help's three --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("diff");
+  assert.ok(topic, "the diff help topic is missing");
+  const [rosterList, roleList, overlapsList] = diffHelpFieldLists(topic);
+
+  const { repo } = await seededFeatureRepo();
+  await ensureWorktree(repo, "clean", "main");
+  const payload = async (...args: string[]): Promise<Record<string, unknown>> => {
+    const r = await cli(repo, "diff", ...args);
+    assert.equal(r.code, 0);
+    return JSON.parse(r.stdout) as Record<string, unknown>;
+  };
+
+  assertDiffFields(rosterList, Object.keys(await payload("--json")), "plain stanza's roster");
+  assertDiffFields(
+    roleList,
+    Object.keys(await payload("--role", "feature,clean", "--json")),
+    "--role comma-list",
+  );
+  assertDiffFields(overlapsList, Object.keys(await payload("--overlaps", "--json")), "--overlaps");
 });
 
 test("diff --overlaps --role keeps the listed roles' shared files", async () => {
