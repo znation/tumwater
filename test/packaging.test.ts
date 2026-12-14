@@ -127,6 +127,11 @@ test("a release publishes the Paseo plugin in its own job, only when its version
   assert.ok(job.includes("npm publish --access public --provenance"), "OIDC publish with provenance, no token");
   assert.ok(job.includes("working-directory: paseo-plugin"), "published from the plugin's directory");
   assert.ok(!/NPM_TOKEN|NODE_AUTH_TOKEN/.test(job), "trusted publishing: no stored token");
+  // A plugin-only release dispatches the same file (npm's trust pins release.yml), runs only the
+  // plugin job, and never publishes tumwater itself off a tag.
+  assert.ok(/^  workflow_dispatch:/m.test(yml), "release.yml must accept a manual dispatch");
+  assert.ok(yml.includes("if: github.event_name == 'push'"), "tumwater's own publish runs only on a tag push");
+  assert.ok(job.includes("needs.publish.result == 'skipped'"), "the plugin job runs when tumwater's publish is skipped");
 });
 
 test("a release attaches only its own version's tarball", () => {

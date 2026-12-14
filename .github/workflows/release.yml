@@ -3,6 +3,10 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # A plugin-only release: `gh workflow run release.yml --ref main` publishes tumwater-paseo from
+  # main without cutting a tumwater release. Only the plugin job runs; tumwater's own publish is a
+  # tag's job alone.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -10,6 +14,7 @@ permissions:
 
 jobs:
   publish:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -76,12 +81,14 @@ jobs:
 
   # The Paseo plugin (paseo-plugin/, npm `tumwater-paseo`) versions on its own: this job publishes
   # whatever version its package.json holds when npm does not have it yet, and does nothing when it
-  # does. It runs after the tumwater publish so the contract the plugin speaks is already on npm,
-  # and as its own job so a plugin problem never fails or reruns the tumwater release. Same OIDC
+  # does. On a tag it runs after the tumwater publish so the contract the plugin speaks is already
+  # on npm, and as its own job so a plugin problem never fails or reruns the tumwater release; on a
+  # manual dispatch it runs alone (the skipped tumwater job does not block it). Same OIDC
   # trusted publishing as above: registered once with `npm trust github tumwater-paseo --file
   # release.yml --repo znation/tumwater --allow-publish` (the workflow file name is what npm pins).
   publish-paseo-plugin:
     needs: publish
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || needs.publish.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

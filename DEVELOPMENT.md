@@ -147,6 +147,11 @@ version, does nothing when npm already has it, and otherwise runs the plugin che
 so a plugin failure never fails the tumwater release. Re-run just that job from the Actions page
 after fixing the plugin on main.
 
+A plugin-only release needs no tumwater cut: bump the plugin's version, merge it, push main, and
+dispatch the same workflow — `gh workflow run release.yml --ref main`. On a dispatch only the
+plugin job runs (tumwater's own publish is a tag's job alone), with the same skip when npm already
+has the version.
+
 What a cut still owes the plugin:
 
 1. See whether it changed: `git log --oneline v<last release>..main -- paseo-plugin`. If not,
