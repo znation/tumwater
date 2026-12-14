@@ -15,12 +15,12 @@ export type TeamControlAction = "pause" | "resume" | "wake" | "stop" | "test-not
 
 /** A CLI answer, structurally what `runTumwaterPaseo` resolves to: the parsed JSON value, or
  * the sentence to show the user when there is none. */
-export type ControlRunner = (
+type ControlRunner = (
   argv: readonly string[],
 ) => Promise<{ ok: true; value: unknown } | { ok: false; message: string }>;
 
 /** One action's answer: whether it succeeded, and the sentence to show. */
-export interface ControlAnswer {
+interface ControlAnswer {
   ok: boolean;
   message: string;
 }
@@ -32,7 +32,7 @@ export const TEST_NOTIFY_SENT = "test notification queued for this checkout";
 /** The argv the action's call starts with: the control actions run `tumwater paseo control`,
  * `test-notify` has its own subcommand. `runTumwaterPaseo` appends `--contract <n>` to every
  * argv, so no call here names the contract. */
-export function controlArgs(action: TeamControlAction, cwd: string): string[] {
+function controlArgs(action: TeamControlAction, cwd: string): string[] {
   return action === "test-notify"
     ? ["paseo", "test-notify", "--cwd", cwd]
     : ["paseo", "control", "--cwd", cwd, "--action", action];
@@ -43,7 +43,7 @@ export function controlArgs(action: TeamControlAction, cwd: string): string[] {
  * `{ contract, ok, ts }`, so its success takes the panel's own sentence. Anything else — a
  * non-object, a missing or non-string `message` — reads as `ok: false`: the plugin and the CLI
  * disagree, and the panel must show the disagreement, not a half-answer. */
-export function parseControlAnswer(action: TeamControlAction, value: unknown): ControlAnswer {
+function parseControlAnswer(action: TeamControlAction, value: unknown): ControlAnswer {
   if (value === null || typeof value !== "object")
     return { ok: false, message: `tumwater paseo ${controlArgs(action, "")[1]} answered something other than an object` };
   const record = value as { ok?: unknown; message?: unknown };

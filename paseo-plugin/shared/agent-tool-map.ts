@@ -10,7 +10,7 @@
 export type ToolAnswer = { ok: true; value: unknown } | { ok: false; message: string };
 
 /** The checkout-state answer the decoration reads before deciding to decorate an open. */
-export type CheckoutStateAnswer = { state: string; toplevel: string | null } | undefined;
+type CheckoutStateAnswer = { state: string; toplevel: string | null } | undefined;
 
 /** The fields of the `agent.open.before` request the decoration reads. */
 export type AgentOpenRequestFields = {

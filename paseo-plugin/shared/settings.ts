@@ -32,7 +32,7 @@ export interface CheckoutsDocument {
 }
 
 /** The document's only version so far. */
-export const CHECKOUTS_DOCUMENT_VERSION = 1;
+const CHECKOUTS_DOCUMENT_VERSION = 1;
 
 /** The empty document: no checkouts remembered yet. */
 export function emptyCheckoutsDocument(): CheckoutsDocument {

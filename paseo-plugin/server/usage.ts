@@ -22,7 +22,7 @@ import { fetchStatusRows } from "./status.js";
 import { fetchUsageReport, usageAccounts } from "./usage-report.js";
 
 /** The environment the source reads: the remembered-checkouts document and the status rows. */
-export interface UsageEnv {
+interface UsageEnv {
   loadCheckouts(): CheckoutsDocument;
   fetchRows(
     cwds: readonly string[],

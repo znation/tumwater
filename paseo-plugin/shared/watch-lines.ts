@@ -8,7 +8,7 @@
 import { isDateStamp, type CheckoutRecord } from "./settings.js";
 
 /** A `notify` line: one notify-worthy event, shaped by src/paseo/paseo-notify-line.ts. */
-export interface NotifyWatchLine {
+interface NotifyWatchLine {
   kind: "notify";
   type: string;
   title: string;
@@ -19,20 +19,20 @@ export interface NotifyWatchLine {
 /** A `cursor` line: the newest event stamp the child has seen, ms — non-negative and inside
  * JS Date's ±8.64e15 range; a stamp outside it parses to null like a missing field, so a
  * corrupted or hand-edited line never becomes a lastTs `new Date` would later reject. */
-export interface CursorWatchLine {
+interface CursorWatchLine {
   kind: "cursor";
   ts: number;
 }
 
 /** A `card` line: a timeline row for part 8/13; the plugin passes it through untouched. */
-export interface CardWatchLine {
+interface CardWatchLine {
   kind: "card";
   card: unknown;
 }
 
 /** The three line kinds `tumwater paseo watch` prints on stdout, one JSON value each; each
  * member above documents what its kind carries. */
-export type WatchLine = NotifyWatchLine | CursorWatchLine | CardWatchLine;
+type WatchLine = NotifyWatchLine | CursorWatchLine | CardWatchLine;
 
 /** Parse one output line. A line that is not JSON, carries an unknown `kind`, or misses a
  * required field parses to null — the watcher logs nothing for it and moves on: a contract the
@@ -68,7 +68,7 @@ export function parseWatchLine(text: string): WatchLine | null {
 
 /** The `open` target a notification carries: the checkout's latest Tumwater agent, else its
  * workspace, else none (Paseo then just shows the notification). */
-export type WatchNotificationOpen =
+type WatchNotificationOpen =
   | { type: "agent"; agentId: string }
   | { type: "workspace"; workspaceId: string };
 
@@ -93,7 +93,7 @@ export function watchNotificationInput(line: NotifyWatchLine, record: CheckoutRe
 
 /** The restart backoff: 5 s after the first fast death, doubling while the child keeps dying
  * fast, capped at 5 min. */
-export const WATCH_RESTART_BASE_MS = 5_000;
+const WATCH_RESTART_BASE_MS = 5_000;
 export const WATCH_RESTART_MAX_MS = 5 * 60_000;
 /** A child that stayed up at least this long counts as healthy: its next fast death starts the
  * backoff over at 5 s instead of continuing a run that ended well. */

@@ -28,7 +28,7 @@ async function runTool(
 }
 
 /** The four tools, in `PASEO_AGENT_TOOLS`' order. */
-export const tumwaterAgentTools: AgentToolDefinition[] = [
+const tumwaterAgentTools: AgentToolDefinition[] = [
   defineAgentTool({
     name: "tumwater_status",
     title: "Tumwater status",

@@ -7,7 +7,7 @@
  * passes the DOM audit with its comments included. */
 
 /** The workspace a question card's answer needs: the checkout directory, nothing else. */
-export interface ClientWorkspaceLike {
+interface ClientWorkspaceLike {
   directory: string;
 }
 
@@ -20,7 +20,7 @@ export interface StatusRowLike {
 }
 
 /** The arguments of the `tumwater.answer` RPC, with the decision already trimmed. */
-export interface QuestionAnswerRequest {
+interface QuestionAnswerRequest {
   cwd: string;
   question: number;
   decision: string;
@@ -103,7 +103,7 @@ export function lucideName(name: string): string {
 export type PanelTone = "success" | "warning" | "danger" | "muted";
 
 /** The panel's headline for a team: a title, one sentence of detail, an icon and a tone. */
-export interface TeamHeadline {
+interface TeamHeadline {
   title: string;
   detail: string;
   icon: string;
@@ -111,7 +111,7 @@ export interface TeamHeadline {
 }
 
 /** The fields of a status row the panel's headline and controls read. */
-export interface TeamRowLike {
+interface TeamRowLike {
   state: string;
   paused: boolean;
   elsewhere?: { checkout: string; branch: string } | undefined;

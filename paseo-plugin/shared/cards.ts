@@ -57,20 +57,6 @@ export const questionCardDataSchema = z.object({
   answered: z.boolean(),
 });
 
-/** The card kind → data schema map. The server transformer uses the kind to look up the schema
- * for validation; the client renderers use it to type their component props. */
-export const CARD_DATA_SCHEMAS = {
-  "tumwater-prompt": promptCardDataSchema,
-  "tumwater-run": runCardDataSchema,
-  "tumwater-review": reviewCardDataSchema,
-  "tumwater-merge": mergeCardDataSchema,
-  "tumwater-team": teamCardDataSchema,
-  "tumwater-question": questionCardDataSchema,
-} as const;
-
-/** Every card kind the plugin renders. */
-export const CARD_KINDS = Object.keys(CARD_DATA_SCHEMAS) as Array<keyof typeof CARD_DATA_SCHEMAS>;
-
 /** The ACP extension notification method that carries one card. */
 export const CARD_METHOD = "_tumwater/card";
 

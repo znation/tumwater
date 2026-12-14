@@ -28,7 +28,7 @@ export interface SearchAttachmentItem {
 }
 
 /** What the handler needs from the outside: the CLI runner and the remembered checkouts. */
-export interface AttachmentSearchDeps {
+interface AttachmentSearchDeps {
   run: (args: readonly string[]) => Promise<TumwaterAnswer>;
   cwds: () => readonly string[];
 }

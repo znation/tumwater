@@ -26,7 +26,7 @@ import { createCardTransformer } from "./cards.js";
 export const TUMWATER_INSTALL_URL = "https://github.com/znation/tumwater#install";
 
 /** The description the provider list shows for the Tumwater provider. */
-export const TUMWATER_PROVIDER_DESCRIPTION =
+const TUMWATER_PROVIDER_DESCRIPTION =
   "A tumwater team works this repository: one director steers, work roles implement, and tumwater merges what passes review.";
 
 /** The SDK exec behind the version checks: the shared logic decides what to run and with which

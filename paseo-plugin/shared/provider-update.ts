@@ -16,14 +16,14 @@ export interface TumwaterVersionRunner {
 
 /** What `inspect` reports: installed with the version when the binary answers, installed
  * without a version when it answers empty output, not installed when it cannot run. */
-export type TumwaterInspection =
+type TumwaterInspection =
   | { status: "installed"; version?: string }
   | { status: "not_installed" };
 
 /** What `checkForUpdates` reports: the installed version is current, or an update is available
  * naming the newest version, or the answer is unknown (npm could not answer, a version does not
  * parse, or no installed version was recorded). */
-export type TumwaterUpdateCheck =
+type TumwaterUpdateCheck =
   | { status: "current" }
   | { status: "available"; versions?: string[]; message?: string }
   | { status: "unknown"; message?: string };

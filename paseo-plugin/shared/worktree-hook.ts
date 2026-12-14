@@ -10,7 +10,7 @@
 export type WorktreeCopyAnswer = { ok: true; value: unknown } | { ok: false; message: string };
 
 /** The fields of the `worktree.create.after` request the hook reads. */
-export type WorktreeCreatedFields = { sourceCheckout: string; path: string };
+type WorktreeCreatedFields = { sourceCheckout: string; path: string };
 
 /** Build the argv the hook runs: `paseo worktree-created --source <sourceCheckout>
  * --worktree <path>` — the wire contract src/cli's `paseo worktree-created` parser reads. */

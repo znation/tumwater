@@ -71,7 +71,7 @@ export interface CheckoutEnv {
 }
 
 /** What a hook knows about the checkout to remember. */
-export interface RememberOptions {
+interface RememberOptions {
   /** The workspace the checkout was seen in. */
   workspaceId?: string;
   /** The agent to record as a Tumwater agent id — set only when its provider is `tumwater`. */
@@ -87,14 +87,14 @@ export interface AgentOpenFields {
 }
 
 /** The fields of Paseo's `agent.close.after` hook the registry reads. */
-export interface AgentCloseFields {
+interface AgentCloseFields {
   agentId: string;
   cwd: string;
   provider: string;
 }
 
 /** The fields of Paseo's `workspace.create.after` workspace the registry reads. */
-export interface WorkspaceFields {
+interface WorkspaceFields {
   id: string;
   cwd: string;
 }

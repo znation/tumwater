@@ -9,7 +9,7 @@
 export const CARD_REQUEST_METADATA: Readonly<Record<string, number>> = { "tumwater.cards": 1 };
 
 /** One well-formed card notification mapped to the plugin timeline item the client renders. */
-export type CardPluginItem = {
+type CardPluginItem = {
   type: "plugin";
   /** The card's own id, or `kind:now` when the card carries no string `id`. */
   id: string;
@@ -54,7 +54,7 @@ export function mapCardNotification(
 
 /** One timeline plugin item's envelope: the SDK update shape Paseo's client reads
  * (`{ type: "timeline", item }`), built here so the envelope is pinned without the SDK. */
-export type CardTimelineUpdate = { type: "timeline"; item: CardPluginItem };
+type CardTimelineUpdate = { type: "timeline"; item: CardPluginItem };
 
 /** Map one ACP notification straight to the timeline update the SDK shell returns: the
  * envelope around `mapCardNotification`'s item, or null on any of that function's null arms.

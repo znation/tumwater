@@ -11,10 +11,10 @@ import path from "node:path";
 
 /** The SDK's tone vocabulary. The tumwater badge vocabulary differs by one word (`success` vs
  * `ok`) and the SDK has no `muted`/`info` — those read as `default`. */
-export type SdkTone = "ok" | "warning" | "danger" | "default";
+type SdkTone = "ok" | "warning" | "danger" | "default";
 
 /** The badge-tone vocabulary the status row schema carries (shared/status.ts's `toneSchema`). */
-export type RowTone = "success" | "warning" | "danger" | "muted" | "info";
+type RowTone = "success" | "warning" | "danger" | "muted" | "info";
 
 /** A tumwater badge tone as the SDK tone for a usage window or balance. */
 export function sdkTone(tone: RowTone): SdkTone {
@@ -46,7 +46,7 @@ export function epochToIso(ms: number): string | null {
 }
 
 /** One account the global discovery lists, as the SDK's usage account type reads it. */
-export interface UsageAccountView {
+interface UsageAccountView {
   key: string;
   label: string;
   provider: "tumwater";
@@ -73,7 +73,7 @@ export function usageAccounts(
 }
 
 /** The status row's `usage` block, structurally what shared/status.ts's schema parses. */
-export interface RowUsage {
+interface RowUsage {
   windows: readonly { label: string; usedPct: number; resetsAt: number | null }[];
   balances: readonly {
     id: string;
@@ -97,11 +97,11 @@ export interface StatusRowLike {
 
 /** A rows answer, structurally what `fetchStatusRows` resolves to: the rows, or the sentence
  * to show the user when there are none. */
-export type RowsAnswer = { ok: true; rows: readonly StatusRowLike[] } | { ok: false; message: string };
+type RowsAnswer = { ok: true; rows: readonly StatusRowLike[] } | { ok: false; message: string };
 
 /** One usage window of the report, with the window tone's type carried by the SDK's own tone
  * function, which the shell injects. */
-export interface UsageWindowReport<Tone> {
+interface UsageWindowReport<Tone> {
   id: string;
   label: string;
   usedPct: number;
@@ -110,7 +110,7 @@ export interface UsageWindowReport<Tone> {
 }
 
 /** One usd balance of the report. */
-export interface UsageBalanceReport {
+interface UsageBalanceReport {
   id: string;
   label: string;
   used: number;
@@ -123,14 +123,14 @@ export interface UsageBalanceReport {
 }
 
 /** One recorded detail of the report: the text is both its label and its value. */
-export interface UsageDetailReport {
+interface UsageDetailReport {
   id: string;
   label: string;
   value: string;
 }
 
 /** The available report, or the error the Usage view shows. */
-export type UsageReportResult<Tone> =
+type UsageReportResult<Tone> =
   | {
       status: "available";
       observedAt: string;
