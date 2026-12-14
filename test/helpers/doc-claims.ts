@@ -17,7 +17,7 @@ export function collapsedDocText(file: string): string {
  * sentence fails pointing at itself.
  * Readers: test/docs-config-prose.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts, test/docs-cli-audit-doctor-checks.test.ts,
- * test/docs-cli-issues.test.ts,
+ * test/docs-cli-audit-doctor-repairs.test.ts, test/docs-cli-issues.test.ts,
  * test/docs-cli-guide.test.ts, test/docs-cli-logs-backlog.test.ts,
  * test/docs-cli-principles.test.ts, test/docs-cli-questions.test.ts,
  * test/docs-cli-reviews-quarantine.test.ts, test/docs-cli-status.test.ts,
@@ -39,7 +39,8 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * moved or renamed row fails by name. The repo root comes from this module's location, so no
  * pin file re-derives it or the doc's path for the row read.
  * Readers: test/docs-cli-acp.test.ts, test/docs-cli-audit-row.test.ts,
- * test/docs-cli-audit-doctor-checks.test.ts, test/docs-cli-configure.test.ts,
+ * test/docs-cli-audit-doctor-checks.test.ts, test/docs-cli-audit-doctor-repairs.test.ts,
+ * test/docs-cli-configure.test.ts,
  * test/docs-cli-diff.test.ts,
  * test/docs-cli-guide.test.ts,
  * test/docs-cli-history-listing.test.ts, test/docs-cli-history-trail.test.ts,
