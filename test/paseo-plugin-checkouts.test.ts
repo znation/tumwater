@@ -224,6 +224,27 @@ test("a notify line opens the workspace when no tumwater agent was seen, and not
   assert.equal(bare.notifications[0]?.open, undefined);
 });
 
+test("workspace.create.after remembers the new workspace's checkout with its id and one watch child", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  // The hook is fire-and-forget like agent.open.before: it returns undefined, never a promise.
+  assert.equal(f.registry.handleWorkspaceCreate({ id: "ws-1", cwd: "/repo" }), undefined);
+  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => fs.existsSync(f.file), "the document");
+  assert.equal(only(f.spawns, "watch child").cwd, "/repo");
+  assert.deepEqual(readDoc(f.file).checkouts, [{ cwd: "/repo", workspaceId: "ws-1", tumwaterAgentIds: [] }]);
+});
+
+test("a checkout remembered by workspace.create.after opens its workspace on a notify line", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  f.registry.handleWorkspaceCreate({ id: "ws-1", cwd: "/repo" });
+  await waitFor(() => f.spawns.length === 1, "the watch child");
+  only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
+  await waitFor(() => f.notifications.length === 1, "the notification");
+  // No tumwater agent was ever seen, so the notify line's open target is the workspace the
+  // hook recorded — the id it passes is what sends the operator to the right workspace.
+  assert.deepEqual(f.notifications[0], { title: "T", body: "B", open: { type: "workspace", workspaceId: "ws-1" } });
+});
+
 test("a cursor line updates lastTs in the document, monotonic, and a restart resumes from it", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   await f.registry.remember("/repo");
