@@ -48,10 +48,9 @@ import { knownRoleIdsCached } from "../config/config.js";
 import { allRoleIds } from "../roles/roles.js";
 import { suggestClosest, didYouMean } from "../text/suggest.js";
 import { durationLabel } from "../text/duration.js";
-import { usd } from "../text/format.js";
 import { CliExit, fail, runInCliIo, type CliIo } from "../terminal.js";
 import { INVALID_PARAMS_CODE, RpcError } from "./acp-rpc.js";
-import { elsewhereError } from "./acp-session-open.js";
+import { elsewhereError, todaySpendLine } from "./acp-session-open.js";
 
 /** The cores a command (or the mode picker) drives; the server defaults them to the product's
  * own and the tests replace them one by one. */
@@ -282,10 +281,7 @@ export function statusText(s: StatusSnapshot): string {
   else lines.push("Tumwater team: not running.");
   const running = s.roles.filter((r) => r.running === true).length;
   lines.push(`Roles: ${running} of ${s.roles.length} running.`);
-  if (s.budget.free) lines.push("Today's spend: n/a (free models only).");
-  else if (s.budget.capUsd > 0)
-    lines.push(`Today's spend: ${usd(s.budget.spentUsd)} of the ${usd(s.budget.capUsd)} daily cap.`);
-  else lines.push(`Today's spend: ${usd(s.budget.spentUsd)} (no daily cap set).`);
+  lines.push(todaySpendLine(s.budget));
   lines.push(`Inbox: ${s.inbox} ${s.inbox === 1 ? "prompt" : "prompts"} queued.`);
   lines.push(`Open questions: ${s.questions}.`);
   lines.push(`Merge queue: ${s.mergeQueue.depth} ${s.mergeQueue.depth === 1 ? "change" : "changes"} waiting.`);

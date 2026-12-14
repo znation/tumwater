@@ -150,12 +150,20 @@ export function elsewhereError(l: TeamLiveness): RpcError {
   );
 }
 
-/** The spend line, or null when no config was readable to state one against. */
+/** The one `Today's spend:` wording both ACP surfaces show — this file's greeting (factsLines)
+ * and `/status` (acp-commands.ts's statusText): n/a on free models, spend against the cap when
+ * one is set, spend alone without one. One home so the two cannot drift on the sentence; `free`
+ * is optional because the greeting's spend facts carry no free flag. */
+export function todaySpendLine(budget: { free?: boolean; spentUsd: number; capUsd: number }): string {
+  if (budget.free) return "Today's spend: n/a (free models only).";
+  return budget.capUsd > 0
+    ? `Today's spend: ${usd(budget.spentUsd)} of the ${usd(budget.capUsd)} daily cap.`
+    : `Today's spend: ${usd(budget.spentUsd)} (no daily cap set).`;
+}
+
+/** The greeting's spend line, or null when no config was readable to state one against. */
 function spendLine(spend: TeamFacts["spend"]): string | null {
-  if (spend === null) return null;
-  return spend.capUsd > 0
-    ? `Today's spend: ${usd(spend.spentUsd)} of the ${usd(spend.capUsd)} daily cap.`
-    : `Today's spend: ${usd(spend.spentUsd)} (no daily cap set).`;
+  return spend === null ? null : todaySpendLine(spend);
 }
 
 /** The greeting's trailing figures: spend, running roles, open questions, and the line that
