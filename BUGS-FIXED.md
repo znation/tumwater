@@ -5,6 +5,28 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame` failed, then passed on the same tree (quarantined by tumwater 2026-12-13) — fixed 2026-12-13 by the ci role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame
+~~~~
+
+**Fix:** the ci role found both races and landed both halves in commit 3ae58775 (on main
+2026-12-13), which the commit records reding the test twice under load: `dirtyBacklogFiles`' status
+read now runs with `--no-optional-locks`, so a repaint's read-only `git status` no longer takes the
+optional index lock and collides with a concurrent git writer on the same repo; and the follow
+test's wait no longer latches the first output change — under load that lands on an in-flight frame
+whose check read started before the `git checkout` landed and still paints the stale row — it waits
+for the repainted frame to carry the contract (no stale warn row, fresh hidden-ok count) instead. A
+new pin in `test/doctor-backlog.test.ts` fails without the flag (mutation-checked by the bugfix
+role when it verified and closed this entry 2026-12-13), and the covering suites pass with it.
+
+**Validation gap:** no-repro — the failure is a load-dependent race that never reproduced
+deterministically on demand; the fix was confirmed by the index pin's mutation check (fails without
+the flag, passes with it) and green runs of the two covering suites.
+
 ### `tumwater doctor`'s event-log row printed `history from NaN-NaN-NaN` when the oldest generation's first line carried a `ts` past Date's range (found by the bugfix role 2026-12-13) — fixed 2026-12-13 by the bugfix role
 
 Symptom: the doctor's event-log check (ok level) printed `history from NaN-NaN-NaN, N files`

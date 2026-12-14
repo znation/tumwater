@@ -6,13 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame` failed, then passed on the same tree (quarantined by tumwater 2026-12-13)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-the Audit row's -f/--follow claim: it repaints the named checks' report until the parent exits, rerunning them each frame
-~~~~
+_None yet._
 
 ### the stage self-check finding "this change adds a duplicate of the planned entry "Pin docs/cli.md's "Start the team" section's `tumwater start` flag b…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-13)
 
