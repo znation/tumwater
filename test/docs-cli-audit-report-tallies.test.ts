@@ -1,5 +1,6 @@
 // Pins docs/cli.md's "Audit" table row's `tumwater report` day/team-form outcome-tally
-// claims — cut-off runs, self-check-reverted runs, compactions and their checkpoint-driven
+// claims — cut-off runs, self-check-reverted runs, high-friction runs, compactions and their
+// checkpoint-driven
 // share, image reroutes, merge failures by reason, deferred runs by reason, GitHub-issues
 // mirror outcomes and the fixed bugs' Validation gaps — to the code that emits them, so a
 // changed tally label, zero-means-absent rule, line ordering or team-only scoping breaks a
@@ -13,7 +14,8 @@
 // src/report/report-render.ts (the labels, the zero-means-absent vs always-print rules, the
 // team-only gates and the checkpoint line's adjacency to the compactions line);
 // foldRunOutcomes/foldRunUsage/foldImageReroute/foldDeferred/foldGithubIssues/
-// foldMergeOutcome in src/report/report-usage-fold.ts (the cutOff/selfCheckReverted boolean
+// foldMergeOutcome in src/report/report-usage-fold.ts (the cutOff/selfCheckReverted/highFriction
+// boolean
 // reads, the compactions/checkpointCompactions sums, the reason and outcome buckets and the
 // merge-failure result fallback); applyValidationGaps in src/report/report-data.ts over
 // fixedBugEntries/completionDate/FIXED_DATE_RE in src/backlog/backlog.ts and
@@ -143,6 +145,37 @@ test("the row's self-check-reverted runs: as `Self-check reverted runs by role`,
   writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Self-check reverted runs by role"), undefined, "a revert-free window still prints the line");
+});
+
+test("the row's high-friction runs: as `High-friction runs by role`, no line when none", async () => {
+  const row = auditRow();
+  quotedClaim(
+    row,
+    "docs cli.md Audit row: the high-friction runs tally",
+    /high-friction runs \(each `run_end` whose `highFriction` is true — a changed run that burned past both thrash thresholds, turns and wall clock — counted per role as `High-friction runs by role`; a day or window with none prints no line\)/,
+  );
+  const root = makeRepo();
+  // Two feature runs flagged high-friction and one bugfix run, while qa's run carried no flag
+  // (the shape a routine run_end writes — the emitter omits the field when false).
+  writeEvents(root, [
+    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", highFriction: true }),
+    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", highFriction: true }),
+    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", highFriction: true }),
+    ev(todayTs(40 * MIN), "qa", { type: "run_end", run: 1, result: "changed" }),
+  ]);
+  const team = await reportRun(root, ["--days", "2"]);
+  assert.equal(team.code, 0);
+  assert.equal(
+    lineOf(team.out, "High-friction runs by role"),
+    "**High-friction runs by role:** feature — 2 · bugfix — 1",
+    "the high-friction line no longer counts each highFriction run_end under its role, count desc",
+  );
+
+  // A window with no high-friction run prints no line at all — zero means absent, not "-".
+  const quiet = makeRepo();
+  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
+  assert.equal(lineOf(quietOut, "High-friction runs by role"), undefined, "a friction-free window still prints the line");
 });
 
 test("the row's compactions: summed from each run_end's compactions count, no line when none", async () => {

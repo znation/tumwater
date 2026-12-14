@@ -45,6 +45,10 @@ export interface UsageFold {
    * subset of the no-change runs (a one-turn fix-up reverted the whole change). A parallel
    * tally never subtracted from runsByRole, like cutOffRunsByRole. */
   selfCheckRevertedRunsByRole: Record<string, number>;
+  /** run_end events per role id whose `highFriction` is true — changed runs whose authoring
+   * burned past both thrash thresholds (turns and wall clock). A parallel tally never
+   * subtracted from runsByRole, like cutOffRunsByRole. */
+  highFrictionRunsByRole: Record<string, number>;
   /** Wall-clock ms of each passing full-suite build_check (isPassingFullCheck), unsorted. */
   checkDurationsMs: number[];
   /** Count of failed full-suite build_check events (isRedFullCheck), so a day whose checks went

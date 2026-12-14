@@ -374,6 +374,16 @@ test("run_end: selfCheckReverted: true counts only reverted runs, per role", () 
   assert.deepEqual(f.runsByRole, { feature: 2, clean: 1 });
 });
 
+test("run_end: highFriction: true counts only flagged runs, per role", () => {
+  const f = fresh();
+  foldUsageEvent(f, ev("run_end", { source: "feature", result: "changed", highFriction: true, tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "feature", result: "changed", highFriction: false, tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "bugfix", result: "changed", tokens: 0, costUsd: 0 }));
+  foldUsageEvent(f, ev("run_end", { source: "clean", result: "no_change", highFriction: true, tokens: 0, costUsd: 0 }));
+  assert.deepEqual(f.highFrictionRunsByRole, { feature: 1, clean: 1 });
+  assert.deepEqual(f.runsByRole, { feature: 2, bugfix: 1, clean: 1 });
+});
+
 test("run_end: prompt tokens and cache reads attribute to their run_start model", () => {
   const f = fresh();
   const models = new Map<string, string>();

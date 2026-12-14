@@ -55,6 +55,9 @@ export interface ReportDay {
   /** run_end events per role id whose `selfCheckReverted` is true — the discarded-work
    * subset of the no-change runs; absent when the day has none (zero means absent). */
   selfCheckRevertedRunsByRole?: Record<string, number>;
+  /** run_end events per role id whose `highFriction` is true — changed runs whose authoring
+   * burned past both thrash thresholds; absent when the day has none (zero means absent). */
+  highFrictionRunsByRole?: Record<string, number>;
   /** Lower median of the day's passing full-suite check durations (ms); absent when the day
    * has none. */
   checkMedianMs?: number;
@@ -328,6 +331,9 @@ export interface SinceReport {
   /** run_end events per role id whose `selfCheckReverted` is true; absent when the window
    * has none (zero means absent). */
   selfCheckRevertedRunsByRole?: Record<string, number>;
+  /** run_end events per role id whose `highFriction` is true; absent when the window has none
+   * (zero means absent). */
+  highFrictionRunsByRole?: Record<string, number>;
   /** error-class run_end events per role id; empty when the window has none. */
   failedRunsByRole: Record<string, number>;
   /** image_reroute events per role id; empty when the window has none. */

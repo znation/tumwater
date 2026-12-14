@@ -1604,6 +1604,47 @@ test("report folds self-check-reverted runs per role, day and --since, zero-mean
   assert.doesNotMatch(quietSinceMd.out, /Self-check reverted runs by role/, "a revert-free --since window prints no line");
 });
 
+test("report folds high-friction runs per role, day and --since, zero-means-absent", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", highFriction: true, tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(30 * 60_000), loop: "feature", type: "run_end", run: 2, result: "changed", highFriction: true, tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(90 * 60_000), loop: "clean", type: "run_end", run: 3, result: "changed", highFriction: true, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(2 * 60_000), loop: "bugfix", type: "run_end", run: 4, result: "changed", tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: todayTs(3 * 60_000), loop: "clean", type: "run_end", run: 5, result: "changed", highFriction: false, tokens: 5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  const md = await runCli(root, "report", "--days", "1");
+  assert.match(md.out, /\*\*High-friction runs by role:\*\* feature — 2 · clean — 1/, "a day sums every high-friction run in it");
+  assert.ok(md.out.indexOf("**Self-check reverted runs by role:**") < md.out.indexOf("**High-friction runs by role:**"), "the line follows the self-check-reverted line");
+  const json = JSON.parse((await runCli(root, "report", "--json", "--days", "1")).out);
+  assert.deepEqual(json.series[0].highFrictionRunsByRole, { feature: 2, clean: 1 });
+
+  const since = await runCli(root, "report", "--since", "6h");
+  assert.match(since.out, /\*\*High-friction runs by role:\*\* feature — 2 · clean — 1/, "the window sums across days, count desc then name asc");
+  const sinceJson = JSON.parse((await runCli(root, "report", "--json", "--since", "6h")).out);
+  assert.deepEqual(sinceJson.highFrictionRunsByRole, { feature: 2, clean: 1 });
+
+  const scoped = await runCli(root, "report", "--role", "feature", "--json", "--since", "6h");
+  assert.deepEqual(JSON.parse(scoped.out).highFrictionRunsByRole, { feature: 2 }, "role scope narrows highFrictionRunsByRole");
+
+  const quiet = makeRepo();
+  writeEvents(quiet, [
+    JSON.stringify({ ts: todayTs(), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 10 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const quietMd = await runCli(quiet, "report", "--days", "1");
+  assert.doesNotMatch(quietMd.out, /High-friction runs/);
+  const quietJson = JSON.parse((await runCli(quiet, "report", "--json", "--days", "1")).out);
+  assert.ok(!("highFrictionRunsByRole" in quietJson.series[0]), "a friction-free day omits the key");
+  const quietSince = JSON.parse((await runCli(quiet, "report", "--json", "--since", "1d")).out);
+  assert.ok(!("highFrictionRunsByRole" in quietSince), "a friction-free --since JSON omits the key");
+  // The --since markdown twin of the day gate: a friction-free window prints no line at all,
+  // never an always-printed "-" — zero-means-absent holds on the since render too.
+  const quietSinceMd = await runCli(quiet, "report", "--since", "1d");
+  assert.match(quietSinceMd.out, /\*\*Runs by role:\*\* feature — 1/, "the window is non-empty, so the absence is about the friction");
+  assert.doesNotMatch(quietSinceMd.out, /High-friction runs by role/, "a friction-free --since window prints no line");
+});
+
 test("report folds prompt tokens per model, day and --since, zero-means-absent", async () => {
   const root = makeRepo();
   writeEvents(root, [

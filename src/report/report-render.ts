@@ -564,6 +564,7 @@ type FrictionField =
   | "failedRunsByRole"
   | "cutOffRunsByRole"
   | "selfCheckRevertedRunsByRole"
+  | "highFrictionRunsByRole"
   | "imageReroutesByRole";
 
 /** The review-friction and outright-failure lines both reports print, in order: the label, the
@@ -573,7 +574,7 @@ type FrictionField =
  * afterMerge subset, dropped post-merge reviews, revisions, refusals, the compaction counts
  * (a session rewritten mid-run; the checkpoint-driven share of them, pi backend only), the
  * error-class failed runs (burned agent time, merged nothing, never through review), cut-off
- * runs, self-check reverts, and image reroutes. */
+ * runs, self-check reverts, high-friction runs, and image reroutes. */
 const FRICTION_LINES: readonly { label: string; field: FrictionField; present: boolean }[] = [
   { label: "Rejections by role", field: "rejectionsByRole", present: false },
   { label: "Post-merge rejections by role", field: "postMergeRejectionsByRole", present: false },
@@ -585,6 +586,7 @@ const FRICTION_LINES: readonly { label: string; field: FrictionField; present: b
   { label: "Failed runs by role", field: "failedRunsByRole", present: false },
   { label: "Cut-off runs by role", field: "cutOffRunsByRole", present: true },
   { label: "Self-check reverted runs by role", field: "selfCheckRevertedRunsByRole", present: true },
+  { label: "High-friction runs by role", field: "highFrictionRunsByRole", present: true },
   { label: "Image reroutes by role", field: "imageReroutesByRole", present: false },
 ];
 

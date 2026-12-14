@@ -60,6 +60,7 @@ export function zeroUsageFold(): Omit<DayFold, "mergeFailed"> {
     refusalsByRole: {},
     cutOffRunsByRole: {},
     selfCheckRevertedRunsByRole: {},
+    highFrictionRunsByRole: {},
     checkDurationsMs: [],
     checkFailures: 0,
     mergeWaitsMs: [],
@@ -147,6 +148,10 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
   if (ev.result === "refused") addTo(target.refusalsByRole, role, 1);
   if (ev.cutOff === true) addTo(target.cutOffRunsByRole, role, 1);
   if (ev.selfCheckReverted === true) addTo(target.selfCheckRevertedRunsByRole, role, 1);
+  // A high-friction run is a changed run that burned past both thrash thresholds (turns and
+  // wall clock, frictionSnapshot in src/run/run-stage.ts) — the report's difficulty trend, a
+  // parallel tally never subtracted from runsByRole, like the two above.
+  if (ev.highFriction === true) addTo(target.highFrictionRunsByRole, role, 1);
   if (target.runs !== undefined) target.runs++;
 }
 

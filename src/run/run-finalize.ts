@@ -243,6 +243,11 @@ function logRunEnd(
     // the digest prices it as its own loss cause. Omitted when false, so a normal run — and
     // every run_end written by an older build — renders byte-identically.
     ...(outcome.selfCheckReverted === true ? { selfCheckReverted: true } : {}),
+    // The high-friction flag: the run's authoring burned past both thrash thresholds (turns
+    // and wall clock — frictionSnapshot, src/run/run-stage.ts), so the review gate reads it as
+    // difficulty. Omitted when false, so a routine run — and every run_end written by an older
+    // build — renders byte-identically.
+    ...(outcome.highFriction === true ? { highFriction: true } : {}),
     ...usageFragment(state.generatedTokens, usage.costUsd, usage.notionalCostUsd),
     ...(Object.keys(providerCost).length > 0 ? { providerCost } : {}),
     // The billing answer the run's runs reported, so the report can tell notional spend from

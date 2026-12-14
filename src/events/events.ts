@@ -42,7 +42,7 @@ export interface HarnessEvent {
   source: string;
   type:
     | "run_start" // carries run; model when one is configured — the selector string (formatModelSelector) of the config the run starts on (the budget fallback included)
-    | "run_end" // carries run, the run's usage, its peakContextTokens (its largest single-request context, when the run reported one), providerCost, billing/agent (when the run reported billing or rate windows), cutOff (when the agent was truncated at the model's context ceiling and the next run resumes its session), selfCheckReverted (when the pre-queue self-check's fix-up reverted the whole change), and its wall-clock span
+    | "run_end" // carries run, the run's usage, its peakContextTokens (its largest single-request context, when the run reported one), providerCost, billing/agent (when the run reported billing or rate windows), cutOff (when the agent was truncated at the model's context ceiling and the next run resumes its session), selfCheckReverted (when the pre-queue self-check's fix-up reverted the whole change), highFriction (when the run's authoring burned past both thrash thresholds — turns and wall clock), and its wall-clock span
     | "merge_queued" // a changed run pinned its commit and enqueued it for the orchestrator's merge slot (merge queue 3/5); carries sha + summary
     | "merge_cancelled" // an operator cancelled a waiting merge (the departed `tumwater queue --cancel`); carries commit + summary
     | "merge_topped" // an operator moved a waiting merge to the front (the departed `tumwater queue --top`); carries commit + summary
