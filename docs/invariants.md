@@ -383,7 +383,8 @@ stay staged). Your cancel, edit, and question answer (`--cancel`, `--edit`, `que
 **Guarantee.** `tumwater stop --in` writes `.tumwater/stop-at.json`; the running team's
 `armScheduledStopWatch` calls its stop closure exactly once when `until` passes and removes the
 marker first. A fresh unsupervised `tumwater start` clears a stale marker. `scheduledStopAt` never
-throws: a missing, torn, or non-finite marker reads as no stop.
+throws: a missing, torn, or corrupt-deadline marker (non-finite, negative, or past Date's
+range) reads as no stop.
 
 **Binds.** `src/team/team-state.ts` (`scheduleStop`, `scheduledStopAt`, `cancelScheduledStop`), `src/cli/cli-start.ts` (`armScheduledStopWatch`).
 
@@ -3812,13 +3813,15 @@ listed roles' shared files".
 ### INV-AV1: the team marker's presence is the pause, and a missing or expired one never throws
 
 **Guarantee.** A missing or expired team marker reads as unpaused and never throws; a
-non-finite `until` reads as an indefinite pause, never a countdown.
+corrupt `until` — non-finite, negative, or past Date's range — reads as an indefinite pause,
+never a countdown.
 
 **Binds.** `src/team/team-state.ts` (`standingMarker`, `isTeamPaused`, `pausedUntil`).
 
 **Pinned by.** `test/team-state.test.ts` — "isTeamPaused reads false with no .tumwater dir and no
 marker", "an expired team deadline reads as unpaused everywhere and a re-pause starts fresh", "a
-non-finite team deadline reads as an indefinite pause, never a bogus countdown".
+non-finite team deadline reads as an indefinite pause, never a bogus countdown", "a
+past-Date-range or negative team deadline reads as an indefinite pause".
 
 ### INV-AV2: pauseTeam reports whether it changed state and keeps one folded reason
 

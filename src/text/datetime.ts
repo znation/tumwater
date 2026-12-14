@@ -161,8 +161,10 @@ export function isDateInstant(ms: number): boolean {
  * null, making the claim incomplete so the slot frees) and readSlotRecord (`pinnedAt`,
  * `lastReleasedAt` → null, the file's absent form); git/worktree-use.ts's
  * readWorktreeRecord (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a
- * never-seen worktree the reclaim pass reseeds — or the field); and
- * runner/runner-state-load.ts's healStamp (every RunnerState stamp → 0). */
+ * never-seen worktree the reclaim pass reseeds — or the field); runner/runner-state-load.ts's
+ * healStamp (every RunnerState stamp → 0); and team/team-state.ts's pause-marker reads (the
+ * team and paused-roles markers' `until`, and `scheduledStopAt`'s deadline → undefined, a
+ * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable one). */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
   const n = nonNegativeNumber(value, null);
   return typeof n === "number" && isDateInstant(n) ? n : fallback;

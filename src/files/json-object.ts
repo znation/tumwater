@@ -69,8 +69,9 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * contextNote (usedTokens, usedWindow → null), pi-extension/context-shake.ts's percentOf
  * (tokens, contextWindow → null), merge/merge-queue.ts's isMergeEntry (run, enqueuedAt,
  * revisionRound → null), dateStamp in text/datetime.ts (the stamp counterpart — leases'
- * `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's `lastUsedAt`/`reclaimedAt`,
- * and RunnerState's stamps — which floors through this function before its range test),
+ * `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's `lastUsedAt`/`reclaimedAt`, the
+ * pause markers' `until`, and RunnerState's stamps — which floors through this function before
+ * its range test),
  * git/slots-state.ts's isSlotLease (pid → null),
  * text/phrases.ts's restartHoldStagePhrase (a drain's run count → null); and
  * agent/claude/claude-stream.ts's canonicalUsage (each wire usage

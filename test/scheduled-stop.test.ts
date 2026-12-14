@@ -36,13 +36,19 @@ test("stop --cancel drops the marker, reports twice-over, and rejects --in", asy
   assert.equal(cancelScheduledStop(root), false);
 });
 
-test("scheduledStopAt reads a torn or non-finite marker as undefined", () => {
+test("scheduledStopAt reads a torn or corrupt-deadline marker as undefined", () => {
   const root = tmpdir();
   fs.mkdirSync(scheduledStopPath(root).replace(/[/\\][^/\\]+$/, ""), { recursive: true });
   fs.writeFileSync(scheduledStopPath(root), "{ torn");
   assert.equal(scheduledStopAt(root), undefined);
   fs.writeFileSync(scheduledStopPath(root), JSON.stringify({ until: "soon" }));
   assert.equal(scheduledStopAt(root), undefined);
+  // A finite past-Date-range deadline (one digit past Date's ±8.64e15) and a negative one are
+  // corrupt the same way: no stop scheduled — never a phantom countdown or an instant stop.
+  fs.writeFileSync(scheduledStopPath(root), JSON.stringify({ until: 1e16 }));
+  assert.equal(scheduledStopAt(root), undefined, "a past-Date-range deadline is no deadline");
+  fs.writeFileSync(scheduledStopPath(root), JSON.stringify({ until: -5 }));
+  assert.equal(scheduledStopAt(root), undefined, "a negative deadline is no stop, not an instant one");
 });
 
 test("armScheduledStopWatch fires once for a passed marker and consumes it", async (t) => {

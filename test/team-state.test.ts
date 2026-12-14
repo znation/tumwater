@@ -10,6 +10,7 @@ import {
   pauseRole,
   pausedReason,
   pausedRoles,
+  pausedRolesUntil,
   pausedUntil,
   scheduledWake,
   scheduledWakes,
@@ -297,6 +298,32 @@ test("a non-finite team deadline reads as an indefinite pause, never a bogus cou
   fs.writeFileSync(pausedPath(root), `{"at":${Date.now()},"until":1e999}`);
   assert.equal(isTeamPaused(root), true, "a corrupt deadline must not resume the team");
   assert.equal(pausedUntil(root), undefined, "a non-finite deadline is no deadline for the badge");
+});
+
+test("a past-Date-range or negative team deadline reads as an indefinite pause", () => {
+  const root = tmpdir();
+  ensureParentDir(pausedPath(root));
+  ensureParentDir(pausedRolesPath(root));
+  // `1e16` is finite — one digit past Date's ±8.64e15 range, year 318870 — so a finiteness
+  // check keeps it and the badge would count down to a date no clock can reach; dateStamp's
+  // range test drops it exactly as the `1e999` above. A negative deadline is corrupt the same
+  // way, and must not read as expired (which would resume the team).
+  fs.writeFileSync(pausedPath(root), `{"at":${Date.now()},"until":1e16}`);
+  assert.equal(isTeamPaused(root), true, "a past-range deadline must not resume the team");
+  assert.equal(pausedUntil(root), undefined, "no countdown for a date no clock can reach");
+  fs.writeFileSync(pausedPath(root), `{"at":${Date.now()},"until":-5}`);
+  assert.equal(isTeamPaused(root), true, "a negative deadline is corrupt, not expired");
+  assert.equal(pausedUntil(root), undefined, "a negative deadline is no deadline for the badge");
+  // Date's exact max is a real instant and stays: the range test is inclusive at the edge.
+  fs.writeFileSync(pausedPath(root), `{"at":${Date.now()},"until":8.64e15}`);
+  assert.equal(pausedUntil(root), 8.64e15, "Date's exact max is kept, not dropped");
+  // The paused-roles marker shares the read: the set stays paused on no deadline.
+  fs.writeFileSync(
+    pausedRolesPath(root),
+    JSON.stringify({ roles: ["qa"], at: Date.now(), until: 1e16 }),
+  );
+  assert.deepEqual(pausedRoles(root), ["qa"], "the corrupted deadline leaves the set paused");
+  assert.equal(pausedRolesUntil(root), undefined, "the corrupt shared deadline is no deadline");
 });
 
 // The operator pause's why (`tumwater pause --reason <text>`): the marker carries the

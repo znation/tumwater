@@ -1,8 +1,9 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { finiteNumber, stringList } from "../files/json-object.js";
+import { stringList } from "../files/json-object.js";
 import { cachedJsonBodyByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { removeIfPresent, removeQuiet } from "../files/files.js";
 import { withStateLock } from "../concurrency/lock.js";
+import { dateStamp } from "../text/datetime.js";
 import { collapseWhitespace, truncate } from "../text/text.js";
 import { pausedPath, pausedRolesLockPath, pausedRolesPath, scheduledStopPath } from "../paths.js";
 import { pendingScheduledWakes } from "../operator/operator-requests.js";
@@ -90,14 +91,16 @@ export const PAUSE_REASON_MAX = 200;
  * and this read sits on the scheduler's per-cycle isTeamPaused poll and every dashboard
  * snapshot.
  *
- * A non-finite `until` (a hand edit's `1e999` parses to Infinity) is the same wrong-shape
- * read: it is dropped, so the marker stands as an indefinite pause rather than a pause that
- * never lapses with its countdown rendered `Infinityd`. The team stays stopped — a corrupt
- * deadline must not resume it — but it no longer claims a deadline no clock can reach. */
+ * A corrupt `until` — a hand edit's `1e999` (Infinity), a negative, or a past-Date-range
+ * finite one like `1e16` (one digit past Date's ±8.64e15 range, whose `new Date` is Invalid)
+ * — is the same wrong-shape read: dateStamp drops it, so the marker stands as an indefinite
+ * pause rather than a pause that never lapses with its countdown rendered `Infinityd` or
+ * `NaN`. The team stays stopped — a corrupt deadline must not resume it — but it no longer
+ * claims a deadline no clock can reach. */
 function standingMarker(path: string): PauseMarker | null {
   const m = readMarkerBody(path) as PauseMarker | null;
   if (!m || typeof m.at !== "number") return null;
-  const until = finiteNumber(m.until, undefined);
+  const until = dateStamp(m.until, undefined);
   if (until !== undefined && until <= Date.now()) return null;
   if (until === undefined) delete m.until;
   else m.until = until;
@@ -182,13 +185,12 @@ export function scheduleStop(root: string, untilMs: number): void {
   writeJsonAtomic(scheduledStopPath(root), { at: Date.now(), until: untilMs });
 }
 
-/** The scheduled stop's deadline (epoch ms), or undefined. Never throws: a missing, unreadable,
- * or non-finite marker reads as no stop scheduled. */
+/** The scheduled stop's deadline (epoch ms), or undefined. Never throws: a missing,
+ * unreadable, or corrupt-deadline marker (non-finite, negative, or past Date's ±8.64e15
+ * range) reads as no stop scheduled — never a phantom countdown or an instant stop. */
 export function scheduledStopAt(root: string): number | undefined {
   const body = readMarkerBody(scheduledStopPath(root)) as { until?: unknown } | null;
-  return body === null || typeof body.until !== "number" || !Number.isFinite(body.until)
-    ? undefined
-    : body.until;
+  return body === null ? undefined : dateStamp(body.until, undefined);
 }
 
 /** Drop the scheduled stop; returns whether a marker was there (resumeTeam's contract). */
@@ -239,10 +241,10 @@ export function scheduledWakes(root: string, now: number): { roles: string[]; at
 function readPausedRoles(path: string): { roles: string[]; until?: number } {
   const state = readMarkerBody(path) as { roles: unknown; at: number; until?: number } | null;
   if (!state) return { roles: [] };
-  // A non-finite `until` is ignored, the same wrong-shape read standingMarker applies: the
-  // set stays paused, but on no deadline, so a corrupt value cannot expire the roles it was
-  // meant to hold.
-  const until = finiteNumber(state.until, undefined);
+  // A corrupt `until` is ignored, the same wrong-shape read standingMarker applies (dateStamp
+  // drops non-finite, negative, or past-Date-range values): the set stays paused, but on no
+  // deadline, so a corrupt value cannot expire the roles it was meant to hold.
+  const until = dateStamp(state.until, undefined);
   if (until !== undefined && until <= Date.now()) return { roles: [] };
   return { roles: stringList(state.roles).map((r) => canonicalRoleId(r)), until };
 }
@@ -273,14 +275,15 @@ function withPausedRolesLock<T>(root: string, fn: () => T): T {
  * body from scratch, and dropping the field there silently converted the other paused roles'
  * timed pause into a standing one — the operator's `--for` auto-resume promise revoked by a
  * command that named a different role (BUGS.md 2026-09-30). undefined when the file is
- * missing, unreadable, or carries no `until` — or a non-numeric, non-finite, or already-
- * expired one, the same wrong-shape-reads-as-absent discipline standingMarker applies to the
+ * missing, unreadable, or carries no `until` — or a non-numeric, corrupt (non-finite,
+ * negative, or past-Date-range), or already-expired one, the same wrong-shape-reads-as-absent
+ * discipline standingMarker applies to the
  * team marker. Dropping a non-finite value here matters beyond the read: a rewrite carries
  * this value into the next marker body, where JSON.stringify turns Infinity into null — which
  * the expiry rule then reads as a past deadline and resumes every role. */
 function standingRolesUntil(path: string): number | undefined {
   const state = readJsonFile<{ until?: unknown }>(path);
-  const until = finiteNumber(state?.until, undefined);
+  const until = dateStamp(state?.until, undefined);
   return until !== undefined && until > Date.now() ? until : undefined;
 }
 
