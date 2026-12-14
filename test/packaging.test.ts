@@ -115,6 +115,20 @@ test("every release prepends the token warning and the hand-written notes", () =
   assert.ok(yml.includes("Require release notes for this tag"), "release.yml must guard the notes before publishing");
 });
 
+test("a release publishes the Paseo plugin in its own job, only when its version is new on npm", () => {
+  const yml = fs.readFileSync(
+    new URL("../../.github/workflows/release.yml", import.meta.url),
+    "utf8",
+  );
+  const job = yml.slice(yml.indexOf("  publish-paseo-plugin:"));
+  assert.ok(job.length < yml.length, "release.yml must define the publish-paseo-plugin job");
+  assert.ok(job.includes("needs: publish"), "the plugin publishes after tumwater's own publish");
+  assert.ok(job.includes('npm view "tumwater-paseo@${version}"'), "a version already on npm is skipped");
+  assert.ok(job.includes("npm publish --access public --provenance"), "OIDC publish with provenance, no token");
+  assert.ok(job.includes("working-directory: paseo-plugin"), "published from the plugin's directory");
+  assert.ok(!/NPM_TOKEN|NODE_AUTH_TOKEN/.test(job), "trusted publishing: no stored token");
+});
+
 test("a release attaches only its own version's tarball", () => {
   const yml = fs.readFileSync(
     new URL("../../.github/workflows/release.yml", import.meta.url),

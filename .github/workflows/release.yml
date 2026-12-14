@@ -73,3 +73,38 @@ jobs:
           # Attach this version's tarball by name: a `tumwater-*.tgz` glob also picked up a
           # stale tumwater-0.4.5.tgz committed to the repo and shipped it on v0.4.6.
           gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes --notes "$notes" "tumwater-${GITHUB_REF_NAME#v}.tgz"
+
+  # The Paseo plugin (paseo-plugin/, npm `tumwater-paseo`) versions on its own: this job publishes
+  # whatever version its package.json holds when npm does not have it yet, and does nothing when it
+  # does. It runs after the tumwater publish so the contract the plugin speaks is already on npm,
+  # and as its own job so a plugin problem never fails or reruns the tumwater release. Same OIDC
+  # trusted publishing as above: registered once with `npm trust github tumwater-paseo --file
+  # release.yml --repo znation/tumwater --allow-publish` (the workflow file name is what npm pins).
+  publish-paseo-plugin:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+      # `npm publish` with OIDC needs npm >= 11.5.1; Node's bundled npm is older.
+      - run: npm install -g npm@11
+      - name: Skip when this plugin version is already on npm
+        id: plan
+        run: |
+          version="$(node -p "require('./paseo-plugin/package.json').version")"
+          if npm view "tumwater-paseo@${version}" version >/dev/null 2>&1; then
+            echo "tumwater-paseo@${version} is already published; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Typecheck and audit the plugin
+        if: steps.plan.outputs.publish == 'true'
+        run: node scripts/paseo-plugin-check.mjs
+      - name: Publish tumwater-paseo
+        if: steps.plan.outputs.publish == 'true'
+        run: npm publish --access public --provenance
+        working-directory: paseo-plugin
