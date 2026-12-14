@@ -5,7 +5,8 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { submitPrompt } from "../src/inbox/inbox-submit.js";
 import { eventsLogPath, piLogPath } from "../src/paths.js";
-import { expectedTimestamp } from "./helpers/oracles.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { expectedTimestamp, oneLine } from "./helpers/oracles.js";
 import { makeRepo, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { cli, spawnCli } from "./helpers/cli-harness.js";
 import { assistantLine } from "./fixtures/pi-events.js";
@@ -307,6 +308,77 @@ test("logs --transcript --json prints the rendered lines as one document", async
   r = await cli(repo, "logs", "--transcript", "clean", "--json", "--grep", "turn one");
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), { transcript: [sep1, "  turn one"] });
+});
+
+// The logs topic's single --json brace list — the `--transcript` stanza's
+// `{ "transcript": [...] }` — and the document cmdLogsTranscript emits are one contract
+// written twice: the stanza promises --json "prints one { … } document of the rendered
+// lines", but nothing tied the list to the payload — a top-level key added to or renamed
+// in the transcript document without the help's list growing ships silent on the help
+// side, the drift class the init/questions/bug/plan/backlog/history/prompt/role/notify/
+// operator/diff/reviews keys-only checks were built to stop. The emitter's single-key
+// `{ transcript: jsonLines }` literal is module-private, so the payload is measured
+// through the CLI on the file's fixtures: the populated document's seed and the empty
+// document of a role that never ran, both deepEqual'd against the parsed list in insertion
+// order. The plain `logs --json` event stream is NDJSON and carries no brace list in the
+// topic, so this list is the topic's whole check.
+
+/** The logs topic's single --transcript brace list's keys: each token keeps its key side
+ * before the colon, its surrounding quotes and whitespace stripped — the stanza's key is
+ * double-quoted (`"transcript"`) and its value carries a `[...]` marker. A stanza
+ * rewording that breaks the extraction fails the count loudly, never passing silently. */
+function logsHelpFieldList(topic: string): string[] {
+  const lists = [...topic.matchAll(/\{([^}]*)\}/g)];
+  assert.ok(
+    lists.length === 1,
+    `the logs topic carries ${lists.length} brace lists, expected exactly one`,
+  );
+  return lists[0]![1]!
+    .split(",")
+    .map((item) => item.trim().split(":")[0]!.trim().replaceAll('"', ""))
+    .filter((word) => word.length > 0);
+}
+
+/** The init check's drift message, naming the document whose keys moved. */
+function assertLogsFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help logs' --transcript ${surface} field list drifted from the measured payload's keys — ` +
+      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("logs help's --transcript brace list deepEqual the measured --json payloads' keys", async () => {
+  const topic = helpTopic("logs");
+  assert.ok(topic, "the logs help topic is missing");
+  const helpList = logsHelpFieldList(oneLine(topic));
+
+  // The populated document: a seeded transcript, the whole-document test's shape.
+  const repo = makeRepo();
+  await initProject(repo, "transcript keys test");
+  writeLogLines(piLogPath(repo, "clean"), [
+    JSON.stringify({ type: "agent_start" }),
+    JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "turn one" }], stopReason: "stop" } }),
+  ]);
+  const populated = await cli(repo, "logs", "--transcript", "clean", "--json");
+  assert.equal(populated.code, 0);
+  assertLogsFields(
+    helpList,
+    Object.keys(JSON.parse(populated.stdout) as Record<string, unknown>),
+    "populated document",
+  );
+
+  // The empty document: a role that never ran answers an empty array, exit 0.
+  const emptyRepo = makeRepo();
+  await initProject(emptyRepo, "transcript keys empty test");
+  const empty = await cli(emptyRepo, "logs", "--transcript", "clean", "--json");
+  assert.equal(empty.code, 0);
+  assertLogsFields(
+    helpList,
+    Object.keys(JSON.parse(empty.stdout) as Record<string, unknown>),
+    "empty document",
+  );
 });
 
 test("logs --transcript --prompt shows each run's exact prompt and -n limits to the newest", async () => {
