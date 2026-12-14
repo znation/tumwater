@@ -340,6 +340,36 @@ test("a checkout whose state turns none is dropped and its child stopped", async
   assert.deepEqual(f.stopped, ["/repo"]);
 });
 
+test("a status toplevel rekeys the record, the watch child and the none drop to the repository root", async () => {
+  // The fake's default status answers toplevel null; this registry's status answers a toplevel,
+  // so every step must key on the toplevel, not the queried cwd (a subdirectory of the repo).
+  const states = new Map<string, string>([["/repo/sub", "running"]]);
+  const f = fake(states, {
+    status: async (cwd) => {
+      const state = states.get(cwd);
+      return state === undefined ? undefined : { state, toplevel: "/repo-root" };
+    },
+  });
+  await f.registry.remember("/repo/sub");
+  assert.deepEqual(readDoc(f.file).checkouts, [{ cwd: "/repo-root", tumwaterAgentIds: [] }]);
+  assert.deepEqual(
+    f.spawns.map((spawn) => spawn.cwd),
+    ["/repo-root"],
+  );
+
+  // A second subdirectory of the same repository shares the toplevel-keyed record and child.
+  states.set("/repo/other", "running");
+  await f.registry.remember("/repo/other");
+  assert.equal(readDoc(f.file).checkouts.length, 1);
+  assert.equal(f.spawns.length, 1);
+
+  // A none answer at the subdirectory drops the toplevel-keyed record and stops its child.
+  states.set("/repo/sub", "none");
+  await f.registry.remember("/repo/sub");
+  assert.deepEqual(readDoc(f.file).checkouts, []);
+  assert.deepEqual(f.stopped, ["/repo-root"]);
+});
+
 test("start drops remembered none checkouts and watches running, restarting and down ones", async () => {
   const file = path.join(tmpdir("paseo-plugin-checkouts-"), "checkouts.json");
   fs.writeFileSync(
