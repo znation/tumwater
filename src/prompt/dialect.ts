@@ -2,8 +2,9 @@
  * The only backend-specific prompt text (plans/agent-backends.md "What the pi extensions did,
  * per backend"). Everything else in the prompts already speaks in shell commands and "tool
  * calls"; what differs between pi and claude is the name of the notes tool and how each
- * backend's oversized tool output reaches the model, so those live behind a `PromptDialect`
- * that prompt.ts and prompt-followup.ts take as an optional argument.
+ * backend's oversized tool output reaches the model, so those live behind a `PromptDialect`:
+ * prompt.ts's builders take one as an optional argument, and prompt-followup.ts resolves the
+ * agent's via `dialectFor`.
  *
  * pi is the default dialect, and its text is byte-identical to the prompts before this module
  * existed: the pi dialect reuses the exact rule fragments, while claude's wording differs only
@@ -13,6 +14,10 @@
 
 import { CONTEXT_THRESHOLDS } from "../pi-extension/context-budget.js";
 
+/** The backend-specific prompt text: the fragments that differ per backend — the read tool's
+ * range names, the oversized-output rule, the backend-specific rules, and the context note —
+ * each documented at its member. prompt.ts's builders take one as an optional argument
+ * defaulting to PI_DIALECT; an unknown backend id reads PI_DIALECT through dialectFor. */
 export interface PromptDialect {
   /** The phrase naming the read tool's range parameters in the reading-budget rule. */
   readRange: string;

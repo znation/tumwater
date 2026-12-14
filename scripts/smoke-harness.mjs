@@ -8,6 +8,8 @@
 /** A named check that aborts the run on failure, so the first FAIL is the last output. */
 export class SmokeFailure extends Error {}
 
+/** The named check every smoke script prints: PASS on a true `ok`, else FAIL — naming
+ * `detail` when given — then a SmokeFailure, so the run ends at its first failed check. */
 export function check(name, ok, detail = "") {
   if (ok) {
     console.log(`PASS ${name}`);
