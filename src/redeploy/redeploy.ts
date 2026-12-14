@@ -5,7 +5,7 @@ import { liveConfig } from "../config/config.js";
 import { cachedBaselineVerdict, checkMainBaseline, mainIsGreen } from "../baseline/main-baseline.js";
 import { compileStaged, swapDist } from "../build/build-stage.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { dateStamp } from "../text/datetime.js";
+import { stampAtOrBefore } from "../text/datetime.js";
 import { ensureDetachedWorktree } from "../git/worktree.js";
 import { autoRestartStampPath, mirrorWorktreePath, witnessWorktreePath } from "../paths.js";
 import { type AutoRestartRecord, type RedeployDeps, RESTART_DRAIN_MAX_MS } from "./redeploy-policy.js";
@@ -26,9 +26,8 @@ import { type RedeployEvent, Redeployer, bestEffortLog } from "./redeployer.js";
 export function autoRestartRecord(root: string): AutoRestartRecord {
   const file = autoRestartStampPath(root);
   const stored = readJsonFile<{ at?: unknown }>(file)?.at;
-  const stamp = dateStamp(stored, null);
   return {
-    lastAt: typeof stamp === "number" && stamp <= Date.now() ? stamp : null,
+    lastAt: stampAtOrBefore(stored, null),
     record: (at) => writeJsonAtomic(file, { at }),
   };
 }

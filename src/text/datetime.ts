@@ -191,10 +191,33 @@ export function isDateInstant(ms: number): boolean {
  * epoch-ms conversion → dropped, never saved); and baseline/main-baseline.ts's
  * restoreGreenVerdict/restoreRedVerdict (a saved verdict's `checkedAt` → undefined, the field
  * absent, so the hourly full check reads as due now rather than never due — a past-range or
- * future stamp would otherwise anchor the cadence past every clock after every restart). */
+ * future stamp would otherwise anchor the cadence past every clock after every restart). This
+ * module's stampAtOrBefore is the shared wrapper for readers that also drop in-range future
+ * stamps: it calls dateStamp and adds the horizon. */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
   const n = nonNegativeNumber(value, null);
   return typeof n === "number" && isDateInstant(n) ? n : fallback;
+}
+
+/** Read an untrusted persisted EVENT stamp — one that records when something happened, never a
+ * deadline — with the reader's own horizon: `dateStamp`'s gates plus an in-range future check.
+ * Every writer stamps `Date.now()` at the write, so a stamp ahead of `now` was not written
+ * within any interval and reads as `fallback`: `dateStamp`'s range test admits an in-range
+ * future stamp, which would otherwise anchor a cooldown or cadence past every clock after
+ * every restart, or keep `now - stamp` negative below any idle window. `now` defaults to
+ * `Date.now()`; pass one shared instant when a reader derives several stamps from one clock
+ * read. Call sites, by the fallback each passes: git/worktree-use.ts's readWorktreeRecord
+ * (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a never-seen worktree the
+ * reclaim pass reseeds — or the field); model-check/model-check.ts's parseModelCheckEntry
+ * (`checkedAt` → undefined, the field absent so suspicion still re-probes) and
+ * readModelCheckStore (`savedAt` → null, not fresh); redeploy/redeploy.ts's autoRestartRecord
+ * (`at` → null, no completed restart yet); baseline/main-baseline.ts's
+ * restoreGreenVerdict/restoreRedVerdict (`checkedAt` → undefined, the hourly full check reads
+ * as due now). model-check's `probeAt` is a deadline-like back-off anchor with its own horizon
+ * (`now + maxRetryMs`, the earned back-off cap) and keeps its `dateStamp` read, deliberately. */
+export function stampAtOrBefore<T>(value: unknown, fallback: T, now: number = Date.now()): number | T {
+  const stamp = dateStamp(value, fallback);
+  return typeof stamp === "number" && stamp <= now ? stamp : fallback;
 }
 
 /** Local midnight of the day `offsetFromToday` days before `now` (0 = today): the day-count

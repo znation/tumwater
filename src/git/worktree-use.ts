@@ -12,7 +12,7 @@
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { isJsonObject } from "../files/json-object.js";
-import { dateStamp } from "../text/datetime.js";
+import { stampAtOrBefore } from "../text/datetime.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { tryOrWarn, TUMWATER_SOURCE } from "../events/events.js";
 import { worktreeUseLockPath, worktreeUsePath } from "../paths.js";
@@ -75,11 +75,9 @@ function liveEntry(dir: string): LiveEntry {
 function readWorktreeRecord(value: unknown): WorktreeUseRecord | null {
   if (!isJsonObject(value)) return null;
   const now = Date.now();
-  const lastUsedAt = dateStamp(value.lastUsedAt, undefined);
-  if (lastUsedAt === undefined || lastUsedAt > now) return null;
-  const rawReclaimedAt = dateStamp(value.reclaimedAt, undefined);
-  const reclaimedAt =
-    rawReclaimedAt !== undefined && rawReclaimedAt > now ? undefined : rawReclaimedAt;
+  const lastUsedAt = stampAtOrBefore(value.lastUsedAt, undefined, now);
+  if (lastUsedAt === undefined) return null;
+  const reclaimedAt = stampAtOrBefore(value.reclaimedAt, undefined, now);
   return reclaimedAt === undefined ? { lastUsedAt } : { lastUsedAt, reclaimedAt };
 }
 

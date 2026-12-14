@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, dateStamp, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, prunePhrase, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine } from "../src/text/datetime.js";
+import { DAY_MS, HOUR_MS, boundedWindowLine, clockHm, dateStamp, daysBetween, dayAt, dayKey, dayLabel, dayWindow, formatAge, formatClock, formatDate, formatTime, formatTimestamp, humanAgo, humanSeconds, humanUntil, monthDay, nextRunPhrase, pad2, prunePhrase, reportWindow, secondsSince, secondsUntil, secondsUntilUnixStamp, sinceWindowLine, stampAtOrBefore } from "../src/text/datetime.js";
 import { clockOf, dateOf } from "./helpers/oracles.js";
 
 // datetime.ts is the single home of local date/time formatting and calendar-day arithmetic
@@ -277,4 +277,25 @@ test("dateStamp's range test is inclusive at Date's exact max instant and reject
   assert.equal(dateStamp(-1, -1), -1, "a negative stamp reads as the fallback");
   assert.equal(dateStamp("1700000000000", -1), -1, "a non-number stamp reads as the fallback");
   assert.equal(dateStamp(Number.POSITIVE_INFINITY, -1), -1, "Infinity reads as the fallback");
+});
+
+test("stampAtOrBefore keeps stamps at or before now and drops an in-range future stamp to the fallback", () => {
+  // The future-record-stamp class: dateStamp's range test admits an in-range future stamp, so
+  // every event-stamp reader added its own `<= now` guard; this pins the shared one directly.
+  const now = 1_700_000_000_000;
+  assert.equal(stampAtOrBefore(now - 1000, undefined, now), now - 1000, "a past stamp is kept");
+  assert.equal(stampAtOrBefore(now, null, now), now, "a stamp exactly at now is kept (<=, not <)");
+  assert.equal(
+    stampAtOrBefore(now + 1, undefined, now),
+    undefined,
+    "one step into the future reads as the fallback",
+  );
+  assert.equal(
+    stampAtOrBefore(8640000000000000, null, now),
+    null,
+    "a past-Date-range stamp reads as the fallback via dateStamp",
+  );
+  assert.equal(stampAtOrBefore("x", 0, now), 0, "a non-number stamp reads as the fallback");
+  // The default horizon is the clock: without `now`, a future stamp still drops.
+  assert.equal(stampAtOrBefore(Date.now() + 60_000, null), null, "the default now drops a future stamp");
 });

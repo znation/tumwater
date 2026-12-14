@@ -12,7 +12,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
 import { modelChecksPath } from "../paths.js";
-import { dateStamp } from "../text/datetime.js";
+import { dateStamp, stampAtOrBefore } from "../text/datetime.js";
 import type { ModelCheckVerdict } from "./model-check-probe.js";
 
 /** `checking` until the first probe of the pair answers; `verified` once one did; `failed`
@@ -242,11 +242,10 @@ function parseModelCheckEntry(pair: string, v: unknown, policy: ModelCheckPolicy
   const probeAt =
     typeof rawProbeAt === "number" && rawProbeAt > now + policy.maxRetryMs ? corruptProbeAt : rawProbeAt;
   const retryMs = finiteNumber(v.retryMs, 0);
-  // checkedAt records when the pair was last answered, never a deadline: an in-range future
-  // stamp keeps `now - checkedAt` negative and would silence suspicion, so it reads as absent.
-  const rawCheckedAt = dateStamp(v.checkedAt, undefined);
-  const checkedAt =
-    typeof rawCheckedAt === "number" && rawCheckedAt > now ? undefined : rawCheckedAt;
+  // checkedAt records when the pair was last answered, never a deadline: stampAtOrBefore's
+  // horizon drops an in-range future stamp (which keeps `now - checkedAt` negative and would
+  // silence suspicion) to the field's absent form.
+  const checkedAt = stampAtOrBefore(v.checkedAt, undefined, now);
   const rawFailures = finiteNumber(v.failures, 0);
   const reason = v.reason === "no reply" || v.reason === "wrong answer" ? v.reason : undefined;
   const reply = typeof v.reply === "string" ? v.reply : undefined;
@@ -283,10 +282,10 @@ export function readModelCheckStore(root: string, policy: ModelCheckPolicy = MOD
       if (e !== undefined) pairs[pair] = e;
     }
   }
-  const rawSavedAt = rec === null ? null : dateStamp(rec.savedAt, null);
-  // A stamp ahead of the reading clock was not written within any interval: it reads as no
-  // stamp, so the gate re-opens the store instead of trusting verdicts it cannot date.
-  const savedAt = typeof rawSavedAt === "number" && rawSavedAt > Date.now() ? null : rawSavedAt;
+  // A stamp ahead of the reading clock was not written within any interval: stampAtOrBefore's
+  // horizon reads it as no stamp, so the gate re-opens the store instead of trusting verdicts
+  // it cannot date.
+  const savedAt = rec === null ? null : stampAtOrBefore(rec.savedAt, null);
   return { pairs, savedAt };
 }
 
