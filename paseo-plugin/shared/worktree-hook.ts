@@ -5,6 +5,8 @@
  * stays thin — this module imports neither the SDK nor zod, so the root suite drives it the
  * way the agent-tool-map and provider-update halves are driven. */
 
+import { errorMessage } from "./text.js";
+
 /** A parsed `tumwater paseo …` answer, structurally the shell's `TumwaterAnswer`: a value,
  * or the sentence to show when there is none. */
 export type WorktreeCopyAnswer = { ok: true; value: unknown } | { ok: false; message: string };
@@ -32,8 +34,6 @@ export async function runWorktreeCopyHook(
     if (!answer.ok)
       log(`[tumwater] no tumwater.json copy into ${fields.path}: ${answer.message}`);
   } catch (error) {
-    log(
-      `[tumwater] no tumwater.json copy into ${fields.path}: ${String(error instanceof Error ? error.message : error)}`,
-    );
+    log(`[tumwater] no tumwater.json copy into ${fields.path}: ${errorMessage(error)}`);
   }
 }

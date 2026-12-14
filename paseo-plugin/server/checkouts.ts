@@ -16,6 +16,7 @@
  * queue drain so no late remember respawns a child after cleanup. */
 
 import type { CheckoutsDocument, CheckoutRecord } from "../shared/settings.js";
+import { errorMessage } from "../shared/text.js";
 import { loadCheckoutsDocument, saveCheckoutsDocument } from "./settings-file.js";
 import {
   parseWatchLine,
@@ -125,10 +126,6 @@ interface WatchSession {
   consecutiveFailures: number;
   stopping: boolean;
   timer: (() => void) | undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Build the registry over the injected environment: it loads the checkouts document up
