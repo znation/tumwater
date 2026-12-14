@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check, compareVersions, makeSmokeRepo } from "./smoke-harness.mjs";
+import { SmokeFailure, check, compareVersions, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -97,12 +97,11 @@ try {
 
   step(`codex CLI present (>= ${CODEX_MIN_VERSION})`, async () => {
     const resolved = codexBackend.resolveBin(BASE);
-    const versionOut = spawnSync(resolved.bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
-    const version = /(\d+\.\d+\.\d+)/.exec(versionOut.stdout ?? "")?.[1];
+    const { version, detail } = probeCliVersion(resolved.bin);
     check(
       `codex CLI present (>= ${CODEX_MIN_VERSION})`,
       version !== undefined && compareVersions(version, CODEX_MIN_VERSION) >= 0,
-      versionOut.error?.message ?? `version=${version ?? versionOut.stdout?.trim() ?? "<none>"}`,
+      detail,
     );
   });
 

@@ -1,6 +1,7 @@
 // Shared harness for the four opt-in smoke scripts (smoke:claude / :opencode / :codex /
 // :paseo in package.json): the named-check idiom every one of them prints, the dotted
-// version comparison two of them do, and the throwaway git repo three of them set up. Every
+// version comparison two of them do, the `--version` probe three of them run, and the
+// throwaway git repo three of them set up. Every
 // script carried byte-identical copies of the parts it used; this is their single home. Not a
 // test fixture: these scripts run by hand against the compiled build and the real CLIs, which
 // is why nothing here imports from dist/ — only the node built-ins the skeleton needs.
@@ -36,6 +37,20 @@ export function check(name, ok, detail = "") {
   }
   console.log(`FAIL ${name}${detail ? `: ${detail}` : ""}`);
   throw new SmokeFailure(name);
+}
+
+/** Probe a resolved CLI binary's version: spawn `<bin> --version` and capture the first
+ * dotted-semver token in stdout (opencode prints a `v` prefix; the capture sits outside it,
+ * so one regex serves all three). Returns `{ version, detail }`: `version` is undefined when
+ * the spawn failed or printed no semver, and `detail` is the failure text a check should name
+ * — the spawn error when there is one, else the version-less stdout. The caller keeps its own
+ * gate (a floor comparison or a major-version match). Used by smoke-claude, smoke-codex and
+ * smoke-opencode. */
+export function probeCliVersion(bin) {
+  const versionOut = spawnSync(bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
+  const version = /(\d+\.\d+\.\d+)/.exec(versionOut.stdout ?? "")?.[1];
+  const detail = versionOut.error?.message ?? `version=${version ?? versionOut.stdout?.trim() ?? "<none>"}`;
+  return { version, detail };
 }
 
 /** Compare dotted numeric versions; 2.1.295 vs 2.1.280 -> positive. */

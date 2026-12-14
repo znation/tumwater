@@ -8,11 +8,10 @@
 //
 // Every check prints a named PASS/FAIL and the script exits nonzero on the FIRST failure.
 // Run the compiled build first: `npm run build && npm run smoke:opencode`.
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check, makeSmokeRepo } from "./smoke-harness.mjs";
+import { SmokeFailure, check, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -71,12 +70,11 @@ try {
 
   // 0. The CLI is present; a version below 2.0.32 (or a 1.x binary) would refuse the invocations
   //    below, so the harness's own gate is exercised first.
-  const versionOut = spawnSync(resolved.bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
-  const version = /v(\d+\.\d+\.\d+)/.exec(versionOut.stdout ?? "")?.[1];
+  const { version, detail } = probeCliVersion(resolved.bin);
   check(
     "opencode CLI present (v2)",
     version !== undefined && Number.parseInt(version.split(".")[0], 10) === 2,
-    versionOut.error?.message ?? `version=${version ?? versionOut.stdout?.trim() ?? "<none>"}`,
+    detail,
   );
 
   // Seed the catalog cache for the free model so the run prices against it and the last check

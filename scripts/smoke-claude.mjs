@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check, compareVersions, makeSmokeRepo } from "./smoke-harness.mjs";
+import { SmokeFailure, check, compareVersions, makeSmokeRepo, probeCliVersion } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -103,13 +103,12 @@ try {
 
   // 1. The CLI is present and new enough for the gated default models (finding 9: an old CLI
   //    refuses Opus and misprices Haiku, and team runs never auto-update).
-  const versionOut = spawnSync(resolved.bin, ["--version"], { encoding: "utf8", timeout: 30_000 });
-  const version = /(\d+\.\d+\.\d+)/.exec(versionOut.stdout ?? "")?.[1];
+  const { version, detail } = probeCliVersion(resolved.bin);
   const floor = claudeBackend.minVersion?.(MODEL.default) ?? "0.0.0";
   check(
     `claude CLI present and >= ${floor}`,
     version !== undefined && compareVersions(version, floor) >= 0,
-    versionOut.error?.message ?? `version=${version ?? versionOut.stdout?.trim() ?? "<none>"}`,
+    detail,
   );
 
   // 2. One call on each default model, so a CLI too old for one fails here and not in the
