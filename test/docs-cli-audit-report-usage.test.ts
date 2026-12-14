@@ -28,36 +28,15 @@
 // file pins the doc's claims about the same emitters. Tests only; no behavior change.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cmdReport } from "../src/report/report.js";
 import { renderReportMarkdown } from "../src/report/report-render.js";
-import { runInCliIo, type CliIo } from "../src/terminal.js";
-import { writeEvents } from "./fixtures/log-fixtures.js";
+import { writeEvents, roleEvent } from "./fixtures/log-fixtures.js";
 import { makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { mkReport, mkReportDay } from "./fixtures/report-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
-import { atLocalTs, dayKey, todayTs, HOUR } from "./helpers/oracles.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
+import { atLocalTs, dayKey, daysAgoKey, todayTs, HOUR } from "./helpers/oracles.js";
+import { reportRun, lineOf } from "./helpers/report-run.js";
 
 const MIN = 60_000;
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
-
-/** Drive cmdReport inside a runInCliIo capture: the stdout text the CLI prints and the exit
- * code (a flag refusal throws CliExit in scope). The day forms never fail on a fixture repo,
- * so the code stays 0 in every case below — the capture keeps the seam honest. */
-async function reportRun(root: string, args: string[]): Promise<{ out: string; code: number }> {
-  let out = "";
-  const io: CliIo = { cwd: root, out: (text) => void (out += text), err: () => {} };
-  let code = 0;
-  try {
-    await runInCliIo(io, () => cmdReport(root, args));
-  } catch (e) {
-    code = (e as { code?: number }).code ?? 1;
-  }
-  return { out, code };
-}
 
 /** The report's `--json` payload for the args below, parsed: the totals fields the row's
  * json claims name (`heldByGateMs`/`heldByRoleCapMs`/`heldByProviderMs`/filings). */
@@ -75,25 +54,6 @@ async function reportJson(root: string, args: string[]): Promise<ReportJson> {
   const r = await reportRun(root, [...args, "--json"]);
   assert.equal(r.code, 0, `expected exit 0 for report ${args.join(" ")}:\n${r.out}`);
   return JSON.parse(r.out) as ReportJson;
-}
-
-/** One report line by its bold label, or undefined when the window printed no such line —
- * the zero-means-absent rule's read side: a label the emitter dropped reads undefined. */
-function lineOf(out: string, label: string): string | undefined {
-  return out.split("\n").find((l) => l.startsWith(`**${label}:**`));
-}
-
-/** One fixture event: the writer's role id rides the legacy `loop` field the reader maps to
- * `source` (the same shape report-cli.test.ts seeds), stamped `ts`. */
-function ev(ts: number, role: string, rest: Record<string, unknown>): Record<string, unknown> {
-  return { ts, loop: role, ...rest }; // retired-name-ok: legacy event field in a fixture
-}
-
-/** The local-day key `n` days before today, from raw date parts (the oracles' rule). */
-function daysAgoKey(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return dayKey(d.getTime());
 }
 
 /** The `MM-DD` half of a day key — the cameo cell's date prefix, the row's day shape read
@@ -116,14 +76,14 @@ test("the row's held wall-clock by gate: the four gates hold in the row's order,
   // exact whole durations on every day of the year: budget 2h, quiet hours 8h, disk floor
   // 30m, maintenance 1h — the gate order GATE_HOLD_PAIRS fixes.
   writeEvents(root, [
-    ev(atLocalTs(1, 9), "feature", { type: "budget_paused" }),
-    ev(atLocalTs(1, 11), "feature", { type: "budget_resumed" }),
-    ev(atLocalTs(1, 10), "feature", { type: "quiet_hours_started" }),
-    ev(atLocalTs(1, 18), "feature", { type: "quiet_hours_ended" }),
-    ev(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "disk_low" }),
-    ev(atLocalTs(1, 14), "feature", { type: "disk_ok" }),
-    ev(atLocalTs(1, 6), "feature", { type: "maintenance_quota_hold" }),
-    ev(atLocalTs(1, 7), "feature", { type: "maintenance_quota_resumed" }),
+    roleEvent(atLocalTs(1, 9), "feature", { type: "budget_paused" }),
+    roleEvent(atLocalTs(1, 11), "feature", { type: "budget_resumed" }),
+    roleEvent(atLocalTs(1, 10), "feature", { type: "quiet_hours_started" }),
+    roleEvent(atLocalTs(1, 18), "feature", { type: "quiet_hours_ended" }),
+    roleEvent(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "disk_low" }),
+    roleEvent(atLocalTs(1, 14), "feature", { type: "disk_ok" }),
+    roleEvent(atLocalTs(1, 6), "feature", { type: "maintenance_quota_hold" }),
+    roleEvent(atLocalTs(1, 7), "feature", { type: "maintenance_quota_resumed" }),
   ]);
 
   const team = await reportRun(root, ["--days", "2"]);
@@ -158,10 +118,10 @@ test("the row's `Held by role caps` claim: names by role, narrows to the scoped 
   const root = makeRepo();
   // feature held 2h, bugfix held 1h — the ranking must put feature (more held ms) first.
   writeEvents(root, [
-    ev(atLocalTs(1, 9), "feature", { type: "role_cap_paused", role: "feature" }),
-    ev(atLocalTs(1, 11), "feature", { type: "role_cap_resumed", role: "feature" }),
-    ev(atLocalTs(1, 13), "bugfix", { type: "role_cap_paused", role: "bugfix" }),
-    ev(atLocalTs(1, 14), "bugfix", { type: "role_cap_resumed", role: "bugfix" }),
+    roleEvent(atLocalTs(1, 9), "feature", { type: "role_cap_paused", role: "feature" }),
+    roleEvent(atLocalTs(1, 11), "feature", { type: "role_cap_resumed", role: "feature" }),
+    roleEvent(atLocalTs(1, 13), "bugfix", { type: "role_cap_paused", role: "bugfix" }),
+    roleEvent(atLocalTs(1, 14), "bugfix", { type: "role_cap_resumed", role: "bugfix" }),
   ]);
 
   const team = await reportRun(root, ["--days", "2"]);
@@ -181,7 +141,7 @@ test("the row's `Held by role caps` claim: names by role, narrows to the scoped 
 
   // Absent when no role was held: a hold-free window prints no line and carries no key.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(10 * MIN), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(10 * MIN), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietRun = await reportRun(quiet, ["--days", "2"]);
   assert.equal(lineOf(quietRun.out, "Held by role caps"), undefined, "a hold-free window still prints the line");
   const quietJson = await reportJson(quiet, ["--days", "2"]);
@@ -203,10 +163,10 @@ test("the row's `Held by provider holds` claim: names the rate-limit pairs by pr
   const root = makeRepo();
   // The provider-less hold (pi's default) keys as `default`; the named provider keys itself.
   writeEvents(root, [
-    ev(atLocalTs(1, 8), "feature", { type: "rate_limit_hold" }),
-    ev(atLocalTs(1, 10), "feature", { type: "rate_limit_resumed" }),
-    ev(atLocalTs(1, 13), "feature", { type: "rate_limit_hold", provider: "deepinfra" }),
-    ev(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "rate_limit_resumed", provider: "deepinfra" }),
+    roleEvent(atLocalTs(1, 8), "feature", { type: "rate_limit_hold" }),
+    roleEvent(atLocalTs(1, 10), "feature", { type: "rate_limit_resumed" }),
+    roleEvent(atLocalTs(1, 13), "feature", { type: "rate_limit_hold", provider: "deepinfra" }),
+    roleEvent(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "rate_limit_resumed", provider: "deepinfra" }),
   ]);
 
   const team = await reportRun(root, ["--days", "2"]);
@@ -226,7 +186,7 @@ test("the row's `Held by provider holds` claim: names the rate-limit pairs by pr
 
   // Absent when no provider held.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(10 * MIN), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(10 * MIN), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietRun = await reportRun(quiet, ["--days", "2"]);
   assert.equal(lineOf(quietRun.out, "Held by provider holds"), undefined, "a hold-free window still prints the line");
   const quietJson = await reportJson(quiet, ["--days", "2"]);
@@ -242,9 +202,9 @@ test("the row's median merge wait: enqueue-to-merged from merge_done.queuedMs, p
   // Three landed merges today; the lower median of [60s, 120s, 300s] is the 120s sample.
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "merge_done", commit: "a1", queuedMs: 60_000 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "merge_done", commit: "b2", queuedMs: 120_000 }),
-    ev(todayTs(HOUR), "feature", { type: "merge_done", commit: "c3", queuedMs: 300_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "merge_done", commit: "a1", queuedMs: 60_000 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "merge_done", commit: "b2", queuedMs: 120_000 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "merge_done", commit: "c3", queuedMs: 300_000 }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Merge wait median"), `**Merge wait median:** ${md(today)} 2m`);
@@ -260,9 +220,9 @@ test("the row's median merge-slot time: verification start to outcome from merge
   const root = makeRepo();
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "merge_done", commit: "a1", durationMs: 900_000 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "merge_done", commit: "b2", durationMs: 1_800_000 }),
-    ev(todayTs(HOUR), "feature", { type: "merge_done", commit: "c3", durationMs: 3_600_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "merge_done", commit: "a1", durationMs: 900_000 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "merge_done", commit: "b2", durationMs: 1_800_000 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "merge_done", commit: "c3", durationMs: 3_600_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(team, "Merge slot median"), `**Merge slot median:** ${md(today)} 30m`);
@@ -280,9 +240,9 @@ test("the row's median run duration: from run_end.durationMs, team report only",
   const root = makeRepo();
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", durationMs: 300_000 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 2, result: "changed", durationMs: 600_000 }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed", durationMs: 900_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", durationMs: 300_000 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 2, result: "changed", durationMs: 600_000 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed", durationMs: 900_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(team, "Run duration median"), `**Run duration median:** ${md(today)} 10m`);
@@ -300,13 +260,13 @@ test("the row's median review duration: review_verdict approvals and review_reje
   const root = makeRepo();
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "reviewer", { type: "review_verdict", run: 1, verdict: "approved", durationMs: 600_000 }),
-    ev(todayTs(3 * HOUR), "reviewer", { type: "review_rejected", run: 2, reasons: ["sloppy"], durationMs: 900_000 }),
+    roleEvent(todayTs(4 * HOUR), "reviewer", { type: "review_verdict", run: 1, verdict: "approved", durationMs: 600_000 }),
+    roleEvent(todayTs(3 * HOUR), "reviewer", { type: "review_rejected", run: 2, reasons: ["sloppy"], durationMs: 900_000 }),
     // A duration-less rejection (a build pre-check's) contributes no sample.
-    ev(todayTs(2 * HOUR), "reviewer", { type: "review_rejected", run: 3, reasons: ["sloppy"] }),
+    roleEvent(todayTs(2 * HOUR), "reviewer", { type: "review_rejected", run: 3, reasons: ["sloppy"] }),
     // The merge check median's samples: two passing full-suite merge checks.
-    ev(todayTs(5 * HOUR), "feature", { type: "build_check", status: "passed", scope: "merge", durationMs: 1_200_000 }),
-    ev(todayTs(4 * HOUR + 30 * MIN), "feature", { type: "build_check", status: "passed", scope: "merge", durationMs: 2_400_000 }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "build_check", status: "passed", scope: "merge", durationMs: 1_200_000 }),
+    roleEvent(todayTs(4 * HOUR + 30 * MIN), "feature", { type: "build_check", status: "passed", scope: "merge", durationMs: 2_400_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   // The lower median of [600s, 900s] is the 600s sample; the check median's lower median of
@@ -349,8 +309,8 @@ test("the row's red full-suite merge checks: each day's count of red full-suite 
   const root = makeRepo();
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "build_check", status: "failed", scope: "merge", durationMs: 30_000 }),
-    ev(todayTs(HOUR), "bugfix", { type: "build_check", status: "failed", scope: "merge", durationMs: 30_000 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "build_check", status: "failed", scope: "merge", durationMs: 30_000 }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "build_check", status: "failed", scope: "merge", durationMs: 30_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(team, "Red merge checks"), `**Red merge checks:** ${md(today)} ×2`);
@@ -370,8 +330,8 @@ test("the row's main-red wall-clock: how long main had no passing full check, fr
   // A red hold opens the spell at 13:00 and a passing full check closes it at 13:30: the
   // day's red wall-clock is the 30m span.
   writeEvents(root, [
-    ev(atLocalTs(1, 13), "tumwater", { type: "main_red_hold" }),
-    ev(atLocalTs(1, 13) + 30 * MIN, "tumwater", { type: "main_check", status: "passed", durationMs: 60_000 }),
+    roleEvent(atLocalTs(1, 13), "tumwater", { type: "main_red_hold" }),
+    roleEvent(atLocalTs(1, 13) + 30 * MIN, "tumwater", { type: "main_check", status: "passed", durationMs: 60_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(team, "Main red"), `**Main red:** ${md(yesterday)} 30m`);
@@ -390,8 +350,8 @@ test("the row's main red by test: the failing tests main's red checks named, ran
   writeEvents(root, [
     // test-b twice, then test-a, test-m and test-z once each: the count ranking puts test-b
     // first and the 1-count names tie-break alphabetically (test-a before test-m before test-z).
-    ev(todayTs(2 * HOUR), "tumwater", { type: "main_red_hold", failingTests: ["test-b", "test-a", "test-b"] }),
-    ev(todayTs(HOUR), "tumwater", { type: "main_red_hold", failingTests: ["test-m", "test-z"] }),
+    roleEvent(todayTs(2 * HOUR), "tumwater", { type: "main_red_hold", failingTests: ["test-b", "test-a", "test-b"] }),
+    roleEvent(todayTs(HOUR), "tumwater", { type: "main_red_hold", failingTests: ["test-m", "test-z"] }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(
@@ -412,10 +372,10 @@ test("the row's median provider-slot and workspace-slot waits: per-day medians i
   const root = makeRepo();
   const today = dayKey(Date.now());
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "provider_wait", waitedMs: 60_000 }),
-    ev(todayTs(2 * HOUR), "feature", { type: "provider_wait", waitedMs: 180_000 }),
-    ev(todayTs(3 * HOUR), "feature", { type: "slot_wait", waitedMs: 120_000 }),
-    ev(todayTs(2 * HOUR), "feature", { type: "slot_wait", waitedMs: 240_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "provider_wait", waitedMs: 60_000 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "provider_wait", waitedMs: 180_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "slot_wait", waitedMs: 120_000 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "slot_wait", waitedMs: 240_000 }),
   ]);
   const team = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(team, "Provider wait median"), `**Provider wait median:** ${md(today)} 60s`);
@@ -435,10 +395,10 @@ test("the row's merged commits by role and each role's cost per merged commit", 
   // feature merged 2 commits for $1.00 of run spend ($0.50 per commit); bugfix spent $2.00
   // and merged nothing — the idle list names it beside the per-commit list.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "merged", commit: "a1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "merged", commit: "b2" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 1 }),
-    ev(todayTs(3 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", costUsd: 2 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "merged", commit: "a1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "merged", commit: "b2" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 1 }),
+    roleEvent(todayTs(3 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", costUsd: 2 }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Commits by role"), "**Commits by role:** feature — 2");
@@ -451,9 +411,9 @@ test("the row's work/maintenance split: merged commits by base-role tier", async
   const root = makeRepo();
   // feature is a work-tier role, organize a maintenance-tier one: the split counts each.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "merged", commit: "a1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "merged", commit: "b2" }),
-    ev(todayTs(HOUR), "organize", { type: "merged", commit: "c3" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "merged", commit: "a1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "merged", commit: "b2" }),
+    roleEvent(todayTs(HOUR), "organize", { type: "merged", commit: "c3" }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Commits"), "**Commits:** 2 work / 1 maintenance");
@@ -491,15 +451,15 @@ test("the row's ranked per-role token lines and `Prompt tokens by role`: cache-r
   // row's worked example. coverage: readings past the prompt total, clamped to 100%. bugfix:
   // a prompt with neither reading — the bare cell.
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "feature", {
+    roleEvent(todayTs(4 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 12_000,
       promptTokens: 12_000, cacheReadTokens: 9_600, preEditPromptTokens: 3_000,
     }),
-    ev(todayTs(3 * HOUR), "coverage", {
+    roleEvent(todayTs(3 * HOUR), "coverage", {
       type: "run_end", run: 1, result: "changed", tokens: 1_000,
       promptTokens: 1_000, cacheReadTokens: 2_500, preEditPromptTokens: 4_000,
     }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 5_000, promptTokens: 5_000 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 5_000, promptTokens: 5_000 }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Tokens by role"), "**Tokens by role:** feature — 12.0k · bugfix — 5000 · coverage — 1000");
@@ -519,7 +479,7 @@ test("the row's `Prompt tokens by role` parenthetical is absent when no run repo
   const root = makeRepo();
   // A prompt-free window: output tokens only, so the line prints with the bare dash.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Prompt tokens by role"), "**Prompt tokens by role:** -");
@@ -559,13 +519,13 @@ test("the row's rejections and post-merge rejections: from review_rejected, the 
   );
   const root = makeRepo();
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "review_rejected", run: 1, reasons: ["sloppy"] }),
-    ev(todayTs(2 * HOUR), "feature", { type: "review_rejected", run: 2, reasons: ["sloppy"] }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "review_rejected", run: 1, reasons: ["sloppy"] }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "review_rejected", run: 2, reasons: ["sloppy"] }),
     // A post-merge turn-back of an already-merged commit: the costlier subset.
-    ev(todayTs(HOUR), "feature", { type: "review_rejected", run: 3, reasons: ["sloppy"], afterMerge: true }),
+    roleEvent(todayTs(HOUR), "feature", { type: "review_rejected", run: 3, reasons: ["sloppy"], afterMerge: true }),
     // The same subset's exclusion: a reviewer fix its own pre-check withheld stays out —
     // the review is still open and re-runs.
-    ev(todayTs(40 * MIN), "feature", {
+    roleEvent(todayTs(40 * MIN), "feature", {
       type: "review_rejected", run: 4, reasons: ["sloppy"], afterMerge: true, withheldFix: "abc1234",
     }),
   ]);
@@ -583,16 +543,16 @@ test("the row's dropped post-merge reviews: one per dropped verdict-less review,
   );
   const withDrops = makeRepo();
   writeEvents(withDrops, [
-    ev(todayTs(2 * HOUR), "feature", { type: "review_dropped", run: 1 }),
-    ev(todayTs(HOUR), "bugfix", { type: "review_dropped", run: 1 }),
-    ev(todayTs(40 * MIN), "feature", { type: "review_dropped", run: 2 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "review_dropped", run: 1 }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "review_dropped", run: 1 }),
+    roleEvent(todayTs(40 * MIN), "feature", { type: "review_dropped", run: 2 }),
   ]);
   const out = (await reportRun(withDrops, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Dropped post-merge reviews by role"), "**Dropped post-merge reviews by role:** feature — 2 · bugfix — 1");
 
   // A window with none prints no line at all.
   const without = makeRepo();
-  writeEvents(without, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(without, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quiet = (await reportRun(without, ["--days", "2"])).out;
   assert.equal(lineOf(quiet, "Dropped post-merge reviews by role"), undefined, "a drop-free window still prints the line");
 });
@@ -602,9 +562,9 @@ test("the row's revisions: rework rounds after a rejection", async () => {
   quotedClaim(row, "docs cli.md Audit row: the revisions line", /revisions \(rework rounds after a rejection\)/);
   const root = makeRepo();
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "revision", run: 2 }),
-    ev(todayTs(HOUR), "feature", { type: "revision", run: 3 }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "revision", run: 2 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "revision", run: 2 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "revision", run: 3 }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "revision", run: 2 }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Revisions by role"), "**Revisions by role:** feature — 2 · bugfix — 1");
@@ -619,9 +579,9 @@ test("the row's refusals: runs a role deliberately declined its entry, from run_
   );
   const root = makeRepo();
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "refused", summary: "nothing to do" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "refused", summary: "nothing to do" }),
-    ev(todayTs(40 * MIN), "feature", { type: "run_end", run: 2, result: "refused", summary: "nothing to do" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "refused", summary: "nothing to do" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "refused", summary: "nothing to do" }),
+    roleEvent(todayTs(40 * MIN), "feature", { type: "run_end", run: 2, result: "refused", summary: "nothing to do" }),
   ]);
   const out = (await reportRun(root, ["--days", "2"])).out;
   assert.equal(lineOf(out, "Refusals by role"), "**Refusals by role:** feature — 2 · bugfix — 1");

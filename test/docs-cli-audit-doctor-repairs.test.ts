@@ -39,21 +39,16 @@ import { handleDoctor } from "../src/gui/gui-endpoints.js";
 import { buildGuiRoutes } from "../src/gui/gui-routes.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { writeScript, pathPrepend } from "./fakes/fake-commands.js";
-import { fakeProbe, hermeticHostBins, readyRepo } from "./fixtures/doctor-fixtures.js";
+import { fakeProbe, hermeticHostBins, readyRepo, checkRow } from "./fixtures/doctor-fixtures.js";
 import { makeRepo, tmpdir, writeConfig, seedCommit, sh } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
 import { clientScope } from "./helpers/gui-client-scope.js";
 import { followSeams } from "./fixtures/follow-fixtures.js";
 import { captureStdout } from "./helpers/exit-capture.js";
 import { expectedSupervisorPid } from "../src/process/supervisor.js";
 import { sleep } from "./helpers/wait.js";
 import { PROMPT_START, PROMPT_END } from "../src/brief/brief.js";
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
 
 /** Drive cmdDoctor inside a runInCliIo capture: the stdout text, the exit code (fail() throws
  * CliExit in scope), the stderr line a refusal printed, and the one-shot's process.exitCode —
@@ -76,22 +71,6 @@ async function doctorRun(
   const exitCode = typeof process.exitCode === "number" ? process.exitCode : undefined;
   process.exitCode = savedExitCode;
   return { out, code, err, exitCode };
-}
-
-/** The one check row a named-check run printed: the report's `level name detail` line, parsed
- * against the check's own report name (the level column pads to 5 and the name column to the
- * report's widest name, so both separators are runs of spaces the detail's own text cannot
- * confuse). A named run prints exactly one row (plus header and verdict), so this is the run's
- * whole measurement. */
-function checkRow(out: string, name: string): { level: string; name: string; detail: string } {
-  const lines = out
-    .trimEnd()
-    .split("\n")
-    .filter((l) => /^(ok|warn|fail)\s/.test(l));
-  assert.equal(lines.length, 1, `expected exactly one check row in:\n${out}`);
-  const m = new RegExp(`^(ok|warn|fail)\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(.*)$`).exec(lines[0]!.trimEnd());
-  assert.ok(m, `the check row is not "${name}": ${lines[0]}`);
-  return { level: m[1]!, name, detail: m[2]! };
 }
 
 /** The `name` row of a multi-check run: the same `level name detail` parse, found among the

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { writeScript } from "../fakes/fake-commands.js";
@@ -75,4 +76,22 @@ export function hermeticHostBins(psRan: string): string {
     `: > "${psRan}-top"\necho "  PID COMMAND          #PORTS"\necho "  579 launchservicesd     1638"\nexit 0\n`,
   );
   return dir;
+}
+
+/** The one check row a named-check run printed: the report's `level name detail` line, parsed
+ * against the check's own report name (the level column pads to 5 and the name column to the
+ * report's widest name, so both separators are runs of spaces the detail's own text cannot
+ * confuse). A named run prints exactly one row (plus header and verdict), so this is the run's
+ * whole measurement.
+ * Readers: test/docs-cli-audit-doctor-checks.test.ts,
+ * test/docs-cli-audit-doctor-repairs.test.ts. */
+export function checkRow(out: string, name: string): { level: string; name: string; detail: string } {
+  const lines = out
+    .trimEnd()
+    .split("\n")
+    .filter((l) => /^(ok|warn|fail)\s/.test(l));
+  assert.equal(lines.length, 1, `expected exactly one check row in:\n${out}`);
+  const m = new RegExp(`^(ok|warn|fail)\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(.*)$`).exec(lines[0]!.trimEnd());
+  assert.ok(m, `the check row is not "${name}": ${lines[0]}`);
+  return { level: m[1]!, name, detail: m[2]! };
 }

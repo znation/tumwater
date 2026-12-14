@@ -34,7 +34,7 @@ import path from "node:path";
 import { cmdDoctor } from "../src/cli/cli-doctor-command.js";
 import { runInCliIo, type CliIo } from "../src/terminal.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
-import { readyRepo } from "./fixtures/doctor-fixtures.js";
+import { readyRepo, checkRow } from "./fixtures/doctor-fixtures.js";
 import { makeRepo, tmpdir, writeConfig, seedCommit, sh, headSha } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { logEvent, warnEvent, TUMWATER_SOURCE } from "../src/events/events.js";
@@ -47,18 +47,13 @@ import { todayStamp } from "../src/budget/budget.js";
 import { ERROR_STREAK_BREAKER, ERROR_STREAK_WARN } from "../src/run/run-apply.js";
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
 import { clientScope } from "./helpers/gui-client-scope.js";
 import { captureStdout } from "./helpers/exit-capture.js";
 import { followSeams } from "./fixtures/follow-fixtures.js";
 import { sleep } from "./helpers/wait.js";
 
 const DAY = 86_400_000;
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
 
 /** Drive cmdDoctor inside a runInCliIo capture: the stdout text, the exit code (fail() throws
  * CliExit in scope; the one-shot's process.exitCode on a fail row is restored), and the stderr
@@ -80,22 +75,6 @@ async function doctorRun(
     process.exitCode = savedExitCode;
   }
   return { out, code, err };
-}
-
-/** The one check row a named-check run printed: the report's `level name detail` line, parsed
- * against the check's own report name (the level column pads to 5 and the name column to the
- * report's widest name, so both separators are runs of spaces the detail's own text cannot
- * confuse). A named run prints exactly one row (plus header and verdict), so this is the run's
- * whole measurement. */
-function checkRow(out: string, name: string): { level: string; name: string; detail: string } {
-  const lines = out
-    .trimEnd()
-    .split("\n")
-    .filter((l) => /^(ok|warn|fail)\s/.test(l));
-  assert.equal(lines.length, 1, `expected exactly one check row in:\n${out}`);
-  const m = new RegExp(`^(ok|warn|fail)\\s+${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+(.*)$`).exec(lines[0]!.trimEnd());
-  assert.ok(m, `the check row is not "${name}": ${lines[0]}`);
-  return { level: m[1]!, name, detail: m[2]! };
 }
 
 /** A quiet-hours window covering the hour `now` falls in (two hours wide, so any minute of the

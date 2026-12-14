@@ -42,36 +42,16 @@
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { cmdReport } from "../src/report/report.js";
-import { runInCliIo, type CliIo } from "../src/terminal.js";
-import { writeEvents } from "./fixtures/log-fixtures.js";
+import { writeEvents, roleEvent } from "./fixtures/log-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
 import { ago, atLocalTs, todayTs, HOUR } from "./helpers/oracles.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { reportRun, lineOf } from "./helpers/report-run.js";
 
 const MIN = 60_000;
 const DAY = 24 * HOUR;
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
-
-/** Drive cmdReport inside a runInCliIo capture: the stdout text the CLI prints and the exit
- * code. The non-follow forms below never fail on a fixture repo, so the code stays 0 in every
- * success case — the capture keeps the seam honest. */
-async function reportRun(root: string, args: string[]): Promise<{ out: string; code: number }> {
-  let out = "";
-  const io: CliIo = { cwd: root, out: (text) => void (out += text), err: () => {} };
-  let code = 0;
-  try {
-    await runInCliIo(io, () => cmdReport(root, args));
-  } catch (e) {
-    code = (e as { code?: number }).code ?? 1;
-  }
-  return { out, code };
-}
 
 /** The report's `--json` payload for the args below — the day ReportData, the SinceReport or
  * the FailureReportData, per the form's own dispatch. */
@@ -81,24 +61,12 @@ async function reportJson(root: string, args: string[]): Promise<Record<string, 
   return JSON.parse(r.out) as Record<string, unknown>;
 }
 
-/** One report line by its bold label, or undefined when the form printed no such line —
- * the zero-means-absent rule's read side. */
-function lineOf(out: string, label: string): string | undefined {
-  return out.split("\n").find((l) => l.startsWith(`**${label}:**`));
-}
-
 /** The line directly under the `**Totals:**` line — the comparison line's seat. */
 function lineAfterTotals(out: string): string | undefined {
   const lines = out.split("\n");
   const i = lines.findIndex((l) => l.startsWith("**Totals:**"));
   assert.ok(i >= 0, "the form printed no totals line");
   return lines[i + 1];
-}
-
-/** One fixture event: the writer's role id rides the legacy `loop` field the reader maps to
- * `source` (the same shape report-cli.test.ts seeds), stamped `ts`. */
-function ev(ts: number, role: string, rest: Record<string, unknown>): Record<string, unknown> {
-  return { ts, loop: role, ...rest }; // retired-name-ok: legacy event field in a fixture
 }
 
 /** Run cmdReport and assert it fails with the one message the row's rule names — the shared
@@ -131,11 +99,11 @@ test("the row's --role day scoping: scopes the day report to the listed roles' r
   // the scoped report sums only the listed base roles and omits both. Costs are exact binary
   // fractions so the sums below are float-exact.
   writeEvents(root, [
-    ev(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
-    ev(todayTs(4 * HOUR), "feature-2", { type: "run_end", run: 1, result: "changed", tokens: 500, costUsd: 0.125 }),
-    ev(todayTs(3 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 300, costUsd: 0.0625 }),
-    ev(todayTs(2 * HOUR), "feature", { type: "merged", commit: "abc12345" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "merge_done", commit: "abc12345", summary: "x", tokens: 200, costUsd: 0.03 }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
+    roleEvent(todayTs(4 * HOUR), "feature-2", { type: "run_end", run: 1, result: "changed", tokens: 500, costUsd: 0.125 }),
+    roleEvent(todayTs(3 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 300, costUsd: 0.0625 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "merged", commit: "abc12345" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "merge_done", commit: "abc12345", summary: "x", tokens: 200, costUsd: 0.03 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -206,8 +174,8 @@ test("the row's --role --since scoping: scopes the --since report to the listed 
   // Two roles inside a 4h window: the bugfix scope sums only bugfix's run, and the report
   // names its scope the way the day shape does.
   writeEvents(root, [
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 200, costUsd: 0.0625 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 200, costUsd: 0.0625 }),
   ]);
   const json = await reportJson(root, ["--role", "bugfix", "--since", "4h"]);
   assert.equal(json.role, "bugfix", "the scoped --since report no longer names its scope");
@@ -235,10 +203,10 @@ test("the row's --role --failures scoping: with --failures, scopes the failure d
   // models' failing runs; the feature-scoped digest carries only feature's outcomes and no
   // model line at all (a model is not a role).
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "error", error: "boom" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "error", error: "boom" }),
   ]);
   const teamJson = await reportJson(root, ["--failures"]);
   assert.deepEqual(
@@ -281,7 +249,7 @@ test("the row's --since cap: totals over a trailing window, capped at 7d", async
     /`tumwater report --since <duration> \[--until <duration>\]` \(totals over a trailing window, capped at 7d/,
   );
   const root = makeRepo();
-  writeEvents(root, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 100 })]);
+  writeEvents(root, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 100 })]);
   await expectReportFail(root, ["--since", "8d"], /report --since is capped at 7d \(got 8d\)/);
   const atCap = await reportRun(root, ["--since", "7d"]);
   assert.equal(atCap.code, 0, "a window at the cap still failed");
@@ -322,8 +290,8 @@ test("the row's --since 4d --until 3d totals one past day, with the bounded wind
   // only the past day's run. (Fixed local hours would land inside or outside the bounded
   // window depending on the run's current time; the ago() offsets cannot.)
   writeEvents(root, [
-    ev(ago(3.5 * DAY), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700, costUsd: 0.25 }),
-    ev(ago(DAY), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 900, costUsd: 0.125 }),
+    roleEvent(ago(3.5 * DAY), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700, costUsd: 0.25 }),
+    roleEvent(ago(DAY), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 900, costUsd: 0.125 }),
   ]);
   const json = await reportJson(root, ["--since", "4d", "--until", "3d"]);
   assert.equal(json.sinceMs, 4 * DAY, "the bounded window no longer carries its since bound");
@@ -350,16 +318,16 @@ test("the row's window held lines: the gate hold, the role-cap holds narrowed an
   // local midnight, so every held figure below is the fixture's own closer-minus-opener.
   const root = makeRepo();
   writeEvents(root, [
-    ev(atLocalTs(1, 9), "feature", { type: "budget_paused" }),
-    ev(atLocalTs(1, 11), "feature", { type: "budget_resumed" }),
-    ev(atLocalTs(1, 13), "feature", { type: "role_cap_paused", role: "feature" }),
-    ev(atLocalTs(1, 14), "feature", { type: "role_cap_resumed", role: "feature" }),
-    ev(atLocalTs(1, 14), "bugfix", { type: "role_cap_paused", role: "bugfix" }),
-    ev(atLocalTs(1, 14) + 30 * MIN, "bugfix", { type: "role_cap_resumed", role: "bugfix" }),
-    ev(atLocalTs(1, 8), "feature", { type: "rate_limit_hold" }),
-    ev(atLocalTs(1, 10), "feature", { type: "rate_limit_resumed" }),
-    ev(atLocalTs(1, 13), "feature", { type: "rate_limit_hold", provider: "deepinfra" }),
-    ev(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "rate_limit_resumed", provider: "deepinfra" }),
+    roleEvent(atLocalTs(1, 9), "feature", { type: "budget_paused" }),
+    roleEvent(atLocalTs(1, 11), "feature", { type: "budget_resumed" }),
+    roleEvent(atLocalTs(1, 13), "feature", { type: "role_cap_paused", role: "feature" }),
+    roleEvent(atLocalTs(1, 14), "feature", { type: "role_cap_resumed", role: "feature" }),
+    roleEvent(atLocalTs(1, 14), "bugfix", { type: "role_cap_paused", role: "bugfix" }),
+    roleEvent(atLocalTs(1, 14) + 30 * MIN, "bugfix", { type: "role_cap_resumed", role: "bugfix" }),
+    roleEvent(atLocalTs(1, 8), "feature", { type: "rate_limit_hold" }),
+    roleEvent(atLocalTs(1, 10), "feature", { type: "rate_limit_resumed" }),
+    roleEvent(atLocalTs(1, 13), "feature", { type: "rate_limit_hold", provider: "deepinfra" }),
+    roleEvent(atLocalTs(1, 13) + 30 * MIN, "feature", { type: "rate_limit_resumed", provider: "deepinfra" }),
   ]);
   const team = await reportRun(root, ["--since", "2d"]);
   assert.equal(team.code, 0);
@@ -410,7 +378,7 @@ test("the row's window held lines: the gate hold, the role-cap holds narrowed an
 
   // Only when non-empty: a hold-free window carries neither key and prints neither line.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 100 })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 100 })]);
   const quietOut = (await reportRun(quiet, ["--since", "2d"])).out;
   assert.equal(lineOf(quietOut, "Held by gates"), undefined, "a hold-free window still prints the gate hold");
   assert.equal(lineOf(quietOut, "Held by provider holds"), undefined, "a hold-free window still prints the provider hold");
@@ -433,12 +401,12 @@ test("the row's comparison line: the output-token, runs, commits and cost pairs 
   // reaches back before it), one run and one merge in the prior window [now-8h, now-4h),
   // one run and two merges in the current window [now-4h, now].
   writeEvents(root, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 10_000, costUsd: 0.25 }),
-    ev(ago(5 * HOUR), "feature", { type: "merged", commit: "aaa11111" }),
-    ev(ago(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 30_000, costUsd: 0.5 }),
-    ev(ago(90 * MIN), "feature", { type: "merged", commit: "bbb22222" }),
-    ev(ago(HOUR), "feature", { type: "merged", commit: "ccc33333" }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 10_000, costUsd: 0.25 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "merged", commit: "aaa11111" }),
+    roleEvent(ago(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 30_000, costUsd: 0.5 }),
+    roleEvent(ago(90 * MIN), "feature", { type: "merged", commit: "bbb22222" }),
+    roleEvent(ago(HOUR), "feature", { type: "merged", commit: "ccc33333" }),
   ]);
   const out = (await reportRun(root, ["--since", "4h"])).out;
   assert.equal(out.startsWith("# tumwater usage report\n"), true, "the --since report lost its heading");
@@ -468,12 +436,12 @@ test("the row's comparison line: the prompt-token pair and the share parenthetic
   // (15000 against 10000 reads 100%).
   const both = makeRepo();
   writeEvents(both, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", {
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 15_000, preEditPromptTokens: 2_500,
     }),
-    ev(ago(HOUR), "feature", {
+    roleEvent(ago(HOUR), "feature", {
       type: "run_end", run: 2, result: "changed", tokens: 2_000,
       promptTokens: 40_000, cacheReadTokens: 50, preEditPromptTokens: 10_000,
     }),
@@ -498,8 +466,8 @@ test("the row's comparison line: the prompt-token pair and the share parenthetic
   // only when both windows reported a prompt, so a one-sided window carries the bare pair.
   const oneSided = makeRepo();
   writeEvents(oneSided, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(HOUR), "feature", {
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 2_000,
       promptTokens: 40_000, cacheReadTokens: 20_000, preEditPromptTokens: 10_000,
     }),
@@ -516,12 +484,12 @@ test("the row's comparison line: the prompt-token pair and the share parenthetic
   // readings.
   const halfCache = makeRepo();
   writeEvents(halfCache, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", {
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 5_000, preEditPromptTokens: 2_500,
     }),
-    ev(ago(HOUR), "feature", {
+    roleEvent(ago(HOUR), "feature", {
       type: "run_end", run: 2, result: "changed", tokens: 2_000,
       promptTokens: 40_000, preEditPromptTokens: 10_000,
     }),
@@ -537,9 +505,9 @@ test("the row's comparison line: the prompt-token pair and the share parenthetic
   // keeping the prompt-free window's line byte-identical to the base-pairs shape.
   const none = makeRepo();
   writeEvents(none, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
   ]);
   const noneOut = (await reportRun(none, ["--since", "4h"])).out;
   assert.equal(
@@ -552,9 +520,9 @@ test("the row's comparison line: the prompt-token pair and the share parenthetic
   // with no parenthetical at all.
   const noReadings = makeRepo();
   writeEvents(noReadings, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, promptTokens: 10_000 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000, promptTokens: 40_000 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, promptTokens: 10_000 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000, promptTokens: 40_000 }),
   ]);
   const noOut = (await reportRun(noReadings, ["--since", "4h"])).out;
   assert.equal(
@@ -576,11 +544,11 @@ test("the row's comparison line: the failed-run and merge-failure pairs, printed
   // holds two error-class runs and no merge failure: both pairs print on the either-rule,
   // the merge pair on the team report only.
   writeEvents(root, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", tokens: 1_000 }),
-    ev(ago(5 * HOUR), "feature", { type: "merge_failed", commit: "aaa11111", summary: "x", result: "conflict" }),
-    ev(ago(2 * HOUR), "feature", { type: "run_end", run: 2, result: "error", tokens: 2_000 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 3, result: "error", tokens: 3_000 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", tokens: 1_000 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "merge_failed", commit: "aaa11111", summary: "x", result: "conflict" }),
+    roleEvent(ago(2 * HOUR), "feature", { type: "run_end", run: 2, result: "error", tokens: 2_000 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 3, result: "error", tokens: 3_000 }),
   ]);
   const out = (await reportRun(root, ["--since", "4h"])).out;
   assert.equal(
@@ -603,9 +571,9 @@ test("the row's comparison line: the failed-run and merge-failure pairs, printed
   // Neither window had a failure: both clauses are absent.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
   ]);
   const quietOut = (await reportRun(quiet, ["--since", "4h"])).out;
   assert.equal(
@@ -634,9 +602,9 @@ test("the row's comparison line: the estimated subscription spend pair after the
   // Both windows' runs carry subscription spend: the pair prints after the cost pair, and
   // the totals' real cost stays the runs' own costUsd — the notional is never summed into it.
   writeEvents(root, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25, notionalCostUsd: 0.42 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000, costUsd: 0.5, notionalCostUsd: 0.63 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25, notionalCostUsd: 0.42 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000, costUsd: 0.5, notionalCostUsd: 0.63 }),
   ]);
   const out = (await reportRun(root, ["--since", "4h"])).out;
   assert.equal(
@@ -655,9 +623,9 @@ test("the row's comparison line: the estimated subscription spend pair after the
   // Neither window reported any: the clause is omitted.
   const none = makeRepo();
   writeEvents(none, [
-    ev(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
+    roleEvent(ago(33 * HOUR), "feature", { type: "run_end", run: 99, result: "changed", tokens: 0 }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "changed", tokens: 2_000 }),
   ]);
   const noneOut = (await reportRun(none, ["--since", "4h"])).out;
   assert.ok(
@@ -676,7 +644,7 @@ test("the row's comparison absence: absent when the retained log cannot cover th
   // A log born inside the current window: the prior span [now-8h, now-4h) holds no retained
   // event reaching back to its start, so the comparison line and priorTotals are both absent.
   const root = makeRepo();
-  writeEvents(root, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 })]);
+  writeEvents(root, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000 })]);
   const out = (await reportRun(root, ["--since", "4h"])).out;
   assert.ok(!out.includes("Compared with"), "a log that cannot cover the prior span still prints the comparison");
   const json = await reportJson(root, ["--since", "4h"]);
@@ -731,9 +699,9 @@ test("the row's --json: the --days, --since and --failures reports as JSON for s
   );
   const root = makeRepo();
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 1_000, costUsd: 0.25 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom" }),
   ]);
   // The day form: the series payload, not the Markdown.
   const day = await reportJson(root, ["--days", "2"]);
@@ -780,18 +748,18 @@ test("the row's digest outcomes and model lines: per-role outcomes, the team-onl
   // cached); bugfix's claude run carries a prompt with no cache reading, so its line names
   // no cache share. One error-class run per start model feeds the Failed runs by model line.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", {
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", durationMs: 2 * HOUR, tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 5_000, preEditPromptTokens: 2_500,
     }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(2 * HOUR), "bugfix", {
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", {
       type: "run_end", run: 1, result: "changed", durationMs: HOUR,
       promptTokens: 4_000, preEditPromptTokens: 1_000,
     }),
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom" }),
   ]);
   const out = (await reportRun(root, ["--failures"])).out;
   assert.ok(out.startsWith("# tumwater failure digest\n"), "the digest lost its heading");
@@ -821,7 +789,7 @@ test("the row's digest outcomes and model lines: per-role outcomes, the team-onl
   // The no-failing-run-names-a-model absence: a digest whose error run has no start model
   // carries no model line.
   const modelless = makeRepo();
-  writeEvents(modelless, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom" })]);
+  writeEvents(modelless, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom" })]);
   const modellessOut = (await reportRun(modelless, ["--failures"])).out;
   assert.equal(
     lineOf(modellessOut, "Failed runs by model"),
@@ -851,12 +819,12 @@ test("the row's digest time-and-spend cells: each cell's attested-span median su
   // and a run with no attested span at all: the median names the one attested span and the
   // unattested run adds no hours. clean's cell attests a 15m span with no spend.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", {
+    roleEvent(todayTs(2 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", durationMs: 2 * HOUR, costUsd: 0.5, notionalCostUsd: 0.42,
     }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", durationMs: 45 * MIN, costUsd: 0.05 }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 9, result: "changed", costUsd: 0.125 }),
-    ev(todayTs(30 * MIN), "clean", { type: "run_end", run: 1, result: "changed", durationMs: 15 * MIN }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", durationMs: 45 * MIN, costUsd: 0.05 }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 9, result: "changed", costUsd: 0.125 }),
+    roleEvent(todayTs(30 * MIN), "clean", { type: "run_end", run: 1, result: "changed", durationMs: 15 * MIN }),
   ]);
   const out = (await reportRun(root, ["--failures"])).out;
   // The time-and-spend table's own section — the outcome table above carries the same role
@@ -880,7 +848,7 @@ test("the row's digest time-and-spend cells: each cell's attested-span median su
   assert.equal(cleanCell, "0.3 h · $0.00 · 15m median", "the digest's attested-span median suffix changed");
   // The no-suffix rule: a cell whose runs attest no span at all keeps today's text.
   const spanless = makeRepo();
-  writeEvents(spanless, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 0.5 })]);
+  writeEvents(spanless, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 0.5 })]);
   const spanlessOut = (await reportRun(spanless, ["--failures"])).out;
   const spanlessSection = spanlessOut.slice(spanlessOut.indexOf("## Time and spend by outcome"));
   const spanlessCell = spanlessSection.split("\n").find((l) => l.startsWith("| feature |"))!.split("|")[2]!.trim();
@@ -900,12 +868,12 @@ test("the row's digest loss-cause rankings: the top five by agent-hours with the
   // prints with its own cut line.
   const root = makeRepo();
   writeEvents(root, [
-    ev(todayTs(6 * HOUR), "bugfix", { type: "run_end", run: 1, result: "no_change", durationMs: 5 * HOUR, costUsd: 0.1 }),
-    ev(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", durationMs: 4 * HOUR, costUsd: 0.3, notionalCostUsd: 0.42, error: "boom alpha" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "no_change", durationMs: HOUR, costUsd: 0.2 }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "no_change", cutOff: true, durationMs: 30 * MIN }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 4, result: "no_change", selfCheckReverted: true, durationMs: 20 * MIN }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 2, result: "error", durationMs: 10 * MIN, costUsd: 0.1, error: "boom beta" }),
+    roleEvent(todayTs(6 * HOUR), "bugfix", { type: "run_end", run: 1, result: "no_change", durationMs: 5 * HOUR, costUsd: 0.1 }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", durationMs: 4 * HOUR, costUsd: 0.3, notionalCostUsd: 0.42, error: "boom alpha" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "no_change", durationMs: HOUR, costUsd: 0.2 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "no_change", cutOff: true, durationMs: 30 * MIN }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 4, result: "no_change", selfCheckReverted: true, durationMs: 20 * MIN }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 2, result: "error", durationMs: 10 * MIN, costUsd: 0.1, error: "boom beta" }),
   ]);
   const out = (await reportRun(root, ["--failures"])).out;
   const byTime = out.slice(out.indexOf("**Top loss causes by time:**"));
@@ -936,8 +904,8 @@ test("the row's digest loss-cause rankings: the top five by agent-hours with the
   // The all-$0 rule: a window whose causes all read $0 prints no spend ranking at all.
   const free = makeRepo();
   writeEvents(free, [
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "no_change", durationMs: HOUR }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "error", durationMs: 10 * MIN, error: "boom" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "no_change", durationMs: HOUR }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "error", durationMs: 10 * MIN, error: "boom" }),
   ]);
   const freeOut = (await reportRun(free, ["--failures"])).out;
   assert.ok(freeOut.includes("**Top loss causes by time:**"), "the free window lost its by-time ranking");
@@ -955,8 +923,8 @@ test("the row's digest rejection clusters: the post-merge cluster and the window
   // One pre-merge and one post-merge review rejection: the post-merge cluster names the
   // already-landed commit's turned-back review, and the window's count prints under it.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "review_rejected", head: "abc12345", reasons: ["sloppy handling"], durationMs: 400 }),
-    ev(todayTs(HOUR), "feature", { type: "review_rejected", head: "def67890", reasons: ["sloppy handling"], afterMerge: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "review_rejected", head: "abc12345", reasons: ["sloppy handling"], durationMs: 400 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "review_rejected", head: "def67890", reasons: ["sloppy handling"], afterMerge: true }),
   ]);
   const out = (await reportRun(root, ["--failures"])).out;
   assert.ok(out.includes("## Top rejection clusters"), "the digest lost its rejection clusters section");
@@ -990,8 +958,8 @@ test("the row's digest windows: --since over a trailing span compared against th
   // One error-class run in the window [now-4h, now] and one in the equal-length window
   // before it [now-8h, now-4h): the Deltas table compares like with like.
   writeEvents(root, [
-    ev(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom before" }),
-    ev(ago(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom now" }),
+    roleEvent(ago(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error", error: "boom before" }),
+    roleEvent(ago(HOUR), "feature", { type: "run_end", run: 2, result: "error", error: "boom now" }),
   ]);
   const since = (await reportRun(root, ["--failures", "--since", "4h"])).out;
   assert.ok(since.startsWith("# tumwater failure digest\n\nwindow: last 4h (since "), "the windowed digest lost its trailing window line");

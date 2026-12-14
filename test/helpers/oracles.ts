@@ -57,6 +57,17 @@ export function dayKey(ms: number): string {
   return dateOf(new Date(ms));
 }
 
+/** The local-day key `n` days before today, from raw date parts (this module's rule) — the
+ * day-key oracle the doc-pin assertions that name a past day's key build their expectations
+ * from.
+ * Readers: test/docs-cli-audit-report-tallies.test.ts,
+ * test/docs-cli-audit-report-usage.test.ts. */
+export function daysAgoKey(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return dayKey(d.getTime());
+}
+
 /** One hour in ms — the unit the --since window fixtures measure in (6h windows, hour-old
  * events). Shared by the report test files that seed relative timestamps. */
 export const HOUR = 3_600_000;

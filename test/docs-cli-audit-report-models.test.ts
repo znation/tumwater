@@ -42,34 +42,13 @@
 // emitters. Tests only; no behavior change.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cmdReport } from "../src/report/report.js";
-import { runInCliIo, type CliIo } from "../src/terminal.js";
-import { writeEvents } from "./fixtures/log-fixtures.js";
+import { writeEvents, roleEvent } from "./fixtures/log-fixtures.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
 import { todayTs, HOUR } from "./helpers/oracles.js";
+import { reportRun, lineOf } from "./helpers/report-run.js";
 
 const MIN = 60_000;
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
-
-/** Drive cmdReport inside a runInCliIo capture: the stdout text the CLI prints and the exit
- * code. The day and --since forms never fail on a fixture repo, so the code stays 0 in every
- * case below — the capture keeps the seam honest. */
-async function reportRun(root: string, args: string[]): Promise<{ out: string; code: number }> {
-  let out = "";
-  const io: CliIo = { cwd: root, out: (text) => void (out += text), err: () => {} };
-  let code = 0;
-  try {
-    await runInCliIo(io, () => cmdReport(root, args));
-  } catch (e) {
-    code = (e as { code?: number }).code ?? 1;
-  }
-  return { out, code };
-}
 
 /** The report's `--json` payload's `totals` group for the args below — the four fields the
  * row's json claim names. Both shapes (the day ReportData and the --since SinceReport)
@@ -87,18 +66,6 @@ async function reportTotals(root: string, args: string[]): Promise<TotalsJson> {
   return (JSON.parse(r.out) as { totals: TotalsJson }).totals;
 }
 
-/** One report line by its bold label, or undefined when the window printed no such line —
- * the zero-means-absent rule's read side: a label the emitter dropped reads undefined. */
-function lineOf(out: string, label: string): string | undefined {
-  return out.split("\n").find((l) => l.startsWith(`**${label}:**`));
-}
-
-/** One fixture event: the writer's role id rides the legacy `loop` field the reader maps to
- * `source` (the same shape report-cli.test.ts seeds), stamped `ts`. */
-function ev(ts: number, role: string, rest: Record<string, unknown>): Record<string, unknown> {
-  return { ts, loop: role, ...rest }; // retired-name-ok: legacy event field in a fixture
-}
-
 // ---- the model-qualified tallies ----
 
 test("the row's Runs by model: each run_start's agent-qualified selector, team report only, no line when no start named a model", async () => {
@@ -114,15 +81,15 @@ test("the row's Runs by model: each run_start's agent-qualified selector, team r
   // per run_start carrying a non-empty `model`. A start with no model field and a run_end
   // with no start at all contribute no entry (the run still counts in the role lines).
   writeEvents(root, [
-    ev(todayTs(5 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_start", run: 2, model: "claude-sonnet-4-5" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 3 }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "changed" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed" }),
-    ev(todayTs(HOUR), "qa", { type: "run_end", run: 9, result: "changed" }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_start", run: 2, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 3 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(HOUR), "qa", { type: "run_end", run: 9, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -139,8 +106,8 @@ test("the row's Runs by model: each run_start's agent-qualified selector, team r
   // A window whose starts named no model prints no line at all — zero means absent.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1 }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Runs by model"), undefined, "a model-less window still prints the line");
@@ -158,14 +125,14 @@ test("the row's Failed runs by model: the same selectors' error-class run_end ru
   // claude-sonnet-4-5 one error-class run — the same OUTCOME_CLASS rule the role line uses,
   // attributed by the start's selector. The changed run counts in the runs lines, not here.
   writeEvents(root, [
-    ev(todayTs(5 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 3, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "error" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "rejected" }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(5 * HOUR), "feature", { type: "run_end", run: 1, result: "error" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 3, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 3, result: "error" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "rejected" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -188,8 +155,8 @@ test("the row's Failed runs by model: the same selectors' error-class run_end ru
   // A failure-free window prints no line at all.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Failed runs by model"), undefined, "a failure-free window still prints the line");
@@ -207,12 +174,12 @@ test("the row's Tokens by model: the same selectors' output tokens, no entry for
   // 5000 (a bare integer below it), and beta/m2's run reported none — zero means absent, so
   // beta/m2 prints no entry. Ranked by tokens desc.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 12_000 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 5_000 }),
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 2, model: "beta/m2" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 12_000 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 5_000 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 2, model: "beta/m2" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 2, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -229,7 +196,7 @@ test("the row's Tokens by model: the same selectors' output tokens, no entry for
   // A window with no model tokens prints no line at all: the one run below has no start, so
   // no model is named and the tokens attribute to no selector.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 5_000 })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 5_000 })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Tokens by model"), undefined, "a model-token-free window still prints the line");
 });
@@ -253,20 +220,20 @@ test("the row's Prompt tokens by model: the cache-share and before-first-edit pa
   // each clamps to 100% of the prompt total. claude-sonnet-4-5 sent a prompt with no shares —
   // the bare total. gamma/m3's run reported tokens but no prompt — no entry. Ranked prompt desc.
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(4 * HOUR), "feature", {
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(4 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 2_000,
       promptTokens: 12_000, cacheReadTokens: 9_000, preEditPromptTokens: 3_000,
     }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m2" }),
-    ev(todayTs(3 * HOUR), "feature", {
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m2" }),
+    roleEvent(todayTs(3 * HOUR), "feature", {
       type: "run_end", run: 2, result: "changed", tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 15_000, preEditPromptTokens: 20_000,
     }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 1_500, promptTokens: 4_000 }),
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 3, model: "gamma/m3" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed", tokens: 900 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 1_500, promptTokens: 4_000 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 3, model: "gamma/m3" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed", tokens: 900 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -284,8 +251,8 @@ test("the row's Prompt tokens by model: the cache-share and before-first-edit pa
   // which always prints with a bare dash.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Prompt tokens by model"), undefined, "a prompt-free window still prints the line");
@@ -303,14 +270,14 @@ test("the row's Cost by model and Estimated by model: ranked by amount descendin
   // the tie ranks by selector ascending (acme before beta). delta/m4's run spent nothing —
   // no entry in either line.
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "feature", { type: "run_start", run: 1, model: "claude/m3" }),
-    ev(todayTs(4 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 0.5, notionalCostUsd: 0.3 }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", costUsd: 0.2 }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "beta/m2" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", costUsd: 0.2 }),
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 3, model: "delta/m4" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_start", run: 1, model: "claude/m3" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", costUsd: 0.5, notionalCostUsd: 0.3 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", costUsd: 0.2 }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_start", run: 1, model: "beta/m2" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", costUsd: 0.2 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 3, model: "delta/m4" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 3, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -333,8 +300,8 @@ test("the row's Cost by model and Estimated by model: ranked by amount descendin
   // A spend-free window prints neither line at all.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Cost by model"), undefined, "a spend-free window still prints the cost line");
@@ -351,12 +318,12 @@ test("the row's Cut-off runs by model: each cutOff run_end attributed to its sta
   const root = makeRepo();
   // Two cut-off runs on acme/m1, one on claude-sonnet-4-5 — counted per selector, count desc.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", cutOff: true }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", cutOff: true }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", cutOff: true }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", cutOff: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", cutOff: true }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", cutOff: true }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -373,8 +340,8 @@ test("the row's Cut-off runs by model: each cutOff run_end attributed to its sta
   // A cut-off-free window prints no line at all.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Cut-off runs by model"), undefined, "a cut-off-free window still prints the line");
@@ -390,10 +357,10 @@ test("the row's Self-check reverted runs by model: each selfCheckReverted run_en
   const root = makeRepo();
   // One reverted run per selector — the tie ranks by selector ascending (acme before claude).
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -410,8 +377,8 @@ test("the row's Self-check reverted runs by model: each selfCheckReverted run_en
   // A revert-free window prints no line at all.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Self-check reverted runs by model"), undefined, "a revert-free window still prints the line");
@@ -428,14 +395,14 @@ test("the row's Compactions by model: each run_start-named selector's compaction
   // acme/m1 compacted once on each of two runs (the count sums per selector), claude-sonnet-4-5
   // once, and beta/m2's run reported no compactions field at all — no entry.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", compactions: 1 }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
-    ev(todayTs(40 * MIN), "feature", { type: "run_start", run: 3, model: "beta/m2" }),
-    ev(todayTs(40 * MIN), "feature", { type: "run_end", run: 3, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 2, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(40 * MIN), "feature", { type: "run_start", run: 3, model: "beta/m2" }),
+    roleEvent(todayTs(40 * MIN), "feature", { type: "run_end", run: 3, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -452,8 +419,8 @@ test("the row's Compactions by model: each run_start-named selector's compaction
   // A compaction-free window prints no line at all.
   const quiet = makeRepo();
   writeEvents(quiet, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Compactions by model"), undefined, "a compaction-free window still prints the line");
@@ -471,10 +438,10 @@ test("the row's Checkpoint compactions by model: the checkpoint-driven share, pi
   // was automatic — the field a claude run never names (its parser names no origin, pinned
   // writer-side by test/pi-parser.test.ts), so the run stays in the total and out of the share.
   writeEvents(root, [
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 2, checkpointCompactions: 1 }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 2, checkpointCompactions: 1 }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -492,8 +459,8 @@ test("the row's Checkpoint compactions by model: the checkpoint-driven share, pi
   // A window whose compactions were all automatic keeps the total and drops the share line.
   const automatic = makeRepo();
   writeEvents(automatic, [
-    ev(todayTs(HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
   ]);
   const automaticOut = (await reportRun(automatic, ["--days", "2"])).out;
   assert.equal(lineOf(automaticOut, "Compactions by model"), "**Compactions by model:** acme/m1 — 1");
@@ -511,9 +478,9 @@ test("the row's totals include merge runs: the merge slot's tokens and cost join
   // and cost cells carry both (8000 tokens, $0.30), and the merge-share line names how much
   // of the spend was reviewer + conflict resolution work.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 5_000, costUsd: 0.1 }),
-    ev(todayTs(HOUR), "feature", { type: "merge_done", commit: "a1", tokens: 3_000, costUsd: 0.2 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 5_000, costUsd: 0.1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "merge_done", commit: "a1", tokens: 3_000, costUsd: 0.2 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -540,11 +507,11 @@ test("the row's Totals prompt-token cell: the pair between the output-token cell
   // them cached (80%) and 3000 before the first edit (25%) — the pair prints between the
   // output-token cell (20000 tokens, "20.0k") and the run count.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", {
+    roleEvent(todayTs(2 * HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 12_000,
       promptTokens: 8_000, cacheReadTokens: 6_400, preEditPromptTokens: 2_000,
     }),
-    ev(todayTs(HOUR), "bugfix", {
+    roleEvent(todayTs(HOUR), "bugfix", {
       type: "run_end", run: 1, result: "changed", tokens: 8_000,
       promptTokens: 4_000, cacheReadTokens: 3_200, preEditPromptTokens: 1_000,
     }),
@@ -561,7 +528,7 @@ test("the row's Totals prompt-token cell: the pair between the output-token cell
   // over-report the prompt prints 100% for each.
   const torn = makeRepo();
   writeEvents(torn, [
-    ev(todayTs(HOUR), "feature", {
+    roleEvent(todayTs(HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 15_000, preEditPromptTokens: 20_000,
     }),
@@ -586,10 +553,10 @@ test("the row's failed-run cell: the error-class count directly after the run co
   // one clean feature run: the cell reads `· 3 runs · 3 failed runs` — the failed runs are
   // never subtracted from the run count.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "error", tokens: 1_000 }),
-    ev(todayTs(2 * HOUR), "feature-2", { type: "run_end", run: 1, result: "error", tokens: 2_000 }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "rejected", tokens: 3_000 }),
-    ev(todayTs(40 * MIN), "feature", { type: "run_end", run: 2, result: "changed", tokens: 4_000 }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "error", tokens: 1_000 }),
+    roleEvent(todayTs(2 * HOUR), "feature-2", { type: "run_end", run: 1, result: "error", tokens: 2_000 }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "rejected", tokens: 3_000 }),
+    roleEvent(todayTs(40 * MIN), "feature", { type: "run_end", run: 2, result: "changed", tokens: 4_000 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -618,7 +585,7 @@ test("the row's failed-run cell: the error-class count directly after the run co
   // Zero means the cell is absent: a failure-free window's run count sits directly beside the
   // commits cell.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 500 })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 500 })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(
     lineOf(quietOut, "Totals"),
@@ -631,13 +598,13 @@ test("the row's failed-run cell: the error-class count directly after the run co
   // window's prompt-token pair ahead of it.
   const since = makeRepo();
   writeEvents(since, [
-    ev(todayTs(30 * MIN), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
-    ev(todayTs(30 * MIN), "feature", {
+    roleEvent(todayTs(30 * MIN), "feature", { type: "run_start", run: 1, model: "acme/m1" }),
+    roleEvent(todayTs(30 * MIN), "feature", {
       type: "run_end", run: 1, result: "error", tokens: 8_000,
       promptTokens: 12_000, cacheReadTokens: 9_600, preEditPromptTokens: 3_000, costUsd: 0.1,
     }),
-    ev(todayTs(20 * MIN), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
-    ev(todayTs(20 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 2_000 }),
+    roleEvent(todayTs(20 * MIN), "bugfix", { type: "run_start", run: 1, model: "claude-sonnet-4-5" }),
+    roleEvent(todayTs(20 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed", tokens: 2_000 }),
   ]);
   const sinceOut = (await reportRun(since, ["--since", "4h"])).out;
   assert.equal(
@@ -658,11 +625,11 @@ test("the row's json totals: promptTokens/cacheReadTokens/preEditPromptTokens an
   // A prompt window with a clamped cache reading (15000 against a 10000 prompt) and one
   // error-class run: all four fields carry — the cache field clamped to the prompt total.
   writeEvents(root, [
-    ev(todayTs(HOUR), "feature", {
+    roleEvent(todayTs(HOUR), "feature", {
       type: "run_end", run: 1, result: "changed", tokens: 1_000,
       promptTokens: 10_000, cacheReadTokens: 15_000, preEditPromptTokens: 2_500,
     }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "error", tokens: 500 }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "error", tokens: 500 }),
   ]);
   const day = await reportTotals(root, ["--days", "2"]);
   assert.equal(day.promptTokens, 10_000, "the day json's totals lost promptTokens on a prompt window");
@@ -673,7 +640,7 @@ test("the row's json totals: promptTokens/cacheReadTokens/preEditPromptTokens an
   // Zero means absent: a prompt-free, failure-free window carries none of the four fields —
   // the exact pre-feature shape.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 })]);
   const quietDay = await reportTotals(quiet, ["--days", "2"]);
   assert.equal(quietDay.promptTokens, undefined, "a prompt-free day json still carries promptTokens");
   assert.equal(quietDay.cacheReadTokens, undefined, "a prompt-free day json still carries cacheReadTokens");
@@ -683,7 +650,7 @@ test("the row's json totals: promptTokens/cacheReadTokens/preEditPromptTokens an
   // The --since window carries the same fields on the same rules.
   const since = makeRepo();
   writeEvents(since, [
-    ev(todayTs(30 * MIN), "feature", {
+    roleEvent(todayTs(30 * MIN), "feature", {
       type: "run_end", run: 1, result: "error", tokens: 1_000,
       promptTokens: 12_000, cacheReadTokens: 9_600, preEditPromptTokens: 3_000,
     }),
@@ -695,7 +662,7 @@ test("the row's json totals: promptTokens/cacheReadTokens/preEditPromptTokens an
   assert.equal(sinceTotals.failedRuns, 1, "the --since json's totals lost failedRuns");
 
   const quietSince = makeRepo();
-  writeEvents(quietSince, [ev(todayTs(30 * MIN), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 })]);
+  writeEvents(quietSince, [roleEvent(todayTs(30 * MIN), "feature", { type: "run_end", run: 1, result: "changed", tokens: 700 })]);
   const quietSinceTotals = await reportTotals(quietSince, ["--since", "4h"]);
   assert.equal(quietSinceTotals.promptTokens, undefined, "a prompt-free --since json still carries promptTokens");
   assert.equal(quietSinceTotals.cacheReadTokens, undefined, "a prompt-free --since json still carries cacheReadTokens");

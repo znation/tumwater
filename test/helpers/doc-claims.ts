@@ -59,7 +59,6 @@ export function quotedFieldList(segment: string, label: string, pattern: RegExp)
  * moved or renamed row fails by name. The repo root comes from this module's location, so no
  * pin file re-derives it or the doc's path for the row read.
  * Readers: test/docs-cli-acp.test.ts, test/docs-cli-audit-row.test.ts,
- * test/docs-cli-audit-doctor-checks.test.ts, test/docs-cli-audit-doctor-repairs.test.ts,
  * test/docs-cli-configure.test.ts,
  * test/docs-cli-diff.test.ts,
  * test/docs-cli-guide.test.ts,
@@ -70,10 +69,8 @@ export function quotedFieldList(segment: string, label: string, pattern: RegExp)
  * test/docs-cli-role-reference.test.ts,
  * test/docs-cli-salvage.test.ts, test/docs-cli-salvage-mutate.test.ts,
  * test/docs-cli-status.test.ts, test/docs-cli-steer-backlog-archive.test.ts,
- * test/docs-cli-watch-team.test.ts,
- * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-models.test.ts,
- * test/docs-cli-audit-report-usage.test.ts,
- * test/docs-cli-audit-report-forms.test.ts. */
+ * test/docs-cli-watch-team.test.ts. The audit doc-pin family reads the "Audit" row through
+ * auditRow() below, not this directly. */
 export function cliDocRowText(rowLabel: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));
   const file = `${root}/docs/cli.md`;
@@ -83,6 +80,17 @@ export function cliDocRowText(rowLabel: string): string {
     .find((line) => line.startsWith(`| ${rowLabel} |`));
   assert.ok(row !== undefined, `${file} has no table row opening with \`| ${rowLabel} |\``);
   return row.replace(/\s+/g, " ");
+}
+
+/** The docs/cli.md "Audit" row's text — the one row the audit doc-pin family pins its claims
+ * against, so the family's seven files read the row through one named place instead of six
+ * copies of `cliDocRowText("Audit")` plus two inline reads.
+ * Readers: test/docs-cli-audit-row.test.ts,
+ * test/docs-cli-audit-report-forms.test.ts, test/docs-cli-audit-report-models.test.ts,
+ * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-usage.test.ts,
+ * test/docs-cli-audit-doctor-checks.test.ts, test/docs-cli-audit-doctor-repairs.test.ts. */
+export function auditRow(): string {
+  return cliDocRowText("Audit");
 }
 
 /** A whitespace-collapsed segment of a docs/cli.md table row between two marker clauses: from

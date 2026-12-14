@@ -56,6 +56,15 @@ export function writeLogLines(file: string, lines: readonly unknown[]): void {
   );
 }
 
+/** One event-log line stamped `ts` and attributed to `role` through the legacy `loop` field
+ * the reader maps to `source` (the same shape report-cli.test.ts seeds), with the caller's
+ * extra fields landing last so a test can set any event field through `rest`.
+ * Readers: test/docs-cli-audit-report-forms.test.ts, test/docs-cli-audit-report-models.test.ts,
+ * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-usage.test.ts. */
+export function roleEvent(ts: number, role: string, rest: Record<string, unknown>): Record<string, unknown> {
+  return { ts, loop: role, ...rest }; // retired-name-ok: legacy event field in a fixture
+}
+
 /** Write events.jsonl under a fixture root's .tumwater/log/ (strings pass through verbatim —
  * for malformed lines; objects are JSON-encoded like logEvent writes them). */
 export function writeEvents(root: string, lines: unknown[]): void {

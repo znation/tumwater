@@ -31,53 +31,13 @@
 // only; no behavior change.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cmdReport } from "../src/report/report.js";
-import { runInCliIo, type CliIo } from "../src/terminal.js";
-import { writeEvents } from "./fixtures/log-fixtures.js";
+import { writeEvents, roleEvent } from "./fixtures/log-fixtures.js";
 import { makeRepo, writeBacklogFile } from "./fixtures/repo-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
-import { todayTs, dayKey, HOUR } from "./helpers/oracles.js";
+import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
+import { todayTs, dayKey, daysAgoKey, HOUR } from "./helpers/oracles.js";
+import { reportRun, lineOf } from "./helpers/report-run.js";
 
 const MIN = 60_000;
-
-/** The "Audit" table row with its whitespace collapsed — every claim below reads it. */
-function auditRow(): string {
-  return cliDocRowText("Audit");
-}
-
-/** Drive cmdReport inside a runInCliIo capture: the stdout text the CLI prints and the exit
- * code. The day forms never fail on a fixture repo, so the code stays 0 in every case below —
- * the capture keeps the seam honest. */
-async function reportRun(root: string, args: string[]): Promise<{ out: string; code: number }> {
-  let out = "";
-  const io: CliIo = { cwd: root, out: (text) => void (out += text), err: () => {} };
-  let code = 0;
-  try {
-    await runInCliIo(io, () => cmdReport(root, args));
-  } catch (e) {
-    code = (e as { code?: number }).code ?? 1;
-  }
-  return { out, code };
-}
-
-/** One report line by its bold label, or undefined when the window printed no such line —
- * the zero-means-absent rule's read side: a label the emitter dropped reads undefined. */
-function lineOf(out: string, label: string): string | undefined {
-  return out.split("\n").find((l) => l.startsWith(`**${label}:**`));
-}
-
-/** One fixture event: the writer's role id rides the legacy `loop` field the reader maps to
- * `source` (the same shape report-cli.test.ts seeds), stamped `ts`. */
-function ev(ts: number, role: string, rest: Record<string, unknown>): Record<string, unknown> {
-  return { ts, loop: role, ...rest }; // retired-name-ok: legacy event field in a fixture
-}
-
-/** The local-day key `n` days before today, from raw date parts (the oracles' rule). */
-function daysAgoKey(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return dayKey(d.getTime());
-}
 
 // ---- the run-outcome tallies ----
 
@@ -92,10 +52,10 @@ test("the row's cut-off runs: each run_end whose cutOff is true, counted per rol
   // Two feature runs truncated at the model's context ceiling, one bugfix run truncated, and a
   // qa run that completed — the ceiling-free run_end contributes no key.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", cutOff: true }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", cutOff: true }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", cutOff: true }),
-    ev(todayTs(40 * MIN), "qa", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", cutOff: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", cutOff: true }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", cutOff: true }),
+    roleEvent(todayTs(40 * MIN), "qa", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -107,7 +67,7 @@ test("the row's cut-off runs: each run_end whose cutOff is true, counted per rol
 
   // A window with no cut-off run prints no line at all — zero means absent, not "-".
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Cut-off runs by role"), undefined, "a ceiling-free window still prints the line");
 });
@@ -123,9 +83,9 @@ test("the row's self-check-reverted runs: as `Self-check reverted runs by role`,
   // Both of feature's runs ended no_change flagged selfCheckReverted — the pre-queue self-check's
   // one-turn revert left the worktree clean (run-stage.ts's shape) — and bugfix's run did not.
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "no_change", selfCheckReverted: true }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "no_change", selfCheckReverted: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "no_change", selfCheckReverted: true }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -142,7 +102,7 @@ test("the row's self-check-reverted runs: as `Self-check reverted runs by role`,
 
   // A window with no reverted run prints no line at all.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Self-check reverted runs by role"), undefined, "a revert-free window still prints the line");
 });
@@ -158,10 +118,10 @@ test("the row's high-friction runs: as `High-friction runs by role`, no line whe
   // Two feature runs flagged high-friction and one bugfix run, while qa's run carried no flag
   // (the shape a routine run_end writes — the emitter omits the field when false).
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", highFriction: true }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", highFriction: true }),
-    ev(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", highFriction: true }),
-    ev(todayTs(40 * MIN), "qa", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", highFriction: true }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", highFriction: true }),
+    roleEvent(todayTs(HOUR), "bugfix", { type: "run_end", run: 1, result: "changed", highFriction: true }),
+    roleEvent(todayTs(40 * MIN), "qa", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -173,7 +133,7 @@ test("the row's high-friction runs: as `High-friction runs by role`, no line whe
 
   // A window with no high-friction run prints no line at all — zero means absent, not "-".
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "High-friction runs by role"), undefined, "a friction-free window still prints the line");
 });
@@ -189,10 +149,10 @@ test("the row's compactions: summed from each run_end's compactions count, no li
   // feature compacted once on each of two runs — the count sums per role — clean once, and
   // bugfix's run reported no compactions field at all (the shape an older build wrote).
   writeEvents(root, [
-    ev(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
-    ev(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", compactions: 1 }),
-    ev(todayTs(HOUR), "clean", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
-    ev(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "run_end", run: 2, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "clean", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(40 * MIN), "bugfix", { type: "run_end", run: 1, result: "changed" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -204,7 +164,7 @@ test("the row's compactions: summed from each run_end's compactions count, no li
 
   // A window with no compactions prints no line at all.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Compactions by role"), undefined, "a compaction-free window still prints the line");
 });
@@ -221,8 +181,8 @@ test("the row's checkpoint compactions: the share printed directly after the com
   // automatic — the field a claude run never names (its parser names no origin, so the run
   // keeps the compaction in the total and out of the share).
   writeEvents(root, [
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 2, checkpointCompactions: 1 }),
-    ev(todayTs(40 * MIN), "clean", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 2, checkpointCompactions: 1 }),
+    roleEvent(todayTs(40 * MIN), "clean", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -243,7 +203,7 @@ test("the row's checkpoint compactions: the share printed directly after the com
   // A window whose compactions were all automatic keeps the total and drops the share line.
   const automatic = makeRepo();
   writeEvents(automatic, [
-    ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
+    roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed", compactions: 1 }),
   ]);
   const automaticOut = (await reportRun(automatic, ["--days", "2"])).out;
   assert.equal(lineOf(automaticOut, "Compactions by role"), "**Compactions by role:** feature — 1");
@@ -261,9 +221,9 @@ test("the row's image reroutes: image_reroute hops counted per role", async () =
   // One attachment-preflight hop and one blind-read hop on feature, one blind-read hop on qa —
   // one reroute per event, keyed by the event's role.
   writeEvents(root, [
-    ev(todayTs(2 * HOUR), "feature", { type: "image_reroute", preflight: true }),
-    ev(todayTs(HOUR), "feature", { type: "image_reroute", preflight: false }),
-    ev(todayTs(40 * MIN), "qa", { type: "image_reroute", preflight: false }),
+    roleEvent(todayTs(2 * HOUR), "feature", { type: "image_reroute", preflight: true }),
+    roleEvent(todayTs(HOUR), "feature", { type: "image_reroute", preflight: false }),
+    roleEvent(todayTs(40 * MIN), "qa", { type: "image_reroute", preflight: false }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -287,11 +247,11 @@ test("the row's merge failures by reason: each merge_failed's result, team repor
   // The row's four failure results as writeMergeOutcome logs them: a review rejection twice, a
   // conflict, a blocked fast-forward and a shutdown abort — ranks count desc then code asc.
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "feature", { type: "merge_failed", commit: "a1", result: "rejected" }),
-    ev(todayTs(3 * HOUR), "feature", { type: "merge_failed", commit: "a2", result: "rejected" }),
-    ev(todayTs(2 * HOUR), "bugfix", { type: "merge_failed", commit: "b1", result: "merge_conflict" }),
-    ev(todayTs(HOUR), "feature", { type: "merge_failed", commit: "c1", result: "merge_blocked" }),
-    ev(todayTs(40 * MIN), "clean", { type: "merge_failed", commit: "d1", result: "aborted" }),
+    roleEvent(todayTs(4 * HOUR), "feature", { type: "merge_failed", commit: "a1", result: "rejected" }),
+    roleEvent(todayTs(3 * HOUR), "feature", { type: "merge_failed", commit: "a2", result: "rejected" }),
+    roleEvent(todayTs(2 * HOUR), "bugfix", { type: "merge_failed", commit: "b1", result: "merge_conflict" }),
+    roleEvent(todayTs(HOUR), "feature", { type: "merge_failed", commit: "c1", result: "merge_blocked" }),
+    roleEvent(todayTs(40 * MIN), "clean", { type: "merge_failed", commit: "d1", result: "aborted" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -307,7 +267,7 @@ test("the row's merge failures by reason: each merge_failed's result, team repor
 
   // A merge-free window prints no line at all.
   const clean = makeRepo();
-  writeEvents(clean, [ev(todayTs(HOUR), "feature", { type: "merge_done", commit: "e1" })]);
+  writeEvents(clean, [roleEvent(todayTs(HOUR), "feature", { type: "merge_done", commit: "e1" })]);
   const cleanOut = (await reportRun(clean, ["--days", "2"])).out;
   assert.equal(lineOf(cleanOut, "Merge failures by reason"), undefined, "a merge-free window still prints the reason line");
 });
@@ -322,11 +282,11 @@ test("the row's deferred runs by reason: the run_deferred event's reason, team r
   const root = makeRepo();
   // The row's three deferral reasons — the DeferReason vocabulary — one deferral per event.
   writeEvents(root, [
-    ev(todayTs(4 * HOUR), "clean", { type: "run_deferred", reason: "backlog" }),
-    ev(todayTs(3 * HOUR), "clean", { type: "run_deferred", reason: "backlog" }),
-    ev(todayTs(2 * HOUR), "clean", { type: "run_deferred", reason: "no-work" }),
-    ev(todayTs(HOUR), "clean", { type: "run_deferred", reason: "no-work" }),
-    ev(todayTs(40 * MIN), "clean", { type: "run_deferred", reason: "plans-full" }),
+    roleEvent(todayTs(4 * HOUR), "clean", { type: "run_deferred", reason: "backlog" }),
+    roleEvent(todayTs(3 * HOUR), "clean", { type: "run_deferred", reason: "backlog" }),
+    roleEvent(todayTs(2 * HOUR), "clean", { type: "run_deferred", reason: "no-work" }),
+    roleEvent(todayTs(HOUR), "clean", { type: "run_deferred", reason: "no-work" }),
+    roleEvent(todayTs(40 * MIN), "clean", { type: "run_deferred", reason: "plans-full" }),
   ]);
   const team = await reportRun(root, ["--days", "2"]);
   assert.equal(team.code, 0);
@@ -342,7 +302,7 @@ test("the row's deferred runs by reason: the run_deferred event's reason, team r
 
   // A deferral-free window prints no line at all.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "Deferred runs by reason"), undefined, "a deferral-free window still prints the line");
 });
@@ -386,7 +346,7 @@ test("the row's GitHub issues by outcome: queued/closed/declined/lost, upstream-
 
   // A window that never touched the tracker prints no line at all.
   const quiet = makeRepo();
-  writeEvents(quiet, [ev(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
+  writeEvents(quiet, [roleEvent(todayTs(HOUR), "feature", { type: "run_end", run: 1, result: "changed" })]);
   const quietOut = (await reportRun(quiet, ["--days", "2"])).out;
   assert.equal(lineOf(quietOut, "GitHub issues by outcome"), undefined, "a tracker-free window still prints the line");
 });

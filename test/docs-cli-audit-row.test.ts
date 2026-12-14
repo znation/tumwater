@@ -15,7 +15,7 @@ import { checkBuildCheck } from "../src/doctor/doctor-project-checks.js";
 import { buildStandingAlerts } from "../src/ui/team-alert-standings.js";
 import { defaultConfig } from "../src/config/config.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { auditRow, cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 
 /** The `check` row's no-declared detail sentence — the contract doctor-checks.test.ts pins
  * and the standing alert's detail reads whole. */
@@ -49,7 +49,7 @@ test("the no-check standing alert is the one blue info alert, named after the ro
 });
 
 test("the Audit row's no-check parenthetical describes the shipped ok + blue info state", () => {
-  const row = cliDocRowText("Audit");
+  const row = auditRow();
   quotedClaim(row, "docs cli.md Audit row: the no-check `check` row reads ok", /reads ok here/);
   quotedClaim(
     row,
@@ -73,7 +73,7 @@ test("the Audit row's no-check parenthetical describes the shipped ok + blue inf
 });
 
 test("the Audit row and the Check state row name the same no-check alert title", () => {
-  const audit = cliDocRowText("Audit");
+  const audit = auditRow();
   const checkState = cliDocRowText("Check state");
   const auditTitle = quotedClaim(
     audit,
