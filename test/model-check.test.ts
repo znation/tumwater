@@ -1125,6 +1125,58 @@ test("a store whose entry is corrupt is re-probed on the first poll, not held fo
   );
 });
 
+test("a past-Date-range stamp reads as corrupt, never as a deadline no clock reaches", () => {
+  const root = makeRepo();
+  const config = teamConfig();
+  const runners = ["feature", "plan", "director"].map((r) => runner(r, config));
+  const info: OrchestratorInfo = { pid: process.pid, startedAt: Date.now(), roles: [] };
+  const now = 40_000_000;
+  const fresh = now - 60_000;
+  const pollWith = (prober: ReturnType<typeof manualProber>): readonly string[] => {
+    const gate = new ModelCheckGate(root, prober.prober, new AbortController().signal, POLICY, () => now);
+    return [...gate.poll({ runners, liveConfig: config, roleConfig: config, info })];
+  };
+  // A failed entry's probeAt past Date's range would never come due — `now >= 1e16` is false
+  // for any clock — holding its roles with no re-probe; it reads as overdue instead.
+  writeStore(root, fresh, {
+    "flintrunner/flint": {
+      pair: "flintrunner/flint", status: "failed", failures: 2, probeAt: 1e16,
+      retryMs: POLICY.retryMs, probing: false, checkedAt: fresh,
+    },
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober = manualProber();
+  const held = pollWith(prober);
+  assert.deepEqual(prober.asked, ["flintrunner/flint"], "the far-future probeAt reads as overdue: the pair is probed at once");
+  assert.deepEqual(held, ["feature"], "and the pair still holds its roles until it answers");
+  // A store stamp past Date's range reads as no stamp at all: not fresh, every verdict re-opened
+  // (a finite `1e16` would otherwise read as stamped year 318870, never stale).
+  writeStore(root, 1e16, {
+    "flintrunner/flint": verifiedEntry("flintrunner/flint", fresh),
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober2 = manualProber();
+  pollWith(prober2);
+  assert.deepEqual(
+    prober2.asked.sort(),
+    ["flintrunner/flint", "hf/deepseek"],
+    "an undatable store is re-probed, as a missing savedAt is",
+  );
+  // A verified entry's checkedAt past Date's range would silence suspicion forever
+  // (`now - 1e16` is negative for any clock); it reads as absent, so a suspecting run re-probes.
+  writeStore(root, fresh, {
+    "flintrunner/flint": { ...verifiedEntry("flintrunner/flint", 1e16) },
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober3 = manualProber();
+  const gate3 = new ModelCheckGate(root, prober3.prober, new AbortController().signal, POLICY, () => now);
+  gate3.poll({ runners, liveConfig: config, roleConfig: config, info });
+  assert.deepEqual(prober3.asked, [], "the fresh store's verdicts are kept until something suspects the pair");
+  gate3.suspect("flintrunner/flint");
+  gate3.poll({ runners, liveConfig: config, roleConfig: config, info });
+  assert.deepEqual(prober3.asked, ["flintrunner/flint"], "a corrupt checkedAt reads as absent, so suspicion still re-probes");
+});
+
 test("a stale store re-probes every pair, a fresh one keeps verdicts and a far-off back-off", () => {
   const root = makeRepo();
   const config = teamConfig();

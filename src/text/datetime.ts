@@ -167,7 +167,11 @@ export function isDateInstant(ms: number): boolean {
  * null, making the claim incomplete so the slot frees) and readSlotRecord (`pinnedAt`,
  * `lastReleasedAt` → null, the file's absent form); git/worktree-use.ts's
  * readWorktreeRecord (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a
- * never-seen worktree the reclaim pass reseeds — or the field); runner/runner-state-load.ts's
+ * never-seen worktree the reclaim pass reseeds — or the field); model-check/model-check.ts's
+ * `parseModelCheckEntry` (a held entry's `probeAt` → 0, overdue, a verified one's → null, and
+ * `checkedAt` → undefined, the field absent so suspicion still re-probes) and
+ * `readModelCheckStore` (the store's `savedAt` → null, not fresh — a past-range stamp would
+ * otherwise read as stamped year 318870, never stale); runner/runner-state-load.ts's
  * healStamp (every RunnerState stamp → 0); and team/team-state.ts's pause-marker reads (the
  * team and paused-roles markers' `until`, and `scheduledStopAt`'s deadline → undefined, a
  * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable one). */

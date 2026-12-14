@@ -12,6 +12,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
 import { modelChecksPath } from "../paths.js";
+import { dateStamp } from "../text/datetime.js";
 import type { ModelCheckVerdict } from "./model-check-probe.js";
 
 /** `checking` until the first probe of the pair answers; `verified` once one did; `failed`
@@ -220,15 +221,20 @@ export function persistableModelChecks(map: ModelCheckMap): ModelCheckMap {
  * missing `probeAt` reads as overdue (0) — every pair but a verified one always has a probe
  * scheduled, so a store that lost it is re-probed at once, never held forever. A `verified`
  * entry keeps its null `probeAt`: nothing is scheduled, and suspicion is what re-probes it. The
+ * stamps go through `dateStamp` (text/datetime.ts), so a finite past-Date-range `probeAt`
+ * (JSON's `1e16`, year 318870) reads as corrupt the same way a missing one does — overdue for
+ * a held entry, null for a verified one — instead of a deadline no clock reaches (`now >= 1e16`
+ * is false forever, holding the pair with no re-probe), and a corrupt `checkedAt` reads as
+ * absent, so suspicion still re-probes the pair instead of staying silenced forever. The
  * entry's `pair` is always the record key: a hand-edited entry naming another pair would publish
  * a row the poll's rekey cannot match. */
 function parseModelCheckEntry(pair: string, v: unknown, policy: ModelCheckPolicy): ModelCheckEntry | undefined {
   if (!isJsonObject(v) || v.probing === true) return undefined;
   const verified = v.status === "verified";
   const failed = v.status !== "checking" && !verified;
-  const probeAt = finiteNumber(v.probeAt, verified ? null : 0);
+  const probeAt = dateStamp(v.probeAt, verified ? null : 0);
   const retryMs = finiteNumber(v.retryMs, 0);
-  const checkedAt = finiteNumber(v.checkedAt, undefined);
+  const checkedAt = dateStamp(v.checkedAt, undefined);
   const rawFailures = finiteNumber(v.failures, 0);
   const reason = v.reason === "no reply" || v.reason === "wrong answer" ? v.reason : undefined;
   const reply = typeof v.reply === "string" ? v.reply : undefined;
@@ -248,9 +254,11 @@ function parseModelCheckEntry(pair: string, v: unknown, policy: ModelCheckPolicy
 }
 
 /** The persisted verdict store (.tumwater/state/model-checks.json), read and normalized: no
- * file, a torn file and a non-object body all read as an empty store, and a missing or foreign
- * `savedAt` as null ("not fresh" — the gate re-probes what it cannot date). The gate's restart
- * path: verdicts and the back-off they earned survive a restart instead of every pair starting
+ * file, a torn file and a non-object body all read as an empty store, and a missing, foreign,
+ * or past-Date-range `savedAt` (through `dateStamp`) as null ("not fresh" — the gate re-probes
+ * what it cannot date; a finite `1e16` would otherwise read as stamped year 318870, never
+ * stale, trusting verdicts a stale sweep should re-open). The gate's restart path: verdicts
+ * and the back-off they earned survive a restart instead of every pair starting
  * `checking` again (plans/model-check.md follow-ups). */
 export function readModelCheckStore(root: string, policy: ModelCheckPolicy = MODEL_CHECK_POLICY): ModelCheckStore {
   const rec = readJsonFile<{ pairs?: unknown; savedAt?: unknown }>(modelChecksPath(root));
@@ -261,7 +269,7 @@ export function readModelCheckStore(root: string, policy: ModelCheckPolicy = MOD
       if (e !== undefined) pairs[pair] = e;
     }
   }
-  return { pairs, savedAt: rec === null ? null : finiteNumber(rec.savedAt, null) };
+  return { pairs, savedAt: rec === null ? null : dateStamp(rec.savedAt, null) };
 }
 
 /** The persisted verdicts alone, as a map (the store's `savedAt` is the gate's business). */
