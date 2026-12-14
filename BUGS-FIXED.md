@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The auto-restart cooldown accepts in-range future stamps: a hand-edited `4e15` completion stamp holds every auto-restart out with a cooldown that never ends (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+**Symptom.** The completed-restart stamp file read by `autoRestartRecord` (src/redeploy/
+redeploy.ts) carried an in-range future `at` (e.g. `4e15` — inside Date's ±8.64e15 range, so
+`dateStamp` passed it): `Redeployer.cooldownUntil()` returned `at + RESTART_COOLDOWN_MS`,
+`applyRestartStatus` published "cooldown until <far future>" on every poll, and no auto-restart
+episode could ever start — the team ran on the stale build forever. The file is written by the
+redeployer itself, so only a hand edit produces one.
+
+**Reproduce.** Write `{"at":4e15}` to the stamp file and read it through `autoRestartRecord`:
+`lastAt` came back as 4e15 instead of null, and a fresh `Redeployer` deferred every stale-head
+poll. The existing test covered only the past-Date-range shape (`1e16`, which `dateStamp`'s
+range test rejects); the in-range future shape was unguarded — the same class as the baseline
+`checkedAt` fix (77cf6b1c) and the two window-scan fixes earlier the same day.
+
+**Fix.** `autoRestartRecord` reads an in-range future stamp as null (no completed restart yet)
+— `stamp <= Date.now()` at the restore site, the baseline fix's pattern — and the datetime.ts
+contract comment names the future shape beside the past-range one.
+
+**Validation gap:** none — the new regression test reproduced and confirmed the deferral
+deterministically on the unfixed tree (`lastAt` read as 4e15 instead of null) before the fix;
+nothing was missing.
+
 ### `doctor -f as a CLI child repaints at the real cadence and ends with its parent` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.

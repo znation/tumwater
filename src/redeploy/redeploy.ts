@@ -17,16 +17,18 @@ import { type RedeployEvent, Redeployer, bestEffortLog } from "./redeployer.js";
  * and the dist swap — plus the completed-restart record's small state file and the
  * createRedeployer composition the run boot (cli/cli-start.ts) builds. */
 
-/** The production AutoRestartRecord: one JSON file under .tumwater/state/. A missing, torn, or
- * past-Date-range file reads as "no completed restart yet" — the same no-data policy as every
- * other state reader (a hand edit's finite `1e16` must not read as a cooldown start ~115M years
- * out, blocking every auto-restart; the file is written by the redeployer itself, so only a hand
- * edit produces one). */
+/** The production AutoRestartRecord: one JSON file under .tumwater/state/. A missing, torn,
+ * past-Date-range, or in-range-future file reads as "no completed restart yet" — the same
+ * no-data policy as every other state reader (a hand edit's stamp must not read as a cooldown
+ * start past every clock after every restart — a finite `1e16` for ~115M years, an in-range
+ * `4e15` for ~127,000 — blocking every auto-restart; the file is written by the redeployer
+ * itself, so only a hand edit produces one). */
 export function autoRestartRecord(root: string): AutoRestartRecord {
   const file = autoRestartStampPath(root);
   const stored = readJsonFile<{ at?: unknown }>(file)?.at;
+  const stamp = dateStamp(stored, null);
   return {
-    lastAt: dateStamp(stored, null),
+    lastAt: typeof stamp === "number" && stamp <= Date.now() ? stamp : null,
     record: (at) => writeJsonAtomic(file, { at }),
   };
 }

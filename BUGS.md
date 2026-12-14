@@ -6,6 +6,45 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### The model-check store accepts in-range future stamps: a hand-edited future `probeAt` never probes, a future `checkedAt` silences suspicion, and a future `savedAt` fakes freshness (found by the bugfix role 2026-12-14)
+
+**Symptom.** A model-check state file carrying in-range future stamps (e.g. `4e15` — inside
+Date's ±8.64e15 range, so `dateStamp` passes it) reads as valid data: a future `probeAt` keeps
+`now >= e.probeAt` false forever, so the pair never probes; a future `checkedAt` pushes
+`now - checkedAt >= suspectMinMs` out of reach, silencing the suspicion re-probe; a future
+`savedAt` reads as a fresh save. The store is written by the harness, so only a hand edit
+produces one — the same threat model the 2026-12-14 baseline/redeploy fixes defend, and the
+same class: `dateStamp` rejects only past-range stamps, so in-range FUTURE record stamps pass
+every gate that uses it.
+
+**Fix direction.** A 2026-12-14 bugfix run fixed this and verified it, then aborted before
+merge — the fix never reached main. Its shape: `parseModelCheckEntry` clamps a `probeAt` past
+`Date.now() + policy.maxRetryMs` to the corrupt fallback (`verified ? null : 0` — a legitimate
+future probeAt is bounded by maxRetryMs, so the horizon clamp is safe), reads a future
+`checkedAt` as absent, and `readModelCheckStore` reads a future `savedAt` as null — all beside
+the existing past-Date-range guards. Regression test: in test/model-check.test.ts, an
+in-range future stamp reads as corrupt too — no held pair, no silenced suspicion, no false
+freshness; the aborted run saw it fail before the fix (the far `probeAt` pair never probed)
+and pass after.
+
+### The worktree-use registry accepts in-range future stamps: a hand-edited future `lastUsedAt` makes a worktree never idle-reclaimable (found by the bugfix role 2026-12-14)
+
+**Symptom.** `readWorktreeRecord` (src/git/worktree-use.ts) reads `lastUsedAt`/`reclaimedAt`
+through `dateStamp`, which rejects only past-range values; an in-range future stamp passes.
+`isIdleExpired` (src/team/team-reclaim.ts) then reads `now - lastUsedAt` as negative — below
+any idle window — so the worktree is never idle-reclaimable, and a future `reclaimedAt`
+(≥ `lastUsedAt`) fails the `(reclaimedAt ?? 0) < lastUsedAt` check, blocking the same reclaim.
+The record's own comment documents the harm for unusable stamps ("sorts a worktree as used
+forever — the worktree could never be idle-reclaimed") but the guard covers only the unusable
+shapes, not the future one. The registry is written by the harness, so only a hand edit
+produces a future stamp — the same class as the 2026-12-14 baseline/redeploy fixes.
+
+**Fix direction.** Read a future `lastUsedAt` as absent (the record drops; the reclaim pass
+reseeds a never-seen worktree with `now`) and a future `reclaimedAt` as absent, beside the
+existing range guards; regression tests beside test/worktree-use.test.ts's corrupt-stamp
+cases. Same audit, unconfirmed, for whoever picks this up next: slots-state's `since`/
+`pinnedAt`/`lastReleasedAt` and runner-state-load's healed stamps.
+
 ### `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.

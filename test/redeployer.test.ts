@@ -712,6 +712,22 @@ test("a past-Date-range completion stamp reads as no completed restart yet", asy
   assert.equal(await r.poll(HEAD_C, IDLE, true), "hold", "the stamp never blocked the episode");
 });
 
+test("an in-range future completion stamp reads as no completed restart yet", async () => {
+  const root = tmpdir();
+  // A hand edit's in-range future stamp (e.g. 4e15 — inside Date's ±8.64e15 range, so
+  // dateStamp passes it) anchors the cooldown start past every clock after every restart:
+  // the same never-ending cooldown the past-range guard prevents, reachable only by a
+  // hand edit since the file is written by the redeployer itself (record()).
+  fs.mkdirSync(path.dirname(autoRestartStampPath(root)), { recursive: true });
+  fs.writeFileSync(autoRestartStampPath(root), `{"at":4e15}`);
+  assert.equal(autoRestartRecord(root).lastAt, null, "an in-range future stamp reads as no completed restart yet");
+  // The harm the reading prevents: a fresh process finding that file on disk must not defer the
+  // episode to a cooldown that never ends — a stale head starts an episode now.
+  const f = fakeDeps();
+  const { r } = harness(f.deps, true, undefined, autoRestartRecord(root));
+  assert.equal(await r.poll(HEAD_C, IDLE, true), "hold", "the stamp never blocked the episode");
+});
+
 test("a completion write killed mid-flight leaves the previous timestamp intact", () => {
   const root = tmpdir("auto-restart-atomic-");
   const first = 1_000_000;
