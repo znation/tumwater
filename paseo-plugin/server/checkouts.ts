@@ -15,12 +15,8 @@
  * checkout cannot interleave a status read with a document write, and `stop()` first lets the
  * queue drain so no late remember respawns a child after cleanup. */
 
-import {
-  loadCheckoutsDocument,
-  saveCheckoutsDocument,
-  type CheckoutsDocument,
-  type CheckoutRecord,
-} from "../shared/settings.js";
+import type { CheckoutsDocument, CheckoutRecord } from "../shared/settings.js";
+import { loadCheckoutsDocument, saveCheckoutsDocument } from "./settings-file.js";
 import {
   parseWatchLine,
   restartDelayMs,

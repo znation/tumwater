@@ -23,7 +23,7 @@ import { searchAttachments } from "./server/attachments.js";
 import { tumwaterSearchContract } from "./shared/attachments.js";
 import { spawnTumwaterWatch } from "./server/watchers.js";
 import { runTeamControl } from "./server/control.js";
-import { defaultCheckoutsFile, loadCheckoutsDocument } from "./shared/settings.js";
+import { defaultCheckoutsFile, loadCheckoutsDocument } from "./server/settings-file.js";
 import { tumwaterControlContract } from "./shared/control.js";
 import { tumwaterStatusContract } from "./shared/status.js";
 import { tumwaterAnswerContract } from "./shared/cards.js";

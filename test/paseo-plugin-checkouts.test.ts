@@ -20,14 +20,16 @@ import {
   type WatchSpawn,
 } from "../paseo-plugin/server/checkouts.js";
 import {
-  defaultCheckoutsFile,
-  loadCheckoutsDocument,
   parseCheckoutsDocument,
   serializeCheckoutsDocument,
   emptyCheckoutsDocument,
-  saveCheckoutsDocument,
   type CheckoutsDocument,
 } from "../paseo-plugin/shared/settings.js";
+import {
+  defaultCheckoutsFile,
+  loadCheckoutsDocument,
+  saveCheckoutsDocument,
+} from "../paseo-plugin/server/settings-file.js";
 import {
   parseWatchLine,
   restartDelayMs,

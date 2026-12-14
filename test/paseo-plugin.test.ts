@@ -128,7 +128,7 @@ function strayModuleProblems(root: string): string[] {
 }
 
 /** Import boundaries: server code imports no client, react or react-native; client code imports
- * no server and no `node:` built-ins. */
+ * no server and no `node:` built-ins; shared code imports neither side nor a `node:` built-in. */
 function importProblems(root: string): string[] {
   const problems: string[] = [];
   const serverFiles = [...walk(path.join(root, "server")), path.join(root, "index.server.ts")].filter((f) =>
@@ -148,6 +148,14 @@ function importProblems(root: string): string[] {
     for (const spec of specifiers(file)) {
       if (spec.startsWith("node:") || /(^|\/)server(\/|$)/u.test(spec)) {
         problems.push(`${path.relative(root, file)} imports ${spec} — client code cannot`);
+      }
+    }
+  }
+  // shared/ is bundled into both sides, and Paseo refuses a Node module there at install time.
+  for (const file of walk(path.join(root, "shared"))) {
+    for (const spec of specifiers(file)) {
+      if (spec.startsWith("node:") || /(^|\/)(server|client)(\/|$)/u.test(spec)) {
+        problems.push(`${path.relative(root, file)} imports ${spec} — shared code cannot`);
       }
     }
   }
@@ -708,6 +716,13 @@ test("a client file importing node:fs fails the import boundary", () => {
   const problems = importProblems(root);
   assert.equal(problems.length, 1);
   assert.match(problems[0] ?? "", /client\/badge\.ts imports node:fs/);
+});
+
+test("a shared file importing node:fs fails the import boundary (Paseo's shared bundle refuses it)", () => {
+  const root = fixtureRoot({ "shared/doc.ts": 'import fs from "node:fs";\nexport const x = fs;\n' });
+  const problems = importProblems(root);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0] ?? "", /shared\/doc\.ts imports node:fs/);
 });
 
 test("a server file importing react fails the import boundary", () => {

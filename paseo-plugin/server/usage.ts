@@ -16,7 +16,8 @@ import {
   toneFromUsedPct,
   type UsageAccount,
 } from "@getpaseo/plugin/server/usage";
-import { loadCheckoutsDocument, type CheckoutsDocument } from "../shared/settings.js";
+import type { CheckoutsDocument } from "../shared/settings.js";
+import { loadCheckoutsDocument } from "./settings-file.js";
 import { fetchStatusRows } from "./status.js";
 import { fetchUsageReport, usageAccounts } from "./usage-report.js";
 

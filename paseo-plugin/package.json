@@ -1,6 +1,6 @@
 {
   "name": "tumwater-paseo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Run a tumwater team as a Paseo agent: provider registration, status, cards and notifications.",
   "license": "MIT",
