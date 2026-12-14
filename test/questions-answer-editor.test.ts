@@ -10,17 +10,7 @@ import { initProject } from "../src/init/init.js";
 import { ANSWER_EDITOR_CUT } from "../src/cli/cli-question-commands.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cliWithEnv } from "./helpers/cli-harness.js";
-
-function stub(dir: string, name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2]; const text = fs.readFileSync(file, "utf8");\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, text);\n${body}\n`,
-  );
-  return { env: { EDITOR: `"${process.execPath}" "${script}"` }, received };
-}
+import { editorStub } from "./helpers/editor-stub.js";
 
 const OPEN = "### First question\n\nOption A or B?\n\n### Second question\n\nWhich cap?\n";
 
@@ -36,7 +26,7 @@ async function seeded(): Promise<{ repo: string; dir: string; qpath: string }> {
 
 test("bare questions answer records the lines above the cut and commits", async () => {
   const { repo, dir, qpath } = await seeded();
-  const s = stub(dir, "a", `fs.writeFileSync(file, "Go with option B.\\nKeep the cap.\\n" + text);`);
+  const s = editorStub("a", `fs.writeFileSync(file, "Go with option B.\\nKeep the cap.\\n" + text);`, { dir });
   const r = await cliWithEnv(repo, s.env, ["questions", "answer", "1"]);
   assert.equal(r.code, 0, r.stderr);
   const got = fs.readFileSync(s.received, "utf8");
@@ -52,10 +42,10 @@ test("bare questions answer records the lines above the cut and commits", async 
 test("an unchanged buffer or a failing editor changes nothing", async () => {
   const { repo, dir, qpath } = await seeded();
   const before = fs.readFileSync(qpath, "utf8");
-  const blank = await cliWithEnv(repo, stub(dir, "b", "").env, ["questions", "answer", "1"]);
+  const blank = await cliWithEnv(repo, editorStub("b", "", { dir }).env, ["questions", "answer", "1"]);
   assert.notEqual(blank.code, 0);
   assert.match(blank.stderr, /editor left it blank/);
-  const bad = await cliWithEnv(repo, stub(dir, "c", "process.exit(1);").env, ["questions", "answer", "1"]);
+  const bad = await cliWithEnv(repo, editorStub("c", "process.exit(1);", { dir }).env, ["questions", "answer", "1"]);
   assert.notEqual(bad.code, 0);
   assert.equal(fs.readFileSync(qpath, "utf8"), before);
 });
@@ -63,7 +53,7 @@ test("an unchanged buffer or a failing editor changes nothing", async () => {
 test("a missing position never runs the editor; no editor is reported", async () => {
   const { repo, dir } = await seeded();
   const marker = path.join(dir, "ran");
-  const s = stub(dir, "d", `fs.writeFileSync(${JSON.stringify(marker)}, "x");`);
+  const s = editorStub("d", `fs.writeFileSync(${JSON.stringify(marker)}, "x");`, { dir });
   const r = await cliWithEnv(repo, s.env, ["questions", "answer", "9"]);
   assert.notEqual(r.code, 0);
   assert.match(r.stderr, /no question at position 9 \(2 open\) — valid: 1-2\n$/);
@@ -76,7 +66,7 @@ test("a missing position never runs the editor; no editor is reported", async ()
 test("a heading line in the decision is refused and the file stays unchanged", async () => {
   const { repo, dir, qpath } = await seeded();
   const before = fs.readFileSync(qpath, "utf8");
-  const s = stub(dir, "e", `fs.writeFileSync(file, "ok\\n## Sneaky\\n" + text);`);
+  const s = editorStub("e", `fs.writeFileSync(file, "ok\\n## Sneaky\\n" + text);`, { dir });
   const r = await cliWithEnv(repo, s.env, ["questions", "answer", "1"]);
   assert.notEqual(r.code, 0);
   assert.equal(fs.readFileSync(qpath, "utf8"), before);
@@ -85,11 +75,11 @@ test("a heading line in the decision is refused and the file stays unchanged", a
 test("a list that shifts while editing is refused with the new title", async () => {
   const { repo, dir, qpath } = await seeded();
   const q = JSON.stringify(qpath);
-  const s = stub(
-    dir,
+  const s = editorStub(
     "f",
     `fs.writeFileSync(file, "Decision\\n" + text);\n` +
       `const md = fs.readFileSync(${q}, "utf8"); fs.writeFileSync(${q}, md.replace("## Open\\n\\n", "## Open\\n\\n### Newcomer\\n\\nfresh\\n\\n"));`,
+    { dir },
   );
   const r = await cliWithEnv(repo, s.env, ["questions", "answer", "1"]);
   assert.notEqual(r.code, 0);

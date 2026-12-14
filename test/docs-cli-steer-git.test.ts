@@ -27,6 +27,7 @@ import { CLI, cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, headSha, initializedRepo, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
+import { editorStub } from "./helpers/editor-stub.js";
 import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
 
 // --- the row and its git-verb segment ---
@@ -515,19 +516,6 @@ function promptFile(text: string): string {
   const file = path.join(tmpdir(), "brief-pin.md");
   fs.writeFileSync(file, text);
   return file;
-}
-
-/** An editor stub: a node script recording the buffer it received, then running `body`. */
-function editorStub(name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const dir = tmpdir("tumwater-stub-");
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2];\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, fs.readFileSync(file, "utf8"));\n${body}\n`,
-  );
-  return { env: { EDITOR: `"${process.execPath}" "${script}"` }, received };
 }
 
 test("brief --file replaces the brief and commits it as the row's Edit brief stamp", async () => {

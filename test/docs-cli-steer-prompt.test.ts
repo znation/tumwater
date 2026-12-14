@@ -40,6 +40,7 @@ import { inboxDir } from "../src/paths.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
+import { editorStub } from "./helpers/editor-stub.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
@@ -234,20 +235,6 @@ function imageFile(dir: string, name: string): string {
   const file = path.join(dir, name);
   fs.writeFileSync(file, Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
   return file;
-}
-
-/** An editor stub: a node script recording the buffer it received, then running `body`
- * (cli-brief-command.test.ts's stub shape) — the bare `--edit <n>` arm's editor. */
-function editorStub(name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const dir = tmpdir("tumwater-stub-");
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2];\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, fs.readFileSync(file, "utf8"));\n${body}\n`,
-  );
-  return { env: { EDITOR: `"${process.execPath}" "${script}"` }, received };
 }
 
 // --- submit: the forms, the --at shapes and cap, and the json ack ---

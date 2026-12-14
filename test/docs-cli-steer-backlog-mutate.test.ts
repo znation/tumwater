@@ -29,6 +29,7 @@ import path from "node:path";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, initializedRepo, sh, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { editorStub } from "./helpers/editor-stub.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
@@ -98,21 +99,6 @@ async function mutateRepo(): Promise<string> {
  * the only thing porcelain can show afterwards. */
 function commitSeed(repo: string): void {
   commitIn(repo, "seed backlog entries");
-}
-
-/** An editor stub: a node script that records the buffer it received, then runs `body`
- * (JS over `file`, the path argv[2], and `text`, its content). Only VISUAL is set: the row
- * names `$VISUAL`/`$EDITOR` and editInEditor prefers VISUAL, so a VISUAL-only stub pins the
- * preferred half of that pair. */
-function editorStub(dir: string, name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2]; const text = fs.readFileSync(file, "utf8");\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, text);\n${body}\n`,
-  );
-  return { env: { VISUAL: `"${process.execPath}" "${script}"` }, received };
 }
 
 // --- doc-side claims: the row says what the emitters must do ---
@@ -472,7 +458,9 @@ test("bare --edit <n> opens the entry as --show prints it in $VISUAL and writes 
     { heading: "## Fixed" },
   ]);
   const dir = tmpdir("tumwater-stub-");
-  const stub = editorStub(dir, "changed", `fs.writeFileSync(file, "New symptom\\n\\nnew body line\\n");`);
+  // Only VISUAL is set: the row names `$VISUAL`/`$EDITOR` and editInEditor prefers VISUAL, so
+  // a VISUAL-only stub pins the preferred half of that pair.
+  const stub = editorStub("changed", `fs.writeFileSync(file, "New symptom\\n\\nnew body line\\n");`, { dir, varName: "VISUAL" });
   commitSeed(repo);
   const shown = (await cli(repo, "bug", "--show", "1")).stdout;
   const before = sh(repo, "git", "rev-parse", "HEAD");
@@ -495,7 +483,7 @@ test("an unchanged buffer writes nothing: no commit, no wake, and the line says 
   const fileBefore = fs.readFileSync(path.join(repo, "BUGS.md"), "utf8");
   const headBefore = sh(repo, "git", "rev-parse", "HEAD");
   const dir = tmpdir("tumwater-stub-");
-  const stub = editorStub(dir, "unchanged", "");
+  const stub = editorStub("unchanged", "", { dir, varName: "VISUAL" });
   const r = await cliWithEnv(repo, stub.env, ["bug", "--edit", "1"]);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /^unchanged bug 1: crash on start$/m);

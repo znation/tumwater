@@ -13,6 +13,7 @@ import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
 import { defaultConfig } from "../src/config/config.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { configPath, roleInboxDir } from "../src/paths.js";
+import { editorStub } from "./helpers/editor-stub.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
 import { expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
@@ -721,23 +722,19 @@ test("prompt --edit --attach with no --role resolves the gate's target list-wide
 
 // --- bare --edit <n> opens $VISUAL/$EDITOR ---
 
-/** Run `fn` with VISUAL unset and EDITOR a node stub that records the buffer it got, then runs
- * `body` (JS over `file` and `text`). */
+/** Run `fn` with VISUAL unset and EDITOR the shared editor stub — it records the buffer, then
+ * runs `body` (JS over `file` and `text`). A null body pins the no-editor path: no stub is
+ * written and EDITOR is unset. */
 async function withEditor<T>(root: string, body: string | null, fn: () => Promise<T>): Promise<{ result: T; received: string | null }> {
-  const received = path.join(root, "editor.received");
-  const script = path.join(root, "editor.cjs");
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2]; const text = fs.readFileSync(file, "utf8");\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, text);\n${body ?? ""}\n`,
-  );
   const saved = { VISUAL: process.env.VISUAL, EDITOR: process.env.EDITOR };
   delete process.env.VISUAL;
-  if (body === null) delete process.env.EDITOR;
-  else process.env.EDITOR = `"${process.execPath}" "${script}"`;
+  const stub = body === null ? null : editorStub("editor", body, { dir: root });
+  if (stub === null) delete process.env.EDITOR;
+  else process.env.EDITOR = stub.env.EDITOR;
   try {
     const result = await fn();
-    return { result, received: fs.existsSync(received) ? fs.readFileSync(received, "utf8") : null };
+    const received = stub !== null && fs.existsSync(stub.received) ? fs.readFileSync(stub.received, "utf8") : null;
+    return { result, received };
   } finally {
     for (const [k, v] of Object.entries(saved)) {
       if (v === undefined) delete process.env[k];

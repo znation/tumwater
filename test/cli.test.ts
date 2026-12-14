@@ -10,6 +10,7 @@ import { INIT_NEXT_LINE } from "../src/cli/cli-init.js";
 import { assertClean, initializedRepo, makeRepo, sh, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { withPi } from "./fakes/fake-pi.js";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
+import { editorStub } from "./helpers/editor-stub.js";
 import { seedCounters } from "./fixtures/runner-fixtures.js";
 
 // The CLI runs main() on import and reports failures via process.exit, so it is tested as a
@@ -673,19 +674,6 @@ test("status --json prints the /api/status payload; bare status keeps the table"
 // `config edit` (editor form) and its arity gate, driven end-to-end through the CLI child. The
 // editor form spawns $EDITOR, so it is captured at the child level (the in-process
 // --file/--json shapes live in cli-config-commands.test.ts, where no child is spawned).
-/** An editor stub: a node script recording the buffer it received, then running `body`. */
-function editorStub(name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const dir = tmpdir("tumwater-stub-");
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2];\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, fs.readFileSync(file, "utf8"));\n${body}\n`,
-  );
-  return { env: { EDITOR: `"${process.execPath}" "${script}"` }, received };
-}
-
 test("config edit (editor form) saves a changed buffer, prints updated, and get reads each value", async () => {
   const repo = await initializedRepo();
   writeConfig(repo, { maxConcurrent: 3 });

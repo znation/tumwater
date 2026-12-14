@@ -5,6 +5,7 @@ import path from "node:path";
 import { BRIEF_TEXT_MAX_CHARS, PROMPT_END, PROMPT_START } from "../src/brief/brief.js";
 import { assertClean, initializedRepo, makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
+import { editorStub } from "./helpers/editor-stub.js";
 
 // INV-B5: `tumwater brief --file` commits the brief file on main.
 
@@ -116,19 +117,6 @@ test("editBriefText refuses a repo with no brief and trims the text it writes", 
   assert.doesNotMatch(readme, / {2}Fresh text\./);
   assertClean(repo);
 });
-
-/** An editor stub: a node script recording the buffer it received, then running `body`. */
-function editorStub(name: string, body: string): { env: NodeJS.ProcessEnv; received: string } {
-  const dir = tmpdir("tumwater-stub-");
-  const received = path.join(dir, `${name}.received`);
-  const script = path.join(dir, `${name}.cjs`);
-  fs.writeFileSync(
-    script,
-    `const fs = require("fs"); const file = process.argv[2];\n` +
-      `fs.writeFileSync(${JSON.stringify(received)}, fs.readFileSync(file, "utf8"));\n${body}\n`,
-  );
-  return { env: { EDITOR: `"${process.execPath}" "${script}"` }, received };
-}
 
 test("brief --edit saves the edited buffer as --file would; unchanged writes nothing", async () => {
   const repo = await initializedRepo();
