@@ -22,6 +22,7 @@ import { queuedFiles, queuedRolePromptRecords } from "../src/inbox/inbox.js";
 import { notBeforeMarker, notBeforeMs, stripNotBeforeMarker } from "../src/inbox/prompt-not-before.js";
 import { WINDOW_DAY_CASES } from "./fixtures/window-days.js";
 import { atLocalTs as at, dayKey } from "./helpers/oracles.js";
+import { queuedTexts } from "./helpers/queued-prompts.js";
 import { LOGS_SINCE_MAX_MS } from "../src/events/event-window.js";
 import { writeEvents, eventsOfType } from "./fixtures/log-fixtures.js";
 import { BRIEF_TEXT_MAX_CHARS, PROMPT_START, readBrief } from "../src/brief/brief.js";
@@ -2488,15 +2489,6 @@ test("handleQuestionAnswer answers, goes gone on stale input, and guards bad bod
 // ---- POST /api/backlog-file: the Plans/Bugs tabs' New control ----
 function serveBacklogFile(root: string, body: unknown) {
   return captureJson((res) => handleBacklogFile(fakeReq(JSON.stringify(body)), res, root));
-}
-
-function queuedTexts(root: string, role: string): string[] {
-  const dir = roleInboxDir(root, role);
-  // Queue files are born with their prompt-id marker line ("Paseo ACP, part 3/10"); the
-  // helper compares the queued content, so the plumbing line falls away.
-  return fs.existsSync(dir)
-    ? fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/^tumwater:prompt-id \S+\n/, ""))
-    : [];
 }
 
 test("handleBacklogFile files a bug or plan and wakes its role, and 400s bad input untouched", async () => {

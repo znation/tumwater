@@ -41,7 +41,8 @@ import {
   handleBacklogRetire,
   handleBacklogTop,
 } from "../src/gui/gui-endpoint-commands.js";
-import { roleInboxDir, wakeRequestPath } from "../src/paths.js";
+import { wakeRequestPath } from "../src/paths.js";
+import { queuedTexts } from "./helpers/queued-prompts.js";
 
 // --- the row and its drawer-and-New-form segment ---
 
@@ -119,15 +120,6 @@ function assertCommittedOnMain(repo: string, before: string, file: string): stri
   assert.ok(files.includes(file), `the drawer commit's diff does not name ${file}: ${subject}`);
   assert.equal(sh(repo, "git", "status", "--porcelain"), "", "the worktree is not clean after the drawer action");
   return subject;
-}
-
-/** The role inbox's queued prompt texts, plumbing marker line removed — how the New-form case
- * measures the wake prompt the filing queues for the role. */
-function queuedTexts(root: string, role: string): string[] {
-  const dir = roleInboxDir(root, role);
-  return fs.existsSync(dir)
-    ? fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/^tumwater:prompt-id \S+\n/, ""))
-    : [];
 }
 
 // --- doc-side claims: the row says what the emitters must do ---

@@ -12,17 +12,8 @@ import path from "node:path";
 import { fileBacklogEntry } from "../src/backlog/backlog-file-entry.js";
 import { bugWakeText, planWakeText } from "../src/backlog/backlog-write.js";
 import { DIRECTOR_PROMPT_MAX_CHARS } from "../src/inbox/inbox-submit.js";
-import { roleInboxDir } from "../src/paths.js";
 import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
-
-/** The queued role-prompt texts in a role's inbox, the prompt-id marker line stripped (the
- * helper's contract: files are born with that line, tests compare the queued content). */
-function queuedTexts(root: string, role: string): string[] {
-  const dir = roleInboxDir(root, role);
-  return fs.existsSync(dir)
-    ? fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/^tumwater:prompt-id \S+\n/, ""))
-    : [];
-}
+import { queuedTexts } from "./helpers/queued-prompts.js";
 
 function freshRoot(): string {
   const root = tmpdir();
