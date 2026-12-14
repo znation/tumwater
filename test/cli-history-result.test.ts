@@ -6,6 +6,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { oneLine } from "./helpers/oracles.js";
 import { formatTimestamp } from "../src/text/datetime.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import { seededHistoryRepo, seedWindowedHistory } from "./fixtures/history-fixtures.js";
 
 // The `history` command's outcome views — --result and --summary — split from
@@ -224,6 +225,47 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
   assert.match(problems.stdout, /^total +1 +0 +0 +— +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
+});
+
+// The history stanza enumerates both summary --json payloads' top-level keys — { roles, total }
+// for the role grouping, { models, total } for --by model — and the lists must equal the payloads'
+// measured keys: a top-level key added to summarizeRunRows/summarizeRunRowsByModel without the
+// stanza growing leaves `tumwater help history` readers never learning it exists, the drift class
+// the init, questions, bug/plan and backlog keys checks pin.
+
+/** The history topic's two "with --json, { … }" brace lists — role grouping first, --by model
+ * second — split into field names. A reworded stanza that breaks the anchor fails loudly rather
+ * than matching nothing. */
+function historySummaryFieldLists(topic: string): string[][] {
+  const matches = [...topic.matchAll(/with --json, \{([^}]*)\}/g)];
+  assert.ok(
+    matches.length === 2,
+    `the history topic no longer carries exactly two "with --json, { … }" brace lists — found ${matches.length}`,
+  );
+  return matches.map((m) => m[1]!.split(",").map((word) => word.trim()).filter((word) => word.length > 0));
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertSummaryKeysOnly(surface: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help history's ${surface} field list drifted from the payload's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("history help's summary --json field lists deepEqual the payloads' measured keys", async () => {
+  const repo = await seededHistoryRepo();
+  const lists = historySummaryFieldLists(oneLine(helpTopic("history")!));
+
+  // The seeded log is non-empty, so --summary --json answers the summary envelope rather than the
+  // empty-state { rows: [] } (sayHistory's rows.length > 0 guard, src/history/history.ts).
+  const summary = JSON.parse((await cli(repo, "history", "--summary", "--json")).stdout) as Record<string, unknown>;
+  assertSummaryKeysOnly("role-grouped summary", lists[0]!, Object.keys(summary));
+
+  const byModel = JSON.parse((await cli(repo, "history", "--summary", "--by", "model", "--json")).stdout) as Record<string, unknown>;
+  assertSummaryKeysOnly("--by model summary", lists[1]!, Object.keys(byModel));
 });
 
 test("history --summary counts a cut-off run in a `cut off` column while still counting it in `none`", async () => {
