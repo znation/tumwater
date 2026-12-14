@@ -8,11 +8,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { runAcpServer } from "../src/acp/acp-server.js";
 import {
   AGENT_MODES,
   TEAM_ELSEWHERE_CODE,
@@ -44,7 +42,7 @@ import type { TeamLiveness } from "../src/team/team-liveness.js";
 import { todayStamp } from "../src/budget/budget.js";
 import { teamLeasePath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
-import { acpClientOver, agentText, sessionUpdates, type AcpClient } from "./helpers/acp-client.js";
+import { agentText, sessionUpdates, sessionOpenServerRig, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 
 const FACTS: TeamFacts = {
@@ -61,38 +59,16 @@ interface Rig {
 }
 
 /** A server with the session-open reads replaced: `states` is the liveness sequence each
- * readLiveness call walks (the last entry repeats), `outcome` the launch's answer. */
+ * readLiveness call walks (the last entry repeats), `outcome` the launch's answer, and the
+ * facts default to `FACTS` unless the test overrides them. */
 function serverRig(opts: {
   states: TeamLiveness[];
   outcome?: DetachedStartOutcome;
   paused?: boolean;
   defaultBranch?: string | null;
   facts?: TeamFacts;
-  cwd?: string;
 }): Rig {
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  const launches: string[][] = [];
-  let reads = 0;
-  let n = 0;
-  const deps: SessionOpenDeps = {
-    readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
-    launchTeam: async (root: string, flags: string[]) => {
-      launches.push([root, ...flags]);
-      return opts.outcome ?? { status: "started", pid: 4242, log: "/fixture/start.log" };
-    },
-    readPaused: () => opts.paused ?? false,
-    readDefaultBranch: () => opts.defaultBranch ?? null,
-    readTeamFacts: () => opts.facts ?? FACTS,
-  };
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => `tw-open-${++n}`,
-    sessionOpen: deps,
-  });
-  return { client: acpClientOver(toAgent, fromAgent), launches };
+  return sessionOpenServerRig({ ...opts, facts: opts.facts ?? FACTS, sessionIdPrefix: "tw-open-" });
 }
 
 interface NewResult {

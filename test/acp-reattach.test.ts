@@ -8,20 +8,19 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { runAcpServer, agentCapabilities } from "../src/acp/acp-server.js";
+import { agentCapabilities } from "../src/acp/acp-server.js";
 import { loadSessionState } from "../src/acp/acp-session-state.js";
 import { logEvent } from "../src/events/events.js";
 import { eventsLogPath, orchestratorStatePath, acpSessionStatePath } from "../src/paths.js";
 import { submitRolePromptAndWake } from "../src/operator/operator-intent.js";
 import { queuedFiles } from "../src/inbox/inbox.js";
 import { promptIdFromText } from "../src/inbox/prompt-not-before.js";
-import type { SessionOpenDeps } from "../src/acp/acp-session-open.js";
+import type { TeamFacts } from "../src/acp/acp-session-open.js";
 import type { TeamLiveness } from "../src/team/team-liveness.js";
 import type { DetachedStartOutcome } from "../src/cli/cli-start-detach.js";
-import { acpClientOver, agentText, sessionUpdates, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
+import { agentText, sessionUpdates, sessionOpenServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo } from "./fixtures/repo-fixtures.js";
 
 interface Rig {
@@ -29,35 +28,17 @@ interface Rig {
   launches: string[][];
 }
 
+/** The rig's greeting facts: merge branch main, no spend or running roles, no supervisor. */
+const REATTACH_FACTS: TeamFacts = {
+  mergeBranch: "main",
+  spend: { spentUsd: 0, capUsd: 0 },
+  rolesRunning: 0,
+  supervisorPid: null,
+  openQuestionCount: 0,
+};
+
 function serverRig(opts: { states: TeamLiveness[]; outcome?: DetachedStartOutcome }): Rig {
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  const launches: string[][] = [];
-  let reads = 0;
-  const deps: SessionOpenDeps = {
-    readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
-    launchTeam: async (root: string, flags: string[]) => {
-      launches.push([root, ...flags]);
-      return opts.outcome ?? { status: "started", pid: 4242, log: "/fixture/start.log" };
-    },
-    readPaused: () => false,
-    readDefaultBranch: () => null,
-    readTeamFacts: () => ({
-      mergeBranch: "main",
-      spend: { spentUsd: 0, capUsd: 0 },
-      rolesRunning: 0,
-      supervisorPid: null,
-      openQuestionCount: 0,
-    }),
-  };
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    sessionOpen: deps,
-    feedIntervalMs: 15,
-  });
-  return { client: acpClientOver(toAgent, fromAgent), launches };
+  return sessionOpenServerRig({ ...opts, facts: REATTACH_FACTS, feedIntervalMs: 15 });
 }
 
 interface ResumeResult {

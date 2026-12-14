@@ -11,13 +11,20 @@
  * test/acp-send-to.test.ts). It also owns the running-team rig's `sessionOpen` deps
  * (`runningTeamSessionOpen`, read by test/acp-cards.test.ts, test/acp-feed.test.ts and
  * test/acp-send-to.test.ts) so the four running-team rigs cannot drift from one another's
- * liveness, pause or facts readings. */
+ * liveness, pause or facts readings. It also owns the injected session-open server rig
+ * (`sessionOpenServerRig`, read by test/acp-reattach.test.ts and test/acp-session-open.test.ts)
+ * so the two launch-recording rigs cannot drift from one another's liveness walk or launch
+ * recording. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
 import { CARD_METHOD, type TumwaterCard } from "../../src/acp/acp-cards.js";
+import { runAcpServer } from "../../src/acp/acp-server.js";
 import type { SessionOpenDeps, TeamFacts } from "../../src/acp/acp-session-open.js";
+import type { DetachedStartOutcome } from "../../src/cli/cli-start-detach.js";
 import { isTeamPaused } from "../../src/team/team-state.js";
+import type { TeamLiveness } from "../../src/team/team-liveness.js";
 import { CLI } from "./cli-harness.js";
 
 /** The `TeamFacts` the running-team rigs report: no merge branch, spend or role count (the
@@ -48,6 +55,50 @@ export function runningTeamSessionOpen(
     readDefaultBranch: () => null,
     readTeamFacts: () => RUNNING_TEAM_FACTS,
   };
+}
+
+/** An in-process ACP server over injected session-open reads: `states` is the liveness
+ * sequence each `readLiveness` call walks (the last entry repeats), `outcome` the launch's
+ * answer, and every launch is recorded on the returned `launches` as `[root, ...flags]`.
+ * `feedIntervalMs` shrinks the activity feed's poll interval; `sessionIdPrefix` gives the
+ * rig's sessions deterministic ids (`<prefix>1`, `<prefix>2`, …) instead of random ones.
+ * Read by test/acp-reattach.test.ts and test/acp-session-open.test.ts. */
+export function sessionOpenServerRig(opts: {
+  states: TeamLiveness[];
+  outcome?: DetachedStartOutcome;
+  paused?: boolean;
+  defaultBranch?: string | null;
+  facts: TeamFacts;
+  feedIntervalMs?: number;
+  sessionIdPrefix?: string;
+}): { client: AcpClient; launches: string[][] } {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  const launches: string[][] = [];
+  let reads = 0;
+  let n = 0;
+  const deps: SessionOpenDeps = {
+    readLiveness: () => opts.states[Math.min(++reads - 1, opts.states.length - 1)]!,
+    launchTeam: async (root: string, flags: string[]) => {
+      launches.push([root, ...flags]);
+      return opts.outcome ?? { status: "started", pid: 4242, log: "/fixture/start.log" };
+    },
+    readPaused: () => opts.paused ?? false,
+    readDefaultBranch: () => opts.defaultBranch ?? null,
+    readTeamFacts: () => opts.facts,
+  };
+  const server: Parameters<typeof runAcpServer>[0] = {
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    sessionOpen: deps,
+  };
+  if (opts.feedIntervalMs !== undefined) server.feedIntervalMs = opts.feedIntervalMs;
+  if (opts.sessionIdPrefix !== undefined) {
+    server.newSessionId = () => `${opts.sessionIdPrefix}${++n}`;
+  }
+  runAcpServer(server);
+  return { client: acpClientOver(toAgent, fromAgent), launches };
 }
 
 interface Notification {
