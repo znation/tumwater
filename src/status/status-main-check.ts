@@ -178,7 +178,9 @@ function scanMainCheckWindow(events: readonly HarnessEvent[]): ScanWindowFacts {
     // it neither becomes the newest check, joins the merge pairing, nor holds the cleared
     // state. A corrupt main_check is no data for its whole branch, so it neither ends a live
     // cleared state (a later corrupt stamp must not drop a real clearing) nor closes the open
-    // red spell.
+    // red spell. A corrupt main_culprit is no data the same way: it neither wins the last-wins
+    // blame pick nor opens the spell, so a hand-edited stamp can never replace a real verdict's
+    // blame or fabricate one.
     const ts = eventTs(e);
     if (e.type === "build_check" && isFullCheckScope(e.scope, e.full) && ts !== null) {
       check = e;
@@ -187,7 +189,7 @@ function scanMainCheckWindow(events: readonly HarnessEvent[]): ScanWindowFacts {
     } else if (e.type === "main_check" && ts !== null) {
       if (isPassingMainCheck(e)) opener = undefined; // a passing full main check closes the open red spell
       cleared = e.cleared === true ? e : undefined;
-    } else if (e.type === "main_culprit") {
+    } else if (e.type === "main_culprit" && ts !== null) {
       culprit = e;
       if (opener === undefined) opener = e; // the oldest main_culprit since the last pass
     }

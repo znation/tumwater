@@ -530,6 +530,40 @@ test("a corrupt future-stamped cleared red does not end a live cleared state", (
   assert.equal(result?.at, 3_000, "the clearing time reads, not the corrupt stamp");
 });
 
+test("a corrupt future-stamped main_culprit is no data, so the real verdict still blames", () => {
+  const root = makeRepo();
+  const tip = mainSha(root);
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "feature", failingTests: ["a", "b"], ts: 2_000 },
+    // A hand-edited stamp past Date's range lands after the real verdict: a corrupt stamp is
+    // no data, so it must not win the last-wins culprit pick — the red detail would otherwise
+    // carry the corrupt verdict's runner and failingTests and drop the real one's.
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "qa", failingTests: ["z"], ts: 1e16 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.status, "failed");
+  assert.deepEqual(
+    result?.red,
+    { failingTests: ["a", "b"], culprit: { commit: tip, runner: "feature" } },
+    "the corrupt culprit is no data: the real verdict's blame reads",
+  );
+});
+
+test("a corrupt future-stamped main_culprit alone carries no red detail", () => {
+  const root = makeRepo();
+  const tip = mainSha(root);
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", durationMs: 1, ts: 1_000 },
+    // The log's only main_culprit carries a hand-edited stamp past Date's range: no data, so
+    // the failed check keeps its exact shape — a corrupt verdict fabricates no blame.
+    { source: "tumwater", type: "main_culprit", commit: tip, runner: "feature", failingTests: ["z"], ts: 1e16 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.status, "failed");
+  assert.equal(result?.red, undefined, "the corrupt culprit is no data: no red detail");
+});
+
 test("configStateForStatus reports why the live config is not fresh while configForStatus keeps the last known-good one", () => {
   const root = makeRepo();
   // A valid config loads with no problem and becomes the last known-good one.
