@@ -39,7 +39,7 @@ function tailUnderRoot(full: string): string {
   return full.slice(root.length + 1);
 }
 
-test("the section's snake_case backtick names are exactly the eleven feed events the union declares", () => {
+test("the section's snake_case backtick names are exactly the twelve feed events the union declares", () => {
   const section = sectionText(DOC, "Spend and pausing");
   const quoted = [...section.matchAll(/`([a-z_]+_[a-z_]+)`/g)].map((m) => {
     const name = m[1];
@@ -49,8 +49,8 @@ test("the section's snake_case backtick names are exactly the eleven feed events
   const distinct = [...new Set(quoted)];
   assert.equal(
     distinct.length,
-    11,
-    `the section quotes ${distinct.length} distinct snake_case event names (${distinct.join(", ")}), not the eleven the entry pinned — a rename or removal has moved a name`,
+    12,
+    `the section quotes ${distinct.length} distinct snake_case event names (${distinct.join(", ")}), not the twelve the entry pinned — a rename or removal has moved a name`,
   );
   const union = harnessEventTypes();
   for (const name of distinct) {
