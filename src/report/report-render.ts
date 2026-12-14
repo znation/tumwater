@@ -68,24 +68,38 @@ export function rankedRoleLine(label: string, pairs: [string, number][], fmt: (n
   return `**${label}:** ${pairs.length === 0 ? "-" : pairs.map(([r, n]) => `${r} — ${fmt(n)}`).join(" · ")}`;
 }
 
+/** The " (N% cached · M% before first edit)" caveat appended to a prompt-token reading: each
+ * share is clipped to the prompt total so a miscounted sub-count cannot print above 100%, and
+ * a zero or absent counter prints nothing (zero-means-absent). The one home of the format, so
+ * the per-role and per-model prompt lines and the totals cell cannot drift on the clamp, the
+ * labels or the separator. The caller has already confirmed a positive `prompt` (the prompt
+ * lines' zero-total filter, the totals line's promptTokens guard) — wholePercent's whole>0
+ * precondition. The --since comparison's prior-to-cur pair form is deliberately not this: it
+ * states two windows' shares side by side, not one reading's caveat. */
+function promptShareCaveat(prompt: number, cache: number, preEdit: number): string {
+  const parts: string[] = [];
+  const c = Math.min(cache, prompt);
+  const p = Math.min(preEdit, prompt);
+  if (c > 0) parts.push(`${wholePercent(c, prompt)}% cached`);
+  if (p > 0) parts.push(`${wholePercent(p, prompt)}% before first edit`);
+  return parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+}
+
 /** The "**Prompt tokens by role:**" line — each role's prompt-token total and, when its
  * backend reported a cache read, the share of it served from cache (`12000 (80% cached)`)
  * — with zero-total roles omitted (the same zero-means-absent rule the sibling lines apply)
  * and "-" when no role sent a prompt. `prompt` arrives already ranked (prompt desc then
- * name asc). The one home of the share format, so the day and `--since` lines cannot drift. */
+ * name asc). The share caveat is promptShareCaveat's — the totals cell rides it too — so the
+ * day and `--since` lines cannot drift on the format. */
 export function promptTokensLine(prompt: [string, number][], cache: [string, number][], preEdit: [string, number][] = [], label = "Prompt tokens by role"): string {
   const cacheByRole = new Map(cache);
   const preEditByRole = new Map(preEdit);
   const cells = prompt
     .filter(([, n]) => n > 0)
-    .map(([role, n]) => {
-      const c = cacheByRole.get(role) ?? 0;
-      const p = Math.min(preEditByRole.get(role) ?? 0, n);
-      const parts: string[] = [];
-      if (c > 0) parts.push(`${wholePercent(c, n)}% cached`);
-      if (p > 0) parts.push(`${wholePercent(p, n)}% before first edit`);
-      return `${role} — ${compactTokens(n)}${parts.length > 0 ? ` (${parts.join(" · ")})` : ""}`;
-    });
+    .map(
+      ([role, n]) =>
+        `${role} — ${compactTokens(n)}${promptShareCaveat(n, cacheByRole.get(role) ?? 0, preEditByRole.get(role) ?? 0)}`,
+    );
   return `**${label}:** ${cells.length === 0 ? "-" : cells.join(" · ")}`;
 }
 
@@ -195,18 +209,11 @@ export function pushCostAndNotionalLines(
   if (notional.length > 0) lines.push(rankedRoleLine(labels.notional, notional, usd));
 }
 
-/** The " (N% cached · M% before first edit)" caveat appended to the prompt-token cell: each
- * share is clipped to the prompt total so a miscounted sub-count cannot print above 100%, and
- * a zero or absent counter prints nothing (zero-means-absent). Only meaningful when the caller
- * has already confirmed a positive `promptTokens`. */
+/** The totals line's prompt-token caveat — promptShareCaveat over the totals' own readings,
+ * so the "**Totals:**" cell states a share exactly as the prompt lines do. Only meaningful
+ * when the caller has already confirmed a positive `promptTokens`. */
 function promptTokenCaveat(t: ReportTotals): string {
-  const promptTokens = t.promptTokens ?? 0;
-  const parts: string[] = [];
-  if (t.cacheReadTokens && t.cacheReadTokens > 0)
-    parts.push(`${wholePercent(Math.min(t.cacheReadTokens, promptTokens), promptTokens)}% cached`);
-  if (t.preEditPromptTokens && t.preEditPromptTokens > 0)
-    parts.push(`${wholePercent(Math.min(t.preEditPromptTokens, promptTokens), promptTokens)}% before first edit`);
-  return parts.length > 0 ? ` (${parts.join(" · ")})` : "";
+  return promptShareCaveat(t.promptTokens ?? 0, t.cacheReadTokens ?? 0, t.preEditPromptTokens ?? 0);
 }
 
 /** The "**Totals:** …" line both renders print — one home so field order, units, and the ·
