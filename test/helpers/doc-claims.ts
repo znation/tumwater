@@ -25,6 +25,7 @@ export function collapsedDocText(file: string): string {
  * test/docs-cli-steer-prompt.test.ts, test/docs-cli-control-holds.test.ts,
  * test/docs-cli-control-actions.test.ts,
  * test/docs-cli-steer-backlog-list.test.ts, test/docs-cli-watch-team.test.ts,
+ * test/docs-cli-steer-backlog-mutate.test.ts,
  * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-configuration.test.ts,
  * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-interruptions.test.ts,
  * test/docs-how-it-works-merge-pipeline.test.ts, test/docs-how-it-works-more-controls.test.ts,
@@ -54,8 +55,9 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * test/docs-cli-status.test.ts, test/docs-cli-steer-git.test.ts,
  * test/docs-cli-steer-prompt.test.ts, test/docs-cli-steer-backlog-list.test.ts,
  * test/docs-cli-control-holds.test.ts,
- * test/docs-cli-control-actions.test.ts, test/docs-cli-watch-team.test.ts,
- * test/docs-cli-audit-doctor-repairs.test.ts, test/docs-cli-audit-report-usage.test.ts. */
+ * test/docs-cli-control-actions.test.ts, test/docs-cli-steer-backlog-mutate.test.ts,
+ * test/docs-cli-watch-team.test.ts, test/docs-cli-audit-doctor-repairs.test.ts,
+ * test/docs-cli-audit-report-usage.test.ts. */
 export function cliDocRowText(rowLabel: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));
   const file = `${root}/docs/cli.md`;
