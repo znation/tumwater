@@ -1,18 +1,24 @@
-/** The single home for executing the plugin's schema source in tests: the modules under
- * paseo-plugin/shared/ import zod and the SDK, and the root package holds neither (Budgets) —
+/** The single home for executing the plugin's source in tests: the modules under paseo-plugin/
+ * — the shared/ schemas and the server/ shells — import zod and the SDK, and the root package
+ * holds neither (Budgets) —
  * only paseo-plugin/node_modules has them, and the check's checkouts do not install them
  * there — so a static import would drag the plugin's source into the root tsc program, where
  * neither module resolves (TS2307). Instead the modules load through computed specifiers tsc
  * cannot follow, run directly by node's native type stripping, and the resolve hook registered
  * here re-resolves `zod` and `@getpaseo/*` as if the importer sat inside paseo-plugin/, where
- * the plugin package's own node_modules and ESM export conditions apply. The hook is inert for
- * every other test in the suite: nothing else imports those specifiers.
+ * the plugin package's own node_modules and ESM export conditions apply. The plugin's source
+ * imports its siblings with the `.js` specifiers TypeScript emits, and node's type stripping
+ * does not map those to the `.ts` files on disk — a `server/` shell's runtime import chain
+ * (server/usage.ts -> ./status.js -> ./tumwater-cli.js) needs it — so the hook also points a
+ * relative `.js` specifier at its `.ts` sibling when that is the file that exists. The hook is
+ * inert for every other test in the suite: nothing else imports those specifiers, and a
+ * specifier whose `.js` exists resolves as node would.
  *
  * Where the plugin's deps are absent — the check's checkouts — or node cannot strip types,
  * `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as undefined, so the
  * checks skip instead of failing.
  * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
- * test/paseo-plugin-control-schema.test.ts. */
+ * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-usage-source.test.ts. */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,6 +34,17 @@ registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "zod" || specifier.startsWith("@getpaseo/"))
       return nextResolve(specifier, { ...context, parentURL: PLUGIN_PARENT });
+    const parent = context.parentURL;
+    if (
+      specifier.endsWith(".js") &&
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      typeof parent === "string" &&
+      parent.startsWith("file:")
+    ) {
+      const tsSpecifier = `${specifier.slice(0, -".js".length)}.ts`;
+      const sibling = path.resolve(path.dirname(fileURLToPath(parent)), tsSpecifier);
+      if (fs.existsSync(sibling)) return nextResolve(tsSpecifier, context);
+    }
     return nextResolve(specifier, context);
   },
 });
