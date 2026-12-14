@@ -118,6 +118,8 @@ A cut, in order:
    merge it to main.
 4. Cut: `node scripts/release.mjs <level>`.
 5. Once Release succeeds, `node scripts/release.mjs bump` sets main to the next patch.
+6. Release the Paseo plugin if it changed (see [The Paseo plugin](#the-paseo-plugin)).
+   A cut is not finished until the plugin's npm version matches what its directory holds.
 
 The release flow refuses a missing level, a dirty tree, a non-main branch, or a version
 that is not the named level over the last release tag. It then pushes main, waits for CI to
@@ -133,6 +135,33 @@ Prerequisites (once): `gh` authenticated locally, and the trusted publisher regi
 on npm (`npm trust github tumwater --file release.yml --repo znation/tumwater
 --allow-publish`, package must already exist on the registry; first `npm trust`
 commands prompt for an interactive 2FA challenge).
+
+### The Paseo plugin
+
+`paseo-plugin/` is its own npm package, `tumwater-paseo`, versioned independently of tumwater
+and published by hand (the Release workflow does not touch it). It talks to tumwater only through
+`tumwater paseo --contract <n>`, so it is released **after** the tumwater cut that ships any
+contract it needs, never before. Do this at the end of every cut:
+
+1. Compare: `npm view tumwater-paseo version` against `paseo-plugin/package.json`, and
+   `git log --oneline v<last release>..main -- paseo-plugin` for what changed. No change since the
+   published version means nothing to do — say so in the cut's wrap-up.
+2. If it changed, pick the plugin's own level by the same rules as
+   [Choosing the version](#choosing-the-version) (user-visible plugin feature → minor, fixes only →
+   patch; while it is 0.x, breaking changes are minor) and set `version` in
+   `paseo-plugin/package.json`. If the plugin now needs a newer `contract` or Paseo, `requirements`
+   in `paseo-plugin/paseo-plugin.json` and its OVERVIEW.md setup section say so.
+3. Check: `npm run paseo-plugin:check`, then `npm pack --dry-run --prefix paseo-plugin` (the file
+   list is the `files` allowlist; no tests, no lockfile, no stray tarball).
+4. Commit the version bump to main, then publish from the plugin directory:
+   `cd paseo-plugin && npm publish --access public`. It needs an npm login with publish rights on
+   `tumwater-paseo` (2FA prompt); there is no CI path for it yet.
+5. Verify on a clean daemon: `paseo plugin install npm:tumwater-paseo@<version>` and
+   `paseo plugin ls` shows it `running` with no error.
+6. First listing and every media change: submit or update the entry at github.com/getpaseo/plugins
+   naming the npm package (screenshots go in `paseo-plugin/assets/` and `media` in
+   `paseo-plugin.json`, captured with Paseo in English). Later npm versions get automatic bump PRs
+   from the registry; answer the review.
 
 ### Choosing the version
 

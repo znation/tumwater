@@ -358,6 +358,7 @@ paseo-plugin/
 
 - The plugin and tumwater version independently. A plugin release pins the contract it speaks;
   a tumwater release keeps answering every contract it lists until a release note retires one.
+- The recurring steps live in DEVELOPMENT.md "The Paseo plugin", part of every release cut.
 - Order: a tumwater release that ships `tumwater paseo` contract 1 → `npm publish` of
   `tumwater-paseo` from `paseo-plugin/` → the registry submission naming that npm version.
 - The listing (part 13): OVERVIEW.md covers what the plugin does, setup (tumwater installed on the
