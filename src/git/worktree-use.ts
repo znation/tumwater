@@ -11,7 +11,8 @@
 
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { finiteNumber, isJsonObject } from "../files/json-object.js";
+import { isJsonObject } from "../files/json-object.js";
+import { dateStamp } from "../text/datetime.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { tryOrWarn, TUMWATER_SOURCE } from "../events/events.js";
 import { worktreeUseLockPath, worktreeUsePath } from "../paths.js";
@@ -56,19 +57,20 @@ function liveEntry(dir: string): LiveEntry {
 }
 
 /** Coerce one persisted registry entry, or null for a foreign one: `lastUsedAt` is the
- * required finite epoch-ms, and `reclaimedAt` is kept only when finite. The registry crosses
- * the same hand-editable boundary as the harness's other state files, and a hand editor's
- * `1e999` parses to Infinity (`JSON.stringify` cannot write Infinity, so only a hand edit
- * produces one). An Infinity `lastUsedAt` would sort a worktree as used forever —
- * `now - Infinity` is below any idle window — so the worktree could never be idle-reclaimed;
- * an Infinity `reclaimedAt` would read as reclaimed after every use, blocking the same
- * reclaim. Either reads as absent, the same finiteNumber rule team-state.ts's and
- * operator-requests.ts's persisted deadlines read by. */
+ * required in-range epoch-ms stamp, and `reclaimedAt` is kept only when in range. The
+ * registry crosses the same hand-editable boundary as the harness's other state files, and
+ * dateStamp — the non-negative finite floor plus Date's ±8.64e15 range test — rejects both
+ * a hand editor's `1e999` (Infinity; `JSON.stringify` cannot write one, so only a hand edit
+ * produces it) and a finite past-range `1e16` (year 318870). An unusable `lastUsedAt` would
+ * sort a worktree as used forever — `now - stamp` is below any idle window — so the
+ * worktree could never be idle-reclaimed; an unusable `reclaimedAt` would read as reclaimed
+ * after every use, blocking the same reclaim. Either reads as absent: the record drops (a
+ * never-seen worktree the reclaim pass reseeds with `now`) or the field. */
 function readWorktreeRecord(value: unknown): WorktreeUseRecord | null {
   if (!isJsonObject(value)) return null;
-  const lastUsedAt = finiteNumber(value.lastUsedAt, undefined);
+  const lastUsedAt = dateStamp(value.lastUsedAt, undefined);
   if (lastUsedAt === undefined) return null;
-  const reclaimedAt = finiteNumber(value.reclaimedAt, undefined);
+  const reclaimedAt = dateStamp(value.reclaimedAt, undefined);
   return reclaimedAt === undefined ? { lastUsedAt } : { lastUsedAt, reclaimedAt };
 }
 

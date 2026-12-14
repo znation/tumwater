@@ -45,8 +45,8 @@ export function stringList(value: unknown): string[] {
  * team/team-orchestrator-info.ts's isFiniteNumber (v → undefined); team/team-state.ts's
  * standingMarker, pausedRoles, and standingRolesUntil (until → undefined);
  * operator/operator-requests.ts's consumeWakeRequest (notBeforeMs → undefined);
- * git/slots-state.ts's readSlotRecord (pinnedAt, lastReleasedAt → null); git/worktree-use.ts's
- * readWorktreeRecord (lastUsedAt, reclaimedAt → undefined); this file's own nonNegativeNumber
+ * dateStamp in text/datetime.ts (the stamp counterpart, which floors through this file's
+ * nonNegativeNumber before its range test); this file's own nonNegativeNumber
  * (whose call sites are enumerated below); and test/test-runner.ts's
  * orderByDuration cost (→ Infinity, the "no recorded duration" marker). */
 export function finiteNumber<T>(value: unknown, fallback: T): number | T {
@@ -68,7 +68,10 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * pi-extension/context-budget.ts's
  * contextNote (usedTokens, usedWindow → null), pi-extension/context-shake.ts's percentOf
  * (tokens, contextWindow → null), merge/merge-queue.ts's isMergeEntry (run, enqueuedAt,
- * revisionRound → null), git/slots-state.ts's isSlotLease (since, pid → null),
+ * revisionRound → null), dateStamp in text/datetime.ts (the stamp counterpart — leases'
+ * `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's `lastUsedAt`/`reclaimedAt`,
+ * and RunnerState's stamps — which floors through this function before its range test),
+ * git/slots-state.ts's isSlotLease (pid → null),
  * text/phrases.ts's restartHoldStagePhrase (a drain's run count → null); and
  * agent/claude/claude-stream.ts's canonicalUsage (each wire usage
  * number → 0) and its result/retry/rate-limit reads (api_error_status, attempt,

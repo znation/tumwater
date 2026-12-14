@@ -283,12 +283,17 @@ complete line, so a resumed ingest re-reads only what the writer had not finishe
 is consumed and moves liveEnd past it" and "a trailing torn fragment is left unconsumed, with
 liveEnd at the last complete line".
 
-### INV-B2: non-finite or incomplete slot records read as absent
+### INV-B2: non-finite, out-of-range, or incomplete slot records read as absent
 
 **Guarantee.** A `slots.json` value that a hand edit can write but `JSON.stringify` cannot
 (`1e999` parses to a non-finite number) reads as absent: a non-finite `pinnedAt` or
 `lastReleasedAt` is no pin and no last release, and an incomplete lease frees the slot rather
-than reading as a live claim. A record whose `dir` is not a direct child of the project's
+than reading as a live claim. A finite stamp past Date's ±8.64e15 range — a hand edit's
+`1e16`, year 318870, whose `new Date` is Invalid — reads as absent the same way, through
+`dateStamp` (the non-negative finite floor plus `isDateInstant`, the one home of the range
+test): such a stamp would win or lose every `now - stamp` comparison its consumers fold, so
+an out-of-range `pinnedAt` is no dateable pin, an out-of-range `lastReleasedAt` is no last
+release, and a lease whose `since` is out of range is incomplete and frees the slot. A record whose `dir` is not a direct child of the project's
 worktrees directory (`.tumwater/worktrees`) also reads as absent: `dir` is used as a real path
 downstream — the checkout cwd `ensureDetachedWorktree` resets and `removeWorktreeDir`/`removeTree`
 deletes on release — so a foreign value (an absolute path outside the team root, a `..` traversal)
@@ -299,13 +304,14 @@ spelling of the root — a CLI child process's getcwd path, macOS `/var` vs `/pr
 reads, including when its slot directory is already gone.
 
 **Binds.** `src/git/slots-state.ts` (`readSlotsState`, `writeSlotsState`),
-`src/files/json-object.ts` (`finiteNumber`), with `src/git/worktree-pool.ts` and
+`src/text/datetime.ts` (`dateStamp`), with `src/git/worktree-pool.ts` and
 `src/git/worktree-pool-startup.ts` as the readers' consumers.
 
 **Pinned by.** `test/worktree-pool.test.ts` — "a slot record's non-finite timestamps read as
-absent, not as a stuck pin", "a slot record's non-finite lease numbers read as no lease", "a slot
-record's unsafe role-id fields read as null, not as a path", and "a slot record's dir outside the
-worktrees directory reads as absent, not as a path".
+absent, not as a stuck pin", "a slot record's non-finite lease numbers read as no lease", "a
+slot record's past-Date-range timestamps read as absent", "a slot record's unsafe role-id
+fields read as null, not as a path", and "a slot record's dir outside the worktrees directory
+reads as absent, not as a path".
 
 ### INV-B3: a whole-config write preserves the file's own roles section
 

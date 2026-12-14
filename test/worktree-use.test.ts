@@ -136,3 +136,33 @@ test("a use starting during a reclaim waits for the release before running", asy
   assert.equal(ran, true);
   assert.equal(isWorktreeInUse(dir), false);
 });
+
+test("a past-Date-range registry stamp reads as absent, not as used-forever", () => {
+  const root = tmpdir("wt-use-stamp-");
+  const file = worktreeUsePath(root);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // A hand edit's `1e16` (year 318870) parses to a FINITE number past Date's ±8.64e15
+  // range, so a finiteness-only gate let it through — and `now - lastUsedAt` then goes
+  // hugely negative, below any idle window, so the worktree could never be idle-reclaimed,
+  // while a huge `reclaimedAt` reads as reclaimed after every use and blocks the same
+  // reclaim. Each reads as absent: the record drops (a never-seen worktree the reclaim pass
+  // reseeds with `now`) or the field. Date's exact max instant is in range and is kept.
+  fs.writeFileSync(
+    file,
+    `{"stale":{"lastUsedAt":1e16},` +
+      `"half":{"lastUsedAt":1700000000000,"reclaimedAt":1e16},` +
+      `"edge":{"lastUsedAt":8640000000000000,"reclaimedAt":8640000000000000}}`,
+  );
+  const registry = readWorktreeUse(root);
+  assert.equal(registry["stale"], undefined, "a past-Date-range lastUsedAt drops the record");
+  assert.deepEqual(
+    registry["half"],
+    { lastUsedAt: 1700000000000 },
+    "a past-Date-range reclaimedAt drops the field, the record stays",
+  );
+  assert.deepEqual(
+    registry["edge"],
+    { lastUsedAt: 8640000000000000, reclaimedAt: 8640000000000000 },
+    "Date's exact max instant is in range",
+  );
+});

@@ -10,7 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { finiteNumber, isJsonObject, nonNegativeNumber } from "../files/json-object.js";
+import { isJsonObject, nonNegativeNumber } from "../files/json-object.js";
+import { dateStamp } from "../text/datetime.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { slotsLockPath, slotsStatePath, worktreePath, worktreesDir } from "../paths.js";
 import { isUsableWorktree } from "./worktree.js";
@@ -130,16 +131,19 @@ function realpathTail(p: string): { head: string; tail: string } {
 /** True when a persisted `lease` is a complete claim: role string, purpose, since, and owner
  * pid. Anything less cannot name a live owner, so it reads as no lease and the pool frees the
  * slot — without this, clearDeadLeases read `.pid` off an undefined lease and threw
- * `Cannot read properties of undefined` straight into the pool's claim. The two numbers go
- * through nonNegativeNumber, not a bare `typeof`: a hand edit's `1e999` parses to Infinity and
- * would pass, and a non-finite owner pid looks live to the cross-process readers
- * (roleWorktreeDir, status-data) that do not run the pool's own clearDeadLeases. */
+ * `Cannot read properties of undefined` straight into the pool's claim. The numbers go
+ * through guarded reads, not a bare `typeof`: `since` through dateStamp — the non-negative
+ * finite floor plus Date's range test, so a hand edit's `1e999` (Infinity) and a finite
+ * `1e16` (past every clock's reach) alike make the claim incomplete and free the slot —
+ * and the owner pid through nonNegativeNumber, because a non-finite owner pid looks live to
+ * the cross-process readers (roleWorktreeDir, status-data) that do not run the pool's own
+ * clearDeadLeases. */
 function isSlotLease(value: unknown): boolean {
   return (
     isJsonObject(value) &&
     typeof value.role === "string" &&
     (value.purpose === "run" || value.purpose === "verify" || value.purpose === "verify-check" || value.purpose === "tick" || value.purpose === "vet") && // vocabulary-ok: legacy value read from old files
-    nonNegativeNumber(value.since, null) !== null &&
+    dateStamp(value.since, null) !== null &&
     nonNegativeNumber(value.pid, null) !== null
   );
 }
@@ -155,12 +159,13 @@ function readSlotLease(lease: unknown): SlotLease {
 /** Coerce one persisted entry into a SlotRecord, defaulting the known fields a hand edit or an
  * older writer may omit. Each field is the value or its empty form, so a record missing
  * `pinnedFor` is not frozen as permanently pinned (chooseSlot treats `!== null` as pinned),
- * and each numeric timestamp is read through finiteNumber: a hand edit's `1e999` parses to
- * Infinity, and a non-finite `pinnedAt` is a pin no clock can date (doctor would render a
- * `-Infinity` pin as `Infinityh` old, or never notice a `+Infinity` one) while a non-finite
- * `lastReleasedAt` sorts the slot as released after everything forever, so the prune never
- * retires it. Unknown fields ride along via the spread — the same read-the-usable-part policy
- * the `dir` check applies. */
+ * and each numeric timestamp is read through dateStamp — the non-negative finite floor plus
+ * Date's ±8.64e15 range test: a hand edit's `1e999` parses to Infinity and a finite `1e16`
+ * is past every clock's reach, and an out-of-range `pinnedAt` is a pin no stale-check can
+ * age past (doctor would render a `-Infinity` pin as `Infinityh` old, or never notice a
+ * `+Infinity` or a year-318870 one) while an out-of-range `lastReleasedAt` sorts the slot
+ * as released after everything forever, so the prune never retires it. Unknown fields ride
+ * along via the spread — the same read-the-usable-part policy the `dir` check applies. */
 function readSlotRecord(slot: unknown): SlotRecord | null {
   if (!isJsonObject(slot) || typeof slot.dir !== "string") return null;
   return {
@@ -169,9 +174,9 @@ function readSlotRecord(slot: unknown): SlotRecord | null {
     lease: isSlotLease(slot.lease) ? readSlotLease(slot.lease) : null,
     pinnedFor: roleIdOrNull(slot.pinnedFor),
     // Absent stays absent (an older writer's shape is preserved); present-but-foreign is null.
-    pinnedAt: slot.pinnedAt === undefined ? undefined : finiteNumber(slot.pinnedAt, null),
+    pinnedAt: slot.pinnedAt === undefined ? undefined : dateStamp(slot.pinnedAt, null),
     lastRole: roleIdOrNull(slot.lastRole),
-    lastReleasedAt: finiteNumber(slot.lastReleasedAt, null),
+    lastReleasedAt: dateStamp(slot.lastReleasedAt, null),
     unsettledRun: roleIdOrNull(slot.unsettledRun),
   };
 }

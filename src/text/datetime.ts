@@ -10,6 +10,7 @@
  * reportWindow takes its source filename instead of importing it from paths.ts, which would send
  * a formatting module back up into the layer that formats it. */
 
+import { nonNegativeNumber } from "../files/json-object.js";
 import { plural } from "./phrases.js";
 
 /** Milliseconds in an hour — the shared unit for this repo's window and timeout
@@ -146,6 +147,25 @@ export function formatTimestamp(ms: number): string {
  * renderers so they cannot disagree about what counts as a usable instant. */
 export function isDateInstant(ms: number): boolean {
   return Number.isFinite(ms) && !Number.isNaN(new Date(ms).getTime());
+}
+
+/** Read an untrusted persisted epoch-ms stamp: `nonNegativeNumber`'s non-negative finite
+ * floor plus this file's `isDateInstant` range test, returning `fallback` when the stamp is
+ * absent, not a number, negative, non-finite, or past Date's ±8.64e15 range. The stamp
+ * counterpart of json-object.ts's `finiteNumber`: finiteness alone lets a finite past-range
+ * stamp through (JSON's `1e16` — a fat-fingered extra digit, year 318870, whose `new Date`
+ * is Invalid), and it then wins or loses every `now - stamp` comparison its consumers fold —
+ * a pin no stale-check can age past, a worktree never idle-reclaimed, a role gated out of
+ * every scheduled run — and renders as Invalid wherever a `Date` is built from it. The call
+ * sites, by the fallback each passes: git/slots-state.ts's isSlotLease (a lease's `since` →
+ * null, making the claim incomplete so the slot frees) and readSlotRecord (`pinnedAt`,
+ * `lastReleasedAt` → null, the file's absent form); git/worktree-use.ts's
+ * readWorktreeRecord (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a
+ * never-seen worktree the reclaim pass reseeds — or the field); and
+ * runner/runner-state-load.ts's healStamp (every RunnerState stamp → 0). */
+export function dateStamp<T>(value: unknown, fallback: T): number | T {
+  const n = nonNegativeNumber(value, null);
+  return typeof n === "number" && isDateInstant(n) ? n : fallback;
 }
 
 /** Local midnight of the day `offsetFromToday` days before `now` (0 = today): the day-count

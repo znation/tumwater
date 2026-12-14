@@ -283,6 +283,36 @@ test("a slot record's non-finite lease numbers read as no lease", () => {
   assert.equal(slots[2]?.lease?.role, "bugfix", "a healthy lease beside them still surfaces");
 });
 
+test("a slot record's past-Date-range timestamps read as absent", () => {
+  const root = makeRepo();
+  const bad = slotWorktreePath(root, 1);
+  const max = slotWorktreePath(root, 2);
+  const leased = slotWorktreePath(root, 3);
+  mkdirSync(join(root, ".tumwater", "state"), { recursive: true });
+  // A hand edit's `1e16` (year 318870) parses to a FINITE number past Date's ±8.64e15 range,
+  // so the finiteness gate alone let it through — and it then wins or loses every
+  // `now - stamp` comparison its consumers fold: doctor's stale-pin filter never ages a
+  // hugely-future `pinnedAt`, the most-recently-released affinity prefers a huge
+  // `lastReleasedAt` forever, and a lease `since` past the range is no instant any clock can
+  // read. Each reads as the absent form; Date's exact max instant is in range and is kept.
+  writeFileSync(
+    slotsStatePath(root),
+    `{"slots":[` +
+      `{"dir":${JSON.stringify(bad)},"lease":null,"pinnedFor":"feature",` +
+      `"pinnedAt":1e16,"lastRole":null,"lastReleasedAt":1e16},` +
+      `{"dir":${JSON.stringify(max)},"lease":null,"pinnedFor":"clean",` +
+      `"pinnedAt":8640000000000000,"lastRole":null,"lastReleasedAt":8640000000000000},` +
+      `{"dir":${JSON.stringify(leased)},"lease":{"role":"bugfix","purpose":"run",` +
+      `"since":1e16,"pid":4321},"pinnedFor":null,"lastRole":null,"lastReleasedAt":null}]}`,
+  );
+  const slots = readSlotsState(root).slots;
+  assert.equal(slots[0]?.pinnedAt, null, "a past-Date-range pinnedAt reads as no pin");
+  assert.equal(slots[0]?.lastReleasedAt, null, "a past-Date-range lastReleasedAt reads as absent");
+  assert.equal(slots[1]?.pinnedAt, 8640000000000000, "Date's exact max instant is in range");
+  assert.equal(slots[1]?.lastReleasedAt, 8640000000000000, "Date's exact max instant is in range");
+  assert.equal(slots[2]?.lease, null, "a past-Date-range lease since reads as no lease");
+});
+
 test("release removes idle unpinned slots when worktreeSlots shrank", async () => {
   const root = makeRepo();
   writeConfig(root, { worktreeSlots: 3 });

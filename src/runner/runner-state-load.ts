@@ -6,7 +6,7 @@ import path from "node:path";
 import { dirEntryNames } from "../files/files.js";
 import { readJsonFile } from "../files/json-files.js";
 import { isJsonObject, nonNegativeNumber, validEntries } from "../files/json-object.js";
-import { isDateInstant } from "../text/datetime.js";
+import { dateStamp } from "../text/datetime.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { statePath, STATE_DIR } from "../paths.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -46,9 +46,10 @@ function healOptionalNumber<T extends object, K extends keyof T>(rec: T, key: K)
   if (value !== undefined) rec[key] = healNumber(value, 0) as T[K];
 }
 
-/** Heal one persisted epoch-ms stamp: the non-negative finite floor of healNumber plus the
- * Date-range test — `isDateInstant`, the one home of it — so a finite number past Date's
- * ±8.64e15 range (JSON's `1e16`, a fat-fingered extra digit) heals to 0 like NaN does. The
+/** Heal one persisted epoch-ms stamp via `dateStamp` — the shared stamp read: the non-negative
+ * finite floor of healNumber plus the Date-range test, `isDateInstant`, the one home of it — so
+ * a finite number past Date's ±8.64e15 range (JSON's `1e16`, a fat-fingered extra digit)
+ * heals to 0 like NaN does. The
  * schedulers compare a stamp against `now` or a sibling stamp (`gapGate`'s
  * `now - lastRunEndedAt`, `interruptedMidRun`'s end-vs-start clock, `freshlyWoken`'s wake
  * comparison) and the renderers build a `Date` from it, so an out-of-range stamp wins or
@@ -56,8 +57,7 @@ function healOptionalNumber<T extends object, K extends keyof T>(rec: T, key: K)
  * Zero is the safe repair: the schedulers fold an absent stamp with `?? 0` and the renderers
  * test it falsy, so a healed stamp reads as unknown rather than as a far-future gate. */
 function healStamp(value: unknown, fallback: number): number {
-  const n = nonNegativeNumber(value, fallback);
-  return typeof n === "number" && isDateInstant(n) ? n : fallback;
+  return dateStamp(value, fallback);
 }
 
 /** Heal one OPTIONAL persisted stamp in place, preserving the field's absent shape — the
