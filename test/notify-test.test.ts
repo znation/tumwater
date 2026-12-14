@@ -6,6 +6,8 @@ import { initializedRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { setConfigKey } from "../src/config/config-write.js";
 import { runNotifyHook, testNotifyHook, NOTIFY_TEST_TIMEOUT_MS } from "../src/events/notify-test.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
 
 // The `notify --test` command: run the configured notify hook once with a synthetic event, via
 // the CLI — an initialized repo, child-process runs, output assertions. The real hook is a shell
@@ -116,6 +118,49 @@ test("notify --test --json reports a hook killed at the timeout as failed with a
   const r = await cli(repo, "notify", "--test", "--json");
   assert.equal(r.code, 1);
   assert.deepEqual(JSON.parse(r.stdout), { command: "notify", status: "failed", exitCode: null, timedOut: true });
+});
+
+// The notify topic's single --json ack brace list and the ack object cmdNotify emits are one
+// contract written twice: the stanza promises --json "answers one { … } object instead of
+// prose", but nothing tied the list to the payload — a top-level key added to or renamed in the
+// ack without the help's list growing ships silent on the help side, the drift class the
+// init/questions/bug/plan/backlog/history/prompt/role keys-only checks were built to stop.
+// cmdNotify is the command's own entry, so the ack is measured through the CLI: the file's
+// recorder-hook pass fixture run with --json, its Object.keys deepEqual'd against the parsed
+// list in insertion order. The failed and timeout acks carry the same four keys — the file's
+// whole-object deepEquals pin them exactly — so one measured ack pins the list; the
+// not_configured refusal emits no JSON and is not an ack.
+
+/** The notify topic's single --json ack brace list's keys in help order: each item is a bare
+ * double-quoted field name, so an item's quotes and surrounding whitespace are stripped. A
+ * stanza rewording that breaks the extraction fails the count loudly, never passing silently. */
+function notifyAckFieldList(topic: string): string[] {
+  const lists = [...topic.matchAll(/\{([^}]*)\}/g)];
+  assert.ok(lists.length === 1, `the notify topic carries ${lists.length} brace lists, expected exactly one`);
+  return lists[0]![1]!
+    .split(",")
+    .map((item) => item.trim().replaceAll('"', ""))
+    .filter((word) => word.length > 0);
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertNotifyAckFields(helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help notify's --json ack field list drifted from the ack object's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("notify help's --json ack field list deepEqual the ack object cmdNotify emits", async () => {
+  const repo = await initializedRepo();
+  const out = path.join(repo, "notify-out.txt");
+  assert.ok(setConfigKey(repo, "notify", recorderCommand(out)).ok);
+  const r = await cli(repo, "notify", "--test", "--json");
+  assert.equal(r.code, 0);
+  const ack = JSON.parse(r.stdout) as Record<string, unknown>;
+  assertNotifyAckFields(notifyAckFieldList(oneLine(helpTopic("notify")!)), Object.keys(ack));
 });
 
 test("notify --json without --test still names the --test usage and prints no JSON", async () => {
