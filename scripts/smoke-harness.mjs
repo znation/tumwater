@@ -1,9 +1,9 @@
 // Shared harness for the four opt-in smoke scripts (smoke:claude / :opencode / :codex /
 // :paseo in package.json): the named-check idiom every one of them prints, and the dotted
-// version comparison two of them do. Each script carried a byte-similar copy of both; this
-// is their single home. Not a test fixture: these scripts run by hand against the compiled
-// build and the real CLIs, which is why nothing here imports from dist/ or node built-ins
-// beyond console.
+// version comparison two of them do. Every script carried byte-identical copies of the parts
+// it used; this is their single home. Not a test fixture: these scripts run by hand against
+// the compiled build and the real CLIs, which is why nothing here imports from dist/ or node
+// built-ins beyond console.
 
 /** A named check that aborts the run on failure, so the first FAIL is the last output. */
 export class SmokeFailure extends Error {}
