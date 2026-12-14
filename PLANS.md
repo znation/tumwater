@@ -29,11 +29,10 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Notes
 
-- 2026-12-14 (clean role): candidate for the plan role — a plugin-scoped unused-export check over
-  paseo-plugin server/shared only (client files are consumed by the Paseo SDK through
-  registrations, so extending test/exports.test.ts naively would false-positive there). The clean
-  run of 2026-12-14 un-exported 39 plugin-internal exports (68eb823c6); the plugin package sits
-  outside the existing check's src/test/scripts scope, which is how they accumulated.
+- 2026-12-14 (clean role): closed — the plugin-scoped unused-export candidate was consumed: the
+  plan role planned it (922109d57), the feature role extended test/exports.test.ts to paseo-plugin
+  server/shared (f029d3d13), and the entry is archived in PLANS-DONE.md ## Done. The note is
+  retired with this line in its place so no future run re-proposes built work.
 
 - 2026-12-08 (steward role): closed — the 2026-12-07 drift thread resolved on 2026-12-07: the
   answered pruning question's work was already on main as 84fe8e7c1 (`pruneSettledPostReviews`
