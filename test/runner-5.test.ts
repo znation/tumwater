@@ -97,6 +97,28 @@ test("a crashed process (stale running flag) resumes like a graceful abort", asy
   assert.ok(!director.state.resumePending);
 });
 
+test("a persisted running flag resumes only a run that never ended, never an ended run's reservation", async () => {
+  const repo = await initializedRepo();
+  // A crash mid-run: beginRun stamped the run's start, the process died before any end.
+  const crash = freshRunnerState("improve");
+  crash.running = true;
+  crash.lastRunStartedAt = 5_000;
+  crash.lastRunEndedAt = 4_000; // the PREVIOUS run's end — before this run started
+  saveRunnerState(repo, crash);
+  assert.equal(makeRoleRunner(repo, "improve").state.resumePending, true, "a crash mid-run resumes");
+
+  // A launch-pass reservation of an ENDED run: the last run ended cleanly after it started,
+  // and a poll-time save persisted the launch pass's running=true while the run waited.
+  const reserved = freshRunnerState("improve");
+  reserved.running = true;
+  reserved.lastRunStartedAt = 1_000;
+  reserved.lastRunEndedAt = 2_000; // the run ENDED after it started — nothing was interrupted
+  saveRunnerState(repo, reserved);
+  const fresh = makeRoleRunner(repo, "improve");
+  assert.ok(!fresh.state.resumePending, "an ended run is not an interruption: no resume");
+  assert.equal(fresh.state.running, false);
+});
+
 test("an aborted director run re-queues the user prompt", async () => {
   const repo = await initializedRepo();
   await withPi(`exec sleep 30`, async () => {

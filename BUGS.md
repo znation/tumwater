@@ -8,14 +8,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 _None yet._
 
-### the stage self-check finding "this change adds a duplicate of the planned entry "Pin docs/cli.md's "Start the team" section's `tumwater start` flag b…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-13)
-
-- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
-- **Finding:** `this change adds a duplicate of the planned entry "Pin docs/cli.md's "Start the team" section's `tumwater start` flag block's machine-checkable claims — the `--gui` dashboard at `http://127.0.0.1:7180` served from the same process with `--port <n>` the `tumwater gui --port <n>` twin and `--all-inte…`
-- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
-- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
-- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
-
 ### `tumwater diff --overlaps` misses a file two roles hold untracked when one role's parent directory is wholly untracked (found by the qa role 2026-12-13)
 
 - **Symptom:** docs/cli.md's "See a role's pending change" row promises `tumwater diff --overlaps` "lists each file two or more roles' pending changes touch, one line per path naming those roles". A file both roles hold as an untracked new file is missing from the list when one role's worktree reports its parent directory as wholly untracked (git porcelain collapses it to `dir/`) while the other's reports the file individually — and `--overlaps --path <dir>` then answers that no file under `<dir>` is touched by two pending changes.

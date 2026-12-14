@@ -32,6 +32,20 @@ import {
 } from "./runner-recovery.js";
 import type { FinishableRecovery } from "./runner-leftover.js";
 
+/** Whether a persisted `running` flag describes a run that never ended: the last run's
+ * end stamp precedes its start stamp (a crash mid-run), or the state carries no end
+ * stamp (a legacy state, or a run that started and never ended). A flag whose last
+ * run ended at or after it started is a launch-pass reservation an ended run left
+ * behind — the launch pass reserves a runner by setting `running` before the permit
+ * wait, and a poll-time state save during the park writes the live state out — not
+ * an interruption, so it never resumes. */
+function interruptedMidRun(
+  s: Pick<RunnerState, "lastRunStartedAt" | "lastRunEndedAt">,
+): boolean {
+  if (s.lastRunEndedAt === undefined) return true;
+  return s.lastRunStartedAt === undefined || s.lastRunEndedAt < s.lastRunStartedAt;
+}
+
 /** One role runner: owns a persistent worktree + branch and runs one run at a time. */
 export class RoleRunner {
   state: RunnerState;
@@ -152,7 +166,11 @@ export class RoleRunner {
     // A persisted running flag means the previous process died mid-run WITHOUT the
     // graceful-abort bookkeeping (crash, kill -9, power loss). The interruption looks the
     // same on disk — pi session and worktree edits in place — so resume it the same way.
-    if (this.state.running && role !== DIRECTOR_ROLE) this.state.resumePending = true;
+    // A persisted flag from a launch-pass reservation of an ENDED run is not an
+    // interruption (BUGS.md 2026-12-13): the clock tells the two apart.
+    if (this.state.running && role !== DIRECTOR_ROLE && interruptedMidRun(this.state)) {
+      this.state.resumePending = true;
+    }
     this.state.running = false;
     this.state.parkedSince = undefined;
   }
