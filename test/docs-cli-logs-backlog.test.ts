@@ -89,10 +89,11 @@ function runEnd(ts: number, run: number, extra: Record<string, unknown> = {}): R
 
 // --- the run_end line's flags and suffixes ---
 
-test("the Check state row's run_end flags: ` (cut off)` and ` (self-check reverted)` after the outcome", async () => {
+test("the Check state row's run_end flags: ` (cut off)`, ` (self-check reverted)` and ` (high friction)` after the outcome", async () => {
   const row = rowText();
   quotedClaim(row, "cut-off flag", /appends ` \(cut off\)` after the outcome/);
   quotedClaim(row, "reverted flag", /appends ` \(self-check reverted\)`/);
+  quotedClaim(row, "high-friction flag", /appends ` \(high friction\)`/);
   const repo = await freshRepo();
   const now = Date.now();
   seedEvents(repo, [
@@ -101,6 +102,11 @@ test("the Check state row's run_end flags: ` (cut off)` and ` (self-check revert
     runEnd(now - 2000, 3, { cutOff: true, selfCheckReverted: true }),
     // The flags ride right after the outcome, before the explaining payload (the summary).
     runEnd(now - 1000, 4, { result: "changed", summary: "add flags", cutOff: true }),
+    // The high-friction flag: its own suffix, riding after the siblings, and beside the
+    // payload on a changed run.
+    runEnd(now - 900, 5, { highFriction: true }),
+    runEnd(now - 800, 6, { result: "changed", summary: "add flags", cutOff: true, highFriction: true }),
+    runEnd(now - 700, 7, { result: "changed", summary: "all three", cutOff: true, selfCheckReverted: true, highFriction: true }),
   ]);
   const out = await logsOut(repo, ["-n", "10"]);
   const lines = out.split("\n");
@@ -109,6 +115,9 @@ test("the Check state row's run_end flags: ` (cut off)` and ` (self-check revert
   assert.ok(lines.some((l) => l.endsWith("run #2 no change (self-check reverted)")), out);
   assert.ok(lines.some((l) => l.endsWith("run #3 no change (cut off) (self-check reverted)")), out);
   assert.ok(lines.some((l) => l.endsWith("run #4 merged (cut off) — add flags")), out);
+  assert.ok(lines.some((l) => l.endsWith("run #5 no change (high friction)")), out);
+  assert.ok(lines.some((l) => l.endsWith("run #6 merged (cut off) (high friction) — add flags")), out);
+  assert.ok(lines.some((l) => l.endsWith("run #7 merged (cut off) (self-check reverted) (high friction) — all three")), out);
 });
 
 test("the Check state row's run_end compactions suffix: ` · compactions N` with ` (M checkpoint-driven)`, clamped", async () => {

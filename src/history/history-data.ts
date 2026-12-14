@@ -98,6 +98,12 @@ export interface HistorySummaryRow {
    * so a group with none keeps today's exact JSON shape. Counted in `none` as well — this
    * column only names the subset. */
   selfCheckRevertedRuns?: number;
+  /** Count of the group's rows with `highFriction: true` (the run's authoring burned past
+   * both thrash thresholds — turns and wall clock). Optional and zero-absent like the sibling
+   * optional fields: the key appears only when at least one contributing row carried the flag,
+   * so a group with none keeps today's exact JSON shape. Counted in `changes` as well — this
+   * column only names the subset (the flag rides a changed run). */
+  highFrictionRuns?: number;
   /** The sum of the summarized rows' `compactions`. Unlike `peakContextTokens`, a sum: each
    * run's completed-session-compaction count is a count, not a peak. Optional and
    * positive-only like the sibling summable fields: the key appears only when at least one
@@ -152,6 +158,7 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
       if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
       if (row.selfCheckReverted === true) t.selfCheckRevertedRuns = (t.selfCheckRevertedRuns ?? 0) + 1;
+      if (row.highFriction === true) t.highFrictionRuns = (t.highFrictionRuns ?? 0) + 1;
       if (row.notionalCostUsd !== undefined) t.notionalCostUsd = (t.notionalCostUsd ?? 0) + row.notionalCostUsd;
       if (row.compactions !== undefined) t.compactions = (t.compactions ?? 0) + row.compactions;
       if (row.checkpointCompactions !== undefined) t.checkpointCompactions = (t.checkpointCompactions ?? 0) + row.checkpointCompactions;
@@ -284,6 +291,10 @@ export interface RunRow {
    * self-check's one-turn fix-up reverted the whole change, ending the run `no_change`),
    * true-only like cutOff: absent when the end carried no such flag. */
   selfCheckReverted?: boolean;
+  /** The `run_end`'s high-friction flag (`highFriction: true` when the run's authoring
+   * burned past both thrash thresholds — turns and wall clock), true-only like cutOff:
+   * absent when the end carried no such flag. */
+  highFriction?: boolean;
   /** The `run_end`'s prompt-token total, positive-only and zero-absent like the peak field. */
   promptTokens?: number;
   /** The `run_end`'s pre-edit prompt-token reading, clamped to `promptTokens` and positive-only
@@ -318,10 +329,10 @@ export interface RunRowCells {
   usage: string;
 }
 
-/** One run row's rendered cells — the label each column shows, including the `(cut off)` and
- * `(self-check reverted)` suffixes on a flagged result, the em dash for a run with no duration,
- * and the preformatted usage. The one home of those renderings; history-render.ts's row writers
- * lay the cells out. */
+/** One run row's rendered cells — the label each column shows, including the `(cut off)`,
+ * `(self-check reverted)` and `(high friction)` suffixes on a flagged result, the em dash for
+ * a run with no duration, and the preformatted usage. The one home of those renderings;
+ * history-render.ts's row writers lay the cells out. */
 export function runRowCells(row: RunRow): RunRowCells {
   return {
     role: roleLabel(row.role),
@@ -330,6 +341,7 @@ export function runRowCells(row: RunRow): RunRowCells {
       eventTypeLabel(row.result),
       row.cutOff === true ? "(cut off)" : null,
       row.selfCheckReverted === true ? "(self-check reverted)" : null,
+      row.highFriction === true ? "(high friction)" : null,
     ].filter((x) => x !== null).join(" "),
     model: row.model ?? "",
     duration: row.durationMs === null ? "—" : shortSpanPhrase(row.durationMs),
@@ -502,8 +514,9 @@ function queuedRowResult(e: HarnessEvent, rawResult: string, evidence: RunRowEvi
 }
 
 /** Assemble one row from its `run_end` and the shared evidence: the raw usage numbers folded
- * into the payload, the positive-only peak and the true-only cut-off and self-check-reverted
- * flags, the join-or-plain model map, the paired duration, and the detail squash. */
+ * into the payload, the positive-only peak and the true-only cut-off, self-check-reverted
+ * and high-friction flags, the join-or-plain model map, the paired duration, and the detail
+ * squash. */
 function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
   const usage = eventUsage(e);
   const peak = nonNegativeNumber(e.peakContextTokens, 0);
@@ -525,6 +538,7 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
     ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),
     ...(e.cutOff === true ? { cutOff: true } : {}),
     ...(e.selfCheckReverted === true ? { selfCheckReverted: true } : {}),
+    ...(e.highFriction === true ? { highFriction: true } : {}),
     ...(usage.notionalCostUsd > 0 ? { notionalCostUsd: usage.notionalCostUsd } : {}),
     role: eventRole(e),
     run: eventRun(e),

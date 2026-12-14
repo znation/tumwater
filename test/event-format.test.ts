@@ -570,9 +570,10 @@ test("formatEvent renders per-run usage on run_end after result, summary, and er
   assert.match(absent, /run #5 no change$/);
 });
 
-// run_end cut-off / self-check-reverted flags (PLANS.md): the same suffixes the team and
-// history views print, appended after the outcome and before the payload and usage.
-test("formatEvent renders run_end cutOff / selfCheckReverted suffixes", () => {
+// run_end cut-off / self-check-reverted / high-friction flags (PLANS.md): the same suffixes
+// the team and history views print, appended after the outcome and before the payload
+// and usage; the suffix order everywhere is cut-off, then reverted, then high friction.
+test("formatEvent renders run_end cutOff / selfCheckReverted / highFriction suffixes", () => {
   const cut = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 6, result: "no_change", cutOff: true, tokens: 900 } as never);
   assert.match(cut, /run #6 no change \(cut off\) · 900 tok$/, `cut-off flag: ${cut}`);
   const rev = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 7, result: "no_change", selfCheckReverted: true, tokens: 500 } as never);
@@ -581,6 +582,14 @@ test("formatEvent renders run_end cutOff / selfCheckReverted suffixes", () => {
   assert.match(both, /run #8 no change \(cut off\) \(self-check reverted\)$/, `both flags: ${both}`);
   const withSummary = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 9, result: "merged", summary: "add flags", cutOff: true } as never);
   assert.match(withSummary, /run #9 merged \(cut off\) — add flags$/, `summary after flags: ${withSummary}`);
+  // The high-friction flag (the run_end's `highFriction`, true-only): its own suffix after
+  // the outcome, riding after the siblings when they share a run, and before the payload.
+  const hf = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 10, result: "changed", highFriction: true, tokens: 1200 } as never);
+  assert.match(hf, /run #10 merged \(high friction\) · 1200 tok$/, `high-friction flag: ${hf}`);
+  const acceptance = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 11, result: "changed", summary: "add flags", cutOff: true, highFriction: true } as never);
+  assert.match(acceptance, /run #11 merged \(cut off\) \(high friction\) — add flags$/, `cut-off beside high friction: ${acceptance}`);
+  const allThree = formatEvent({ ts: 0, source: "feature", type: "run_end", run: 12, result: "changed", cutOff: true, selfCheckReverted: true, highFriction: true } as never);
+  assert.match(allThree, /run #12 merged \(cut off\) \(self-check reverted\) \(high friction\)$/, `all three flags in order: ${allThree}`);
 });
 
 // run_end compactions suffix (PLANS.md): the per-run twin of the history trail header's

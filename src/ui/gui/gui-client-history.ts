@@ -277,7 +277,7 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
           "<td title='" + esc(r.time) + "'><span class='clamp1'>" + esc(fmtAgo(r.ts)) + "</span></td>" +
           "<td class='mono'>" + esc(roleLabel(r.role)) + "</td>" +
           "<td class='c-run num muted'>#" + esc(r.run) + "</td>" +
-          "<td><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span>" + (r.cutOff === true ? " <span class='muted' title='cut off at the context ceiling'>cut off</span>" : "") + (r.selfCheckReverted === true ? " <span class='muted' title='self-check reverted the whole change'>self-check reverted</span>" : "") + "</td>" +
+          "<td><span class='res t-" + res.tone + "'>" + esc(res.label) + "</span>" + (r.cutOff === true ? " <span class='muted' title='cut off at the context ceiling'>cut off</span>" : "") + (r.selfCheckReverted === true ? " <span class='muted' title='self-check reverted the whole change'>self-check reverted</span>" : "") + (r.highFriction === true ? " <span class='muted' title='high friction: burned past both thrash thresholds, turns and wall clock'>high friction</span>" : "") + "</td>" +
           clampedCellHtml("c-model", "clamp1", r.model) +
           clampedCellHtml("c-detail", "clamp2", r.detail) +
           "<td class='num c-dur'>" + durCell(r.durationMs) + "</td>" +
@@ -289,9 +289,9 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
   // history-table:end
   // history-summary:start
   // The Summary table: one row per role plus the total, in the same column set the CLI's
-  // history --summary prints (runs, changes, none, cut off, self-check reverted, refused,
-  // problems, tokens, prompt tok, pre-edit, cached, peak ctx, compactions, checkpoint compactions,
-  // cost, time, median time, last change), so the dashboard and
+  // history --summary prints (runs, changes, none, cut off, self-check reverted, high friction,
+  // refused, problems, tokens, prompt tok, pre-edit, cached, peak ctx, compactions,
+  // checkpoint compactions, cost, time, median time, last change), so the dashboard and
   // the CLI cannot drift column for column.
   // Every number comes from the
   // server's summary (built on the shared summarizeRunRows) — nothing here re-derives a
@@ -315,6 +315,7 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
       cell(r, "none") +
       cell(r, "cutOffRuns", (n) => dashIfNull(n, String)) +
       cell(r, "selfCheckRevertedRuns", (n) => dashIfNull(n, String)) +
+      cell(r, "highFrictionRuns", (n) => dashIfNull(n, String)) +
       cell(r, "refused") +
       cell(r, "problems") +
       cell(r, "tokens", (n) => fmtTokens(Number(n))) +
@@ -335,6 +336,7 @@ export const GUI_CLIENT_HISTORY_JS = String.raw`  // The counts the "Runs to sho
       "<th class='num'>None</th>" +
       "<th class='num'>Cut off</th>" +
       "<th class='num'>Self-check reverted</th>" +
+      "<th class='num'>High friction</th>" +
       "<th class='num'>Refused</th>" +
       "<th class='num'>Problems</th>" +
       "<th class='num'>Tokens</th>" +

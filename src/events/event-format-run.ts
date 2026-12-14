@@ -48,8 +48,9 @@ function runStartMessage(e: HarnessEvent): string {
   return `run #${eventRun(e)} started${e.model !== undefined ? ` on ${textOr(e.model)}` : ""}`;
 }
 
-/** The `run_end` line: the outcome, its flags (` (cut off)` and ` (self-check reverted)`,
- * the same words the team and history views print), its explaining payload, and usage. */
+/** The `run_end` line: the outcome, its flags (` (cut off)`, ` (self-check reverted)` and
+ * ` (high friction)`, the same words the team and history views print), its explaining
+ * payload, and usage. */
 function runEndMessage(e: HarnessEvent): string {
   // The payload that explains the outcome: summary for changed/refused/rejected/
   // review_error runs, error (lastError) for error and merge-failed ones. Showing it
@@ -88,12 +89,14 @@ function runCompactionSuffix(e: HarnessEvent): string {
 }
 
 /** The flags a run_end carries: ` (cut off)` when the agent was truncated at its model's
- * context ceiling, and ` (self-check reverted)` when the pre-queue self-check's fix-up
- * reverted the whole change — the same suffixes the team and history views print. */
+ * context ceiling, ` (self-check reverted)` when the pre-queue self-check's fix-up reverted
+ * the whole change, and ` (high friction)` when the run's authoring burned past both thrash
+ * thresholds — the same suffixes the team and history views print. */
 function runEndFlags(e: HarnessEvent): string {
   const cutOff = e.cutOff === true ? " (cut off)" : "";
   const reverted = e.selfCheckReverted === true ? " (self-check reverted)" : "";
-  return cutOff + reverted;
+  const highFriction = e.highFriction === true ? " (high friction)" : "";
+  return cutOff + reverted + highFriction;
 }
 
 /** The `resume` line: the real cause of the restart, plus the restored-edits suffix. */

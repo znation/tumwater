@@ -415,6 +415,30 @@ test("runRows carries self-check-reverted flags and marks the result cell", () =
   assert.equal(runRowsMatchingGrep([rows[0]!], "self-check reverted").length, 0);
 });
 
+test("runRows carries high-friction flags and marks the result cell", () => {
+  const rows = runRows(
+    [
+      endEvent({ ts: 1000, run: 1, result: "changed", highFriction: true }),
+      endEvent({ ts: 3000, run: 2, result: "no_change", cutOff: true, selfCheckReverted: true, highFriction: true }),
+      endEvent({ ts: 4000, run: 3, result: "changed" }),
+    ],
+    20,
+    null,
+  );
+  // Newest first: the plain run carries no flag, the flagged runs carry it.
+  assert.equal("highFriction" in rows[0]!, false);
+  assert.equal(rows[1]!.highFriction, true);
+  assert.equal(rows[2]!.highFriction, true);
+  // The suffix rides after the outcome label and after any sibling flags.
+  assert.equal(runRowCells(rows[0]!).result, "merged");
+  assert.equal(runRowCells(rows[1]!).result, "no change (cut off) (self-check reverted) (high friction)");
+  assert.equal(runRowCells(rows[2]!).result, "merged (high friction)");
+  // The same cells feed the grep haystack, so --grep finds the marker the way it finds
+  // "(cut off)".
+  assert.equal(runRowsMatchingGrep([rows[1]!], "high friction").length, 1);
+  assert.equal(runRowsMatchingGrep([rows[0]!], "high friction").length, 0);
+});
+
 test("runRows collapses and truncates the detail to keep the row one line", () => {
   const rows = runRows(
     [endEvent({ ts: 1000, run: 1, summary: "wrapped  across\nmany   lines" })],
@@ -1059,6 +1083,27 @@ test("summarizeRunRows counts self-check-reverted rows beside none, zero-absent"
   assert.equal("selfCheckRevertedRuns" in byModel.models.find((m) => m.model === "b/m2")!, false);
 });
 
+test("summarizeRunRows counts high-friction rows in highFrictionRuns beside changes, zero-absent", () => {
+  const row = (role: string, highFriction?: boolean): RunRow => ({
+    ts: 0, time: "", role, run: 1, result: highFriction === true ? "changed" : "no_change", model: null, durationMs: null, tokens: 0, costUsd: 0, ...(highFriction === true ? { highFriction: true } : {}), usage: "", detail: "",
+  });
+  const summary = summarizeRunRows([row("clean", true), row("clean"), row("clean", true), row("bugfix")]);
+  const clean = summary.roles.find((r) => r.role === "clean")!;
+  assert.equal(clean.highFrictionRuns, 2);
+  assert.equal(clean.changes, 2);
+  assert.equal("highFrictionRuns" in summary.roles.find((r) => r.role === "bugfix")!, false);
+  assert.equal(summary.total.highFrictionRuns, 2);
+  assert.equal(summary.total.changes, 2);
+  assert.equal("highFrictionRuns" in summarizeRunRows([]).total, false);
+  const byModel = summarizeRunRowsByModel([
+    { ...row("clean", true), model: "a/m1" },
+    { ...row("clean", true), model: "a/m1" },
+    { ...row("clean"), model: "b/m2" },
+  ]);
+  assert.equal(byModel.models.find((m) => m.model === "a/m1")!.highFrictionRuns, 2);
+  assert.equal("highFrictionRuns" in byModel.models.find((m) => m.model === "b/m2")!, false);
+});
+
 test("renderSummary prints the cut off column between none and self-check reverted", () => {
   const row = (role: string, cutOffRuns?: number): HistorySummaryRow => ({
     role, runs: 2, changes: 0, none: 2, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(cutOffRuns !== undefined ? { cutOffRuns } : {}), lastChangeTs: null,
@@ -1075,7 +1120,7 @@ test("renderSummary prints the cut off column between none and self-check revert
   assert.equal(bugfix[4], "—");
 });
 
-test("renderSummary prints the self-check reverted column between cut off and refused", () => {
+test("renderSummary prints the self-check reverted column between cut off and high friction", () => {
   const row = (role: string, selfCheckRevertedRuns?: number): HistorySummaryRow => ({
     role, runs: 2, changes: 0, none: 3, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(selfCheckRevertedRuns !== undefined ? { selfCheckRevertedRuns } : {}), lastChangeTs: null,
   });
@@ -1084,12 +1129,28 @@ test("renderSummary prints the self-check reverted column between cut off and re
     total: row("total", 2),
   });
   const lines = out.split("\n");
-  assert.match(lines[0]!, /none\s+cut off\s+self-check reverted\s+refused/);
+  assert.match(lines[0]!, /none\s+cut off\s+self-check reverted\s+high friction/);
   const clean = lines[1]!.split(/\s+/);
   assert.equal(clean[3], "3"); // none
   assert.equal(clean[5], "2"); // self-check reverted
   const bugfix = lines[2]!.split(/\s+/);
   assert.equal(bugfix[5], "—");
+});
+
+test("renderSummary prints the high friction column between self-check reverted and refused", () => {
+  const row = (role: string, highFrictionRuns?: number): HistorySummaryRow => ({
+    role, runs: 2, changes: 2, none: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, ...(highFrictionRuns !== undefined ? { highFrictionRuns } : {}), lastChangeTs: null,
+  });
+  const out = renderSummary({
+    roles: [row("clean", 2), row("bugfix")],
+    total: row("total", 2),
+  });
+  const lines = out.split("\n");
+  assert.match(lines[0]!, /self-check reverted\s+high friction\s+refused/);
+  const clean = lines[1]!.split(/\s+/);
+  assert.equal(clean[6], "2"); // role, runs, changes, none, cut off, self-check reverted, high friction
+  const bugfix = lines[2]!.split(/\s+/);
+  assert.equal(bugfix[6], "—");
 });
 
 test("summarizeRunRowsByModel tallies per model with the null bucket last and the same total", () => {
@@ -1251,7 +1312,7 @@ test("runRows appends a notional estimated spend after any real cost", () => {
   assert.equal(api.usage, "10.0k tok · 80.0k prompt tok (50% cached · 25% pre-edit) · $0.05");
 });
 
-test("renderSummary pins all 18 columns and the est. cost insertion point in one row", () => {
+test("renderSummary pins all 19 columns and the est. cost insertion point in one row", () => {
   const ts = new Date(2026, 0, 15, 10, 30, 0).getTime();
   const row: HistorySummaryRow = {
     role: "feature", runs: 5, changes: 2, none: 3, refused: 1, problems: 1, tokens: 150_000, costUsd: 0.5,
@@ -1262,9 +1323,9 @@ test("renderSummary pins all 18 columns and the est. cost insertion point in one
   const total: HistorySummaryRow = { ...row, role: "total" };
   const out = renderSummary({ roles: [row], total });
   const lines = out.split("\n");
-  assert.equal(lines[0], "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  est. cost  time  median time  last change");
-  assert.equal(lines[1], `feature     5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
-  assert.equal(lines[2], `total       5        2     3        2                    1        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
+  assert.equal(lines[0], "role     runs  changes  none  cut off  self-check reverted  high friction  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  est. cost  time  median time  last change");
+  assert.equal(lines[1], `feature     5        2     3        2                    1              —        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
+  assert.equal(lines[2], `total       5        2     3        2                    1              —        1         1  150.0k      120.0k       25%     75%    110.0k            3                       2  $0.50      $1.50    1h          30m  2026-01-15 10:30:00`);
 });
 
 test("renderSummary prints a dash in exactly the columns that print it when a row carries no optional readings", () => {
@@ -1273,9 +1334,9 @@ test("renderSummary prints a dash in exactly the columns that print it when a ro
   };
   const out = renderSummary({ roles: [row], total: { ...row, role: "total" } });
   const lines = out.split("\n");
-  assert.equal(lines[0], "role   runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change");
-  assert.equal(lines[1], "clean     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
-  assert.equal(lines[2], "total     5        2     3        —                    —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
+  assert.equal(lines[0], "role   runs  changes  none  cut off  self-check reverted  high friction  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change");
+  assert.equal(lines[1], "clean     5        2     3        —                    —              —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
+  assert.equal(lines[2], "total     5        2     3        —                    —              —        1         1  150.0k           —         —       —         —            —                       —  $0.50     —            —  —");
 });
 
 test("summarizeRunRows carries a lower median span per group and total, absent for untimed groups", () => {

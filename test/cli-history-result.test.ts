@@ -188,11 +188,11 @@ test("history --summary tallies each role's outcomes over the rows the table wou
   const text = await cli(repo, "history", "--summary");
   assert.equal(text.code, 0);
   assert.deepEqual(text.stdout.split("\n").map((l) => l.trimEnd()), [
-    "role     runs  changes  none  cut off  self-check reverted  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change",
-    "bugfix      1        0     0        —                    —        0         1       0           —         —       —         —            —                       —  $0.00     —            —  —",
-    "clean       1        0     1        —                    —        0         0       0           —         —       —         —            —                       —  $0.00     —            —  —",
-    `feature     1        1     0        —                    —        0         0    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
-    `total       3        1     1        —                    —        0         1    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
+    "role     runs  changes  none  cut off  self-check reverted  high friction  refused  problems  tokens  prompt tok  pre-edit  cached  peak ctx  compactions  checkpoint compactions   cost  time  median time  last change",
+    "bugfix      1        0     0        —                    —              —        0         1       0           —         —       —         —            —                       —  $0.00     —            —  —",
+    "clean       1        0     1        —                    —              —        0         0       0           —         —       —         —            —                       —  $0.00     —            —  —",
+    `feature     1        1     0        —                    —              —        0         0    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
+    `total       3        1     1        —                    —              —        0         1    2400           —         —       —         —            —                       —  $0.02    4s           4s  ${when}`,
     "",
   ]);
 
@@ -222,7 +222,7 @@ test("history --summary tallies each role's outcomes over the rows the table wou
 
   const problems = await cli(repo, "history", "--summary", "--result", "problems");
   // The problems class is the bugfix error run: no start was logged, so its time cell is a dash.
-  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +— +—$/m);
+  assert.match(problems.stdout, /^total +1 +0 +0 +— +— +— +0 +1 +0 +— +— +— +— +— +— +\$0\.00 +— +— +—$/m);
   assert.doesNotMatch(problems.stdout, /^clean/m);
 });
 
@@ -236,7 +236,7 @@ test("history --summary counts a cut-off run in a `cut off` column while still c
   const text = await cli(repo, "history", "--summary");
   const lines = text.stdout.trimEnd().split("\n");
   assert.match(lines[0]!, /cut off/);
-  assert.match(lines[1]!, /^clean +2 +0 +2 +1 +— +0 +0/);
+  assert.match(lines[1]!, /^clean +2 +0 +2 +1 +— +— +0 +0/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; none: number; cutOffRuns?: number }[]; total: { none: number; cutOffRuns?: number } };
   assert.deepEqual(
@@ -266,10 +266,10 @@ test("history --summary and --summary --by model name an est. cost column when a
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
   assert.match(lines[0]!, /compactions\s+checkpoint compactions\s+cost\s+est\. cost\s+time/);
-  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+100\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+—\s+—/);
-  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+500\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.08/);
-  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+1000\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.42/);
-  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+0\s+0\s+1600\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.50/);
+  assert.match(lines[1]!, /^bugfix\s+1\s+1\s+0\s+—\s+—\s+—\s+0\s+0\s+100\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+—\s+—/);
+  assert.match(lines[2]!, /^clean\s+1\s+1\s+0\s+—\s+—\s+—\s+0\s+0\s+500\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.08/);
+  assert.match(lines[3]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+—\s+0\s+0\s+1000\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.42/);
+  assert.match(lines[4]!, /^total\s+3\s+3\s+0\s+—\s+—\s+—\s+0\s+0\s+1600\s+—\s+—\s+—\s+—\s+—\s+—\s+\$0\.00\s+\$0\.50/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; notionalCostUsd?: number }[]; total: { notionalCostUsd?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.notionalCostUsd, 0.42);
@@ -297,9 +297,9 @@ test("history --summary names the checkpoint-driven share of each group's compac
   assert.equal(text.code, 0);
   const lines = text.stdout.trimEnd().split("\n");
   assert.match(lines[0]!, /compactions\s+checkpoint compactions\s+cost/);
-  assert.match(lines[1]!, /^clean\s+1\s+0\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+2\s+—/);
-  assert.match(lines[2]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+4\s+3/);
-  assert.match(lines[3]!, /^total\s+2\s+1\s+1\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+6\s+3/);
+  assert.match(lines[1]!, /^clean\s+1\s+0\s+1\s+—\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+2\s+—/);
+  assert.match(lines[2]!, /^feature\s+1\s+1\s+0\s+—\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+4\s+3/);
+  assert.match(lines[3]!, /^total\s+2\s+1\s+1\s+—\s+—\s+—\s+0\s+0\s+0\s+—\s+—\s+—\s+—\s+6\s+3/);
   const json = await cli(repo, "history", "--summary", "--json");
   const payload = JSON.parse(json.stdout) as { roles: { role: string; compactions?: number; checkpointCompactions?: number }[]; total: { compactions?: number; checkpointCompactions?: number } };
   assert.equal(payload.roles.find((r) => r.role === "feature")!.checkpointCompactions, 3);

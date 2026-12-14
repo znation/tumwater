@@ -93,7 +93,7 @@ export function renderModelSummary(summary: { models: HistoryModelSummaryRow[]; 
 function renderSummaryTable(header: string, all: { label: string; row: HistorySummaryRow | HistoryModelSummaryRow }[]): string {
   const roleWidth = Math.max(...[header, ...all.map((r) => r.label)].map(displayWidth));
   const showNotional = all.some(({ row }) => (row.notionalCostUsd ?? 0) > 0);
-  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time" | "median";
+  type Col = "runs" | "changes" | "none" | "cutoff" | "reverted" | "highFriction" | "refused" | "problems" | "tokens" | "prompt" | "preedit" | "cached" | "peak" | "compactions" | "checkpoint" | "cost" | "notional" | "time" | "median";
   type Row = HistorySummaryRow | HistoryModelSummaryRow;
   const dashWhenAbsent = (value: string | undefined): string => value === undefined ? "—" : value;
   const countCell = (value: number | undefined): string => dashWhenAbsent(value === undefined ? undefined : String(value));
@@ -103,6 +103,7 @@ function renderSummaryTable(header: string, all: { label: string; row: HistorySu
     { key: "none", label: "none", cell: (r) => String(r.none) },
     { key: "cutoff", label: "cut off", cell: (r) => countCell(r.cutOffRuns) },
     { key: "reverted", label: "self-check reverted", cell: (r) => countCell(r.selfCheckRevertedRuns) },
+    { key: "highFriction", label: "high friction", cell: (r) => countCell(r.highFrictionRuns) },
     { key: "refused", label: "refused", cell: (r) => String(r.refused) },
     { key: "problems", label: "problems", cell: (r) => String(r.problems) },
     { key: "tokens", label: "tokens", cell: (r) => compactTokens(r.tokens) },

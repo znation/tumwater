@@ -50,7 +50,7 @@ function historyRow(): string {
 
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
-// --- the listing fixture: seven completed runs across five roles, every claim shape at once
+// --- the listing fixture: eight completed runs across five roles, every claim shape at once
 
 /** Fixed instants for the listing fixture (a fixed past log, the seededHistoryRepo pattern). */
 const T0 = 1_787_222_600_000;
@@ -59,7 +59,7 @@ const T0 = 1_787_222_600_000;
  * is the full-usage run (the row's Usage example's exact token figures — 46.5k prompt, 67%
  * cached, 26% pre-edit), feature-2 #2 is the instance the base-id rule keeps, clean #3 is the
  * usage-less untimed run, bugfix #4 carries the subscription spend, qa #5 the refusal,
- * and feature #6/#7 the two markers. */
+ * and feature #6/#7/#8 the three markers. */
 const FIXTURE = {
   widget: { tokens: 2400, costUsd: 0.02, prompt: 46_500, cache: 31_155, preEdit: 12_090 },
   peak: 110_000,
@@ -68,8 +68,8 @@ const FIXTURE = {
   unreachable: { tokens: 100, costUsd: 0.01, notional: 0.42 },
 };
 
-/** The shared listing repo: seven completed runs, newest first the log holds feature #7,
- * feature #6, qa #5, bugfix #4, clean #3, feature-2 #2 and feature #1. */
+/** The shared listing repo: eight completed runs, newest first the log holds feature #8,
+ * feature #7, feature #6, qa #5, bugfix #4, clean #3, feature-2 #2 and feature #1. */
 async function listingRepo(): Promise<string> {
   const repo = makeRepo();
   await initProject(repo, "docs cli history listing");
@@ -94,6 +94,9 @@ async function listingRepo(): Promise<string> {
     { ts: T0 + 24_000, source: "qa", type: "run_end", run: 5, result: "refused", summary: "out of scope" },
     { ts: T0 + 28_000, source: "feature", type: "run_end", run: 6, result: "no_change", summary: "truncated", cutOff: true },
     { ts: T0 + 32_000, source: "feature", type: "run_end", run: 7, result: "no_change", summary: "reverted", selfCheckReverted: true },
+    // The high-friction marker's run: a changed run past both thrash thresholds (the flag
+    // only rides a changed run), like #6/#7 with no start in the log.
+    { ts: T0 + 36_000, source: "feature", type: "run_end", run: 8, result: "changed", summary: "burned the budget", highFriction: true },
   ]);
   return repo;
 }
@@ -192,23 +195,23 @@ test("history --by fails with the row's grouping sentence and prints no listing"
 
 test("history --role feature keeps feature-2's rows, the base-id-keeps-instances rule", async () => {
   // The row: "a base id keeps its instances' rows too (`--role feature` also keeps
-  // `feature-2`'s)". The fixture's feature-2 #2 must ride along with feature #1/#6/#7.
+  // `feature-2`'s)". The fixture's feature-2 #2 must ride along with feature #1/#6/#7/#8.
   assert.match(historyRow(), /a base id keeps its instances' rows too \(`--role feature` also keeps `feature-2`'s\)/);
   const repo = await listingRepo();
   const r = await cli(repo, "history", "--role", "feature");
   assert.equal(r.code, 0);
-  assert.deepEqual(rowKeys(r.stdout), ["feature#7", "feature#6", "feature #2#2", "feature#1"]);
+  assert.deepEqual(rowKeys(r.stdout), ["feature#8", "feature#7", "feature#6", "feature #2#2", "feature#1"]);
 });
 
 test("history --role takes a comma list of role ids", async () => {
   // The row: "a comma list keeps the rows of any listed role". feature,qa keeps feature
-  // #1/#6/#7 (and feature-2's #2 — a listed base id keeps its instances), qa #5 and feature
+  // #1/#6/#7/#8 (and feature-2's #2 — a listed base id keeps its instances), qa #5 and feature
   // #1, newest first. The row's own example then tallies both feature instances together.
   assert.match(historyRow(), /a comma list keeps the rows of any listed role/);
   const repo = await listingRepo();
   const r = await cli(repo, "history", "--role", "feature,qa");
   assert.equal(r.code, 0);
-  assert.deepEqual(rowKeys(r.stdout), ["feature#7", "feature#6", "qa#5", "feature #2#2", "feature#1"]);
+  assert.deepEqual(rowKeys(r.stdout), ["feature#8", "feature#7", "feature#6", "qa#5", "feature #2#2", "feature#1"]);
   assert.match(historyRow(), /`--role feature,feature-2 --summary` tallies both feature instances/);
   const tally = await cli(repo, "history", "--role", "feature,feature-2", "--summary");
   assert.equal(tally.code, 0);
@@ -217,7 +220,7 @@ test("history --role takes a comma list of role ids", async () => {
 
 test("history --model keeps only the runs that started on the listed selectors", async () => {
   // The row: "`--model` keeps only the runs that started on the listed models". The fixture
-  // starts feature #1 and bugfix #4 on acme/m1, feature-2 #2 on acme/m2, and #3/#5/#6/#7 on
+  // starts feature #1 and bugfix #4 on acme/m1, feature-2 #2 on acme/m2, and #3/#5/#6/#7/#8 on
   // none — the comma list keeps the three listed runs, an unlisted selector keeps nothing, and
   // a partial selector matches none (the selectors are exact strings).
   assert.match(historyRow(), /`--model` keeps only the runs that started on the listed models/);
@@ -247,8 +250,8 @@ test("history --model --summary tallies just that model's runs by role, the row'
 
 test("history --result none,refused,problems keeps exactly the runs that did not merge", async () => {
   // The row: "`--result none,refused,problems` shows every run that did not merge". The
-  // fixture's merged runs are feature #1 and feature-2 #2; the other five (no_change #3,
-  // error #4, refused #5, and the two no_change markers #6/#7) stay.
+  // fixture's merged runs are feature #1, feature-2 #2 and the high-friction #8; the other
+  // five (no_change #3, error #4, refused #5, and the two no_change markers #6/#7) stay.
   assert.match(historyRow(), /`--result none,refused,problems` shows every run that did not merge/);
   const repo = await listingRepo();
   const r = await cli(repo, "history", "--result", "none,refused,problems");
@@ -343,13 +346,14 @@ test("history --since --until ends the window that long ago and composes with --
 // rules, the median's untimed exclusion, the last-change naming, and the conditional est. cost
 
 /** The summary header's column order, the order the row's "between" sentences name: cut off
- * between none and self-check reverted, self-check reverted between cut off and refused,
- * refused between self-check reverted and problems, prompt tok between tokens and peak ctx,
+ * between none and self-check reverted, self-check reverted between cut off and high friction,
+ * high friction between self-check reverted and refused, refused between high friction and
+ * problems, prompt tok between tokens and peak ctx,
  * pre-edit between prompt tok and cached, cached between pre-edit and peak ctx, compactions
  * between peak ctx and cost, checkpoint compactions between compactions and cost, est. cost
  * between cost and time, median time directly after time. */
 const SUMMARY_ORDER = [
-  "role", "runs", "changes", "none", "cut off", "self-check reverted", "refused", "problems",
+  "role", "runs", "changes", "none", "cut off", "self-check reverted", "high friction", "refused", "problems",
   "tokens", "prompt tok", "pre-edit", "cached", "peak ctx", "compactions",
   "checkpoint compactions", "cost", "est. cost", "time", "median time", "last change",
 ];
@@ -359,8 +363,9 @@ test("history --summary carries the row's column set in the row's order", async 
   // each "between" sentence the row states holds in the printed header.
   const row = historyRow();
   assert.match(row, /a per-role and total `cut off` column between `none` and `self-check reverted`/);
-  assert.match(row, /a per-role and total `self-check reverted` column between `cut off` and `refused`/);
-  assert.match(row, /a per-role and total `refused` column between `self-check reverted` and `problems`/);
+  assert.match(row, /a per-role and total `self-check reverted` column between `cut off` and `high friction`/);
+  assert.match(row, /a per-role and total `high friction` column between `self-check reverted` and `refused`/);
+  assert.match(row, /a per-role and total `refused` column between `high friction` and `problems`/);
   assert.match(row, /a per-role and total `prompt tok` column between `tokens` and `peak ctx`/);
   assert.match(row, /a per-role and total `pre-edit` column between `prompt tok` and `cached`/);
   assert.match(row, /a `cached` column between `pre-edit` and `peak ctx`/);
@@ -381,7 +386,8 @@ test("history --summary carries the row's column set in the row's order", async 
     return i;
   };
   assert.ok(at("none") < at("cut off") && at("cut off") < at("self-check reverted"));
-  assert.ok(at("self-check reverted") < at("refused") && at("refused") < at("problems"));
+  assert.ok(at("self-check reverted") < at("high friction") && at("high friction") < at("refused"));
+  assert.ok(at("refused") < at("problems"));
   assert.ok(at("tokens") < at("prompt tok") && at("prompt tok") < at("peak ctx"));
   assert.ok(at("prompt tok") < at("pre-edit") && at("pre-edit") < at("cached"));
   assert.ok(at("cached") < at("peak ctx") && at("peak ctx") < at("compactions"));
@@ -406,25 +412,26 @@ test("history --summary prints one line per role plus a total, with the fixture'
   };
   // bugfix: one error run, timed 5s (start 16s before end 21s), the fixture's spend.
   assert.deepEqual(cellsOf("bugfix"), [
-    "bugfix", "1", "0", "0", "—", "—", "0", "1", "100", "—", "—", "—", "—", "—", "—",
+    "bugfix", "1", "0", "0", "—", "—", "—", "0", "1", "100", "—", "—", "—", "—", "—", "—",
     "$0.01", "$0.42", "5s", "5s", "—",
   ]);
-  // feature: three runs — the merged widget (#1), and the two markers (#6 cut off, #7
-  // reverted) both counted in none; the widget's usage totals; timed only by #1 (4s).
+  // feature: four runs — the merged widget (#1), the two markers (#6 cut off, #7
+  // reverted) counted in none, and the high-friction merged run (#8); the widget's usage
+  // totals; timed only by #1 (4s); the newest merged change is #8's end.
   assert.deepEqual(cellsOf("feature"), [
-    "feature", "3", "1", "2", "1", "1", "0", "0", "2400", "46.5k", "26%", "67%", "110.0k",
-    "3", "1", "$0.02", "—", "4s", "4s", expectedTimestamp(T0 + 4_000),
+    "feature", "4", "2", "2", "1", "1", "1", "0", "0", "2400", "46.5k", "26%", "67%", "110.0k",
+    "3", "1", "$0.02", "—", "4s", "4s", expectedTimestamp(T0 + 36_000),
   ]);
   // feature-2: the instance's own merged run, timed 1s, its own last change.
   assert.deepEqual(cellsOf("feature #2"), [
-    "feature #2", "1", "1", "0", "—", "—", "0", "0", "0", "—", "—", "—", "—", "—", "—",
+    "feature #2", "1", "1", "0", "—", "—", "—", "0", "0", "0", "—", "—", "—", "—", "—", "—",
     "$0.00", "—", "1s", "1s", expectedTimestamp(T0 + 9_000),
   ]);
-  // The total sums every group: 7 runs, 2 merged, 3 none, 1 refused, 1 problem, the marker
-  // tallies, the token/cost sums, the 10s of timed spans, and the newest merged change.
+  // The total sums every group: 8 runs, 3 merged, 3 none, 1 refused, 1 problem, the marker
+  // tallies, the token/cost sums, the 10s of timed spans, and the newest merged change (#8).
   assert.deepEqual(cellsOf("total"), [
-    "total", "7", "2", "3", "1", "1", "1", "1", "2500", "46.5k", "26%", "67%", "110.0k",
-    "3", "1", "$0.03", "$0.42", "10s", "4s", expectedTimestamp(T0 + 9_000),
+    "total", "8", "3", "3", "1", "1", "1", "1", "1", "2500", "46.5k", "26%", "67%", "110.0k",
+    "3", "1", "$0.03", "$0.42", "10s", "4s", expectedTimestamp(T0 + 36_000),
   ]);
 });
 
@@ -439,18 +446,18 @@ test("history --summary prints a dash when a group had none", async () => {
   const clean = summaryLines(r.stdout).slice(1).find((cells) => cells[0] === "clean");
   assert.ok(clean, "the summary carries the clean row");
   assert.deepEqual(clean, [
-    "clean", "1", "0", "1", "—", "—", "0", "0", "0", "—", "—", "—", "—", "—", "—",
+    "clean", "1", "0", "1", "—", "—", "—", "0", "0", "0", "—", "—", "—", "—", "—", "—",
     "$0.00", "—", "—", "—", "—",
   ]);
   const qa = summaryLines(r.stdout).slice(1).find((cells) => cells[0] === "qa");
   assert.ok(qa, "the summary carries the qa row");
-  assert.equal(qa[19]!, "—", "a group with no merged change dashes its last change");
+  assert.equal(qa[20]!, "—", "a group with no merged change dashes its last change");
 });
 
 test("history --summary's median time excludes untimed rows", async () => {
   // The row: "the lower median of the group's timed run spans (a row whose start sat outside
   // the scanned window is untimed and excluded; a group with no timed row prints a dash)". The
-  // feature group's timed span is only #1's 4s — #6/#7 have no start in the log, so counting
+  // feature group's timed span is only #1's 4s — #6/#7/#8 have no start in the log, so counting
   // them as zero would drag the median to 0s; the clean group has no timed row at all.
   const repo = await listingRepo();
   const r = await cli(repo, "history", "--summary");
@@ -461,8 +468,8 @@ test("history --summary's median time excludes untimed rows", async () => {
   assert.ok(feature && clean, "the summary carries the feature and clean rows");
   // The median column is the one after time: feature's stays 4s (its one timed span), the
   // clean group's is a dash — not a fabricated 0s.
-  assert.equal(feature[18]!, "4s");
-  assert.equal(clean[18]!, "—");
+  assert.equal(feature[19]!, "4s");
+  assert.equal(clean[19]!, "—");
 });
 
 test("history --summary names the group's newest merged change and the total's", async () => {
@@ -477,9 +484,9 @@ test("history --summary names the group's newest merged change and the total's",
   const instance = rows.find((cells) => cells[0] === "feature #2");
   const total = rows.find((cells) => cells[0] === "total");
   assert.ok(feature && instance && total, "the summary carries the feature, feature #2 and total rows");
-  assert.equal(feature[19]!, expectedTimestamp(T0 + 4_000), "feature's newest merged change");
-  assert.equal(instance[19]!, expectedTimestamp(T0 + 9_000), "the instance's newest merged change");
-  assert.equal(total[19]!, expectedTimestamp(T0 + 9_000), "the total's newest merged change");
+  assert.equal(feature[20]!, expectedTimestamp(T0 + 36_000), "feature's newest merged change (#8)");
+  assert.equal(instance[20]!, expectedTimestamp(T0 + 9_000), "the instance's newest merged change");
+  assert.equal(total[20]!, expectedTimestamp(T0 + 36_000), "the total's newest merged change (#8)");
 });
 
 test("history --summary drops the est. cost column when no run reported spend", async () => {
@@ -513,7 +520,7 @@ test("history --summary drops the est. cost column when no run reported spend", 
 test("history --summary --by model prints one line per model, (unknown) for a start the log no longer holds, plus the total", async () => {
   // The row: "`--summary --by model` prints one line per model with the same columns,
   // `(unknown)` for runs whose start the log no longer holds". The fixture starts feature #1
-  // and bugfix #4 on acme/m1, feature-2 #2 on acme/m2, and #3/#5/#6/#7 on starts the log no
+  // and bugfix #4 on acme/m1, feature-2 #2 on acme/m2, and #3/#5/#6/#7/#8 on starts the log no
   // longer holds — the null bucket, printed last as (unknown).
   assert.match(historyRow(), /`--summary --by model` prints one line per model with the same columns, `\(unknown\)` for runs whose start the log no longer holds/);
   const repo = await listingRepo();
@@ -529,17 +536,18 @@ test("history --summary --by model prints one line per model, (unknown) for a st
   };
   // acme/m1: the widget run and the error run — the fixture's m1 figures.
   assert.deepEqual(cellsOf("acme/m1"), [
-    "acme/m1", "2", "1", "0", "—", "—", "0", "1", "2500", "46.5k", "26%", "67%", "110.0k",
+    "acme/m1", "2", "1", "0", "—", "—", "—", "0", "1", "2500", "46.5k", "26%", "67%", "110.0k",
     "3", "1", "$0.03", "$0.42", "9s", "4s", expectedTimestamp(T0 + 4_000),
   ]);
-  // The (unknown) bucket: the four runs whose starts the log no longer holds — three none,
-  // one refused, both markers, no usage, no spans.
+  // The (unknown) bucket: the five runs whose starts the log no longer holds — three none,
+  // one merged (the high-friction #8), one refused, the three markers, no usage, no spans;
+  // its last-change cell names #8's end, the bucket's newest changes-class run.
   assert.deepEqual(cellsOf("(unknown)"), [
-    "(unknown)", "4", "0", "3", "1", "1", "1", "0", "0", "—", "—", "—", "—", "—", "—",
-    "$0.00", "—", "—", "—", "—",
+    "(unknown)", "5", "1", "3", "1", "1", "1", "1", "0", "0", "—", "—", "—", "—", "—", "—",
+    "$0.00", "—", "—", "—", expectedTimestamp(T0 + 36_000),
   ]);
   const total = cellsOf("total");
-  assert.equal(total[1]!, "7", "the model table's total counts every run");
+  assert.equal(total[1]!, "8", "the model table's total counts every run");
 });
 
 // --- the --json payload and the listing rows' Usage cell
@@ -556,7 +564,7 @@ test("history --json rows carry the usage strings and the positive-only fields",
   assert.equal(r.code, 0);
   const payload = JSON.parse(r.stdout) as { rows: Array<Record<string, unknown>> };
   const rows = payload.rows;
-  assert.equal(rows.length, 7);
+  assert.equal(rows.length, 8);
   const widget = rows.find((row) => row["role"] === "feature" && row["run"] === 1)!;
   assert.equal(widget["usage"], "2400 tok · 46.5k prompt tok (67% cached · 26% pre-edit) · $0.02");
   assert.equal(widget["promptTokens"], FIXTURE.widget.prompt);
@@ -583,6 +591,11 @@ test("history --json rows carry the usage strings and the positive-only fields",
   assert.equal(marker["cutOff"], true);
   const reverted = rows.find((row) => row["run"] === 7)!;
   assert.equal(reverted["selfCheckReverted"], true);
+  // The true-only flags: the high-friction #8 carries `highFriction`, a run without it (the
+  // widget) carries no key.
+  const thrashed = rows.find((row) => row["run"] === 8)!;
+  assert.equal(thrashed["highFriction"], true);
+  assert.ok(!("highFriction" in widget), "a run without the flag carries no highFriction key");
   // The row: the Usage cell is "served as the row's `usage` string to `--json` and the
   // dashboard's History table" — the table's Usage cell renders the same field verbatim.
   assert.match(
@@ -665,24 +678,30 @@ test("a subscription run appends its API-equivalent as ` · $0.42 est.` after an
   assert.ok(!widget.includes("est."), `a run reporting no spend carries no suffix: ${widget}`);
 });
 
-test("history marks cut-off and self-check-reverted runs, and --grep matches both markers", async () => {
-  // The row: the table marks `no change (cut off)` when the run_end carried cutOff and
-  // `no change (self-check reverted)` when it carried selfCheckReverted — "both matched by
-  // --grep". The fixture's #6 and #7 carry the flags; each grep keeps exactly its row.
+test("history marks cut-off, self-check-reverted and high-friction runs, and --grep matches the markers", async () => {
+  // The row: the table marks `no change (cut off)` when the run_end carried cutOff,
+  // `no change (self-check reverted)` when it carried selfCheckReverted, and
+  // `merged (high friction)` when it carried highFriction — "all three matched by --grep".
+  // The fixture's #6, #7 and #8 carry the flags; each grep keeps exactly its row.
   assert.match(historyRow(), /marks `no change \(cut off\)` when its `run_end` carried `cutOff`/);
   assert.match(historyRow(), /marks `no change \(self-check reverted\)` when its `run_end` carried `selfCheckReverted`/);
-  assert.match(historyRow(), /both matched by `--grep`/);
+  assert.match(historyRow(), /marks `merged \(high friction\)` when its `run_end` carried `highFriction`/);
+  assert.match(historyRow(), /all three matched by `--grep`/);
   const repo = await listingRepo();
   const table = await cli(repo, "history");
   assert.equal(table.code, 0);
   assert.match(table.stdout, /no change \(cut off\)/);
   assert.match(table.stdout, /no change \(self-check reverted\)/);
+  assert.match(table.stdout, /merged \(high friction\)/);
   const cut = await cli(repo, "history", "--grep", "cut off");
   assert.equal(cut.code, 0);
   assert.deepEqual(rowKeys(cut.stdout), ["feature#6"]);
   const reverted = await cli(repo, "history", "--grep", "self-check reverted");
   assert.equal(reverted.code, 0);
   assert.deepEqual(rowKeys(reverted.stdout), ["feature#7"]);
+  const hf = await cli(repo, "history", "--grep", "high friction");
+  assert.equal(hf.code, 0);
+  assert.deepEqual(rowKeys(hf.stdout), ["feature#8"]);
 });
 
 // --- the follow form: the rival refusals, the compact json stream, and the repaint's end

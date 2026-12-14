@@ -32,7 +32,8 @@ test("the History table renders run rows, escapes them, and filters by outcome",
     { ts: now - 5 * 60_000, time: "2026-09-29 15:33:31", role: "coverage", run: 5, result: "queued", model: "acme/m1", durationMs: 45_000, usage: "12.0k tok · $0.04", detail: "bumped coverage" },
     { ts: now - 9 * 60_000, time: "2026-09-29 15:29:00", role: "gone-loop", run: 7, result: "no_change", model: null, durationMs: null, usage: "", detail: "", cutOff: true },
     { ts: now - 20 * 60_000, time: "2026-09-29 15:18:00", role: "qa", run: 2, result: "error", model: "claude/x", durationMs: 240_000, usage: "900 tok", detail: "<script>x</script>" },
-    { ts: now - 30 * 60_000, time: "2026-09-29 15:08:00", role: "bugfix", run: 4, result: "no_change", model: null, durationMs: 60_000, usage: "1.0k tok", detail: "", selfCheckReverted: true },
+    { ts: now - 30 * 60_000, time: "2026-09-29 15:08:00", role: "bugfix", run: 4, result: "no_change", model: null, durationMs: 60_000, usage: "1.0k tok", detail: "", selfCheckReverted: true, highFriction: true },
+    { ts: now - 45 * 60_000, time: "2026-09-29 15:03:00", role: "feature", run: 9, result: "changed", model: "acme/m1", durationMs: 300_000, usage: "2.0k tok", detail: "burned the budget", highFriction: true },
   ];
   const html = historyTableHtml(rows, "all", new Set(["coverage", "qa"]));
   assert.match(html, /<th class='c-model'>Model<\/th>/, "the History table names a Model column after Result");
@@ -53,6 +54,12 @@ test("the History table renders run rows, escapes them, and filters by outcome",
   assert.match(html, /title='cut off at the context ceiling'/);
   assert.equal((html.match(/<span class='muted' title='cut off at the context ceiling'>cut off<\/span>/g) ?? []).length, 1, "only the cut-off row carries the marker");
   assert.equal((html.match(/<span class='muted' title='self-check reverted the whole change'>self-check reverted<\/span>/g) ?? []).length, 1, "only the self-check-reverted row carries the marker");
+  // The high-friction marker (the row's `highFriction`, true-only): the two seeded rows carry
+  // it, the bugfix row rides it beside its self-check-reverted marker in suffix order, and a
+  // row without the flag renders its result cell bare.
+  assert.equal((html.match(/<span class='muted' title='high friction: burned past both thrash thresholds, turns and wall clock'>high friction<\/span>/g) ?? []).length, 2, "the two seeded high-friction rows carry the marker");
+  assert.match(html, /title='self-check reverted the whole change'>self-check reverted<\/span> <span class='muted' title='high friction: burned past both thrash thresholds, turns and wall clock'>high friction<\/span>/, "the marker rides after the sibling's");
+  assert.match(html, /<span class='res t-indigo'>Waiting to merge<\/span><\/td>/, "a row without the flag renders no marker");
   assert.match(html, /<td class='num c-dur'>45s<\/td>/);
   assert.match(html, /<td class='num c-dur'>4m<\/td>/);
   assert.match(html, /<td class='num c-dur'>—<\/td>/, "a missing duration is a dash, never NaN");
@@ -382,18 +389,18 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   const now = Date.now();
   const summary = {
     roles: [
-      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
+      { role: "clean", runs: 2, changes: 2, none: 0, cutOffRuns: 1, selfCheckRevertedRuns: 1, highFrictionRuns: 1, refused: 0, problems: 0, tokens: 500, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
       { role: "feature", runs: 1, changes: 0, none: 1, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null },
       { role: "qa", runs: 1, changes: 0, none: 0, refused: 0, problems: 1, tokens: 12_500, costUsd: 0, lastChangeTs: null },
     ],
-    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, selfCheckRevertedRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
+    total: { role: "total", runs: 4, changes: 2, none: 1, cutOffRuns: 1, selfCheckRevertedRuns: 1, highFrictionRuns: 1, refused: 0, problems: 1, tokens: 13_000, costUsd: 0.25, durationMs: 3_600_000, medianDurationMs: 1_800_000, peakContextTokens: 110_000, compactions: 4, checkpointCompactions: 3, lastChangeTs: now - 5 * 60_000 },
   };
   const html = histSummaryHtml(summary);
   // The column set mirrors history --summary: role, runs, changes, none, cut off,
-  // self-check reverted, refused, problems, tokens, prompt tok, pre-edit, cached, peak ctx,
-  // compactions, checkpoint compactions, cost, time, last change, so the dashboard and the CLI
-  // cannot drift column for column.
-  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Self-check reverted", "Refused", "Problems", "Tokens", "Prompt tok", "Pre-edit", "Cached", "Peak ctx", "Compactions", "Checkpoint compactions", "Cost", "Time", "Median time", "Last change"]) {
+  // self-check reverted, high friction, refused, problems, tokens, prompt tok, pre-edit,
+  // cached, peak ctx, compactions, checkpoint compactions, cost, time, last change, so the
+  // dashboard and the CLI cannot drift column for column.
+  for (const h of ["Role", "Runs", "Merged", "None", "Cut off", "Self-check reverted", "High friction", "Refused", "Problems", "Tokens", "Prompt tok", "Pre-edit", "Cached", "Peak ctx", "Compactions", "Checkpoint compactions", "Cost", "Time", "Median time", "Last change"]) {
     assert.match(html, new RegExp("<th[^>]*>" + h + "</th>"), "the " + h + " header");
   }
   // The time cell folds the role's run spans via fmtSpan (an hour reads "60m", its minute bucket);
@@ -401,9 +408,9 @@ test("histSummaryHtml paints one row per role plus the total, with the report fo
   assert.match(html, /<td class='num'>60m<\/td>/, "the timed role's run time via fmtSpan");
   assert.match(html, /<td class='num'>110\.0k<\/td>/, "the peak-carrying role's peak via fmtTokens");
   assert.match(html, /<td class='num'>—<\/td>/, "a role without a peak (or timed span) shows a dash");
-  // The cut-off/self-check-reverted-carrying role renders its count; a role without one
-  // renders a dash.
-  assert.match(html, /<tr><td class='mono'>clean<\/td><td class='num'>2<\/td><td class='num'>2<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>1<\/td>/);
+  // The cut-off/self-check-reverted/high-friction-carrying role renders its counts; a role
+  // without one renders a dash.
+  assert.match(html, /<tr><td class='mono'>clean<\/td><td class='num'>2<\/td><td class='num'>2<\/td><td class='num'>0<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>1<\/td>/);
   assert.match(html, /<td class='num'>4<\/td>/, "the clean role's compactions cell");
   assert.match(html, /<td class='num'>3<\/td>/, "the clean role's checkpoint compactions cell, beside compactions");
   assert.match(html, /<td class='num'>60m<\/td><td class='num'>30m<\/td>/, "the timed role's time cell followed by its median");
@@ -964,7 +971,7 @@ test("histSummaryHtml adds an Est. cost column only when the served summary carr
     ["histSummaryHtml"],
     { icon: iconStub },
   );
-  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
+  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, highFrictionRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
   const html = histSummaryHtml({
     roles: [{ role: "feature", ...z, notionalCostUsd: 0.42 }, { role: "bugfix", ...z }],
     total: { role: "total", ...z, notionalCostUsd: 0.42 },
@@ -972,8 +979,8 @@ test("histSummaryHtml adds an Est. cost column only when the served summary carr
   assert.match(html, /<th class='num'>Est\. cost<\/th>/);
   assert.match(html, /<th class='num'>Cost<\/th><th class='num'>Est\. cost<\/th><th class='num'>Time<\/th>/);
   assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Pre-edit<\/th><th class='num'>Cached<\/th><th class='num'>Peak ctx<\/th><th class='num'>Compactions<\/th><th class='num'>Checkpoint compactions<\/th><th class='num'>Cost<\/th>/);
-  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
-  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>\$0\.42<\/td>/);
+  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td><td class='num'>—<\/td>/);
   // With no notional anywhere, the header set keeps all its base columns (no Est. cost).
   const free = histSummaryHtml({ roles: [{ role: "clean", ...z }], total: { role: "total", ...z } });
   assert.doesNotMatch(free, /Est\. cost/);
@@ -985,12 +992,12 @@ test("histSummaryHtml adds Prompt tok and Cached columns after Tokens", () => {
     ["histSummaryHtml"],
     { icon: iconStub },
   );
-  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
+  const z = { runs: 1, changes: 1, none: 0, cutOffRuns: 0, selfCheckRevertedRuns: 0, highFrictionRuns: 0, refused: 0, problems: 0, tokens: 0, costUsd: 0, lastChangeTs: null };
   const html = histSummaryHtml({
     roles: [{ role: "feature", ...z, promptTokens: 12000, cacheReadTokens: 9000, preEditPromptTokens: 3000 }, { role: "bugfix", ...z, promptTokens: 5000 }],
     total: { role: "total", ...z, promptTokens: 17000, cacheReadTokens: 9000, preEditPromptTokens: 3000 },
   });
   assert.match(html, /<th class='num'>Tokens<\/th><th class='num'>Prompt tok<\/th><th class='num'>Pre-edit<\/th><th class='num'>Cached<\/th>/);
-  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>12\.0k<\/td><td class='num'>25%<\/td><td class='num'>75%<\/td>/);
-  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>5000<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td>/);
+  assert.match(html, /<tr><td class='mono'>feature<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>12\.0k<\/td><td class='num'>25%<\/td><td class='num'>75%<\/td>/);
+  assert.match(html, /<tr><td class='mono'>bugfix<\/td><td class='num'>1<\/td><td class='num'>1<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>0<\/td><td class='num'>5000<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>—<\/td><td class='num'>\$0\.00<\/td>/);
 });
