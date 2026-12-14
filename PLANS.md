@@ -17,6 +17,12 @@ _None yet._
 
 ## Notes
 
+- 2026-12-14 (clean role): candidate for the plan role — a plugin-scoped unused-export check over
+  paseo-plugin server/shared only (client files are consumed by the Paseo SDK through
+  registrations, so extending test/exports.test.ts naively would false-positive there). The clean
+  run of 2026-12-14 un-exported 39 plugin-internal exports (68eb823c6); the plugin package sits
+  outside the existing check's src/test/scripts scope, which is how they accumulated.
+
 - 2026-12-08 (steward role): closed — the 2026-12-07 drift thread resolved on 2026-12-07: the
   answered pruning question's work was already on main as 84fe8e7c1 (`pruneSettledPostReviews`
   in src/review/post-merge-review.ts; docs/invariants.md INV-BT11 pins the rule), so no plan

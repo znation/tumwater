@@ -6,7 +6,11 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### A hand-edited `run_end` ts past Date's range slips role-view-history's finiteNumber guard: the drawer ages it "just now" and the usage fold spends it (found by the clean role 2026-12-14)
+
+Symptom: a hand-edited `run_end` line in the event log carrying `ts: 1e16` (finite, past Date's ±8.64e15 ms range) passes both of role-view-history's ts guards (`finiteNumber(ev.ts, null)` in src/roles/role-view-history.ts — the recentOutcomes filter and the usage fold): the outcome is kept, and the line's tokens/costUsd fold into the role's spend. The dashboard's Recent outcomes row ages it through fmtAgo, whose negative age reads under 60s and prints "just now" (the row's title reads "—" through the drawer's NaN guard), while `tumwater role`'s time reads "—" through formatTimestamp's isDateInstant guard. Reproduce: append such a line to a project's event log and read the role view or the drawer — the outcome's age says "just now" and the spend includes the line.
+
+Suspected cause: the guards predate eventTs (src/events/event-read.ts), the one home of the usable-instant test (finite and inside Date's range); c2bf8181 moved runStartEvents/runSpanMs onto eventTs for exactly this corruption class, leaving role-view-history's two finiteNumber reads the remaining run_end-stamp readers off eventTs. The site comment claimed parity with eventRun/runStartMap; the clean role corrected the comment on 2026-12-14 and left the behavior (the code change is the bugfix role's lane). Candidate fix: read both guards through eventTs so a corrupt-ts line contributes no outcome and no usage, matching the pairing fix.
 
 ## Fixed
 

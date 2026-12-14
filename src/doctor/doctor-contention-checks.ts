@@ -109,9 +109,15 @@ const SLOT_WAIT_CHECK_WINDOW_MS = DAY_MS;
 export const SLOT_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 const PROVIDER_WAIT_CHECK_WINDOW_MS = DAY_MS;
+/** The total provider wait inside the window above that warns the provider contention row;
+ * the warn names `maxConcurrent` to raise, but only when a team-cap bucket is present — the
+ * only kind that bound can affect. */
 export const PROVIDER_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 const CHECK_WAIT_CHECK_WINDOW_MS = DAY_MS;
+/** The total check wait inside the window above that warns the check contention row; the warn
+ * names `maxConcurrentChecks` to raise, unless the host load average exceeds the core count,
+ * which names the load instead. */
 export const CHECK_WAIT_WARN_TOTAL_MS = 10 * 60_000;
 
 /** Fold a window's `*_wait` events into the three numbers every contention check reads: how
