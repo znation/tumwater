@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 import { HELP, HIDDEN_COMMAND_ALIASES, helpStanzas, helpTopic, helpTopicForArgs, suggestCommand } from "../src/cli/cli-help.js";
 import { initJson } from "../src/cli/cli-init.js";
+import { answeredQuestionAt, answeredQuestionPayload, openQuestionAt, questionListPayload } from "../src/backlog/backlog-question-answer.js";
+import { writeTextAtomic } from "../src/files/files.js";
 import { oneLine } from "./helpers/oracles.js";
 import { BOOTSTRAP_PLANS, type InitResult } from "../src/init/init.js";
+import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** Every command the full help lists — the set a `tumwater help <command>` topic must cover. */
 const ALL_COMMANDS = [
@@ -253,6 +257,104 @@ test("init help enumerates exactly the fields initJson's ack object carries", ()
     codeFields,
     `help init's ack field list drifted from initJson's keys — help says [${helpFields.join(", ")}], ` +
       `code returns [${codeFields.join(", ")}]`,
+  );
+});
+
+// The questions topic's four --json field lists and the payload builders behind them drifted
+// apart twice: init's ack list omitted committedFiles (BUGS.md 2026-12-13), and all four
+// questions lists omitted askedBy while every payload carried it (fixed 2026-12-14). The
+// askedBy pin above keeps the four sentences' wording; this check pins the correspondence
+// the way the init check does — each parsed list deepEqual the builder's actual row keys,
+// in the builder's insertion order — so a field added to a payload without its help list
+// fails here instead of shipping silent. The fixture's dated entry sits at position 2
+// behind an undated one, so a check reading position 1 where the --show comparison needs
+// the dated row fails on the missing since/ageDays keys rather than passing on a wrong row.
+
+/** One undated open question (position 1), one dated open question (position 2 — the only
+ * open row shape carrying since/ageDays, read from the heading's asked-by stamp), and one
+ * answered entry whose body carries the `**Answered <date> by …` stamp. */
+const QUESTIONS_KEYS_FIXTURE = `# Questions
+
+## Open
+
+### First: which renderer? (asked by feature-1)
+
+The user reported flicker.
+
+### Second: which backend? (asked by feature-2 2026-12-10)
+
+Any OpenAI-compatible model works.
+
+## Answered
+
+### Third: which cache? (asked by perf 2026-12-01)
+
+**Answered 2026-12-02 by director**
+
+Adopt the framework.
+`;
+
+/** One field list out of the questions topic: the pattern quotes the exact wording the
+ * askedBy pin above pins, and the captured list splits on commas like the init check's. */
+function questionsFieldList(topic: string, pattern: RegExp): string[] {
+  const match = pattern.exec(topic);
+  assert.ok(match, `the questions topic no longer carries ${pattern}`);
+  return match[1]!
+    .split(",")
+    .map((word) => word.trim())
+    .filter((word) => word.length > 0);
+}
+
+/** The init check's drift message, naming the surface whose list moved. */
+function assertQuestionsFields(surface: string, helpFields: string[], codeFields: string[]): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `help questions' ${surface} field list drifted from the builder's keys — help says [${helpFields.join(", ")}], ` +
+      `code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("questions help's four --json field lists deepEqual the payload builders' row keys", () => {
+  const root = tmpdir();
+  writeTextAtomic(path.join(root, "QUESTIONS.md"), QUESTIONS_KEYS_FIXTURE);
+  const topic = oneLine(helpTopic("questions")!);
+
+  // (1) the list topic's rows: an undated heading's row carries exactly the four names.
+  const listFields = questionsFieldList(topic, /--json prints the \{questions\} array — (.+?) — as data/);
+  const undatedRow = questionListPayload(root).questions[0]!;
+  assertQuestionsFields("the {questions} array's rows", listFields, Object.keys(undatedRow));
+
+  // (2) the --answered topic: the {questions, older} document and each answered row's keys.
+  const answeredDocument = answeredQuestionPayload(root, 10);
+  assertQuestionsFields(
+    "the --answered document's",
+    questionsFieldList(topic, /--json prints \{((?:\w+, )*?\w+)\}, each with/),
+    Object.keys(answeredDocument),
+  );
+  assertQuestionsFields(
+    "the --answered rows'",
+    questionsFieldList(topic, /--json prints \{questions, older\}, each with ((?:\w+, )*?\w+) /),
+    Object.keys(answeredDocument.questions[0]!),
+  );
+
+  // (3) the --show --answered topic: one answered row's keys.
+  const showAnsweredRow = answeredQuestionAt(root, 1)!;
+  assertQuestionsFields(
+    "the --show --answered row's",
+    questionsFieldList(
+      topic,
+      /"questions --answered" \(newest first\) in full, context and recorded answer; --json prints \{((?:\w+, )*?\w+)\}/,
+    ),
+    Object.keys(showAnsweredRow),
+  );
+
+  // (4) the --show topic: the dated row at position 2, the only open shape with since/ageDays.
+  const datedRow = openQuestionAt(root, 2)!;
+  assertQuestionsFields(
+    "the --show row's",
+    questionsFieldList(topic, /"questions answer <n>" takes; --json prints \{((?:\w+, )*?\w+)\}/),
+    Object.keys(datedRow),
   );
 });
 
