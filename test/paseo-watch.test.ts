@@ -289,6 +289,24 @@ test("--since skips an event whose stamp is finite but past Date's range", async
   assert.equal(await done, 0);
 });
 
+test("the follow loop pages a corrupt-stamp event but seeds no cursor from it — a later usable stamp names the cursor", async () => {
+  const root = await initializedRepo();
+  const watch = startWatch(root);
+  // Appended after the watch starts, so this line reaches onLines through the tail, not the replay.
+  appendRawEvent(root, 1e16, "merge_failed");
+  await waitFor(() => watch.notifyLines().length === 1, "the corrupt-stamp event pages");
+  assert.ok(
+    !watch.lines.some((l) => l.kind === "cursor"),
+    "the corrupt stamp seeds no cursor before a usable one lands",
+  );
+  const ts = Date.now();
+  appendRawEvent(root, ts, "budget_paused");
+  await waitFor(() => watch.lines.some((l) => l.kind === "cursor"), "the first cursor");
+  const cursor = watch.lines.find((l) => l.kind === "cursor");
+  assert.equal(cursor?.ts, ts, "the cursor names the newest usable instant");
+  assert.equal(await watch.end(), 0);
+});
+
 test("closing stdin ends the watch with code 0, and the cursor line names the newest event", async () => {
   const root = await initializedRepo();
   const watch = startWatch(root);
