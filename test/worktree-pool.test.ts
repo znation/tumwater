@@ -6,8 +6,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { leaseSlot, slotPoolSnapshot, tryLeaseSlot, removeDroppedSlots, type SlotLeaseHandle } from "../src/git/worktree-pool.js";
 import { pinCrashedRuns, retireLegacyRoleWorktrees } from "../src/git/worktree-pool-startup.js";
 import { readSlotsState, roleWorktreeDir, slotForDir, updateSlotsState, writeSlotsState } from "../src/git/slots-state.js";
@@ -959,4 +959,28 @@ test("a slot record's dir outside the worktrees directory reads as absent, not a
     raw.slots.map((slot) => slot.dir),
     [dir],
   );
+});
+
+test("a slot record reads from a root spelled through a symlink to the same directory", () => {
+  // The spelling-tolerant half of isOwnedSlotDir: a CLI child process's getcwd can spell the
+  // project root differently from the writer (macOS /var vs /private/var; here, a symlink),
+  // and the record must still read — including when its slot directory does not exist yet, so
+  // the comparison falls to the deepest existing ancestor's realpath. Without the realpath
+  // tail comparison a same-directory record read as foreign and the pool would mint a new
+  // slot while the old dir leaks.
+  const root = makeRepo();
+  const dir = slotWorktreePath(root, 1); // deliberately NOT created: the gone-slot case
+  writeSlotsState(root, {
+    slots: [{ dir, lease: null, pinnedFor: null, lastRole: null, lastReleasedAt: null }],
+  });
+  const alias = join(dirname(root), `${root.split("/").pop()}-alias`);
+  rmSync(alias, { recursive: true, force: true });
+  symlinkSync(root, alias, "dir");
+  try {
+    const slots = readSlotsState(alias).slots;
+    assert.equal(slots.length, 1, "the record read as absent under the other spelling");
+    assert.equal(slots[0]?.dir, dir, "the owned record still surfaces with its written spelling");
+  } finally {
+    rmSync(alias, { force: true });
+  }
 });
