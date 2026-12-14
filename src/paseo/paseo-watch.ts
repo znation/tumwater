@@ -19,7 +19,7 @@
 
 import fs from "node:fs";
 import { configPath, eventsLogPath } from "../paths.js";
-import { parseEventLine } from "../events/event-read.js";
+import { eventTs, parseEventLine } from "../events/event-read.js";
 import { NOTIFY_MIN_GAP_MS, createNotifyGapGate, notifyBurstSuffix } from "../events/event-notify.js";
 import { followFile } from "../files/tail.js";
 import { watchCardsForEvent } from "../acp/acp-feed.js";
@@ -99,7 +99,9 @@ interface ReplayMatch {
  * notify-worthy ones print as notify lines, at most PASEO_WATCH_REPLAY_MAX_LINES of them, then
  * one summary line naming the matches the cap left. Returns the newest event's ts newer than
  * `sinceMs` (notify-worthy or not — the cursor advances past every event) so the caller can seed
- * the cursor. */
+ * the cursor. An event whose `ts` carries no usable instant (eventTs) is no data here: it cannot
+ * prove itself newer than `sinceMs`, and a corrupt stamp must not seed the cursor past every
+ * event. */
 function replaySince(
   target: PaseoWatchTarget,
   sinceMs: number,
@@ -114,11 +116,13 @@ function replaySince(
   let newest: number | undefined;
   for (const raw of readLogLines(target.toplevel)) {
     const event = parseEventLine(raw);
-    if (event === null || !(event.ts > sinceMs)) continue;
-    newest = Math.max(newest ?? event.ts, event.ts);
-    if (event.ts < from) continue;
+    if (event === null) continue;
+    const ts = eventTs(event);
+    if (ts === null || ts <= sinceMs) continue;
+    newest = Math.max(newest ?? ts, ts);
+    if (ts < from) continue;
     const line = paseoNotifyLine(event, project, target.toplevel);
-    if (line !== undefined) matches.push({ ts: event.ts, line });
+    if (line !== undefined) matches.push({ ts, line });
     // Part 8/13: card lines for every event in the window (not capped — cards are
     // informational, not paged).
     const cards = watchCardsForEvent(event);
@@ -189,7 +193,11 @@ export async function runPaseoWatch(
     for (const raw of lines) {
       const event = parseEventLine(raw);
       if (event === null) continue;
-      newestTs = Math.max(newestTs ?? event.ts, event.ts);
+      // The cursor seeds from usable instants only (eventTs): a corrupt stamp cannot poison
+      // the ts the cursor names. The event itself still pages and cards — its arrival via the
+      // tail, not its stamp, is what makes it new here.
+      const ts = eventTs(event);
+      if (ts !== null) newestTs = Math.max(newestTs ?? ts, ts);
       cursorIfDue();
       gate.offer(event.type, event);
       // Part 8/13: emit card lines for the merges feed level's classification.

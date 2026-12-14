@@ -265,6 +265,30 @@ test("--since replays only newer events, at most 20 lines plus a summary naming 
   assert.equal(await done, 0);
 });
 
+test("--since skips an event whose stamp is finite but past Date's range", async () => {
+  const root = await initializedRepo();
+  const now = Date.now();
+  const since = now - 60_000;
+  appendRawEvent(root, now - 1000, "merge_failed");
+  appendRawEvent(root, 1e16, "merge_failed");
+  const stdin = new PassThrough();
+  const lines: Record<string, unknown>[] = [];
+  const done = runPaseoWatch(
+    { toplevel: root, sinceMs: since },
+    {
+      followIntervalMs: 10,
+      configPollMs: 10,
+      write: (line) => void lines.push(JSON.parse(line) as Record<string, unknown>),
+      stdin,
+    },
+  );
+  const notifies = lines.filter((l) => l.kind === "notify");
+  assert.equal(notifies.length, 1, "only the usable-stamp event replays");
+  assert.ok(!lines.some((l) => l.ts === 1e16), "the corrupt stamp seeds no cursor");
+  stdin.end();
+  assert.equal(await done, 0);
+});
+
 test("closing stdin ends the watch with code 0, and the cursor line names the newest event", async () => {
   const root = await initializedRepo();
   const watch = startWatch(root);

@@ -41,8 +41,10 @@ export function parseEventLine(line: string): HarnessEvent | null {
  * Date is likewise Invalid: the quota window's fold counted such a stamp as a merge inside the
  * window forever, since `ts >= cutoff` holds for any `now` and the record never ages out.
  * isDateInstant is the one home of the range test; eventDayKey, the run pairing's timestamp
- * reads (runStartEvents' filter and runSpanMs' end guard), and the maintenance quota's window
- * all read through here, so a corrupt stamp reads as no data everywhere. */
+ * reads (runStartEvents' filter and runSpanMs' end guard), the maintenance quota's window, and
+ * the paseo watch's replay window and cursor seed — its reads are raw log lines, not the
+ * windowed reader (event-window.ts, whose scan drops stamps with no usable day) — all read
+ * through here, so a corrupt stamp reads as no data everywhere. */
 export function eventTs(ev: HarnessEvent): number | null {
   const ts = finiteNumber(ev.ts, null);
   return ts === null || !isDateInstant(ts) ? null : ts;
