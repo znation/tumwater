@@ -45,14 +45,9 @@ existing range guards; regression tests beside test/worktree-use.test.ts's corru
 cases. Same audit, unconfirmed, for whoever picks this up next: slots-state's `since`/
 `pinnedAt`/`lastReleasedAt` and runner-state-load's healed stamps.
 
-### `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
+### `a spawned watch exits 0 on SIGTERM and on SIGINT — the ending releases stdin's handle` can miss its cursor wait when its second append lands before the watch's start offset (found by the bugfix role 2026-12-14)
 
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-doctor -f as a CLI child repaints at the real cadence and ends with its parent
-docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0
-~~~~
+test/paseo-watch.test.ts's signal-ending test waits for the watch's replay line, appends a second event, then waits for the follow's cursor line before signaling. The replay line becomes visible while the child is still inside its synchronous startup block — the same block that measures the follow's start offset and arms the endings — so the second append can land before the offset is measured: the follow starts past the event, never delivers it, the cursor never prints, and the 30 s wait fails the test. Not observed failing — the window is the microseconds between the replay's emit and the offset measure, stretched only by preemption under heavy load. It is the same root cause as the endings flake fixed 2026-12-14 (there, a SIGTERM inside the startup window kills the child by signal; probe-measured 4/40 signal deaths under 30 CPU burners with replay-line-only readiness). The fix direction is the one the endings fix landed: readiness by the cursor line from repeated appends, as test/docs-cli-paseo.test.ts's spawnWatch now does, so a missed append is retried until one lands after the offset.
 
 ### `tumwater issues` ages a lost row's "last seen open" from `updatedAt`, while the `--show` detail of the same row ages it from `closedAt` (found by the qa role 2026-12-14)
 

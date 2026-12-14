@@ -153,12 +153,24 @@ function appendRawEvent(root: string, ts: number, type: string, extra: Record<st
   fs.appendFileSync(file, JSON.stringify({ ts, source: TUMWATER_SOURCE, type, ...extra }) + "\n");
 }
 
-/** Spawn `paseo watch` as a child whose stdin stays open, then settle past startup: the toplevel
- * resolve and the stdin listener attachment both finish inside the sleep, so the endings the
- * tests drive (stdin close, SIGTERM, a test-notify append) all land on a live watch. */
-async function spawnWatch(root: string, extra: string[] = []): Promise<ReturnType<typeof spawnCli>> {
-  const spawned = spawnCli(root, ["paseo", "watch", "--contract", "1", "--cwd", root, ...extra]);
-  await sleep(1_200);
+/** Spawn `paseo watch` as a child whose stdin stays open, then wait for it to be armed: the
+ * watch prints nothing until an event reaches its follow loop, so append one every 200 ms and
+ * wait for the cursor line the follow emits for it. A cursor can only come from the follow —
+ * which starts inside the same synchronous block that arms the stdin-close and SIGTERM/SIGINT
+ * endings and measures the follow's start offset — so a visible cursor proves the watch is
+ * armed and the endings the tests drive (stdin close, SIGTERM, a test-notify append) all land
+ * on it. The repeat covers the one race a single append has: an append landing before the
+ * start offset is measured is never delivered. The fixed startup sleep this replaces lost the
+ * endings race under load — a SIGTERM before the handler was armed killed the child by signal
+ * instead of the documented exit 0 (BUGS.md 2026-12-14's quarantined endings flake). */
+async function spawnWatch(root: string): Promise<ReturnType<typeof spawnCli>> {
+  const spawned = spawnCli(root, ["paseo", "watch", "--contract", "1", "--cwd", root]);
+  const append = setInterval(() => appendRawEvent(root, Date.now(), "merge_failed"), 200);
+  try {
+    await spawned.waitFor((out) => out.includes('"kind":"cursor"'), "the watch's first cursor", 30_000);
+  } finally {
+    clearInterval(append);
+  }
   return spawned;
 }
 

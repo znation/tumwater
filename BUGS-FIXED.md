@@ -5,6 +5,21 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+doctor -f as a CLI child repaints at the real cadence and ends with its parent
+docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0
+~~~~
+
+**Root cause (verified by probe).** The test's `spawnWatch` helper treated a fixed 1.2 s sleep as proof the watch had started up, but the watch arms its SIGTERM handler only inside `runPaseoWatch`'s synchronous startup block. A SIGTERM landing before that registration meets the default disposition and kills the child by signal, so `exitCode` resolves null and the assertion fails; the re-run passed because its startup landed inside the sleep. The probe reproduced it deterministically: a SIGTERM within ~50 ms of spawn died by signal, ≥100 ms exited 0 on an idle machine. The stdin-close arm is immune — its 'end' listener catches EOF whenever it is attached (probe: delay 0, exit 0) — so of the test's two arms only the SIGTERM arm can fail this way.
+
+**Fix.** `spawnWatch` (test/docs-cli-paseo.test.ts) now waits for real readiness instead of sleeping: it appends a `merge_failed` event every 200 ms and waits for the follow loop's cursor line. A cursor can only come from the follow — which starts inside the same synchronous block that arms the stdin-close and SIGTERM/SIGINT endings and measures the start offset — so a visible cursor proves the watch is armed; the repeat covers an append landing before the offset is measured. An intermediate version that waited for the replay line instead still died 4/40 under 30-burner load (the replay's emit precedes the arming inside the same block), which is why the landed fix waits for the cursor. All three `spawnWatch` callers get the readiness (the endings test's two arms, the test-notify case), and the fixed sleeps are gone.
+
+**Validation gap:** no-repro — the gate's re-run passed, so the flake never reproduced in-band; a throwaway probe that signals the watch inside its startup window reproduced the assertion's failure (signal death, null exit code) deterministically.
+
 ### The auto-restart cooldown accepts in-range future stamps: a hand-edited `4e15` completion stamp holds every auto-restart out with a cooldown that never ends (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 **Symptom.** The completed-restart stamp file read by `autoRestartRecord` (src/redeploy/
