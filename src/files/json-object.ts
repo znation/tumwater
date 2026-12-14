@@ -86,10 +86,11 @@ export function finiteNumber<T>(value: unknown, fallback: T): number | T {
  * → 0); text/phrases.ts's restartHoldStagePhrase (a drain's run count → null);
  * git/slots-state.ts's isSlotLease (pid → null) and merge/merge-slot.ts's isMergeChange
  * (stageSince → null); merge/merge-queue.ts's isMergeEntry (run, enqueuedAt, revisionRound,
- * notBefore, retryCount and the counts entries → null); pi-extension/context-budget.ts's
- * contextNote (usedTokens, usedWindow → null), pi-extension/context-window.ts's declaredWindow
- * (window → null) and pi-extension/context-shake.ts's percentOf (tokens, contextWindow →
- * null) and replacementFor (a read's offset → 1); dateStamp in text/datetime.ts (the stamp
+ * notBefore, retryCount → null) and its isPriorReview (the counts entries → null);
+ * pi-extension/context-budget.ts's contextNote (usedTokens, usedWindow → null),
+ * pi-extension/context-window.ts's declaredWindow (window → null) and
+ * pi-extension/context-shake.ts's percentOf (tokens, contextWindow → null) and
+ * replacementFor (a read's offset → 1); dateStamp in text/datetime.ts (the stamp
  * counterpart — leases' `since`, slots' `pinnedAt`/`lastReleasedAt`, worktree-use's
  * `lastUsedAt`/`reclaimedAt`, the pause markers' `until`, and RunnerState's stamps — which
  * floors through this function before its range test); the backend translators —
