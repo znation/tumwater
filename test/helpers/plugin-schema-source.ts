@@ -11,7 +11,8 @@
  * Where the plugin's deps are absent — the check's checkouts — or node cannot strip types,
  * `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as undefined, so the
  * checks skip instead of failing.
- * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts. */
+ * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
+ * test/paseo-plugin-control-schema.test.ts. */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
