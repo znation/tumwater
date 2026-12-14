@@ -18,6 +18,7 @@ export function collapsedDocText(file: string): string {
  * Readers: test/docs-config-prose.test.ts, test/docs-cli-salvage.test.ts,
  * test/docs-cli-salvage-mutate.test.ts, test/docs-cli-audit-doctor-checks.test.ts,
  * test/docs-cli-audit-doctor-repairs.test.ts, test/docs-cli-audit-report-tallies.test.ts,
+ * test/docs-cli-audit-report-models.test.ts,
  * test/docs-cli-audit-report-usage.test.ts,
  * test/docs-cli-issues.test.ts, test/docs-cli-guide.test.ts, test/docs-cli-logs-backlog.test.ts,
  * test/docs-cli-principles.test.ts, test/docs-cli-questions.test.ts,
@@ -58,7 +59,8 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * test/docs-cli-control-holds.test.ts,
  * test/docs-cli-control-actions.test.ts, test/docs-cli-steer-backlog-mutate.test.ts,
  * test/docs-cli-watch-team.test.ts, test/docs-cli-audit-doctor-repairs.test.ts,
- * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-usage.test.ts. */
+ * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-models.test.ts,
+ * test/docs-cli-audit-report-usage.test.ts. */
 export function cliDocRowText(rowLabel: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));
   const file = `${root}/docs/cli.md`;
