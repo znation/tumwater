@@ -61,7 +61,7 @@ export function historyOf(
     .reverse();
   // The role's own spend over the same retained window, summed per-run_end through the shared
   // eventUsage guard (a torn or hand-edited run_end line contributes nothing: a non-numeric
-  // field reads as 0, and a line whose ts is not a finite number is dropped, matching
+  // field reads as 0, and a line without a usable ts is as unusable as an absent one, matching
   // recentOutcomes's drop rule so a torn run never silently spends). Omitted when the four
   // renderable sums (tokens, real cost, notional cost, prompt tokens) are all 0 — a share-only
   // sum (cache/pre-edit without a prompt total) is omitted too, since the Spend line renders
