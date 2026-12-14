@@ -567,6 +567,50 @@ test("the search handler drops malformed answers and items without a throw", asy
   );
 });
 
+test("the search stops querying checkouts once the ten-item cap is full", async () => {
+  const asked: string[][] = [];
+  const result = await searchAttachments({ query: "q" }, {
+    run: async (args) => {
+      asked.push([...args]);
+      return searchAnswer(args[5] === "/repo-a" ? "a" : "b", 6);
+    },
+    cwds: () => ["/repo-a", "/repo-b", "/repo-c"],
+  });
+  assert.equal(result.items.length, ATTACHMENT_SEARCH_MAX_ITEMS);
+  assert.equal(result.items[9]?.id, "b3");
+  // The third checkout is never asked: the cap is checked before each query, not only inside one.
+  assert.deepEqual(
+    asked.map((args) => args[5]),
+    ["/repo-a", "/repo-b"],
+  );
+});
+
+test("an answer whose value is null or not an object contributes nothing", async () => {
+  const result = await searchAttachments({ query: "q" }, {
+    run: async (args) => {
+      if (args[5] === "/null") return { ok: true, value: null };
+      if (args[5] === "/text") return { ok: true, value: "not a document" };
+      return searchAnswer("good", 1);
+    },
+    cwds: () => ["/null", "/text", "/good"],
+  });
+  assert.deepEqual(
+    result.items.map((item) => item.id),
+    ["good0"],
+  );
+});
+
+test("null and non-object entries inside a search answer's items are skipped", async () => {
+  const result = await searchAttachments({ query: "q" }, {
+    run: async () => ({ ok: true, value: { contract: 1, items: [null, 7, "x", searchItem("good")] } }),
+    cwds: () => ["/mixed"],
+  });
+  assert.deepEqual(
+    result.items.map((item) => item.id),
+    ["good"],
+  );
+});
+
 test("a schema key src/paseo does not emit, or one it misses, fails the attachment drift check", () => {
   const root = fixtureRoot({
     "shared/attachments.ts":
