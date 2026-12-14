@@ -11,10 +11,10 @@
  * stopped covering new tips — surfaced as the doctor `ci parity` warn through the one
  * `ciParityStalled` predicate. */
 
-import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
+import { writeJsonAtomic } from "../files/json-files.js";
 import { ciParityPath } from "../paths.js";
 import { isJsonObject } from "../files/json-object.js";
-import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
+import { cachedByStat, cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { currentBranchFromHeadFile, readBranchHead, targetBranch } from "../git/git.js";
 import { DAY_MS, isDateInstant } from "../text/datetime.js";
 import { shortCiId } from "../text/format.js";
@@ -77,21 +77,14 @@ function isParityEntry(value: unknown): value is CiParityEntry {
 // an atomic package-lock change. Bounded inside cachedByStat so many short-lived roots in
 // tests cannot grow it unbounded; a null (no data) result is not cached, so a torn ledger is
 // re-parsed next poll but a valid record (the steady state) costs one stat per poll.
-const parityLedgerCache = new Map<string, StatKeyedValue<CiParityEntry | null>>();
+const parityLedgerCache = new Map<string, StatKeyedValue<CiParityEntry>>();
 
 /** Read the parity ledger. A missing, torn, or wrong-shaped file reads as null — the caller
  * renders no block and the run proceeds as before. */
 export function readCiParity(root: string): CiParityEntry | null {
   const file = ciParityPath(root);
-  return cachedByStat(
-    parityLedgerCache,
-    file,
-    file,
-    () => {
-      const ledger = readJsonFile<{ parity?: unknown }>(file);
-      return ledger?.parity && isParityEntry(ledger.parity) ? ledger.parity : null;
-    },
-    (entry) => (entry === null ? null : { ...entry }), // A copy: callers may treat it as their own.
+  return cachedJsonParsedByStat(parityLedgerCache, file, (raw) =>
+    raw.parity && isParityEntry(raw.parity) ? raw.parity : null,
   );
 }
 

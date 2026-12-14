@@ -7,8 +7,8 @@ import type {
   PermitSnapshot,
   SlotPoolSnapshot,
 } from "./team-orchestrator-info-types.js";
-import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
+import { writeJsonAtomic } from "../files/json-files.js";
+import { cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
 import { pidAlive } from "../process/process.js";
 import { orchestratorStatePath } from "../paths.js";
@@ -88,20 +88,10 @@ const infoCache = new Map<string, StatKeyedValue<OrchestratorInfo>>();
  * no re-read. */
 export function readOrchestratorInfo(root: string): OrchestratorInfo | null {
   const file = orchestratorStatePath(root);
-  return (
-    cachedByStat(
-      infoCache,
-      file,
-      file,
-      () => {
-        const info = readJsonFile<OrchestratorInfo>(file);
-        if (info === null) return null;
-        normalizeInfoFields(info as unknown as Record<string, unknown>);
-        return info;
-      },
-      (info) => ({ ...info }), // A copy: callers may treat the result as their own.
-    ) ?? null
-  );
+  return cachedJsonParsedByStat(infoCache, file, (raw) => {
+    normalizeInfoFields(raw);
+    return raw as unknown as OrchestratorInfo;
+  });
 }
 
 /** Number type-guard over the shared `finiteNumber` read (json-object.ts): that helper is the

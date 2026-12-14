@@ -10,8 +10,8 @@
  * stat-keyed cache. */
 import fs from "node:fs";
 import path from "node:path";
-import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
-import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
+import { cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
+import { writeJsonAtomic } from "../files/json-files.js";
 import { pidAlive } from "../process/process.js";
 import { teamLeasePath } from "../paths.js";
 import { orchestratorAlive, readOrchestratorInfo } from "./team-orchestrator-info.js";
@@ -47,18 +47,7 @@ const leaseCache = new Map<string, StatKeyedValue<TeamLease>>();
 export function readTeamLease(root: string): TeamLease | null {
   const file = teamLeasePath(root);
   if (file === undefined) return null; // No readable shared git dir: no lease to read.
-  return (
-    cachedByStat(
-      leaseCache,
-      file,
-      file,
-      () => {
-        const raw = readJsonFile<Record<string, unknown>>(file);
-        return raw === null ? null : parseLease(raw);
-      },
-      (lease) => ({ ...lease }), // A copy: callers may treat the result as their own.
-    ) ?? null
-  );
+  return cachedJsonParsedByStat(leaseCache, file, parseLease);
 }
 
 /** Whether two paths name the same checkout: realpath when both resolve (macOS `/var` is

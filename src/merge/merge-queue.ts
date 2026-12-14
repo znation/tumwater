@@ -4,8 +4,8 @@ import path from "node:path";
 import { ensureDir } from "../files/files.js";
 import { listQueueFiles, queueFileName, removeQueueFile } from "../files/file-queue.js";
 import { isJsonObject, nonNegativeNumber } from "../files/json-object.js";
-import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
+import { writeJsonAtomic } from "../files/json-files.js";
+import { cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import type { MigrationNotes } from "../orchestrator/startup-migrations.js";
 import { mergeQueueDir, legacyLandQueueDir } from "../paths.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
@@ -223,19 +223,19 @@ export function isMergeClaim(v: unknown): v is MergeClaim {
  * shallow copy out: the entry's fields are all scalars and callers treat the result as
  * read-only. */
 function readEntry(file: string): MergeEntry | null {
-  return cachedByStat(entryCache, file, file, () => {
-    // readJsonFile is the shared "missing or torn reads as no data" policy; a foreign shape
-    // is still rejected by isMergeEntry.
-    let parsed: unknown = readJsonFile<object>(file);
+  return cachedJsonParsedByStat(entryCache, file, (raw) => {
+    // readJsonFile (inside the shared load half) is the "missing or torn reads as no data"
+    // policy; a foreign shape is still rejected by isMergeEntry.
+    let parsed: unknown = raw;
     // An entry an old build wrote carries `tick` where the current shape has `run`.
-    if (isJsonObject(parsed) && parsed.run === undefined && parsed.tick !== undefined) { // retired-name-ok: legacy name
-      const { tick, ...rest } = parsed; // retired-name-ok: legacy name
+    if (raw.run === undefined && raw.tick !== undefined) { // retired-name-ok: legacy name
+      const { tick, ...rest } = raw; // retired-name-ok: legacy name
       parsed = { ...rest, run: tick }; // retired-name-ok: legacy name
     }
     if (!isMergeEntry(parsed)) return null;
     const role = canonicalRoleId(parsed.role);
     return role === parsed.role ? parsed : { ...parsed, role };
-  }, (e) => ({ ...e }));
+  });
 }
 
 /** Every queued merge in execution order (oldest first) paired with its file — `dropMerge`
