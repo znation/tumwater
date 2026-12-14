@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { HELP, helpStanzas } from "../src/cli/cli-help.js";
 import { GITHUB_ISSUES_KEYS } from "../src/config/config-schema.js";
 import { isTrustedIssue } from "../src/github/issue-scan.js";
+import { mirroredIssueNumbers, mirroredNumbersOf } from "../src/github/issue-mirrors.js";
+import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import {
   issueRows,
   issuesHeader,
@@ -18,12 +20,14 @@ import { oneLine } from "./helpers/oracles.js";
 /** docs/steering.md against the code it names: every `tumwater <word>` the guide backticks is a
  * command `tumwater help` has a stanza for, every backticked long flag appears in the help text,
  * the merge-error strings the guide quotes appear verbatim in src/merge/merge-git.ts, and every
- * `githubIssues.<key>` the guide names is a real config key. Six prose claims about shipped
+ * `githubIssues.<key>` the guide names is a real config key. Nine prose claims about shipped
  * behaviour get the same two-sided treatment — the guide still quotes the claim, and the code
  * still holds it: the `[blocked: with the director]` hold marker, the default-on
  * `githubIssues.close` gate, the issue trust rule, the closed-upstream ledger record, the
- * dashboard port, and `tumwater land`'s exit-1 refusal on a code conflict. Tests only; no source
- * change. */
+ * dashboard port, `tumwater land`'s exit-1 refusal on a code conflict, and the three mirroring
+ * claims of the "Naming the GitHub issue an entry answers" section — the heading-phrase
+ * examples' numbers, the heading-only rule, and the edit-in-place re-offer note. Tests only; no
+ * source change. */
 
 const DOC = fileURLToPath(new URL("../../docs/steering.md", import.meta.url));
 const MERGE_GIT = fileURLToPath(new URL("../../src/merge/merge-git.ts", import.meta.url));
@@ -233,5 +237,97 @@ test("docs/steering.md's exit-1 land refusal still holds in the land chain", () 
   assert.ok(
     terminal.includes("throw new CliExit(1);"),
     `docs/steering.md quotes "${claim}", but fail() in src/terminal.ts no longer throws CliExit(1)`,
+  );
+});
+
+test("docs/steering.md's mirroring phrase examples parse through mirroredNumbersOf to the numbers the section shows", () => {
+  // The section's own examples, extracted from the doc text: the singular and plural forms the
+  // guide shows in backticks. The plural wraps across doc lines, so the text is read collapsed.
+  const examples = [...oneLine(doc).matchAll(/`(mirrors GitHub issues? #[0-9,# ]+)`/g)].map((m) => m[1] as string);
+  // The numbers each form shows, read off the doc text — never from the parser's own output:
+  // the singular example names #4, the plural names #4 and #9.
+  const shown = new Map<string, number[]>([
+    ["mirrors GitHub issue #4", [4]],
+    ["mirrors GitHub issues #4, #9", [4, 9]],
+  ]);
+  assert.deepEqual(
+    [...examples].sort(),
+    [...shown.keys()].sort(),
+    `docs/steering.md's mirroring examples read ${JSON.stringify(examples)} — the section no `
+      + `longer shows exactly the singular and plural example forms it used to`,
+  );
+  for (const [phrase, numbers] of shown) {
+    assert.deepEqual(
+      mirroredNumbersOf(phrase),
+      numbers,
+      `\`${phrase}\` — the example the section shows — no longer parses to [${numbers.join(", ")}] `
+        + `through mirroredNumbersOf`,
+    );
+  }
+});
+
+test("docs/steering.md's heading-only mirroring rule holds for its own example as heading versus body", () => {
+  const rule = "Only a `### ` heading counts, so the same phrase in an entry's body mirrors nothing";
+  assert.ok(oneLine(doc).includes(rule), `docs/steering.md no longer states "${rule}" — this test is stale`);
+  // The section's example sentence: "names it in its `### ` heading with `mirrors GitHub issue
+  // #4`". The phrase is extracted from that sentence, so the fixture is the doc's own example.
+  const phrase = /heading with `(mirrors GitHub issue #\d+)`/.exec(oneLine(doc))?.[1];
+  assert.ok(
+    phrase !== undefined,
+    "docs/steering.md no longer shows a singular mirroring example in its heading sentence — this test is stale",
+  );
+  // The doc's example entry, built twice over: the phrase in the `### ` heading, and quoted
+  // again in the entry's body. Only the heading's number counts — and the example the section
+  // shows names #4.
+  const entry = [
+    "## Planned",
+    `### Repair the widget (${phrase})`,
+    "",
+    `Notes below the heading quote ${phrase} — the same phrase in an entry's body.`,
+  ].join("\n");
+  const found = [...mirroredIssueNumbers(entry)];
+  assert.deepEqual(
+    found,
+    [4],
+    `mirroredIssueNumbers over the doc's own example entry reads [${found}] — not only the heading's #4`,
+  );
+});
+
+test("docs/steering.md's edit-in-place re-offer rule matches the prompt nextIssuePrompt composes for a moved mirror", () => {
+  const rule = "goes back to the director to update its existing entry in place, rather than being mirrored a second time";
+  assert.ok(oneLine(doc).includes(rule), `docs/steering.md no longer states "${rule}" — this test is stale`);
+  const NOW = Date.parse("2026-12-13T12:00:00Z");
+  // The section's own example number: #4, mirrored at a baseline, then its GitHub copy moved —
+  // an edit or a comment, which GitHub bumps `updatedAt` for alike. The queue offers it back
+  // to the director with the edit note, so the entry is updated in place, not mirrored twice.
+  const baseline = "2026-12-13T08:00:00Z";
+  const moved = "2026-12-13T09:00:00Z";
+  const ledger: GithubIssuesLedger = {
+    repo: "acme/widgets",
+    branch: "main",
+    checkedAt: NOW,
+    gh: "ok",
+    open: [
+      {
+        number: 4,
+        title: "The widget breaks",
+        url: "https://github.com/acme/widgets/issues/4",
+        author: "ann",
+        trusted: true,
+        mirrored: true,
+        labels: [],
+        updatedAt: moved,
+      },
+    ],
+    mirrored: { "4": { updatedAt: baseline, at: NOW - 3_600_000 } },
+  };
+  const offered = nextIssuePrompt(ledger, new Set([4]), [], NOW);
+  assert.ok(offered !== null, "a mirrored issue whose copy moved is offered back, not skipped as merely mirrored");
+  assert.equal(offered.issue, 4);
+  assert.ok(
+    offered.text.includes(
+      `its backlog entry mirrors it, but the issue was edited or commented on afterwards (${moved})`,
+    ),
+    `the composed prompt reads:\n${offered.text}\n— no "edited or commented on afterwards (${moved})" note`,
   );
 });
