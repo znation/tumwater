@@ -29,7 +29,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type http from "node:http";
 import { clientScope } from "./helpers/gui-client-scope.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { commitIn, initializedRepo, sh, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import {
@@ -60,12 +60,7 @@ const ARCHIVE_CLAUSE = "`tumwater archive";
  * the archive clause. A moved or renamed boundary fails by name so the slice cannot silently
  * widen into a sibling's claims. */
 function drawerSegment(): string {
-  const row = cliDocRowText("Steer the project");
-  const start = row.indexOf(DRAWER_CLAUSE);
-  assert.ok(start >= 0, `the Steer the project row no longer carries ${DRAWER_CLAUSE} opening the drawer segment`);
-  const end = row.indexOf(ARCHIVE_CLAUSE, start);
-  assert.ok(end > start, `the Steer the project row no longer carries ${ARCHIVE_CLAUSE} closing the drawer segment`);
-  return row.slice(start, end);
+  return cliDocRowSegment("Steer the project", DRAWER_CLAUSE, ARCHIVE_CLAUSE, "drawer");
 }
 
 // --- measurement helpers ---

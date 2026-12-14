@@ -36,7 +36,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { cli } from "./helpers/cli-harness.js";
 import { initializedRepo } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
@@ -60,10 +60,7 @@ const RECLAIM_CLAUSE = "`tumwater reclaim [--dry-run] [--json]`";
 /** The row's pause/resume/wake segment, whitespace-collapsed. A moved or renamed reclaim
  * clause fails by name so the slice cannot silently widen into the sibling's segment. */
 function holdSegment(): string {
-  const row = cliDocRowText("Control the roles");
-  const end = row.indexOf(RECLAIM_CLAUSE);
-  assert.ok(end > 0, `the Control the roles row no longer carries ${RECLAIM_CLAUSE} ending the pause/resume/wake segment`);
-  return row.slice(0, end);
+  return cliDocRowSegment("Control the roles", null, RECLAIM_CLAUSE, "pause/resume/wake");
 }
 
 // --- doc-side claims: the row says what the emitters must do ---

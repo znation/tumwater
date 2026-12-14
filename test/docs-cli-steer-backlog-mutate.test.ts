@@ -28,7 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, initializedRepo, sh, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { entryKey } from "../src/backlog/backlog-parts.js";
@@ -51,12 +51,7 @@ const DRAWER_CLAUSE = "the dashboard's plan/bug drawer";
  * drawer clause. A moved or renamed boundary fails by name so the slice cannot silently widen
  * into a sibling's claims. */
 function mutateSegment(): string {
-  const row = cliDocRowText("Steer the project");
-  const start = row.indexOf(RELEASE_CLAUSE);
-  assert.ok(start >= 0, `the Steer the project row no longer carries ${RELEASE_CLAUSE} opening the mutation-verb segment`);
-  const end = row.indexOf(DRAWER_CLAUSE, start);
-  assert.ok(end > start, `the Steer the project row no longer carries ${DRAWER_CLAUSE} closing the mutation-verb segment`);
-  return row.slice(start, end);
+  return cliDocRowSegment("Steer the project", RELEASE_CLAUSE, DRAWER_CLAUSE, "mutation-verb");
 }
 
 // --- measurement helpers ---

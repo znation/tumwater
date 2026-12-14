@@ -35,7 +35,7 @@ import { spawnSync } from "node:child_process";
 import { CLI, cli } from "./helpers/cli-harness.js";
 import { initializedRepo, makeRepo, sh, writeBacklogFile, writeConfig } from "./fixtures/repo-fixtures.js";
 import { loadConfig } from "../src/config/config.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { listAndAnnounce } from "../src/cli/cli-backlog-view.js";
 import { splitEntryFile } from "../src/backlog/backlog-write.js";
@@ -62,12 +62,7 @@ const RELEASE_CLAUSE = "`--release <n>`";
  * the release clause. A moved or renamed boundary fails by name so the slice cannot silently
  * widen into a sibling's claims. */
 function backlogListSegment(): string {
-  const row = cliDocRowText("Steer the project");
-  const start = row.indexOf(BUG_CLAUSE);
-  assert.ok(start >= 0, `the Steer the project row no longer carries ${BUG_CLAUSE} opening the filing-and-list segment`);
-  const end = row.indexOf(RELEASE_CLAUSE, start);
-  assert.ok(end > start, `the Steer the project row no longer carries ${RELEASE_CLAUSE} closing the filing-and-list segment`);
-  return row.slice(start, end);
+  return cliDocRowSegment("Steer the project", BUG_CLAUSE, RELEASE_CLAUSE, "filing-and-list");
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -32,7 +32,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
-import { cliDocRowText } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, cliDocRowText } from "./helpers/doc-claims.js";
 import { readJson } from "./helpers/json-read.js";
 import { makeRepo, mainSha } from "./fixtures/repo-fixtures.js";
 import { initProject } from "../src/init/init.js";
@@ -70,11 +70,7 @@ function watchRowText(): string {
  * row's end (the role reference is the row's last segment). A moved marker fails every case
  * that reads the segment by name. */
 function roleSegment(): string {
-  const row = rowText();
-  const marker = "`tumwater role <id>` (one role's instructions";
-  const at = row.indexOf(marker);
-  assert.ok(at >= 0, "the Check state row no longer carries the `tumwater role <id>` reference");
-  return row.slice(at);
+  return cliDocRowSegment("Check state", "`tumwater role <id>` (one role's instructions", null, "role-reference");
 }
 
 /** The recent-runs usage clause, from "recent runs (each bullet" to "named no model)" — the

@@ -39,7 +39,7 @@ import { loadConfig, saveConfig } from "../src/config/config.js";
 import { inboxDir } from "../src/paths.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
@@ -58,12 +58,7 @@ const BUG_CLAUSE = '`tumwater bug "<symptom>"`';
 /** The row's prompt-inbox segment, whitespace-collapsed: from the prompt clause up to the bug
  * clause. A moved or renamed boundary fails by name so the slice cannot silently widen. */
 function promptSegment(): string {
-  const row = cliDocRowText("Steer the project");
-  const start = row.indexOf(PROMPT_CLAUSE);
-  assert.ok(start >= 0, `the Steer the project row no longer carries ${PROMPT_CLAUSE} opening the prompt-inbox segment`);
-  const end = row.indexOf(BUG_CLAUSE, start);
-  assert.ok(end > start, `the Steer the project row no longer carries ${BUG_CLAUSE} closing the prompt-inbox segment`);
-  return row.slice(start, end);
+  return cliDocRowSegment("Steer the project", PROMPT_CLAUSE, BUG_CLAUSE, "prompt-inbox");
 }
 
 /** quotedClaim plus the backticked field tokens of the match's captured list, so a json field

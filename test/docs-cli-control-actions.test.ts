@@ -41,7 +41,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { cli } from "./helpers/cli-harness.js";
 import {
   initializedRepo,
@@ -98,13 +98,7 @@ const RECLAIM_CLAUSE = "`tumwater reclaim [--dry-run] [--json]`";
 /** The row's cleanup-and-stop segment, whitespace-collapsed. A moved or renamed reclaim
  * clause fails by name so the slice cannot silently widen into the sibling's segment. */
 function actionSegment(): string {
-  const row = cliDocRowText("Control the roles");
-  const start = row.indexOf(RECLAIM_CLAUSE);
-  assert.ok(
-    start > 0,
-    `the Control the roles row no longer carries ${RECLAIM_CLAUSE} opening the cleanup-and-stop segment`,
-  );
-  return row.slice(start);
+  return cliDocRowSegment("Control the roles", RECLAIM_CLAUSE, null, "cleanup-and-stop");
 }
 
 // --- doc-side claims: the row says what the emitters must do ---

@@ -72,6 +72,34 @@ export function cliDocRowText(rowLabel: string): string {
   return row.replace(/\s+/g, " ");
 }
 
+/** A whitespace-collapsed segment of a docs/cli.md table row between two marker clauses: from
+ * `fromClause` (the row's start when null) up to `throughClause` (the row's end when null).
+ * A moved or renamed boundary fails by name — naming the row, the clause and `segmentName` —
+ * so a slice cannot silently widen into a sibling's claims.
+ * Readers: test/docs-cli-steer-git.test.ts, test/docs-cli-steer-prompt.test.ts,
+ * test/docs-cli-steer-backlog-list.test.ts, test/docs-cli-steer-backlog-mutate.test.ts,
+ * test/docs-cli-steer-backlog-drawer.test.ts, test/docs-cli-control-holds.test.ts,
+ * test/docs-cli-control-actions.test.ts, test/docs-cli-role-reference.test.ts. */
+export function cliDocRowSegment(
+  rowLabel: string,
+  fromClause: string | null,
+  throughClause: string | null,
+  segmentName: string,
+): string {
+  const row = cliDocRowText(rowLabel);
+  let start = 0;
+  if (fromClause !== null) {
+    start = row.indexOf(fromClause);
+    assert.ok(start >= 0, `the ${rowLabel} row no longer carries ${fromClause} opening the ${segmentName} segment`);
+  }
+  let end = row.length;
+  if (throughClause !== null) {
+    end = row.indexOf(throughClause, start);
+    assert.ok(end > start, `the ${rowLabel} row no longer carries ${throughClause} closing the ${segmentName} segment`);
+  }
+  return row.slice(start, end);
+}
+
 /** A doc's `## <heading>` section's text: from the heading line up to the next `##` heading or
  * end of file, whitespace-collapsed so a wrapped sentence still matches one regex; a moved or
  * removed heading fails by name.

@@ -26,7 +26,7 @@ import { initProject } from "../src/init/init.js";
 import { CLI, cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, headSha, initializedRepo, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
-import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
 import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
 
 // --- the row and its git-verb segment ---
@@ -38,10 +38,7 @@ const PROMPT_CLAUSE = '`tumwater prompt "prefer no third-party deps"`';
 /** The row's git-verb segment, whitespace-collapsed: from the row's start up to the prompt
  * clause. A moved or renamed prompt clause fails by name so the slice cannot silently widen. */
 function gitSegment(): string {
-  const row = cliDocRowText("Steer the project");
-  const end = row.indexOf(PROMPT_CLAUSE);
-  assert.ok(end > 0, `the Steer the project row no longer carries ${PROMPT_CLAUSE} ending the git-verb segment`);
-  return row.slice(0, end);
+  return cliDocRowSegment("Steer the project", null, PROMPT_CLAUSE, "git-verb");
 }
 
 /** quotedClaim plus the backticked field tokens of the match's captured list, so a json field
