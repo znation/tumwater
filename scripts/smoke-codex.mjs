@@ -18,6 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
+import { SmokeFailure, check, compareVersions } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -33,28 +34,6 @@ const { codexBackend, CODEX_MIN_VERSION } = await import("../dist/src/agent/code
 const { findRollout } = await import("../dist/src/agent/codex/codex-rollout.js");
 const { codexHome } = await import("../dist/src/agent/codex/codex-catalog.js");
 
-/** A named check that aborts the run on failure, so the first FAIL is the last output. */
-class SmokeFailure extends Error {}
-
-function check(name, ok, detail = "") {
-  if (ok) {
-    console.log(`PASS ${name}`);
-    return;
-  }
-  console.log(`FAIL ${name}${detail ? `: ${detail}` : ""}`);
-  throw new SmokeFailure(name);
-}
-
-/** Compare dotted numeric versions; 0.163.0 vs 0.162.0 -> positive. */
-function compareVersions(a, b) {
-  const pa = String(a).split(".").map((n) => Number.parseInt(n, 10));
-  const pb = String(b).split(".").map((n) => Number.parseInt(n, 10));
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d;
-  }
-  return 0;
-}
 
 const DRY_RUN = process.argv.slice(2).includes("--help") || process.argv.slice(2).includes("--dry-run");
 

@@ -13,6 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
+import { SmokeFailure, check } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -29,17 +30,6 @@ const { readOpencodeCache, writeOpencodeCache } = await import(
 );
 const { opencodeModelsPath } = await import("../dist/src/paths.js");
 
-/** A named check that aborts the run on failure, so the first FAIL is the last output. */
-class SmokeFailure extends Error {}
-
-function check(name, ok, detail = "") {
-  if (ok) {
-    console.log(`PASS ${name}`);
-    return;
-  }
-  console.log(`FAIL ${name}${detail ? `: ${detail}` : ""}`);
-  throw new SmokeFailure(name);
-}
 
 /** The free model this whole check exists to guard (design "Goal"). */
 const FREE_MODEL = "opencode/deepseek-v4.1-flash-free";

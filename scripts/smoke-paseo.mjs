@@ -16,21 +16,11 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { requireDistBuild } from "./live-fixture.mjs";
+import { SmokeFailure, check } from "./smoke-harness.mjs";
 
 const CLI = fileURLToPath(new URL("../dist/src/cli.js", import.meta.url));
 requireDistBuild("../dist/src/cli.js", "smoke:paseo drives the compiled acp server");
 
-/** A named check that aborts the run on failure, so the first FAIL is the last output. */
-class SmokeFailure extends Error {}
-
-function check(name, ok, detail = "") {
-  if (ok) {
-    console.log(`PASS ${name}`);
-    return;
-  }
-  console.log(`FAIL ${name}${detail ? `: ${detail}` : ""}`);
-  throw new SmokeFailure(name);
-}
 
 /** The free model this whole check exists to guard against a pricing or catalog regression. */
 const FREE_MODEL = { backend: "opencode", model: "deepseek-v4.1-flash-free" };
