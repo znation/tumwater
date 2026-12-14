@@ -6,6 +6,7 @@ import path from "node:path";
 import { dirEntryNames } from "../files/files.js";
 import { readJsonFile } from "../files/json-files.js";
 import { isJsonObject, nonNegativeNumber, validEntries } from "../files/json-object.js";
+import { isDateInstant } from "../text/datetime.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { statePath, STATE_DIR } from "../paths.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -43,6 +44,28 @@ function healPairCosts(value: unknown): Record<string, number> {
 function healOptionalNumber<T extends object, K extends keyof T>(rec: T, key: K): void {
   const value = rec[key];
   if (value !== undefined) rec[key] = healNumber(value, 0) as T[K];
+}
+
+/** Heal one persisted epoch-ms stamp: the non-negative finite floor of healNumber plus the
+ * Date-range test — `isDateInstant`, the one home of it — so a finite number past Date's
+ * ±8.64e15 range (JSON's `1e16`, a fat-fingered extra digit) heals to 0 like NaN does. The
+ * schedulers compare a stamp against `now` or a sibling stamp (`gapGate`'s
+ * `now - lastRunEndedAt`, `interruptedMidRun`'s end-vs-start clock, `freshlyWoken`'s wake
+ * comparison) and the renderers build a `Date` from it, so an out-of-range stamp wins or
+ * loses every comparison and renders as Invalid — as unusable as a negative or a string.
+ * Zero is the safe repair: the schedulers fold an absent stamp with `?? 0` and the renderers
+ * test it falsy, so a healed stamp reads as unknown rather than as a far-future gate. */
+function healStamp(value: unknown, fallback: number): number {
+  const n = nonNegativeNumber(value, fallback);
+  return typeof n === "number" && isDateInstant(n) ? n : fallback;
+}
+
+/** Heal one OPTIONAL persisted stamp in place, preserving the field's absent shape — the
+ * stamp counterpart of healOptionalNumber: an absent field stays absent, a present field
+ * heals by healStamp's rule. */
+function healOptionalStamp<T extends object, K extends keyof T>(rec: T, key: K): void {
+  const value = rec[key];
+  if (value !== undefined) rec[key] = healStamp(value, 0) as T[K];
 }
 
 /** Heal one persisted nested record: absent stays absent; a present non-object (a string,
@@ -93,11 +116,13 @@ function migrateLegacyStateKeys(saved: Record<string, unknown>): void {
  * prompt/cache/pre-edit totals, and the optional stamps and streaks through parkedSince.
  * All are counts, durations, epoch-ms stamps, or amounts, so each heals to 0, and an
  * absent optional stays absent — "which scalar numbers does a load heal to 0?" reads
- * by name here. */
+ * by name here. The epoch-ms stamps (nextRunAt, lastRunStartedAt, lastRunEndedAt,
+ * lastMergedAt, wokenAt, parkedSince) heal through healStamp, which adds the Date-range
+ * test on top of the floor: a finite number past Date's range is as unusable as NaN. */
 function healScalarNumbers(s: RunnerState): void {
   s.runs = healNumber(s.runs, 0);
   s.commits = healNumber(s.commits, 0);
-  s.nextRunAt = healNumber(s.nextRunAt, 0);
+  s.nextRunAt = healStamp(s.nextRunAt, 0);
   s.backoffSeconds = healNumber(s.backoffSeconds, 0);
   s.generatedTokens = healNumber(s.generatedTokens, 0);
   s.peakContextTokens = healNumber(s.peakContextTokens, 0);
@@ -107,10 +132,10 @@ function healScalarNumbers(s: RunnerState): void {
   s.totalCostUsd = healNumber(s.totalCostUsd, 0);
   s.dayCostUsd = healNumber(s.dayCostUsd, 0);
   if (s.dayCostByPair !== undefined) s.dayCostByPair = healPairCosts(s.dayCostByPair);
-  healOptionalNumber(s, "lastRunStartedAt");
-  healOptionalNumber(s, "lastRunEndedAt");
-  healOptionalNumber(s, "lastMergedAt");
-  healOptionalNumber(s, "wokenAt");
+  healOptionalStamp(s, "lastRunStartedAt");
+  healOptionalStamp(s, "lastRunEndedAt");
+  healOptionalStamp(s, "lastMergedAt");
+  healOptionalStamp(s, "wokenAt");
   healOptionalNumber(s, "cutOffStreak");
   healOptionalNumber(s, "revertedStreak");
   healOptionalNumber(s, "quietKillStreak");
@@ -121,7 +146,7 @@ function healScalarNumbers(s: RunnerState): void {
   // NaN, or foreign type) would otherwise silently defeat or mistime the breaker's bar on the
   // next poll, so it heals to 0 (a fresh ack) the same way the error streak itself does.
   healOptionalNumber(s, "streakAcked");
-  healOptionalNumber(s, "parkedSince");
+  healOptionalStamp(s, "parkedSince");
 }
 
 /** The one enumerated field a load rejects: a skipReason outside SKIP_REASONS is dropped (a
@@ -135,17 +160,19 @@ function healVocabulary(s: RunnerState): void {
 /** Heal every nested scheduling/recovery record of a persisted state in place: lastReview,
  * claim, revision, mergeConflicts, conflictDiscard, the
  * withdrawn marker, conflictHandback (with the legacy "landing" → "merge" rename). Each
- * is a plain object whose numeric slots heal to 0; a present non-object is dropped and an
- * absent record stays absent — "which nested records are validated and how?" is answered by
- * name here. */
+ * is a plain object whose numeric slots heal to 0 — the epoch-ms `.at` stamps through
+ * healStamp, the Date-range test on top of the floor — a present non-object is dropped and
+ * an absent record stays absent — "which nested records are validated and how?" is answered
+ * by name here. */
 function healNestedRecords(s: RunnerState): void {
   // The nested scheduling records carry the same numeric class — epoch-ms stamps, recovery
   // counts, and retry/review counts — and are read by comparison or arithmetic
   // (`ctx.now - claim.at > CLAIM_IDLE_MAX_MS`, `prior.count + 1`, `attempts + 1`), so a
-  // foreign value there is healed the same way the top-level fields are.
+  // foreign value there is healed the same way the top-level fields are — the `.at` stamps
+  // through healStamp's range test, the counts through healNumber.
   if (s.lastReview !== undefined)
     s.lastReview = healRecord(s.lastReview, (v) => {
-      v.at = healNumber(v.at, 0);
+      v.at = healStamp(v.at, 0);
       // The one nested non-numeric slot whose foreign type throws rather than reads odd: the
       // rejected-review notes build a numbered list from `reasons` (numberedList's `.map`), so
       // a hand-edited scalar or a missing field would crash the next run's prompt. Rebuild it
@@ -157,12 +184,12 @@ function healNestedRecords(s: RunnerState): void {
     });
   if (s.claim !== undefined)
     s.claim = healRecord(s.claim, (v) => {
-      v.at = healNumber(v.at, 0);
+      v.at = healStamp(v.at, 0);
     });
   if (s.revision !== undefined)
     s.revision = healRecord(s.revision, (v) => {
       v.round = healNumber(v.round, 0);
-      v.at = healNumber(v.at, 0);
+      v.at = healStamp(v.at, 0);
       // reasonCounts is a count array (the default of 0/[] for a corrupt or absent value keeps
       // a repeat from reading as a long-standing one) — rebuild it to non-negative numbers.
       v.reasonCounts = Array.isArray(v.reasonCounts)
@@ -176,7 +203,7 @@ function healNestedRecords(s: RunnerState): void {
   if (s.conflictDiscard !== undefined)
     s.conflictDiscard = healRecord(s.conflictDiscard, (v) => {
       v.attempts = healNumber(v.attempts, 0);
-      v.at = healNumber(v.at, 0);
+      v.at = healStamp(v.at, 0);
     });
   // A torn withdrawn marker reads as none: the merge's own withdrawn check stays the backstop.
   if (
@@ -186,7 +213,7 @@ function healNestedRecords(s: RunnerState): void {
     s.withdrawn = undefined;
   if (s.conflictHandback !== undefined)
     s.conflictHandback = healRecord(s.conflictHandback, (v) => {
-      v.at = healNumber(v.at, 0);
+      v.at = healStamp(v.at, 0);
       healOptionalNumber(v, "round");
       if ((v.reason as string) === "landing") v.reason = "merge"; // vocabulary-ok: legacy state value read from old files
     });
@@ -211,12 +238,13 @@ function healOneShotMarkers(s: RunnerState): void {
 /** Load the runner's persisted state; never throws — a missing or unreadable file yields a
  * fresh state, fields absent from an older file fall back to defaults, and a numeric field
  * (top-level or nested) that is present but not a finite non-negative number is healed to 0,
- * a nested record that is present but not a plain object is dropped, and lastReview.reasons is
+ * an epoch-ms stamp that is finite but past Date's range heals to 0 too, a nested record
+ * that is present but not a plain object is dropped, and lastReview.reasons is
  * rebuilt to its string entries. The load is the one
  * read boundary for the state file (readJsonFile returns an unchecked cast), so healing here
- * keeps a hand-edited string, null, or negative out of the schedulers and the dashboards'
- * arithmetic instead of relying on each reader to guard it. Optional fields that are absent
- * stay absent, so an older state file's shape is preserved. */
+ * keeps a hand-edited string, null, negative, or out-of-range stamp out of the schedulers
+ * and the dashboards' arithmetic instead of relying on each reader to guard it. Optional
+ * fields that are absent stay absent, so an older state file's shape is preserved. */
 export function loadRunnerState(root: string, role: string): RunnerState {
   const saved = readJsonFile<Partial<RunnerState>>(statePath(root, role));
   if (saved !== undefined && saved !== null && isJsonObject(saved)) migrateLegacyStateKeys(saved);

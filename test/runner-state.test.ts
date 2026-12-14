@@ -327,6 +327,39 @@ test("loadRunnerState heals a corrupt persisted numeric field", () => {
   assert.equal(s.dayCostUsd, 4);
 });
 
+test("loadRunnerState heals an epoch-ms stamp past Date's range to 0 and keeps an in-range one", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "stamps");
+  ensureParentDir(file);
+  // 1e16 and 1e20 are finite and non-negative, so the count floor keeps them — but
+  // `new Date(1e16)` is Invalid Date, and the schedulers compare a stamp against `now` or a
+  // sibling stamp (a far-future lastRunEndedAt would gate the role out of every scheduled
+  // run, an out-of-range lastRunStartedAt would mis-arm resume), so a stamp past Date's
+  // ±8.64e15 range heals to 0 like NaN does. Date's exact max and a real stamp are kept.
+  const real = Date.now() - 1000;
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "stamps",
+      nextRunAt: 1e16,
+      lastRunStartedAt: 1e20,
+      lastRunEndedAt: real,
+      wokenAt: 8.64e15, // Date's exact max — a real instant, kept
+      parkedSince: "soon",
+      lastReview: { verdict: "reject", reasons: [], at: 1e16 },
+      claim: { file: "PLANS.md", key: "k", title: "t", at: real, source: "assigned" },
+    }),
+  );
+  const s = loadRunnerState(dir, "stamps");
+  assert.equal(s.nextRunAt, 0, "a past-Date-range nextRunAt heals to 0");
+  assert.equal(s.lastRunStartedAt, 0, "a past-Date-range lastRunStartedAt heals to 0");
+  assert.equal(s.lastRunEndedAt, real, "an in-range stamp is kept, not healed away");
+  assert.equal(s.wokenAt, 8.64e15, "Date's exact max is a real instant and is kept");
+  assert.equal(s.parkedSince, 0);
+  assert.equal(s.lastReview?.at, 0, "a nested past-Date-range stamp heals to 0");
+  assert.equal(s.claim?.at, real, "a nested in-range stamp is kept");
+});
+
 test("loadRunnerState heals corrupt numeric fields inside nested records", () => {
   const dir = tmpdir();
   const file = statePath(dir, "nested");
