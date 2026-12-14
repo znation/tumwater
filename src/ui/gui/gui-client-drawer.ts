@@ -439,7 +439,11 @@ export const GUI_CLIENT_DRAWER_JS = String.raw`  const ROLE_LESSONS_MAX_COUNT = 
           const info = resultInfo(o.result);
           const detail = typeof o.summary === "string" && o.summary.trim() !== "" ? o.summary : "";
           const usage = typeof o.usage === "string" ? o.usage.trim() : "";
-          return "<li><span class='when' title='" + esc(new Date(Number(o.ts)).toLocaleString()) + "'>" + esc(fmtAgo(Number(o.ts))) + "</span>" +
+          // A stamp Date cannot represent (role-view-history's finiteNumber floor lets a
+          // hand-edited 1e16 through) reads the em dash in the title, never "Invalid Date"
+          // — the format-region fmtClock/clockHm guard's twin, the same contract.
+          const whenStamp = Number.isNaN(new Date(Number(o.ts)).getTime()) ? "—" : new Date(Number(o.ts)).toLocaleString();
+          return "<li><span class='when' title='" + esc(whenStamp) + "'>" + esc(fmtAgo(Number(o.ts))) + "</span>" +
             "<span class='clamp1' title='" + esc(detail) + "'><span class='res t-" + info.tone + "'>" + esc(info.label) + "</span>" + (detail ? " " + esc(detail) : "") + "</span>" +
             "<span class='when'>" + (o.durationMs == null ? "" : esc(fmtSpan(Number(o.durationMs)))) + (usage ? (o.durationMs == null ? "" : " · ") + esc(usage) : "") + "</span></li>";
         })) +
