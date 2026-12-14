@@ -12,6 +12,7 @@ import { freshRunnerState, saveRunnerState } from "../../src/runner/runner-state
 import type { RunnerState } from "../../src/runner/runner-state-types.js";
 import { loadRunnerState } from "../../src/runner/runner-state-load.js";
 import { recordDailyCost } from "../../src/budget/budget.js";
+import { DIRECTOR_ROLE } from "../../src/roles/roles.js";
 import type { TumwaterConfig } from "../../src/config/config-schema.js";
 import { gitInit, sh, tmpdir } from "./repo-fixtures.js";
 import { pathPrepend, projManifest, writeScript } from "../fakes/fake-commands.js";
@@ -207,6 +208,58 @@ export function spentRunnerState(role: string, usd: number, at?: number): Runner
   const state = freshRunnerState(role);
   recordDailyCost(state, usd, at);
   return state;
+}
+
+/** A minimal stand-in for a role runner under the budget gate's wiring (readers:
+ * test/budget-wiring.test.ts and test/gate-polls.test.ts): the gate reads the runner's role
+ * and state, assigns `config` and `budgetFallbackActive` every poll, stamps the provider via
+ * runProvider(), and — on a budget reopen — matches runModelPair() against the fallback pair
+ * and calls handBackRun(). Recorded handbacks stand in for the resumable abort the
+ * orchestrator's runners perform. */
+export function budgetFakeRunner(
+  role: string,
+  state: RunnerState,
+  runPair: { provider?: string; model?: string } | null,
+  handbacks: string[],
+  provider = "paid",
+): RoleRunner {
+  const runner = {
+    role,
+    state,
+    runProvider: () => provider,
+    runModelPair: () => (state.running ? runPair : null),
+    handBackRun: () => {
+      handbacks.push(role);
+    },
+    config: {},
+    budgetFallbackActive: false,
+  };
+  return runner as unknown as RoleRunner;
+}
+
+/** The budget gate's reopen scenario's runner set (readers: test/budget-wiring.test.ts and
+ * test/gate-polls.test.ts — twin tests of the same wiring body through applyBudgetGateWiring
+ * and pollTeamGates): feature is in flight on the fallback pair, docs on the primary, and the
+ * director in flight on the fallback but exempt from the handback. The spend figures pair
+ * with the tests' `paidFallbackConfig(10)` cap; the returned handbacks list names the roles
+ * the gate hands back. */
+export function budgetHandbackRig(): { runners: RoleRunner[]; handbacks: string[] } {
+  const handbacks: string[] = [];
+  const featureState = spentRunnerState("feature", 10);
+  featureState.running = true;
+  const docsState = spentRunnerState("docs", 5);
+  docsState.running = true;
+  const directorState = freshRunnerState(DIRECTOR_ROLE);
+  directorState.running = true;
+  const runners = [
+    // In flight on the fallback pair: exactly the run a reopen hands back.
+    budgetFakeRunner("feature", featureState, { provider: "free", model: "qwen-free" }, handbacks),
+    // In flight on the primary: a reopen must not touch it.
+    budgetFakeRunner("docs", docsState, { provider: "paid", model: "gpt-x" }, handbacks),
+    // In flight on the fallback but the director: exempt from the handback, as from the gate.
+    budgetFakeRunner(DIRECTOR_ROLE, directorState, { provider: "free", model: "qwen-free" }, handbacks),
+  ];
+  return { runners, handbacks };
 }
 
 /** Seed each role's state file with non-zero counters plus scheduling fields. Variadic so a

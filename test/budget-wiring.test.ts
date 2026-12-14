@@ -5,50 +5,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
-import type { RoleRunner } from "../src/runner/runner.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
-import type { RunnerState } from "../src/runner/runner-state-types.js";
 import { newTeamGateStates } from "../src/gates/gate-polls.js";
 import { newBudgetGateState, pollBudgetGate } from "../src/gates/budget-gates.js";
 import { applyBudgetGateWiring, budgetPausedSubjects } from "../src/budget/budget-wiring.js";
 import type { TierFallbackMap } from "../src/config/config-fallbacks.js";
 import { readEvents } from "../src/events/event-read.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { spentRunnerState } from "./fixtures/runner-fixtures.js";
+import { budgetFakeRunner, budgetHandbackRig, spentRunnerState } from "./fixtures/runner-fixtures.js";
 import { MODELS_JSON, writeModelsFile } from "./fixtures/models-fixtures.js";
 import { paidFallbackConfig } from "./fixtures/config-fixtures.js";
 import { defaultConfig } from "../src/config/config.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import type { OrchestratorInfo } from "../src/team/team-orchestrator-info-types.js";
 
-/** A minimal runner stand-in, as in test/gate-polls.test.ts: applyBudgetGateWiring assigns its
- * config, sets the cap flag, and — on a budget reopen — matches runModelPair() against the
- * fallback pair and calls handBackRun(). Recorded handbacks stand in for the resumable abort. */
-function fakeRunner(
-  role: string,
-  state: RunnerState,
-  runPair: { provider?: string; model?: string } | null,
-  handbacks: string[],
-): RoleRunner {
-  const runner = {
-    role,
-    state,
-    runModelPair: () => (state.running ? runPair : null),
-    handBackRun: () => {
-      handbacks.push(role);
-    },
-    config: {},
-    budgetFallbackActive: false,
-  };
-  return runner as unknown as RoleRunner;
-}
-
 // A spent maxDailyCostUsd moves the tier to the fallback pair, publishing the chain and a
 // fallback_switched event (the window-triggered move is gone, part 5d/6).
 test("applyBudgetGateWiring: publishes spend/chain info and logs fallback_switched for a cap move", () => {
   const root = tmpdir("budget-wiring-publish-");
   const modelsPath = writeModelsFile(root, MODELS_JSON);
-  const runners = [fakeRunner("feature", spentRunnerState("feature", 10), null, [])];
+  const runners = [budgetFakeRunner("feature", spentRunnerState("feature", 10), null, [])];
   const config = paidFallbackConfig(10);
   const states = newTeamGateStates(config);
   const info: OrchestratorInfo = { pid: process.pid, startedAt: 0, roles: ["feature"] };
@@ -84,21 +60,7 @@ test("applyBudgetGateWiring: publishes spend/chain info and logs fallback_switch
 test("applyBudgetGateWiring: a cap reopen hands in-flight fallback runs back to the primary", () => {
   const root = tmpdir("budget-wiring-handback-");
   const modelsPath = writeModelsFile(root, MODELS_JSON);
-  const handbacks: string[] = [];
-  const featureState = spentRunnerState("feature", 10);
-  featureState.running = true;
-  const docsState = spentRunnerState("docs", 5);
-  docsState.running = true;
-  const directorState = freshRunnerState(DIRECTOR_ROLE);
-  directorState.running = true;
-  const runners = [
-    // In flight on the fallback pair: exactly the run a reopen hands back.
-    fakeRunner("feature", featureState, { provider: "free", model: "qwen-free" }, handbacks),
-    // In flight on the primary: a reopen must not touch it.
-    fakeRunner("docs", docsState, { provider: "paid", model: "gpt-x" }, handbacks),
-    // In flight on the fallback but the director: exempt from the handback, as from the gate.
-    fakeRunner(DIRECTOR_ROLE, directorState, { provider: "free", model: "qwen-free" }, handbacks),
-  ];
+  const { runners, handbacks } = budgetHandbackRig();
   const config = paidFallbackConfig(10);
   const states = newTeamGateStates(config);
   const info: OrchestratorInfo = {
@@ -150,10 +112,10 @@ test("budgetPausedSubjects: a null-pair cap-pause folds the right roles", () => 
     bugfix: { enabled: true, model: "strong" },
   };
   const runners = [
-    fakeRunner("feature", freshRunnerState("feature"), null, []),
-    fakeRunner("bugfix", freshRunnerState("bugfix"), null, []),
-    fakeRunner("docs", freshRunnerState("docs"), null, []),
-    fakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
+    budgetFakeRunner("feature", freshRunnerState("feature"), null, []),
+    budgetFakeRunner("bugfix", freshRunnerState("bugfix"), null, []),
+    budgetFakeRunner("docs", freshRunnerState("docs"), null, []),
+    budgetFakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
   ];
   const free = { provider: "free", model: "qwen-free" };
   const pausedTiers: TierFallbackMap = {
@@ -210,9 +172,9 @@ test("a mixed free/priced team holds only the priced tier's roles at the cap (BU
   config.roles.feature = { enabled: true, model: "strong" };
   config.roles.docs = { enabled: true, model: "small" };
   const runners = [
-    fakeRunner("feature", freshRunnerState("feature"), null, []),
-    fakeRunner("docs", freshRunnerState("docs"), null, []),
-    fakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
+    budgetFakeRunner("feature", freshRunnerState("feature"), null, []),
+    budgetFakeRunner("docs", freshRunnerState("docs"), null, []),
+    budgetFakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
   ];
   const state = newBudgetGateState(config);
   const over = [spentRunnerState("feature", 10)]; // spend at the cap

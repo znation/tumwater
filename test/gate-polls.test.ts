@@ -13,12 +13,11 @@ import { defaultConfig } from "../src/config/config.js";
 import { DIRECTOR_ROLE } from "../src/roles/roles.js";
 import { RoleRunner } from "../src/runner/runner.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
-import type { RunnerState } from "../src/runner/runner-state-types.js";
 import { newTeamGateStates, pollTeamGates } from "../src/gates/gate-polls.js";
 import { BYTES_PER_GB } from "../src/gates/disk-gates.js";
 import { readEvents } from "../src/events/event-read.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { spentRunnerState } from "./fixtures/runner-fixtures.js";
+import { budgetFakeRunner, budgetHandbackRig, spentRunnerState } from "./fixtures/runner-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
 import { orchestratorStatePath } from "../src/paths.js";
 import { MODELS_JSON, writeModelsFile } from "./fixtures/models-fixtures.js";
@@ -119,48 +118,11 @@ test("pollTeamGates: a breaker trip pauses instance 1 under its feature-1 key, n
   );
 });
 
-/** A minimal runner stand-in: pollTeamGates only reads a runner's role and state,
- * assigns its config, and — on a budget reopen — matches runModelPair() against the
- * fallback pair and calls handBackRun(). Recorded handbacks stand in for the real
- * resumable abort the orchestrator's runners perform. */
-function fakeRunner(
-  role: string,
-  state: RunnerState,
-  runPair: { provider?: string; model?: string } | null,
-  handbacks: string[],
-  provider = "paid",
-): RoleRunner {
-  const runner = {
-    role,
-    state,
-    runProvider: () => provider,
-    runModelPair: () => (state.running ? runPair : null),
-    handBackRun: () => {
-      handbacks.push(role);
-    },
-  };
-  return runner as unknown as RoleRunner;
-}
-
 test("pollTeamGates: a budget reopen hands in-flight fallback runs back to the primary", () => {
   const root = tmpdir("gate-polls-budget-");
   const modelsPath = writeModelsFile(root, MODELS_JSON);
 
-  const handbacks: string[] = [];
-  const featureState = spentRunnerState("feature", 10);
-  featureState.running = true;
-  const docsState = spentRunnerState("docs", 5);
-  docsState.running = true;
-  const directorState = freshRunnerState(DIRECTOR_ROLE);
-  directorState.running = true;
-  const runners = [
-    // In flight on the fallback pair: exactly the run a reopen hands back.
-    fakeRunner("feature", featureState, { provider: "free", model: "qwen-free" }, handbacks),
-    // In flight on the primary: a reopen must not touch it.
-    fakeRunner("docs", docsState, { provider: "paid", model: "gpt-x" }, handbacks),
-    // In flight on the fallback but the director: exempt from the handback, as from the gate.
-    fakeRunner(DIRECTOR_ROLE, directorState, { provider: "free", model: "qwen-free" }, handbacks),
-  ];
+  const { runners, handbacks } = budgetHandbackRig();
 
   const config = paidFallbackConfig(10);
 
@@ -208,7 +170,7 @@ test("pollTeamGates: fallback_switched is logged once per chain change and orche
   const root = tmpdir("gate-polls-chain-");
   const modelsPath = writeModelsFile(root, MODELS_JSON);
   const now = Date.now();
-  const runners = [fakeRunner("feature", spentRunnerState("feature", 10), null, [], "claude")];
+  const runners = [budgetFakeRunner("feature", spentRunnerState("feature", 10), null, [], "claude")];
   const config = paidFallbackConfig(10);
   const states = newTeamGateStates(config);
   const info: Record<string, unknown> = { pid: process.pid, startedAt: 0, roles: ["feature"] };
@@ -237,9 +199,9 @@ test("pollTeamGates: capPaused reflects maxDailyCostUsdPerRole; an absent key yi
   config.maxDailyCostUsdPerRole = { docs: 0.5, coverage: 0 };
   const docsState = spentRunnerState("docs", 0.5);
   const runners = [
-    fakeRunner("docs", docsState, null, []),
-    fakeRunner("coverage", freshRunnerState("coverage"), null, []),
-    fakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
+    budgetFakeRunner("docs", docsState, null, []),
+    budgetFakeRunner("coverage", freshRunnerState("coverage"), null, []),
+    budgetFakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
   ];
 
   const states = newTeamGateStates(config);
@@ -294,9 +256,9 @@ test("pollTeamGates: budgetPausedRoles holds the tiers that resolved to pause, a
   const atCap = spentRunnerState("docs", 10);
   const planState = spentRunnerState("plan", 1);
   const runners = [
-    fakeRunner("docs", atCap, null, []), // small tier: borrows small's pair
-    fakeRunner("plan", planState, null, []), // strong tier: resolves to pause
-    fakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
+    budgetFakeRunner("docs", atCap, null, []), // small tier: borrows small's pair
+    budgetFakeRunner("plan", planState, null, []), // strong tier: resolves to pause
+    budgetFakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
   ];
 
   const states = newTeamGateStates(config);
@@ -318,7 +280,7 @@ test("pollTeamGates: budgetPausedRoles holds the tiers that resolved to pause, a
 
   // Under the cap: nobody is held.
   const under = spentRunnerState("docs", 1);
-  const underCtx = { ...ctx, runners: [fakeRunner("docs", under, null, []), runners[1]!, runners[2]!] };
+  const underCtx = { ...ctx, runners: [budgetFakeRunner("docs", under, null, []), runners[1]!, runners[2]!] };
   const second = pollTeamGates(newTeamGateStates(config), underCtx);
   assert.equal(second.budgetPausedRoles.size, 0);
 
@@ -347,10 +309,10 @@ test("pollTeamGates: roleQuietHeld names the roles their own quiet window holds;
   const config = defaultConfig();
   config.quietHoursPerRole = { docs: "00:00-23:59", coverage: "", qa: "23:00-07:00" };
   const runners = [
-    fakeRunner("docs", freshRunnerState("docs"), null, []),
-    fakeRunner("coverage", freshRunnerState("coverage"), null, []),
-    fakeRunner("qa", freshRunnerState("qa"), null, []),
-    fakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
+    budgetFakeRunner("docs", freshRunnerState("docs"), null, []),
+    budgetFakeRunner("coverage", freshRunnerState("coverage"), null, []),
+    budgetFakeRunner("qa", freshRunnerState("qa"), null, []),
+    budgetFakeRunner(DIRECTOR_ROLE, freshRunnerState(DIRECTOR_ROLE), null, []),
   ];
   const ctx = {
     root,
