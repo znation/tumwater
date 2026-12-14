@@ -28,7 +28,7 @@ import {
 import { eventTypeLabel } from "../events/event-labels.js";
 import { currentModeId } from "./acp-session-open.js";
 import { agentMessageChunk, currentModeUpdate, toolCall, toolCallUpdate } from "./acp-updates.js";
-import { mergeCard, questionCard, runCard, teamCard, teamStateOf, type TumwaterCard } from "./acp-cards.js";
+import { mergeCard, questionCard, runCard, teamCard, teamStateOf, type RunCardExtras, type TumwaterCard } from "./acp-cards.js";
 
 /** The `feed` option's levels, quietest first. Exported for the reattach state store
  * (src/acp/acp-session-state.ts), which persists the level verbatim. */
@@ -143,13 +143,7 @@ function runCardId(ev: HarnessEvent, ts: number): string {
 /** The run card's closing payload: the result, its summary or error, and the run's cost and
  * span when the event recorded them. The live feed's run_end branches and the closed-agent
  * watcher's run_end card both carry it, so a run's closing card reads the same on either path. */
-function runCardExtras(ev: HarnessEvent, result: string | undefined): {
-  result?: string;
-  summary?: string;
-  costUsd?: number;
-  durationMs?: number;
-  error?: string;
-} {
+function runCardExtras(ev: HarnessEvent, result: string | undefined): RunCardExtras {
   return {
     ...(result !== undefined ? { result } : {}),
     ...(ev.summary !== undefined ? { summary: textOr(ev.summary) } : {}),

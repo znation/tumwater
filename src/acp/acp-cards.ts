@@ -36,6 +36,19 @@ interface PromptCard {
 /** One run's card states, the tool-card vocabulary the feed's run cards use. */
 type RunCardState = "in_progress" | "completed" | "failed";
 
+/** The optional fields a run card's closing payload carries beyond its source, number and
+ * state: the result, its summary or error, and the run's cost and span when the event
+ * recorded them. One home for the shape: the live feed's run_end and the closed-agent
+ * watcher's run_end card both build their closing card from it (acp-feed.ts's
+ * runCardExtras/runEndCardFor), so the two paths cannot drift apart field by field. */
+export interface RunCardExtras {
+  result?: string;
+  summary?: string;
+  costUsd?: number;
+  durationMs?: number;
+  error?: string;
+}
+
 /** One run, updated in place: it opens at the run's start and closes at its end. */
 interface RunCard {
   id: string;
@@ -45,12 +58,7 @@ interface RunCard {
     source: string;
     run: number;
     state: RunCardState;
-    result?: string;
-    summary?: string;
-    costUsd?: number;
-    durationMs?: number;
-    error?: string;
-  };
+  } & RunCardExtras;
 }
 
 /** The reviewer's verdict values the gate card carries (`parseVerdict`'s own pair), or null
@@ -120,12 +128,7 @@ export function runCard(fields: {
   source: string;
   run: number;
   state: RunCardState;
-  result?: string;
-  summary?: string;
-  costUsd?: number;
-  durationMs?: number;
-  error?: string;
-}): RunCard {
+} & RunCardExtras): RunCard {
   return {
     id: fields.id,
     kind: "tumwater-run",
