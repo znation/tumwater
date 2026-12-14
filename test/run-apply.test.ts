@@ -790,6 +790,36 @@ test("applyRunOutcome: a reverted run grows the reverted streak; any other outco
   assert.equal(c.revertedStreak, 0, "a cut-off-only no_change resets it");
 });
 
+test("applyRunOutcome: a high-friction run grows the friction streak; any outcome without the flag resets it", () => {
+  const cfg = testConfig();
+  // The flag is true-only whatever the run's result (frictionSnapshot sets it past both
+  // thrash thresholds), so a friction run that ends `changed` grows the streak — unlike
+  // noChangeStreak, which only a `no_change` result grows.
+  const s = freshRunnerState("feature");
+  applyRunOutcome(s, cfg, "feature", { result: "changed", highFriction: true });
+  assert.equal(s.frictionStreak, 1);
+  applyRunOutcome(s, cfg, "feature", { result: "changed", highFriction: true });
+  assert.equal(s.frictionStreak, 2);
+  // An outcome without the flag resets it to 0 — a streak that only `no_change` grew, or
+  // that a friction run reset, fails this pin.
+  const p = freshRunnerState("feature");
+  p.frictionStreak = 2;
+  applyRunOutcome(p, cfg, "feature", { result: "no_change" });
+  assert.equal(p.frictionStreak, 0);
+  for (const result of ["changed", "queued", "error", "skipped"] as const) {
+    const r = freshRunnerState("feature");
+    r.frictionStreak = 2;
+    applyRunOutcome(r, cfg, "feature", { result });
+    assert.equal(r.frictionStreak, 0, `${result} without the flag resets the friction streak`);
+  }
+  // The flag rides alongside the other outcome flags: a friction run that also cut off
+  // still grows it (the cut-off arm and this one read different fields).
+  const c = freshRunnerState("feature");
+  applyRunOutcome(c, cfg, "feature", { result: "no_change", cutOff: true, highFriction: true });
+  assert.equal(c.frictionStreak, 1);
+  assert.equal(c.cutOffStreak, 1);
+});
+
 test("applyRunOutcome: a no_change run grows the no-change streak; any other result resets it", () => {
   const cfg = testConfig();
   // A no_change run increments the streak, from absent or from a prior count.

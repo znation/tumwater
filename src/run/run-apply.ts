@@ -87,6 +87,14 @@ export const CUT_OFF_STREAK_WARN = 2;
  * CUT_OFF_STREAK_WARN. One sensible default, no knob. */
 export const REVERTED_STREAK_WARN = 2;
 
+/** The bar the resting cell's ` · high friction ×N` suffix shares: two or more consecutive
+ * high-friction runs is an episode; one is ordinary — the same "two is a pattern, one is
+ * ordinary" rationale as CUT_OFF_STREAK_WARN. The status cell is the shared home: unlike the
+ * cut-off and reverted streaks it carries no resume-limit or breaker action, and the day
+ * report's per-role ranking ("High-friction runs by role") is its doctor-side surface — no
+ * doctor twin row. One sensible default, no knob. */
+export const FRICTION_STREAK_WARN = 2;
+
 /** Resumes granted to one quiet-kill streak before the role abandons the starved pi session
  * and takes a fresh run on the idle ladder. A session the backend defers past the quiet
  * watchdog every attempt would otherwise re-send the same input immediately and forever,
@@ -96,8 +104,8 @@ export const REVERTED_STREAK_WARN = 2;
 export const QUIET_KILL_RESUME_LIMIT = 3;
 
 /** Bump a streak counter to `current + 1` when `hit`, and reset it to 0 otherwise — the one
- * home of the shared streak shape in applyRunOutcome (cut-off, quiet-kill, no-change, skipped
- * and self-check-reverted), so each counts identically. (The consecutive-error streak
+ * home of the shared streak shape in applyRunOutcome (cut-off, quiet-kill, no-change, skipped,
+ * self-check-reverted and high-friction), so each counts identically. (The consecutive-error streak
  * does NOT share it: it resumes from a `queued`-ended run rather than resetting, so it
  * keeps its own longer arm.) */
 function bumpOrResetStreak(current: number | undefined, hit: boolean | undefined): number {
@@ -136,6 +144,14 @@ function applyRunStreaks(s: RunnerState, outcome: RunOutcome): void {
   s.cutOffStreak = bumpOrResetStreak(s.cutOffStreak, outcome.cutOff);
   // A reverted run is also a `no_change`, but only the discarded-work subset grows this count.
   s.revertedStreak = bumpOrResetStreak(s.revertedStreak, outcome.selfCheckReverted === true);
+  // The friction streak counts consecutive high-friction runs (the flag run-stage.ts's
+  // frictionSnapshot sets past BOTH thrash thresholds — authoring turns and wall clock). The
+  // flag is true-only on the outcome whatever the run's result, so any other outcome resets it,
+  // the cut-off arm's shape; a friction run that ends `changed` grows it, unlike noChangeStreak,
+  // which only a `no_change` result grows. Observational only — the resting cell's
+  // ` · high friction ×N` suffix (status-model.ts rolePhase) is its live surface, and nothing
+  // warns off it.
+  s.frictionStreak = bumpOrResetStreak(s.frictionStreak, outcome.highFriction === true);
   // The error streak counts consecutive failed runs; any other result resets it
   // (BUGS.md 2026-09-15: 44 identical failures raised no alarm). A run whose leftover
   // recovery re-pinned a pin its last merge failed counts too, even though the run

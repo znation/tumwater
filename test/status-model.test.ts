@@ -357,10 +357,31 @@ test("rolePhase names a consecutive no-change streak on the resting state cell",
   s.revertedStreak = 3;
   s.cutOffStreak = 2;
   assert.equal(rolePhase(s, true), "sleeping (for 1h) · cut off ×2 · self-check reverted ×3");
-  // Both absent renders the ordinary label byte-identically.
+  // A high-friction streak is the third named cause: a friction run is not necessarily a
+  // no_change (friction runs usually end changed or queued), so friction names the costly
+  // cause exactly where cut-off and reverted do — after them, before the no-change fallback.
+  s.frictionStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · cut off ×2 · self-check reverted ×3 · high friction ×2");
+  // Friction alone at 2+ replaces the plain no-change fragment it also feeds; N=1 is
+  // ordinary — no fragment, the plain cell.
+  delete s.revertedStreak;
+  delete s.cutOffStreak;
+  delete s.noChangeStreak;
+  s.frictionStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · high friction ×2");
+  s.frictionStreak = 1;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h)");
+  s.noChangeStreak = 3;
+  s.frictionStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · high friction ×2", "friction replaces the plain no-change fragment");
+  // Friction with cut-off at 2+ shows both, cut-off first (the order the suffix names).
+  s.cutOffStreak = 2;
+  assert.equal(rolePhase(s, true), "sleeping (for 1h) · cut off ×2 · high friction ×2");
+  // All absent renders the ordinary label byte-identically.
   delete s.cutOffStreak;
   delete s.noChangeStreak;
   delete s.revertedStreak;
+  delete s.frictionStreak;
   assert.equal(rolePhase(s, true), "sleeping (for 1h)");
   // A dormant role's idle/skip labels carry it too.
   const idle = freshRunnerState("feature");

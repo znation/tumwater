@@ -514,7 +514,9 @@ longer describe what runs.
   no_change), so the operator sees the episode before the harness abandons the task. The
   same resting cell shows ` · self-check reverted ×N` when a role's consecutive
   self-check-reverted streak stands at 2+ (a reverted run is itself a no_change); both
-  fragments appear together when both streaks are at 2+.
+  fragments appear together when both streaks are at 2+, and the same cell shows
+  ` · high friction ×N` when consecutive runs each burned past both thrash thresholds
+  (authoring turns and wall clock) — the costly-work episode the friction flag names.
 - **Match clients to slots, or prefix caches thrash**: each server slot keeps the KV prefix of
   the last request it served. Keep the number of concurrent tumwater clients — `maxConcurrent`
   plus one for the director's bypass — at or below the server's slot count. One client over, and

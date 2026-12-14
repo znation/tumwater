@@ -110,6 +110,14 @@ export interface RunnerState {
    * instead of a run of quiet `no change`s. Reset by any outcome that is not a reverted run.
    * Absent on states written before the field existed — reads as 0. */
   revertedStreak?: number;
+  /** Consecutive runs flagged high-friction — the authoring burned past BOTH thrash thresholds
+   * (turns and wall clock, run-stage.ts's frictionSnapshot). Observational only — the resting
+   * cell's ` · high friction ×N` suffix (status-model.ts rolePhase) — so a role whose recent
+   * runs each cost a fortune reads that way live, not just in the after-the-fact day report.
+   * The flag is true-only whatever the run's result, so a friction run ending `changed` grows
+   * it. Reset by any outcome without the flag. Absent on states written before the field
+   * existed — reads as 0. */
+  frictionStreak?: number;
   /** Consecutive runs ended by the quiet watchdog (`quiet_killed`). Bounds quiet-kill
    * resumes: while at or under the limit the runner resumes the starved session promptly,
    * past it the runner abandons the session and takes a fresh run on the idle ladder, so a

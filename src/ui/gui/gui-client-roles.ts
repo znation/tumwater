@@ -154,18 +154,22 @@ export const GUI_CLIENT_ROLES_JS = String.raw`
     const backoff = next.startsWith("sleeping ") ? "sleeping — next check in " + next.slice(9) : "";
     // A yield-scaled clock: the role's recent runs merged nothing, so it runs less often.
     const note = slowed ? " · slowed ×" + slowed[1] + ", nothing merged lately" : "";
-    // The consecutive cut-off, self-check reverted, and no-change streaks (status-payload
-    // cutOffStreak/revertedStreak/noChangeStreak, mirrored from status-model rolePhase's
-    // suffix): how many completed runs in a row hit the context ceiling, were reverted by the
-    // pre-queue self-check fix-up, or returned nothing to do. Shown only on a resting idle cell
+    // The consecutive cut-off, self-check reverted, high-friction, and no-change streaks
+    // (status-payload cutOffStreak/revertedStreak/frictionStreak/noChangeStreak, mirrored from
+    // status-model rolePhase's suffix): how many completed runs in a row hit the context
+    // ceiling, were reverted by the pre-queue self-check fix-up, burned past both thrash
+    // thresholds, or returned nothing to do. Shown only on a resting idle cell
     // (sleeping/queued/idle/deferred) — never on live work, a pause, a failure, or main-red,
     // which the status label likewise leaves bare. A cut-off run is also a no_change and so is
     // a reverted one, so either streak at 2+ wins over the plain no-change fragment; a cut-off
-    // and a reverted streak at 2+ both show. Observational only, like the phase text.
+    // and a reverted streak at 2+ both show. A high-friction run is not necessarily a
+    // no_change, so its fragment sits with the named causes. Observational only, like the
+    // phase text.
     const resting = ["sleeping", "queued", "idle", "deferred"].includes(info.key);
     const parts = [];
     if (resting && (l.cutOffStreak || 0) >= 2) parts.push("cut off ×" + l.cutOffStreak);
     if (resting && (l.revertedStreak || 0) >= 2) parts.push("self-check reverted ×" + l.revertedStreak);
+    if (resting && (l.frictionStreak || 0) >= 2) parts.push("high friction ×" + l.frictionStreak);
     if (parts.length === 0 && resting && (l.noChangeStreak || 0) >= 2) parts.push("no change ×" + l.noChangeStreak);
     const streak = parts.length === 0 ? "" : " · " + parts.join(" · ");
     if (info.key === "sleeping") return (backoff || (next === "-" ? "" : next === "now" ? "wakes now" : "wakes in " + next)) + note + streak;

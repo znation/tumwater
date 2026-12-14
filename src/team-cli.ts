@@ -97,10 +97,10 @@ function boundedView(lines: readonly string[]): string {
  * `lastRunEndedAt` is not a positive number — a corrupt stamp heals to 0, which every other
  * renderer reads as "never"), or null when the row carries no lastResult. The label goes
  * through the same displayText as a claim title, so a hand-edited state file cannot inject
- * terminal controls. A cut-off streak and a self-check reverted streak at 2+ both win over
- * the no-change streak, matching the status table's resting cell. */
+ * terminal controls. A cut-off streak, a self-check reverted streak and a high-friction streak
+ * at 2+ all win over the no-change streak, matching the status table's resting cell. */
 function lastOutcomeText(
-  row: { lastResult?: string; lastRunEndedAt?: number; cutOffStreak?: number; noChangeStreak?: number; revertedStreak?: number },
+  row: { lastResult?: string; lastRunEndedAt?: number; cutOffStreak?: number; noChangeStreak?: number; revertedStreak?: number; frictionStreak?: number },
   now: number,
 ): string | null {
   if (!row.lastResult) return null;

@@ -203,6 +203,11 @@ function roleScheduleFields(s: RoleState) {
     // many completed runs in a row were discarded by the self-check fix-up. The dashboard's
     // phaseDetailBase re-derives the ` · self-check reverted ×N` suffix from this number.
     revertedStreak: s.revertedStreak ?? 0,
+    // The consecutive high-friction streak (run-apply.ts applyRunOutcome's frictionStreak, an
+    // observational counter parallel to the others): how many completed runs in a row burned
+    // past both thrash thresholds (authoring turns and wall clock). The dashboard's
+    // phaseDetailBase re-derives the ` · high friction ×N` suffix from this number.
+    frictionStreak: s.frictionStreak ?? 0,
   };
 }
 

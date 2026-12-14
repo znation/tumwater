@@ -91,6 +91,14 @@ test("the second line names a consecutive no-change streak on a resting idle cel
   assert.equal(phaseDetail(l({ noChangeStreak: 2, revertedStreak: 2 }), info, { running: true }), "wakes in 2m · self-check reverted ×2");
   assert.equal(phaseDetail(l({ noChangeStreak: 2, cutOffStreak: 2, revertedStreak: 3 }), info, { running: true }), "wakes in 2m · cut off ×2 · self-check reverted ×3");
   assert.equal(phaseDetail(l({ noChangeStreak: 2, revertedStreak: 1 }), info, { running: true }), "wakes in 2m · no change ×2");
+  // A high-friction streak at 2+ is the third named cause: it replaces the no-change
+  // fragment (a friction run is not necessarily a no_change) and shows after cut-off and
+  // reverted, matching the phase text's order.
+  assert.equal(phaseDetail(l({ frictionStreak: 2 }), info, { running: true }), "wakes in 2m · high friction ×2");
+  assert.equal(phaseDetail(l({ frictionStreak: 1 }), info, { running: true }), "wakes in 2m");
+  assert.equal(phaseDetail(l({ noChangeStreak: 3, frictionStreak: 2 }), info, { running: true }), "wakes in 2m · high friction ×2");
+  assert.equal(phaseDetail(l({ noChangeStreak: 2, cutOffStreak: 2, frictionStreak: 2 }), info, { running: true }), "wakes in 2m · cut off ×2 · high friction ×2");
+  assert.equal(phaseDetail(l({ cutOffStreak: 2, revertedStreak: 3, frictionStreak: 2 }), info, { running: true }), "wakes in 2m · cut off ×2 · self-check reverted ×3 · high friction ×2");
   // Live work, a pause, and a failure never carry the streak: a running role's streak is
   // stale until the run ends, and the status label leaves those cells bare too.
   const working = { key: "working", label: "Working", tone: "blue", live: true, detail: "3m · turn 4" };
@@ -133,6 +141,14 @@ test("a suffixed phase still parses to its real key, and the streak renders once
     phaseInfo("due · self-check reverted ×2"), { running: true }), "starts on the next poll · self-check reverted ×2");
   assert.equal(phaseDetail({ phase: "idle: no unclaimed plans · cut off ×2 · self-check reverted ×3", noChangeStreak: 2, cutOffStreak: 2, revertedStreak: 3 },
     phaseInfo("idle: no unclaimed plans · cut off ×2 · self-check reverted ×3"), { running: true }), "no unclaimed plans · cut off ×2 · self-check reverted ×3");
+  // The high-friction fragment strips the same way, alone and after the other two, so the
+  // idle/deferred detail does not carry it twice.
+  assert.equal(phaseInfo("sleeping (for 1h) · high friction ×2").key, "sleeping");
+  assert.equal(phaseInfo("idle: no unclaimed plans · high friction ×2").detail, "no unclaimed plans");
+  assert.equal(phaseDetail({ phase: "idle: no unclaimed plans · high friction ×2", frictionStreak: 2 },
+    phaseInfo("idle: no unclaimed plans · high friction ×2"), { running: true }), "no unclaimed plans · high friction ×2");
+  assert.equal(phaseDetail({ phase: "idle: no unclaimed plans · cut off ×2 · high friction ×2", cutOffStreak: 2, frictionStreak: 2 },
+    phaseInfo("idle: no unclaimed plans · cut off ×2 · high friction ×2"), { running: true }), "no unclaimed plans · cut off ×2 · high friction ×2");
   // A suffixed phase with a missing/zero streak parses clean and renders no suffix at all.
   assert.equal(phaseDetail({ phase: "due · no change ×3", nextRunAt: now - 5_000, backoffSeconds: 0 },
     phaseInfo("due · no change ×3"), { running: true }), "starts on the next poll");
