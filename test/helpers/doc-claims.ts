@@ -25,9 +25,11 @@ export function collapsedDocText(file: string): string {
  * test/docs-cli-steer-prompt.test.ts, test/docs-cli-control-holds.test.ts,
  * test/docs-cli-control-actions.test.ts,
  * test/docs-cli-steer-backlog-list.test.ts, test/docs-cli-watch-team.test.ts,
- * and the how-it-works pins for backlog-files,
- * configuration, gh-spawn, interruptions, merge-pipeline, more-controls, prompts,
- * scheduling, setup-run and spend. */
+ * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-configuration.test.ts,
+ * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-interruptions.test.ts,
+ * test/docs-how-it-works-merge-pipeline.test.ts, test/docs-how-it-works-more-controls.test.ts,
+ * test/docs-how-it-works-prompts.test.ts, test/docs-how-it-works-scheduling.test.ts,
+ * test/docs-how-it-works-setup-run.test.ts and test/docs-how-it-works-spend.test.ts. */
 export function quotedClaim(text: string, label: string, pattern: RegExp): RegExpMatchArray {
   const match = pattern.exec(text);
   assert.ok(match, `${label}: the doc no longer contains /${pattern.source}/`);
