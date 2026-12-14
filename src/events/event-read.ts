@@ -40,8 +40,9 @@ export function parseEventLine(line: string): HarnessEvent | null {
  * not enough either, because JSON's `1e16` parses to a finite number past Date's range whose
  * Date is likewise Invalid: the quota window's fold counted such a stamp as a merge inside the
  * window forever, since `ts >= cutoff` holds for any `now` and the record never ages out.
- * isDateInstant is the one home of the range test; eventDayKey and the maintenance quota's
- * window both read through here, so a corrupt stamp reads as no data everywhere. */
+ * isDateInstant is the one home of the range test; eventDayKey, the run pairing's timestamp
+ * reads (runStartEvents' filter and runSpanMs' end guard), and the maintenance quota's window
+ * all read through here, so a corrupt stamp reads as no data everywhere. */
 export function eventTs(ev: HarnessEvent): number | null {
   const ts = finiteNumber(ev.ts, null);
   return ts === null || !isDateInstant(ts) ? null : ts;
@@ -109,8 +110,9 @@ export function eventUsage(ev: HarnessEvent): { tokens: number; costUsd: number;
  * (runStartMap), the models (runStartModelMap), and the run drill-down's duration
  * (history/run-detail-data.ts uses runSpanMs' key). A run_start whose `ts` carries no usable
  * instant (eventTs — absent, non-finite, or a finite past Date's ±8.64e15 ms range, like a
- * hand edit's `1e16`) is as unusable as an absent one and adds no entry, so every entry is a
- * real start the projections below can trust. Private: external
+ * hand edit's `1e16`) is as unusable as an absent one and adds no entry either (the same "a
+ * torn or hand-edited line carries no usable timestamp" policy eventRun/eventUsage apply to
+ * their fields), so every entry is a real start the projections below can trust. Private: external
  * consumers read one of the projections, not this raw pairing. */
 function runStartEvents(events: HarnessEvent[]): Map<string, HarnessEvent> {
   const starts = new Map<string, HarnessEvent>();
@@ -144,7 +146,9 @@ export function runStartTs(ev: HarnessEvent, starts: Map<string, number>): numbe
  * different notions of a run's span. A run_end whose start is not in `events` (log rotation
  * cut it, or the run was skipped before any start logged) has no entry; callers decide what an
  * unpaired end costs. Lives in the read module, not in a ui module, so core collectors can
- * share it without a core→ui import. */
+ * share it without a core→ui import. Every entry arrives pre-filtered: runStartEvents pairs
+ * only starts whose `ts` passed eventTs, the usable-instant home, so this floor only guards
+ * the extraction. */
 export function runStartMap(events: HarnessEvent[]): Map<string, number> {
   const starts = new Map<string, number>();
   for (const [key, e] of runStartEvents(events)) starts.set(key, finiteNumber(e.ts, 0));
@@ -156,9 +160,9 @@ export function runStartMap(events: HarnessEvent[]): Map<string, number> {
  * whose `model` is a non-empty string sets the key to it, and any other `run_start` for that key
  * clears it, so the LAST start for a run number decides and a run number reused after
  * `reset-counters` never inherits the earlier run's model. Every other event type leaves the map
- * untouched. Mutates `models`; no return. Takes no `ts` guard: the batch read filters
- * unusable-timestamped starts through runStartEvents, and each streaming caller applies its own
- * window filter before calling, so the guard would be spelled twice here. */
+ * untouched. Mutates `models`; no return. Takes no `ts` guard: the batch read filters starts
+ * whose `ts` is not a usable instant through runStartEvents, and each streaming caller applies
+ * its own window filter before calling, so the guard would be spelled twice here. */
 export function applyRunStartModel(models: Map<string, string>, ev: HarnessEvent): void {
   if (ev.type !== "run_start") return;
   const key = runStartKey(ev);
@@ -172,8 +176,8 @@ export function applyRunStartModel(models: Map<string, string>, ev: HarnessEvent
  * config-views.ts's backendQualifiedSelector). A run_start with no `model`, or an empty or
  * non-string one, leaves no entry, so `tumwater history`'s model cell renders empty for a start
  * that named none — exactly the empty-usage convention applied to cells. The pairing rule itself
- * is applyRunStartModel's; this is the whole-list read of it. The usable-`ts` guard rides
- * runStartEvents, the one home of the pairing. */
+ * is applyRunStartModel's; this is the whole-list read of it. The usable-instant guard (eventTs)
+ * rides runStartEvents, the one home of the pairing. */
 export function runStartModelMap(events: HarnessEvent[]): Map<string, string> {
   const models = new Map<string, string>();
   for (const e of runStartEvents(events).values()) applyRunStartModel(models, e);
@@ -198,8 +202,8 @@ export function runStartModel(ev: HarnessEvent, models: Map<string, string>): st
  * digest prices it as 0, history renders it as "—", run detail omits the duration. The end's
  * guard is the same usable-instant test eventTs holds for every event stamp: finiteness alone
  * once let a JSON `1e16` through to the span arithmetic, where `Math.max(0, 1e16 - start)`
- * priced a corrupt line as a 317,000-year run, and before eventTs the bare
- * `Math.max(0, undefined - start)` NaN folded into the digest's agent-hour totals. */
+ * priced a corrupt line as a 317,000-year run, and the bare `Math.max(0, undefined - start)`
+ * NaN folded into the digest's `runDurationMs` agent-hour totals — `NaN ?? 0` is still NaN. */
 export function runSpanMs(ev: HarnessEvent, starts: Map<string, number>): number | null {
   const startTs = runStartTs(ev, starts);
   const endTs = eventTs(ev);

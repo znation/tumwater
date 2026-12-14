@@ -5,7 +5,7 @@
  * out of role-view.ts so the collector stays a thin spread of named helpers. */
 
 import type { RoleViewPayload } from "./role-view-types.js";
-import { eventRole, eventUsage, readEvents, runStartModel, runStartModelMap } from "../events/event-read.js";
+import { eventRole, eventTs, eventUsage, readEvents, runStartModel, runStartModelMap } from "../events/event-read.js";
 import { runUsageText } from "../events/event-format-fragments.js";
 import { finiteNumber } from "../files/json-object.js";
 
@@ -33,13 +33,14 @@ export function historyOf(
   const runModels = runStartModelMap(events);
   const runEnds = events.filter((ev) => ev.type === "run_end" && eventRole(ev) === role);
   // The event log is read without a shape filter, so a torn or hand-edited run_end line can
-  // carry a non-numeric ts/durationMs or an empty result — the same foreign shape every other
-  // consumer guards with finiteNumber. A line with no usable ts or result is as unusable as
-  // an absent one (the same "a torn line carries no usable timestamp" rule eventRun/runStartMap
-  // apply), so it contributes no outcome; a non-numeric durationMs is dropped like a missing one.
+  // carry a foreign ts/durationMs or an empty result: every consumer guards ts through eventTs
+  // (the usable-instant home — a finite-but-past-Date-range `1e16` reads as no timestamp) and
+  // durationMs through finiteNumber. A line with no usable ts or result is as unusable as an
+  // absent one, so it contributes no outcome; a non-numeric durationMs is dropped like a
+  // missing one.
   const recentOutcomes = runEnds
     .filter((ev) => {
-      return finiteNumber(ev.ts, null) !== null && typeof ev.result === "string" && ev.result !== "";
+      return eventTs(ev) !== null && typeof ev.result === "string" && ev.result !== "";
     })
     .slice(-8)
     .map((ev) => {
@@ -67,7 +68,7 @@ export function historyOf(
   // report's zero-means-absent convention).
   const usage = runEnds.reduce<{ tokens: number; costUsd: number; notionalCostUsd: number; promptTokens: number; cacheReadTokens: number; preEditPromptTokens: number }>(
     (acc, ev) => {
-      if (finiteNumber(ev.ts, null) === null) return acc;
+      if (eventTs(ev) === null) return acc;
       const u = eventUsage(ev);
       acc.tokens += u.tokens;
       acc.costUsd += u.costUsd;

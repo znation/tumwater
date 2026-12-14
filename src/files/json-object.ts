@@ -34,7 +34,9 @@ export function stringList(value: unknown): string[] {
  * NaN costUsd makes every budget-cap comparison false, so the cap never trips) — the one
  * home of the "the field is the number or it is nothing" read. The call sites, by the
  * fallback each passes: event-read.ts's eventRun (run → 0), eventUsage (tokens, costUsd →
- * 0), eventTs (ts → null), runStartMap (ts → 0, on starts eventTs already passed);
+ * 0), eventTs (ts → null — the usable-instant home the run pairing, the span's end guard,
+ * and the role view's history fold read through), and runStartMap (ts → 0, on starts eventTs
+ * already passed); roles/role-view-history.ts's historyOf (durationMs → null);
  * event-format-fragments.ts's elapsed (ms → null), gigabytes (v → 0), minutes (ms → 0), and
  * waitedSpan (waitedMs → 0); phrases.ts's commitsBehindPhrase (aheadCommits → 0) and
  * budgetPhrase (spentUsd, capUsd → 0); event-format-image-restart.ts's restart (abortedRuns →

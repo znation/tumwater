@@ -958,6 +958,24 @@ test("a torn run_end line (no usable ts/result/duration) contributes no recent o
   assert.equal(newest.durationMs, 10_000); // a valid duration rides along
 });
 
+test("a run_end whose ts is finite but past Date's range contributes no outcome and no spend", () => {
+  // The torn-line drop rule, applied through eventTs (the usable-instant home): a hand-edited
+  // `1e16` — finite, but one digit past Date's ±8.64e15 ms range, year 318870 — carries no
+  // usable timestamp, so the row surfaces no outcome and its usage folds into nothing, the
+  // same as a torn ts.
+  const dir = root();
+  const now = Date.now();
+  writeEvents(dir, [
+    { ts: 1e16, loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 999, costUsd: 9 }, // retired-name-ok: legacy event field in a fixture
+    { ts: now - 30_000, loop: "feature", type: "run_end", run: 2, result: "no_change", tokens: 100, costUsd: 0.01 }, // retired-name-ok: legacy event field in a fixture
+  ]);
+  const p = rolePayload(dir, "feature", NO_MODELS);
+  assert.equal(p.recentOutcomes!.length, 1); // the corrupt row is dropped like a torn ts
+  assert.equal(p.recentOutcomes![0]!.ts, now - 30_000);
+  assert.equal(p.recentOutcomes![0]!.result, "no_change");
+  assert.deepEqual(p.usage, { tokens: 100, costUsd: 0.01, notionalCostUsd: 0, promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 });
+});
+
 test("a role with no run_end events carries no recentOutcomes", () => {
   const dir = root();
   const p = rolePayload(dir, "feature", NO_MODELS);

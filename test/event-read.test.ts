@@ -181,21 +181,28 @@ test("run timestamps that are not finite numbers never yield a NaN span", () => 
   assert.equal(runSpanMs(ev({ run: 3, ts: 900 }), starts), 400);
 });
 
-test("runSpanMs and the run_start pairing read an out-of-range stamp as no instant", () => {
-  // A hand-edited `1e16` is finite but past Date's ±8.64e15 ms range, so `new Date` of it is
-  // Invalid: as an end stamp it would pair and fabricate a ~1e16 ms span; as a start stamp it
-  // would pair and read every honest end as 0 ms. Both ends read through eventTs, so an
-  // out-of-range stamp carries no instant — the pairing holds no entry, the span is null.
-  const starts = runStartMap([ev({ type: "run_start", source: "feature", run: 1, ts: 500 })]);
-  assert.equal(runSpanMs(ev({ run: 1, ts: 1e16 }), starts), null);
-  assert.equal(runSpanMs(ev({ run: 1, ts: -1e16 }), starts), null);
-  const corruptStart = runStartMap([
-    ev({ type: "run_start", source: "feature", run: 2, ts: 1e16 }),
+test("run timestamps finite but past Date's range pair and span to nothing", () => {
+  // JSON's `1e16` parses finite — one digit past Date's ±8.64e15 ms range, year 318870 — so a
+  // finiteness-only floor paired it: a corrupt run_end spanned `Math.max(0, 1e16 - start)`,
+  // ~317,000 years the failure digest folded into its agent-hour totals, and a corrupt
+  // run_start won every pairing as a huge negative the clamp turned into a fake 0 ms span.
+  // eventTs is the one home of the usable-instant test, and both reads go through it.
+  const starts = runStartMap([
+    ev({ type: "run_start", source: "feature", run: 1, ts: 1e16 }),
+    ev({ type: "run_start", source: "feature", run: 2, ts: 500 }),
   ]);
-  assert.equal(corruptStart.size, 0);
-  assert.equal(runSpanMs(ev({ run: 2, ts: 2000 }), corruptStart), null);
+  // The corrupt start adds no entry: the map holds only real instants.
+  assert.deepEqual([...starts.entries()], [["feature#2", 500]]);
+  // A corrupt end spans to null — no data, not ~1e16 ms — in either direction.
+  assert.equal(runSpanMs(ev({ run: 2, ts: 1e16 }), starts), null);
+  assert.equal(runSpanMs(ev({ run: 2, ts: -1e16 }), starts), null);
+  // The corrupt start's end is unpaired (no entry to span against), not a clamped 0.
+  assert.equal(runSpanMs(ev({ run: 1, ts: 2000 }), starts), null);
+  // A corrupt start carries no model attribution either: the pairing holds no entry.
   const models = runStartModelMap([
     ev({ type: "run_start", source: "feature", run: 3, ts: 1e16, model: "m" }),
   ]);
   assert.equal(models.size, 0);
+  // A finite, in-range end still measures against the good start: the guard does not over-reject.
+  assert.equal(runSpanMs(ev({ run: 2, ts: 900 }), starts), 400);
 });
