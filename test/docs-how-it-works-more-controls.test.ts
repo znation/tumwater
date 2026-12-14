@@ -21,24 +21,17 @@ import { BRIEF_TEXT_MAX_CHARS, PROMPT_END, PROMPT_START } from "../src/brief/bri
 import { ROLE_LESSONS_MAX_BYTES, ROLE_NOTES_MAX_BYTES } from "../src/roles/role-notes-write.js";
 import { roleLessonsPath, roleNotesPath, salvageDir } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
-/** The More controls section's prose — from its `## More controls` heading to the next `##`
- * heading, or to the end of the file (it is the last section) — whitespace-collapsed so a
- * sentence wrapped across lines still matches one regex. The guard fails the file (not silently
- * passes) when the heading moved or the section is gone. */
-const raw = fs.readFileSync(DOC, "utf8");
-const section =
-  /^## More controls\n([\s\S]*?)(?=^## )/m.exec(raw)?.[1] ??
-  /^## More controls\n([\s\S]*)$/m.exec(raw)?.[1] ??
-  "";
-test("the `## More controls` section exists in docs/how-it-works.md", () => {
-  assert.notEqual(section, "", "docs/how-it-works.md: the `## More controls` section is gone — the heading moved");
-});
-const text = section.replace(/\s+/g, " ");
+/** The More controls section's prose — the shared sectionText (helpers/doc-claims.ts) from its
+ * `## More controls` heading to the next `##` heading, or to the end of the file (it is the last
+ * section) — whitespace-collapsed so a sentence wrapped across lines still matches one regex.
+ * sectionText fails the file (not silently passes), naming the heading, when the heading moved or
+ * the section is gone. */
+const text = sectionText(DOC, "More controls");
 
 /** Find one quoted claim in the section prose; the failure names the phrase so a moved sentence
  * fails pointing at itself. */

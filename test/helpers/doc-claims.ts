@@ -117,9 +117,10 @@ export function cliDocRowSegment(
  * end of file, whitespace-collapsed so a wrapped sentence still matches one regex; a moved or
  * removed heading fails by name.
  * Readers: test/docs-how-it-works-configuration.test.ts,
- * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-merge-pipeline.test.ts,
+ * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-interruptions.test.ts,
+ * test/docs-how-it-works-merge-pipeline.test.ts, test/docs-how-it-works-more-controls.test.ts,
  * test/docs-how-it-works-prompts.test.ts, test/docs-how-it-works-setup-run.test.ts,
- * test/docs-how-it-works-spend.test.ts. */
+ * test/docs-how-it-works-spend.test.ts, test/docs-how-it-works.test.ts. */
 export function sectionText(file: string, heading: string): string {
   const doc = fs.readFileSync(file, "utf8");
   const start = doc.indexOf(`## ${heading}`);

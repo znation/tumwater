@@ -30,6 +30,7 @@ import {
   CHECK_WAIT_WARN_TOTAL_MS,
 } from "../src/doctor/doctor-contention-checks.js";
 import { buildBadge } from "../src/ui/badges.js";
+import { sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's quoted numeric defaults — the guard that keeps the guide's figures
  * from going stale. Each test extracts the figure from the prose with a named regex and
@@ -265,15 +266,16 @@ test("the min-run clock (20 s by default) matches defaultConfig().minRunInterval
   );
 });
 
-/** The Updates section's prose — from its `## Updates` heading to the next `##` heading.
- * The status-string checks read its backtick quotes against what buildBadge emits. */
-const UPDATES_SECTION = /^## Updates\n([\s\S]*?)(?=^## )/m.exec(docText)?.[1] ?? "";
+/** The Updates section's prose — the shared sectionText (helpers/doc-claims.ts) from its
+ * `## Updates` heading to the next `##` heading; sectionText fails the file, naming the heading,
+ * when the heading is gone. The status-string checks read its backtick quotes against what
+ * buildBadge emits. */
+const UPDATES_SECTION = sectionText(DOC, "Updates");
 
 /** The build-status strings the Updates section quotes, in the form the code emits. */
 const STATUS_STRINGS = ["update available", "update waiting", "restart blocked"];
 
 test("the Updates section quotes each build-status string in exactly the lowercase form the code emits", () => {
-  assert.notEqual(UPDATES_SECTION, "", "docs/how-it-works.md: the `## Updates` section is gone — the heading moved");
   const quoted = [...UPDATES_SECTION.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
   for (const status of STATUS_STRINGS) {
     const variants = quoted.filter((q) => q.toLowerCase() === status);

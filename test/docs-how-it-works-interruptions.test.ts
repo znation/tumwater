@@ -14,7 +14,7 @@ import { MERGE_CONFLICT_LIMIT } from "../src/runner/runner-leftover.js";
 import { defaultConfig } from "../src/config/config.js";
 import { DAY_MS } from "../src/text/datetime.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
-import { quotedClaim } from "./helpers/doc-claims.js";
+import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
 
 /** docs/how-it-works.md's "Interruptions" section pins — the guard that keeps the operator
  * guide's crash-recovery claims from drifting from the code that emits them. Each test extracts
@@ -31,15 +31,11 @@ import { quotedClaim } from "./helpers/doc-claims.js";
 
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 
-/** The Interruptions section's prose — from its `## Interruptions` heading to the next `##`
- * heading — whitespace-collapsed so a sentence wrapped across lines still matches one regex.
- * The guard fails the file (not silently passes) when the heading moved or the section is gone. */
-const raw = fs.readFileSync(DOC, "utf8");
-const section = /^## Interruptions\n([\s\S]*?)(?=^## )/m.exec(raw)?.[1] ?? "";
-test("the `## Interruptions` section exists in docs/how-it-works.md", () => {
-  assert.notEqual(section, "", "docs/how-it-works.md: the `## Interruptions` section is gone — the heading moved");
-});
-const text = section.replace(/\s+/g, " ");
+/** The Interruptions section's prose — the shared sectionText (helpers/doc-claims.ts) from its
+ * `## Interruptions` heading to the next `##` heading, whitespace-collapsed so a sentence wrapped
+ * across lines still matches one regex. sectionText fails the file (not silently passes), naming
+ * the heading, when the heading moved or the section is gone. */
+const text = sectionText(DOC, "Interruptions");
 
 /** Find one quoted claim in the section prose; the failure names the phrase so a moved sentence
  * fails pointing at itself. */
