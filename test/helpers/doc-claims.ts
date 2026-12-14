@@ -24,7 +24,7 @@ export function collapsedDocText(file: string): string {
  * test/docs-cli-audit-row.test.ts, test/docs-cli-steer-git.test.ts,
  * test/docs-cli-steer-prompt.test.ts, test/docs-cli-control-holds.test.ts,
  * test/docs-cli-control-actions.test.ts,
- * test/docs-cli-steer-backlog-list.test.ts,
+ * test/docs-cli-steer-backlog-list.test.ts, test/docs-cli-watch-team.test.ts,
  * and the how-it-works pins for backlog-files,
  * configuration, gh-spawn, interruptions, merge-pipeline, more-controls, prompts,
  * scheduling, setup-run and spend. */
@@ -50,8 +50,8 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
  * test/docs-cli-salvage.test.ts, test/docs-cli-salvage-mutate.test.ts,
  * test/docs-cli-status.test.ts, test/docs-cli-steer-git.test.ts,
  * test/docs-cli-steer-prompt.test.ts, test/docs-cli-steer-backlog-list.test.ts,
- * test/docs-cli-control-holds.test.ts and
- * test/docs-cli-control-actions.test.ts. */
+ * test/docs-cli-control-holds.test.ts,
+ * test/docs-cli-control-actions.test.ts and test/docs-cli-watch-team.test.ts. */
 export function cliDocRowText(rowLabel: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));
   const file = `${root}/docs/cli.md`;
