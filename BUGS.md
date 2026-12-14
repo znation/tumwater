@@ -10,6 +10,8 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 test/paseo-watch.test.ts's signal-ending test waits for the watch's replay line, appends a second event, then waits for the follow's cursor line before signaling. The replay line becomes visible while the child is still inside its synchronous startup block — the same block that measures the follow's start offset and arms the endings — so the second append can land before the offset is measured: the follow starts past the event, never delivers it, the cursor never prints, and the 30 s wait fails the test. Not observed failing — the window is the microseconds between the replay's emit and the offset measure, stretched only by preemption under heavy load. It is the same root cause as the endings flake fixed 2026-12-14 (there, a SIGTERM inside the startup window kills the child by signal; probe-measured 4/40 signal deaths under 30 CPU burners with replay-line-only readiness). The fix direction is the one the endings fix landed: readiness by the cursor line from repeated appends, as test/docs-cli-paseo.test.ts's spawnWatch now does, so a missed append is retried until one lands after the offset.
 
+**Director handoff 2026-12-14** — not reproduced: 100 probe runs of the old sequence under CPU burners (load avg 28) gave 0 cursor-misses, and background-QoS starvation stalls the child before the replay line instead of inside the window (.tumwater-director-request.md holds the attempts). A fix mirroring spawnWatch's repeated-append readiness is drafted and passes; the call is whether to land it as hardening without a demonstrated failure or retire the entry as theoretical. The test's cursor-wait failure message now names the cause.
+
 ## Fixed
 
 ## Verified
