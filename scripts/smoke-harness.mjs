@@ -1,9 +1,28 @@
 // Shared harness for the four opt-in smoke scripts (smoke:claude / :opencode / :codex /
-// :paseo in package.json): the named-check idiom every one of them prints, and the dotted
-// version comparison two of them do. Every script carried byte-identical copies of the parts
-// it used; this is their single home. Not a test fixture: these scripts run by hand against
-// the compiled build and the real CLIs, which is why nothing here imports from dist/ or node
-// built-ins beyond console.
+// :paseo in package.json): the named-check idiom every one of them prints, the dotted
+// version comparison two of them do, and the throwaway git repo three of them set up. Every
+// script carried byte-identical copies of the parts it used; this is their single home. Not a
+// test fixture: these scripts run by hand against the compiled build and the real CLIs, which
+// is why nothing here imports from dist/ — only the node built-ins the skeleton needs.
+
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+/** A throwaway repo for one smoke run: a fresh tmpdir `root` holding a `repo/` git repo,
+ * with the cwd resolved through symlinks — the backend CLIs resolve symlinks in their cwd, and
+ * claude's project slug must match the adapter's run.cwd. Returns `{ root, cwd }`; the caller
+ * removes `root` with `fs.rmSync(root, { recursive: true, force: true })` when the run ends.
+ * Used by smoke-claude, smoke-codex and smoke-opencode; smoke-paseo builds its repo through
+ * the product's own `tumwater init` instead of `git init`, so it keeps its own skeleton. */
+export function makeSmokeRepo(name) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), `tw-smoke-${name}-`));
+  const repo = path.join(root, "repo");
+  fs.mkdirSync(repo);
+  spawnSync("git", ["init", "-q"], { cwd: repo });
+  return { root, cwd: fs.realpathSync(repo) };
+}
 
 /** A named check that aborts the run on failure, so the first FAIL is the last output. */
 export class SmokeFailure extends Error {}

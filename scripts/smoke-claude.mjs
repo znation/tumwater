@@ -11,10 +11,9 @@
 // Run the compiled build first: `npm run build && npm run smoke:claude`.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check, compareVersions } from "./smoke-harness.mjs";
+import { SmokeFailure, check, compareVersions, makeSmokeRepo } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -60,12 +59,8 @@ function expectedBilling(bin, env) {
     : "api";
 }
 
-const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "tw-smoke-claude-"));
-const REPO = path.join(ROOT, "repo");
-fs.mkdirSync(REPO);
-spawnSync("git", ["init", "-q"], { cwd: REPO });
-// claude resolves symlinks in its cwd, and its project slug must match the adapter's run.cwd.
-const CWD = fs.realpathSync(REPO);
+// claude's project slug must match the adapter's run.cwd, which makeSmokeRepo's resolved cwd gives.
+const { root: ROOT, cwd: CWD } = makeSmokeRepo("claude");
 const SESSIONS = path.join(ROOT, "sessions");
 // The three tier defaults, read from the same routing the config uses instead of listed
 // again, so this check cannot drift from the models a seam resolves.

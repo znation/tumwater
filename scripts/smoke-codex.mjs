@@ -15,10 +15,9 @@
 // strong tier without editing the script (plans/codex-default-models.md hand steps H4–H5).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check, compareVersions } from "./smoke-harness.mjs";
+import { SmokeFailure, check, compareVersions, makeSmokeRepo } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -57,14 +56,9 @@ function parseTier(args) {
 
 const TIER = parseTier(process.argv.slice(2));
 
-const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "tw-smoke-codex-"));
-const REPO = path.join(ROOT, "repo");
-fs.mkdirSync(REPO);
-spawnSync("git", ["init", "-q"], { cwd: REPO });
-// codex resolves symlinks in its cwd, and the session ledger must live under a .tumwater
-// root so the adapter resolves the team root of the throwaway layout (same shape as opencode's
-// smoke: SESSIONS = ROOT/.tumwater/sessions).
-const CWD = fs.realpathSync(REPO);
+const { root: ROOT, cwd: CWD } = makeSmokeRepo("codex");
+// The session ledger must live under a .tumwater root so the adapter resolves the team root of
+// the throwaway layout (same shape as opencode's smoke: SESSIONS = ROOT/.tumwater/sessions).
 const SESSIONS = path.join(ROOT, ".tumwater", "sessions");
 fs.mkdirSync(SESSIONS, { recursive: true });
 // The tier's model, read from the same routing a seam uses instead of listed again.

@@ -10,10 +10,9 @@
 // Run the compiled build first: `npm run build && npm run smoke:opencode`.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { requireDistBuild } from "./live-fixture.mjs";
-import { SmokeFailure, check } from "./smoke-harness.mjs";
+import { SmokeFailure, check, makeSmokeRepo } from "./smoke-harness.mjs";
 
 requireDistBuild(
   "../dist/src/agent/agent-run.js",
@@ -34,15 +33,10 @@ const { opencodeModelsPath } = await import("../dist/src/paths.js");
 /** The free model this whole check exists to guard (design "Goal"). */
 const FREE_MODEL = "opencode/deepseek-v4.1-flash-free";
 
-const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "tw-smoke-opencode-"));
-const REPO = path.join(ROOT, "repo");
-fs.mkdirSync(REPO);
-spawnSync("git", ["init", "-q"], { cwd: REPO });
-// opencode resolves symlinks in its cwd.
-const CWD = fs.realpathSync(REPO);
 // Sessions live under `ROOT/.tumwater/sessions`, the same shape a real team run uses, so
 // teamRootOf resolves the throwaway ROOT (not the platform temp dir) and the run's shared
 // opencode db and catalog cache are the throwaway ones seeded below.
+const { root: ROOT, cwd: CWD } = makeSmokeRepo("opencode");
 const SESSIONS = path.join(ROOT, ".tumwater", "sessions");
 fs.mkdirSync(SESSIONS, { recursive: true });
 const BASE = { ...defaultConfig(), agent: "opencode", model: FREE_MODEL };
