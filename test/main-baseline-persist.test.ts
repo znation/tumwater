@@ -209,33 +209,37 @@ test("inherited and merge-seeded greens carry no checkedAt and save without it",
   assert.deepEqual(inherited, { sha: sha(11), inheritedFrom: sha(10) }, "the inherited green saves without checkedAt");
 });
 
-test("a corrupt checkedAt stamp reads as absent at load: the verdict stays, the stamp drops", () => {
+test("a corrupt or future checkedAt stamp reads as absent at load: the verdict stays, the stamp drops", () => {
   const root = tmpdir("persist-corrupt-");
   // RAW JSON text: JSON.stringify maps Infinity (what 1e999 parses to) to null, so 1e999 must be
   // written literally. 1e16 is finite but past Date's ±8.64e15 range (year 318870); -1 fails
-  // dateStamp's non-negative floor. Date's exact max instant is in range and is kept, as an
-  // ordinary stamp is — the slots-wave pin shape.
+  // dateStamp's non-negative floor. A future stamp (year 2100, or Date's exact max instant) is
+  // in range but reads as absent at the restore site — the full check's due-now path.
   writeFileDeep(
     baselineVerdictsPath(root),
     `{"greens":[` +
       `{"sha":"${sha(50)}","checkedAt":1e16},` +
       `{"sha":"${sha(51)}","checkedAt":-1},` +
       `{"sha":"${sha(52)}","checkedAt":1e999},` +
+      `{"sha":"${sha(56)}","checkedAt":4102444800000},` +
       `{"sha":"${sha(54)}","checkedAt":8640000000000000},` +
       `{"sha":"${sha(55)}","checkedAt":1700000000000}],` +
-      `"reds":[{"sha":"${sha(53)}","script":"test","failingTests":["t1","t2"],"checkedAt":1e16}]}`,
+      `"reds":[{"sha":"${sha(53)}","script":"test","failingTests":["t1","t2"],"checkedAt":1e16},` +
+      `{"sha":"${sha(57)}","script":"test","failingTests":["t3"],"checkedAt":4102444800000}]}`,
   );
   persistBaselineVerdicts(root);
   const cache = baselineCache as unknown as Map<string, { checkedAt?: number; failingTests?: string[] }>;
-  for (const s of [sha(50), sha(51), sha(52)]) {
-    assert.equal(cachedBaselineVerdict(s), "green", "the corrupt stamp drops the stamp, not the verdict");
-    assert.equal(cache.get(s)?.checkedAt, undefined, "a past-range, negative or non-finite stamp reads as absent");
+  for (const s of [sha(50), sha(51), sha(52), sha(56)]) {
+    assert.equal(cachedBaselineVerdict(s), "green", "the corrupt/future stamp drops the stamp, not the verdict");
+    assert.equal(cache.get(s)?.checkedAt, undefined, "a past-range, negative, non-finite or future stamp reads as absent");
   }
   assert.equal(cachedBaselineVerdict(sha(53)), "red", "the corrupt-stamped red restores its verdict");
   assert.deepEqual(cache.get(sha(53))?.failingTests, ["t1", "t2"], "the red keeps its failing tests");
   assert.equal(cache.get(sha(53))?.checkedAt, undefined, "the red's corrupt stamp reads as absent");
-  assert.equal(cache.get(sha(54))?.checkedAt, 8640000000000000, "Date's exact max instant is in range and kept");
-  assert.equal(cache.get(sha(55))?.checkedAt, 1700000000000, "an ordinary stamp is kept");
+  assert.equal(cachedBaselineVerdict(sha(57)), "red", "the future-stamped red restores its verdict");
+  assert.equal(cache.get(sha(57))?.checkedAt, undefined, "the red's future stamp reads as absent");
+  assert.equal(cache.get(sha(54))?.checkedAt, undefined, "Date's exact max instant is a future stamp and reads as absent");
+  assert.equal(cache.get(sha(55))?.checkedAt, 1700000000000, "an ordinary past stamp is kept");
 });
 
 test("a corrupt-stamp green loads unstamped, so the hourly full check stays due on the next code head", async () => {
@@ -250,6 +254,26 @@ test("a corrupt-stamp green loads unstamped, so the hourly full check stays due 
   assert.equal(cachedBaselineVerdict(headSha(root)), "green", "the verdict restores");
   const cache = baselineCache as unknown as Map<string, { checkedAt?: number }>;
   assert.equal(cache.get(headSha(root))?.checkedAt, undefined, "the corrupt stamp reads as absent");
+  const clock = clockAt();
+  const watch = createMainWatch(root, "main", undefined, clock.now);
+  change(root, "a.txt", "a"); // a code head above the saved green; the clock stays put
+  await watchAt(watch, root);
+  assert.equal(runsOf(counter), 1, "no anchor: the full check runs instead of suspending forever");
+  assert.equal(eventsOfType(root, "main_check").length, 1, "and it records its verdict");
+});
+
+test("a future-stamp green loads unstamped, so the hourly full check stays due on the next code head", async () => {
+  const counter = path.join(tmpdir(), "runs");
+  const { root } = baselineFixture("improve", `echo run >> ${counter}; echo ok`);
+  // A hand-edited future stamp (year 2100) would anchor the cadence past every clock — the watch
+  // would skip the hourly full check after every restart, and main would go unverified. Gated
+  // at load it reads as absent, and a verdict without checkedAt is due now: the full check runs
+  // on the new head.
+  writeFileDeep(baselineVerdictsPath(root), JSON.stringify({ greens: [{ sha: headSha(root), checkedAt: 4102444800000 }] }));
+  persistBaselineVerdicts(root);
+  assert.equal(cachedBaselineVerdict(headSha(root)), "green", "the verdict restores");
+  const cache = baselineCache as unknown as Map<string, { checkedAt?: number }>;
+  assert.equal(cache.get(headSha(root))?.checkedAt, undefined, "the future stamp reads as absent");
   const clock = clockAt();
   const watch = createMainWatch(root, "main", undefined, clock.now);
   change(root, "a.txt", "a"); // a code head above the saved green; the clock stays put

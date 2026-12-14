@@ -230,11 +230,12 @@ function restoreGreenVerdict(entry: unknown): void {
   const parsed = storedVerdictEntry(entry);
   if (parsed === null || baselineCache.has(parsed.sha)) return;
   const from = typeof parsed.inheritedFrom === "string" ? { inheritedFrom: parsed.inheritedFrom } : {};
-  // The stamp passes the dateStamp gate (src/text/datetime.ts): a hand-edited past-Date-range
-  // stamp (JSON's 1e16) reads as absent — the full check's due-now path — instead of anchoring
-  // the hourly cadence past every clock after every restart. The verdict itself still restores.
+  // The stamp passes the dateStamp gate (src/text/datetime.ts) and is not in the future: a
+  // hand-edited past-Date-range or future stamp reads as absent — the full check's due-now path —
+  // instead of anchoring the hourly cadence past every clock after every restart. The verdict
+  // itself still restores.
   const stamp = dateStamp(parsed.checkedAt, undefined);
-  const checkedAt = typeof stamp === "number" ? { checkedAt: stamp } : {};
+  const checkedAt = typeof stamp === "number" && stamp <= Date.now() ? { checkedAt: stamp } : {};
   rememberBaseline(parsed.sha, { status: "green", sha: parsed.sha, ...from, ...checkedAt });
 }
 
@@ -248,10 +249,10 @@ function restoreRedVerdict(entry: unknown): string[] | undefined {
     ? parsed.failingTests.filter((t): t is string => typeof t === "string")
     : [];
   const script = typeof parsed.script === "string" ? { script: parsed.script } : {};
-  // The same dateStamp gate as restoreGreenVerdict: a corrupt stamp reads as absent, and the red
-  // still restores with its failing tests.
+  // The same dateStamp gate and future-check as restoreGreenVerdict: a corrupt or future stamp
+  // reads as absent, and the red still restores with its failing tests.
   const stamp = dateStamp(parsed.checkedAt, undefined);
-  const checkedAt = typeof stamp === "number" ? { checkedAt: stamp } : {};
+  const checkedAt = typeof stamp === "number" && stamp <= Date.now() ? { checkedAt: stamp } : {};
   const failingOffenders = parsedFailingOffenders(parsed.failingOffenders);
   rememberBaseline(parsed.sha, {
     status: "red",

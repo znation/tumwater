@@ -189,8 +189,8 @@ export function isDateInstant(ms: number): boolean {
  * 300,000-year "resets in" no clock reaches), and windowFromRun (the run-reported `resetsAt`'s
  * epoch-ms conversion → dropped, never saved); and baseline/main-baseline.ts's
  * restoreGreenVerdict/restoreRedVerdict (a saved verdict's `checkedAt` → undefined, the field
- * absent, so the hourly full check reads as due now rather than never due — a past-range stamp
- * would otherwise anchor the cadence past every clock after every restart). */
+ * absent, so the hourly full check reads as due now rather than never due — a past-range or
+ * future stamp would otherwise anchor the cadence past every clock after every restart). */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
   const n = nonNegativeNumber(value, null);
   return typeof n === "number" && isDateInstant(n) ? n : fallback;
