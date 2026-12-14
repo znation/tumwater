@@ -42,8 +42,7 @@ export function stringList(value: unknown): string[] {
  * autoRestartRecord (lastAt → null); build/build-info.ts's readBuildInfo (builtAt → 0);
  * failure/failure-state-change.ts's build_stale renderer (aheadCommits → 0);
  * gates/maintenance-quota-gates.ts's foldLine and seed (ev.ts → null);
- * team/team-orchestrator-info.ts's isFiniteNumber (v → undefined); team/team-state.ts's
- * standingMarker, pausedRoles, and standingRolesUntil (until → undefined);
+ * team/team-orchestrator-info.ts's isFiniteNumber (v → undefined);
  * operator/operator-requests.ts's consumeWakeRequest (notBeforeMs → undefined);
  * dateStamp in text/datetime.ts (the stamp counterpart, which floors through this file's
  * nonNegativeNumber before its range test); this file's own nonNegativeNumber
