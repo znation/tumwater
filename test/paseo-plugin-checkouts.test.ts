@@ -374,6 +374,29 @@ test("plugin cleanup terminates every watch child and a late hook spawns nothing
   );
 });
 
+test("stop cancels a pending restart, and a timer that fires anyway spawns no child", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  await f.registry.remember("/repo");
+  only(f.spawns, "watch child").onExit(100, 1); // a fast death arms the 5 s restart
+  const timer = lastTimer(f);
+  assert.equal(timer.delayMs, 5_000);
+  await f.registry.stop();
+  assert.equal(timer.cancelled, true, "stop cancels the pending restart timer");
+  timer.fn(); // the real timer can still fire once; it must not resurrect the watcher
+  assert.equal(f.spawns.length, 1, "no child respawns after stop");
+});
+
+test("a child that exits after stop arms no restart", async () => {
+  const f = fake(new Map([["/repo", "running"]]));
+  await f.registry.remember("/repo");
+  const child = only(f.spawns, "watch child");
+  await f.registry.stop();
+  assert.deepEqual(f.stopped, ["/repo"]);
+  child.onExit(100, 1); // the stopped child's late exit report
+  assert.equal(f.timers.length, 0, "a late exit arms no restart timer");
+  assert.equal(f.spawns.length, 1, "no child respawns after stop");
+});
+
 // The registry's best-effort failure paths: every environment call that can fail (status,
 // notify, appendCard, child.stop, the document save) is wrapped so one failure becomes a
 // single log line and the registry keeps serving — these tests inject each failure through
