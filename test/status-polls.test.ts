@@ -512,6 +512,24 @@ test("a corrupt future-stamped merge is no data, so the check still names the he
   assert.equal(result?.sha, sha("b"), "the corrupt merge is no data: the real post-check merge is named");
 });
 
+test("a corrupt future-stamped cleared red does not end a live cleared state", () => {
+  const root = makeRepo();
+  const tip = mainSha(root);
+  writeEvents(root, [
+    { source: "merge", type: "build_check", scope: "merge", status: "failed", script: "npm test", ts: 1_000 },
+    // The red cleared on this head; the one confirming full run has not settled yet.
+    { source: "tumwater", type: "main_check", sha: tip, status: "passed", cleared: true, durationMs: 0, covered: 2, ts: 3_000 },
+    // A hand-edited stamp past Date's range lands after the real clearing: a corrupt stamp is
+    // no data, so it must not reset the cleared state — the badge would drop the live clearing
+    // and re-read the pre-clearing red verdict below.
+    { source: "tumwater", type: "main_check", sha: tip, status: "passed", cleared: true, durationMs: 0, covered: 2, ts: 1e16 },
+  ]);
+  const result = mainCheckForPoll(root, configForStatus(root));
+  assert.equal(result?.cleared, true, "the corrupt stamp is no data: the real clearing still reads");
+  assert.equal(result?.sha, tip, "the clearing head is named");
+  assert.equal(result?.at, 3_000, "the clearing time reads, not the corrupt stamp");
+});
+
 test("configStateForStatus reports why the live config is not fresh while configForStatus keeps the last known-good one", () => {
   const root = makeRepo();
   // A valid config loads with no problem and becomes the last known-good one.

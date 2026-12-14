@@ -175,15 +175,18 @@ function scanMainCheckWindow(events: readonly HarnessEvent[]): ScanWindowFacts {
   for (const e of events) {
     // Each event's stamp reads through eventTs, the one home of the usable-instant test, so a
     // corrupt one — absent, non-finite, or finite past Date's ±8.64e15 ms range — is no data:
-    // it neither becomes the newest check, joins the merge pairing, nor holds the cleared state.
+    // it neither becomes the newest check, joins the merge pairing, nor holds the cleared
+    // state. A corrupt main_check is no data for its whole branch, so it neither ends a live
+    // cleared state (a later corrupt stamp must not drop a real clearing) nor closes the open
+    // red spell.
     const ts = eventTs(e);
     if (e.type === "build_check" && isFullCheckScope(e.scope, e.full) && ts !== null) {
       check = e;
     } else if (e.type === "merge_done" && ts !== null) {
       mergeDone.push(e);
-    } else if (e.type === "main_check") {
+    } else if (e.type === "main_check" && ts !== null) {
       if (isPassingMainCheck(e)) opener = undefined; // a passing full main check closes the open red spell
-      cleared = e.cleared === true && ts !== null ? e : undefined;
+      cleared = e.cleared === true ? e : undefined;
     } else if (e.type === "main_culprit") {
       culprit = e;
       if (opener === undefined) opener = e; // the oldest main_culprit since the last pass
