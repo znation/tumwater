@@ -173,8 +173,8 @@ fresh mtimes, so the tool rebuilds exactly what changed.
     (`reset --hard`, `clean -fd`, detach); it never deletes a slot directory. It then deletes
     the branch as today.
   - **`doctor`.**
-- This part changes no behavior: until part 4/5 lands, it always resolves to the legacy path.
-  It lands first so that part 4/5 cannot break the GUI's diff view in between.
+- This part changed no behavior: it always resolved to the legacy path.
+  It landed first so that part 4/5 could not break the GUI's diff view in between.
 
 ### Role ticks lease slots (part 4/5)
 

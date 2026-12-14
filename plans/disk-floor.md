@@ -77,7 +77,7 @@ own ignore rules decide what is regenerable.
 
   `disk_low` joins the notify hook's notable events and the UI's problem events.
 - `tumwater doctor` gets `checkDiskSpace`:
-  - **ok** at or above the reclaim threshold, or above the hold floor before part 2/4 lands;
+  - **ok** at or above the reclaim threshold;
   - **warn** between the two thresholds;
   - **fail** below the hold floor.
 
