@@ -88,6 +88,17 @@ test("runTumwaterPaseoWith: a failure with no stderr falls back to the rejection
   });
 });
 
+test("runTumwaterPaseoWith: a rejection with no message falls back to the command-failed sentence", async () => {
+  // The exec seam's contract: a rejection carries `code`, `stdout`, `stderr`, and `message`
+  // "when the platform or child provides them" — a failure object without a message must still
+  // answer, with the fallback sentence the caller shows the user verbatim.
+  const answer = await runTumwaterPaseoWith(failingExec({ code: "EACCES" }), ["paseo", "status"]);
+  assert.deepEqual(answer, {
+    ok: false,
+    message: `tumwater paseo paseo status --contract ${TUMWATER_CONTRACT} failed: the command failed`,
+  });
+});
+
 test("runTumwaterPaseoWith: a successful run that printed no JSON says the install may be too old", async () => {
   const answer = await runTumwaterPaseoWith(okExec("Hello from tumwater").exec, ["paseo", "status"]);
   assert.deepEqual(answer, {
