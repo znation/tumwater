@@ -99,7 +99,8 @@ export function cachedTextByStat<T>(
  * shallow copy, so each caller owns the object it reads or folds off. `file` is both the cache
  * key and the path, the shape of every reader of a per-file JSON state marker. The callers:
  * team/team-orchestrator-info.ts's readOrchestratorInfo, team/team-liveness.ts's readTeamLease,
- * merge/merge-queue.ts's readEntry, and cachedJsonBodyByStat below (the no-parse case). */
+ * merge/merge-queue.ts's readEntry, observer/ci-parity.ts's readCiParity, and
+ * cachedJsonBodyByStat below (the no-parse case). */
 export function cachedJsonParsedByStat<T>(
   cache: Map<string, StatKeyedValue<T>>,
   file: string,
