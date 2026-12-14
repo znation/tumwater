@@ -26,6 +26,7 @@ import { ISSUES_PER_PAGE, MAX_ISSUE_PAGES } from "../src/github/issue-scan.js";
 import { ISSUE_ROW_LIST_MAX } from "../src/github/github-issues-state.js";
 import { EVENTS_MAX_BYTES, EVENTS_KEEP } from "../src/events/events.js";
 import { runnerIds } from "../src/roles/runner-ids.js";
+import { errorMessage } from "../src/text/text.js";
 import { configDocRowText } from "./helpers/doc-claims.js";
 
 /** Run `validateConfig` on `defaultConfig()` with `githubIssues.scanIntervalMinutes` set to n:
@@ -39,7 +40,7 @@ function scanIntervalOutcome(n: number): string | undefined {
     validateConfig(cfg as unknown as TumwaterConfig);
     return undefined;
   } catch (err) {
-    return err instanceof Error ? err.message : String(err);
+    return errorMessage(err);
   }
 }
 
