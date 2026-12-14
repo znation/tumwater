@@ -16,6 +16,12 @@ import {
   questionAnswerRequest,
   findStatusRow,
   statusRowDrawsBadges,
+  lucideName,
+  teamHeadline,
+  panelActions,
+  spendMeter,
+  stateTone,
+  formatUsd,
   type StatusRowLike,
 } from "../paseo-plugin/client/logic.js";
 
@@ -94,4 +100,69 @@ test("a missing row and a none row draw no badges", () => {
   assert.equal(statusRowDrawsBadges(row("/work", null, "none")), false);
   assert.equal(statusRowDrawsBadges(row("/work", null, "running")), true);
   assert.equal(statusRowDrawsBadges(row("/work", null, "down")), true);
+});
+
+test("icon names reach Paseo in Lucide's PascalCase, whatever case the CLI sent", () => {
+  // The CLI's badges carry kebab-case names; Paseo drew them as nothing until they were converted.
+  assert.equal(lucideName("dollar-sign"), "DollarSign");
+  assert.equal(lucideName("activity"), "Activity");
+  assert.equal(lucideName("refresh-cw"), "RefreshCw");
+  assert.equal(lucideName("GitBranch"), "GitBranch");
+});
+
+test("the panel headline follows the team state, and a paused running team reads as paused", () => {
+  assert.deepEqual(
+    [
+      teamHeadline({ state: "running", paused: false }),
+      teamHeadline({ state: "running", paused: true }),
+      teamHeadline({ state: "restarting", paused: false }),
+      teamHeadline({ state: "down", paused: false }),
+      teamHeadline({ state: "uninitialized", paused: false }),
+      teamHeadline({ state: "none", paused: false }),
+    ].map((h) => [h.title, h.tone]),
+    [
+      ["Team running", "success"],
+      ["Team paused", "warning"],
+      ["Team restarting", "warning"],
+      ["Team stopped", "muted"],
+      ["Not set up", "muted"],
+      ["No team here", "muted"],
+    ],
+  );
+  const elsewhere = teamHeadline({ state: "elsewhere", paused: false, elsewhere: { checkout: "/w/other", branch: "dev" } });
+  assert.equal(elsewhere.title, "Running in another checkout");
+  assert.match(elsewhere.detail, /\/w\/other on dev/);
+});
+
+test("the panel offers only the controls the state allows", () => {
+  assert.deepEqual(panelActions({ state: "running", paused: false }), ["pause", "wake", "stop", "test-notify"]);
+  assert.deepEqual(panelActions({ state: "running", paused: true }), ["resume", "wake", "stop", "test-notify"]);
+  assert.deepEqual(panelActions({ state: "down", paused: false }), ["test-notify"]);
+  for (const state of ["restarting", "elsewhere", "uninitialized", "none"]) {
+    assert.deepEqual(panelActions({ state, paused: false }), [], state);
+  }
+});
+
+test("the spend meter is a clamped share of the cap that warns from 80% and alarms at the cap", () => {
+  assert.deepEqual(spendMeter(0, 50), { share: 0, tone: "success" });
+  assert.deepEqual(spendMeter(39.99, 50).tone, "success");
+  assert.deepEqual(spendMeter(40, 50), { share: 0.8, tone: "warning" });
+  assert.deepEqual(spendMeter(75, 50), { share: 1, tone: "danger" });
+  assert.deepEqual(spendMeter(5, 0), { share: 0, tone: "muted" });
+});
+
+test("card states take a tone from their word", () => {
+  assert.equal(stateTone("failed"), "danger");
+  assert.equal(stateTone("rejected"), "danger");
+  assert.equal(stateTone("in_progress"), "warning");
+  assert.equal(stateTone("queued"), "warning");
+  assert.equal(stateTone("done"), "success");
+  assert.equal(stateTone("approved"), "success");
+  assert.equal(stateTone("something-new"), "muted");
+});
+
+test("dollar amounts print cents below $100 and whole dollars from there", () => {
+  assert.equal(formatUsd(0), "$0.00");
+  assert.equal(formatUsd(12.345), "$12.35");
+  assert.equal(formatUsd(1234.4), "$1,234");
 });

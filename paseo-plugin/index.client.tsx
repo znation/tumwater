@@ -33,19 +33,19 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addWorkspaceRowBadgeItem({
       id: "tumwater",
       title: "Tumwater",
-      icon: "users",
+      icon: "Users",
       Component: TumwaterRowBadge,
     }),
     client.addWorkspacePanel({
       id: TEAM_PANEL_ID,
       title: "Tumwater team",
-      icon: "users",
+      icon: "Users",
       Component: TumwaterTeamPanel,
     }),
     client.addCommandCenterItem({
       id: "tumwater-team-open",
       title: "Tumwater team",
-      icon: "users",
+      icon: "Users",
       context: "workspace",
       onSelect: (context) => {
         context.openPanel(TEAM_PANEL_ID);

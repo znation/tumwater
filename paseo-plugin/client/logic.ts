@@ -86,3 +86,128 @@ export function findStatusRow<T extends StatusRowLike>(
 export function statusRowDrawsBadges(row: StatusRowLike | undefined): row is StatusRowLike {
   return row !== undefined && row.state !== "none";
 }
+
+/** A Lucide icon name as Paseo's `Icon` and badge slots expect it: PascalCase (`DollarSign`).
+ * tumwater's CLI emits Lucide's kebab-case file names (`dollar-sign`), which Paseo draws as
+ * nothing, so every icon the client passes on goes through here. A PascalCase name passes
+ * through unchanged. */
+export function lucideName(name: string): string {
+  return name
+    .split("-")
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
+/** The tone a headline or meter takes: the theme's three status colors plus a neutral. */
+export type PanelTone = "success" | "warning" | "danger" | "muted";
+
+/** The panel's headline for a team: a title, one sentence of detail, an icon and a tone. */
+export interface TeamHeadline {
+  title: string;
+  detail: string;
+  icon: string;
+  tone: PanelTone;
+}
+
+/** The fields of a status row the panel's headline and controls read. */
+export interface TeamRowLike {
+  state: string;
+  paused: boolean;
+  elsewhere?: { checkout: string; branch: string } | undefined;
+}
+
+/** The headline for a status row's team state. */
+export function teamHeadline(row: TeamRowLike): TeamHeadline {
+  if (row.state === "running" && row.paused) {
+    return {
+      title: "Team paused",
+      detail: "Roles finish their current run, then wait until you resume.",
+      icon: "Pause",
+      tone: "warning",
+    };
+  }
+  switch (row.state) {
+    case "running":
+      return {
+        title: "Team running",
+        detail: "Roles are picking up work on this checkout.",
+        icon: "Activity",
+        tone: "success",
+      };
+    case "restarting":
+      return {
+        title: "Team restarting",
+        detail: "The team is moving onto a new build and will be back shortly.",
+        icon: "RefreshCw",
+        tone: "warning",
+      };
+    case "elsewhere":
+      return {
+        title: "Running in another checkout",
+        detail:
+          row.elsewhere === undefined
+            ? "This repository's team runs from another checkout."
+            : `This repository's team runs from ${row.elsewhere.checkout} on ${row.elsewhere.branch}.`,
+        icon: "ArrowUpRight",
+        tone: "muted",
+      };
+    case "down":
+      return {
+        title: "Team stopped",
+        detail: "Start it with tumwater start, or open a Tumwater agent on this workspace.",
+        icon: "CircleStop",
+        tone: "muted",
+      };
+    case "uninitialized":
+      return {
+        title: "Not set up",
+        detail: "This checkout has no tumwater.json. Open a Tumwater agent here and run /init.",
+        icon: "CircleDashed",
+        tone: "muted",
+      };
+    default:
+      return {
+        title: "No team here",
+        detail: "This workspace is not a git checkout tumwater can run on.",
+        icon: "CircleOff",
+        tone: "muted",
+      };
+  }
+}
+
+/** The team controls the panel offers for a state, in display order. A paused team offers
+ * Resume in Pause's place; a stopped team can still take a test notification; a team that
+ * runs elsewhere, a restarting one and a checkout with no team offer nothing. */
+export function panelActions(row: TeamRowLike): Array<"pause" | "resume" | "wake" | "stop" | "test-notify"> {
+  if (row.state === "running") {
+    return row.paused ? ["resume", "wake", "stop", "test-notify"] : ["pause", "wake", "stop", "test-notify"];
+  }
+  if (row.state === "down") return ["test-notify"];
+  return [];
+}
+
+/** Today's spend as a 0–1 share of the cap (0 with no cap) and the meter's tone: success
+ * below 80%, warning from 80%, danger at the cap. */
+export function spendMeter(spentUsd: number, capUsd: number): { share: number; tone: PanelTone } {
+  if (!(capUsd > 0)) return { share: 0, tone: "muted" };
+  const share = Math.min(1, Math.max(0, spentUsd / capUsd));
+  return { share, tone: share >= 1 ? "danger" : share >= 0.8 ? "warning" : "success" };
+}
+
+/** The tone a card's status takes from the state word the card carries: failures read as
+ * danger, work in flight and anything waiting as warning, finished and approving words as
+ * success, and anything else as muted. */
+export function stateTone(state: string): PanelTone {
+  const word = state.toLowerCase();
+  if (/fail|error|reject|refus|abort|crash/u.test(word)) return "danger";
+  if (/progress|running|queued|waiting|review|pending|working/u.test(word)) return "warning";
+  if (/done|success|approve|merged|complete|pass|ok\b/u.test(word)) return "success";
+  return "muted";
+}
+
+/** A dollar amount as the panel prints it: cents below $100, whole dollars from there. */
+export function formatUsd(amount: number): string {
+  if (amount >= 100) return `$${Math.round(amount).toLocaleString("en-US")}`;
+  return `$${amount.toFixed(2)}`;
+}
