@@ -19,6 +19,7 @@ import {
   questionAnswerDisabled,
   questionAnswerRequest,
   stateTone,
+  toneColor,
   type PanelTone,
 } from "./logic.js";
 import {
@@ -30,14 +31,6 @@ import {
   questionCardDataSchema,
   tumwaterAnswerContract,
 } from "../shared/cards.js";
-
-/** The theme color for a tone; `muted` is the theme's secondary text. */
-function toneColor(theme: PluginTheme, tone: PanelTone): string {
-  if (tone === "success") return theme.colors.statusSuccess;
-  if (tone === "warning") return theme.colors.statusWarning;
-  if (tone === "danger") return theme.colors.statusDanger;
-  return theme.colors.foregroundMuted;
-}
 
 /** The frame every card shares: icon and kind label, an optional status on the right, then the
  * card's body. */
@@ -67,7 +60,7 @@ function CardFrame(props: {
           {props.kind}
         </Text>
         {props.status !== undefined ? (
-          <Text style={{ color: toneColor(props.theme, props.status.tone), fontSize: 12, fontWeight: "600" }}>
+          <Text style={{ color: toneColor(props.theme.colors, props.status.tone), fontSize: 12, fontWeight: "600" }}>
             {props.status.label}
           </Text>
         ) : null}
@@ -84,7 +77,7 @@ function Line(props: { theme: PluginTheme; children: ReactNode }): ReactElement 
 
 /** A secondary line under the main one. */
 function Detail(props: { theme: PluginTheme; tone?: PanelTone; children: ReactNode }): ReactElement {
-  const color = props.tone === undefined ? props.theme.colors.foregroundMuted : toneColor(props.theme, props.tone);
+  const color = props.tone === undefined ? props.theme.colors.foregroundMuted : toneColor(props.theme.colors, props.tone);
   return <Text style={{ color, fontSize: 13, lineHeight: 18 }}>{props.children}</Text>;
 }
 

@@ -26,7 +26,7 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { tumwaterControlContract, type TeamControlAction } from "../shared/control.js";
 import { tumwaterStatusContract, type StatusRow } from "../shared/status.js";
-import { findStatusRow, formatUsd, panelActions, spendMeter, teamHeadline, type PanelTone } from "./logic.js";
+import { findStatusRow, formatUsd, panelActions, spendMeter, teamHeadline, toneColor, type PanelTone } from "./logic.js";
 
 /** The refetch period the badges use: one status call per row every 10 s. */
 const REFRESH_MS = 10_000;
@@ -44,20 +44,6 @@ const CONTROL_ROWS: Record<TeamControlAction, { label: string; hint: string; but
   },
 };
 
-/** The theme color for a tone. */
-function toneColor(theme: PluginTheme, tone: PanelTone): string {
-  switch (tone) {
-    case "success":
-      return theme.colors.statusSuccess;
-    case "warning":
-      return theme.colors.statusWarning;
-    case "danger":
-      return theme.colors.statusDanger;
-    default:
-      return theme.colors.foregroundMuted;
-  }
-}
-
 /** One fact in the status card's stat row: a small muted label over a value. */
 function Stat(props: { theme: PluginTheme; label: string; value: string; tone?: PanelTone; children?: ReactElement }) {
   const { colors } = props.theme;
@@ -66,7 +52,7 @@ function Stat(props: { theme: PluginTheme; label: string; value: string; tone?: 
       <Text style={{ color: colors.foregroundMuted, fontSize: 12 }}>{props.label}</Text>
       <Text
         style={{
-          color: props.tone === undefined ? colors.foreground : toneColor(props.theme, props.tone),
+          color: props.tone === undefined ? colors.foreground : toneColor(colors, props.tone),
           fontSize: 15,
           fontWeight: "600",
         }}
@@ -84,7 +70,7 @@ function StatusCard(props: { theme: PluginTheme; row: StatusRow; compact: boolea
   const { colors } = theme;
   const headline = teamHeadline(row);
   const meter = spendMeter(row.budget.spentUsd, row.budget.capUsd);
-  const accent = toneColor(theme, headline.tone);
+  const accent = toneColor(colors, headline.tone);
   const teamHere = row.state === "running" || row.state === "restarting";
   return (
     <View
@@ -160,7 +146,7 @@ function StatusCard(props: { theme: PluginTheme; row: StatusRow; compact: boolea
                   style={{
                     height: 4,
                     width: `${Math.max(meter.share * 100, meter.share > 0 ? 2 : 0)}%`,
-                    backgroundColor: toneColor(theme, meter.tone),
+                    backgroundColor: toneColor(colors, meter.tone),
                   }}
                 />
               </View>

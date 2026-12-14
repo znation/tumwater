@@ -1,7 +1,7 @@
 /** The client's decision logic (plans/paseo-plugin.md "Lint and compile scope"): the card
- * label maps, the question card's answer guard and RPC arguments, and the status-row lookup
- * the badges and panel share, extracted from the JSX components so the main suite can import
- * and test them with node:test. Pure and import-free — structural types only, no imports at
+ * label maps, the question card's answer guard and RPC arguments, the status-row lookup the
+ * badges and panel share, and the tone-to-color map the cards and panel share, extracted from
+ * the JSX components so the main suite can import and test them with node:test. Pure and import-free — structural types only, no imports at
  * all — so the file compiles under both the main tsconfig (NodeNext, no DOM lib) and the
  * plugin's own (Bundler, react-jsx), gives the client import boundary nothing to forbid, and
  * passes the DOM audit with its comments included. */
@@ -101,6 +101,24 @@ export function lucideName(name: string): string {
 
 /** The tone a headline or meter takes: the theme's three status colors plus a neutral. */
 export type PanelTone = "success" | "warning" | "danger" | "muted";
+
+/** The theme colors a tone reads: the three status colors plus the neutral text color. The
+ * theme's colors object carries more; structure is enough. */
+export interface ThemeColorsLike {
+  statusSuccess: string;
+  statusWarning: string;
+  statusDanger: string;
+  foregroundMuted: string;
+}
+
+/** The theme color for a tone: each status tone reads its own color, and `muted` — the panel's
+ * neutral — reads the theme's secondary text color. */
+export function toneColor(colors: ThemeColorsLike, tone: PanelTone): string {
+  if (tone === "success") return colors.statusSuccess;
+  if (tone === "warning") return colors.statusWarning;
+  if (tone === "danger") return colors.statusDanger;
+  return colors.foregroundMuted;
+}
 
 /** The panel's headline for a team: a title, one sentence of detail, an icon and a tone. */
 interface TeamHeadline {

@@ -22,7 +22,9 @@ import {
   spendMeter,
   stateTone,
   formatUsd,
+  toneColor,
   type StatusRowLike,
+  type ThemeColorsLike,
 } from "../paseo-plugin/client/logic.js";
 
 /** A row at the given state, with the two directory fields the lookup compares. */
@@ -165,4 +167,20 @@ test("dollar amounts print cents below $100 and whole dollars from there", () =>
   assert.equal(formatUsd(0), "$0.00");
   assert.equal(formatUsd(12.345), "$12.35");
   assert.equal(formatUsd(1234.4), "$1,234");
+});
+
+/** A colors stand-in with a distinguishable value per field, so each assertion pins which
+ * field a tone reads. */
+const TONE_COLORS: ThemeColorsLike = {
+  statusSuccess: "success-color",
+  statusWarning: "warning-color",
+  statusDanger: "danger-color",
+  foregroundMuted: "muted-color",
+};
+
+test("each tone reads its own theme color, and muted reads the secondary text", () => {
+  assert.equal(toneColor(TONE_COLORS, "success"), TONE_COLORS.statusSuccess);
+  assert.equal(toneColor(TONE_COLORS, "warning"), TONE_COLORS.statusWarning);
+  assert.equal(toneColor(TONE_COLORS, "danger"), TONE_COLORS.statusDanger);
+  assert.equal(toneColor(TONE_COLORS, "muted"), TONE_COLORS.foregroundMuted);
 });
