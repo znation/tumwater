@@ -1465,7 +1465,9 @@ test("renderIssues prints a not-ok gh gate line with the ledger's reason, and th
   const lost = renderIssues({
     ...ISSUES_DOC(now),
     upstreamClosedCount: 1,
-    issues: [{ position: 1, number: 9, title: "Lost", url: "", author: "zach", trusted: true, mirrored: false, labels: [], upstreamClosed: true, updatedAt: new Date(now - 2 * 86_400_000).toISOString() }],
+    // A real ledger's lost row keeps GitHub's older updatedAt and the scan's newer closedAt; the
+    // card must age the phrase from closedAt, the clock the CLI list and detail read use.
+    issues: [{ position: 1, number: 9, title: "Lost", url: "", author: "zach", trusted: true, mirrored: false, labels: [], upstreamClosed: true, updatedAt: new Date(now - 5 * 86_400_000).toISOString(), closedAt: now - 2 * 86_400_000 }],
   });
   assert.match(lost, /: 2 open, 1 closed by tumwater, 1 closed upstream, checked 3h ago<\/span>/);
   assert.match(lost, /<span>last seen open 2d ago<\/span>/);

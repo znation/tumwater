@@ -6592,7 +6592,9 @@ the other writer lands, so the window is real rather than assumed.
  scan, and a capped, failed or absent listing logs none. The
  read treats the row as neither open nor tumwater-closed: `issueRows` appends the list after
  `closedRows` and flags it `upstreamClosed`, `issuesHeader` counts it separately, `issueAge` answers
- `last seen open <ago>` never `closed <ago>`, the detail states
+ `last seen open <ago>` aged from the row's `closedAt` — the scan's instant, the same clock the detail
+ states in `closed upstream — last seen open <ago>` — never `closed <ago>` and never the issue's
+ GitHub `updatedAt`, which the scan keeps at the issue's last content update. The detail states
  `closed upstream — last seen open <ago>` with no fix sha, and `stateIssueRows` classifies a row by
  `upstreamClosed` before `wasClosed`, so a lost issue answers `--lost` alone and neither `--open`
  nor `--closed` — listing it as open would show a loss as an issue the mirror still holds.
@@ -6626,7 +6628,8 @@ excluded";
 `test/github-issues-render.test.ts` — "issueRows appends the upstream rows last, positioned past
 the closed ones, and flags them", "the header counts the upstream rows above zero only, and a
 foreign upstreamClosed counts none", "a lost issue reads as last seen open, never as closed, and
-says so when the instant is foreign", "the detail of a lost issue names the loss and its
+says so when the instant is foreign", "the list ages a lost row's last-seen phrase from closedAt,
+not the issue's updatedAt", "the detail of a lost issue names the loss and its
 last-seen instant, with no close line", and "stateIssueRows keeps a lost row out of --open and
 --closed and alone under --lost"; `test/cli-issues.test.ts` — "issues lists issues GitHub
 closed upstream last, under a header counting them", "issues degrades a hand-edited

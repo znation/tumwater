@@ -337,6 +337,29 @@ test("a lost issue reads as last seen open, never as closed, and says so when th
   assert.ok(!/, closed \d/m.test(text), "no age segment claims a close tumwater cannot back");
 });
 
+test("the list ages a lost row's last-seen phrase from closedAt, not the issue's updatedAt", () => {
+  // The scan keeps the row's original GitHub updatedAt and stamps closedAt: now, so on a real
+  // ledger the two differ. The phrase names the instant the last listing saw it open — closedAt —
+  // and must agree with the detail view and the JSON, not age from the issue's last content update.
+  const closedAt = NOW - 3 * DAY_MS;
+  const updatedAt = NOW - 5 * DAY_MS;
+  const base = ledger().open[0]!;
+  const l = ledger({
+    open: [],
+    upstreamClosed: [{ ...base, number: 8, title: "Lost eight", updatedAt: new Date(updatedAt).toISOString(), closedAt }],
+  });
+  const text = renderIssues(issueRows(l), issuesHeader(l), NOW);
+  assert.match(
+    text,
+    /^1\. #8 — Lost eight — trusted, not mirrored, last seen open 3d ago$/m,
+    "the list ages from closedAt (3d), not updatedAt (5d)",
+  );
+  assert.ok(!text.includes("5d ago"), "the list never prints the issue's updatedAt age for a lost row");
+  // The detail view of the same row reads the same phrase from the same clock.
+  const detail = renderIssueDetail(issueRowAt(l, 1)!, 1, NOW);
+  assert.ok(detail.includes("closed upstream — last seen open 3d ago"), detail);
+});
+
 test("the detail of a lost issue names the loss and its last-seen instant, with no close line", () => {
   const closedAt = NOW - 3 * DAY_MS;
   const base = ledger().open[0]!;

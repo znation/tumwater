@@ -262,13 +262,21 @@ export function renderIssues(rows: readonly IssueRow[], header: IssuesHeader, no
  * `closedRows`, whose `updatedAt` the closer set to the close instant, `closed <ago>` — so the list
  * never shows a closed issue as if it were live. For a row from `upstreamClosed`, never a close the
  * ledger can date — GitHub reported no close and tumwater made none — `last seen open <ago>`, the
- * instant the last listing that saw it ran; a lost issue is never printed with `closed <ago>`,
- * would claim a close tumwater cannot back. A ledger row whose timestamp GitHub did not supply (or
- * a hand-edited one that is not a date) has no age to name, so the row says so rather than printing
- * `NaN`. */
+ * instant the last listing that saw it ran, read from the row's `closedAt` — the scan's clock, the
+ * same one the detail view and the JSON age the phrase from — never the issue's GitHub `updatedAt`,
+ * which the scan keeps at the issue's last content update; a lost issue is never printed with
+ * `closed <ago>`, would claim a close tumwater cannot back. A ledger row whose timestamp GitHub
+ * did not supply (or a hand-edited one that is not a date) has no age to name, so the row says so
+ * rather than printing `NaN`. */
 function issueAge(row: IssueRow, now: number): string {
+  // A lost row ages from the scan's closedAt — the instant the last listing that saw it open ran —
+  // the detail view's clock and the field's contract, not the issue's updatedAt, which on a real
+  // (scan-written) ledger stays at the last content update and can read months stale.
+  if (row.upstreamClosed === true)
+    return typeof row.closedAt === "number" && !Number.isNaN(row.closedAt)
+      ? `last seen open ${humanAgo(row.closedAt, now)}`
+      : "last seen unknown";
   const at = Date.parse(row.updatedAt);
-  if (row.upstreamClosed === true) return Number.isNaN(at) ? "last seen unknown" : `last seen open ${humanAgo(at, now)}`;
   if (row.wasClosed === true) return Number.isNaN(at) ? "closed unknown" : `closed ${humanAgo(at, now)}`;
   return Number.isNaN(at) ? "updated unknown" : `updated ${humanAgo(at, now)}`;
 }

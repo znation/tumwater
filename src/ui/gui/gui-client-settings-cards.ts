@@ -477,14 +477,15 @@ export const GUI_CLIENT_SETTINGS_CARDS_JS = String.raw`  // settings-cards:start
   }
   function issueAgeSpan(r) {
     // The CLI's issueAge spellings, one for each list a row can come from, so the card's age
-    // segment reads like the terminal row's. A ledger row whose timestamp GitHub did not supply
-    // (or a hand-edited one that is not a date) has no age to name and says so.
+    // segment reads like the terminal row's. A lost row ages from the scan's closedAt, the
+    // clock the CLI list and this card's detail read use; a row whose timestamp GitHub did not
+    // supply (or a hand-edited one that is not a date) has no age to name and says so.
+    if (r.upstreamClosed === true)
+      return typeof r.closedAt === "number" && !Number.isNaN(r.closedAt)
+        ? "last seen open " + fmtAgo(r.closedAt)
+        : "last seen unknown";
     const at = Date.parse(r.updatedAt);
-    if (Number.isNaN(at)) {
-      if (r.upstreamClosed === true) return "last seen unknown";
-      return r.wasClosed === true ? "closed unknown" : "updated unknown";
-    }
-    if (r.upstreamClosed === true) return "last seen open " + fmtAgo(at);
+    if (Number.isNaN(at)) return r.wasClosed === true ? "closed unknown" : "updated unknown";
     if (r.wasClosed === true) return "closed " + fmtAgo(at);
     return "updated " + fmtAgo(at);
   }

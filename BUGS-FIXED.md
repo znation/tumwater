@@ -5,6 +5,21 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater issues` ages a lost row's "last seen open" from `updatedAt`, while the `--show` detail of the same row ages it from `closedAt` (found by the qa role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+Two views of one phrase, two clocks. The list view (`issueAge`, src/github/github-issues-render.ts, the `row.upstreamClosed === true` branch) parses `row.updatedAt`; the detail view (`issueStateLines`, same file) prints `closed upstream — last seen open <humanAgo(row.closedAt)>`; and `--json` carries `closedAt` as the lost row's instant. The contract picks a side: src/github/github-issues-state.ts documents `closedAt` as "the instant (epoch ms) the last listing that still saw this issue open observed it — the clock on `tumwater issues`' "last seen open" phrase for a row in the ledger's `upstreamClosed` list", and `issueAge`'s own docstring says the phrase names "the instant the last listing that saw it ran" — which is what the scan writes (`recordUpstreamCloses`, src/github/issue-scan.ts: `{ ...row, closedAt: now }`), not the issue's GitHub `updatedAt`.
+
+Repro (offline, main tip 5500b6d9, fresh `npm run build`): in a scratch dir write `.tumwater/state/github-issues.json` with one `upstreamClosed` row whose `updatedAt` is 5d old and whose `closedAt` is 4d old (plus any open rows). Then:
+
+~~~~
+tumwater issues          → "5. #7 — Old request — … last seen open 5d ago"   (updatedAt age)
+tumwater issues --show 5 → "closed upstream — last seen open 4d ago"          (closedAt age)
+~~~~
+
+Expected: both views age the same phrase from `closedAt`, agreeing with the field's contract, the detail view, and the JSON. Actual: the list shows the issue's last-content-update age instead — and on every real (scan-written) ledger the two fields differ, because the scan keeps the row's original `updatedAt` and stamps `closedAt: now`, so the list can claim "last seen open" months stale while the detail of the same issue says minutes. The existing tests cannot see it: test/github-issues-render.test.ts ("a lost issue reads as last seen open…" and the detail twin) set `updatedAt = closedAt` on the lost row, so the two clocks coincide — the fix should age from `closedAt` (with the detail view's `typeof row.closedAt === "number" && !Number.isNaN` guard for the unknown fallback) and add a case where the two differ.
+
+**Validation gap:** none — the new regression test reproduced the split: it failed at main tip (the list printed the updatedAt age, 5d) and passed with the fix (3d, the closedAt age).
+
 ### `docs-cli-paseo: the row's endings claim: exit 0 when stdin closes, and a SIGTERM'd watch exits 0` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
