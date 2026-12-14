@@ -42,7 +42,7 @@ import type { StatusSnapshot } from "./status/status-types.js";
 import { configStateForStatus } from "./status/status-polls.js";
 import { runnerIds } from "./roles/runner-ids.js";
 import { readRunRows, type RunRow } from "./history/history-data.js";
-import { clockHm, formatDate, humanAgo, humanSince } from "./text/datetime.js";
+import { clockHm, formatDate, humanAgo, humanSince, isDateInstant } from "./text/datetime.js";
 import { queueEntryMergeLabel } from "./merge/merge-slot.js";
 import { eventTypeLabel } from "./events/event-labels.js";
 import { squash, stripTerminalControls, decimalSlipClause, parsePositiveInt } from "./text/text.js";
@@ -295,7 +295,11 @@ function spendFragment(row: RunRow): string {
  * neither cost nor notional cost is positive), and the detail squashed to TEXT_MAX.
  * The model rides the same control-strip and TEXT_MAX squash as the detail. */
 function runLine(row: RunRow): string {
-  const when = `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`;
+  // A corrupt `ts` — finite but past Date's ±8.64e15 range, the JSON `1e16` a hand edit
+  // leaves — reads the em dash: clockHm guards itself, but the date half has no guard.
+  const when = isDateInstant(row.ts)
+    ? `${formatDate(new Date(row.ts))} ${clockHm(row.ts)}`
+    : "—";
   const modelText = row.model ? displayText(row.model) : "";
   const model = modelText ? ` · ${modelText}` : "";
   const span = row.durationMs === null ? "" : ` · ${shortSpanPhrase(row.durationMs)}`;

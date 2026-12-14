@@ -296,6 +296,21 @@ test("runs --role feature -n 2 prints exactly the two newest feature runs, newes
   );
 });
 
+test("runs renders a past-Date-range run_end stamp as the em dash, never NaN", async () => {
+  // A hand-edited events.jsonl `ts` — JSON's `1e16`, finite but past Date's ±8.64e15 range —
+  // reaches this view raw (history-data passes the row's ts through unguarded); the stamp must
+  // read as the em dash, the project's "no value" marker, not "NaN-NaN-NaN NaN:NaN".
+  const root = tmpdir();
+  await initProject(root, "team runs corrupt stamp fixture");
+  writeEvents(root, [
+    { ts: 1e16, source: "feature", type: "run_end", run: 9, result: "changed", summary: "fat-fingered stamp" },
+  ]);
+  const res = run(["runs"], root);
+  assert.equal(res.status, 0, res.stderr);
+  assert.ok(!res.stdout.includes("NaN"), res.stdout);
+  assert.ok(res.stdout.startsWith("— feature #9 changed — fat-fingered stamp\n"), res.stdout);
+});
+
 test("runs --role feature also prints feature-2's runs; runs --role feature-2 prints only its own", async () => {
   const root = tmpdir();
   await initProject(root, "team runs base role instances");

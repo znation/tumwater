@@ -37,8 +37,12 @@ export function pad2(n: number): string {
 
 /** The local wall-clock `HH:MM` of an instant, the hours/minutes-only shape the burn-rate
  * forecast, the window badge, the role view's fallback line, and the failure digest's
- * transition stamps (failure-render.ts's stateChangeStamp) share. */
+ * transition stamps (failure-render.ts's stateChangeStamp) share. A stamp `new Date` cannot
+ * represent — non-finite, or finite but past Date's ±8.64e15 range (JSON's `1e16`, which the
+ * callers' finiteNumber floors let through) — reads as the em dash, the project's "no value"
+ * marker formatTimestamp holds, never "NaN:NaN". */
 export function clockHm(ms: number): string {
+  if (!isDateInstant(ms)) return "—";
   const d = new Date(ms);
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
@@ -90,10 +94,12 @@ export function formatTime(d: Date): string {
  * dayKey-to-formatDate sibling. It shares the clock-instant rendering every event renderer's
  * pause/reset/resume suffix needs (event-format-fragments.ts's pauseSuffix and windowResetPhrase,
  * failure-state-change.ts's team/role pause untils, doctor-fallback-checks.ts's probe time), so no
- * site re-derives `formatTime(new Date(ms))`. A non-finite or absent `ms` renders the same NaN
- * clock formatTime's Date would — callers guard with finiteNumber first, exactly as they did
- * before. */
+ * site re-derives `formatTime(new Date(ms))`. A stamp `new Date` cannot represent — non-finite,
+ * or finite but past Date's ±8.64e15 range (JSON's `1e16`, which the callers' finiteNumber
+ * floors let through) — reads as the em dash, the project's "no value" marker formatTimestamp
+ * holds, never a NaN clock. */
 export function formatClock(ms: number): string {
+  if (!isDateInstant(ms)) return "—";
   return formatTime(new Date(ms));
 }
 

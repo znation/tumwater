@@ -204,6 +204,23 @@ test("clockHm renders the local HH:MM wall clock, zero-padded", () => {
   assert.equal(clockHm(d.getTime()), `${pad2(d.getHours())}:${pad2(d.getMinutes())}`);
 });
 
+test("clockHm and formatClock render a corrupt instant as the em dash, never NaN", () => {
+  // The finiteNumber floors these renderers' callers with let JSON's `1e16` through — finite,
+  // but past Date's ±8.64e15 range, whose getters print NaN. The em dash is the project's "no
+  // value" marker, the same contract formatTimestamp holds; isDateInstant is the one range test.
+  for (const bad of [NaN, Infinity, -Infinity, 1e16, -1e16]) {
+    assert.equal(clockHm(bad), "—", `clockHm(${bad})`);
+    assert.equal(formatClock(bad), "—", `formatClock(${bad})`);
+  }
+  // The boundary values Date CAN represent still render — the local-parts oracle the tests
+  // above compose, never a fixed string.
+  for (const edge of [8.64e15, -8.64e15]) {
+    const d = new Date(edge);
+    assert.equal(clockHm(edge), `${pad2(d.getHours())}:${pad2(d.getMinutes())}`);
+    assert.equal(formatClock(edge), `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`);
+  }
+});
+
 test("monthDay drops the redundant year from a day key", () => {
   assert.equal(monthDay("2026-09-11"), "09-11");
   assert.equal(monthDay("2026-12-31"), "12-31");

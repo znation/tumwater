@@ -34,6 +34,23 @@ interface Model {
 const model = clientScope<Model>(["format", "labels", "view-model"],
   ["phaseInfo", "resultInfo", "resultWhy", "roleRank", "sortRoles", "pageAlerts", "needsYou", "eventKind", "splitTitle", "queuedPrompts", "ROLE_GROUPS", "STALL"]);
 
+test("the browser twins fmtClock and clockHm render a corrupt instant as the em dash", () => {
+  // The dashboard's feed and operator views pass raw event/state stamps to these twins; a
+  // past-Date-range `1e16` must read as the em dash, not "Invalid Date"/"NaN:NaN" — the
+  // server-side clockHm/formatClock guard's twin, so the two runtimes cannot disagree.
+  const f = clientScope<{ fmtClock(ts: number): string; clockHm(ms: number): string }>(
+    ["format"],
+    ["fmtClock", "clockHm"],
+  );
+  for (const bad of [NaN, Infinity, -Infinity, 1e16, -1e16]) {
+    assert.equal(f.fmtClock(bad), "—", `fmtClock(${bad})`);
+    assert.equal(f.clockHm(bad), "—", `clockHm(${bad})`);
+  }
+  const ok = new Date(2026, 1, 3, 14, 30, 5).getTime();
+  assert.match(f.clockHm(ok), /^\d{2}:\d{2}$/, "an in-range instant still renders HH:MM");
+  assert.match(f.fmtClock(ok), /\d/, "an in-range instant still renders a locale clock");
+});
+
 test("every phase label rolePhase renders maps to a known status on the page", () => {
   const now = Date.now();
   const at = (patch: Partial<ReturnType<typeof freshRunnerState>>, role = "clean") => ({ ...freshRunnerState(role), ...patch });
