@@ -175,7 +175,11 @@ export function isDateInstant(ms: number): boolean {
  * healStamp (every RunnerState stamp → 0); team/team-state.ts's pause-marker reads (the
  * team and paused-roles markers' `until`, and `scheduledStopAt`'s deadline → undefined, a
  * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable
- * one); and agent/subscription-account.ts — readAccount (the file's top-level `observedAt`
+ * one); operator/operator-requests.ts's wakeDeadlineMs (the scheduled-wake marker's
+ * `notBeforeMs` → undefined, the immediate reading a non-finite stamp already gets — a
+ * past-range deadline would otherwise strand the wake for ~115M years, reachable only by a
+ * hand edit since the CLI caps `--in` at 90 days); and agent/subscription-account.ts —
+ * readAccount (the file's top-level `observedAt`
  * → NaN, the torn-file rule: a past-range stamp reads as no subscription), readWindow (the
  * per-window `observedAt` → the file's, and `resetsAt` → NaN, the field absent so the window
  * keeps its reported status with no countdown rather than a "reset" that hides a limit or a

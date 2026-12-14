@@ -6,7 +6,7 @@ import { dirEntryNames, removeQuiet, tryReadDirEntries } from "../files/files.js
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { errorMessage } from "../text/text.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
-import { finiteNumber } from "../files/json-object.js";
+import { dateStamp } from "../text/datetime.js";
 import { saveRunnerState, zeroCounters } from "../runner/runner-state.js";
 import { loadRunnerState } from "../runner/runner-state-load.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
@@ -152,9 +152,10 @@ export function consumeResetRequest(root: string, runners: RoleRunner[]): void {
  * deadline the marker is left in place (a later poll retries it — the wake takes effect within one
  * poll cycle after the deadline, the same delivery granularity prompt --at's consumer gives), and
  * the deadline-crossing poll's `wake()` call is what applies the state change, since the submit
- * deliberately skipped it. A non-numeric or non-finite value (a hand edit's `1e999`) reads as
- * immediate (defensive; validation happens at the CLI) — leaving Infinity as a deadline would hold
- * `notBefore > Date.now()` true forever and strand the marker, which nothing else deletes. Each
+ * deliberately skipped it. A non-numeric, non-finite, or past-Date-range value (a hand edit's
+ * `1e999` or `1e16`) reads as immediate (defensive; the CLI caps `--in` at 90 days) — leaving
+ * either as a deadline would hold `notBefore > Date.now()` true forever and strand the marker,
+ * which nothing else deletes. Each
  * woken role logs the existing `wake` event with the operator reason, so the team's early runs
  * read in the feed as deliberate. */
 export function consumeWakeRequest(root: string, runners: RoleRunner[]): void {
@@ -174,17 +175,17 @@ export function consumeWakeRequest(root: string, runners: RoleRunner[]): void {
 }
 
 /** A scheduled-wake marker's deadline in ms, or undefined when it has none: undefined for a
- * missing or corrupt marker and for a `notBeforeMs` that is absent, non-numeric, or non-finite
- * (the "immediate" reading both the due-check and the pending-list apply — a hand edit's
- * `1e999` must not read as a forever-out deadline). */
+ * missing or corrupt marker and for a `notBeforeMs` that is absent, non-numeric, non-finite, or
+ * past Date's ±8.64e15 range (the "immediate" reading both the due-check and the pending-list
+ * apply — a hand edit's `1e999` or `1e16` must not read as a forever-out deadline). */
 function wakeDeadlineMs(markerFile: string): number | undefined {
   const marker = readJsonFile<{ notBeforeMs?: unknown }>(markerFile);
-  return marker === null ? undefined : finiteNumber(marker.notBeforeMs, undefined);
+  return marker === null ? undefined : dateStamp(marker.notBeforeMs, undefined);
 }
 
-/** Whether a wake marker's deadline still lies ahead: a missing, non-numeric, or non-finite
- * `notBeforeMs` reads as immediate (one helper owns the reading), and a null (corrupt) marker
- * is due. */
+/** Whether a wake marker's deadline still lies ahead: a missing, non-numeric, non-finite, or
+ * past-Date-range `notBeforeMs` reads as immediate (one helper owns the reading), and a null
+ * (corrupt) marker is due. */
 function wakeNotDue(markerFile: string): boolean {
   const notBefore = wakeDeadlineMs(markerFile);
   return notBefore !== undefined && notBefore > Date.now();

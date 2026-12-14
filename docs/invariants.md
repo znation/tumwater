@@ -3529,9 +3529,10 @@ live runner whose wake save fails from skipping later ones".
 
 ### INV-AQ3: a scheduled wake applies only once its deadline passes
 
-**Guarantee.** A scheduled wake with a future `notBeforeMs` stays in place. A missing, non-numeric
-or non-finite `notBeforeMs`, or a corrupt file, reads as due. Listing pending wakes deletes nothing,
-and cancelling removes only files that are still pending, optionally limited to the listed roles.
+**Guarantee.** A scheduled wake with a future `notBeforeMs` stays in place. A missing, non-numeric,
+non-finite, or past-Date-range `notBeforeMs`, or a corrupt file, reads as due. Listing pending wakes
+deletes nothing, and cancelling removes only files that are still pending, optionally limited to
+the listed roles.
 
 **Binds.** `src/operator/operator-requests.ts` (`wakeDeadlineMs`, `wakeNotDue`,
 `pendingScheduledWakes`, `cancelScheduledWakes`).
@@ -3539,7 +3540,8 @@ and cancelling removes only files that are still pending, optionally limited to 
 **Pinned by.** `test/operator-requests.test.ts` — "consumeWakeRequest leaves a scheduled wake in
 place before its deadline", "consumeWakeRequest consumes a scheduled wake at its deadline",
 "consumeWakeRequest reads a non-numeric notBeforeMs as immediate", "consumeWakeRequest reads a
-non-finite notBeforeMs as immediate", "consumeWakeRequest applies an immediate wake.json but leaves
+non-finite notBeforeMs as immediate", "consumeWakeRequest reads a past-Date-range notBeforeMs as
+immediate", "consumeWakeRequest applies an immediate wake.json but leaves
 a future scheduled file", "consumeWakeRequest wakes everyone for a corrupt scheduled file and
 ignores tmp leftovers", "pendingScheduledWakes lists future entries by deadline and deletes
 nothing", "cancelScheduledWakes removes pending files and leaves a due one", "cancelScheduledWakes

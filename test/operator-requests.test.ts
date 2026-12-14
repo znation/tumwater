@@ -256,6 +256,19 @@ test("consumeWakeRequest reads a non-finite notBeforeMs as immediate", () => {
   assert.equal(fs.existsSync(wakeRequestPath(root)), false);
 });
 
+test("consumeWakeRequest reads a past-Date-range notBeforeMs as immediate", () => {
+  const root = tmpdir();
+  const a = fakeRunner("coverage");
+  // A hand edit's finite 1e16 (year 318870, past Date's ±8.64e15 range) passes a finiteness-only
+  // gate; as a deadline it would hold `notBefore > Date.now()` true for ~115M years, stranding
+  // the marker exactly as the 1e999 above would.
+  writeMarker(wakeRequestPath(root), { at: Date.now(), roles: ["coverage"] });
+  fs.writeFileSync(wakeRequestPath(root), `{"at":${Date.now()},"roles":["coverage"],"notBeforeMs":1e16}`);
+  consumeWakeRequest(root, asRunners(a));
+  assert.equal(a.wakes, 1, "a deadline past Date's range reads as immediate, like a non-number");
+  assert.equal(fs.existsSync(wakeRequestPath(root)), false);
+});
+
 test("consumeWakeRequest wakes every named role when a wake event cannot be logged", () => {
   const root = tmpdir();
   // events.jsonl as a directory makes logEvent throw (EISDIR) on the first role's wake event.
