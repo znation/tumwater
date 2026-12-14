@@ -1709,8 +1709,8 @@ first, at most `limit` of them, filtered by role.
 `applyRunStartModel`, which the report's streaming folds use instead of re-formatting the key),
 `src/roles/role-view-history.ts` (`historyOf`'s outcome filter and usage fold).
 
-**Pinned by.** `test/event-read.test.ts` — "runSpanMs and the run_start pairing read an
-out-of-range stamp as no instant"; `test/history-data.test.ts` — "runRows pairs each run_end with its run_start for
+**Pinned by.** `test/event-read.test.ts` — "run timestamps finite but past Date's range pair and
+span to nothing"; `test/history-data.test.ts` — "runRows pairs each run_end with its run_start for
 the duration", "runRows renders no duration when the run's start is outside the scanned window",
 "runRows names the model its run_start carried, or none when the start is absent or unnamed" and
 "runRows returns the newest limit rows, newest first, and filters by role" and "runRows keeps a
@@ -4193,10 +4193,13 @@ once on that head; its verdict decides the head. If the open tests cannot be re-
 re-run command, a cut-off failing list, or a re-run that reaches no verdict), the head falls back
 to a full check instead, preserving the pre-narrowing behavior. The G1 clause and the dashboard
 red detail publish a blame whose commit is the spell's opener or its newest red tip, so a red
-re-checked on a later tip keeps naming the opener instead of dropping or moving its blame.
+re-checked on a later tip keeps naming the opener instead of dropping or moving its blame. The trailing-window scan reads each
+event's stamp through `eventTs`, the one home of the usable-instant test, so a hand-edited stamp a `new Date` cannot represent —
+a finite `1e16` past Date's ±8.64e15 ms range — is no data here: it neither joins the red set nor becomes the spell's newest,
+whose verdict would settle G1's phrase, nor wins the newest-culprit pick over a real event's stamp.
 
 **Binds.** `src/baseline/main-settle.ts` (`settleOpener`, `redOpener`, `reportCulprit`), `src/baseline/main-known-failures.ts` (the `redSpellOpeners` map and its spell transitions),
-`src/baseline/main-guardrails.ts` (`redBlameClause`), `src/status/status-main-check.ts`
+`src/baseline/main-guardrails.ts` (`redBlameClause`, `scanRedWindow`, `redMainWarning`), `src/status/status-main-check.ts`
 (`scanMainCheck`'s `spellOpener`, `mainCheckForPoll`'s red detail).
 
 **Pinned by.** `test/main-watch-spells.test.ts` — "a doc-exempt tip that lands after a red
@@ -4209,7 +4212,9 @@ back to a full check when the open failures cannot be re-run alone"; `test/main-
 intermediate names the breaking commit, not the newest tip", "a quarantined-only red in a batch is
 a green boundary, so the later real breaker is named" and "a checkout that fails mid-walk stops
 with the newest red already held"; `test/main-guardrails.test.ts` —
-"redMainWarning: a culprit that names the spell's opener blames the opener, not the newest tip"; `test/status-polls.test.ts` — "a main_culprit
+"redMainWarning: a culprit that names the spell's opener blames the opener, not the newest tip",
+"redMainWarning: a corrupt future-stamped pass is no data, so the red still warns" and "redMainWarning: a corrupt
+future-stamped culprit is no data, so the real culprit still blames"; `test/status-polls.test.ts` — "a main_culprit
 naming the open spell's opener carries red detail even when it is not the newest tip" and "a
 main_culprit whose spell a later passing check closed carries no red detail".
 

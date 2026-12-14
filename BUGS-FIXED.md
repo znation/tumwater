@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The red-main guardrail reads raw `ts` in its window scan: a hand-edited `1e16` pass silences a real red spell and a corrupt `main_culprit` blocks the real culprit's blame (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+Symptom and reproduce: `redMainWarning`'s trailing-24 h scan (`scanRedWindow`,
+src/baseline/main-guardrails.ts) guarded only `typeof e.ts !== "number"`, so a finite stamp past
+Date's ±8.64e15 ms range — a hand-edited `1e16`, or `Infinity` from JSON's `1e999` — entered the
+window. As the spell's `newest` a corrupt passed `main_check` made `isRedMain(newest)` false, so
+`redSpell` returned null and a genuine 30+ min red-main warning was silenced permanently (the
+cutoff `now - 24 h` never ages a `1e16` out); as a `main_culprit` the corrupt stamp outranked
+every real culprit (`e.ts > c.ts` never true after it), dropping the real culprit's blame clause
+from the phrase. The feed is unguarded upstream: `readEventsSince` does not filter `ts`. Both
+shapes reproduced deterministically pre-fix: `redMainWarning` over
+`[main_red_hold 31 min ago, main_check passed ts=1e16]` returned null, and over a red plus a
+corrupt `main_culprit ts=1e16` plus the real culprit it dropped the blame clause.
+
+Fix: the window scan reads each event's stamp through `eventTs`, the one home of the
+usable-instant test, and skips a null stamp — a corrupt stamp reads as no data, the same as the
+quota window (INV-BA2) and the history pairing (INV-S1). Two regression tests in
+test/main-guardrails.test.ts watched the failure pre-fix (2 fail on the unfixed tree) and pass
+after. INV-AZ4 in docs/invariants.md extended: guarantee sentence, Binds gains `scanRedWindow`
+and `redMainWarning`, Pinned-by cites the two new titles.
+
+**Validation gap:** none — the new regression tests reproduced and confirmed both shapes deterministically on the unfixed tree (warning suppressed, blame clause dropped) before the fix; nothing was missing.
+
 ### `tumwater help`'s reviews row under-describes two filters: `--status` omits the `fixed` state and `--grep` omits "a kept finding" from its field list (found by the qa role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 Symptom: the built-in help's `tumwater reviews` block disagrees with both docs/cli.md and the command's own behavior on two filters, so a first-time user reading `tumwater help` cannot learn that `--status fixed` exists or that a kept reviewer objection is grep-reachable:

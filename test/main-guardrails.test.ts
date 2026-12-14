@@ -115,6 +115,38 @@ test("redMainWarning: events older than the 24 h window are ignored", () => {
   assert.equal(out, null);
 });
 
+test("redMainWarning: a corrupt future-stamped pass is no data, so the red still warns", () => {
+  // A hand-edited ts=1e16 is finite but past Date's +-8.64e15 ms range. Read raw it
+  // outranks every real event, becomes the spell's newest, and its passed verdict
+  // silences the warning; the window's cutoff never ages it out, so the silence is
+  // permanent. eventTs must read it as no data, the same way a torn line reads as none.
+  const now = 1_000_000_000_000;
+  const events = [
+    ev({ type: "main_red_hold", ts: now - 31 * MIN, sha: "abcdef123456" }),
+    ev({ type: "main_check", ts: 1e16, sha: "fedcba654321", status: "passed", durationMs: 120_000 }),
+  ];
+  const out = redMainWarning(events, now);
+  assert.ok(out, "the corrupt stamp reads as no data, so the 31-min red still warns");
+  assert.match(out!, /31 min/);
+  assert.match(out!, /abcdef12/);
+});
+
+test("redMainWarning: a corrupt future-stamped culprit is no data, so the real culprit still blames", () => {
+  // A raw ts=1e16 culprit outranks every real one (isNewerCulprit's `e.ts > c.ts` never
+  // beats it), so the real culprit's blame clause would drop out of the phrase entirely.
+  const now = 1_000_000_000_000;
+  const S = "abcdef1234567890";
+  const events = [
+    ev({ type: "main_check", ts: now - 31 * MIN, sha: S, status: "failed", durationMs: 120_000, failingTests: ["test/one.test.ts"] }),
+    ev({ type: "main_culprit", ts: 1e16, commit: "9999999999999999", runner: "feature" }),
+    ev({ type: "main_culprit", ts: now - 5 * MIN, commit: S, runner: "organize" }),
+  ];
+  const out = redMainWarning(events, now);
+  assert.ok(out, "a 31-min red warns");
+  assert.match(out!, /the main watch blames organize's merge abcdef12/);
+  assert.doesNotMatch(out!, /99999999/);
+});
+
 test("redMainWarning: a red the watch blamed appends the merge", () => {
   const now = 1_000_000_000_000;
   const S = "abcdef1234567890";

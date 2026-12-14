@@ -12,6 +12,7 @@
  * passed) ends a red. G3 reads the quarantine list (src/review/known-flakes.ts) directly.
  * Both take an injected `now` so tests never read the clock. */
 
+import { eventTs } from "../events/event-read.js";
 import { readEventsSince } from "../events/event-window.js";
 import { loadQuarantine } from "../review/known-flakes.js";
 import { DAY_MS, HOUR_MS, clockHm, humanAgo } from "../text/datetime.js";
@@ -75,12 +76,17 @@ function isNewerCulprit(c: HarnessEvent | undefined, e: HarnessEvent): boolean {
 
 /** Scans the trailing 24 h of `events` (cutoff `now - DAY_MS`), collecting the events that open,
  * extend or end a red and picking the newest in-window `main_culprit` with a non-empty string
- * `commit`. Owns the window scan and the newest-culprit pick. */
+ * `commit`. Owns the window scan and the newest-culprit pick. Each event's stamp reads through
+ * eventTs, the one home of the usable-instant test, so a corrupt one — absent, non-finite, or
+ * finite past Date's ±8.64e15 ms range — is no data here: it neither joins the red set, becomes
+ * the spell's newest (whose verdict would settle the phrase), nor wins the newest-culprit pick
+ * over a real event's stamp. */
 function scanRedWindow(events: readonly HarnessEvent[], cutoff: number): RedWindow {
   const relevant: HarnessEvent[] = [];
   let culprit: HarnessEvent | undefined;
   for (const e of events) {
-    if (typeof e.ts !== "number" || e.ts < cutoff) continue;
+    const ts = eventTs(e);
+    if (ts === null || ts < cutoff) continue;
     if (e.type === "main_culprit") {
       if (typeof e.commit === "string" && e.commit.length > 0 && isNewerCulprit(culprit, e)) {
         culprit = e;
@@ -104,7 +110,8 @@ interface RedSpell {
 
 /** Derives the red spell over `window`'s `relevant` events: the start event and duration from
  * `now`, whether the spell is unbroken, and the 30-minute threshold (null when main is green,
- * or red for RED_MAIN_WARN_MS or less). Owns the red-spell derivation and the 30-minute bail. */
+ * or red for RED_MAIN_WARN_MS or less). Owns the red-spell derivation and the 30-minute bail.
+ * Only scanRedWindow's events reach it, so every stamp here is a usable instant. */
 function redSpell(window: RedWindow, now: number): RedSpell | null {
   const relevant = window.relevant;
   if (relevant.length === 0) return null;
