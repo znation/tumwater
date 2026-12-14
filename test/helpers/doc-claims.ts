@@ -21,6 +21,7 @@ export function collapsedDocText(file: string): string {
  * test/docs-cli-audit-doctor-repairs.test.ts, test/docs-cli-audit-report-tallies.test.ts,
  * test/docs-cli-audit-report-models.test.ts,
  * test/docs-cli-audit-report-usage.test.ts,
+ * test/docs-cli-audit-report-forms.test.ts,
  * test/docs-cli-issues.test.ts, test/docs-cli-guide.test.ts, test/docs-cli-logs-backlog.test.ts,
  * test/docs-cli-principles.test.ts, test/docs-cli-questions.test.ts,
  * test/docs-cli-reviews-quarantine.test.ts, test/docs-cli-status.test.ts,
@@ -29,6 +30,7 @@ export function collapsedDocText(file: string): string {
  * test/docs-cli-control-actions.test.ts,
  * test/docs-cli-steer-backlog-list.test.ts, test/docs-cli-watch-team.test.ts,
  * test/docs-cli-steer-backlog-mutate.test.ts,
+ * test/docs-cli-steer-backlog-archive.test.ts, test/docs-cli-steer-backlog-drawer.test.ts,
  * test/docs-how-it-works-backlog-files.test.ts, test/docs-how-it-works-configuration.test.ts,
  * test/docs-how-it-works-gh-spawn.test.ts, test/docs-how-it-works-interruptions.test.ts,
  * test/docs-how-it-works-merge-pipeline.test.ts, test/docs-how-it-works-more-controls.test.ts,
@@ -70,7 +72,8 @@ export function quotedFieldList(segment: string, label: string, pattern: RegExp)
  * test/docs-cli-status.test.ts, test/docs-cli-steer-backlog-archive.test.ts,
  * test/docs-cli-watch-team.test.ts,
  * test/docs-cli-audit-report-tallies.test.ts, test/docs-cli-audit-report-models.test.ts,
- * test/docs-cli-audit-report-usage.test.ts. */
+ * test/docs-cli-audit-report-usage.test.ts,
+ * test/docs-cli-audit-report-forms.test.ts. */
 export function cliDocRowText(rowLabel: string): string {
   const root = repoRoot(fileURLToPath(import.meta.url));
   const file = `${root}/docs/cli.md`;
