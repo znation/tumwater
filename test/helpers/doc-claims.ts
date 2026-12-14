@@ -39,6 +39,17 @@ export function quotedClaim(text: string, label: string, pattern: RegExp): RegEx
   return match;
 }
 
+/** quotedClaim plus the backticked field tokens of the match's captured list (the pattern must
+ * carry exactly one capture group), so a json field pin reads the doc's own enumeration instead
+ * of a copy of it.
+ * Readers: test/docs-cli-steer-git.test.ts, test/docs-cli-steer-prompt.test.ts. */
+export function quotedFieldList(segment: string, label: string, pattern: RegExp): string[] {
+  const match = quotedClaim(segment, label, pattern);
+  const list = match[1];
+  assert.ok(list !== undefined, `${label}: the row's field list did not capture`);
+  return (list.match(/`[^`]+`/g) ?? []).map((token) => token.slice(1, -1));
+}
+
 /** The docs/cli.md table row's text: the one line opening with `| <rowLabel> |`,
  * whitespace-collapsed so a claim wrapped across the table's cell still matches one regex; a
  * moved or renamed row fails by name. The repo root comes from this module's location, so no

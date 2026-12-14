@@ -26,7 +26,7 @@ import { initProject } from "../src/init/init.js";
 import { CLI, cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, headSha, initializedRepo, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
-import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
 import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
 
 // --- the row and its git-verb segment ---
@@ -39,15 +39,6 @@ const PROMPT_CLAUSE = '`tumwater prompt "prefer no third-party deps"`';
  * clause. A moved or renamed prompt clause fails by name so the slice cannot silently widen. */
 function gitSegment(): string {
   return cliDocRowSegment("Steer the project", null, PROMPT_CLAUSE, "git-verb");
-}
-
-/** quotedClaim plus the backticked field tokens of the match's captured list, so a json field
- * pin reads the row's own enumeration instead of a copy of it. */
-function quotedFieldList(segment: string, label: string, pattern: RegExp): string[] {
-  const match = quotedClaim(segment, label, pattern);
-  const list = match[1];
-  assert.ok(list !== undefined, `${label}: the row's field list did not capture`);
-  return (list.match(/`[^`]+`/g) ?? []).map((token) => token.slice(1, -1));
 }
 
 // --- doc-side claims: the row says what the emitters must do ---

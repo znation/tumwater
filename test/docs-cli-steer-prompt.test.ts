@@ -39,7 +39,7 @@ import { loadConfig, saveConfig } from "../src/config/config.js";
 import { inboxDir } from "../src/paths.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { writeModelsFile } from "./fixtures/models-fixtures.js";
-import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
 import { GUI_CLIENT_BACKLOG_JS } from "../src/ui/gui/gui-client-backlog.js";
 import { cmdPrompt } from "../src/inbox/prompt-commands.js";
 import { followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
@@ -59,15 +59,6 @@ const BUG_CLAUSE = '`tumwater bug "<symptom>"`';
  * clause. A moved or renamed boundary fails by name so the slice cannot silently widen. */
 function promptSegment(): string {
   return cliDocRowSegment("Steer the project", PROMPT_CLAUSE, BUG_CLAUSE, "prompt-inbox");
-}
-
-/** quotedClaim plus the backticked field tokens of the match's captured list, so a json field
- * pin reads the row's own enumeration instead of a copy of it. */
-function quotedFieldList(segment: string, label: string, pattern: RegExp): string[] {
-  const match = quotedClaim(segment, label, pattern);
-  const list = match[1];
-  assert.ok(list !== undefined, `${label}: the row's field list did not capture`);
-  return (list.match(/`[^`]+`/g) ?? []).map((token) => token.slice(1, -1));
 }
 
 // --- doc-side claims: the row says what the emitters must do ---
