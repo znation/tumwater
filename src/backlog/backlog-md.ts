@@ -123,8 +123,8 @@ export function closesFence(line: string, fence: FenceMarker): boolean {
 /** The title of a markdown heading line at `prefix` level — or the empty string when the heading
  * carries no text. The prefix's own length drives the slice (never a hard-coded `3`/`4`), so the
  * two heading levels cannot drift. The single home of the heading-title slice, shared by
- * fencedHeadingTitle (which guards it with the fence tracker) and the readers in
- * backlog-structure.ts that already know they hold a heading line: sectionTitles, planHeadingKeys,
+ * fencedHeadingTitle (which guards it with the fence tracker) and the readers in sectionTitles,
+ * backlog-structure.ts that already know they hold a heading line: planKeysInSection,
  * the stranded-entry and actionable-entry titles, and the in-section boundary compares. */
 export function headingTitle(line: string, prefix: "## " | "### "): string {
   return line.slice(prefix.length).trim();
@@ -251,11 +251,12 @@ export function sectionBodyLines(md: string, sectionTitle: string): string[] {
 /** The heading lines of `md` starting with `prefix` (a `"## "` section heading or a `"### "`
  * entry heading), in file order, fence-aware (fenceTracker): a heading line quoted inside a
  * fenced code block is body text, never structure. The single home of the whole-document
- * prefix-heading walk — backlog-structure.ts's sectionTitles ("## ") and planHeadingKeys
- * ("### ") each carried their own tracker before, so their fence handling could drift from
- * sectionLines'. Callers slice and trim the prefix themselves. (sectionLines does not use
- * this: its walk must track which section it is inside, not just collect headings; readers
- * inside one section go through sectionLines/sectionBodyLines instead.) */
+ * prefix-heading walk — backlog-structure.ts's sectionTitles ("## ") reads sections through
+ * it, and its planKeysInSection ("### ") went through the shared sectionBodyLines walk instead,
+ * so their fence handling cannot drift from sectionLines'. Callers slice and trim the prefix
+ * themselves. (sectionLines does not use this: its walk must track which section it is inside,
+ * not just collect headings; readers inside one section go through sectionLines/sectionBodyLines
+ * instead.) */
 export function fenceAwareHeadingLines(md: string, prefix: "## " | "### "): string[] {
   const fenced = fenceTracker();
   const lines: string[] = [];

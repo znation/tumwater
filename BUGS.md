@@ -6,13 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### The misplaced-plan gate check lets an unstamped `## Planned` → `## Done` demotion of a live entry pass, reddening main's repo-structure test (found by the ci role 2026-12-13)
-
-**Symptom.** Main's tip 1a07283f7 (the part 1/4 doc-pin feature) moved its unfinished sibling — part 2/4 of the "Steer the project" row's pin series — from PLANS.md's `## Planned` to `## Done` with no done stamp, and the merge gate let the change through. After the merge, `npm test` reddened on test/backlog-structure.test.ts's "this repo's current PLANS.md and PLANS-DONE.md yield nothing": `strandedPlanEntries` (src/backlog/backlog-structure.ts) flags a `## Done` heading carrying a `(planned …)` parenthetical but no done/retired stamp, and its AssertionError named the demoted entry. The stranded entry itself was repaired in the same commit as this entry (moved back under `## Planned` verbatim, `npm test` green after); what remains open is the gate gap that let the demotion merge.
-
-**Reproduce.** `misplacedPlanReason` (src/backlog/backlog-structure.ts, the fifth rule of `backlogStructureReason`) rejects a plan under `## Done` only when its heading key the base's PLANS.md and archive "never carried in ANY section". 1a07283f7's merge-base already carried part 2/4 under `## Planned`, so its key sat in the base key set and the unstamped demotion passed — the code comment states the intent ("a Planned → Done move of an entry the base already had passes"), but every legitimate Planned → Done move stamps the entry done or retired, and a stamped entry is not flagged by `strandedPlanEntries` at all, so that pass only serves an entry the base ALREADY stranded. A base-live entry demoted to `## Done` unstamped is exactly the misfiling the rule exists to reject.
-
-**Suspected cause.** The base exemption reads the base's key set without recording which section held each key. Fix direction: let the base key set carry each key's section, and reject when a head `## Done` entry's unstamped key was carried under `## Planned` by the base (or not at all); keep passing when the base itself already carried the entry stranded under `## Done` — the pre-existing-stranding case the exemption exists for. Check the archive-side message path with the same change, and add regression tests to test/backlog-structure.test.ts covering: an unstamped Planned→Done demotion whose key the base carried under Planned is rejected; a stamped move passes; an entry the base already stranded under Done still never blocks an unrelated merge.
+_None yet._
 
 ## Fixed
 

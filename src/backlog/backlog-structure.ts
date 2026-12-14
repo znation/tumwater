@@ -137,13 +137,15 @@ function planHeadingKey(title: string): string {
   return collapseWhitespace(cut === -1 ? title : title.slice(0, cut));
 }
 
-/** The comparison keys of every `### ` heading in `md`, in ANY `## ` section, fence-aware
- * (backlog-md.ts's shared tracker). The base-side set for the new-plan-under-Done rule: an entry
- * whose key the base already carried is a move between sections, never a stranding. */
-function planHeadingKeys(md: string): Set<string> {
+/** The comparison keys of the `### ` headings `md` carries under its `## <section>` section,
+ * fence-aware through the shared sectionBodyLines walk. The base-side exemption for the
+ * new-plan-under-Done rule: only a key the base already carried UNDER DONE exempts the head's
+ * entry — a base-live key carried under `## Planned` (or nowhere) demoted to `## Done` without
+ * its stamp is the misfiling the rule exists to reject (BUGS.md 2026-12-13). */
+function planKeysInSection(md: string, section: string): Set<string> {
   const keys = new Set<string>();
-  for (const line of fenceAwareHeadingLines(md, "### ")) {
-    keys.add(planHeadingKey(headingTitle(line, "### ")));
+  for (const line of sectionBodyLines(md, section)) {
+    if (line.startsWith("### ")) keys.add(planHeadingKey(headingTitle(line, "### ")));
   }
   return keys;
 }
@@ -315,12 +317,14 @@ function readdedHeadingReason(
 /** The misplaced-plan rule (part 4/4), for PLANS.md and its archive only, else undefined: rejects
  * a head that ADDS a `### ` entry directly under `## Done` whose joined heading metadata carries
  * `(planned YYYY-MM-DD` but no `done YYYY-MM-DD`, and whose key the base's PLANS.md and archive
- * never carried in ANY section — a plan filed into the wrong section. strandedPlanEntries already
- * does the fence-aware, joined-metadata reading the first two conditions need; the base's key set
- * — over both files, since tumwater moves a finished plan from one to the other
- * (plans/backlog-archive.md) — supplies the third. Judged against the merge-base (the same base
- * the heading rules use), so a Planned → Done move of an entry the base already had passes and a
- * pre-existing stranded entry (whose key the base has) never blocks unrelated merges. */
+ * never carried under `## Done` — a plan filed into the wrong section. strandedPlanEntries
+ * already does the fence-aware, joined-metadata reading the first two conditions need; the base's
+ * Done-section key set — over both files, since tumwater moves a finished plan from one to the
+ * other (plans/backlog-archive.md) — supplies the third. Judged against the merge-base (the same
+ * base the heading rules use): a legitimate Planned → Done move stamps the entry done or retired
+ * and is never flagged, an unstamped demotion of an entry the base carried under `## Planned` is
+ * rejected, and a pre-existing stranded entry (whose key the base already carried under Done) never
+ * blocks unrelated merges. */
 async function misplacedPlanReason(
   file: string,
   wt: string,
@@ -330,16 +334,18 @@ async function misplacedPlanReason(
 ): Promise<string | undefined> {
   // Part 4/4's rule, PLANS.md and its archive (see this function's doc comment): a NEW plan
   // filed directly under ## Done with no done date. strandedPlanEntries already does the
-  // fence-aware, joined-metadata reading the first two conditions need; the base's key set —
-  // over both files, since tumwater moves a finished plan from one to the other
+  // fence-aware, joined-metadata reading the first two conditions need; the base's Done-section
+  // key set — over both files, since tumwater moves a finished plan from one to the other
   // (plans/backlog-archive.md) — supplies the third.
   if (file === "PLANS.md" || file === PLANS_ARCHIVE) {
-    const baseKeys = new Set([
-      ...planHeadingKeys(file === "PLANS.md" ? base : await fileContentAt(wt, baseRev, "PLANS.md")),
-      ...planHeadingKeys(file === PLANS_ARCHIVE ? base : await fileContentAt(wt, baseRev, PLANS_ARCHIVE)),
+    const baseDoneKeys = new Set([
+      ...planKeysInSection(file === "PLANS.md" ? base : await fileContentAt(wt, baseRev, "PLANS.md"), "Done"),
+      ...(file === PLANS_ARCHIVE
+        ? planKeysInSection(base, "Done")
+        : planKeysInSection(await fileContentAt(wt, baseRev, PLANS_ARCHIVE), "Done")),
     ]);
     const newcomer = strandedPlanEntries(head).find(
-      (e) => e.section === "Done" && !baseKeys.has(planHeadingKey(e.title)),
+      (e) => e.section === "Done" && !baseDoneKeys.has(planHeadingKey(e.title)),
     );
     if (newcomer)
       // The fault and its fix differ by file: in PLANS.md a NEW plan (the base never carried
@@ -407,11 +413,12 @@ function hiddenFixedRecordReason(
  * fires only when the head's count EXCEEDS the base's, so a change that removes a duplicate always
  * passes. For PLANS.md there is a third rule (part 4/4): a head that ADDS a `### ` entry directly
  * under `## Done` whose joined heading metadata carries `(planned YYYY-MM-DD` but no `done
- * YYYY-MM-DD`, and whose key the base's PLANS.md never carried in ANY section, is a plan filed into
- * the wrong section — rejected with a reason naming the entry and the one-line fix. Judged against
- * the merge-base (the same base the heading rules use), so a Planned → Done move of an entry the
- * base already had passes, a stacked batch is measured change by change, and a pre-existing
- * stranded entry (whose key the base has) never blocks unrelated merges — the clean role's repair
+ * YYYY-MM-DD`, and whose key the base's PLANS.md never carried under `## Done`, is a plan filed
+ * into the wrong section — rejected with a reason naming the entry and the one-line fix. Judged
+ * against the merge-base (the same base the heading rules use), so a stamped Planned → Done move
+ * passes, an unstamped demotion of an entry the base carried under `## Planned` is rejected, a
+ * stacked batch is measured change by change, and a pre-existing stranded entry (whose key the
+ * base already carried under Done) never blocks unrelated merges — the clean role's repair
  * (part 3/4) owns those. BUGS.md has one more: a head `## Fixed` entry that holds more than one
  * `**Symptom:**` or `**Fix:**` block (doubleBlockFixedEntries) absorbed a headingless record into
  * its body; a base body that already had the shape is never re-flagged, so only a newly merged

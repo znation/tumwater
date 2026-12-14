@@ -768,15 +768,56 @@ test("backlogStructureReason passes the same new plan filed under ## Planned", a
   assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
 });
 
-test("backlogStructureReason passes a Planned → Done move that keeps only its (planned …) date", async () => {
-  // The cd31355e shape: through mid-September entries moved without gaining a done date.
-  // A move is not a stranding — the base already carried the entry's key.
+test("backlogStructureReason rejects a Planned → Done demotion that keeps only its (planned …) date", async () => {
+  // The 1a07283f shape (BUGS.md 2026-12-13): an unfinished entry moved from ## Planned to
+  // ## Done with no done stamp is a misfiling, not a stranding exemption — the old
+  // key-in-ANY-section base exemption let it through and reddened main's repo-structure test.
+  // Only the base's Done-section keys exempt; a legitimate move stamps the entry (next test).
   const wt = await structureFixture(
     "PLANS.md",
     "## Planned\n\n### Pre-flight environment check (planned 2026-09-05)\n",
     "## Planned\n\n## Done\n\n### Pre-flight environment check (planned 2026-09-05)\n",
   );
+  const reason = await backlogStructureReason(wt, "main", ["PLANS.md"]);
+  assert.match(
+    reason!,
+    /^PLANS\.md files "Pre-flight environment check \(planned 2026-09-05\)"/,
+  );
+  assert.match(reason!, /file it under "## Planned"/);
+});
+
+test("backlogStructureReason passes a Planned → Done move that stamps the entry done", async () => {
+  // The legitimate move: the feature role appends its done stamp as it moves the entry, so
+  // strandedPlanEntries never flags it and the gate passes the move.
+  const wt = await structureFixture(
+    "PLANS.md",
+    "## Planned\n\n### Pre-flight environment check (planned 2026-09-05)\n",
+    "## Planned\n\n## Done\n\n### Pre-flight environment check (planned 2026-09-05, done 2026-09-06)\n",
+  );
   assert.equal(await backlogStructureReason(wt, "main", ["PLANS.md"]), undefined);
+});
+
+test("backlogStructureReason rejects a base-live Planned entry demoted into the archive unstamped", async () => {
+  // The archive-side path of the same demotion (BUGS.md 2026-12-13): the base carried the key
+  // under ## Planned and the head files it under the archive's ## Done with no done date —
+  // the archive newcomer message (add the done date) is the gate's verdict there.
+  const wt = await structureFixture(
+    "PLANS.md",
+    "## Planned\n\n### Pre-flight environment check (planned 2026-09-05)\n",
+    "## Planned\n\n### Pre-flight environment check (planned 2026-09-05)\n",
+  );
+  fs.writeFileSync(
+    path.join(wt, "PLANS-DONE.md"),
+    "# Plans (done)\n\n## Done\n\n### Pre-flight environment check (planned 2026-09-05)\n\n**Goal.** Dropped.\n",
+  );
+  sh(wt, "git", "add", "-A");
+  sh(wt, "git", "commit", "-m", "head archive");
+  const reason = await backlogStructureReason(wt, "main", ["PLANS-DONE.md"]);
+  assert.match(
+    reason!,
+    /^PLANS-DONE\.md files "Pre-flight environment check \(planned 2026-09-05\)"/,
+  );
+  assert.match(reason!, /add `done YYYY-MM-DD` to its "### " heading/);
 });
 
 test("backlogStructureReason passes a new Done entry whose done date wraps to the heading's second line", async () => {
