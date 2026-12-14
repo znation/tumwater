@@ -221,20 +221,32 @@ export function persistableModelChecks(map: ModelCheckMap): ModelCheckMap {
  * missing `probeAt` reads as overdue (0) — every pair but a verified one always has a probe
  * scheduled, so a store that lost it is re-probed at once, never held forever. A `verified`
  * entry keeps its null `probeAt`: nothing is scheduled, and suspicion is what re-probes it. The
- * stamps go through `dateStamp` (text/datetime.ts), so a finite past-Date-range `probeAt`
- * (JSON's `1e16`, year 318870) reads as corrupt the same way a missing one does — overdue for
- * a held entry, null for a verified one — instead of a deadline no clock reaches (`now >= 1e16`
- * is false forever, holding the pair with no re-probe), and a corrupt `checkedAt` reads as
- * absent, so suspicion still re-probes the pair instead of staying silenced forever. The
+ * stamps go through `dateStamp` (text/datetime.ts) and the reader's own horizon: a
+ * past-Date-range `probeAt` (JSON's `1e16`, year 318870), or an in-range one past
+ * `now + maxRetryMs` — the earned back-off cannot outrun the cap — reads as corrupt the
+ * same way a missing one does, overdue for a held entry and null for a verified one,
+ * instead of a deadline no clock reaches holding the pair with no re-probe. A
+ * past-Date-range or in-range future `checkedAt` reads as absent, so suspicion still
+ * re-probes the pair instead of staying silenced forever. The
  * entry's `pair` is always the record key: a hand-edited entry naming another pair would publish
  * a row the poll's rekey cannot match. */
 function parseModelCheckEntry(pair: string, v: unknown, policy: ModelCheckPolicy): ModelCheckEntry | undefined {
   if (!isJsonObject(v) || v.probing === true) return undefined;
   const verified = v.status === "verified";
   const failed = v.status !== "checking" && !verified;
-  const probeAt = dateStamp(v.probeAt, verified ? null : 0);
+  const now = Date.now();
+  const corruptProbeAt = verified ? null : 0;
+  // An earned back-off cannot run past the policy's cap, so a probeAt beyond now + maxRetryMs
+  // is a hand edit — a deadline no clock reaches — and reads as the corrupt fallback instead.
+  const rawProbeAt = dateStamp(v.probeAt, corruptProbeAt);
+  const probeAt =
+    typeof rawProbeAt === "number" && rawProbeAt > now + policy.maxRetryMs ? corruptProbeAt : rawProbeAt;
   const retryMs = finiteNumber(v.retryMs, 0);
-  const checkedAt = dateStamp(v.checkedAt, undefined);
+  // checkedAt records when the pair was last answered, never a deadline: an in-range future
+  // stamp keeps `now - checkedAt` negative and would silence suspicion, so it reads as absent.
+  const rawCheckedAt = dateStamp(v.checkedAt, undefined);
+  const checkedAt =
+    typeof rawCheckedAt === "number" && rawCheckedAt > now ? undefined : rawCheckedAt;
   const rawFailures = finiteNumber(v.failures, 0);
   const reason = v.reason === "no reply" || v.reason === "wrong answer" ? v.reason : undefined;
   const reply = typeof v.reply === "string" ? v.reply : undefined;
@@ -255,9 +267,11 @@ function parseModelCheckEntry(pair: string, v: unknown, policy: ModelCheckPolicy
 
 /** The persisted verdict store (.tumwater/state/model-checks.json), read and normalized: no
  * file, a torn file and a non-object body all read as an empty store, and a missing, foreign,
- * or past-Date-range `savedAt` (through `dateStamp`) as null ("not fresh" — the gate re-probes
- * what it cannot date; a finite `1e16` would otherwise read as stamped year 318870, never
- * stale, trusting verdicts a stale sweep should re-open). The gate's restart path: verdicts
+ * past-Date-range or in-range future `savedAt` (through `dateStamp`, then the reader's own
+ * horizon) as null ("not fresh" — the gate re-probes what it cannot date; a finite `1e16`
+ * would otherwise read as stamped year 318870, never stale, trusting verdicts a stale sweep
+ * should re-open, and a far future stamp as written ahead of the reading clock, the same
+ * never-stale trust). The gate's restart path: verdicts
  * and the back-off they earned survive a restart instead of every pair starting
  * `checking` again (plans/model-check.md follow-ups). */
 export function readModelCheckStore(root: string, policy: ModelCheckPolicy = MODEL_CHECK_POLICY): ModelCheckStore {
@@ -269,7 +283,11 @@ export function readModelCheckStore(root: string, policy: ModelCheckPolicy = MOD
       if (e !== undefined) pairs[pair] = e;
     }
   }
-  return { pairs, savedAt: rec === null ? null : dateStamp(rec.savedAt, null) };
+  const rawSavedAt = rec === null ? null : dateStamp(rec.savedAt, null);
+  // A stamp ahead of the reading clock was not written within any interval: it reads as no
+  // stamp, so the gate re-opens the store instead of trusting verdicts it cannot date.
+  const savedAt = typeof rawSavedAt === "number" && rawSavedAt > Date.now() ? null : rawSavedAt;
+  return { pairs, savedAt };
 }
 
 /** The persisted verdicts alone, as a map (the store's `savedAt` is the gate's business). */

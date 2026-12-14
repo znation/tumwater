@@ -5,6 +5,35 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The model-check store accepts in-range future stamps: a hand-edited future `probeAt` holds a failed pair's roles for centuries, a future `checkedAt` silences suspicion re-checks, and a future `savedAt` forges store freshness (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+**Validation gap:** none — no tag fits exactly: the existing suite had no in-range-future case,
+but a new regression test reproduced the hold deterministically through the store reader before
+the fix; no fake or real run was needed to confirm.
+
+Symptom and reproduce: `dateStamp` (src/text/datetime.ts) rejects only non-finite, negative, or
+past-±8.64e15-range stamps, so an in-range FUTURE stamp passes the model-check store reader's
+gates (src/model-check/model-check.ts `parseModelCheckEntry`/`readModelCheckStore`) with three
+harms: a failed pair's `probeAt` far ahead of the clock never satisfies `dueModelChecks`'s
+`now >= probeAt`, holding that pair's roles with no re-probe for as long as the edit stands; a
+verified pair's future `checkedAt` keeps `suspectModelCheck`'s `now - checkedAt >= suspectMinMs`
+negative, silencing suspicion re-checks forever; and a future `savedAt` reads as written within
+the suspicion interval, so a restart trusts verdicts the stale sweep should re-open. Confirmed
+by regression: a store whose failed pair carries a `probeAt` 100h out — past the 30-minute
+cap, well inside Date's range — is not probed on the first poll; the new test in
+test/model-check.test.ts failed with `actual: []` before the fix. Same threat model as the
+baseline `checkedAt` fix of 2026-12-14 (77cf6b1c) and the raw-`ts` window-scan fixes: a
+fat-fingered extra digit in a hand-edited `model-checks.json` is the whole edit, and the
+module's own contract already demanded the fix — "never held forever", "instead of staying
+silenced forever", "never stale" — while its guard only covered past-Date-range stamps.
+
+Fix: at the store reader, a `probeAt` past `now + policy.maxRetryMs` — the earned back-off
+cannot outrun the cap — reads as the corrupt fallback (overdue for a held pair, null for a
+verified one); a future `checkedAt` reads as absent; a future `savedAt` reads as null ("not
+fresh"). Legitimate stamps — past ones, or a back-off within the cap — are untouched; the
+regression test pins all three readings plus the kept-back-off guard beside the existing
+`1e16` cases.
+
 ### The full-check cadence gate accepts future `checkedAt` stamps: a hand-edited in-range future stamp (e.g. `4e15`, year ~14615) suppresses the hourly full check until the clock catches up (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 **Validation gap:** none — the suite reproduced it.

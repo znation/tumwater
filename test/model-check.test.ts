@@ -1177,6 +1177,80 @@ test("a past-Date-range stamp reads as corrupt, never as a deadline no clock rea
   assert.deepEqual(prober3.asked, ["flintrunner/flint"], "a corrupt checkedAt reads as absent, so suspicion still re-probes");
 });
 
+test("an in-range future stamp reads as corrupt too: no held pair, no silenced suspicion, no false freshness", () => {
+  const root = makeRepo();
+  const config = teamConfig();
+  const runners = ["feature", "plan", "director"].map((r) => runner(r, config));
+  const info: OrchestratorInfo = { pid: process.pid, startedAt: Date.now(), roles: [] };
+  const now = 40_000_000;
+  const fresh = now - 60_000;
+  const pollWith = (prober: ReturnType<typeof manualProber>): readonly string[] => {
+    const gate = new ModelCheckGate(root, prober.prober, new AbortController().signal, POLICY, () => now);
+    return [...gate.poll({ runners, liveConfig: config, roleConfig: config, info })];
+  };
+  // In-range future stamps pass the dateStamp gate (anything below 8.64e15 is a usable instant),
+  // so the store reader's own horizon is what must catch them: the earned back-off cannot run
+  // past the policy's cap, and checkedAt/savedAt record when things happened — never a deadline.
+  // A hundred hours out is past any cap and far inside Date's range, on the real clock's terms.
+  const far = Date.now() + 100 * 60 * 60_000;
+  // A failed pair's probeAt a hundred hours out never comes due: `now >= far` is false for the
+  // real clock for days and for the gate's clock forever, holding its roles with no re-probe.
+  // It reads as overdue instead — the pair is probed at once.
+  writeStore(root, fresh, {
+    "flintrunner/flint": {
+      pair: "flintrunner/flint", status: "failed", failures: 2, probeAt: far,
+      retryMs: POLICY.maxRetryMs, probing: false, checkedAt: fresh, reason: "no reply", reply: "",
+    },
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober = manualProber();
+  const held = pollWith(prober);
+  assert.deepEqual(prober.asked, ["flintrunner/flint"], "an in-range future probeAt reads as overdue: the pair is probed at once");
+  assert.deepEqual(held, ["feature"], "and the pair still holds its roles until it answers");
+  // A verified entry's checkedAt a hundred hours out keeps `now - checkedAt` negative for
+  // days, so suspicion never schedules a re-check: it reads as absent instead, and a
+  // suspecting run re-probes.
+  writeStore(root, fresh, {
+    "flintrunner/flint": { ...verifiedEntry("flintrunner/flint", far) },
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober2 = manualProber();
+  const gate2 = new ModelCheckGate(root, prober2.prober, new AbortController().signal, POLICY, () => now);
+  gate2.poll({ runners, liveConfig: config, roleConfig: config, info });
+  assert.deepEqual(prober2.asked, [], "the fresh store's verdicts are kept until something suspects the pair");
+  gate2.suspect("flintrunner/flint");
+  gate2.poll({ runners, liveConfig: config, roleConfig: config, info });
+  assert.deepEqual(prober2.asked, ["flintrunner/flint"], "an in-range future checkedAt reads as absent, so suspicion still re-probes");
+  // A store stamp a hundred hours out reads as written within the suspicion interval for
+  // days, trusting verdicts a stale sweep should re-open: it reads as no stamp (not fresh)
+  // instead, and every verdict is re-opened.
+  writeStore(root, far, {
+    "flintrunner/flint": verifiedEntry("flintrunner/flint", fresh),
+    "hf/deepseek": verifiedEntry("hf/deepseek", fresh),
+  });
+  const prober3 = manualProber();
+  pollWith(prober3);
+  assert.deepEqual(
+    prober3.asked.sort(),
+    ["flintrunner/flint", "hf/deepseek"],
+    "an in-range future savedAt is undatable, and the store is re-probed as a missing savedAt is",
+  );
+  // The horizon is the cap, not zero: an earned back-off within maxRetryMs of the write is
+  // still owed its wait, read through the same reader the gate restarts on.
+  const due = Date.now() + POLICY.retryMs;
+  writeStore(root, fresh, {
+    "flintrunner/flint": {
+      pair: "flintrunner/flint", status: "failed", failures: 1, probeAt: due,
+      retryMs: POLICY.retryMs, probing: false, checkedAt: fresh,
+    },
+  });
+  assert.equal(
+    readModelCheckPairs(root, POLICY)["flintrunner/flint"]?.probeAt,
+    due,
+    "a back-off within the cap is a deadline, not a hand edit: it keeps its probeAt",
+  );
+});
+
 test("a stale store re-probes every pair, a fresh one keeps verdicts and a far-off back-off", () => {
   const root = makeRepo();
   const config = teamConfig();
