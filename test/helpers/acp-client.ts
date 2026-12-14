@@ -4,8 +4,9 @@
  * child's stdio to the same machinery). Lines that do not parse as JSON are recorded on
  * `parseErrors` instead of thrown, so a spawn test can assert its peer wrote nothing but
  * JSON-RPC to stdout. It also owns the shared session/update frame readers the acp tests use:
- * `AcpUpdateNote`, `sessionUpdates` and `agentText` (read by test/acp-feed.test.ts,
- * test/acp-reattach.test.ts and test/acp-session-open.test.ts), the `_tumwater/card` readers
+ * `AcpUpdateNote`, `sessionUpdates` and `agentText` (read by test/acp-cards.test.ts,
+ * test/acp-feed.test.ts, test/acp-reattach.test.ts, test/acp-send-to.test.ts and
+ * test/acp-session-open.test.ts), the `_tumwater/card` readers
  * `cardsFrom`, `waitForCard` and `agentMessageTexts` (read by test/acp-cards.test.ts and
  * test/acp-send-to.test.ts). It also owns the running-team rig's `sessionOpen` deps
  * (`runningTeamSessionOpen`, read by test/acp-cards.test.ts, test/acp-feed.test.ts and
