@@ -446,7 +446,9 @@ the watch's confirming re-run each add the failing tests that passed on the re-r
   HH:MM` — the same `projectCapHit` forecast the budget badge carries for the team cap — so
   the cap can be raised before the hold starts.
 - `fallback` names a free model that roles switch to at the cap instead of stopping (the
-  legacy `fallbackModel` object still parses). Each model job runs its tier's resolved fallback:
+  legacy `fallbackModel` object still parses). When the cap is reached and the fallback
+  engages, the team logs one `budget_fallback` event, so a configured notify command can page
+  the operator that the team is on the fallback. Each model job runs its tier's resolved fallback:
   the tier's own entry, else the nearest other tier's own fallback (small → default → strong;
   default → strong → small; strong → default and never small — a weak reviewer costs more than
   a paused one). Only a pair free on its own backend is accepted — a pi or opencode model

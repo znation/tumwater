@@ -170,6 +170,7 @@ const NOTIFY_FAMILIES: Record<string, string> = {
   budget_warning: "budget limit",
   role_cap_warning: "budget limit",
   budget_paused: "budget limit",
+  budget_fallback: "budget limit",
   role_streak_paused: "pauses a role",
   role_cap_paused: "pauses a role",
   disk_low: "runs low on disk",

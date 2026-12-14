@@ -14,7 +14,7 @@ import { captureStderr } from "./helpers/exit-capture.js";
 import { errorMessage } from "../src/text/text.js";
 
 // Tests for src/events/event-notify.ts — the operator notify hook: the `notify` shell command the
-// orchestrator runs on the four allowlisted notable events. The command is real (a shell
+// orchestrator runs on the allowlisted notable events. The command is real (a shell
 // echo appending its env to a temp file), so the spawn path, its env vars, the per-type
 // throttle, and the live-update path are all exercised end to end; nothing here calls a model.
 
@@ -46,6 +46,7 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "budget_warning",
       "role_cap_warning",
       "budget_paused",
+      "budget_fallback",
       "role_streak_paused",
       "role_cap_paused",
       "disk_low",
@@ -57,6 +58,10 @@ test("NOTIFY_EVENT_TYPES and NOTIFY_MIN_GAP_MS stay pinned to the planned allowl
       "entry_refused",
       "supervisor_exit",
     ],
+  );
+  assert.ok(
+    !(NOTIFY_EVENT_TYPES as readonly string[]).includes("budget_resumed"),
+    "a resume is good news; the paused page is the actionable one",
   );
   assert.ok(
     !(NOTIFY_EVENT_TYPES as readonly string[]).includes("role_cap_resumed"),
@@ -97,6 +102,34 @@ test("an allowlisted event spawns the notify command once with the three env var
     // without a second event to suppress.
     await sleep(300);
     assert.equal(recordedLines(out).length, 1);
+  } finally {
+    notifier.dispose();
+  }
+});
+
+test("a budget_fallback event spawns the notify command with the over-cap model line", async () => {
+  const root = tmpdir();
+  const out = path.join(root, "notify-out.txt");
+  const notifier = newNotifier(root);
+  notifier.update({ notify: recorderCommand(out) });
+  try {
+    const event = logEvent(root, {
+      source: TUMWATER_SOURCE,
+      type: "budget_fallback",
+      spentUsd: 50,
+      capUsd: 50,
+      provider: "omlx",
+      model: "free-model",
+    });
+    await waitFor(() => recordedLines(out).length === 1, "one recorded line");
+    const line = parseLine(recordedLines(out)[0] ?? "");
+    assert.equal(line.type, "budget_fallback");
+    assert.equal(line.source, TUMWATER_SOURCE);
+    assert.equal(line.message, formatEvent(event));
+    // The fact that distinguishes this page from the pause: the team kept running, on the
+    // free model the event names.
+    assert.ok(line.message.includes("over-cap model"), `unexpected message: ${line.message}`);
+    assert.ok(line.message.includes("roles continue on omlx/free-model"), `unexpected message: ${line.message}`);
   } finally {
     notifier.dispose();
   }
@@ -148,6 +181,8 @@ test("non-allowlisted events spawn nothing, and an absent or empty notify disabl
     logEvent(root, { source: "feature", type: "merge_done" });
     logEvent(root, { source: TUMWATER_SOURCE, type: "subscription_window_reset", windowType: "five_hour", backend: "claude" });
     logEvent(root, { source: TUMWATER_SOURCE, type: "subscription_window_limited", windowType: "five_hour", resetsAt: Date.now() + 3_600_000, backend: "claude" });
+    logEvent(root, { source: TUMWATER_SOURCE, type: "budget_resumed", spentUsd: 0, capUsd: 50 });
+    logEvent(root, { source: TUMWATER_SOURCE, type: "role_cap_resumed", role: "feature" });
     await sleep(400);
     assert.equal(recordedLines(out).length, 0, "off-allowlist events must spawn nothing");
     // Empty string means off — the same disabled state as an absent key.

@@ -426,7 +426,8 @@ export interface TumwaterConfig {
   worktreeIdleReclaimHours: number;
   /** Operator notify hook: a shell command the orchestrator runs when a notable event fires
    * (the states where the team or one of its changes is stopped and only a human can act, plus
-   * warnings ahead of them and a posted question; `NOTIFY_EVENT_TYPES` in
+   * warnings ahead of them, the cap-reached switch to the cost-free fallback, and a posted
+   * question; `NOTIFY_EVENT_TYPES` in
    * src/events/event-notify.ts owns the allowlist and the per-type one-minute throttle, and
    * docs/config.md's Notify events table lists it). The command
    * runs detached with

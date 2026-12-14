@@ -26,7 +26,8 @@ outputs once it has sat unused that long, whatever the free space; 0 disables), 
 `worktreeSlots` count of workspaces shared by role runs and merge checks (default
 `maxConcurrent` + 1; the director's workspace sits outside the shared set; a value below `maxConcurrent` with an instance role's `instances` above 1 — the default 3 included — raises the standing amber `instance-pool` alert) — your own
 `customRoles`, and an
-optional `notify` shell command run when the team needs a human (a budget pause, a budget warning
+optional `notify` shell command run when the team needs a human (a budget pause, the
+cap-reached switch to the cost-free fallback, a budget warning
 at 80% of the cap while the gate is still open, a role's own cap warning or cap pause, low disk
 space holding new work, a repeated-failure pause, main's check failing, a failed merge, a blocked restart, a posted question, a blocked backlog entry, the
 team going down — the command gets
@@ -126,6 +127,7 @@ The `notify` command receives one of these values as `TUMWATER_EVENT_TYPE`; each
 | `budget_warning` | Daily spend crossed 80% of the cap and the gate is still open: time to raise the cap or fix the fallback before the pause. The event names up to three roles that spent the most today. |
 | `role_cap_warning` | One role's own daily spend crossed 80% of its cap and it is still running: time to raise the cap before the pause. |
 | `budget_paused` | The spend cap is hit with no usable free fallback, so the roles are stopped; the message names the lift paths (raise or remove `maxDailyCostUsd`, or wait for the local day to roll over); like `budget_warning` it carries `topRoles`, the roles spending most today, omitted when none did. |
+| `budget_fallback` | The spend cap is hit and a usable cost-free fallback is configured, so the roles keep running on it and subscription runs accrue as notional spend outside the cap; the message names the model the team switched to, and like `budget_paused` it carries `topRoles`, omitted when none spent. |
 | `role_streak_paused` | The repeated-failure breaker paused a role; the message names the streak and its last error. |
 | `role_cap_paused` | A role reached its own daily cost cap and stops starting runs. |
 | `disk_low` | Free space on the worktrees volume dropped below `diskHoldGB`, so new work is held. |
