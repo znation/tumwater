@@ -24,7 +24,8 @@ import { repoRoot } from "./helpers/repo-root.js";
 import { collapsedDocText, quotedClaim } from "./helpers/doc-claims.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 import { PASEO_CONTROL_ACTIONS } from "../src/paseo/paseo-control.js";
-import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
+import { buildStatusRow } from "../src/paseo/paseo-status.js";
+import { statusFacts } from "./helpers/paseo-status-facts.js";
 import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
 import {
   PASEO_NOTIFY_TEST_EVENT_TYPE,
@@ -125,26 +126,6 @@ test("the doc's Paseo floor equals the manifest's requirements.paseo", () => {
 });
 
 // --- the workspace-row state words ---
-
-/** The fabricated facts a status row builds from — the same shape test/paseo-plugin.test.ts
- * uses, enough for buildStatusRow's pure builder. */
-function statusFacts(over: Partial<PaseoStatusFacts>): PaseoStatusFacts {
-  return {
-    cwd: "/repo",
-    toplevel: "/repo",
-    state: "down",
-    liveness: null,
-    branch: "main",
-    paused: false,
-    questions: 0,
-    mainRed: false,
-    spentUsd: 0,
-    capUsd: 0,
-    subscriptionWindows: [],
-    now: new Date(2026, 11, 13, 12, 0, 0),
-    ...over,
-  };
-}
 
 test("the workspace-row sentence names exactly the badge labels buildStatusRow emits", () => {
   const running = buildStatusRow(statusFacts({ state: "running" }));

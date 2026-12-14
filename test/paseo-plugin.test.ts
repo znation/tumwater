@@ -13,7 +13,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { PASEO_CONTRACT } from "../src/paseo/paseo-contract.js";
-import { buildStatusRow, type PaseoStatusFacts } from "../src/paseo/paseo-status.js";
+import { buildStatusRow } from "../src/paseo/paseo-status.js";
+import { statusFacts } from "./helpers/paseo-status-facts.js";
 import { PASEO_AGENT_TOOLS } from "../src/paseo/paseo-tools.js";
 import { PASEO_CONTROL_ACTIONS } from "../src/paseo/paseo-control.js";
 import { TEST_NOTIFY_SENT, runTeamControl } from "../paseo-plugin/server/control.js";
@@ -178,26 +179,6 @@ function contractNumber(root: string): number | null {
   if (!fs.existsSync(file)) return null;
   const m = /export const TUMWATER_CONTRACT = (\d+)/u.exec(fs.readFileSync(file, "utf8"));
   return m === null ? null : Number(m[1]);
-}
-
-/** The fabricated facts a status row builds from — the same shape test/paseo-status.test.ts
- * uses, enough for buildStatusRow's pure builder. */
-function statusFacts(over: Partial<PaseoStatusFacts> = {}): PaseoStatusFacts {
-  return {
-    cwd: "/repo",
-    toplevel: "/repo",
-    state: "down",
-    liveness: null,
-    branch: "main",
-    paused: false,
-    questions: 0,
-    mainRed: false,
-    spentUsd: 0,
-    capUsd: 0,
-    subscriptionWindows: [],
-    now: new Date(2026, 11, 7, 12, 0, 0),
-    ...over,
-  };
 }
 
 /** The keys src/paseo/paseo-status.ts emits on a row: the union over a plain row and an

@@ -16,26 +16,10 @@ import { guiAddressPath, teamLeasePath, pausedPath } from "../src/paths.js";
 import { pauseTeam } from "../src/team/team-state.js";
 import { BUDGET_WARNING_FRACTION } from "../src/budget/budget.js";
 import { dayAt } from "../src/text/datetime.js";
+import { PASEO_STATUS_FACTS_NOW, statusFacts } from "./helpers/paseo-status-facts.js";
 
-const NOW = new Date(2026, 11, 7, 12, 0, 0);
-
-function facts(over: Partial<PaseoStatusFacts> = {}): PaseoStatusFacts {
-  return {
-    cwd: "/repo",
-    toplevel: "/repo",
-    state: "down",
-    liveness: null,
-    branch: "main",
-    paused: false,
-    questions: 0,
-    mainRed: false,
-    spentUsd: 0,
-    capUsd: 0,
-    subscriptionWindows: [],
-    now: NOW,
-    ...over,
-  };
-}
+const NOW = PASEO_STATUS_FACTS_NOW;
+const facts = statusFacts;
 
 test("the spend badge tone follows the 80% warning and the cap", () => {
   const cap = 100;
