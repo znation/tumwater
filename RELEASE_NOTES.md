@@ -1,20 +1,21 @@
-# tumwater 0.17.1
+# tumwater 0.18.0
+
+## Highlights
+
+- `tumwater report` ranks high-friction runs by role.
+- The dashboard gets a matching "High-friction runs by role" chart.
 
 ## Fixes
 
-- `tumwater paseo watch` exits on SIGTERM and SIGINT instead of surviving them.
-- A failing check-declaration record write can no longer reopen the day gate.
-- The Paseo plugin's `checkouts.json` is written atomically.
-- Three tracked runtime-state files are ignored.
-- Dashboard errors name the endpoint and status when a request returns non-JSON.
-- A signal-killed gate wrapper or dev CLI wrapper names the signal.
-- The per-poll slot-budget config read is cached.
-- `help init` lists `committedFiles`; `docs/cli.md` corrects stale init and Audit-row claims.
-- The `qa` role's flow menu grows to 20 flows.
+- `diff --overlaps` expands collapsed untracked directories before comparing.
+- Resume arms from a persisted running flag only for a run that never ended.
+- `doctor` history phrases no longer produce a NaN day key.
+- `doctor`'s read-only status no longer takes the lock.
+- `slots.json` slot directories are contained to the worktrees folder at read.
+- Run-state, `slots.json` and worktree-use date stamps are validated at load.
 
 ## Build and tests
 
-- New tests pin the claims in `docs/cli.md`, `docs/how-it-works.md`, `docs/backends.md` and `docs/feature-doctor.md`, and more report and refusal arms.
-- Shared helpers replace copies of sha abbreviation, doc-row reads and status-render spans.
+- New tests pin the claims in `docs/cli.md`, `docs/steering.md` and `OVERVIEW.md`.
 
-110 files changed, +13533 / −560 over 101 commits since v0.17.0
+115 files changed, +14539 / −876 over 86 commits since v0.17.1
