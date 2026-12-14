@@ -6,6 +6,30 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### The full-check cadence gate accepts future `checkedAt` stamps: a hand-edited in-range future stamp (e.g. `4e15`, year ~14615) suppresses the hourly full check until the clock catches up (found by the bugfix role 2026-12-14)
+
+Symptom and reproduce: `dateStamp` (src/text/datetime.ts:194) rejects only non-finite,
+negative, or past-±8.64e15-range stamps, so an in-range FUTURE stamp passes the
+`restoreGreenVerdict`/`restoreRedVerdict` gates (src/baseline/main-baseline.ts:236, :253) into
+`baselineCache` carrying its future `checkedAt`, and `fullCheckPlan`'s skip condition
+(`clock < anchor.checkedAt + intervalMs`, src/baseline/main-watch-full.ts:92) then fires with a
+`dueAt` years out — the hourly full check on main never runs again until the clock catches up,
+and doctor's age and the status surfaces read the same corrupt stamp. Confirmed at the gate
+level: `dateStamp(4102444800000, undefined)` (year 2100) returns the stamp while
+`dateStamp(1e16, undefined)` returns `undefined`, and the skip condition holds against any
+current clock. Same threat model as the two raw-`ts` window-scan fixes of 2026-12-14: a
+fat-fingered extra digit or two in a hand-edited `baseline-verdicts.json` is the whole edit.
+
+Fix direction (settle at fix time): the restore-site option — treat a future stamp as absent at
+the two restore gates, matching the existing "corrupt stamp reads as absent" contract — has the
+smallest blast radius. A gate-wide future-rejection inside `dateStamp` would change its semantics
+for every caller: ten modules besides its definition file carry the name (runner-state-load,
+main-baseline, subscription-account, model-check, team-state, json-object, redeploy,
+operator-requests, slots-state, worktree-use), and each needs a check before that option. Regression
+test beside the existing `1e16` cases in test/main-baseline-persist.test.ts: a future `checkedAt`
+on a restored verdict reads as absent and `fullCheckPlan` says due-now. Read docs/invariants.md's
+baseline section (around lines 788-803) before editing.
+
 ## Fixed
 
 ## Verified
