@@ -7,6 +7,8 @@ import { loadQuarantine } from "../src/review/known-flakes.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
+import { oneLine } from "./helpers/oracles.js";
+import { helpTopic } from "../src/cli/cli-help.js";
 import type { QuarantineRow } from "../src/review/quarantine-render.js";
 
 // The `quarantine` command: the read-only list of the flake quarantine, via the CLI — an
@@ -242,6 +244,82 @@ test("quarantine --release --json prints the released row", async () => {
   const r = await cli(repo, "quarantine", "--release", "1", "--json");
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(r.stdout), { released: { position: 1, test: "test/old.test.ts" } });
+});
+
+// The quarantine topic's two --json brace lists — the list stanza's `{ tests: [...] }` and
+// the release ack's `{position, test}` inner list — are the contract a script reads when it
+// steers removals as data. The whole-object deepEquals above behavior-pin the payload values,
+// but nothing tied the lists to the payloads' keys: a key added to or renamed in a quarantine
+// payload without the stanza's list growing ships silent on the help side, the drift class the
+// init/questions, bug/plan, backlog, history-summary, prompt, role, notify, operator-acks, diff
+// and reviews keys-only checks were built to stop. The --show object's stanza clause carries no
+// brace list, so the two lists below are the topic's whole check. The release-ack emitter is
+// module-private, and the family's way measures each payload through a cli() run on a fresh
+// fixture repo, in the help's stanza order.
+
+/** The quarantine topic's two --json brace lists' keys in stanza order: each token keeps its
+ * leading identifier, so `{ tests: [...] }` yields `tests` and the release ack's inner
+ * `{position, test}` yields its two keys — the nested outer `{released: …}` is not capturable
+ * by /\{[^{}]*\}/, the inner list the only capture from that span. A stanza rewording that
+ * breaks the extraction fails the count loudly, never passing silently. */
+function quarantineHelpFieldLists(topic: string): [string[], string[]] {
+  const found = oneLine(topic).match(/\{[^{}]*\}/g) ?? [];
+  assert.ok(
+    found.length === 2,
+    `the quarantine topic carries ${found.length} brace lists, expected exactly two`,
+  );
+  const [testsList, releasedList] = found as [string, string];
+  const keys = (list: string): string[] =>
+    list
+      .replace(/[{}]/g, "")
+      .split(",")
+      .map((token) => token.trim().split(":")[0]!.trim())
+      .filter((key) => key.length > 0);
+  return [keys(testsList), keys(releasedList)];
+}
+
+/** The init check's drift message, naming the list whose keys moved. */
+function assertQuarantineFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assert.deepEqual(
+    helpFields,
+    codeFields,
+    `quarantine help's ${surface} field list drifted from the measured payload's keys — ` +
+      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
+  );
+}
+
+test("quarantine help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("quarantine");
+  assert.ok(topic, "the quarantine help topic is missing");
+  const [testsList, releasedList] = quarantineHelpFieldLists(topic);
+
+  const listRepo = makeRepo();
+  await initProject(listRepo, "quarantine keys list test");
+  const now = Date.now();
+  const seed = [
+    { test: "test/new.test.ts", firstSeen: now - 3_600_000, lastSeen: now, count: 1, bug: "" },
+    { test: "test/old.test.ts", firstSeen: now - 2 * 24 * 3_600_000, lastSeen: now - 24 * 3_600_000, count: 3, bug: "A filed flake" },
+  ];
+  writeQuarantine(listRepo, seed);
+  const list = await cli(listRepo, "quarantine", "--json");
+  assert.equal(list.code, 0);
+  assertQuarantineFields(
+    testsList,
+    Object.keys(JSON.parse(list.stdout) as Record<string, unknown>),
+    "list stanza's tests list",
+  );
+
+  const ackRepo = makeRepo();
+  await initProject(ackRepo, "quarantine keys ack test");
+  writeQuarantine(ackRepo, seed);
+  const ack = await cli(ackRepo, "quarantine", "--release", "1", "--json");
+  assert.equal(ack.code, 0);
+  const doc = JSON.parse(ack.stdout) as { released: Record<string, unknown> };
+  assertQuarantineFields(
+    releasedList,
+    Object.keys(doc.released),
+    "--release ack's released object",
+  );
 });
 
 test("quarantine --release with no value fails", async () => {
