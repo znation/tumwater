@@ -442,6 +442,7 @@ const SCANNER_DISTANCE = 2;
 const POLICY_SCANS = new Set([
   "test/comment-width.test.ts",
   "test/exports.test.ts",
+  "test/invariants-doc.test.ts",
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
   "test/vocabulary.test.ts",

@@ -6,25 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `this repo's docs/invariants.md is honest` failed, then passed on the same tree (quarantined by tumwater 2026-12-14)
-
-The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
-
-~~~~
-✖ this repo's docs/invariants.md is honest (275.641333ms)
-AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
-generatedMessage: true,
-code: 'ERR_ASSERTION',
-actual: [ 'INV-S1 (entry 76): cited test title not found in test/event-read.test.ts: "runSpanMs and the run_start pairing read an out-of-range stamp as no instant"' ],
-expected: [],
-operator: 'deepStrictEqual',
-diff: 'simple'
-}
-lint: clean
-npm notice run tumwater@0.18.1 test:gate
-npm notice run node scripts/live-checkout-guard.mjs && node scripts/tsc.mjs && node scripts/stamp-build.mjs && node scripts/lint-changed.mjs --alongside node scripts/check-permit.mjs node dist/test/test-runner.js --affected --budget=20
-~~~~
-
 ## Fixed
 
 ### `a gate check killed on every attempt stays skipped, and the warning names the signal — not the timeout` failed, then passed on the same tree (quarantined by tumwater 2026-12-02) — fixed 2026-12-02 by the bugfix role

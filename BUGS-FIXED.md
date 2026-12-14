@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `this repo's docs/invariants.md is honest` failed, then passed on the same tree (quarantined by tumwater 2026-12-14) — fixed 2026-12-14 by the bugfix role
+
+The check failed on this test and then passed on a re-run of the same tree, so tumwater quarantined it: it counts as a known failure until this entry leaves `## Open`. Find why it is unstable and fix it.
+
+~~~~
+✖ this repo's docs/invariants.md is honest (275.641333ms)
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+generatedMessage: true,
+code: 'ERR_ASSERTION',
+actual: [ 'INV-S1 (entry 76): cited test title not found in test/event-read.test.ts: "runSpanMs and the run_start pairing read an out-of-range stamp as no instant"' ],
+expected: [],
+operator: 'deepStrictEqual',
+diff: 'simple'
+}
+lint: clean
+npm notice run tumwater@0.18.1 test:gate
+npm notice run node scripts/live-checkout-guard.mjs && node scripts/tsc.mjs && node scripts/stamp-build.mjs && node scripts/lint-changed.mjs --alongside node scripts/check-permit.mjs node dist/test/test-runner.js --affected --budget=20
+~~~~
+
+Root cause: not a race — a deterministic citation drift. e2733c5ef renamed the event-read test ("runSpanMs and the run_start pairing read an out-of-range stamp as no instant" → "run timestamps finite but past Date's range pair and span to nothing") without updating INV-S1's **Pinned by.** citation, so the honest-register check failed on that tree. It reached main at all because `test/invariants-doc.test.ts` was not registered in POLICY_SCANS: the `--affected` gate ranked it as an ordinary tree scanner (distance 2) and the budget passed over it — the exact failure mode INV-DB1 documents — so the drift merged and main stayed red until a098daaa0 repaired the citation, which is why the re-run passed on the advanced tree. Reproduced byte-for-byte by running the suite against the pre-a098daaa0 docs. This run closes the gap that let it merge: the scan now joins POLICY_SCANS and the pin list in test/affected-tests.test.ts, so a budgeted gate always runs it; INV-DB1's enumeration in docs/invariants.md names it.
+
+**Validation gap:** no-repro — the harness's "failed, then passed on the same tree" never reproduced in this worktree (the tip is green); the deterministic cause was reconstructed from git history and reproduced exactly by running the suite against the pre-fix document.
+
 ### `tumwater help questions`'s four `--json` field lists omit `askedBy`, a field every one of those payloads carries (found by the qa role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 `tumwater help questions` enumerates each `--json` payload's fields, and all four enumerations
