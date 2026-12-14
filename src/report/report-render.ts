@@ -551,35 +551,61 @@ function pushReportProviderLines(lines: string[], data: ReportData): void {
   }
 }
 
+/** The per-role map fields the friction breakdown reads — the same field names on ReportDay
+ * (each optional, zero-means-absent) and SinceReport, so one table drives both renders' lines. */
+type FrictionField =
+  | "rejectionsByRole"
+  | "postMergeRejectionsByRole"
+  | "droppedReviewsByRole"
+  | "revisionsByRole"
+  | "refusalsByRole"
+  | "compactionsByRole"
+  | "checkpointCompactionsByRole"
+  | "failedRunsByRole"
+  | "cutOffRunsByRole"
+  | "selfCheckRevertedRunsByRole"
+  | "imageReroutesByRole";
+
+/** The review-friction and outright-failure lines both reports print, in order: the label, the
+ * per-role map field it reads, and whether the line is zero-means-absent (`present: true` —
+ * pushPresentRankedLine prints nothing for an all-zero window) or always printed (a "-" cell —
+ * pushRankedRoleLine). The per-line history each comment used to carry: rejections and their
+ * afterMerge subset, dropped post-merge reviews, revisions, refusals, the compaction counts
+ * (a session rewritten mid-run; the checkpoint-driven share of them, pi backend only), the
+ * error-class failed runs (burned agent time, merged nothing, never through review), cut-off
+ * runs, self-check reverts, and image reroutes. */
+const FRICTION_LINES: readonly { label: string; field: FrictionField; present: boolean }[] = [
+  { label: "Rejections by role", field: "rejectionsByRole", present: false },
+  { label: "Post-merge rejections by role", field: "postMergeRejectionsByRole", present: false },
+  { label: "Dropped post-merge reviews by role", field: "droppedReviewsByRole", present: true },
+  { label: "Revisions by role", field: "revisionsByRole", present: false },
+  { label: "Refusals by role", field: "refusalsByRole", present: false },
+  { label: "Compactions by role", field: "compactionsByRole", present: true },
+  { label: "Checkpoint compactions by role", field: "checkpointCompactionsByRole", present: true },
+  { label: "Failed runs by role", field: "failedRunsByRole", present: false },
+  { label: "Cut-off runs by role", field: "cutOffRunsByRole", present: true },
+  { label: "Self-check reverted runs by role", field: "selfCheckRevertedRunsByRole", present: true },
+  { label: "Image reroutes by role", field: "imageReroutesByRole", present: false },
+];
+
+/** Push the friction breakdown lines in FRICTION_LINES order. The ranker thunk lets the day
+ * path (rankedBy over the series) and the --since path (rankedRoleMap over the window's own
+ * maps) rank their own maps, so the labels, the order and the present/always split cannot
+ * drift between the two reports — the same reason pushPresentPromptTokensLine takes thunks. */
+export function pushFrictionLines(
+  lines: string[],
+  rank: (field: FrictionField) => [string, number][],
+): void {
+  for (const { label, field, present } of FRICTION_LINES) {
+    const pairs = rank(field);
+    if (present) pushPresentRankedLine(lines, label, pairs);
+    else pushRankedRoleLine(lines, label, pairs);
+  }
+}
+
 /** The per-role review-friction and outright-failure lines. */
 function pushReportFrictionLines(lines: string[], data: ReportData): void {
-  // The same breakdown for review friction: window rejections per role from review_rejected
-  // events, ranked like the runs line; a window with none renders "-". The post-merge line
-  // is the afterMerge: true subset — rejections that reached an already-merged commit.
-  pushRankedRoleLine(lines, "Rejections by role", rankedBy(data.series, "rejectionsByRole"));
-  pushRankedRoleLine(lines, "Post-merge rejections by role", rankedBy(data.series, "postMergeRejectionsByRole"));
-  pushPresentRankedLine(lines, "Dropped post-merge reviews by role", rankedBy(data.series, "droppedReviewsByRole"));
-  pushRankedRoleLine(lines, "Revisions by role", rankedBy(data.series, "revisionsByRole"));
-  pushRankedRoleLine(lines, "Refusals by role", rankedBy(data.series, "refusalsByRole"));
-  // How many times each role's session was rewritten mid-run (a completed pi compaction or a
-  // checkpoint's boundary-draft compaction entry), from the run_end `compactions` field.
-  // Zero-means-absent — no line at all when nothing compacted, not a "-" — so a window whose
-  // events were all written before this field existed prints exactly what it printed before.
-  pushPresentRankedLine(lines, "Compactions by role", rankedBy(data.series, "compactionsByRole"));
-  // The checkpoint-driven share of the line above: how many of those rewrites the operator's own
-  // checkpoints drove, from each run_end's `checkpointCompactions` field (pi backend only — a
-  // claude run names no origin, so it stays in the total and out of here). Printed directly after
-  // the total and zero-means-absent like it, so a day whose compactions were all pi's own — and
-  // every older log — prints exactly what it printed before.
-  pushPresentRankedLine(lines, "Checkpoint compactions by role", rankedBy(data.series, "checkpointCompactionsByRole"));
-  // The same breakdown for outright failures: error-class run_ends per role under the
-  // digest's OUTCOME_CLASS — runs that burned agent time and merged nothing without going
-  // through review, which rejections/revisions would miss entirely. Zero-means-absent, so a
-  // failure-free window renders no line and an all-zero window renders "-" like the others.
-  pushRankedRoleLine(lines, "Failed runs by role", rankedBy(data.series, "failedRunsByRole"));
-  pushPresentRankedLine(lines, "Cut-off runs by role", rankedBy(data.series, "cutOffRunsByRole"));
-  pushPresentRankedLine(lines, "Self-check reverted runs by role", rankedBy(data.series, "selfCheckRevertedRunsByRole"));
-  pushRankedRoleLine(lines, "Image reroutes by role", rankedBy(data.series, "imageReroutesByRole"));
+  pushFrictionLines(lines, (field) => rankedBy(data.series, field));
 }
 
 /** The team-only deferred-runs-by-reason line. */

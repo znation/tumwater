@@ -21,6 +21,7 @@ import {
   pushRankedRoleLine,
   pushPresentRankedLine,
   pushCostAndNotionalLines,
+  pushFrictionLines,
   pushReportSummary,
   costPerCommitPairsFrom,
   costPerCommitLine,
@@ -221,31 +222,10 @@ function pushSinceMainRedLines(lines: string[], data: SinceReport): void {
 
 /** The review-friction and failed-run breakdowns by role. */
 function pushSinceFrictionLines(lines: string[], data: SinceReport): void {
-  // The same breakdown for review friction: rejections per role from review_rejected events;
-  // a window with none renders "-" like the other lines. The post-merge line is the
-  // afterMerge: true subset — rejections that reached an already-merged commit.
-  pushRankedRoleLine(lines, "Rejections by role", rankedRoleMap(data.rejectionsByRole));
-  pushRankedRoleLine(lines, "Post-merge rejections by role", rankedRoleMap(data.postMergeRejectionsByRole));
-  pushPresentRankedLine(lines, "Dropped post-merge reviews by role", rankedRoleMap(data.droppedReviewsByRole ?? {}));
-  pushRankedRoleLine(lines, "Revisions by role", rankedRoleMap(data.revisionsByRole));
-  pushRankedRoleLine(lines, "Refusals by role", rankedRoleMap(data.refusalsByRole));
-  // The window's compaction count per role, from each run_end's `compactions` field — the
-  // --since twin of the day render's line, so a role whose sessions keep being rewritten over
-  // several days is visible there too. Zero-means-absent like the day line: a window with no
-  // compaction prints no line, so an older log's --since output is unchanged.
-  pushPresentRankedLine(lines, "Compactions by role", rankedRoleMap(data.compactionsByRole));
-  // The checkpoint-driven share of that total, from each run_end's `checkpointCompactions`
-  // field — the --since twin of the day render's line. Pi backend only, and zero-means-absent
-  // like the line above it, so an automatic-only window prints exactly what it printed before.
-  pushPresentRankedLine(lines, "Checkpoint compactions by role", rankedRoleMap(data.checkpointCompactionsByRole));
-  // The same breakdown for outright failures: error-class run_ends per role under the
-  // digest's OUTCOME_CLASS — the runs that burned agent time and merged nothing without
-  // going through review, which rejections/revisions would miss entirely. A window with
-  // none renders "-" like the other lines.
-  pushRankedRoleLine(lines, "Failed runs by role", rankedRoleMap(data.failedRunsByRole));
-  pushPresentRankedLine(lines, "Cut-off runs by role", rankedRoleMap(data.cutOffRunsByRole ?? {}));
-  pushPresentRankedLine(lines, "Self-check reverted runs by role", rankedRoleMap(data.selfCheckRevertedRunsByRole ?? {}));
-  pushRankedRoleLine(lines, "Image reroutes by role", rankedRoleMap(data.imageReroutesByRole));
+  // The shared FRICTION_LINES table (report-render.ts) drives the labels and order; the window's
+  // own maps rank through rankedRoleMap, with `?? {}` standing in for the fields the collector
+  // leaves absent when the window saw none (zero means absent).
+  pushFrictionLines(lines, (field) => rankedRoleMap(data[field] ?? {}));
 }
 
 /** Deferred maintenance runs by reason code, gated to the team report. */
