@@ -20,6 +20,8 @@ import { cli } from "./helpers/cli-harness.js";
 import { readJson } from "./helpers/json-read.js";
 import { attemptAsync } from "./helpers/exit-capture.js";
 import { disableRole } from "./helpers/disable-role.js";
+import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { branchHead, setRef } from "../src/git/git.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { writeJsonAtomic } from "../src/files/json-files.js";
@@ -370,6 +372,76 @@ test("retire --dry-run previews the removal and changes nothing", async () => {
   const head = await import("../src/git/git.js").then((m) => m.branchHead(root, branchName("improve")));
   assert.notEqual(head, null, "branch kept");
   assert.equal(mergeRefExists(root, "improve"), true, "merge ref kept");
+});
+
+// The retire topic's two --json brace lists — the dry run's
+// `{role, dryRun: true, wouldRemove, skipped, objections}` and the committed run's
+// `{role, removed, skipped}` — are the contract a script reads when it steers leftover-role
+// cleanup as data. The field-level deepEquals above behavior-pin each payload's values, but
+// nothing tied the lists to the acks' top-level keys: a key added to or renamed in either
+// sayJson literal without the stanza's list growing ships silent on the help side, the
+// drift class the init/questions, bug/plan, backlog, history, prompt, role, notify,
+// operator, diff, reviews, quarantine and logs keys-only checks were built to stop. Both
+// emitters run inside the CLI, so each ack is measured through a cli() run on the file's
+// existing fixtures, in stanza order — the dry-run list against the dry-run ack, the
+// committed list against the committed ack.
+
+/** The retire topic's two --json brace lists' keys in stanza order: each token keeps its
+ * key side — the leading identifier before a colon, quote or whitespace, so `dryRun: true`
+ * normalizes to `dryRun`. A stanza rewording that breaks the extraction fails the count
+ * loudly, never passing silently. */
+function retireHelpFieldLists(topic: string): [string[], string[]] {
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 2,
+    `the retire topic carries ${lists.length} brace lists, expected exactly two`,
+  );
+  const keys = (list: RegExpMatchArray): string[] =>
+    list[1]!
+      .split(",")
+      .map((key) => key.trim().split(":")[0]!.trim().replaceAll('"', ""))
+      .filter((key) => key.length > 0);
+  return [keys(lists[0]!), keys(lists[1]!)];
+}
+
+/** The retire check's drift message, naming the ack whose keys moved. */
+function assertRetireFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assertFieldListDrift(
+    `retire help's ${surface}`,
+    "the measured ack's keys",
+    helpFields,
+    codeFields,
+  );
+}
+
+test("retire help's two --json brace lists deepEqual the measured acks' keys", async () => {
+  const topic = helpTopic("retire");
+  assert.ok(topic, "the retire help topic is missing");
+  const [dryRunList, committedList] = retireHelpFieldLists(oneLine(topic));
+
+  // The dry-run preview ack: the dry-run test's fixture, measured before any removal.
+  const preview = await initializedWorktree();
+  disableRole(preview.root, "improve");
+  await setRef(preview.root, mergeRefName("improve"), mainSha(preview.root));
+  const dryRun = await cli(preview.root, "retire", "--role", "improve", "--dry-run", "--json");
+  assert.equal(dryRun.code, 0, dryRun.stderr);
+  assertRetireFields(
+    dryRunList,
+    Object.keys(JSON.parse(dryRun.stdout) as Record<string, unknown>),
+    "dry-run ack",
+  );
+
+  // The committed removal ack: the removal test's fixture, measured after the removal.
+  const { root } = await initializedWorktree();
+  disableRole(root, "improve");
+  await setRef(root, mergeRefName("improve"), mainSha(root));
+  const committed = await cli(root, "retire", "--role", "improve", "--json");
+  assert.equal(committed.code, 0, committed.stderr);
+  assertRetireFields(
+    committedList,
+    Object.keys(JSON.parse(committed.stdout) as Record<string, unknown>),
+    "committed ack",
+  );
 });
 
 test("retire --dry-run reports rail objections without failing; --force reframes them", async () => {
