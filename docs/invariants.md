@@ -293,7 +293,16 @@ than reading as a live claim. A finite stamp past Date's ±8.64e15 range — a h
 `dateStamp` (the non-negative finite floor plus `isDateInstant`, the one home of the range
 test): such a stamp would win or lose every `now - stamp` comparison its consumers fold, so
 an out-of-range `pinnedAt` is no dateable pin, an out-of-range `lastReleasedAt` is no last
-release, and a lease whose `since` is out of range is incomplete and frees the slot. A record whose `dir` is not a direct child of the project's
+release, and a lease whose `since` is out of range is incomplete and frees the slot.
+`pinnedAt` and `lastReleasedAt` are event stamps, read through `stampAtOrBefore` — `dateStamp`'
+gates plus an in-range-future horizon against one `now` shared per read: a stamp ahead of the
+read instant was not written within any interval (every writer stamps `Date.now()` at the
+write), and the same consumers fold it the same way — doctor's stale-pin filter never ages a
+future `pinnedAt` (its `now - pinnedAt` stays negative below any window) and the
+most-recently-released affinity prefers a future `lastReleasedAt` forever — so an in-range
+future `pinnedAt` or `lastReleasedAt` reads as absent too. A lease's `since` keeps its
+`dateStamp` read deliberately: `clearDeadLeases` frees a lease on the owner pid alone and no
+consumer folds `since` into now-minus arithmetic, so a future `since` harms no gate. A record whose `dir` is not a direct child of the project's
 worktrees directory (`.tumwater/worktrees`) also reads as absent: `dir` is used as a real path
 downstream — the checkout cwd `ensureDetachedWorktree` resets and `removeWorktreeDir`/`removeTree`
 deletes on release — so a foreign value (an absolute path outside the team root, a `..` traversal)
@@ -304,12 +313,13 @@ spelling of the root — a CLI child process's getcwd path, macOS `/var` vs `/pr
 reads, including when its slot directory is already gone.
 
 **Binds.** `src/git/slots-state.ts` (`readSlotsState`, `writeSlotsState`),
-`src/text/datetime.ts` (`dateStamp`), with `src/git/worktree-pool.ts` and
+`src/text/datetime.ts` (`dateStamp`, `stampAtOrBefore`), with `src/git/worktree-pool.ts` and
 `src/git/worktree-pool-startup.ts` as the readers' consumers.
 
 **Pinned by.** `test/worktree-pool.test.ts` — "a slot record's non-finite timestamps read as
 absent, not as a stuck pin", "a slot record's non-finite lease numbers read as no lease", "a
-slot record's past-Date-range timestamps read as absent", "a slot record's unsafe role-id
+slot record's past-Date-range timestamps read as absent", "a slot record's in-range future
+timestamps read as absent", "a slot record's unsafe role-id
 fields read as null, not as a path", and "a slot record's dir outside the worktrees directory
 reads as absent, not as a path".
 

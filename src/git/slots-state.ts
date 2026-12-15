@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { isJsonObject, nonNegativeNumber } from "../files/json-object.js";
-import { dateStamp } from "../text/datetime.js";
+import { dateStamp, stampAtOrBefore } from "../text/datetime.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { slotsLockPath, slotsStatePath, worktreePath, worktreesDir } from "../paths.js";
 import { isUsableWorktree } from "./worktree.js";
@@ -73,12 +73,16 @@ function withSlotsLock<T>(root: string, fn: () => T): T {
  * `dir` is not a direct child of the project's worktrees directory reads as absent too (see
  * isOwnedSlotDir): the field is hand-editable and every reader uses it as a real path, so a
  * foreign value must never reach one. */
+
 export function readSlotsState(root: string): SlotsState {
   const state = readJsonFile<SlotsState>(slotsStatePath(root));
   if (state === null || !Array.isArray(state.slots)) return { slots: [] };
+  // One shared `now` instant for every record's stamp horizon, so one read cannot straddle a
+  // clock tick (stampAtOrBefore's `now` parameter).
+  const now = Date.now();
   return {
     slots: state.slots
-      .map(readSlotRecord)
+      .map((slot) => readSlotRecord(slot, now))
       .filter((slot): slot is SlotRecord => slot !== null && isOwnedSlotDir(root, slot.dir)),
   };
 }
@@ -137,7 +141,10 @@ function realpathTail(p: string): { head: string; tail: string } {
  * `1e16` (past every clock's reach) alike make the claim incomplete and free the slot —
  * and the owner pid through nonNegativeNumber, because a non-finite owner pid looks live to
  * the cross-process readers (roleWorktreeDir, status-data) that do not run the pool's own
- * clearDeadLeases. */
+ * clearDeadLeases. The `since` read keeps `dateStamp` deliberately — no in-range-future
+ * horizon: clearDeadLeases frees a lease on the owner pid alone, and no consumer folds
+ * `since` into now-minus arithmetic (the pool reads lease.pid/role/purpose), so a future
+ * `since` harms no gate the way a future `pinnedAt` or `lastReleasedAt` does. */
 function isSlotLease(value: unknown): boolean {
   return (
     isJsonObject(value) &&
@@ -159,14 +166,19 @@ function readSlotLease(lease: unknown): SlotLease {
 /** Coerce one persisted entry into a SlotRecord, defaulting the known fields a hand edit or an
  * older writer may omit. Each field is the value or its empty form, so a record missing
  * `pinnedFor` is not frozen as permanently pinned (chooseSlot treats `!== null` as pinned),
- * and each numeric timestamp is read through dateStamp — the non-negative finite floor plus
- * Date's ±8.64e15 range test: a hand edit's `1e999` parses to Infinity and a finite `1e16`
- * is past every clock's reach, and an out-of-range `pinnedAt` is a pin no stale-check can
- * age past (doctor would render a `-Infinity` pin as `Infinityh` old, or never notice a
- * `+Infinity` or a year-318870 one) while an out-of-range `lastReleasedAt` sorts the slot
- * as released after everything forever, so the prune never retires it. Unknown fields ride
+ * and each timestamp is read through a stamp gate. `pinnedAt` and `lastReleasedAt` are event
+ * stamps, read through `stampAtOrBefore` — the non-negative finite floor, Date's ±8.64e15
+ * range test, and the in-range-future horizon, all against this read's shared `now`: a hand
+ * edit's `1e999` parses to Infinity and a finite `1e16` is past every clock's reach, and an
+ * out-of-range `pinnedAt` is a pin no stale-check can age past (doctor would render a
+ * `-Infinity` pin as `Infinityh` old, or never notice a `+Infinity` or a year-318870 one)
+ * while an out-of-range `lastReleasedAt` sorts the slot as released after everything forever,
+ * so the prune never retires it — and an IN-RANGE-FUTURE stamp escapes those same gates the
+ * same way: doctor's stale-pin filter folds `now - pinnedAt` (never aging a future pin) and
+ * the most-recently-released affinity compares `lastReleasedAt` (a future one wins forever),
+ * so both heal to null. Unknown fields ride
  * along via the spread — the same read-the-usable-part policy the `dir` check applies. */
-function readSlotRecord(slot: unknown): SlotRecord | null {
+function readSlotRecord(slot: unknown, now: number): SlotRecord | null {
   if (!isJsonObject(slot) || typeof slot.dir !== "string") return null;
   return {
     ...slot,
@@ -174,9 +186,9 @@ function readSlotRecord(slot: unknown): SlotRecord | null {
     lease: isSlotLease(slot.lease) ? readSlotLease(slot.lease) : null,
     pinnedFor: roleIdOrNull(slot.pinnedFor),
     // Absent stays absent (an older writer's shape is preserved); present-but-foreign is null.
-    pinnedAt: slot.pinnedAt === undefined ? undefined : dateStamp(slot.pinnedAt, null),
+    pinnedAt: slot.pinnedAt === undefined ? undefined : stampAtOrBefore(slot.pinnedAt, null, now),
     lastRole: roleIdOrNull(slot.lastRole),
-    lastReleasedAt: dateStamp(slot.lastReleasedAt, null),
+    lastReleasedAt: stampAtOrBefore(slot.lastReleasedAt, null, now),
     unsettledRun: roleIdOrNull(slot.unsettledRun),
   };
 }

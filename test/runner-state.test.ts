@@ -329,7 +329,7 @@ test("loadRunnerState heals a corrupt persisted numeric field", () => {
   assert.equal(s.dayCostUsd, 4);
 });
 
-test("loadRunnerState heals an epoch-ms stamp past Date's range to 0 and keeps an in-range one", () => {
+test("loadRunnerState heals an epoch-ms stamp past Date's range or ahead of now to 0 and keeps an in-range past one", () => {
   const dir = tmpdir();
   const file = statePath(dir, "stamps");
   ensureParentDir(file);
@@ -337,7 +337,11 @@ test("loadRunnerState heals an epoch-ms stamp past Date's range to 0 and keeps a
   // `new Date(1e16)` is Invalid Date, and the schedulers compare a stamp against `now` or a
   // sibling stamp (a far-future lastRunEndedAt would gate the role out of every scheduled
   // run, an out-of-range lastRunStartedAt would mis-arm resume), so a stamp past Date's
-  // ±8.64e15 range heals to 0 like NaN does. Date's exact max and a real stamp are kept.
+  // ±8.64e15 range heals to 0 like NaN does. An EVENT stamp at Date's exact max is also
+  // healed: it is in range but ahead of every clock that will read it (year ~275,000), and
+  // every writer stamps Date.now() at the write, so a stamp ahead of the load's `now` was
+  // not written within any interval — `freshlyWoken` would read it as freshly-woken forever.
+  // An in-range PAST stamp is kept.
   const real = Date.now() - 1000;
   fs.writeFileSync(
     file,
@@ -346,7 +350,7 @@ test("loadRunnerState heals an epoch-ms stamp past Date's range to 0 and keeps a
       nextRunAt: 1e16,
       lastRunStartedAt: 1e20,
       lastRunEndedAt: real,
-      wokenAt: 8.64e15, // Date's exact max — a real instant, kept
+      wokenAt: 8.64e15, // Date's exact max — in range, but a future event stamp, healed
       parkedSince: "soon",
       lastReview: { verdict: "reject", reasons: [], at: 1e16 },
       claim: { file: "PLANS.md", key: "k", title: "t", at: real, source: "assigned" },
@@ -355,11 +359,55 @@ test("loadRunnerState heals an epoch-ms stamp past Date's range to 0 and keeps a
   const s = loadRunnerState(dir, "stamps");
   assert.equal(s.nextRunAt, 0, "a past-Date-range nextRunAt heals to 0");
   assert.equal(s.lastRunStartedAt, 0, "a past-Date-range lastRunStartedAt heals to 0");
-  assert.equal(s.lastRunEndedAt, real, "an in-range stamp is kept, not healed away");
-  assert.equal(s.wokenAt, 8.64e15, "Date's exact max is a real instant and is kept");
+  assert.equal(s.lastRunEndedAt, real, "an in-range past stamp is kept, not healed away");
+  assert.equal(s.wokenAt, 0, "Date's exact max is a future event stamp and heals to 0");
   assert.equal(s.parkedSince, 0);
   assert.equal(s.lastReview?.at, 0, "a nested past-Date-range stamp heals to 0");
-  assert.equal(s.claim?.at, real, "a nested in-range stamp is kept");
+  assert.equal(s.claim?.at, real, "a nested in-range past stamp is kept");
+});
+
+test("loadRunnerState heals every in-range future event stamp to 0 and keeps a future nextRunAt", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "future");
+  ensureParentDir(file);
+  // The worktree-use fix's audit: an in-range future EVENT stamp escapes dateStamp's range
+  // test and then anchors a gate past every clock after every restart — `claim.at`'s
+  // `ctx.now - claim.at > CLAIM_IDLE_MAX_MS` never reads idle, `freshlyWoken`'s
+  // `wokenAt > lastRunEndedAt` reads freshly-woken forever, and the min-gap gate's
+  // `now - lastRunEndedAt` stays negative below any window. Every guarded read heals to 0
+  // against the load's shared `now`; nextRunAt is the deadline exception — backoff.ts
+  // writes `Date.now() + backoffSeconds * 1000`, so a future nextRunAt is the schedule
+  // standing and keeps its `dateStamp` read.
+  const future = Date.now() + 60_000;
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "future",
+      nextRunAt: future,
+      lastRunStartedAt: future,
+      lastRunEndedAt: future,
+      lastMergedAt: future,
+      wokenAt: future,
+      parkedSince: future,
+      lastReview: { verdict: "reject", reasons: [], at: future },
+      claim: { file: "PLANS.md", key: "k", title: "t", at: future, source: "assigned" },
+      revision: { sha: "abc", round: 1, at: future },
+      conflictDiscard: { sha: "abc", summary: "s", attempts: 1, at: future },
+      conflictHandback: { sha: "abc", at: future, reason: "merge", round: 1, applied: false },
+    }),
+  );
+  const s = loadRunnerState(dir, "future");
+  assert.equal(s.nextRunAt, future, "a future nextRunAt is a deadline and is kept");
+  assert.equal(s.lastRunStartedAt, 0, "a future lastRunStartedAt heals to 0");
+  assert.equal(s.lastRunEndedAt, 0, "a future lastRunEndedAt heals to 0");
+  assert.equal(s.lastMergedAt, 0, "a future lastMergedAt heals to 0");
+  assert.equal(s.wokenAt, 0, "a future wokenAt heals to 0");
+  assert.equal(s.parkedSince, 0, "a future parkedSince heals to 0");
+  assert.equal(s.lastReview?.at, 0, "a future lastReview.at heals to 0");
+  assert.equal(s.claim?.at, 0, "a future claim.at heals to 0");
+  assert.equal(s.revision?.at, 0, "a future revision.at heals to 0");
+  assert.equal(s.conflictDiscard?.at, 0, "a future conflictDiscard.at heals to 0");
+  assert.equal(s.conflictHandback?.at, 0, "a future conflictHandback.at heals to 0");
 });
 
 test("loadRunnerState heals corrupt numeric fields inside nested records", () => {

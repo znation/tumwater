@@ -286,7 +286,7 @@ test("a slot record's non-finite lease numbers read as no lease", () => {
 test("a slot record's past-Date-range timestamps read as absent", () => {
   const root = makeRepo();
   const bad = slotWorktreePath(root, 1);
-  const max = slotWorktreePath(root, 2);
+  const past = slotWorktreePath(root, 2);
   const leased = slotWorktreePath(root, 3);
   mkdirSync(join(root, ".tumwater", "state"), { recursive: true });
   // A hand edit's `1e16` (year 318870) parses to a FINITE number past Date's ±8.64e15 range,
@@ -294,23 +294,64 @@ test("a slot record's past-Date-range timestamps read as absent", () => {
   // `now - stamp` comparison its consumers fold: doctor's stale-pin filter never ages a
   // hugely-future `pinnedAt`, the most-recently-released affinity prefers a huge
   // `lastReleasedAt` forever, and a lease `since` past the range is no instant any clock can
-  // read. Each reads as the absent form; Date's exact max instant is in range and is kept.
+  // read. Each reads as the absent form; an in-range PAST stamp is kept. (Date's exact max
+  // instant is in range but AHEAD of every clock — the in-range-future case, tested below.)
+  const real = 1700000000000; // Nov 2023 — in range, past, kept
   writeFileSync(
     slotsStatePath(root),
     `{"slots":[` +
       `{"dir":${JSON.stringify(bad)},"lease":null,"pinnedFor":"feature",` +
       `"pinnedAt":1e16,"lastRole":null,"lastReleasedAt":1e16},` +
-      `{"dir":${JSON.stringify(max)},"lease":null,"pinnedFor":"clean",` +
-      `"pinnedAt":8640000000000000,"lastRole":null,"lastReleasedAt":8640000000000000},` +
+      `{"dir":${JSON.stringify(past)},"lease":null,"pinnedFor":"clean",` +
+      `"pinnedAt":${real},"lastRole":null,"lastReleasedAt":${real}},` +
       `{"dir":${JSON.stringify(leased)},"lease":{"role":"bugfix","purpose":"run",` +
       `"since":1e16,"pid":4321},"pinnedFor":null,"lastRole":null,"lastReleasedAt":null}]}`,
   );
   const slots = readSlotsState(root).slots;
   assert.equal(slots[0]?.pinnedAt, null, "a past-Date-range pinnedAt reads as no pin");
   assert.equal(slots[0]?.lastReleasedAt, null, "a past-Date-range lastReleasedAt reads as absent");
-  assert.equal(slots[1]?.pinnedAt, 8640000000000000, "Date's exact max instant is in range");
-  assert.equal(slots[1]?.lastReleasedAt, 8640000000000000, "Date's exact max instant is in range");
+  assert.equal(slots[1]?.pinnedAt, real, "an in-range past pinnedAt is kept");
+  assert.equal(slots[1]?.lastReleasedAt, real, "an in-range past lastReleasedAt is kept");
   assert.equal(slots[2]?.lease, null, "a past-Date-range lease since reads as no lease");
+});
+
+test("a slot record's in-range future timestamps read as absent", () => {
+  const root = makeRepo();
+  const max = slotWorktreePath(root, 1);
+  const near = slotWorktreePath(root, 2);
+  const futureLease = slotWorktreePath(root, 3);
+  mkdirSync(join(root, ".tumwater", "state"), { recursive: true });
+  // The worktree-use fix's audit, slots side: dateStamp's range test admits an IN-RANGE
+  // FUTURE stamp, and the same consumers that fold `now - stamp` fold it the same way —
+  // doctor's stale-pin filter never ages a future `pinnedAt` (its `now - pinnedAt` stays
+  // negative below any window) and the most-recently-released affinity prefers a future
+  // `lastReleasedAt` forever, so the prune never retires the slot. `pinnedAt` and
+  // `lastReleasedAt` read through stampAtOrBefore (the range test plus the in-range-future
+  // horizon) and heal to null. A lease's `since` keeps its `dateStamp` read deliberately:
+  // clearDeadLeases frees a lease on the owner pid alone and no consumer folds `since` into
+  // now-minus arithmetic, so a future `since` harms no gate — the lease still reads.
+  const nearFuture = Date.now() + 60_000;
+  writeFileSync(
+    slotsStatePath(root),
+    `{"slots":[` +
+      `{"dir":${JSON.stringify(max)},"lease":null,"pinnedFor":"feature",` +
+      `"pinnedAt":8640000000000000,"lastRole":null,"lastReleasedAt":8640000000000000},` +
+      `{"dir":${JSON.stringify(near)},"lease":null,"pinnedFor":"clean",` +
+      `"pinnedAt":${nearFuture},"lastRole":null,"lastReleasedAt":${nearFuture}},` +
+      `{"dir":${JSON.stringify(futureLease)},"lease":{"role":"bugfix","purpose":"run",` +
+      `"since":8640000000000000,"pid":4321},"pinnedFor":null,"lastRole":null,` +
+      `"lastReleasedAt":null}]}`,
+  );
+  const slots = readSlotsState(root).slots;
+  assert.equal(slots[0]?.pinnedAt, null, "Date's exact max is a future pin and reads as none");
+  assert.equal(slots[0]?.lastReleasedAt, null, "Date's exact max is a future release and reads as absent");
+  assert.equal(slots[1]?.pinnedAt, null, "a near-future pinnedAt reads as no pin");
+  assert.equal(slots[1]?.lastReleasedAt, null, "a near-future lastReleasedAt reads as absent");
+  assert.equal(
+    slots[2]?.lease?.role,
+    "bugfix",
+    "a future lease since keeps its deliberate dateStamp read — no consumer folds it",
+  );
 });
 
 test("release removes idle unpinned slots when worktreeSlots shrank", async () => {
