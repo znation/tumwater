@@ -5,6 +5,64 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Delete the two stale `queue --json` rename-table rows that survived the command's removal: plans/terminology.md's Script interfaces table and docs/glossary.md's Older names → Script interfaces table still map the `queue --json` script interface of a command that no longer exists (the command went with Subtract part 3d/7, 912dd8441, done 2026-11-08; the reviewer fix c4b8bd13c and the done 2026-12-15 six-site repair both grepped "tumwater queue" with the prefix, and both rows name the command bare — delete both rows; no pin reads either subtable) (planned 2026-12-15 by the plan role; independent — the entry takes plans/terminology.md and docs/glossary.md only, and no Review as a run part's touches list names either file) — done 2026-12-15 by the feature role
+
+**Goal.** `tumwater queue` listed the merge queue and steered it (`--cancel`, `--top`); Subtract
+part 3d/7 removed the command (done 2026-11-08, 912dd8441), and the merge queue lives on as the
+dashboard Pending view's Merge queue card, `tumwater-team status`'s queue lines and `tumwater
+status`'s badge — `tumwater help` and docs/cli.md name no queue command. Two rename-table rows
+still map the removed command's script interface: plans/terminology.md's "## Script interfaces"
+Surface|Renames table carries "| `queue --json` | `entries[].tick` → `run` |", and docs/glossary.md's
+"### Script interfaces" Older-names table under "## Older names" carries "| `queue --json`:
+`entries[].tick` | `entries[].run` | no |". The reviewer fix (c4b8bd13c) repaired the prefixed
+references in docs/how-it-works.md, docs/glossary.md and docs/invariants.md, and the done
+2026-12-15 six-site repair rewrote the comments and the "merge queue" glossary row it found — but
+both waves grepped "tumwater queue" with the command's prefix, and both rows name it bare, so a
+reader or role looking up the `queue --json` payload's keys gets a mapping to a command that is not
+there.
+
+**Approach.** Delete both rows. (1) plans/terminology.md's "## Script interfaces" table — the
+Surface|Renames table between the "## Script interfaces" heading and the "## Event log" heading —
+loses its "| `queue --json` | `entries[].tick` → `run` |" line; the table keeps its header,
+delimiter row and every other row, and the prose around it — the rule list above and the "Keys
+with no retired word in them keep their names" paragraph below — stays untouched. (2)
+docs/glossary.md's "### Script interfaces" subtable under "## Older names" loses its "| `queue
+--json`: `entries[].tick` | `entries[].run` | no |" line — same treatment: header, delimiter row
+and every other row stay. No generator keeps the two files' tables equal (the design doc's prose
+once claimed docs/glossary.md was generated from it — glossary-table-sync.test.ts's header records
+this), so the change edits both files directly, one row each. Sites that stay, and why: the
+`queue --cancel`/`--top` provenance comments (src/events/events.ts's two "departed" comments,
+src/cli/cli-review-commands.ts's "Parsed the way the departed `queue --cancel` was" line, and
+test/event-format.test.ts's "The operator's queue --cancel (PLANS.md)" citation — historical
+provenance naming the plan that produced the merge_cancelled event), src/merge/merge-slot.ts's
+past-tense mention, src/roles/role-catalog.ts's verb usage, and plans/subtract.md's split table
+(the historical record of the series that removed the command). The four present-tense "`queue -f`
+precedent citations in src/cli/cli-query-commands.ts (the `tumwater quarantine -f` doc comment and
+its frame-read comment) and src/cli/cli-review-commands.ts (the `tumwater reviews -f` doc comment
+and its frame-read comment) are the same removal-wave drift, left to a later change: one of the
+two files sits in Review as a run part 4/5's touches list, and this entry stays free of every
+waiting entry's files. No scan joins this change: the done repair's reasoning stands — these are
+the removal waves' missed sites, not a recurring theme a registry-driven scan would justify — and
+no pin reads either subtable: glossary-table-sync.test.ts reads only the "## Glossary" table and
+the shipped Terms table, docs-glossary-older-names.test.ts pins only the Commands, Config keys,
+Role ids and Event log subtables, and script-keys.test.ts reads the dashboard script, never the
+tables.
+
+**Files touched.** plans/terminology.md (one table row), docs/glossary.md (one table row). Doc
+text only: no code line changes, no behavior change, no new test, no docs/invariants.md edit (no
+guarantee changes), no affected-tests registration.
+
+**Acceptance criteria.**
+
+- `grep -n "queue --json" plans/terminology.md docs/glossary.md` prints nothing, and the change's
+diff shows exactly the two row deletions: the rows above and below each deletion keep their text
+byte-equal, and each table keeps its header, delimiter row and remaining rows.
+- `node dist/test/test-runner.js glossary-table-sync docs-glossary-older-names` is green with only
+the two rows deleted — neither scan reads the Script interfaces subtables, and the Terms/Glossary
+tables it compares are untouched.
+- test/vocabulary.test.ts and test/retired-names.test.ts stay green over the two files.
+- No file outside the two named changes differs, and the build's typecheck passes.
+
 ### Sync plans/terminology.md's Guards section to the shipped guards and clear the two dead `// vocabulary: plain` references: the section still describes the vocabulary guard as it stood before Plain terms code cleanup part 7/7 (done 2026-10-20) — "Its target is every `src/` module that carries a `// vocabulary: plain` header line", "Each user-text part adds the header to the modules it converts, so coverage grows with no shared list to conflict over", and "The Code names series' last part drops the header requirement and scans all of `src/`" written as pending — while test/vocabulary.test.ts now scans every `src/` module except the `LEGACY_FILES` readers (test/helpers/legacy-files.ts), reads JSX text and the string literals inside `String.raw` browser blobs beside string literals and template text, exempts `// retired-name-ok:` lines and start/end regions through the shared `exemptLines` helper beside `// vocabulary-ok:` lines, and its word list already carries `dry(?![- ]run)` and `telemetry` that the doc still phrases as future ("The role-id switch parts add `dry` (not `dry-run`) and `telemetry` when those ids retire"), and the retired-names bullet lists exempted code ("the event normalizer's legacy tables, the state loaders' legacy-key maps, …") rather than the shipped mechanisms — `LEGACY_FILES`, identifiers whose first word is `legacy`, `retired-name-ok` lines and regions, and each family's `allow` list (e.g. `removeLegacyLandWorktrees`, `nextTick`, `processTicksAndRejections`); plans/notes-command.md's Design §1 still describes src/notes-cli.ts as carrying a `// vocabulary: plain` header the file no longer carries, and src/runner/runner-state-load.ts's first line still carries a header nothing reads — the runner-state split (af1feeeef, 2026-10-20) carried it back after part 7/7 deleted every header, so part 7/7's own criterion "`grep -rn 'vocabulary: plain' src test` prints nothing" no longer holds on main (planned 2026-12-15 by the plan role; independent — ## Planned's one waiting entry, the glossary-table sync (492dbf554, merged 2026-12-15), takes plans/terminology.md's Glossary section, its State and git table's merging.json row, a new test/glossary-table-sync.test.ts, test/affected-tests.ts, test/affected-tests.test.ts and docs/invariants.md's INV-DB1 parenthetical — no hunk of it reaches the Guards section, plans/notes-command.md or src/runner/runner-state-load.ts, so the two entries share the file plans/terminology.md in sections neither edits together; a PLANS-DONE grep for "Guards section", "header requirement" and "vocabulary: plain" finds no finished plan rewriting the section's prose or clearing the references — part 7/7 (PLANS-DONE 40530) changed the guard test and deleted the src headers but names the design doc only as its source, and the done queue-reference repair (1405fcf72) touched the Glossary table's merge-queue row only — anchors verified at main 76103cdda) — done 2026-12-15 by the feature role
 
 **Goal.** plans/terminology.md's "Guards" section is the design source both guard tests cite in their file headers (test/vocabulary.test.ts "Guards plans/terminology.md's plain-terms vocabulary"; test/retired-names.test.ts "Guards plans/terminology.md's 'Code names'"), but its vocabulary-guard bullets describe the pre-part-7/7 guard: the header opt-in target, the header-adding coverage story, and the header drop written as a future last part. The shipped guard has no opt-in — it scans every `src/` module except the `LEGACY_FILES` readers, reads JSX text and `String.raw` browser-blob literals too, and shares the `retired-name-ok` exemptions through test/helpers/legacy-files.ts's `exemptLines` — and the retired-names bullet lists exempted code rather than the shipped exemption mechanisms. Two dead references remain beside it: plans/notes-command.md's Design §1 still describes src/notes-cli.ts as carrying a `// vocabulary: plain` header the file has not carried since part 7/7, and src/runner/runner-state-load.ts's first line still carries `// vocabulary: plain` — nothing reads it (the test "scans a module whether or not it carries the header" pins the irrelevance), and it breaks part 7/7's acceptance criterion that the grep prints nothing.

@@ -206,7 +206,6 @@ None of these keep the older name, except the dashboard hashes.
 | `role --json`: `minTickIntervalSeconds`, `agent`, `note` | `minRunIntervalSeconds`, `backend`, `notes` | no |
 | `role --json` and status rows: `lastTickEndedAt`; fallback view `agent` | `lastRunEndedAt`; `backend` | no |
 | `retire --json`: `landingRef`, `midTick` | `mergeRef`, `midRun` | no |
-| `queue --json`: `entries[].tick` | `entries[].run` | no |
 | `doctor --json`, `/api/doctor`: `seams` | `routing` | no |
 | route `GET /api/tick` | `GET /api/run` | no |
 | `/api/config`: `agents` | `backends` | no |

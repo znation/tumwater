@@ -215,7 +215,6 @@ naming the base role.
 | Alert actions | `act:"loop"` → `act:"role"` |
 | Notify hook env | `TUMWATER_EVENT_LOOP` → `TUMWATER_EVENT_SOURCE` (see "Event log") |
 | `report --failures --json` | `ticks` → `runs`, `prevTicks` → `prevRuns`, `landed` → `merged`, `landedTotal` → `mergedTotal`, time-spend class `"landed"` → `"merged"` |
-| `queue --json` | `entries[].tick` → `run` |
 | Activity feed items (`/api/logs`, status `eventItems`) | `loop` → `source`, matching the event log |
 | `role --json` and status rows | `lastTickEndedAt` → `lastRunEndedAt`; the fallback view's `agent` → `backend` |
 | `/api/config` | `agents` → `backends` (it follows the config key, in Plain terms commands) |
