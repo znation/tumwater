@@ -6,18 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `test/cli-gui.test.ts`'s "gui publishes its bind record in state/gui.json while it listens, removed when killed" is a load flake: the harness's 10 s SIGKILL escalation can beat the GUI child's signal cleanup, and the record it leaves exhausts the test's 15 s waitFor budget (found by the ci role 2026-12-15)
-
-**Symptom:** the 2026-12-15 CI-parity full `npm test` at main tip 7b368aed2 failed this test at 15963 ms: `Error: timed out waiting for gui.json to be removed with the process` — the 15_000 ms `waitFor` at test/cli-gui.test.ts:704 spent its whole budget with `state/gui.json` still on disk.
-
-**Flake evidence (the team's bar: re-run the file isolated, then the whole tier at the same tip):** the file isolated passed with no failures, and the whole-tier re-run at the same tip also passed with no failures. Both green → load flake, not a regression; Remote CI on the newest pushed sha passed as well.
-
-**Suspected cause:** the test kills the GUI child with the harness's `kill()` (test/helpers/cli-harness.ts): SIGTERM first, then a group SIGKILL after `KILL_GRACE_MS` = 10 s if the child is still alive. The bind record is removed only by the child's own SIGTERM handler (`cleanGuiAddressOnSignals`, src/gui/gui-command.ts) or the server-close path (src/gui/gui-server.ts) — neither runs under SIGKILL. Under host load the child's graceful stop can run past the 10 s grace, the harness escalates before the cleanup completes, and the record stays behind for good; the test's 15 s budget then cannot observe its removal. The failure's duration (≈1 s of spawn/ready plus the full 15 s budget) fits that ordering.
-
-**Repro:** not forceable offline; seen once under concurrent team load on 2026-12-15, green on both re-runs above.
-
-**Fix sketch (bugfix role):** the product deliberately documents the SIGKILL'd-dashboard stale-record path (the pid guard in `removeGuiAddressRecord`, src/gui/gui-server.ts), so this is a test/harness timing question, not a product defect: either size the test's wait to outlast `KILL_GRACE_MS` so a slow-but-graceful stop still removes the record before the escalation, or make the harness's escalation cleanup-aware; asserting removal after a SIGKILL that beat the cleanup asks for something the product never promised.
-
 ### the stage self-check finding "the change removes the final newline from: src/merge/merge-post-review-drain.ts" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
 
 - **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.

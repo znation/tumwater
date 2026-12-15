@@ -698,8 +698,15 @@ test("gui publishes its bind record in state/gui.json while it listens, removed 
   assert.equal(record.host, "127.0.0.1");
   assert.equal(record.token, false);
 
-  // kill() ends the process by signal; the command's signal cleanup removes the record, so a
-  // reader never mistakes the dead dashboard for a live one.
-  gui.kill();
-  await waitFor(() => !fs.existsSync(recordPath), "gui.json to be removed with the process", 15_000);
+  // The removal is the child's own SIGTERM cleanup, so the test sends SIGTERM itself instead of
+  // the harness's kill(): kill() escalates to a group SIGKILL after KILL_GRACE_MS = 10 s, and
+  // SIGKILL never runs the cleanup — under host load a graceful stop that runs past the grace
+  // leaves the record on disk, and asserting its removal then asks for what the product never
+  // promised (the post-SIGKILL stale-record path is deliberate, pid-guarded in
+  // removeGuiAddressRecord). The handler re-raises SIGTERM at its default disposition, so the
+  // child dies on this signal alone; the wait outlasts the grace, so a slow-but-graceful stop
+  // still removes the record in time — the load flake's shape (BUGS.md 2026-12-15). 30 s is the
+  // suite's saturated-machine budget (waitForFile's); a green path returns the moment it is gone.
+  gui.child.kill("SIGTERM");
+  await waitFor(() => !fs.existsSync(recordPath), "gui.json to be removed with the process", 30_000);
 });

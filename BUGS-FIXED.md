@@ -5,6 +5,22 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `test/cli-gui.test.ts`'s "gui publishes its bind record in state/gui.json while it listens, removed when killed" is a load flake: the harness's 10 s SIGKILL escalation can beat the GUI child's signal cleanup, and the record it leaves exhausts the test's 15 s waitFor budget (found by the ci role 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+**Symptom:** the 2026-12-15 CI-parity full `npm test` at main tip 7b368aed2 failed this test at 15963 ms: `Error: timed out waiting for gui.json to be removed with the process` — the 15_000 ms `waitFor` at test/cli-gui.test.ts:704 spent its whole budget with `state/gui.json` still on disk.
+
+**Flake evidence (the team's bar: re-run the file isolated, then the whole tier at the same tip):** the file isolated passed with no failures, and the whole-tier re-run at the same tip also passed with no failures. Both green → load flake, not a regression; Remote CI on the newest pushed sha passed as well.
+
+**Suspected cause:** the test kills the GUI child with the harness's `kill()` (test/helpers/cli-harness.ts): SIGTERM first, then a group SIGKILL after `KILL_GRACE_MS` = 10 s if the child is still alive. The bind record is removed only by the child's own SIGTERM handler (`cleanGuiAddressOnSignals`, src/gui/gui-command.ts) or the server-close path (src/gui/gui-server.ts) — neither runs under SIGKILL. Under host load the child's graceful stop can run past the 10 s grace, the harness escalates before the cleanup completes, and the record stays behind for good; the test's 15 s budget then cannot observe its removal. The failure's duration (≈1 s of spawn/ready plus the full 15 s budget) fits that ordering.
+
+**Repro:** not forceable offline; seen once under concurrent team load on 2026-12-15, green on both re-runs above.
+
+**Fix sketch (bugfix role):** the product deliberately documents the SIGKILL'd-dashboard stale-record path (the pid guard in `removeGuiAddressRecord`, src/gui/gui-server.ts), so this is a test/harness timing question, not a product defect: either size the test's wait to outlast `KILL_GRACE_MS` so a slow-but-graceful stop still removes the record before the escalation, or make the harness's escalation cleanup-aware; asserting removal after a SIGKILL that beat the cleanup asks for something the product never promised.
+
+**Fix:** the test now asserts the path it claims — it sends the child a bare SIGTERM (`gui.child.kill("SIGTERM")`, the shape the file's Ctrl+C test already uses) instead of the harness's `kill()`, whose group SIGKILL after the 10 s grace can beat the child's cleanup and leave a record whose removal the product never promised. With no escalation to race, a slow-but-graceful stop removes the record inside the wait, and the handler's re-raise at the default disposition still ends the child on that signal; the wait budget goes 15 s → 30 s, the suite's saturated-machine budget (`waitForFile`'s), so the flake's own shape — cleanup starved past the old grace — lands well inside it, while the green path returns the moment the record is gone (measured 361 ms). The harness keeps its escalation — it bounds a wedged stop for every CLI child test, and a cleanup-aware version would need a per-caller hook this one test does not justify. The product is unchanged: the post-SIGKILL stale-record path stays as documented.
+
+**Validation gap:** no-repro — the flake never recurred in this worktree (the suite's one failing run happened under concurrent team load, and both same-tip re-runs were green), so a throwaway probe stood in for the loaded host by SIGSTOPping the real GUI child past the 10 s grace and SIGCONTping it 12 s later: the old kill shape failed at 15083 ms with the exact CI message and the fixed shape passed at 12010 ms, and the fixed file passed in full afterwards.
+
 ### `tumwater brief --file` says "(committed to main)" when the commit landed on the checked-out feature branch — on a fresh init (no `baseBranch`) the claim is false and the steering never reaches main (found by the qa role 2026-12-15) — fixed 2026-12-15 by the bugfix role
 
 **Validation gap:** none — the suite reproduced it: the new feature-branch regression test drives the real CLI through the normal harness on a fresh init checked out to a feature branch, and failed on the hardcoded claim before the fix.
