@@ -6,6 +6,7 @@ import { defaultConfig } from "../src/config/config.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { drainPostReviews } from "../src/merge/merge-post-review-drain.js";
 import { mergeTasks, newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
+import { acceptPostReviewBySha } from "../src/review/post-merge-review-accept.js";
 import { addPostReview, readPostReviews, settlePostReview } from "../src/review/post-merge-review.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import type { RoleRunner } from "../src/runner/runner.js";
@@ -145,6 +146,36 @@ test("a restart's abort of a running post-merge review keeps its entry and marks
   assert.equal(kept?.commit, commit, "the entry stays queued for the next generation");
   assert.equal(kept?.resume, true, "the aborted run's session is kept for the next attempt");
   assert.equal(kept?.failures, undefined, "an aborted review counts no failed run");
+});
+
+test("an abort of a running post-merge review leaves an entry accepted mid-run settled", async () => {
+  // The abort arm's resume write only touches an entry still awaiting its review (INV-BT9's
+  // second clause, sharing INV-BT4's removal): an operator accept during the run settles the
+  // entry, and the abort must not resurrect it with resume: true — the next generation would
+  // then re-review a commit the operator already settled unreviewed.
+  const { root, commit, roleRuns, shutdown, ctx } = await saturated(1);
+  const runner = (ctx as unknown as { runners: RoleRunner[] }).runners[0]!;
+  (runner as { runGatePi: RoleRunner["runGatePi"] }).runGatePi = async (opts) => {
+    // The fake stands in for a reviewer run still working when the accept and the abort fire.
+    await new Promise<void>((resolve) => {
+      if (opts.signal?.aborted) return resolve();
+      opts.signal?.addEventListener("abort", () => resolve());
+    });
+    return piRunResult({ ok: false, aborted: true });
+  };
+  const p = newMergePipeline();
+  drainPostReviews(ctx, p);
+  roleRuns[0]!.release(); // the review's permit, so the review actually starts
+  await waitFor(() => eventsOfType(root, "review_start").length === 1, "the reviewer run to be in flight");
+  const accept = acceptPostReviewBySha(root, commit);
+  assert.equal(accept.status, "accepted", "the operator's mid-run accept settles the entry");
+  shutdown.abort(); // the restart's stop reaches the review task's controller
+  await p.postReview!.promise;
+  assert.deepEqual(
+    readPostReviews(root),
+    [],
+    "the abort's resume write skipped the settled entry: it stays settled, not resurrected",
+  );
 });
 
 test("a parked post-merge review whose entry settles meanwhile runs nothing", async () => {

@@ -5524,7 +5524,8 @@ session 3 seconds later (BUGS.md 2026-11-21).
 `src/review/post-merge-review.ts` (`reviewMergedCommit`'s `continueSession`).
 
 **Pinned by.** `test/post-merge-review-permit.test.ts` — "a restart's abort of a running
-post-merge review keeps its entry and marks its session for resume" and "a shutdown settles a
+post-merge review keeps its entry and marks its session for resume", "an abort of a running
+post-merge review leaves an entry accepted mid-run settled", and "a shutdown settles a
 parked post-merge review at once, keeping its entry".
 
 ### INV-BT10: a reviewer's fix is checked on the tree that fast-forwards onto main, not only on the tree the reviewer wrote
