@@ -1,28 +1,22 @@
-# tumwater 0.19.0
+# tumwater 0.19.1
 
 ## Highlights
 
-- The operator is notified when the budget cap switches the team to its fallback model.
-- Status, `logs`, `history` and the dashboard carry the high-friction streak and flag.
-- The Paseo plugin's team panel and cards use Paseo's theme and UI kit.
+- A standing blue advisory when a billable team has no daily budget cap.
 
 ## Fixes
 
-- Future `checkedAt` stamps are rejected when baseline verdicts are restored.
-- Event and state stamps are validated at load and read through one guard, so bad ones no longer show as NaN times.
-- ACP prompt turns end when the team goes down instead of hanging.
-- The Paseo plugin registers its RPCs and hooks synchronously and keeps Node's `fs` out of its shared bundle.
-- `help` lists `askedBy` and the `fixed` review state.
-- `ci-parity` ignores an empty recorded tip.
+- Future stamps are rejected or ignored at more read sites: runner state, slots state, event stamps, worktree use, the auto-restart cooldown and the model-check store.
+- `issues` ages lost rows' "last seen open" from the close time.
+- Flaky tests fixed: spawned-watch readiness and the `doctor -f` follow test.
 
 ## CLI
 
-- Help's `--json` field lists are pinned to the keys the commands emit.
-- The test runner's no-match error is short and actionable.
+- Help's `--json` field lists are pinned to the emitted keys for `wake`, `issues`, `reclaim`, `retire`, `logs`, `quarantine`, `reviews`, `diff` and `salvage`.
 
 ## Build and tests
 
-- The unused-export scan covers the Paseo plugin; the invariants-register scan is a gate scan.
-- The Release workflow publishes `tumwater-paseo` in its own job.
+- New scans for design-doc status clauses and for live-versus-archive duplicate backlog entries.
+- Many shared helpers replace hand-rolled duplicates, with no behavior change.
 
-211 files changed, +6722 / −2399 over 138 commits since v0.18.0
+158 files changed, +3727 / −934 over 103 commits since v0.19.0
