@@ -35,8 +35,8 @@ export interface PriorReview {
   counts?: number[];
 }
 
-/** One entry in the durable merge queue (.tumwater/land-queue/; this module): a commit
- * the run pinned by `refs/tumwater/landing/<role>` and enqueued at run end. One file per
+/** One entry in the durable merge queue (.tumwater/merge-queue/; this module): a commit
+ * the run pinned by `refs/tumwater/merge/<role>` and enqueued at run end. One file per
  * entry, filename-ordered (`<ts>-<seq>-<pid>.json`); the entry is dropped after EVERY merge
  * outcome, so the queue holds only unattempted merges. No attempt counter lives in the file —
  * a failed merge's pin stays for leftover recovery to re-merge, and that re-merge is the retry.

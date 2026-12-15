@@ -24,7 +24,7 @@ import type { PriorReview } from "./merge-queue.js";
 import { dropWithdrawnPin, withdrawnPinReason, type MergeClaim } from "./merge-withdrawn.js";
 
 /** Reviewing and merging a pinned commit outside the author's worktree (plans/merge-queue.md,
- * entry 2/5). A run commits in its role worktree, pins the sha by `refs/tumwater/landing/<role>`,
+ * entry 2/5). A run commits in its role worktree, pins the sha by `refs/tumwater/merge/<role>`,
  * resets that worktree to main, and queues the sha for the ORCHESTRATOR's merge pipeline
  * (merge-drain.ts, merge queue 3/5 and land-queue speed 2c), which checks it out detached in the
  * shared `_merge` checkout (plans/worktree-pool.md) and runs it through the review gate here

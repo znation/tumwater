@@ -13,7 +13,7 @@ import type { RunnerState } from "./runner-state-types.js";
 
 /** Salvaging a commit a previous run left unmerged (plans/merge-queue.md). Since merge queue
  * 2/5 the role's branch is reset to main the moment its commit is pinned, so the leftover
- * normally lives in `refs/tumwater/landing/<role>`: recovery re-pins that sha — the pin is the
+ * normally lives in `refs/tumwater/merge/<role>`: recovery re-pins that sha — the pin is the
  * waiting state — and logs `merge_queued`, so the poll's drain merges it through the SAME slot
  * and gate a fresh run's change does — no queue file is written (part 3e/7 made a
  * fresh run's pin the waiting state; this recovery follows suit). No crash or abort path

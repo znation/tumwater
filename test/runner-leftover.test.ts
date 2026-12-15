@@ -17,7 +17,7 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
 
 // Unit coverage for runner-leftover.ts's recoverLeftover — the salvage path that re-pins a
 // commit a previous run left unmerged (merge-queue speed 3c: the slot is main's one writer):
-// normally pinned by refs/tumwater/landing/<role>, or unpinned on the branch when a crash landed
+// normally pinned by refs/tumwater/merge/<role>, or unpinned on the branch when a crash landed
 // in the commit→pin window. The pin and the ref mechanics are real; no merge runs here. The
 // runner e2e tests (test/runner-leftover-recovery.test.ts) drive the re-pinned change through the
 // merge slot end-to-end.
