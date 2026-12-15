@@ -10,6 +10,10 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { headSha, makeRepo, seedCommit, sh, tmpdir } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { oneLine } from "./helpers/oracles.js";
 
 /** A repo initialised as a tumwater root, plus a second worktree on branch `feat` at main's head,
  * the way an operator's own branch sits beside the primary checkout. The `.tumwater/` state dir
@@ -97,6 +101,53 @@ test("land --json names the before and after heads, and says the checked-out bra
   assert.equal(payload.replayed, false);
   assert.deepEqual(payload.commits, [{ sha: featSha, subject: "feat edit" }]);
   assert.match(payload.refNote, /is checked out, so it was left in place/);
+});
+
+// The land topic's two --json brace lists — the preview's and the merged head's ack — are the
+// contract a script reads when it steers a land as data. The field-level deepEquals above pin
+// each payload's values, but nothing tied the lists to the documents' top-level keys: a key
+// added to or renamed in either sayJson literal without the stanza's list growing ships silent
+// on the help side, the drift class the keys-only family's other topics' checks stop. Both
+// emitters run inside the CLI, so each form is measured through a cli() child run on the
+// rootWithFeat fixture — the preview through `land feat --dry-run --json`, the ack through
+// `land feat --json` — in clause order, each commits row a sha/subject pair.
+
+test("land help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("land");
+  assert.ok(topic, "the land help topic is missing");
+  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 2,
+    `the land topic carries ${lists.length} brace lists, expected exactly two`,
+  );
+  const previewList = parseHelpBraceList(lists[0]![1]!);
+  const ackList = parseHelpBraceList(lists[1]![1]!);
+  // No conditional slots: every form carries every key it lists unconditionally.
+  assert.deepEqual(previewList.conditional, []);
+  assert.deepEqual(ackList.conditional, []);
+  assert.equal(previewList.keys.length, 5);
+  assert.equal(ackList.keys.length, 7);
+
+  const { repo, feat } = await rootWithFeat("cli land json keys");
+  seedCommit(feat, "feat.txt", "feat\n", "feat edit");
+
+  const preview = await cli(repo, "land", "feat", "--dry-run", "--json");
+  assert.equal(preview.code, 0, preview.stderr);
+  assertFieldListDrift(
+    "land help's preview brace list",
+    "a `land feat --dry-run --json` run's payload keys",
+    previewList.keys,
+    Object.keys(JSON.parse(preview.stdout) as Record<string, unknown>),
+  );
+
+  const ack = await cli(repo, "land", "feat", "--json");
+  assert.equal(ack.code, 0, ack.stderr);
+  assertFieldListDrift(
+    "land help's ack brace list",
+    "a `land feat --json` run's payload keys",
+    ackList.keys,
+    Object.keys(JSON.parse(ack.stdout) as Record<string, unknown>),
+  );
 });
 
 test("land replays the ref's commits onto a moved main and says so", async () => {

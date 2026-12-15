@@ -1063,7 +1063,10 @@ Usage:
                                    (exit 1 when the revert would conflict or refuse); the run
                                    forms revert the commit the run merged as, the sha
                                    'history <role> <n>' names;
-                                   --json prints the preview or the new head as data
+                                   --json prints the preview { dryRun: true, run, sha, subject,
+                                   paths, head, primary, applies, dirty } or the new head's ack
+                                   { dryRun: false, run, subject, headSha, beforeSha, followUp }
+                                   as data; run is the role/run pair the ref resolved from, or null
   tumwater land [<ref>] [--dry-run] [--json]
                                    Put your own commit(s) on main under the team's
                                    merge lock, so an interactive-agent edit (to PLANS.md, BUGS.md,
@@ -1076,8 +1079,10 @@ Usage:
                                    merge commit, or a range into .tumwater/ — never moving main
                                    through one; runs no model or check. --dry-run names the
                                    commits, the paths they touch, and says whether it would apply,
-                                   writing nothing; --json prints that preview or the merged head
-                                   as data
+                                   writing nothing; --json prints that preview { dryRun: true,
+                                   commits, paths, replay, applies } or the merged head's ack
+                                   { dryRun: false, steered, beforeSha, headSha, replayed,
+                                   commits, refNote } as data; each commits row a sha/subject pair
   tumwater abort [--role <id>[,<id>...]] [--all] [--json]
                                    Stop each named role's run in progress (work discarded;
                                    the role keeps going); --all aborts every enabled role's

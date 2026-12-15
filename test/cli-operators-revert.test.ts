@@ -7,6 +7,10 @@ import path from "node:path";
 import { initProject } from "../src/init/init.js";
 import { commitIn, headSha, makeRepo, seedCommit, sh } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { oneLine } from "./helpers/oracles.js";
 import { runNotFoundMessage } from "../src/history/run-detail.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 
@@ -139,6 +143,57 @@ test("revert --json prints the new head as data", async () => {
   assert.equal(out.headSha, headSha(repo));
   assert.equal(out.beforeSha, before);
   assert.equal(out.followUp, null);
+});
+
+// The revert topic's two --json brace lists — the preview's and the new head's ack — are the
+// contract a script reads when it steers a revert as data. The field-level deepEquals above
+// pin each payload's values, but nothing tied the lists to the documents' top-level keys: a
+// key added to or renamed in either sayJson literal without the stanza's list growing ships
+// silent on the help side, the drift class the keys-only family's other topics' checks stop.
+// Both emitters run inside the CLI, so each form is measured through a cli() child run on the
+// dry-run test's fixture — the preview through `revert <sha> --dry-run --json`, the ack
+// through `revert <sha> --json` — in clause order, the sha form's preview carrying run: null
+// (the key rides regardless of value).
+
+test("revert help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("revert");
+  assert.ok(topic, "the revert help topic is missing");
+  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 2,
+    `the revert topic carries ${lists.length} brace lists, expected exactly two`,
+  );
+  const previewList = parseHelpBraceList(lists[0]![1]!);
+  const ackList = parseHelpBraceList(lists[1]![1]!);
+  // No conditional slots: every form carries every key it lists unconditionally.
+  assert.deepEqual(previewList.conditional, []);
+  assert.deepEqual(ackList.conditional, []);
+  assert.equal(previewList.keys.length, 9);
+  assert.equal(ackList.keys.length, 6);
+
+  const repo = makeRepo();
+  await initProject(repo, "cli revert json keys");
+  fs.writeFileSync(path.join(repo, "to-undo.txt"), "work\n");
+  commitIn(repo, "work to undo");
+  const before = headSha(repo);
+
+  const preview = await cli(repo, "revert", before, "--dry-run", "--json");
+  assert.equal(preview.code, 0, preview.stderr);
+  assertFieldListDrift(
+    "revert help's preview brace list",
+    "a `revert <sha> --dry-run --json` run's payload keys",
+    previewList.keys,
+    Object.keys(JSON.parse(preview.stdout) as Record<string, unknown>),
+  );
+
+  const ack = await cli(repo, "revert", before, "--json");
+  assert.equal(ack.code, 0, ack.stderr);
+  assertFieldListDrift(
+    "revert help's ack brace list",
+    "a `revert <sha> --json` run's payload keys",
+    ackList.keys,
+    Object.keys(JSON.parse(ack.stdout) as Record<string, unknown>),
+  );
 });
 
 const REVERT_USAGE_RE = /revert needs a commit or a run \(usage: tumwater revert <sha>\|<role> <n>\|<role> --last \[--dry-run\] \[--json\]\)/;
