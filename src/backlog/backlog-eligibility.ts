@@ -375,6 +375,15 @@ export function backlogHolds(root: string): BacklogHolds {
   return cloneHolds(value);
 }
 
+/** The hold on one kind's entry at a 1-based position in its section (backlogHolds' array for
+ * that kind), `null` when the entry is eligible. The one read the post-write CLI confirmations
+ * (release/top/edit), `--show`, and the GUI drawer's respondBacklogWrite repeat: a position may
+ * have moved, so each re-reads after its write. */
+export function holdAt(root: string, kind: "plan" | "bug", position: number): EntryHold {
+  const holds = backlogHolds(root);
+  return (kind === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
+}
+
 /** The mark for each planned plan and open bug, two arrays parallel to the entries the
  * observer surfaces list (backlogPayload's `plans`/`bugs`):
  * the eligibility hold (holdMark) then the working-on-it mark (inProgressMark), the order

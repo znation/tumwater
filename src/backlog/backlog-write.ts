@@ -23,7 +23,7 @@ import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { validPositionRange } from "../text/phrases.js";
 import { fail } from "../terminal.js";
-import { backlogHolds, type EntryHold } from "./backlog-eligibility.js";
+import { holdAt, type EntryHold } from "./backlog-eligibility.js";
 import { collapseWhitespace, trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { BUGS_TEMPLATE, PLANS_TEMPLATE } from "../init/init.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
@@ -500,8 +500,7 @@ export function showEntry(
   const meta = headingMetadata(lines, entry.start - 1);
   const title = collapseWhitespace(stripEntryStamp(meta.text.replace(/^### /, "")));
   const body = normalizeEntryBody(lines.slice(meta.next, entry.end).join("\n"));
-  const holds = backlogHolds(root);
-  const hold = (kind === "bug" ? holds.bugs : holds.plans)[n - 1] ?? null;
+  const hold = holdAt(root, kind, n);
   return { position: n, title, body, hold };
 }
 

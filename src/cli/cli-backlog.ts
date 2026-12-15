@@ -11,7 +11,7 @@ import { parsePositionFlag, rejectFlagLookingValue, rejectRepeatFlag, requirePos
 import { promptFileValue, readPromptFileArg } from "./cli-prompt-file.js";
 import { plannedPlanEntries } from "../backlog/backlog.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
-import { backlogHolds, cancelledClaimNote, stillHeldNote } from "../backlog/backlog-eligibility.js";
+import { cancelledClaimNote, holdAt, stillHeldNote } from "../backlog/backlog-eligibility.js";
 import { entryKey, plansReleasedBy, releasedPartsNote } from "../backlog/backlog-parts.js";
 import { liftedNotePhrase, type LiftableHold } from "../backlog/backlog-release.js";
 import { collapseWhitespace } from "../text/text.js";
@@ -301,8 +301,7 @@ export async function releaseAndAnnounce(
   const { json, position } = await parsePositionAndGate(root, command, args, "--release");
   const released = release(position);
   await commitBacklogEditOnMain(root, command, "Release", released);
-  const holds = backlogHolds(root);
-  const hold = (command === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
+  const hold = holdAt(root, command, position);
   const wake = hold === null ? requestWake(root, [role]) : "";
   if (json) sayJson({ file: released.file, title: released.title, lifted: released.lifted, ...(hold === null ? {} : { hold }) });
   else {
@@ -326,8 +325,7 @@ export async function topAndAnnounce(
   const { json, position } = await parsePositionAndGate(root, command, args, "--top");
   const moved = top(position);
   await commitBacklogEditOnMain(root, command, "Prioritize", moved);
-  const holds = backlogHolds(root);
-  const hold = (command === "bug" ? holds.bugs : holds.plans)[0] ?? null;
+  const hold = holdAt(root, command, 1);
   if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }) });
   else {
     say(`moved ${command} to the top of ${moved.file}: ${moved.title}`);
@@ -462,8 +460,7 @@ async function announceEdited(
   edited: { file: string; title: string },
 ): Promise<void> {
   await commitBacklogEditOnMain(root, command, "Edit", edited);
-  const holds = backlogHolds(root);
-  const hold = (command === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
+  const hold = holdAt(root, command, position);
   if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }) });
   else {
     say(`edited ${command} in ${edited.file}: ${edited.title}`);

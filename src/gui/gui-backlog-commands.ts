@@ -7,7 +7,7 @@
  * HTTP onto the domain work one layer down (backlog-write, backlog-question-answer, backlog-commit)
  * and touches no socket beyond its own `res`.
  */
-import { backlogHolds, cancelledClaimNote, stillHeldNote, type EntryHold } from "../backlog/backlog-eligibility.js";
+import { cancelledClaimNote, holdAt, stillHeldNote, type EntryHold } from "../backlog/backlog-eligibility.js";
 import { entryKey, plansReleasedBy, releasedPartsNote } from "../backlog/backlog-parts.js";
 import { plannedPlanEntries } from "../backlog/backlog.js";
 import { allLiveClaims } from "../runner/runner-state-load.js";
@@ -193,12 +193,6 @@ export async function handleBacklogRetire(req: http.IncomingMessage, res: http.S
   sendJson(res, 200, { ok: true, status: "retired", file: outcome.file, title: outcome.title, retiredOn: outcome.retiredOn, committed });
 }
 
-/** The hold on the kind's entry at a 1-based position (backlogHolds), `null` when eligible. */
-function heldAt(root: string, kind: "plan" | "bug", position: number): EntryHold {
-  const holds = backlogHolds(root);
-  return (kind === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
-}
-
 /** Commit a successful backlog write and send the drawer's success response — the same
  * post-write tail the release, move-to-top, and edit handlers repeat: commit the file change on
  * main, re-read the entry's hold (its position may have moved), and send the 200 with the
@@ -219,7 +213,7 @@ async function respondBacklogWrite(
   extra: Record<string, unknown> = {},
 ): Promise<EntryHold> {
   const committed = await commitOperatorBacklogEdit(root, outcome.file, stampedSubject("operator", `${verb} ${kind}: ${outcome.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
-  const hold = heldAt(root, kind, position);
+  const hold = holdAt(root, kind, position);
   sendJson(res, 200, { ok: true, status, file: outcome.file, title: outcome.title, ...extra, committed, ...(hold === null ? {} : { heldNote: stillHeldNote(hold) }) });
   return hold;
 }
