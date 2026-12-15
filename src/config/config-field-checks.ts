@@ -244,6 +244,18 @@ export function checkStringField(
   });
 }
 
+/** The problem string for a bad `thinking` level: the prefix (ending in a dot, e.g.
+ * `model.strong.` or `roles.feature.`) plus "thinking must be one of <levels> (got <shown>)",
+ * with a did-you-mean suffix when the value is a string. Shared by the model-override section
+ * check (checkModelSiblingFields below) and the tier-map entry check
+ * (config-validation-model.ts). */
+export function thinkingLevelProblem(prefix: string, t: unknown): string {
+  return (
+    `${prefix}thinking must be one of ${[...THINKING_LEVELS].join(", ")} (got ${show(t)})` +
+    (typeof t === "string" ? typoSuffix(t, [...THINKING_LEVELS]) : "")
+  );
+}
+
 function checkModelSiblingFields(
   problems: string[],
   obj: Record<string, unknown>,
@@ -253,9 +265,7 @@ function checkModelSiblingFields(
     if (key !== "model") checkStringField(problems, obj, prefix, key, false);
   const t = obj.thinking;
   if (isNonBlankString(t) && !THINKING_LEVELS.has(t))
-    problems.push(
-      `${prefix}thinking must be one of ${[...THINKING_LEVELS].join(", ")} (got ${show(t)})${typoSuffix(t, [...THINKING_LEVELS])}`,
-    );
+    problems.push(thinkingLevelProblem(prefix, t));
 }
 
 function checkTierMapModel(
