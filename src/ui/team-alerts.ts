@@ -30,8 +30,8 @@ import { buildTailAlerts } from "./team-alert-tail.js";
 /** The shared alert types, re-exported so consumers keep importing them from this path. */
 export type { TeamAlert, AlertRole } from "./team-alert-shared.js";
 
-/** Everything about the team that needs the operator, most urgent first: a spent budget,
- * roles failing run after run, roles that look stuck, disk and install drift, the eight
+/** Everything about the team that needs the operator, most urgent first: a spent or missing
+ * budget, roles failing run after run, roles that look stuck, disk and install drift, the eight
  * standing doctor twins (no-check, no-brief, brief-truncated, role-notes-truncated,
  * role-lessons-over-cap, salvage-patches, instance-pool, config-problem), open questions,
  * refused entries, orphaned processes, and a stopped team.

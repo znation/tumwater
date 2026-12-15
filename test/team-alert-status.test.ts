@@ -292,3 +292,35 @@ test("a failed pi seam with no provider or model names its check `pi default`, n
   assert.equal(alert?.title, "pi default failed its model check — runs on it wait");
   assert.match(alert?.detail ?? "", /^pi default \(feature\) /);
 });
+
+// The budget domain's second arm (src/ui/team-alert-status.ts's pushNoCapAlert): the
+// spent-budget arm requires capUsd > 0 to reach, so a billable team with no cap — the state
+// the README's "Set maxDailyCostUsd before you start" warning calls the money risk — raises
+// the standing blue no-cap advisory instead, naming the day's spend and the remedy.
+
+const budgetAlerts = (budget: Partial<StatusSnapshot["budget"]>) =>
+  buildStatusAlerts({ snap: { ...base, budget: { ...base.budget, ...budget }, modelChecks: [] }, roles: [] });
+
+test("a billable team with no cap raises the blue no-cap advisory naming the spend and the remedy", () => {
+  const [alert] = budgetAlerts({ free: false, capUsd: 0, spentUsd: 12.34 });
+  assert.ok(alert, "the uncapped billable team must raise the advisory");
+  assert.equal(alert.key, "no-cap");
+  assert.equal(alert.tone, "blue", "a team uncapped by choice asks nothing — blue, not needs-you");
+  assert.equal(alert.title, "No daily cost cap");
+  assert.match(alert.detail, /\$12\.34 spent today/);
+  assert.match(alert.detail, /no maxDailyCostUsd is set/);
+  assert.match(alert.detail, /tumwater config set maxDailyCostUsd <n>/);
+  assert.deepEqual(alert.actions, [{ label: "Set a cap", act: "budget" }]);
+});
+
+test("an all-free team and any capped team raise no no-cap alert", () => {
+  // All-free: a cap it can never reach is not news; the badge reads · budget: n/a.
+  assert.deepEqual(budgetAlerts({ free: true, capUsd: 0 }), []);
+  // Capped, spend under it: the spent-budget arm's own territory, and nothing stands.
+  assert.deepEqual(budgetAlerts({ free: false, capUsd: 10, spentUsd: 1 }), []);
+  // Cap reached: the spent-budget arm raises its own alert and the no-cap advisory does not —
+  // the two arms are mutually exclusive by construction (capUsd 0 versus capUsd > 0).
+  const spent = budgetAlerts({ free: false, capUsd: 10, spentUsd: 10 });
+  assert.equal(spent[0]?.key, "budget");
+  assert.ok(spent.every((a) => a.key !== "no-cap"), "the arms never raise together");
+});

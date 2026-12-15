@@ -1,6 +1,6 @@
-/** The status and role-phase team alerts, in emission order: a spent budget
- * (chain/fallback/budget), a failed model check, disk, and install, roles failing run after
- * run or stuck. One of the per-domain builders split out of
+/** The status and role-phase team alerts, in emission order: a spent or missing budget
+ * (chain/fallback/budget/no-cap), a failed model check, disk, and install, roles failing run
+ * after run or stuck. One of the per-domain builders split out of
  * src/ui/team-alerts.ts; the shared types and wording helpers live in team-alert-shared.ts. */
 
 import { POLL_STALL_MS } from "../status/status-data.js";
@@ -148,6 +148,31 @@ function pushSpentBudgetAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"])
   }
 }
 
+// A billable team with no daily cap (status-types.ts's budget: cap 0 = disabled): the
+// spent-budget arm above requires capUsd > 0 to reach, so the uncapped state — the one the
+// README's "Set maxDailyCostUsd before you start" warning calls the money risk — is the one
+// state with no alert. Blue: a team uncapped by choice asks nothing of the operator, so like
+// the other blue banners it does not raise the needs-you count. The arm reads the snapshot's
+// own budget block and no run state, so it raises on a stopped team's status too — the cap is
+// a config fact — and a team that set only per-role caps still raises: the uncapped thing is
+// the team total the README warns about. An all-free team raises nothing (a cap it can never
+// reach is not news), and the two arms are mutually exclusive by construction.
+function pushNoCapAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]): void {
+  const b = snap.budget;
+  if (!b.free && !(b.capUsd > 0)) {
+    out.push({
+      key: "no-cap",
+      tone: "blue",
+      title: "No daily cost cap",
+      detail:
+        `The team's models can bill and no maxDailyCostUsd is set, so runs continue uncapped — ${usd(b.spentUsd)} spent today. Set one with \`tumwater config set maxDailyCostUsd <n>\`.`,
+      // The spent-budget alert's own action: the dashboard already maps act "budget" to the
+      // cap editor (gui-client-run-act.ts's openBudgetEditor), and the drawer words it "Set a cap".
+      actions: [{ label: "Set a cap", act: "budget" }],
+    });
+  }
+}
+
 // A provider/model pair that failed its model check (src/model-check/model-check-gate.ts): the
 // roles on it wait, so the banner names the pair, what it replied (or that it gave no reply)
 // and when it is checked again — the operator's evidence that the serving side is broken, not
@@ -264,11 +289,11 @@ function pushGithubGhAlert(out: TeamAlert[], snap: StatusAlertsInput["snap"]): v
 }
 
 /** The status and role-phase alerts, in emission order: the background session-prune pass, a
- * spent budget (chain/fallback/budget), a failed model check, disk, and install, gh unable to
- * read GitHub issues, roles failing run after run or stuck. Extracted from teamAlerts (part 1/5
- * of the teamAlerts split) so the shared module stays small; the input names exactly the fields
- * this run reads. The caller pushes the returned alerts at the position this run used to occupy,
- * so the emitted key order is unchanged. */
+ * spent or missing budget (chain/fallback/budget/no-cap), a failed model check, disk, and
+ * install, gh unable to read GitHub issues, roles failing run after run or stuck. Extracted
+ * from teamAlerts (part 1/5 of the teamAlerts split) so the shared module stays small; the
+ * input names exactly the fields this run reads. The caller pushes the returned alerts at
+ * the position this run used to occupy, so the emitted key order is unchanged. */
 export function buildStatusAlerts(input: StatusAlertsInput): TeamAlert[] {
   const { snap, roles } = input;
   const out: TeamAlert[] = [];
@@ -277,6 +302,7 @@ export function buildStatusAlerts(input: StatusAlertsInput): TeamAlert[] {
   pushGithubCloseAlert(out, snap);
   pushChainAlert(out, snap);
   pushSpentBudgetAlert(out, snap);
+  pushNoCapAlert(out, snap);
   pushModelCheckAlert(out, snap);
   pushDiskAlert(out, snap);
   pushInstallDriftAlert(out, snap);

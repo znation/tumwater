@@ -161,7 +161,13 @@ test("a spent budget pauses the roles, or hands them to the free fallback", () =
   assert.equal(claudeFallback?.key, "fallback");
   assert.match(claudeFallback?.detail ?? "", /claude\/claude-sonnet-5-5 carries them/);
   assert.deepEqual(teamAlerts({ ...spent, budget: { ...spent.budget, free: true } }, [], [], Date.now()), [], "an all-free team has no cap to hit");
-  assert.deepEqual(teamAlerts({ ...spent, budget: { ...spent.budget, capUsd: 0 } }, [], [], Date.now()), [], "no cap, nothing spent against it");
+  // The capless billable team raises the standing blue no-cap advisory: the spent-budget arm
+  // requires a cap to reach, and capUsd 0 is the snapshot's single no-cap reading.
+  const noCap = teamAlerts({ ...spent, budget: { ...spent.budget, capUsd: 0 } }, [], [], Date.now());
+  assert.equal(noCap[0]?.key, "no-cap");
+  assert.equal(noCap[0]?.tone, "blue");
+  assert.match(noCap[0]?.detail ?? "", /\$10\.50 spent today/);
+  assert.deepEqual(noCap[0]?.actions, [{ label: "Set a cap", act: "budget" }]);
 
   // Tiered fallback (part 7b/8): with the snapshot's tier map standing (two or more distinct
   // pairs), the detail lists each tier's pair, borrowed ones marked, instead of naming just

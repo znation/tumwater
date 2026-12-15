@@ -725,7 +725,7 @@ stale settings.
   every role's sleep so they run within one poll.
 - `gui --all-interfaces` has no authentication unless you pass `--token <secret>`. Clients send the
   token as `Authorization: Bearer <token>` or `?token=`.
-- The web dashboard opens on Team: alerts for whatever needs you — a spent budget, a failing or
+- The web dashboard opens on Team: alerts for whatever needs you — a spent budget, or the standing blue `no-cap` advisory a billable team without a daily cap raises, a failing or
   stuck role, a stopped team, disk and install drift, orphaned processes, open questions, refused
   entries, running on the fallback chain, a model that failed its model check, a stalled poll
   loop, the GitHub-issues mirror family (no `gh`, a failed scan, issues the

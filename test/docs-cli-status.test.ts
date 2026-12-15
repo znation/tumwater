@@ -44,6 +44,7 @@ import { statusPayload } from "../src/ui/status-payload.js";
 import { renderStatus } from "../src/ui/status-render.js";
 import { compactTokens, wholePercent, usd } from "../src/text/format.js";
 import { clockHm, humanUntil } from "../src/text/datetime.js";
+import { todayStamp } from "../src/budget/budget.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { loadConfig, saveConfig } from "../src/config/config.js";
 import { writeJsonFile } from "../src/files/json-files.js";
@@ -83,6 +84,7 @@ interface Alert {
   tone: string;
   title: string;
   detail: string;
+  actions?: Array<{ label: string; act: string }>;
 }
 
 interface Payload {
@@ -521,6 +523,39 @@ test("docs-cli-status: no-check is the blue Declaring a build check info alert w
   payload = await payloadOf(repo);
   assert.equal(payload.noDeclaredCheck, undefined);
   assert.equal(alertOf(payload, "no-check"), undefined);
+});
+
+test("docs-cli-status: no-cap is the blue standing advisory a billable team without a cap raises", async () => {
+  const row = rowText();
+  quotedClaim(
+    row,
+    "docs-cli-status: the no-cap claim",
+    /a billable team with no daily cap surfaces a standing blue `no-cap` info alert on `tumwater status` and the dashboard, naming the day's spend and the `tumwater config set maxDailyCostUsd <n>` remedy, its dashboard button opening the cap editor; an all-free team raises none/,
+  );
+  const repo = makeRepo();
+  // Cap 0 disables the gate; the quiet repo's default config prices no model, so the team
+  // reads billable and the standing advisory stands over the no-cap state.
+  const cfg = loadConfig(repo);
+  cfg.maxDailyCostUsd = 0;
+  saveConfig(repo, cfg);
+  const s = freshRunnerState("feature");
+  s.dayStamp = todayStamp();
+  s.dayCostUsd = 12.34;
+  saveRunnerState(repo, s);
+  const payload = await payloadOf(repo);
+  const alert = alertOf(payload, "no-cap");
+  assert.ok(alert, "the standing advisory stands while the team is billable and uncapped");
+  assert.equal(alert.tone, "blue", "a team uncapped by choice asks nothing — blue, not needs-you");
+  assert.equal(alert.title, "No daily cost cap");
+  assert.match(alert.detail, /\$12\.34 spent today/);
+  assert.match(alert.detail, /tumwater config set maxDailyCostUsd <n>/);
+  assert.deepEqual(alert.actions, [{ label: "Set a cap", act: "budget" }]);
+  // Setting a cap clears the advisory: the arms are mutually exclusive by construction.
+  const capped = loadConfig(repo);
+  capped.maxDailyCostUsd = 50;
+  saveConfig(repo, capped);
+  const after = await payloadOf(repo);
+  assert.equal(alertOf(after, "no-cap"), undefined, "a capped team raises no no-cap advisory");
 });
 
 test("docs-cli-status: no-brief is the amber alert on status and the dashboard with its noBrief key", async () => {
