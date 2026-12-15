@@ -14,10 +14,12 @@
  * inert for every other test in the suite: nothing else imports those specifiers, and a
  * specifier whose `.js` exists resolves as node would.
  *
- * Where the plugin's deps are absent — the check's checkouts — or node cannot strip types,
- * `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as undefined, so the
- * checks skip instead of failing.
- * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
+ * Where the plugin's deps are absent — the check's checkouts — or only part-installed (an
+ * interrupted `npm ci --prefix paseo-plugin` leaves a half-populated node_modules), or node
+ * cannot strip types, `pluginSchemaSkip` reads as the skip reason and `loadPluginSource` as
+ * undefined, so the checks skip instead of failing.
+ * Readers: test/plugin-schema-source-deps.test.ts,
+ * test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
  * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-usage-source.test.ts,
  * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-watchers.test.ts,
  * test/paseo-plugin-worktree-shell.test.ts. */
@@ -51,7 +53,22 @@ registerHooks({
   },
 });
 
-const depsInstalled = fs.existsSync(path.join(ROOT, "paseo-plugin", "node_modules", "zod"));
+/** The packages the plugin's source chain imports from the plugin package's own
+ * node_modules — the chain's imports are exactly `zod` and `@getpaseo/plugin`, the two the
+ * resolve hook above re-resolves. The gate must find every one: a tree holding only some of
+ * them would otherwise read as installed and the load would crash with ERR_MODULE_NOT_FOUND
+ * instead of the checks skipping. */
+const PLUGIN_SOURCE_DEPS = [path.join("zod"), path.join("@getpaseo", "plugin")];
+
+/** Whether every package the plugin's source chain imports is installed under the given repo
+ * root's plugin package — the "deps installed" half of `pluginSchemaSkip`, split out so a
+ * test can pin it against a half-populated tree. */
+export function pluginDepsInstalled(root: string): boolean {
+  const modules = path.join(root, "paseo-plugin", "node_modules");
+  return PLUGIN_SOURCE_DEPS.every((dep) => fs.existsSync(path.join(modules, dep)));
+}
+
+const depsInstalled = pluginDepsInstalled(ROOT);
 const typeStripping = process.features.typescript !== false;
 
 /** The reason the plugin's schema source cannot run here, or false when it can: the skip
