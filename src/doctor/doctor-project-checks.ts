@@ -11,8 +11,9 @@
  * reading the ledgers and warning-event markers the team's own machinery writes (ci parity,
  * remote CI, github issues, qa coverage, main diff rules, dropped post-merge reviews) live in
  * doctor-activity-checks.ts. Read-only like every doctor check; the private helpers each cluster
- * uses (sweepStaleProbes, eventLogHistoryPhrase, firstEventLine, diskReclaimPhrase,
- * checkDurationPhrase, currentHead) live here beside the checks that use them. doctor.ts stays
+ * uses (sweepStaleProbes, lsFilesProbe, itemizeThenCount, eventLogHistoryPhrase,
+ * firstEventLine, diskReclaimPhrase, checkDurationPhrase, currentHead) live here beside the
+ * checks that use them. doctor.ts stays
  * the composition layer that calls each check in fixed order. */
 import fs from "node:fs";
 import path from "node:path";
@@ -127,9 +128,31 @@ const EMPTY_ROOT_FILES_TIMEOUT_MS = 10_000;
 export function checkEmptyRootFiles(root: string, seams: { timeoutMs?: number; gitBin?: () => string } = {}): CheckOutcome {
   if (!fs.existsSync(path.join(root, ".git")))
     return okOutcome("not a git checkout — no tracked root files to scan");
-  const timeoutMs = seams.timeoutMs ?? EMPTY_ROOT_FILES_TIMEOUT_MS;
+  const probe = lsFilesProbe(root, ["ls-files", "-z"], seams, EMPTY_ROOT_FILES_TIMEOUT_MS, "tracked root file");
+  if (!probe.ok) return probe.outcome;
+  const empty = probe.paths.filter((p) => !p.includes("/") && statOrNull(path.join(root, p))?.size === 0);
+  if (empty.length === 0) return okOutcome("no empty tracked root file");
+  return failOutcome(itemizeThenCount(empty, "empty tracked root file") +
+    " — leaked shell artifacts (a redirected word, not real content); remove them with `git rm <path>`");
+}
+
+/** The bounded `git ls-files` probe both tracked-file rows run (checkEmptyRootFiles,
+ * checkTrackedAndIgnored): the spawn with its wall-clock bound — a synchronous spawnSync blocks
+ * the event loop until the child returns, so a wedged git (an unmounted volume, a locked index)
+ * is killed with SIGKILL at the deadline and the row fails naming it — and the NUL split: -z
+ * lists NUL-separated, unquoted paths, so a non-ASCII name (the ay—andp fragment) is raw bytes
+ * and newline-splitting would glue two names together. `listName` names the list in the failure
+ * prefix. Yields the listed paths, or the row's fail outcome when the probe could not run. */
+function lsFilesProbe(
+  root: string,
+  lsArgs: readonly string[],
+  seams: { timeoutMs?: number; gitBin?: () => string },
+  defaultTimeoutMs: number,
+  listName: string,
+): { ok: true; paths: string[] } | { ok: false; outcome: CheckOutcome } {
+  const timeoutMs = seams.timeoutMs ?? defaultTimeoutMs;
   const gitBin = seams.gitBin ? seams.gitBin() : resolvedGitBin();
-  const res = spawnSync(gitBin, ["ls-files", "-z"], {
+  const res = spawnSync(gitBin, [...lsArgs], {
     cwd: root,
     encoding: "buffer",
     timeout: timeoutMs,
@@ -143,18 +166,18 @@ export function checkEmptyRootFiles(root: string, seams: { timeoutMs?: number; g
       errCode(res.error) === "ETIMEDOUT"
         ? `git ls-files did not finish within ${timeoutMs / 1000} s`
         : err;
-    return failOutcome(`could not read the tracked root file list: ${detail}`);
+    return { ok: false, outcome: failOutcome(`could not read the ${listName} list: ${detail}`) };
   }
-  // -z lists NUL-separated, unquoted paths: a non-ASCII name (the ay—andp fragment) is raw
-  // bytes, so split on NUL — newline-splitting would glue two names together.
-  const paths = (res.stdout?.toString("utf8") ?? "").split("\u0000").filter((p) => p !== "");
-  const empty = paths.filter((p) => !p.includes("/") && statOrNull(path.join(root, p))?.size === 0);
-  if (empty.length === 0) return okOutcome("no empty tracked root file");
-  const listed = empty.slice(0, 8);
-  const more = empty.length - listed.length;
-  return failOutcome(`${plural(empty.length, "empty tracked root file")}: ${listed.join(", ")}` +
-    (more > 0 ? ` (and ${more} more)` : "") +
-    " — leaked shell artifacts (a redirected word, not real content); remove them with `git rm <path>`");
+  return { ok: true, paths: (res.stdout?.toString("utf8") ?? "").split("\u0000").filter((p) => p !== "") };
+}
+
+/** The itemize-then-count phrase both tracked-file rows' fail details open with: up to 8 paths
+ * named, the remainder counted, before the row's own remedy tail. checkCleanBlockers lists its
+ * paths with a verb clause between the count and the colon, so it keeps its own phrasing. */
+function itemizeThenCount(paths: readonly string[], noun: string): string {
+  const listed = paths.slice(0, 8);
+  const more = paths.length - listed.length;
+  return `${plural(paths.length, noun)}: ${listed.join(", ")}${more > 0 ? ` (and ${more} more)` : ""}`;
 }
 
 /** Bound on one `git ls-files -z -i -c --exclude-standard` probe, mirroring the empty-files
@@ -180,32 +203,16 @@ const TRACKED_IGNORED_TIMEOUT_MS = 10_000;
 export function checkTrackedAndIgnored(root: string, seams: { timeoutMs?: number; gitBin?: () => string } = {}): CheckOutcome {
   if (!fs.existsSync(path.join(root, ".git")))
     return okOutcome("not a git checkout — no tracked files to scan");
-  const timeoutMs = seams.timeoutMs ?? TRACKED_IGNORED_TIMEOUT_MS;
-  const gitBin = seams.gitBin ? seams.gitBin() : resolvedGitBin();
-  const res = spawnSync(gitBin, ["ls-files", "-z", "-i", "-c", "--exclude-standard"], {
-    cwd: root,
-    encoding: "buffer",
-    timeout: timeoutMs,
-    killSignal: "SIGKILL",
-  });
-  if (res.status !== 0) {
-    // res.error carries the spawn's failure: an unkillable child on the timeout (ETIMEDOUT),
-    // a binary that could not be started (ENOENT), or the child's own nonzero exit stderr.
-    const err = res.error ?? (res.stderr?.toString("utf8") || `exit ${res.status}`);
-    const detail =
-      errCode(res.error) === "ETIMEDOUT"
-        ? `git ls-files did not finish within ${timeoutMs / 1000} s`
-        : err;
-    return failOutcome(`could not read the tracked-but-ignored file list: ${detail}`);
-  }
-  // -z lists NUL-separated, unquoted paths: a non-ASCII name is raw bytes, so split on NUL —
-  // newline-splitting would glue two names together.
-  const paths = (res.stdout?.toString("utf8") ?? "").split("\u0000").filter((p) => p !== "");
-  if (paths.length === 0) return okOutcome("no tracked file is covered by an ignore rule");
-  const listed = paths.slice(0, 8);
-  const more = paths.length - listed.length;
-  return failOutcome(`${plural(paths.length, "tracked-but-ignored file")}: ${listed.join(", ")}` +
-    (more > 0 ? ` (and ${more} more)` : "") +
+  const probe = lsFilesProbe(
+    root,
+    ["ls-files", "-z", "-i", "-c", "--exclude-standard"],
+    seams,
+    TRACKED_IGNORED_TIMEOUT_MS,
+    "tracked-but-ignored file",
+  );
+  if (!probe.ok) return probe.outcome;
+  if (probe.paths.length === 0) return okOutcome("no tracked file is covered by an ignore rule");
+  return failOutcome(itemizeThenCount(probe.paths, "tracked-but-ignored file") +
     " — untrack with `git rm --cached <path>`, or drop the ignore rule covering it");
 }
 /** Bound on one `git clean -nd` probe, mirroring the empty-files probe's. */
