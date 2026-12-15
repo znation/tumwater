@@ -160,9 +160,18 @@ export function timedOutPhrase(timeoutMs: number, run?: BuildCheckRun): string {
   );
 }
 
-/** Most a merge-scope deadline stretches under a starved host: the load-to-cores ratio, capped
- * so a runaway load average cannot turn a hung suite into an unbounded wait. */
+/** Most a merge-scope deadline stretch contributes: the load-to-cores ratio and the diff-size
+ * ratio each cap here, so a runaway load average or an outsized diff cannot turn a hung suite or
+ * a slow review into an unbounded wait. Shared by starvedDeadlineMs and diffScaledMs. */
 const STARVED_DEADLINE_MAX_FACTOR = 2;
+
+/** Stretch `baseMs` by a stretch ratio capped at STARVED_DEADLINE_MAX_FACTOR, rounded to whole
+ * milliseconds: the single home of the cap-and-round both merge-scope stretches apply, so the
+ * load stretch and the diff stretch cannot drift from each other on the cap or the rounding.
+ * Callers own the ratio and the guard that decides whether the stretch applies at all. */
+function cappedStretchMs(baseMs: number, ratio: number): number {
+  return Math.round(baseMs * Math.min(ratio, STARVED_DEADLINE_MAX_FACTOR));
+}
 
 /** The deadline a merge-scope check runs under: `baseMs` stretched by the host's load-to-cores
  * ratio (at most STARVED_DEADLINE_MAX_FACTOR) when the load average exceeds the core count,
@@ -171,7 +180,7 @@ const STARVED_DEADLINE_MAX_FACTOR = 2;
  * measuring the load, not the tree (BUGS.md 2026-10-12). */
 export function starvedDeadlineMs(baseMs: number, load: { load1: number; cpus: number }): number {
   if (!hostLoadStarved(load)) return baseMs;
-  return Math.round(baseMs * Math.min(load.load1 / load.cpus, STARVED_DEADLINE_MAX_FACTOR));
+  return cappedStretchMs(baseMs, load.load1 / load.cpus);
 }
 
 /** The reviewed diff's size against which the post-merge reviewer's wall stretches. Calibrated
@@ -192,7 +201,7 @@ export const REVIEW_DIFF_REFERENCE_BYTES = 20_000;
  * turns, so a wall that ignores its size kills a progressing review before its VERDICT. */
 export function diffScaledMs(baseMs: number, diffBytes: number): number {
   if (!(diffBytes > REVIEW_DIFF_REFERENCE_BYTES)) return baseMs;
-  return Math.round(baseMs * Math.min(diffBytes / REVIEW_DIFF_REFERENCE_BYTES, STARVED_DEADLINE_MAX_FACTOR));
+  return cappedStretchMs(baseMs, diffBytes / REVIEW_DIFF_REFERENCE_BYTES);
 }
 /** The note an on-time deadline kill carries when the host was starved: the load average
  * beyond the core count means the check shared the machine with the rest of the team, so the
