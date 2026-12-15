@@ -15,7 +15,7 @@ import { readCompleteLines } from "../files/tail.js";
 import { eventsLogPath } from "../paths.js";
 import type { HarnessEvent } from "../events/events.js";
 import { isPassingMainCheck, isRedMain } from "../baseline/main-guardrails.js";
-import { addTo, distinctOrdered, memoSetLru } from "../collections.js";
+import { addTo, distinctOrdered, memoSetLru, sumValues } from "../collections.js";
 import { asList } from "../text/text.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { GATE_HOLD_PAIRS } from "./report-holds.js";
@@ -175,6 +175,18 @@ export function scopedByRole(
   bases: readonly string[] | undefined,
 ): Record<string, number> {
   return bases === undefined ? record : narrowToRole(record, bases);
+}
+
+/** The scalar twin of scopedByRole: the same "team sums the whole map, a scope sums only
+ * the base roles" rule for one number — the full map's sum for a team report, else roleSum
+ * over the bases. The four totals sums (prompt, cache-read, pre-edit, failed runs) in
+ * report-since-data.ts's sinceScopedTotals read it, so the scalar and map sides of the
+ * scope rule cannot drift apart. */
+export function scopedSum(
+  record: Record<string, number>,
+  bases: readonly string[] | undefined,
+): number {
+  return bases === undefined ? sumValues(record) : roleSum(record, bases);
 }
 
 function dayFoldFor(entry: ReportFoldEntry, dayKey: string): DayFold {

@@ -12,12 +12,13 @@
 import { assertReportSinceMs, eventWindowCovers, readWindowEvents, sinceWindowTiming } from "../events/event-window.js";
 import { applyRunStartModel } from "../events/event-read.js";
 import { dayKey } from "../text/datetime.js";
-import { addTo, sumValues } from "../collections.js";
+import { addTo } from "../collections.js";
 import {
   nonemptyObj,
   roleSum,
   scopeBases,
   scopedByRole,
+  scopedSum,
   zeroMergeCounts,
 } from "./report-fold.js";
 import { foldUsageEvent, zeroUsageFold } from "./report-usage-fold.js";
@@ -140,22 +141,10 @@ function sinceScopedTotals(
   acc: UsageFold,
   bases: string[] | undefined,
 ): ReportTotals {
-  const prompt =
-    bases === undefined
-      ? sumValues(acc.promptTokensByRole)
-      : roleSum(acc.promptTokensByRole, bases);
-  const cache =
-    bases === undefined
-      ? sumValues(acc.cacheReadTokensByRole)
-      : roleSum(acc.cacheReadTokensByRole, bases);
-  const preEdit =
-    bases === undefined
-      ? sumValues(acc.preEditPromptTokensByRole)
-      : roleSum(acc.preEditPromptTokensByRole, bases);
-  const failed =
-    bases === undefined
-      ? sumValues(acc.failedRunsByRole)
-      : roleSum(acc.failedRunsByRole, bases);
+  const prompt = scopedSum(acc.promptTokensByRole, bases);
+  const cache = scopedSum(acc.cacheReadTokensByRole, bases);
+  const preEdit = scopedSum(acc.preEditPromptTokensByRole, bases);
+  const failed = scopedSum(acc.failedRunsByRole, bases);
   const promptCell =
     prompt > 0
       ? {
