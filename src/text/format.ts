@@ -67,9 +67,11 @@ export function wholePercent(part: number, whole: number): number {
  * prompt total that is not positive, or shares that are both zero, yields exactly "" so the
  * reading stays byte-identical. Read by runPromptSuffix (events/event-format-run.ts),
  * runUsageText (events/event-format-fragments.ts), promptFragment (team-cli.ts), promptCell
- * (ui/status-model.ts), and spendLine (roles/role-render.ts). The report's "% before first
- * edit" caveat (report-render.ts's promptShareCaveat) and the --since line's pair form are
- * deliberately not this: different labels and shapes. */
+ * (ui/status-model.ts), and spendLine (roles/role-render.ts). Deliberately not this — different
+ * labels and shapes: the report's "% before first edit" caveat (report-render.ts's
+ * promptShareCaveat), the --since line's pair form (report-since-render.ts), the run-detail
+ * header's cached-only clause (run-detail-render.ts's runPromptCell), and the GUI's browser-side
+ * twins (gui-client-team.ts, gui-client-report.ts, gui-client-drawer-config.ts). */
 export function promptShareParenthetical(prompt: number, cache: number, preEdit: number): string {
   if (!(prompt > 0)) return "";
   const shares: string[] = [];
