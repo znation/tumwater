@@ -62,18 +62,21 @@ export function tomlString(s: string): string {
   return out + '"';
 }
 
+/** Build one codex PreToolUse hook definition from its matcher and the compiled hook file beside
+ * this module: the hook runs with `nodeBin`'s node, falling back to `node` on PATH when that
+ * binary has moved (as claude's and the notes shim do). The hook file sits beside this module
+ * (as both codex hook files do), so the path resolves from this module's URL and a staged build
+ * (.tumwater/build/<sha>) runs its own copy and gets its own trust hash. Readers:
+ * codexWriteGuardDefinition (this module), codexKillGuardDefinition (codex-kill-guard.ts). */
+export function codexHookDefinition(matcher: string, hookFile: string, nodeBin: string): CodexHookDefinition {
+  const hook = fileURLToPath(new URL(`./${hookFile}`, import.meta.url));
+  return { matcher, command: nodeFallbackExec(nodeBin, hook), timeout: HOOK_TIMEOUT_SECONDS };
+}
+
 /** The codex write guard's definition: the PreToolUse hook on `apply_patch` that runs the
- * compiled codex-write-guard-hook.js with this process's node, falling back to `node` on PATH when
- * that binary has moved (as claude's and the notes shim do). The hook path resolves from this
- * module, so a staged build (.tumwater/build/<sha>) runs its own copy and gets its own hash. */
-export function codexWriteGuardDefinition(nodeBin: string = process.execPath): {
-  matcher: string;
-  command: string;
-  timeout: number;
-} {
-  const hook = fileURLToPath(new URL("./codex-write-guard-hook.js", import.meta.url));
-  const command = nodeFallbackExec(nodeBin, hook);
-  return { matcher: HOOK_MATCHER, command, timeout: HOOK_TIMEOUT_SECONDS };
+ * compiled codex-write-guard-hook.js through codexHookDefinition. */
+export function codexWriteGuardDefinition(nodeBin: string = process.execPath): CodexHookDefinition {
+  return codexHookDefinition(HOOK_MATCHER, "codex-write-guard-hook.js", nodeBin);
 }
 
 /** The `-c` value that installs `definitions` as the session's PreToolUse hooks, in codex's

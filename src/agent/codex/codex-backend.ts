@@ -106,7 +106,7 @@ function warnGuardOffOnce(home: string, root: string | undefined, state: CodexWr
 }
 
 /** The (home, definition) cache key shared by the single-flight and the resolved-trust map. */
-function writeGuardKey(home: string | undefined, definition: { matcher: string; command: string; timeout: number }): string {
+function writeGuardKey(home: string | undefined, definition: CodexHookDefinition): string {
   return `${home ?? ""}|${JSON.stringify(definition)}`;
 }
 /** The session this run uses: for a continue, the ledger's newest record of this kind when it

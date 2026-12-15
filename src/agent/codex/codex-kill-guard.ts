@@ -11,9 +11,9 @@
  * definition, so a command constant per build needs one trust lookup, and the rule reads only
  * the command's text. */
 
-import { fileURLToPath } from "node:url";
-import { guardToolPayload, HOOK_TIMEOUT_SECONDS, nodeFallbackExec } from "../write-guard.js";
+import { guardToolPayload } from "../write-guard.js";
 import { patternKillRefusal } from "../kill-guard.js";
+import { codexHookDefinition, type CodexHookDefinition } from "./codex-write-guard.js";
 
 /** The tool a codex PreToolUse hook sees for shell calls; anything else is not this hook's
  * business (the write guard owns `apply_patch`). */
@@ -35,16 +35,8 @@ export function codexKillRefusal(payload: unknown): string | null {
 }
 
 /** The codex kill guard's definition: the PreToolUse hook on `Bash` that runs the compiled
- * codex-kill-guard-hook.js with this process's node, falling back to `node` on PATH when that
- * binary has moved — the same shape as codexWriteGuardDefinition. The hook path resolves from
- * this module, so a staged build (.tumwater/build/<sha>) runs its own copy and gets its own
- * hash. */
-export function codexKillGuardDefinition(nodeBin: string = process.execPath): {
-  matcher: string;
-  command: string;
-  timeout: number;
-} {
-  const hook = fileURLToPath(new URL("./codex-kill-guard-hook.js", import.meta.url));
-  const command = nodeFallbackExec(nodeBin, hook);
-  return { matcher: HOOK_MATCHER, command, timeout: HOOK_TIMEOUT_SECONDS };
+ * codex-kill-guard-hook.js through codexHookDefinition (codex-write-guard.ts) — the same builder
+ * codexWriteGuardDefinition rides. */
+export function codexKillGuardDefinition(nodeBin: string = process.execPath): CodexHookDefinition {
+  return codexHookDefinition(HOOK_MATCHER, "codex-kill-guard-hook.js", nodeBin);
 }

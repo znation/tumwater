@@ -36,7 +36,7 @@ interface CodexHookLookupOptions {
   bin: string;
   env: NodeJS.ProcessEnv;
   cwd: string;
-  definition: { matcher: string; command: string; timeout: number };
+  definition: CodexHookDefinition;
   /** Wall-clock bound for the whole lookup; the group is killed at it. Defaults to 15 s. */
   timeoutMs?: number;
 }
