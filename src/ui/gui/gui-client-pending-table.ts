@@ -110,13 +110,14 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
   }
   // The Merge queue card's body: every queued merge in execution order (oldest first), one
   // line each carrying the 1-based position, role, run, short sha, age, and summary — a read
-  // display only, since tumwater queue's cancel/top controls left. Painted from the status
-  // payload the page already polls; depth counts the unreadable queue files the status reader
-  // skips, so a positive depth with no readable list states the count instead of inventing rows.
+  // display only, since the removed tumwater queue command's cancel/top controls left.
+  // Painted from the status payload the page already polls; depth counts the unreadable queue
+  // files the status reader skips, so a positive depth with no readable list states the count
+  // instead of inventing rows.
   // Pure: the age comes from the passed now, and a malformed entry renders a stand-in rather
   // than undefined/NaN. Null/absent/zero-depth reads as empty. Its Role picker keeps only the
-  // chosen role's waiting merges, each under its position in the whole queue (the
-  // tumwater queue --role twin); "All roles" (the default) shows every line.
+  // chosen role's waiting merges, each under its position in the whole queue (the removed
+  // tumwater queue --role command's twin); "All roles" (the default) shows every line.
   function pendingQueueHtml(mergeQueue, now, labels, role = "") {
     const depth = mergeQueue && Number.isFinite(mergeQueue.depth) ? mergeQueue.depth : 0;
     const entries = mergeQueueEntries(mergeQueue);

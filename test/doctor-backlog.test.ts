@@ -722,10 +722,11 @@ test("checkHeldBugs reads ok while any open bug is free, with none open, and wit
 });
 
 // checkStaleQueuedMerges — a change that has sat in the durable merge queue too long without
-// starting is the one queued-change health fact with no hook of its own: the header badge counts it
-// and `tumwater queue` ages it, but nothing calls it out. This warns on the oldest queued merge
-// that is NOT in-flight and has waited past the 6-hour threshold; a marker showing the role
-// in-flight suppresses it, and an absent/unreadable marker or empty queue reads ok.
+// starting is the one queued-change health fact with no hook of its own: the header badge counts
+// it and the dashboard's Merge queue card ages it, but nothing calls it out. This warns on the
+// oldest queued merge that is NOT in-flight and has waited past the 6-hour threshold; a marker
+// showing the role in-flight suppresses it, and an absent/unreadable marker or empty queue reads
+// ok.
 
 /** A git root for a merge-wait scenario: a real repository with one seed commit, so a merge pin
  * can resolve to a commit the doctor's pin view reads. */

@@ -6,8 +6,8 @@
  * Refresh button is pressed — never on a timer of its own. It also paints the overlapping-files
  * card from `/api/diff?overlaps=1`, with Role and Folder pickers that narrow it client-side,
  * and the Merge queue card from the status payload, with a Role picker that keeps only the
- * chosen role's waiting merges under their whole-queue positions (the `tumwater queue --role`
- * twin the command left behind), and the
+ * chosen role's waiting merges under their whole-queue positions (twin of the removed
+ * `tumwater queue --role` command), and the
  * Post-merge reviews card from the status payload, with a Role picker that keeps only
  * the chosen role's entries (`tumwater reviews --role` twin). The card and table's HTML builders,
  * their render/review-click state machine, and the reviews-card state live in the marked
