@@ -9,6 +9,8 @@ import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import type { HelpBraceList } from "./helpers/help-brace-lists.js";
 
 // cmdConfig is the `tumwater config` command's CLI shell around loadConfigSafe and
 // setConfigKey. cli.test.ts drives it end-to-end through the CLI child; these tests pin the
@@ -798,42 +800,14 @@ test("config edit with no --file and no editor fails with the no-editor hint", a
 // measurement calls are the section's own ack tests' calls. No src behavior changes — the
 // emitters are untouched, and the amended stanza names keys the acks already carry.
 
-/** One parsed brace list: `keys` in list order with the annotation groups stripped, and
- * `conditional` naming the keys the (...) groups carry (set's note, unset's oldValue and
- * resolved). */
-interface ConfigHelpList {
-  keys: string[];
-  conditional: string[];
-}
-
-/** Reduce one brace-list item to its leading identifier: the text before the first `:`, quote
- * or whitespace, so `status:"set"|"unchanged"` yields `status` and spaced items still yield
- * bare names. */
-function configItemKey(item: string): string {
-  return item.trim().split(/[\s:"]/)[0]!;
-}
-
-/** Parse one brace list's content: (...) annotation groups are stripped while the key each
- * names rides `conditional`; the remainder splits on commas and every item reduces to its
- * leading identifier. */
-function parseConfigHelpList(content: string): ConfigHelpList {
-  const conditional: string[] = [];
-  const bare = content.replace(/\(([^)]*)\)/g, (_all: string, group: string) => {
-    const named = configItemKey(group);
-    if (named.length > 0) conditional.push(named);
-    return " ";
-  });
-  const keys = bare.split(",").map(configItemKey).filter((key) => key.length > 0);
-  return { keys, conditional };
-}
-
-/** The config topic's brace lists in help order, loud on a count other than three — a stanza
- * rewording that breaks the extraction fails here, never passing silently. */
-function configHelpLists(): ConfigHelpList[] {
+/** The config topic's brace lists in help order (set's note and unset's oldValue/resolved
+ * ride `conditional`), loud on a count other than three — a stanza rewording that breaks
+ * the extraction fails here, never passing silently. */
+function configHelpLists(): HelpBraceList[] {
   const topic = helpTopic("config");
   assert.ok(topic !== null, "the config help topic is missing");
   const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)]
-    .map((match) => parseConfigHelpList(match[1]!));
+    .map((match) => parseHelpBraceList(match[1]!));
   assert.ok(
     lists.length === 3,
     `help config carries ${lists.length} brace lists, expected 3`,

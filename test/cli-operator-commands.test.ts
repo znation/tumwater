@@ -48,6 +48,8 @@ import { initProject } from "../src/init/init.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import type { HelpBraceList } from "./helpers/help-brace-lists.js";
 
 /** Producer-side tests for the operator-intent protocol (src/operator/operator-intent.ts, with the
  * CLI command layer in src/cli/cli-operator-commands.ts). Its
@@ -1215,39 +1217,12 @@ test("cmdStop --json with no live harness fails and prints no JSON", async () =>
 // the prompt entry skipped its {prompts} array. No src behavior changes — the emitters are
 // untouched, and the amended stanzas name keys the acks already carry.
 
-/** One parsed brace list: `keys` in list order with the annotation groups stripped, and
- * `conditional` naming the keys the (...) groups carry (abort's roles, stop's inMs). */
-interface OperatorHelpList {
-  keys: string[];
-  conditional: string[];
-}
-
-/** Reduce one brace-list item to its leading identifier: the text before the first `:`, quote
- * or whitespace, so `status:"reset"` and `status "paused"|"already_paused"` both yield
- * `status`, and spaced `{ command, roles }` items still yield bare names. */
-function operatorItemKey(item: string): string {
-  return item.trim().split(/[\s:"]/)[0]!;
-}
-
-/** Parse one brace list's content: (...) annotation groups are stripped while the key each
- * names rides `conditional`; the remainder splits on commas and every item reduces to its
- * leading identifier. */
-function parseOperatorHelpList(content: string): OperatorHelpList {
-  const conditional: string[] = [];
-  const bare = content.replace(/\(([^)]*)\)/g, (_all: string, group: string) => {
-    const named = operatorItemKey(group);
-    if (named.length > 0) conditional.push(named);
-    return " ";
-  });
-  const keys = bare.split(",").map(operatorItemKey).filter((key) => key.length > 0);
-  return { keys, conditional };
-}
-
-/** The operator topic's brace lists in help order, loud on a count other than `expected` —
- * a stanza rewording that breaks the extraction fails here, never passing silently. */
-function operatorHelpLists(topic: string, expected: number): OperatorHelpList[] {
+/** The operator topic's brace lists in help order (abort's roles and stop's inMs ride
+ * `conditional`), loud on a count other than `expected` — a stanza rewording that breaks
+ * the extraction fails here, never passing silently. */
+function operatorHelpLists(topic: string, expected: number): HelpBraceList[] {
   const lists = [...oneLine(helpTopic(topic)!).matchAll(/\{([^{}]*)\}/g)]
-    .map((match) => parseOperatorHelpList(match[1]!));
+    .map((match) => parseHelpBraceList(match[1]!));
   assert.ok(
     lists.length === expected,
     `help ${topic} carries ${lists.length} brace lists, expected ${expected}`,
@@ -1258,13 +1233,13 @@ function operatorHelpLists(topic: string, expected: number): OperatorHelpList[] 
 /** The {role, status} row list: pause's and resume's roles-scope acks describe one row per
  * named role, and the row's keys stay pinned by the section's whole-object deepEquals, so
  * the top-level check skips the row list — exactly the two names role and status. */
-function isOperatorRowList(list: OperatorHelpList): boolean {
+function isOperatorRowList(list: HelpBraceList): boolean {
   return list.keys.length === 2 && list.keys[0] === "role" && list.keys[1] === "status";
 }
 
 /** pause's and resume's three lists — team, roles, row — with the row list dropped and its
  * absence a loud failure: the two top-level lists then deepEqual the team and roles acks. */
-function operatorTopLevelLists(topic: string): OperatorHelpList[] {
+function operatorTopLevelLists(topic: string): HelpBraceList[] {
   const lists = operatorHelpLists(topic, 3);
   const rows = lists.filter(isOperatorRowList);
   assert.ok(rows.length === 1, `help ${topic} carries ${rows.length} row lists, expected one {role, status}`);
@@ -1420,7 +1395,7 @@ test("the wake topic's help field lists deepEqual the --json payloads cmdWake em
   // The row list: wakeList emits the rows as a JSON array, and the rows' keys stay pinned by
   // the section's --list tests — skipped like pause's and resume's {role, status} rows, its
   // absence a loud failure.
-  const isWakeRowList = (list: OperatorHelpList): boolean =>
+  const isWakeRowList = (list: HelpBraceList): boolean =>
     list.keys.length === 3 &&
     list.keys[0] === "position" &&
     list.keys[1] === "roles" &&
