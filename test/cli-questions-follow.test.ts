@@ -8,7 +8,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli } from "./helpers/cli-harness.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `questions -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow deterministically the way cli-backlog-follow.test.ts drives `backlog -f`: mock only
@@ -79,57 +79,29 @@ test("questions --follow repaints the open list too (long flag spelling)", async
 test("questions -f shows a question answered by another process in the next frame", async (t) => {
   const repo = await seedQuestionsRepo(OPEN_ONE, "questions follow answered away");
   const parent = { value: 4242 };
-  const flipParent = (): void => {
-    parent.value = 1;
-  };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdQuestions(repo, ["-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdQuestions(repo, ["-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait for the first frame (the open question on screen).
+      let out = await h.wait((o) => o.includes("Cap the spend?"));
+      // Answer the question from another process; the next repaint must leave it.
+      fs.writeFileSync(path.join(repo, "QUESTIONS.md"), ANSWERED_ONE);
+      let frames = 0;
+      for (let guard = 0; guard < 10_000; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+        if (out.includes("no open questions")) {
+          frames++;
+          break;
+        }
+      }
+      assert.equal(frames, 1, "the answered question leaves the next frame");
+      assert.match(out, /no open questions/);
+      await h.end();
     },
   );
-  try {
-    // Wait for the first frame (the open question on screen).
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("Cap the spend?") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    // Answer the question from another process; the next repaint must leave it.
-    fs.writeFileSync(path.join(repo, "QUESTIONS.md"), ANSWERED_ONE);
-    let frames = 0;
-    for (let guard = 0; guard < 10_000; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-      if (out.includes("no open questions")) {
-        frames++;
-        break;
-      }
-    }
-    assert.equal(frames, 1, "the answered question leaves the next frame");
-    assert.match(out, /no open questions/);
-    // Finish the follow deterministically.
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done);
-    if (failure !== null) throw failure;
-  } finally {
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("questions --answered -f repaints the answered list until its parent exits", async (t) => {

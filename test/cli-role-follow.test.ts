@@ -8,7 +8,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { roleNotesPath } from "../src/paths.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `role -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow determinically the way cli-questions-follow.test.ts drives `questions -f`: mock
@@ -73,56 +73,29 @@ test("role --follow repaints too (long flag spelling)", async (t) => {
 test("role -f shows a notes change between frames in the next frame", async (t) => {
   const repo = await seedRoleRepo("role follow notes");
   const parent = { value: 4242 };
-  const flipParent = (): void => {
-    parent.value = 1;
-  };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdRole(repo, ["feature", "-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdRole(repo, ["feature", "-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait for the first frame (the note-less role on screen).
+      let out = await h.wait((o) => o.includes("# tumwater role: feature"));
+      // Write the role's notes from another process; the next repaint must carry them, and
+      // the first frame must still show the note-less placeholder.
+      const notes = roleNotesPath(repo, "feature");
+      fs.mkdirSync(path.dirname(notes), { recursive: true });
+      fs.writeFileSync(notes, "the marker note landed\n");
+      for (let guard = 0; guard < 10_000 && !out.includes("the marker note landed"); guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+      }
+      assert.ok(out.includes("the marker note landed"), "the rewritten note shows in a later frame");
+      const firstFrame = out.slice(0, out.indexOf("the marker note landed"));
+      assert.doesNotMatch(firstFrame, /the marker note landed/, "the frame before the write is note-less");
+      assert.match(firstFrame, /## Notes/);
+      await h.end();
     },
   );
-  try {
-    // Wait for the first frame (the note-less role on screen).
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("# tumwater role: feature") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    // Write the role's notes from another process; the next repaint must carry them, and
-    // the first frame must still show the note-less placeholder.
-    const notes = roleNotesPath(repo, "feature");
-    fs.mkdirSync(path.dirname(notes), { recursive: true });
-    fs.writeFileSync(notes, "the marker note landed\n");
-    for (let guard = 0; guard < 10_000 && !out.includes("the marker note landed"); guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-    }
-    assert.ok(out.includes("the marker note landed"), "the rewritten note shows in a later frame");
-    const firstFrame = out.slice(0, out.indexOf("the marker note landed"));
-    assert.doesNotMatch(firstFrame, /the marker note landed/, "the frame before the write is note-less");
-    assert.match(firstFrame, /## Notes/);
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("role -f clears the screen only on a TTY", async (t) => {

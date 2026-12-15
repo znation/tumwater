@@ -11,7 +11,7 @@ import { entryKey } from "../src/backlog/backlog-parts.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli } from "./helpers/cli-harness.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `plan|bug --list -f` runs in-process with the follow's parent-death and TTY seams, driving
 // the follow deterministically the way cli-backlog-follow.test.ts drives `backlog -f`: mock
@@ -91,53 +91,30 @@ test("plan --list -f renumbers when an entry is removed between frames", async (
     "plan list follow removed",
   );
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = listAndAnnounce(repo, ["-f"], "plan", "PLANS.md", "Planned", followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => listAndAnnounce(repo, ["-f"], "plan", "PLANS.md", "Planned", followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      let out = await h.wait((o) => o.includes("Beta"));
+      assert.match(out, /1\. Alpha/, "first frame shows position 1");
+      assert.match(out, /2\. Beta/, "first frame shows position 2");
+      // Remove Alpha; only the frames painted after the write are checked — the capture
+      // accumulates.
+      const before = h.cap.out();
+      fs.writeFileSync(path.join(repo, "PLANS.md"), `# Plans\n\n## Planned\n\n### Beta (planned 2026-10-02)\n\nBody.\n\n## Done\n\n_None yet._\n`);
+      await sleep(50);
+      let after = "";
+      for (let guard = 0; guard < 10_000; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        after = h.cap.out().slice(before.length);
+        if (after.includes("1. Beta")) break;
+      }
+      assert.match(after, /1\. Beta/, "the survivor renumbers to position 1");
+      assert.doesNotMatch(after, /Alpha/, "the removed entry is gone");
+      await h.end();
     },
   );
-  try {
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("Beta") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.match(out, /1\. Alpha/, "first frame shows position 1");
-    assert.match(out, /2\. Beta/, "first frame shows position 2");
-    // Remove Alpha; only the frames painted after the write are checked — the capture accumulates.
-    const before = cap.out();
-    fs.writeFileSync(path.join(repo, "PLANS.md"), `# Plans\n\n## Planned\n\n### Beta (planned 2026-10-02)\n\nBody.\n\n## Done\n\n_None yet._\n`);
-    await sleep(50);
-    let after = "";
-    for (let guard = 0; guard < 10_000; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      after = cap.out().slice(before.length);
-      if (after.includes("1. Beta")) break;
-    }
-    assert.match(after, /1\. Beta/, "the survivor renumbers to position 1");
-    assert.doesNotMatch(after, /Alpha/, "the removed entry is gone");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done);
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("plan --list --done -f repaints the finished list until its parent exits", async (t) => {
@@ -158,51 +135,27 @@ test("plan --list -f shows the working-on-it mark for a claim made between frame
   // Claim the entry before the first frame so frame 1 is unmarked and a later frame — after the
   // state write is picked up by the per-frame re-read — carries the mark.
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = listAndAnnounce(repo, ["-f"], "plan", "PLANS.md", "Planned", followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => listAndAnnounce(repo, ["-f"], "plan", "PLANS.md", "Planned", followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      let out = await h.wait((o) => o.includes("Alpha"));
+      assert.match(out, /1\. Alpha/, "the entry prints before the claim lands");
+      saveRunnerState(repo, {
+        ...loadRunnerState(repo, "feature-2"),
+        claim: { file: "PLANS.md", key: entryKey("Alpha"), title: "Alpha", at: 1, source: "assigned" },
+      });
+      await sleep(50);
+      for (let guard = 0; guard < 10_000; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+        if (out.includes("[working on it: feature #2]")) break;
+      }
+      assert.match(out, /\[working on it: feature #2\]/, "the claim's mark appears in a later frame");
+      await h.end();
     },
   );
-  try {
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("Alpha") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.match(out, /1\. Alpha/, "the entry prints before the claim lands");
-    saveRunnerState(repo, {
-      ...loadRunnerState(repo, "feature-2"),
-      claim: { file: "PLANS.md", key: entryKey("Alpha"), title: "Alpha", at: 1, source: "assigned" },
-    });
-    await sleep(50);
-    for (let guard = 0; guard < 10_000; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-      if (out.includes("[working on it: feature #2]")) break;
-    }
-    assert.match(out, /\[working on it: feature #2\]/, "the claim's mark appears in a later frame");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done);
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("plan --list --grep -f treats -f as the literal grep pattern, one snapshot then exit", async () => {

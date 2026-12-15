@@ -34,10 +34,9 @@ import { GUI_CLIENT_HISTORY_JS } from "../src/ui/gui/gui-client-history.js";
 import { GUI_CLIENT_HISTORY_DETAIL_JS } from "../src/ui/gui/gui-client-history-detail.js";
 import { repoRoot, fileUnder } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
-import { captureStdout } from "./helpers/exit-capture.js";
 import { expectedTimestamp } from "./helpers/oracles.js";
-import { sleep } from "./helpers/wait.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
+import { withFollowHarness } from "./fixtures/follow-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { seedWindowedHistory } from "./fixtures/history-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
@@ -763,70 +762,47 @@ test("history -f --json streams one compact object per line, seed oldest first, 
   const file = eventsLogPath(repo);
   ensureParentDir(file);
   fs.writeFileSync(file, followSeed);
-  const cap = captureStdout();
   // The fake parent starts at the supervised pid when the shell handed one down (the watch
   // compares the seam against it) and flips to 1 to end the follow.
   const parent = { value: expectedSupervisorPid() ?? 4242 };
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdHistory(repo, ["-f", "--json"], { ppid: () => parent.value, intervalMs: 10 }).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
-    },
-  );
-  try {
-    // Pull the emitter's rows out by their object shape: the test runner's own frames can
-    // interleave with an in-process capture across awaits, and only the follow's rows are
-    // whole compact JSON objects on their own line.
-    interface FollowRow {
-      role: string;
-      run: number;
-    }
-    const rowsOf = (out: string): FollowRow[] =>
-      out
-        .split("\n")
-        .filter((l) => l.startsWith("{") && l.endsWith("}"))
-        .map((l) => JSON.parse(l) as FollowRow);
-    let out = cap.out();
-    for (let i = 0; i < 3000 && rowsOf(out).length === 0 && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    const seedRows = rowsOf(out);
-    assert.equal(seedRows.length, 2, `the seed frame is one line per row: ${out}`);
-    assert.deepEqual(seedRows.map((r) => r.run), [1, 2], "seed rows print oldest first");
-    fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(5), source: "clean", type: "run_start", run: 3 }));
-    fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(6), source: "clean", type: "run_end", run: 3, result: "changed", summary: "third" }));
-    t.mock.timers.tick(500); // retired-name-ok: node:test mock clock
-    parent.value = 1;
-    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "the follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-    const rows = rowsOf(cap.out());
-    assert.equal(rows.length, 3, `one line per row, the ended run appended: ${cap.out()}`);
-    for (const row of rows) {
-      assert.ok(row.role === "clean" || row.role === "feature", `the row carries a role: ${JSON.stringify(row)}`);
-    }
-    assert.deepEqual(rows.map((r) => r.run), [1, 2, 3], "the ended run joins as one more row");
-    // The settle check: no further row prints after the follow ended.
-    fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(7), source: "clean", type: "run_end", run: 4, result: "changed" }));
-    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
-    assert.deepEqual(rowsOf(cap.out()), rows, "no row printed after the follow ended");
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // The follow failed; whatever it printed is already captured.
-    }
-    t.mock.timers.reset();
-    cap.restore();
+  // Pull the emitter's rows out by their object shape: the test runner's own frames can
+  // interleave with an in-process capture across awaits, and only the follow's rows are
+  // whole compact JSON objects on their own line.
+  interface FollowRow {
+    role: string;
+    run: number;
   }
+  const rowsOf = (out: string): FollowRow[] =>
+    out
+      .split("\n")
+      .filter((l) => l.startsWith("{") && l.endsWith("}"))
+      .map((l) => JSON.parse(l) as FollowRow);
+  await withFollowHarness(
+    t,
+    () => cmdHistory(repo, ["-f", "--json"], { ppid: () => parent.value, intervalMs: 10 }),
+    () => (parent.value = 1),
+    async (h) => {
+      const out = await h.wait((o) => rowsOf(o).length > 0);
+      const seedRows = rowsOf(out);
+      assert.equal(seedRows.length, 2, `the seed frame is one line per row: ${out}`);
+      assert.deepEqual(seedRows.map((r) => r.run), [1, 2], "seed rows print oldest first");
+      fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(5), source: "clean", type: "run_start", run: 3 }));
+      fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(6), source: "clean", type: "run_end", run: 3, result: "changed", summary: "third" }));
+      h.step(500); // retired-name-ok: node:test mock clock
+      await h.end();
+      const rows = rowsOf(h.cap.out());
+      assert.equal(rows.length, 3, `one line per row, the ended run appended: ${h.cap.out()}`);
+      for (const row of rows) {
+        assert.ok(row.role === "clean" || row.role === "feature", `the row carries a role: ${JSON.stringify(row)}`);
+      }
+      assert.deepEqual(rows.map((r) => r.run), [1, 2, 3], "the ended run joins as one more row");
+      // The settle check: no further row prints after the follow ended.
+      fs.appendFileSync(file, followLine({ ts: FOLLOW_AT(7), source: "clean", type: "run_end", run: 4, result: "changed" }));
+      h.step(60_000); // retired-name-ok: node:test mock clock
+      assert.deepEqual(rowsOf(h.cap.out()), rows, "no row printed after the follow ended");
+    },
+    { intervalMs: 10 },
+  );
 });
 
 test("the summary follow repaints every couple of seconds until its parent exits", () => {

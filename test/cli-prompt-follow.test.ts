@@ -8,7 +8,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli } from "./helpers/cli-harness.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `prompt --list -f` runs in-process with the follow's parent-death and TTY seams, driving
 // the follow deterministically the way cli-backlog-follow.test.ts drives `backlog -f`: mock
@@ -59,49 +59,28 @@ test("prompt --list -f repaints the grouped queue until its parent exits, then p
 test("prompt --list -f shows a prompt enqueued or dequeued between ticks, renumbered", async (t) => {
   const repo = await seedPromptRepo("prompt list follow renumber");
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdPrompt(repo, ["--list", "-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
-    }
+  await withFollowHarness(
+    t,
+    () => cmdPrompt(repo, ["--list", "-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait (real time) for the first frame — that is when the repaint interval is armed.
+      await h.wait((o) => o.includes("qa one"));
+      const first = h.cap.out();
+      assert.ok(first.includes("director task"), "the first frame shows the pre-mutation queue");
+      // Between the first frame and the next tick: a new prompt is enqueued and the director's
+      // first is dequeued. The next frame must show the enqueue and be missing the dequeue —
+      // numbered as a fresh --list would number them.
+      submitPrompt(repo, "late task");
+      assert.equal(dequeuePrompt(repo), "director task", "the dequeued prompt is the first one");
+      h.step(5); // retired-name-ok: node:test mock clock
+      const second = h.cap.out().split(/\n\n/).filter(Boolean).pop() as string;
+      assert.ok(second.includes("late task"), "the repainted frame carries the enqueue");
+      assert.ok(!second.includes("director task"), "the dequeued prompt is gone from the repainted frame");
+      assert.match(second, /^1\. late task/m, "the survivor renumbers as a fresh list would");
+      await h.end();
+    },
   );
-  try {
-    // Wait (real time) for the first frame — that is when the repaint interval is armed.
-    for (let i = 0; i < 3000 && !cap.out().includes("qa one") && !done; i++) await sleep(10);
-    const first = cap.out();
-    assert.ok(first.includes("director task"), "the first frame shows the pre-mutation queue");
-    // Between the first frame and the next tick: a new prompt is enqueued and the director's
-    // first is dequeued. The next frame must show the enqueue and be missing the dequeue —
-    // numbered as a fresh --list would number them.
-    submitPrompt(repo, "late task");
-    assert.equal(dequeuePrompt(repo), "director task", "the dequeued prompt is the first one");
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    const second = cap.out().split(/\n\n/).filter(Boolean).pop() as string;
-    assert.ok(second.includes("late task"), "the repainted frame carries the enqueue");
-    assert.ok(!second.includes("director task"), "the dequeued prompt is gone from the repainted frame");
-    assert.match(second, /^1\. late task/m, "the survivor renumbers as a fresh list would");
-    // Flip the parent away; the death-watch poll (same 5 ms cadence) fires on the next tick.
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("prompt --list -f composes with --role and --grep", async (t) => {

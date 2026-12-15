@@ -32,10 +32,9 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { setEnv } from "./helpers/env.js";
 import { repoRoot, fileUnder } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
-import { captureStdout, expectOkAsync } from "./helpers/exit-capture.js";
-import { sleep } from "./helpers/wait.js";
+import { expectOkAsync } from "./helpers/exit-capture.js";
 import { cli } from "./helpers/cli-harness.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // The row the whole file pins, read with the family's row reader (whitespace-collapsed, fails
 // by name when the row is gone).
@@ -653,52 +652,28 @@ test("with --last the follow pins the run resolved on its first frame", async (t
   // The parent starts at the supervisor's pid when the suite runs supervised, so only the
   // flip ends the follow.
   const parent = { value: expectedSupervisorPid() ?? 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdRunDetail(repo, ["bugfix"], false, { last: true, follow: true }, followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdRunDetail(repo, ["bugfix"], false, { last: true, follow: true }, followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      let out = await h.wait((o) => o.includes("bugfix run #3"));
+      // A newer completed run lands mid-follow: --last would resolve it on a rerun, but the
+      // follow keeps pinning #3.
+      fs.appendFileSync(
+        eventsLogPath(repo),
+        JSON.stringify({ ts: 4000, source: "bugfix", type: "run_start", run: 4 }) + "\n" +
+          JSON.stringify({ ts: 5000, source: "bugfix", type: "run_end", run: 4, result: "no_change" }) + "\n",
+      );
+      for (let guard = 0; guard < 10_000 && (out.match(/bugfix run #3 — /g) ?? []).length < 3; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+      }
+      assert.ok((out.match(/bugfix run #3 — /g) ?? []).length >= 3, "the pinned run's trail keeps repainting");
+      assert.ok(!out.includes("run #4"), "the newer completed run does not take over the view");
+      await h.end();
     },
   );
-  try {
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("bugfix run #3") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    // A newer completed run lands mid-follow: --last would resolve it on a rerun, but the
-    // follow keeps pinning #3.
-    fs.appendFileSync(
-      eventsLogPath(repo),
-      JSON.stringify({ ts: 4000, source: "bugfix", type: "run_start", run: 4 }) + "\n" +
-        JSON.stringify({ ts: 5000, source: "bugfix", type: "run_end", run: 4, result: "no_change" }) + "\n",
-    );
-    for (let guard = 0; guard < 10_000 && (out.match(/bugfix run #3 — /g) ?? []).length < 3; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-    }
-    assert.ok((out.match(/bugfix run #3 — /g) ?? []).length >= 3, "the pinned run's trail keeps repainting");
-    assert.ok(!out.includes("run #4"), "the newer completed run does not take over the view");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("the trail follow refuses --json because the live form is read-only", async () => {

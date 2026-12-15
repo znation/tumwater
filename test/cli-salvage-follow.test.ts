@@ -7,7 +7,7 @@ import { salvageDir } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 import { seedSalvage } from "./fixtures/salvage-fixtures.js";
 
 // The salvage follow tests drive `salvage -f` through `runFollowedView`, the family's shared
@@ -46,49 +46,25 @@ test("salvage -f re-reads .tumwater/salvage/ each frame — a newly kept patch a
   // the shared helper ticks toward is not known up front. Same mock-clock shape otherwise.
   const repo = makeRepo();
   seedSalvage(repo, [{ name: "a.patch", ageMs: 3 * 3600_000 }]);
-  const cap = captureStdout();
   const parent = { value: 4242 };
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdSalvage(repo, ["-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdSalvage(repo, ["-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait in real time for the first frame (rendered from microtasks, before the mock-clock
+      // intervals exist) — a generous bound that depends only on the render, not the cadence.
+      let out = await h.wait((o) => frameCount(/salvaged workspace patches: 1/g)(o) >= 1);
+      assert.match(out, /1\. a\.patch/);
+      assert.doesNotMatch(out, /b\.patch/, "the later patch is not in the early frames");
+      // A patch a run keeps mid-follow: the next repaint re-reads the dir and shows it.
+      fs.writeFileSync(path.join(salvageDir(repo), "b.patch"), "newly kept patch\n");
+      h.step(5); // retired-name-ok: node:test mock clock
+      out = h.cap.out();
+      assert.match(out, /2\. b\.patch/, "a patch kept mid-follow appears in a later frame");
+      await h.end();
     },
   );
-  try {
-    // Wait in real time for the first frame (rendered from microtasks, before the mock-clock
-    // intervals exist) — a generous bound that depends only on the render, not the cadence.
-    let out = cap.out();
-    for (let i = 0; i < 3000 && frameCount(/salvaged workspace patches: 1/g)(out) < 1 && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.match(out, /1\. a\.patch/);
-    assert.doesNotMatch(out, /b\.patch/, "the later patch is not in the early frames");
-    // A patch a run keeps mid-follow: the next repaint re-reads the dir and shows it.
-    fs.writeFileSync(path.join(salvageDir(repo), "b.patch"), "newly kept patch\n");
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    out = cap.out();
-    assert.match(out, /2\. b\.patch/, "a patch kept mid-follow appears in a later frame");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // The follow failed; whatever it printed is already captured. Nothing to rethrow here.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("salvage -f --grep mid repaints only the matching patch under its whole-list number", async (t) => {

@@ -7,7 +7,7 @@ import { eventsLogPath } from "../src/paths.js";
 import { ensureParentDir } from "../src/files/files.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { captureStdout, expectFailAsync } from "./helpers/exit-capture.js";
-import { sleep } from "./helpers/wait.js";
+import { withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `history -f` runs in-process on the mock clock, the shape the family's follow tests share
 // (see test/fixtures/follow-fixtures.ts): the log poll and the parent-death poll are
@@ -34,54 +34,31 @@ async function follow(t: TestContext, args: string[], seed: string, appended: st
   const file = eventsLogPath(repo);
   ensureParentDir(file);
   fs.writeFileSync(file, seed);
-  const cap = captureStdout();
   const parent = { value: 4242 };
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdHistory(repo, args, { ppid: () => parent.value, intervalMs: 10 }).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  return withFollowHarness(
+    t,
+    () => cmdHistory(repo, args, { ppid: () => parent.value, intervalMs: 10 }),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait in real time for the first frame (it renders from microtasks, before the mock
+      // intervals exist): a generous bound that depends only on the render, not the cadence.
+      const out = await h.wait((o) => o !== "");
+      assert.notEqual(out, "", "the first frame printed");
+      for (const a of appended) fs.appendFileSync(file, a);
+      // The log poll runs at followFile's own default cadence (the seams' intervalMs drives only
+      // the parent-death watch), so one poll period must elapse for the appended lines to land.
+      h.step(500); // retired-name-ok: node:test mock clock
+      await h.end();
+      // A run appended after the follow ended must never print: the poll was cleared on resolve,
+      // so advancing the mock clock far cannot change the capture.
+      const settled = h.cap.out();
+      fs.appendFileSync(file, start("clean", 90, 90) + end("clean", 90, 91, "changed"));
+      h.step(60_000); // retired-name-ok: node:test mock clock
+      assert.equal(h.cap.out(), settled, "nothing printed after the follow ended");
+      return settled;
     },
+    { intervalMs: 10 },
   );
-  try {
-    // Wait in real time for the first frame (it renders from microtasks, before the mock
-    // intervals exist): a generous bound that depends only on the render, not the cadence.
-    let out = cap.out();
-    for (let i = 0; i < 3000 && out === "" && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.notEqual(out, "", "the first frame printed");
-    for (const a of appended) fs.appendFileSync(file, a);
-    // The log poll runs at followFile's own default cadence (the seams' intervalMs drives only
-    // the parent-death watch), so one poll period must elapse for the appended lines to land.
-    t.mock.timers.tick(500); // retired-name-ok: node:test mock clock
-    parent.value = 1;
-    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-    // A run appended after the follow ended must never print: the poll was cleared on resolve,
-    // so advancing the mock clock far cannot change the capture.
-    const settled = cap.out();
-    fs.appendFileSync(file, start("clean", 90, 90) + end("clean", 90, 91, "changed"));
-    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
-    assert.equal(cap.out(), settled, "nothing printed after the follow ended");
-    return settled;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(10); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // The follow failed; whatever it printed is already captured. Nothing to rethrow here.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 }
 
 // The piped summary follow's frames: followView separates them with a blank line when stdout

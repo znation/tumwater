@@ -10,8 +10,7 @@ import { writeEvents } from "./fixtures/log-fixtures.js";
 import { initProject } from "../src/init/init.js";
 import { cli } from "./helpers/cli-harness.js";
 import { captureStdout } from "./helpers/exit-capture.js";
-import { sleep } from "./helpers/wait.js";
-import { CLEAR, followSeams, runFollowedView } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, runFollowedView, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `history <role> <n> -f` runs in-process with the follow's parent-death and TTY seams, the
 // way cli-role-follow.test.ts drives `role -f`: mock only setInterval so each repaint and
@@ -94,50 +93,26 @@ test("history <role> <n> --follow repaints too (long flag spelling)", async (t) 
 test("history <role> <n> -f shows an event appended between frames in the next frame", async (t) => {
   const repo = seedRepo();
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdRunDetail(repo, ["bugfix", "3"], false, { follow: true }, followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdRunDetail(repo, ["bugfix", "3"], false, { follow: true }, followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait for the first frame (the one-review trail on screen).
+      let out = await h.wait((o) => o.includes("bugfix run #3"));
+      // Append a second review event to the log; the next repaint must carry it, and the first
+      // frame must still show the one-review trail.
+      fs.appendFileSync(eventsLogPath(repo), JSON.stringify(APPEND) + "\n");
+      for (let guard = 0; guard < 10_000 && !out.includes("review approved def"); guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+      }
+      assert.ok(out.includes("review approved def"), "the appended event shows in a later frame");
+      const firstFrame = out.slice(0, out.indexOf("review approved def"));
+      assert.ok(!firstFrame.includes("review approved def"), "the frame before the append is event-less");
+      await h.end();
     },
   );
-  try {
-    // Wait for the first frame (the one-review trail on screen).
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("bugfix run #3") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    // Append a second review event to the log; the next repaint must carry it, and the first
-    // frame must still show the one-review trail.
-    fs.appendFileSync(eventsLogPath(repo), JSON.stringify(APPEND) + "\n");
-    for (let guard = 0; guard < 10_000 && !out.includes("review approved def"); guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-    }
-    assert.ok(out.includes("review approved def"), "the appended event shows in a later frame");
-    const firstFrame = out.slice(0, out.indexOf("review approved def"));
-    assert.ok(!firstFrame.includes("review approved def"), "the frame before the append is event-less");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("history <role> <n> -f clears the screen only on a TTY", async (t) => {
@@ -192,52 +167,28 @@ test("history <role> <n> -f with --last pins the run resolved on the first frame
   const repo = makeRepo();
   writeEvents(repo, [...SEED, { ts: 3500, source: "bugfix", type: "run_end", run: 3, result: "no_change" } as HarnessEvent]);
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdRunDetail(repo, ["bugfix"], false, { last: true, follow: true }, followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdRunDetail(repo, ["bugfix"], false, { last: true, follow: true }, followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      let out = await h.wait((o) => o.includes("bugfix run #3"));
+      // A newer completed run (bugfix #4) lands in the log: --last would resolve it on a rerun,
+      // but the follow keeps pinning #3 — the frame count stays on #3's trail.
+      fs.appendFileSync(
+        eventsLogPath(repo),
+        JSON.stringify({ ts: 4000, source: "bugfix", type: "run_start", run: 4 } as HarnessEvent) +
+          "\n" +
+          JSON.stringify({ ts: 5000, source: "bugfix", type: "run_end", run: 4, result: "no_change" } as HarnessEvent) +
+          "\n",
+      );
+      for (let guard = 0; guard < 10_000 && (out.match(/bugfix run #3 — /g) ?? []).length < 3; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        out = h.cap.out();
+      }
+      assert.ok(out.includes("bugfix run #3"), "the pinned run's trail keeps repainting");
+      assert.ok(!out.includes("run #4"), "the newer completed run does not take over the view");
+      await h.end();
     },
   );
-  try {
-    let out = cap.out();
-    for (let i = 0; i < 3000 && !out.includes("bugfix run #3") && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    // A newer completed run (bugfix #4) lands in the log: --last would resolve it on a rerun,
-    // but the follow keeps pinning #3 — the frame count stays on #3's trail.
-    fs.appendFileSync(
-      eventsLogPath(repo),
-      JSON.stringify({ ts: 4000, source: "bugfix", type: "run_start", run: 4 } as HarnessEvent) +
-        "\n" +
-        JSON.stringify({ ts: 5000, source: "bugfix", type: "run_end", run: 4, result: "no_change" } as HarnessEvent) +
-        "\n",
-    );
-    for (let guard = 0; guard < 10_000 && (out.match(/bugfix run #3 — /g) ?? []).length < 3; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      out = cap.out();
-    }
-    assert.ok(out.includes("bugfix run #3"), "the pinned run's trail keeps repainting");
-    assert.ok(!out.includes("run #4"), "the newer completed run does not take over the view");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });

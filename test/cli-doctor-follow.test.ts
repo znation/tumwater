@@ -6,10 +6,10 @@ import { cmdDoctor } from "../src/cli/cli-doctor-command.js";
 import { makeRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { diskHermeticRepo, hermeticHostBins } from "./fixtures/doctor-fixtures.js";
 import { pathPrepend, writeScript } from "./fakes/fake-commands.js";
-import { attemptAsync, captureStdout } from "./helpers/exit-capture.js";
+import { attemptAsync } from "./helpers/exit-capture.js";
 import { sleep } from "./helpers/wait.js";
 import { cli, spawnCli, exitCode } from "./helpers/cli-harness.js";
-import { CLEAR, followSeams } from "./fixtures/follow-fixtures.js";
+import { CLEAR, followSeams, withFollowHarness } from "./fixtures/follow-fixtures.js";
 
 // `doctor -f` runs in-process with the follow's parent-death and TTY seams, driving the
 // follow deterministically the way status-follow.test.ts drives `status -f`: mock only
@@ -62,63 +62,34 @@ async function runFollow(
   waitForFrames: number,
   flipParent: () => void,
 ): Promise<string> {
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  // The follow's promise is driven by mock ticks, so it is awaited only after the death-watch
-  // tick resolves it; the rejection branch records a real follow failure (surfaced below)
-  // while still setting `done`, so the waits terminate and no rejection goes unhandled.
-  const promise = cmdDoctor(repo, args, seams).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  return withFollowHarness(
+    t,
+    () => cmdDoctor(repo, args, seams),
+    flipParent,
+    async (h) => {
+      let out = await h.wait((o) => frames(o) >= 1, 6000);
+      assert.ok(frames(out) >= 1, "first frame rendered");
+      // A doctor frame is async (the checks spawn ps), so its read resolves in real time: the
+      // tick that fires it and the paint it lands on are separated by a short real sleep, and
+      // the guard bounds that wait so a wedged frame fails the test instead of hanging it.
+      for (let guard = 0; frames(out) < waitForFrames && guard < 10_000; guard++) {
+        h.step(5); // retired-name-ok: node:test mock clock
+        await sleep(5);
+        out = h.cap.out();
+      }
+      assert.ok(frames(out) >= waitForFrames, `got ${frames(out)} of ${waitForFrames} frames`);
+      await h.end();
+      // Nothing is repainted once the follow ended: both intervals were cleared on resolve, so
+      // advancing the mock clock far cannot change the captured output.
+      const settled = h.cap.out();
+      h.step(60_000); // retired-name-ok: node:test mock clock
+      assert.equal(h.cap.out(), settled, "nothing printed after the follow ended");
+      // The death tick can also start one slow repaint frame (doctor frames spawn ps); drain it
+      // into this capture before restore(), so it does not bleed into the next test's stdout.
+      await drainInFlight(h.cap.out);
+      return h.cap.out();
     },
   );
-  try {
-    let out = cap.out();
-    for (let i = 0; i < 6000 && frames(out) < 1 && !done; i++) {
-      await sleep(10);
-      out = cap.out();
-    }
-    assert.ok(frames(out) >= 1, "first frame rendered");
-    // A doctor frame is async (the checks spawn ps), so its read resolves in real time: the
-    // tick that fires it and the paint it lands on are separated by a short real sleep, and
-    // the guard bounds that wait so a wedged frame fails the test instead of hanging it.
-    for (let guard = 0; frames(out) < waitForFrames && guard < 10_000; guard++) {
-      t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-      await sleep(5);
-      out = cap.out();
-    }
-    assert.ok(frames(out) >= waitForFrames, `got ${frames(out)} of ${waitForFrames} frames`);
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-    // Nothing is repainted once the follow ended: both intervals were cleared on resolve, so
-    // advancing the mock clock far cannot change the captured output.
-    const settled = cap.out();
-    t.mock.timers.tick(60_000); // retired-name-ok: node:test mock clock
-    assert.equal(cap.out(), settled, "nothing printed after the follow ended");
-    // The death tick can also start one slow repaint frame (doctor frames spawn ps); drain it
-    // into this capture before restore(), so it does not bleed into the next test's stdout.
-    await drainInFlight(cap.out);
-    return cap.out();
-  } finally {
-    // Flip and await even when an assertion above throws, so a failure never leaves the
-    // follow's interval or watch running into real stdout or keeping the test process alive.
-    flipParent();
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 }
 
 /** A duplicated `## Planned` heading in PLANS.md is a warn on the `backlog headings` row —
@@ -142,54 +113,32 @@ test("doctor -f shows a check's row change between ticks", async (t) => {
   seedDuplicateHeadings(repo);
   await sleep(50);
   const parent = { value: 4242 };
-  const cap = captureStdout();
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
   // Name the `backlog headings` check so the follow runs only that fast file-scan check —
   // a full 70-check frame on a loaded box is slow enough that its in-flight paint would
   // bleed into the next test's stdout capture.
-  const promise = cmdDoctor(repo, ["backlog headings", "-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdDoctor(repo, ["backlog headings", "-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      // Wait (real time) for the first frame — that is when the repaint interval is armed.
+      const first = await h.wait((o) => frames(o) >= 1);
+      assert.match(first, /^warn\s+backlog headings/m, "the first frame carries the duplicate-heading warn");
+      // Repair the duplicate between frames. The repaint's frame read is async (the checks
+      // spawn ps), so the tick that fires it resolves in real time: wait for the newest frame
+      // to show the repaired row. A stat cache serving the pre-repair read would keep it warn.
+      repairDuplicateHeadings(repo);
+      h.step(5); // retired-name-ok: node:test mock clock
+      let second = "";
+      for (let i = 0; i < 3000 && !/^ok\s+backlog headings/m.test(second); i++) {
+        await sleep(10);
+        second = h.cap.out().split(/tumwater doctor — /).pop() as string;
+      }
+      assert.match(second, /^ok\s+backlog headings/m, "the repainted frame shows the repaired row as ok");
+      await h.end();
     },
+    { drain: (capOut) => drainInFlight(capOut) },
   );
-  try {
-    // Wait (real time) for the first frame — that is when the repaint interval is armed.
-    for (let i = 0; i < 3000 && frames(cap.out()) < 1 && !done; i++) await sleep(10);
-    const first = cap.out();
-    assert.match(first, /^warn\s+backlog headings/m, "the first frame carries the duplicate-heading warn");
-    // Repair the duplicate between frames. The repaint's frame read is async (the checks
-    // spawn ps), so the tick that fires it resolves in real time: wait for the newest frame
-    // to show the repaired row. A stat cache serving the pre-repair read would keep it warn.
-    repairDuplicateHeadings(repo);
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    let second = "";
-    for (let i = 0; i < 3000 && !/^ok\s+backlog headings/m.test(second); i++) {
-      await sleep(10);
-      second = cap.out().split(/tumwater doctor — /).pop() as string;
-    }
-    assert.match(second, /^ok\s+backlog headings/m, "the repainted frame shows the repaired row as ok");
-    // Flip the parent away; the death-watch poll (same 5 ms cadence) fires on the next tick.
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    await drainInFlight(cap.out);
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("doctor -f composes with a check name", async (t) => {
@@ -233,39 +182,19 @@ test("doctor -f ends by parent death leaving the exit code untouched", async (t)
   const repo = makeRepo();
   await sleep(50);
   const parent = { value: 4242 };
-  const cap = captureStdout();
   const exitCodeBefore = process.exitCode;
-  let done = false;
-  let failure: unknown = null;
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  const promise = cmdDoctor(repo, ["init", "-f"], followSeams(() => parent.value)).then(
-    () => (done = true),
-    (err: unknown) => {
-      failure = err;
-      done = true;
+  await withFollowHarness(
+    t,
+    () => cmdDoctor(repo, ["init", "-f"], followSeams(() => parent.value)),
+    () => (parent.value = 1),
+    async (h) => {
+      await h.wait((o) => frames(o) >= 1);
+      assert.ok(frames(h.cap.out()) >= 1, "first frame rendered");
+      assert.match(h.cap.out(), /^fail\s+init/m, "the last frame shows a failing check");
+      await h.end();
+      assert.equal(process.exitCode, exitCodeBefore, "the follow end leaves process.exitCode untouched");
     },
   );
-  try {
-    for (let i = 0; i < 3000 && frames(cap.out()) < 1 && !done; i++) await sleep(10);
-    assert.ok(frames(cap.out()) >= 1, "first frame rendered");
-    assert.match(cap.out(), /^fail\s+init/m, "the last frame shows a failing check");
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    await promise;
-    assert.ok(done, "follow resolves once the parent is gone");
-    if (failure !== null) throw failure;
-    assert.equal(process.exitCode, exitCodeBefore, "the follow end leaves process.exitCode untouched");
-  } finally {
-    parent.value = 1;
-    t.mock.timers.tick(5); // retired-name-ok: node:test mock clock
-    try {
-      await promise;
-    } catch {
-      // Rejection already recorded above.
-    }
-    t.mock.timers.reset();
-    cap.restore();
-  }
 });
 
 test("doctor -f --json is refused before any frame", async () => {
