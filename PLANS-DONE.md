@@ -5,6 +5,82 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Operator backlog writes pass the staging findings at the write door: a plan or bug filed or edited through `tumwater plan`/`tumwater bug` — the CLI's inline and `--file` forms, the dashboard's backlog-file endpoint, an ACP `/plan`/`/bug` — runs the same head-vs-base findings stage-check.ts applies to a role's change (planDependencyFinding, duplicatePlanFinding, finishedDuplicateFindings, refiledFixedBugFinding, strayPlaceholderFinding) against the candidate file text inside the primary-worktree lock, and a filing or edit that would add a finding the file does not already carry refuses before anything is written, committed or woken (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series (src/runner, src/run, src/merge, src/review, src/events, src/ui) and of the stalled-tool kill docs entry (docs/config.md, docs/how-it-works.md, docs/backends.md, src/pi/, test/pi-watchdogs*); anchors verified at main 7b368aed2 — src/backlog/backlog-write.ts's appendEntryLocked (the read-modify-write that builds the candidate and calls writeTextAtomic under withPrimaryWorktreeLock), appendOperatorEntry (the one home of the operator filing: fileBug, filePlan, fileEntryWithBody), bodyStructureProblem and requireBodyStructurallySound (the existing "writes nothing on a bad body" precedent), src/backlog/backlog-write-edit.ts's spliceInEditedEntry (builds `after`, writeTextAtomic) and tryEditEntry's EditEntryOutcome, src/backlog/backlog-file-entry.ts's fileBacklogEntry and FileEntryOutcome's problem channel (the dashboard and ACP core), src/cli/cli-backlog.ts's fileAndAnnounce, editAndAnnounce and announceFiled (the commit via commitOperatorBacklogEdit, src/backlog/backlog-commit.ts — the operator-write-lands-on-main answer of 2026-10-12), src/stage/stage-backlog-checks.ts's planDependencyFinding(head, base, archivedTitles), duplicatePlanFinding(head, base, pending, current, archive), finishedDuplicateFindings(spec, live, archive), refiledFixedBugFinding(head, base, archive) and strayPlaceholderFinding(file, head, base), src/stage/stage-check.ts as their only caller today, and test/backlog-file-entry.test.ts) — done 2026-12-15 by the feature role
+
+**Goal.** An operator-filed backlog write commits straight to main (commitOperatorBacklogEdit,
+the operator's 2026-10-12 answer) and bypasses the staging path: the backlog findings
+stage-check.ts applies to a role's change — a filed plan that duplicates a planned one, a bug
+re-filed over a fixed one, an entry stranded under `## Planned`, a broken requires clause, a
+stray placeholder — run only at staging, never on an operator's filing. A malformed filing
+therefore reaches main silently, and the first signal is a later run's gate failure or a
+reviewer rejection of an unrelated change; the team's own history is the shape of it (a
+merge-duplicate `## Planned` copy the plan role had to retire, a re-filed bug that burned a
+bugfix run on work already done). This entry runs the same findings at the write door: a
+filing or edit that would add a finding the file does not already carry refuses before
+anything is written, with the finding's own sentence.
+
+**Approach.**
+- **One check helper.** A function taking the target file's base text (current on disk) and the
+  head text (the candidate) runs the stage-backlog-checks findings against the candidate and
+  returns the first finding sentence, or undefined: for PLANS.md — planDependencyFinding with
+  archivedTitles from PLANS-DONE.md on disk, duplicatePlanFinding with pending=[] (an operator
+  filing carries no unmerged-change context), finishedDuplicateFindings with PLANS-DONE.md as
+  both archive sides, strayPlaceholderFinding, and a write-door-only same-title rule; for BUGS.md —
+  refiledFixedBugFinding with BUGS-FIXED.md as the archive, and strayPlaceholderFinding. The
+  staging finding functions are reused as-is — their sentences already name the existing entry and
+  the repair — and their head-vs-base shape means a finding the file already carries never refuses
+  a filing that adds none.
+- **The same-title rule.** duplicatePlanFinding cannot catch a same-title refile: its "Only new
+  entries count" skip (`baseKeys.has(entryKey(e.title))`) stays quiet for any entry whose title the
+  base already holds — by design at staging, where a duplicate already on main is the plan role's to
+  retire, and test/stage-check.test.ts pins that quiet — so an operator filing that appends a second
+  copy of an entry PLANS.md already holds would pass unrefused, the silent arrival this entry exists
+  to prevent. The write door therefore adds one rule of its own: compare the candidate's `## Planned`
+  entry keys (entryKey — stamp-insensitive, the identity duplicatePlanFinding uses) against the
+  base's, and refuse when the candidate holds a key more often than the base did, naming that entry
+  and saying PLANS.md already holds it. It fires only on the copy the filing adds: a pre-existing
+  duplicate the filing leaves untouched, and a brand-new filing, both pass. It is write-door-only —
+  it lives with the check helper in src/backlog/backlog-write.ts, not among the staging findings, so
+  staging and test/stage-check.test.ts are untouched — and it is the entry's one new sentence.
+- **The filing hook.** appendEntryLocked builds the candidate text in memory before
+  writeTextAtomic under the primary-worktree lock: extract that build into a pure function and
+  run the check inside the lock, against the exact candidate the write would commit, refusing
+  before the write. Every operator filing shares appendOperatorEntry → appendEntry →
+  appendEntryLocked (filePlan, fileBug, fileEntryWithBody — the CLI's inline and `--file`
+  forms, the dashboard's backlog-file endpoint, ACP `/plan` and `/bug`), so one hook covers
+  every surface. A refusal surfaces through each surface's existing failure channel:
+  fileBacklogEntry's problem sentence (the dashboard answers it 400 verbatim), the CLI's
+  fail(); no commit and no wake follows a refusal (both follow a successful write).
+- **The edit hook.** spliceInEditedEntry builds `after` before writeTextAtomic — the same check
+  against (before, after); an edit that would add a finding refuses and writes nothing, through
+  tryEditEntry's non-exiting outcome shape for the dashboard and the CLI's fail for `--edit`.
+- **Scope.** Plan and bug filing and editing. Cancel, reorder and release
+  (backlog-write-retire.ts, cli-backlog's cancel/top/bottom/release) add no entry content and
+  are unchanged; the questions answer path (QUESTIONS.md) and the system writers
+  (backlog-self-heal, mirror-upstream-note, runner-revision, doctor retire-leftovers, the
+  quarantine's locked append) are unchanged.
+
+**Files touched.** src/backlog/backlog-write.ts src/backlog/backlog-write-edit.ts src/backlog/backlog-file-entry.ts src/gui/gui-backlog-commands.ts test/backlog-file-entry.test.ts test/backlog-write-checks.test.ts (new) — corrected at build: src/cli/cli-backlog.ts needed no edit (the CLI's refusal channel is the fail() inside the backlog-write modules, and announceFiled's commit-and-wake tail is unchanged, so a refusal commits and wakes nothing), and src/gui/gui-backlog-commands.ts joins the list because handleBacklogEdit must answer the new refused outcome with 400 — swallowing it as gone would tell the operator a refused edit vanished.
+
+**Acceptance criteria.**
+- In a repo whose PLANS.md `## Planned` already holds an entry "X", `tumwater plan "X"` fails
+  with a sentence naming X, PLANS.md is unchanged on disk, no commit lands (main's tip is the
+  pre-filing tip), and the feature role is not woken.
+- `tumwater bug "Y"` whose stamp-insensitive identity matches a BUGS-FIXED.md `## Fixed`
+  record fails with the re-file finding; BUGS.md is unchanged.
+- A well-formed plan filing succeeds when the file already carries an unrelated structural
+  finding — filing "Z" into a PLANS.md holding two copies of "W" files Z and commits it: only
+  findings the filing itself adds refuse.
+- The dashboard's backlog-file POST and an ACP `/plan` answer the same refusal with the finding
+  sentence as the problem payload, and the file on disk is byte-unchanged.
+- `tumwater plan --edit <n> --file <f>` whose replacement heading carries a done date (the
+  stranded shape) fails, and the entry's text on disk is unchanged.
+- The existing filing and edit tests pass unchanged (test/backlog-file-entry.test.ts,
+  test/backlog-commit.test.ts), and test/stage-check.test.ts needs no edit — the staging findings are
+  reused, not changed; the new same-title rule is exercised by test/backlog-write-checks.test.ts.
+
+**Built note 2026-12-15 (feature role).** Two deviations from the approach as written, both measured against the acceptance criteria: duplicatePlanFinding is called with PLANS-DONE.md on disk as its archive argument (the approach pinned only pending=[]), because the done-date-edit criterion — a replacement heading that re-adds a finished plan — is caught only by that finding's archive arm, which stays silent with an empty archive; and the same-title rule refuses only a key the base already holds that the candidate holds more often, so a brand-new filing's key (which the base never held) passes, per the criteria's brand-new-filing clause. The write door is a parameter of appendEntryLocked, off for the quarantine's locked append — the system writers keep their unchecked path.
+
 ### Document the per-call stalled-tool kill — the watchdog's second kill arm at twice the quiet window, the user's 2026-11-11 Option A — in docs/config.md, docs/how-it-works.md and docs/backends.md, retarget the three stale INV-A8 cites to INV-A9, and pin the config row's stated bound to the watchdog's factor (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the waiting Review as a run series, which takes docs/how-it-works.md's review and run sections but not its Interruptions paragraph, and none of docs/config.md, docs/backends.md, src/pi/ or the new test file; anchors verified at ee7daf10f — docs/config.md's `quietTimeoutSeconds` row (default `3600`, "Kill a run that emits no output for this many seconds; 0 disables.") and `toolCallStallSeconds` row (default `300`, "Warn, without killing, when one tool call has been open this many seconds with no output, or a model request has gone this long with no reply; 0 disables."), docs/how-it-works.md's Interruptions sentence "Crashes recover the same way, and so do runs the watchdog stops as stalled, up to three in a row.", docs/backends.md's "tumwater's `quietTimeoutSeconds` stall watchdog (default 1 hour; kills a run when no *progress* … happens …) and `runTimeoutSeconds` remain the layered hang guards.", `stallKillMs = deps.quietMs > 0 ? deps.quietMs * 2 : 0` and `killStalledCallCheck` in src/pi/pi-watchdogs.ts with its two "(INV-A8)" comment cites, the "(INV-A8)" cite in test/pi-watchdogs.test.ts's "a still-updating tool call is never stall-killed" comment, INV-A9 in docs/invariants.md — the invariant whose guarantee names the per-call stall kill measuring a tool call's last activity in awake time and whose **Binds.** line names `startPiWatchdogs` and `awakeMsSince` — the kill message "killed as stalled tool call <label>: no activity for over <quietTimeoutSeconds * 2>s" in src/agent/agent-settle.ts's settleErrorMessage, the `stalled-tool` resume cause in src/run/run-verdict.ts's quietKillArm and the bridge in src/prompt/prompt-followup.ts's buildResumePrompt, the behavior pin "a stalled tool call kills the run at two quiet windows while the run keeps progressing" in test/pi-watchdogs.test.ts with its stalledCallDeps helper, and the doc-pin family precedent test/docs-config-table-claims.test.ts with test/helpers/doc-claims.ts's configDocRowText; touches docs/config.md docs/how-it-works.md docs/backends.md src/pi/pi-watchdogs.ts test/pi-watchdogs.test.ts test/docs-config-stall-kill.test.ts) — done 2026-12-15 by the feature role
 
 **Goal.** The per-call stall kill is the harness's answer to the user's 2026-11-11 decision in

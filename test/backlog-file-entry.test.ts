@@ -48,6 +48,22 @@ test("the core files a plan with the body normalized, commits and wakes feature"
   assert.deepEqual(queuedTexts(root, "feature"), [planWakeText("add z")]);
 });
 
+test("the core answers the write door's same-title refusal with the finding sentence, file untouched", async () => {
+  const root = tmpdir();
+  writeBacklogFile(root, "BUGS.md", [{ heading: "## Open" }, { heading: "## Fixed" }]);
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned", body: "### X (planned 2026-12-14 by the plan role)\n\nBody." },
+    { heading: "## Done" },
+  ]);
+  const before = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
+  const outcome = await fileBacklogEntry(root, "plan", "X", undefined);
+  assert.equal(outcome.status, "problem");
+  if (outcome.status !== "problem") return;
+  assert.match(outcome.problem, /PLANS\.md already holds/);
+  assert.equal(fs.readFileSync(path.join(root, "PLANS.md"), "utf8"), before);
+  assert.deepEqual(queuedTexts(root, "feature"), []);
+});
+
 test("each dashboard problem sentence comes back verbatim, in the handler's order, untouched on disk", async () => {
   const root = freshRoot();
   const before = {

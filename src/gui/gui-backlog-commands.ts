@@ -291,9 +291,10 @@ export async function handleBacklogBottom(req: http.IncomingMessage, res: http.S
  * in-place rewrite under the state lock. Body `{"kind", "position", "title", "newTitle",
  * "newBody"}`; a missing position or a different heading there answers 200 { ok: true, status:
  * "gone" }; text identical to the entry's own answers 200 { ok: true, status: "unchanged", file,
- * title } with nothing written or committed. An edited entry that is still held adds `heldNote`
- * (stillHeldNote). The body keeps its line structure. No wake and no inbox prompt: whichever run
- * picks the entry up refines it. */
+ * title } with nothing written or committed; a rebuilt file that would add a backlog finding the
+ * file does not already carry answers 400 with the write door's sentence and writes nothing. An
+ * edited entry that is still held adds `heldNote` (stillHeldNote). The body keeps its line
+ * structure. No wake and no inbox prompt: whichever run picks the entry up refines it. */
 export async function handleBacklogEdit(req: http.IncomingMessage, res: http.ServerResponse, root: string): Promise<void> {
   const body = await readPostBody(req, res, '{"kind": "bug", "position": 1, "title": "<heading>", "newTitle": "...", "newBody": "..."}');
   if (!body) return;
@@ -320,6 +321,8 @@ export async function handleBacklogEdit(req: http.IncomingMessage, res: http.Ser
     await respondBacklogWrite(res, root, kind, position, outcome, "Edit", "edited");
   } else if (outcome.status === "unchanged") {
     sendJson(res, 200, { ok: true, status: "unchanged", file: outcome.file, title: outcome.title });
+  } else if (outcome.status === "refused") {
+    badRequest(res, outcome.problem);
   } else {
     okGone(res);
   }

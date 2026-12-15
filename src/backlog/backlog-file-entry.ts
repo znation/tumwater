@@ -26,7 +26,11 @@ export type FileEntryOutcome =
  * coerced a missing one to ""), `rawBody` the body as typed (`undefined` for none — a value of
  * another type answers the problem sentence, checked after the title so the dashboard's error
  * order is kept). The checks run in the dashboard handler's order: the title, the wake's
- * length (an over-long wake would throw after the entry merged), then the body. */
+ * length (an over-long wake would throw after the entry merged), then the body. The write door
+ * (writeDoorFinding inside appendEntryLocked, under the primary-worktree lock) runs last,
+ * against the exact candidate the write would commit: a filing that would add a backlog
+ * finding the file does not already carry answers the problem sentence, and no commit and no
+ * wake follow — both ride a successful write only. */
 export async function fileBacklogEntry(
   root: string,
   kind: "bug" | "plan",
@@ -49,7 +53,11 @@ export async function fileBacklogEntry(
   if (bodyProblem) {
     return { status: "problem", problem: bodyProblem };
   }
-  const filed = fileEntryWithBody(root, kind, rawTitle, entryBody);
+  const filing = fileEntryWithBody(root, kind, rawTitle, entryBody);
+  if ("refused" in filing) {
+    return { status: "problem", problem: filing.refused };
+  }
+  const filed = filing.filed;
   const committed = await commitOperatorBacklogEdit(root, filed.file, stampedSubject("operator", `File ${kind}: ${filed.title}`)); // vocabulary-ok: the commit prefix stays tumwater(operator):
   submitRolePromptAndWake(root, role, wakeText(filed.title));
   return { status: "filed", file: filed.file, title: filed.title, stamp: filed.stamp, committed };

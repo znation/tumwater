@@ -13,20 +13,30 @@
 import path from "node:path";
 import {
   fenceTracker,
+  finishedArchiveOf,
   headingMetadata,
+  parseEntryDetails,
   sectionEntryLines,
   sectionSpan,
   stripEntryStamp,
 } from "./backlog-md.js";
 import { actionableEntryRanges, type ActionableEntryRange } from "./backlog-index-data.js";
+import { entryKey } from "./backlog-parts.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { formatDate } from "../text/datetime.js";
 import { validPositionRange } from "../text/phrases.js";
 import { fail } from "../terminal.js";
 import { holdAt, type EntryHold } from "./backlog-eligibility.js";
-import { collapseWhitespace, trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
+import { collapseWhitespace, trimLeadingBlankLines, trimTrailingBlankLines, truncate } from "../text/text.js";
 import { BUGS_TEMPLATE, PLANS_TEMPLATE } from "../init/init.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
+import {
+  duplicatePlanFinding,
+  finishedDuplicateFindings,
+  planDependencyFinding,
+  refiledFixedBugFinding,
+  strayPlaceholderFinding,
+} from "../stage/stage-backlog-checks.js";
 
 /** Today's stamp body every operator-filed entry carries, parenthesized by the caller that
  * builds the heading. Computed once per call (not module load) so a long-lived process
@@ -57,7 +67,9 @@ export function backlogTarget(kind: "bug" | "plan"): {
  * primary-worktree lock (paths.ts), which a merge's working-tree fast-forward (`ffMainTo`) takes
  * too, so a filed entry and a merged change to the same backlog file cannot each clobber the other.
  * The section is one read plus one atomic rename — short, never held across a build check — and
- * withPrimaryWorktreeLock creates the state dir the lock lives under on first use. */
+ * withPrimaryWorktreeLock creates the state dir the lock lives under on first use. Returns the
+ * write door's refusal sentence when the check refused the filing, undefined when the entry was
+ * written; the lock closes before any caller fails on it. */
 function appendEntry(
   root: string,
   fileName: string,
@@ -65,9 +77,9 @@ function appendEntry(
   sectionTitle: string,
   heading: string,
   body: string,
-): void {
-  withPrimaryWorktreeLock(root, () =>
-    appendEntryLocked(root, fileName, template, sectionTitle, heading, body),
+): string | undefined {
+  return withPrimaryWorktreeLock(root, () =>
+    appendEntryLocked(root, fileName, template, sectionTitle, heading, body, true),
   );
 }
 
@@ -78,7 +90,15 @@ function appendEntry(
  * (a placeholder means "no entries", so leaving it above the new entry would claim the
  * section is empty), and append the entry before the next `## ` heading — a heading line
  * quoted inside a fenced block (entries quote markdown and shell traces) is body text,
- * never the boundary, per the shared fenceTracker. */
+ * never the boundary, per the shared fenceTracker.
+ *
+ * `writeDoor` runs the write-door check on the exact candidate the write would commit
+ * (writeDoorFinding, against the text just read as its base) before anything is written: the
+ * operator filing path (appendEntry → appendOperatorEntry) passes it, so a filing that would
+ * add a backlog finding the file does not already carry refuses with the finding's own
+ * sentence and writes nothing; the quarantine's locked append (appendBugEntryLocked) passes
+ * false — a system writer's filing must land whatever the check would say about it. Returns
+ * the refusal sentence, or undefined once the candidate was written. */
 function appendEntryLocked(
   root: string,
   fileName: string,
@@ -86,11 +106,31 @@ function appendEntryLocked(
   sectionTitle: string,
   heading: string,
   body: string,
-): void {
+  writeDoor: boolean,
+): string | undefined {
   const file = path.join(root, fileName);
   // Read-then-write: an unreadable file must fail here, not read as "absent" and get seeded
   // over (readTextIfExists tolerates only ENOENT — a transient EACCES must not destroy entries).
   const md = readTextIfExists(file) ?? template;
+  const candidate = buildAppendedFile(md, sectionTitle, heading, body);
+  if (writeDoor) {
+    const finding = writeDoorFinding(root, fileName, md, candidate);
+    if (finding !== undefined) return finding;
+  }
+  writeTextAtomic(file, candidate);
+  return undefined;
+}
+
+/** The pure candidate build of appendEntryLocked: the full text the write would commit, built
+ * from the file's current text (`md`) without touching the disk — the section's heading located
+ * fence-aware (a missing section grows the section plus the entry at the end, so the write never
+ * silently drops it), the section's content cut through sectionEntryLines (placeholder dropped,
+ * edge blanks trimmed), and the entry appended before the next `## ` heading with one blank line
+ * after the entry block, before whatever follows the section (the trailing blanks the trim
+ * popped were the separator to the next `## ` heading; when the section ends at EOF the blank is
+ * the file's trailing-newline shape, never an extra line). Extracted so the write door checks
+ * the exact bytes the write would carry, and the append walk stays one function. */
+function buildAppendedFile(md: string, sectionTitle: string, heading: string, body: string): string {
   const lines = md.split("\n");
   // Find the section's heading line (fence-aware; a `## <sectionTitle>` quoted in a fence
   // is never it), then the section's end at the next real `## ` line.
@@ -99,25 +139,16 @@ function appendEntryLocked(
     // The file exists but lacks the section: grow it at the end with the section plus the
     // entry, so the write never silently drops the entry.
     const grown = `${md.replace(/\n+$/, "")}\n\n## ${sectionTitle}\n\n${heading}${body === "" ? "" : `\n\n${body}`}\n`;
-    writeTextAtomic(file, grown.endsWith("\n") ? grown : `${grown}\n`);
-    return;
+    return grown.endsWith("\n") ? grown : `${grown}\n`;
   }
-  const sectionIdx = span.heading;
-  // The section's end is the next real `## ` boundary after its heading — the same
-  // fence-aware boundary walk the readers use, through backlog-md.ts's sectionSpan.
-  const sectionEnd = span.end;
   // The section's content between its heading and its end: real entries, placeholder dropped
-  // and edge blanks trimmed, through backlog-md.ts's sectionEntryLines.
-  const content = sectionEntryLines(lines, sectionIdx, sectionEnd);
-  const rest = lines.slice(sectionEnd);
-  // One blank line after the entry block, before whatever follows the section: the trailing blanks
-  // the trim above popped were the separator between the section and the next `## ` heading, and
-  // without restoring one here the filed entry's heading abuts that heading — the only writer of
-  // these files that produced a heading-on-heading join. The edge blanks are the trim helpers'
-  // (text.ts's trimLeadingBlankLines/trimTrailingBlankLines). When the section ends at EOF the
-  // blank is the file's trailing newline shape, never an extra line.
+  // and edge blanks trimmed, through backlog-md.ts's sectionEntryLines. The section's end is
+  // the next real `## ` boundary after its heading — the same fence-aware boundary walk the
+  // readers use, through backlog-md.ts's sectionSpan.
+  const content = sectionEntryLines(lines, span.heading, span.end);
+  const rest = lines.slice(span.end);
   const out = [
-    ...lines.slice(0, sectionIdx + 1),
+    ...lines.slice(0, span.heading + 1),
     ...(content.length > 0 ? ["", ...content] : []),
     "",
     heading,
@@ -125,7 +156,7 @@ function appendEntryLocked(
     "",
     ...rest,
   ];
-  writeTextAtomic(file, out.join("\n"));
+  return out.join("\n");
 }
 
 /** The noun a cancel failure names the section by: the plan example's `no open bug at
@@ -330,6 +361,91 @@ export interface FiledEntry {
   stamp: string;
 }
 
+/** What an operator filing through the write door answers: the entry once the write landed,
+ * or the one sentence that refused it — a write-door finding the candidate added — before
+ * anything was written, committed or woken. The exiting callers (fileBug, filePlan, the
+ * `--file` forms) fail() with the sentence; the non-exiting core (fileBacklogEntry, the
+ * dashboard's endpoint and ACP's `/plan`/`/bug`) answers it as its problem payload. */
+type OperatorFiling = { filed: FiledEntry } | { refused: string };
+
+/** The exiting unwrap of an operator filing: fail() with the write door's refusal sentence,
+ * else the filed entry. Shared by the inline and `--file` CLI forms, so a refusal exits with
+ * the finding's own sentence and nothing was written. */
+function filedOrFail(filing: OperatorFiling): FiledEntry {
+  if ("refused" in filing) fail(filing.refused);
+  return filing.filed;
+}
+
+/** The write-door check: the backlog findings stage-check.ts applies to a role's change, run
+ * here against the candidate write (head) over the file's current text (base) — the same
+ * head-vs-base shape, so a finding the file already carries never refuses a filing that adds
+ * none. For PLANS.md: the requires-clause finding (archivedTitles from PLANS-DONE.md on disk,
+ * which count as existing headings), the duplicate-plan finding with no unmerged-change
+ * context (an operator filing carries none) and PLANS-DONE.md as its archive — a candidate
+ * re-adding a finished plan is exactly what the archive arm exists for — the finished-archive
+ * duplicates with PLANS-DONE.md as both archive sides, the stray-placeholder finding, and the
+ * write-door-only same-title rule (sameTitleRefusal, the entry's one new sentence). For
+ * BUGS.md: the re-filed-fixed-bug finding (BUGS-FIXED.md as the archive) and the
+ * stray-placeholder finding. The staging finding functions are reused as-is — their sentences
+ * already name the existing entry and the repair — and the first finding wins. The archive
+ * read happens inside the primary-worktree lock with the candidate's own read, so the check
+ * judges the exact bytes the write would commit. */
+export function writeDoorFinding(root: string, fileName: string, base: string, head: string): string | undefined {
+  if (fileName === "BUGS.md") {
+    const archive = readTextIfExists(path.join(root, "BUGS-FIXED.md")) ?? "";
+    return refiledFixedBugFinding(head, base, archive) ?? strayPlaceholderFinding(fileName, head, base);
+  }
+  const archive = readTextIfExists(path.join(root, "PLANS-DONE.md")) ?? "";
+  const archivedTitles = parseEntryDetails(archive, "Done").map((e) => e.title);
+  const finished = finishedDuplicateFindings(
+    finishedArchiveOf("PLANS.md"),
+    { head, base },
+    { head: archive, base: archive },
+  );
+  return (
+    planDependencyFinding(head, base, archivedTitles) ??
+    duplicatePlanFinding(head, base, [], base, archive) ??
+    finished[0] ??
+    strayPlaceholderFinding(fileName, head, base) ??
+    sameTitleRefusal(base, head)
+  );
+}
+
+/** The write-door-only same-title rule: PLANS.md `## Planned` entry keys (entryKey —
+ * stamp-insensitive, the identity duplicatePlanFinding uses) in the candidate (head) versus
+ * the file's current text (base), refusing when the candidate holds a key the base already
+ * holds more often than the base did. duplicatePlanFinding cannot catch a same-title refile:
+ * its "Only new entries count" skip stays quiet for any entry whose title the base already
+ * holds — by design at staging, where a duplicate already on main is the plan role's to
+ * retire — so an operator filing that appends a second copy of an entry PLANS.md already
+ * holds would pass unrefused there. This fires only on the copy the filing adds: a
+ * pre-existing duplicate the filing leaves untouched, and a brand-new filing, both pass. It
+ * lives with the check helper here, not among the staging findings, so staging and
+ * test/stage-check.test.ts stay untouched. */
+function sameTitleRefusal(base: string, head: string): string | undefined {
+  const counts = (md: string): Map<string, number> => {
+    const map = new Map<string, number>();
+    for (const e of parseEntryDetails(md, "Planned")) {
+      const key = entryKey(e.title);
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  };
+  const was = counts(base);
+  const now = counts(head);
+  for (const [key, n] of now) {
+    const held = was.get(key) ?? 0;
+    if (held === 0 || n <= held) continue;
+    const existing = parseEntryDetails(base, "Planned").find((e) => entryKey(e.title) === key);
+    return (
+      `PLANS.md already holds "${truncate(existing?.title ?? key, 160)}" under ## Planned — this ` +
+      "write would add a second copy of the same entry; edit the existing entry in place (its " +
+      "text and its stamp) instead of filing or editing in another copy"
+    );
+  }
+  return undefined;
+}
+
 /** Split a markdown entry file into its title and body: the title is the first non-blank line
  * (a leading `#`-marker stripped, folded through collapseWhitespace), the body every later
  * line kept as written with trailing whitespace stripped and edge blank lines dropped. */
@@ -367,8 +483,10 @@ export function requireBodyStructurallySound(body: string, verb: "filed" | "writ
 
 /** File an already-validated title and body under PLANS.md's `## Planned` (plan) or BUGS.md's
  * `## Open` (bug). Shared by the `--file` forms and the dashboard file endpoint; the caller has
- * checked the title is non-empty and the body passes bodyStructureProblem. */
-export function fileEntryWithBody(root: string, kind: "bug" | "plan", title: string, body: string): FiledEntry {
+ * checked the title is non-empty and the body passes bodyStructureProblem. The write door runs
+ * inside the lock (appendEntryLocked): a filing that would add a finding the file does not
+ * already carry refuses before anything is written. */
+export function fileEntryWithBody(root: string, kind: "bug" | "plan", title: string, body: string): OperatorFiling {
   const t = collapseWhitespace(title);
   const target = backlogTarget(kind);
   return appendOperatorEntry(root, target.fileName, target.template, target.sectionTitle, t, body);
@@ -381,7 +499,7 @@ function fileFromText(root: string, kind: "bug" | "plan", text: string, usage: s
   const { title, body } = splitEntryFile(text);
   requireEntryTitle(kind, title, usage);
   requireBodyStructurallySound(body, "filed");
-  return fileEntryWithBody(root, kind, title, body);
+  return filedOrFail(fileEntryWithBody(root, kind, title, body));
 }
 
 /** `tumwater plan --file`: file the markdown file's title and line-for-line body under
@@ -415,7 +533,8 @@ export const OPERATOR_FILE_KINDS = {
 
 /** The one home of an operator-filed entry's shape — the pairing fileBug and filePlan both
  * perform: stamp the entry, build the `### <title> (<stamp>)` heading, append it under the
- * section through appendEntry, and return the FiledEntry the confirmation prints. fileBug files
+ * section through appendEntry (the write door inside the lock), and answer the FiledEntry the
+ * confirmation prints — or the write door's refusal sentence. fileBug files
  * under BUGS.md's `## Open` with no body; filePlan under PLANS.md's `## Planned` with the
  * folded body. */
 function appendOperatorEntry(
@@ -425,20 +544,23 @@ function appendOperatorEntry(
   sectionTitle: string,
   title: string,
   body: string,
-): FiledEntry {
+): OperatorFiling {
   const stamp = operatorStamp();
-  appendEntry(root, fileName, template, sectionTitle, `### ${title} (${stamp})`, body);
-  return { file: fileName, title, stamp };
+  const refusal = appendEntry(root, fileName, template, sectionTitle, `### ${title} (${stamp})`, body);
+  if (refusal !== undefined) return { refused: refusal };
+  return { filed: { file: fileName, title, stamp } };
 }
 
 /** Append one tumwater-filed bug under BUGS.md's `## Open` with the heading as given (no operator
  * stamp), for a caller that already holds the primary-worktree lock and commits the file itself
- * (backlog-file-bugs.ts's quarantine filing). Returns the heading line's title. */
+ * (backlog-file-bugs.ts's quarantine filing). A system writer: the write door does not run
+ * here — its filing lands whatever the check would say about it. Returns the heading line's
+ * title. */
 export function appendBugEntryLocked(root: string, title: string, body: string): string {
   const t = collapseWhitespace(title);
   requireBodyStructurallySound(body, "filed");
   const target = backlogTarget("bug");
-  appendEntryLocked(root, target.fileName, target.template, target.sectionTitle, `### ${t}`, body);
+  appendEntryLocked(root, target.fileName, target.template, target.sectionTitle, `### ${t}`, body, false);
   return t;
 }
 
@@ -446,24 +568,27 @@ export function appendBugEntryLocked(root: string, title: string, body: string):
  * entry to BUGS.md's `## Open`. The symptom is operator prose, so it folds to one line
  * (collapseWhitespace, the questions answer precedent) — a multi-line raw text could carry
  * a `## `/`### ` line and grow a phantom section no reader wrote. An empty symptom fails
- * with the usage line and writes nothing. */
+ * with the usage line and writes nothing; so does a write-door finding the filing would add
+ * (filedOrFail). */
 export function fileBug(root: string, rawText: string, usage: string): FiledEntry {
   const symptom = collapseWhitespace(rawText);
   requireEntryTitle("bug", symptom, usage);
   const target = backlogTarget("bug");
-  return appendOperatorEntry(root, target.fileName, target.template, target.sectionTitle, symptom, "");
+  return filedOrFail(appendOperatorEntry(root, target.fileName, target.template, target.sectionTitle, symptom, ""));
 }
 
 /** `tumwater plan "<title>" [body...]`: append one `### <title> (reported by the user
  * <date>)` entry to PLANS.md's `## Planned`, with the optional body as the entry text. No
  * goal/approach/acceptance-criteria scaffolding is invented — the feature role's
  * plan-refinement pass fleshes the stub out on pickup. An empty title fails with the usage
- * line and writes nothing. */
+ * line and writes nothing; so does a write-door finding the filing would add (filedOrFail). */
 export function filePlan(root: string, rawTitle: string, rawBody: string, usage: string): FiledEntry {
   const title = collapseWhitespace(rawTitle);
   requireEntryTitle("plan", title, usage);
   const target = backlogTarget("plan");
-  return appendOperatorEntry(root, target.fileName, target.template, target.sectionTitle, title, collapseWhitespace(rawBody));
+  return filedOrFail(
+    appendOperatorEntry(root, target.fileName, target.template, target.sectionTitle, title, collapseWhitespace(rawBody)),
+  );
 }
 
 /** The one home of an exiting backlog cancel — the pairing cancelBug and cancelPlan both

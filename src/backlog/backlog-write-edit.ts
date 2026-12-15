@@ -4,8 +4,10 @@
  * editPlan, and their `--file` twins editBugFromText and editPlanFromText) and a non-exiting
  * tryEditEntry that refuses as data. Entry lookup, the file and section target, and the
  * lock-and-locate prologue are backlog-write.ts's; the retire move is backlog-write-retire.ts's. */
+import path from "node:path";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
 import { writeTextAtomic } from "../files/files.js";
+import { fail } from "../terminal.js";
 import { collapseWhitespace } from "../text/text.js";
 import { headingMetadata, stripEntryStamp } from "./backlog-md.js";
 import type { ActionableEntryRange } from "./backlog-index-data.js";
@@ -16,6 +18,7 @@ import {
   requireEntryTitle,
   splitEntryFile,
   withLocatedEntry,
+  writeDoorFinding,
 } from "./backlog-write.js";
 
 /** The section-edit entry point, the appendEntry/removeEntry analogue: the same cross-process lock,
@@ -54,21 +57,26 @@ function editEntryLocked(
   body: string,
 ): { file: string; title: string; unchanged?: true } {
   const { file, lines, entry } = readEntryLines(root, fileName, sectionTitle, n);
-  const wrote = spliceInEditedEntry(file, lines, entry, title, body);
-  return wrote ? { file: fileName, title } : { file: fileName, title, unchanged: true };
+  const result = spliceInEditedEntry(file, lines, entry, title, body);
+  if ("refused" in result) fail(result.refused);
+  return result.wrote ? { file: fileName, title } : { file: fileName, title, unchanged: true };
 }
 
 /** Write `lines` back to `file` with `entry`'s range replaced by `### <title><stamp>` plus
  * `body`: the stamp is the trailing suffix of the entry's joined heading metadata (empty with no
  * parenthetical). Shared by the CLI edit and tryEditEntry so the two cannot drift. Writes only
- * when the rebuilt file differs from what was read, and returns whether it wrote. */
+ * when the rebuilt file differs from what was read. Both callers are operator writes, so the
+ * write door runs here on every edit: the check (writeDoorFinding, inside the caller's lock,
+ * over the exact `before`/`after` pair) refuses a rebuilt file that would add a backlog finding
+ * the file does not already carry, and nothing is written. Returns `{wrote}` once the file was
+ * written (or was already equal), or `{refused}` with the finding's sentence. */
 function spliceInEditedEntry(
   file: string,
   lines: string[],
   entry: ActionableEntryRange,
   title: string,
   body: string,
-): boolean {
+): { wrote: boolean } | { refused: string } {
   const before = lines.join("\n");
   const metaText = headingMetadata(lines, entry.start - 1).text;
   const stamp = metaText.slice(stripEntryStamp(metaText).length);
@@ -82,20 +90,24 @@ function spliceInEditedEntry(
   if (rest.some((line) => line.trim() !== "")) rebuilt.push("");
   lines.splice(entry.start - 1, entry.end - entry.start + 1, ...rebuilt);
   const after = lines.join("\n");
-  if (after === before) return false;
+  if (after === before) return { wrote: false };
+  const finding = writeDoorFinding(path.dirname(file), path.basename(file), before, after);
+  if (finding !== undefined) return { refused: finding };
   writeTextAtomic(file, after);
-  return true;
+  return { wrote: true };
 }
 
 
 /** What `tryEditEntry` did, the CancelEntryOutcome shape: `edited` wrote the file; `unchanged`
  * found the entry already holding that text and wrote nothing; `gone` and `moved` refuse as
- * data, writing nothing. */
+ * data, writing nothing; `refused` is the write door's finding — the rebuilt file would add a
+ * backlog finding the file does not already carry — with nothing written, committed or woken. */
 export type EditEntryOutcome =
   | { status: "edited"; file: string; title: string }
   | { status: "unchanged"; file: string; title: string }
   | { status: "gone" }
-  | { status: "moved"; title: string };
+  | { status: "moved"; title: string }
+  | { status: "refused"; problem: string };
 
 /** The non-exiting, title-checked edit the dashboard calls: editEntry's lock and splice, with the
  * body's line structure kept (no whitespace fold). The caller validates (bodyStructureProblem,
@@ -112,8 +124,9 @@ export function tryEditEntry(
   const title = stripEntryStamp(collapseWhitespace(rawTitle));
   const body = rawBody.replace(/\r\n?/g, "\n").trim();
   return withLocatedEntry(root, fileName, sectionTitle, n, expectedTitle, ({ file, md, entry }) => {
-    const wrote = spliceInEditedEntry(file, md.split("\n"), entry, title, body);
-    return { status: wrote ? "edited" : "unchanged", file: fileName, title };
+    const result = spliceInEditedEntry(file, md.split("\n"), entry, title, body);
+    if ("refused" in result) return { status: "refused", problem: result.refused };
+    return { status: result.wrote ? "edited" : "unchanged", file: fileName, title };
   });
 }
 
