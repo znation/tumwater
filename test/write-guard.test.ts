@@ -125,6 +125,29 @@ test("the pi extension blocks a stray edit or write and lets other tools and in-
   assert.equal(guardToolCall({ toolName: "edit" }, wt), undefined);
 });
 
+test("the pi extension handler reads a torn or missing ctx cwd as the run's own directory", () => {
+  // pi's per-event ctx cwd is unvalidated, so the tool_call wiring must read it through ctxCwd:
+  // a torn value must not reach the path check, where guardToolCall's catch would swallow the
+  // resulting throw and silently un-block the guard. The decision is compared against what an
+  // explicit process.cwd() ctx makes, so the pin holds from any checkout the suite runs in
+  // (stray exactly when the run's directory is a team worktree; inert from the primary checkout,
+  // where both sides stay undefined).
+  let handler: ((event: object, ctx?: { cwd?: unknown }) => unknown) | undefined;
+  writeGuard({
+    on(event, fn) {
+      assert.equal(event, "tool_call");
+      handler = fn as typeof handler;
+    },
+  });
+  assert.ok(handler);
+  const stray = path.join(process.cwd(), "..", "..", "src", "a.ts");
+  const event = { toolName: "write", input: { path: stray } };
+  const explicit = handler(event, { cwd: process.cwd() });
+  for (const ctx of [{ cwd: 42 }, { cwd: null }, {}, undefined]) {
+    assert.deepEqual(handler(event, ctx), explicit, `a torn ctx (${JSON.stringify(ctx)}) reads as process.cwd()`);
+  }
+});
+
 test("claudeWriteRefusal refuses a stray Edit or Write and resolves relative paths from claude's cwd", () => {
   const { root, wt } = team();
   const stray = path.join(root, "src", "a.ts");

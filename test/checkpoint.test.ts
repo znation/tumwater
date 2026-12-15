@@ -166,18 +166,24 @@ test("the tool tolerates a throwing usage getter, degrading to the turn floor", 
 // the api object the handler reads it from (pi's real handler ctx does not carry `exec`).
 // `_cmd` is unused (the handler always calls it with "git") but must occupy the first slot, so
 // the `args` array the fake branches on lands in the second; the `_` prefix keeps it out of
-// noUnusedParameters.
+// noUnusedParameters. Each read's `cwd` option is recorded in `cwdReads`, so the wiring tests
+// can assert which directory the handlers git-read in.
 function fakePi() {
   const handlers: Record<string, (event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown> = {};
   let tool: unknown;
+  const cwdReads: unknown[] = [];
   return {
     handlers,
+    cwdReads,
     get tool() { return tool; },
     on(event: string, cb: (event: Record<string, unknown>, ctx?: Record<string, unknown>) => unknown) { handlers[event] = cb; },
     registerTool(t: unknown) { tool = t; },
-    exec: async (_cmd: string, args: string[]) => ({
-      stdout: args[0] === "status" ? " M a.ts" : "",
-    }),
+    exec: async (_cmd: string, args: string[], options?: { cwd?: string }) => {
+      cwdReads.push(options?.cwd);
+      return {
+        stdout: args[0] === "status" ? " M a.ts" : "",
+      };
+    },
   };
 }
 
@@ -415,6 +421,48 @@ test("the adapter absorbs a throwing register of the compaction handler and keep
   // register throws, so the second catch swallows it and the tool still stands.
   assert.doesNotThrow(() => checkpoint(fake as never));
   assert.equal((fake.tool as { name: string }).name, "checkpoint", "the tool is registered before the throwing handler");
+});
+
+test("the turn_end draft git-reads in the cwd ctxCwd resolves from the boundary ctx", async () => {
+  // pi hands each handler a ctx whose cwd is unvalidated, so the draft's two git spawns must
+  // read it through ctxCwd: the boundary ctx's cwd rides both spawns, and a torn or missing cwd
+  // reads as the run's own directory rather than reaching the spawn.
+  const draft = async (ctx: { cwd?: unknown } | undefined) => {
+    const fake = fakePi();
+    checkpoint(fake as never);
+    for (let i = 0; i < 10; i++) await fake.handlers.turn_end!({});
+    const tool = fake.tool as { execute: (id: string, p: { done: string }) => Promise<unknown> };
+    await tool.execute("t", { done: "d" });
+    const drafted = (await fake.handlers.turn_end!(
+      { context: { contextEntries: [projected("e1", [userChars(40)])] } },
+      ctx,
+    )) as { entries: unknown[] } | undefined;
+    assert.ok(drafted, "the queued checkpoint drafts at the boundary");
+    return fake.cwdReads;
+  };
+  assert.deepEqual(await draft({ cwd: "/w" }), ["/w", "/w"], "the boundary ctx's cwd rides both git reads");
+  assert.deepEqual(await draft({ cwd: 42 }), [process.cwd(), process.cwd()], "a torn cwd reads as the run's own directory");
+  assert.deepEqual(await draft(undefined), [process.cwd(), process.cwd()], "a missing ctx reads as the run's own directory");
+});
+
+test("the session_before_compact summary git-reads in the cwd ctxCwd resolves from the handler ctx", async () => {
+  // The same ctxCwd rule on the compaction handler's two git spawns: its ctx is the one pi
+  // hands the boundary event, and a torn or missing cwd falls back to the run's own directory.
+  const resolve = async (ctx: { cwd?: unknown } | undefined) => {
+    const fake = fakePi();
+    checkpoint(fake as never);
+    for (let i = 0; i < 10; i++) await fake.handlers.turn_end!({});
+    const tool = fake.tool as { execute: (id: string, p: { done: string }) => Promise<unknown> };
+    await tool.execute("t", { done: "d" });
+    const resolved = (await fake.handlers.session_before_compact!({ preparation: undefined }, ctx)) as
+      | { compaction: { summary: string } }
+      | undefined;
+    assert.ok(resolved, "the self-requested compaction resolves to our summary");
+    return fake.cwdReads;
+  };
+  assert.deepEqual(await resolve({ cwd: "/w" }), ["/w", "/w"], "the handler ctx's cwd rides both git reads");
+  assert.deepEqual(await resolve({ cwd: 42 }), [process.cwd(), process.cwd()], "a torn cwd reads as the run's own directory");
+  assert.deepEqual(await resolve(undefined), [process.cwd(), process.cwd()], "a missing ctx reads as the run's own directory");
 });
 
 test("the adapter's turn counter drives the tool and its handler writes the summary for a self-requested compaction", async () => {
