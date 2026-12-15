@@ -18,7 +18,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 import { launchDueRuns } from "../src/orchestrator/orchestrator-launch.js";
-import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { addPostReview, settlePostReview, type PostReview } from "../src/review/post-merge-review.js";
 import { DIRECTOR_ROLE, roleTier } from "../src/roles/roles.js";
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
@@ -27,11 +26,12 @@ import type { RoleRunner } from "../src/runner/runner.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
 import type { RunOutcome } from "../src/run/run-outcome.js";
 import type { TeamGateStates } from "../src/gates/gate-polls.js";
-import { IDLE_FALLBACK_BREAKER, rekeyFallbackBreaker, FALLBACK_BREAKER_POLICY, type FallbackBreaker } from "../src/budget/fallback-breaker.js";
+import { IDLE_FALLBACK_BREAKER, rekeyFallbackBreaker } from "../src/budget/fallback-breaker.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { readEvents } from "../src/events/event-read.js";
 import { eventsLogPath } from "../src/paths.js";
 import { eventsOfType } from "./fixtures/log-fixtures.js";
+import { emptyGateStates, launchCtx, settleLaunch } from "./fixtures/launch-fixtures.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { waitFor, sleep } from "./helpers/wait.js";
 import { captureStderr } from "./helpers/exit-capture.js";
@@ -53,48 +53,14 @@ function fakeRunner(
   } as unknown as RoleRunner;
 }
 
-function emptyGateStates(breaker: FallbackBreaker = IDLE_FALLBACK_BREAKER): TeamGateStates {
-  const breakers = breaker.pair !== null ? { [breaker.pair]: breaker } : {};
-  return { budget: { breakers, engaged: breaker.pair } } as unknown as TeamGateStates;
-}
-
-function ctx(overrides: Partial<Parameters<typeof launchDueRuns>[0]>) {
-  return {
-    root: tmpdir("launch-"),
-    reasons: new Map<RoleRunner, string | undefined>(),
-    reviews: new Map<RoleRunner, PostReview>(),
-    merges: newMergePipeline(),
-    mergeCtx: {} as MergePipelineContext,
-    reviewStartHeld: () => false,
-    signal: new AbortController().signal,
-    gateStates: emptyGateStates(),
-    breakerPolicy: FALLBACK_BREAKER_POLICY,
-    breakerNow: Date.now,
-    probePair: null,
-    probeRoles: new Set<string>(),
-    budgetActive: false,
-    semaphore: new Semaphore(4),
-    rolePermitHolders: new Set<RoleRunner>(),
-    roleInFlight: new Set<Promise<void>>(),
-    directorInFlight: new Set<Promise<void>>(),
-    roleRunDurationsMs: [],
-    startHeld: () => false,
-    ...overrides,
-  };
-}
-
-async function settle(c: ReturnType<typeof ctx>): Promise<void> {
-  await Promise.all([...c.roleInFlight, ...c.directorInFlight]);
-}
-
 test("a due role run parks, holds a permit, releases it, and folds its duration sample", async () => {
   const runner = fakeRunner("organize");
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]) });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]) });
   launchDueRuns(c);
   // Reserved before the semaphore wait: not double-schedulable while parked.
   assert.equal(runner.state.running, true, "the reservation is held before the permit");
   assert.ok(typeof runner.state.parkedSince === "number", "a role parks while it waits");
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(runner.state.parkedSince, undefined, "parking is cleared when the permit arrives");
   assert.equal(runner.state.running, true, "a started run keeps its reservation");
   assert.equal(c.rolePermitHolders.size, 0, "the permit was released at run end");
@@ -109,10 +75,10 @@ test("a role run that waits for the team slot logs a provider_wait event; an at-
   const semaphore = new Semaphore(1);
   const held = await semaphore.acquireLease(0);
   const runner = fakeRunner("feature", undefined, { provider: "omlx", model: "m", agent: "pi" });
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]), semaphore, providerWaitMs: 0 });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]), semaphore, providerWaitMs: 0 });
   launchDueRuns(c);
   held.release(); // free the permit so the role's admission completes
-  await settle(c);
+  await settleLaunch(c);
   const waits = eventsOfType(c.root, "provider_wait");
   assert.equal(waits.length, 1, "one provider_wait event for the waiting admission");
   assert.equal(waits[0]!.role, "feature");
@@ -122,18 +88,18 @@ test("a role run that waits for the team slot logs a provider_wait event; an at-
   assert.ok(Number(waits[0]!.waitedMs) >= 0, "the wait is measured, never NaN");
 
   // An unheld semaphore admits at once: at the default threshold nothing is logged.
-  const atOnce = ctx({
+  const atOnce = launchCtx({
     reasons: new Map([[fakeRunner("feature", undefined, { provider: "omlx", model: "m", agent: "pi" }), "scheduled"]]),
   });
   launchDueRuns(atOnce);
-  await settle(atOnce);
+  await settleLaunch(atOnce);
   assert.equal(eventsOfType(atOnce.root, "provider_wait").length, 0);
 
   // The director never queues and never holds an admission wait, so it logs nothing.
   const director = fakeRunner(DIRECTOR_ROLE);
-  const dc = ctx({ reasons: new Map([[director, "prompt"]]) });
+  const dc = launchCtx({ reasons: new Map([[director, "prompt"]]) });
   launchDueRuns(dc);
-  await settle(dc);
+  await settleLaunch(dc);
   assert.equal(eventsOfType(dc.root, "provider_wait").length, 0);
 });
 
@@ -142,7 +108,7 @@ test("the director never queues behind the semaphore and never samples the role 
   // finishing anyway proves the bypass.
   const director = fakeRunner(DIRECTOR_ROLE);
   const role = fakeRunner("clean");
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map([[director, "prompt"], [role, "scheduled"]]),
     semaphore: new Semaphore(0),
   });
@@ -163,9 +129,9 @@ test("the director never queues behind the semaphore and never samples the role 
 test("a start gate held at permit time hands the reservation back with nothing started", async () => {
   let runCalls = 0;
   const runner = fakeRunner("organize", async () => ((runCalls += 1), { result: "changed" }));
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]), startHeld: () => true });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]), startHeld: () => true });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(runCalls, 0, "the held run never started");
   assert.equal(runner.state.running, false, "the unstarted reservation was handed back");
   assert.equal(runner.state.parkedSince, undefined, "the parked-waiter marker was cleared");
@@ -178,7 +144,7 @@ test("the probe goes to a runner whose tier resolves to the probed pair, one per
   const first = fakeRunner("clean", undefined, cfg);
   const second = fakeRunner("organize", undefined, cfg);
   const breaker = rekeyFallbackBreaker(IDLE_FALLBACK_BREAKER, "free/qwen", 10);
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map([[first, "scheduled"], [second, "scheduled"]]),
     probePair: "free/qwen",
     probeRoles: new Set(["clean", "organize"]),
@@ -186,7 +152,7 @@ test("the probe goes to a runner whose tier resolves to the probed pair, one per
     gateStates: emptyGateStates(breaker),
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.ok(c.gateStates.budget.breakers["free/qwen"]?.probing === false, "the probe's evidence closed the probing flag");
   assert.equal(c.gateStates.budget.breakers["free/qwen"]?.failures, 0, "a served probe is not a failure");
   assert.equal(second.state.running ?? false, false, "the second eligible role was never reserved: one claim per poll");
@@ -211,9 +177,9 @@ test("a budget-fallback run folds its breaker evidence into the pair runConfig n
     runConfig: () => ({ roles: {}, provider: "free", model: "qwen" }),
     run: async () => ({ result: "error" }) as RunOutcome,
   } as unknown as RoleRunner;
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]), budgetActive: true, gateStates });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]), budgetActive: true, gateStates });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(c.gateStates.budget.breakers["free/qwen"]?.failures, 1, "the fallback pair carries the failure");
   assert.equal(c.gateStates.budget.breakers["paid/gpt"]?.failures, 0, "the abandoned primary stays clean");
 });
@@ -224,14 +190,14 @@ test("a probe with no eligible runner leaves the other due launches alone (part 
   // pair's own tier's runners wait; everyone else launches normally.
   const other = fakeRunner("organize");
   const breaker = rekeyFallbackBreaker(IDLE_FALLBACK_BREAKER, "free/qwen", 10);
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map([[other, "scheduled"]]),
     probePair: "free/qwen",
     probeRoles: new Set(["clean"]),
     gateStates: emptyGateStates(breaker),
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(c.gateStates.budget.breakers["free/qwen"]?.probing, false, "no claim was taken");
   assert.equal(c.roleRunDurationsMs.length, 1, "the non-probe role launched normally");
 });
@@ -239,7 +205,7 @@ test("a probe with no eligible runner leaves the other due launches alone (part 
 test("a probe turned away by the held start gate has its claim handed back", async () => {
   const runner = fakeRunner("clean");
   const breaker = rekeyFallbackBreaker(IDLE_FALLBACK_BREAKER, "free/qwen", 10);
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map([[runner, "scheduled"]]),
     probePair: "free/qwen",
     probeRoles: new Set(["clean"]),
@@ -247,7 +213,7 @@ test("a probe turned away by the held start gate has its claim handed back", asy
     startHeld: () => true,
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(c.gateStates.budget.breakers["free/qwen"]?.probing, false, "the probe claim was abandoned, not left hanging");
   assert.equal(runner.state.running, false, "the probe run never started, so no reservation remains");
 });
@@ -261,7 +227,7 @@ test("a probe whose run starts after the budget reopened has its claim handed ba
   const runner = fakeRunner("clean");
   const breaker = rekeyFallbackBreaker(IDLE_FALLBACK_BREAKER, "free/qwen", 10);
   const gateStates = emptyGateStates(breaker);
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map([[runner, "scheduled"]]),
     probePair: "free/qwen",
     probeRoles: new Set(["clean"]),
@@ -269,27 +235,27 @@ test("a probe whose run starts after the budget reopened has its claim handed ba
     gateStates,
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(c.gateStates.budget.breakers["free/qwen"]?.probing, false, "the probe claim was abandoned when no evidence was folded");
 });
 
 test("a due reason other than scheduled/startup logs a wake event", async () => {
   const runner = fakeRunner("organize");
-  const c = ctx({ reasons: new Map([[runner, "operator"]]) });
+  const c = launchCtx({ reasons: new Map([[runner, "operator"]]) });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   const wakes = readEvents(c.root).filter((e) => e.type === "wake");
   assert.equal(wakes.length, 1, "one wake event for the operator reason");
   assert.equal(wakes[0]!.source, "organize");
-  const quiet = ctx({ reasons: new Map([[fakeRunner("clean"), "scheduled"]]) });
+  const quiet = launchCtx({ reasons: new Map([[fakeRunner("clean"), "scheduled"]]) });
   launchDueRuns(quiet);
-  await settle(quiet);
+  await settleLaunch(quiet);
   assert.equal(readEvents(quiet.root).filter((e) => e.type === "wake").length, 0, "a scheduled run is not a wake");
 });
 
 test("an already-aborted signal launches nothing", async () => {
   const runner = fakeRunner("clean");
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]), signal: AbortSignal.abort() });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]), signal: AbortSignal.abort() });
   launchDueRuns(c);
   assert.equal(c.roleInFlight.size, 0, "no task was started");
   assert.equal(runner.state.running ?? false, false, "no reservation was taken");
@@ -304,7 +270,7 @@ test("a rejected run task is logged and un-reserved, not an unhandled rejection"
   const runner = fakeRunner("organize", async () => {
     throw new Error("boom during finalize");
   });
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]) });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]) });
   launchDueRuns(c);
   await Promise.allSettled([...c.roleInFlight]);
   await waitFor(() => c.roleInFlight.size === 0, "the rejected task to leave the bucket");
@@ -324,7 +290,7 @@ test("a warning whose event write throws is reported to stderr, not left as an u
   const runner = fakeRunner("organize", async () => {
     throw new Error("boom during finalize");
   });
-  const c = ctx({ reasons: new Map([[runner, "scheduled"]]) });
+  const c = launchCtx({ reasons: new Map([[runner, "scheduled"]]) });
   const stderr = captureStderr();
   const rejections: unknown[] = [];
   const onRejection = (reason: unknown): void => {
@@ -359,11 +325,11 @@ test("a wake event that cannot be logged still starts the due run", async () => 
   fs.rmSync(file, { recursive: true, force: true });
   fs.mkdirSync(file, { recursive: true });
   const runner = fakeRunner("clean");
-  const c = ctx({ root, reasons: new Map([[runner, "main moved"]]) });
+  const c = launchCtx({ root, reasons: new Map([[runner, "main moved"]]) });
   // Before the fix this threw EISDIR before the reservation; the run must still start.
   launchDueRuns(c);
   assert.equal(runner.state.running, true, "the reservation is taken despite the unwritable feed");
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(c.roleInFlight.size, 0, "the run finished");
 });
 
@@ -401,7 +367,7 @@ test("a ci run that carries a heal prompt is admitted ahead of every parked role
   });
   assert.equal(roleTier("ci"), 1, "ci otherwise schedules at tier 1, so this is not the role's own tier");
 
-  const c = ctx({ root, semaphore });
+  const c = launchCtx({ root, semaphore });
   // Poll 1: only the maintenance waiter is due; it parks behind the held permit.
   launchDueRuns({ ...c, reasons: new Map([[clean, "scheduled"]]) });
   // Poll 2: a work waiter parks ahead of clean at its own tier 0.
@@ -410,7 +376,7 @@ test("a ci run that carries a heal prompt is admitted ahead of every parked role
   launchDueRuns({ ...c, reasons: new Map([[ciHeal, "scheduled"]]) });
   held.release(); // free the one permit: it goes to the lowest-tier waiter first
 
-  await settle(c);
+  await settleLaunch(c);
   assert.deepEqual(started, ["ci", "feature", "clean"], "the heal run is admitted ahead of the parked work and maintenance waiters");
 
   // A ci run with an empty inbox (no heal prompt) keeps its own tier-1 slot: it parks behind
@@ -427,11 +393,11 @@ test("a ci run that carries a heal prompt is admitted ahead of every parked role
     started2.push("ci");
     return { result: "changed" };
   });
-  const c2 = ctx({ root: root2, semaphore: semaphore2 });
+  const c2 = launchCtx({ root: root2, semaphore: semaphore2 });
   launchDueRuns({ ...c2, reasons: new Map([[clean2, "scheduled"]]) });
   launchDueRuns({ ...c2, reasons: new Map([[ciPlain, "scheduled"]]) });
   held2.release();
-  await settle(c2);
+  await settleLaunch(c2);
   assert.deepEqual(started2, ["clean", "ci"], "a heal-less ci run waits behind the parked tier-1 waiter");
 });
 
@@ -449,12 +415,12 @@ test("a run that ended undeclared or before any reply suspects the pair it start
   const runners = outcomes.map((o, i) =>
     fakeRunner(`r${i}`, async () => o, { roles: {}, provider: "local", model: `m${i}` }),
   );
-  const c = ctx({
+  const c = launchCtx({
     reasons: new Map(runners.map((r) => [r, "scheduled"])),
     suspectPair: (pair) => suspected.push(pair),
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.deepEqual(suspected.sort(), ["local/m0", "local/m1"]);
 });
 
@@ -490,12 +456,12 @@ test("a due review run reserves its runner, runs through reviewRun, and clears i
   const entry = queuedReview(root, "abc1234", "improve");
   const runner = reviewRunner("improve");
   runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
-  const c = ctx({ root, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
+  const c = launchCtx({ root, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
   launchDueRuns(c);
   assert.equal(runner.state.running, true, "the review reserves its runner before the permit");
   assert.ok(typeof runner.state.parkedSince === "number", "a review parks while it waits");
   assert.equal(c.roleInFlight.size, 1, "the review runs in the role-in-flight bucket");
-  await settle(c);
+  await settleLaunch(c);
   assert.deepEqual(runner.calls, [entry], "the review ran through the runner's reviewRun arm");
   assert.equal(runner.state.reviewClaim, undefined, "the claim is cleared when the review run begins");
   assert.equal(runner.state.running, true, "a started run keeps its reservation");
@@ -522,7 +488,7 @@ test("a review run waits for a busy team's next permit ahead of a queued role ru
     order.push("role");
     return { result: "no_change" };
   });
-  const c = ctx({
+  const c = launchCtx({
     root,
     semaphore,
     reasons: new Map<RoleRunner, string | undefined>([
@@ -535,7 +501,7 @@ test("a review run waits for a busy team's next permit ahead of a queued role ru
   await sleep(10);
   assert.deepEqual(order, [], "nothing starts while the only permit is busy");
   held.release();
-  await settle(c);
+  await settleLaunch(c);
   assert.deepEqual(order, ["review", "role"], "the freed permit runs the review ahead of the queued role run");
 });
 
@@ -547,14 +513,14 @@ test("a review turned away at its permit releases the claim and hands the reserv
   const entry = queuedReview(root, "abc1234", "improve");
   const runner = reviewRunner("improve");
   runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
-  const c = ctx({
+  const c = launchCtx({
     root,
     reasons: new Map([[runner, "review"]]),
     reviews: new Map([[runner, entry]]),
     reviewStartHeld: () => true,
   });
   launchDueRuns(c);
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(runner.calls.length, 0, "the closed gate ran no review");
   assert.equal(runner.state.running, false, "the reservation is handed back");
   assert.equal(runner.state.reviewClaim, undefined, "the claim is released for the next owner");
@@ -571,12 +537,12 @@ test("a review whose entry settled meanwhile turns away at its permit", async ()
   const held = await semaphore.acquireLease(0);
   const runner = reviewRunner("improve");
   runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
-  const c = ctx({ root, semaphore, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
+  const c = launchCtx({ root, semaphore, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
   launchDueRuns(c);
   await sleep(10);
   settlePostReview(root, entry.commit, null);
   held.release();
-  await settle(c);
+  await settleLaunch(c);
   assert.equal(runner.calls.length, 0, "the settled commit is not reviewed");
   assert.equal(runner.state.reviewClaim, undefined, "the claim is released");
   assert.equal(semaphore.canLeaseAtOnce(0), true, "the permit is free again");
