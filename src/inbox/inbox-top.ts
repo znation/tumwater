@@ -1,5 +1,4 @@
 import path from "node:path";
-import { renameSync } from "node:fs";
 import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
 import { highestStampName, lowestStampName, queueFileStamps, removeQueueFile } from "../files/file-queue.js";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
@@ -7,7 +6,7 @@ import { roleInboxDir } from "../paths.js";
 import { roleLabel } from "../roles/role-labels.js";
 import { assertQueueFileName } from "./inbox-cancel.js";
 import { promptIdFor, promptPreview, queuedFileAtPosition, queuedFiles } from "./inbox.js";
-import { movePromptImages, stripVanishedImageReferences } from "./inbox-attachments.js";
+import { movePromptImages, movePromptImagesBack, stripVanishedImageReferences } from "./inbox-attachments.js";
 
 /** The reorder half of the prompt queues: moving one queued prompt to the head of its role's
  * inbox (`tumwater prompt --top <n>` and, addressed by queue-file basename, the dashboard's
@@ -78,13 +77,7 @@ function moveFileToStem<T extends "topped" | "bottomed">(
     } catch {
       // Best effort: the original error is the one the caller sees.
     }
-    for (const m of moved.moves) {
-      try {
-        renameSync(m.to, m.from);
-      } catch {
-        // Best effort: the original error is the one the caller sees.
-      }
-    }
+    movePromptImagesBack(moved.moves);
     throw err;
   }
   logEventBestEffort(root, { source: role, type, promptId, preview: promptPreview(carried) });

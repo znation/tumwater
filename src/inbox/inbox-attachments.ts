@@ -265,7 +265,8 @@ export function imageReferencePaths(text: string): string[] {
  * and record. Each attachment moves on its own: one file that is gone or cannot be renamed is
  * left in place and named in `problem`, while the attachments around it still move, so a
  * single missing or unmovable file cannot strand the rest under a stem no queue file names.
- * `moves` lists each rename done, so a caller whose later write fails can move them back. */
+ * `moves` lists each rename done, so a caller whose later write fails can move them back with
+ * movePromptImagesBack. */
 export function movePromptImages(
   fromFile: string,
   toFile: string,
@@ -315,6 +316,21 @@ export function movePromptImages(
     problem: problems.length > 0 ? problems.join("; ") : null,
     moves,
   };
+}
+
+/** The undo half of `movePromptImages`: put each recorded rename back under its old stem,
+ * best effort per attachment — one rename that fails is left where it is and never rethrows,
+ * because the caller's own original error (the failed queue write) is the one the caller sees.
+ * Both rollback sites use it — inbox-top.ts's moveFileToStem and pending-prompt.ts's
+ * enqueueCarryingImages — so the move-back policy lives beside the move it undoes. */
+export function movePromptImagesBack(moves: readonly { from: string; to: string }[]): void {
+  for (const m of moves) {
+    try {
+      fs.renameSync(m.to, m.from);
+    } catch {
+      // Best effort: the caller's original error is the one that surfaces.
+    }
+  }
 }
 
 /** The prompt text without its `[image attached: …]` reference lines, trailing blank lines
