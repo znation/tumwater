@@ -350,6 +350,11 @@ export async function reviewRunPhase(
   s.phase = "review";
   s.reviewing = entry.commit;
   s.imageRerouteActive = false;
+  // The run_end error field describes THIS run, like every run: the authoring pipeline clears
+  // lastError at its start (run-resume.ts's readPriorMergeFailure — run-finalize.ts relies on
+  // nothing foreign preceding the run), so the review arm clears it too before beginRun's save:
+  // a review of a healthy commit must not log a prior run's failure as its own.
+  s.lastError = undefined;
   const cfg = scheduleConfigForRole(ctx.config, ctx.role, false);
   // Main's head as this run starts: the same finalize-time head rule the authoring pipeline
   // uses (run-finalize.ts's startHead).

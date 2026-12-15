@@ -1937,6 +1937,9 @@ function reviewRunRepo(role: string): { root: string; commit: string; entry: Pos
 test("the review-run arm reviews its merged commit as a run of kind review", async () => {
   const { root, commit, entry } = reviewRunRepo("feature");
   const h = reviewRunHarness(root, "feature", async () => ({ ok: true, verdictText: "VERDICT: approve\n1. fine" }));
+  // A prior run's error must not ride this run's run_end: the review arm clears lastError at
+  // its start, as the authoring pipeline does (run-resume.ts's readPriorMergeFailure).
+  h.state.lastError = "a prior authoring run's failure";
   const outcome = await reviewRunPhase(h.ctx, entry, h.hooks);
   assert.equal(outcome.result, "no_change", "an approval changes nothing");
   assert.equal(outcome.reviewCommit, commit, "the outcome carries the reviewed sha");
@@ -1959,6 +1962,7 @@ test("the review-run arm reviews its merged commit as a run of kind review", asy
   assert.equal(ends[0]!.kind, "review");
   assert.equal(ends[0]!.commit, commit);
   assert.equal(ends[0]!.result, "no_change");
+  assert.equal(ends[0]!.error, undefined, "the run_end error describes this run, not the prior one");
   assert.equal(eventsOfType(root, "review_start").length, 1, "the reviewer seam ran under the run");
   // The review-run markers cleared; the authoring record is untouched (part 2a's isolation).
   assert.equal(h.state.phase, undefined);
