@@ -148,6 +148,42 @@ export async function fileAndAnnounce(
   await announceFiled(root, command, file(positionals), role, wakeText, json);
 }
 
+/** The shared parse-and-gate shell of the position-flag backlog commands (`--cancel`,
+ * `--retire`, `--release`, `--top`, `--bottom`): scan the one valued position flag and the
+ * `--json` boolean through scanPositionArgs (the usage example is the flag's own, `--<flag> 2`),
+ * refuse any other token through rejectUnknownArgs with the command's empty valid-flag list —
+ * the position flag and `--json` are the whole vocabulary and the scan consumes both — require
+ * the position through the shared plain-decimal rule (requirePositionFlag, cli-args.ts), and run
+ * the ready-repo gate every backlog write runs. That order — scan, unknown-argument gate,
+ * position, repo gate — is the order all five shells run in. Returns the `--json` flag and the
+ * parsed position for the caller's write and announcement. */
+async function parsePositionAndGate(
+  root: string,
+  command: string,
+  args: string[],
+  flag: string,
+): Promise<{ json: boolean; position: number }> {
+  const { json, position: scanned, rest } = scanPositionArgs(args, flag, `${flag} 2`);
+  rejectUnknownArgs(command, rest, []);
+  const position = requirePositionFlag(command, flag, scanned);
+  await requireReadyRepo(root);
+  return { json, position };
+}
+
+/** The one home of an operator backlog write's commit, shared by every `*AndAnnounce` shell in
+ * this module (announceFiled's File, cancel's Cancel, retire's Retire, release's Release, top's
+ * Prioritize, bottom's Defer and edit's Edit): warn on an uncommitted worktree
+ * (warnIfUncommitted), then commit the touched file on main under the `<Verb> <command>:
+ * <title>` subject, so the subject wording and the warning cannot drift between commands. */
+async function commitBacklogEditOnMain(
+  root: string,
+  command: string,
+  verb: string,
+  touched: { file: string; title: string },
+): Promise<void> {
+  warnIfUncommitted(await commitOperatorBacklogEdit(root, touched.file, stampedSubject("operator", `${verb} ${command}: ${touched.title}`)), touched.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+}
+
 /** The tail both fileAndAnnounce forms share: commit the entry on main, wake the `role`
  * role with the filed entry's title, then print the confirmation (the wake line rides the
  * prose output only). */
@@ -159,7 +195,7 @@ async function announceFiled(
   wakeText: (title: string) => string,
   json: boolean,
 ): Promise<void> {
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, filed.file, stampedSubject("operator", `File ${command}: ${filed.title}`)), filed.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "File", filed);
   const wake = submitRolePromptAndWake(root, role, wakeText(filed.title));
   sayFiled(command, filed, json);
   if (!json) say(wake);
@@ -178,18 +214,12 @@ export async function cancelAndAnnounce(
   command: string,
   cancel: (n: number) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--cancel", "--cancel 2");
-  // rejectUnknownArgs names both a stray positional and an unknown flag, with this command's
-  // (empty) valid-flag list — the vocabulary a cancel invocation accepts is exactly --cancel
-  // and --json, both consumed above.
-  rejectUnknownArgs(command, rest, []);
-  const position = requirePositionFlag(command, "--cancel", scanned);
-  await requireReadyRepo(root);
+  const { json, position } = await parsePositionAndGate(root, command, args, "--cancel");
   // Snapshot the claims first: the orchestrator may release the claim once the heading leaves.
   const claims = allLiveClaims(root);
   const removed = cancel(position);
   const workingOn = claims.get(entryKey(removed.title)) ?? null;
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, removed.file, stampedSubject("operator", `Cancel ${command}: ${removed.title}`)), removed.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Cancel", removed);
   const released = command === "plan" ? plansReleasedBy(plannedPlanEntries(root), removed.title) : [];
   if (json) sayJson({ file: removed.file, title: removed.title, ...(workingOn === null ? {} : { workingOn }), ...(released.length === 0 ? {} : { released }) });
   else {
@@ -245,14 +275,9 @@ export async function retireAndAnnounce(
   retire: (n: number, reason?: string | null) => { file: string; title: string; retiredOn: string },
 ): Promise<void> {
   const { reason, rest: withoutReason } = peelReasonFlag(command, args);
-  const { json, position: scanned, rest } = scanPositionArgs(withoutReason, "--retire", "--retire 2");
-  // rejectUnknownArgs names both a stray positional and an unknown flag; any token that is not
-  // --retire/--json/--reason (all consumed above) is refused here.
-  rejectUnknownArgs(command, rest, []);
-  const position = requirePositionFlag(command, "--retire", scanned);
-  await requireReadyRepo(root);
+  const { json, position } = await parsePositionAndGate(root, command, withoutReason, "--retire");
   const retired = retire(position, reason ?? undefined);
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, retired.file, stampedSubject("operator", `Retire ${command}: ${retired.title}`)), retired.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Retire", retired);
   if (json)
     sayJson({ file: retired.file, title: retired.title, retiredOn: retired.retiredOn, ...(reason === null ? {} : { reason }) });
   else say(`retired ${command} in ${retired.file}: ${retired.title}`);
@@ -273,12 +298,9 @@ export async function releaseAndAnnounce(
   release: (n: number) => { file: string; title: string; lifted: LiftableHold },
   role: string,
 ): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--release", "--release 2");
-  rejectUnknownArgs(command, rest, []);
-  const position = requirePositionFlag(command, "--release", scanned);
-  await requireReadyRepo(root);
+  const { json, position } = await parsePositionAndGate(root, command, args, "--release");
   const released = release(position);
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, released.file, stampedSubject("operator", `Release ${command}: ${released.title}`)), released.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Release", released);
   const holds = backlogHolds(root);
   const hold = (command === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
   const wake = hold === null ? requestWake(root, [role]) : "";
@@ -301,12 +323,9 @@ export async function topAndAnnounce(
   command: "bug" | "plan",
   top: (n: number) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--top", "--top 2");
-  rejectUnknownArgs(command, rest, []);
-  const position = requirePositionFlag(command, "--top", scanned);
-  await requireReadyRepo(root);
+  const { json, position } = await parsePositionAndGate(root, command, args, "--top");
   const moved = top(position);
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, moved.file, stampedSubject("operator", `Prioritize ${command}: ${moved.title}`)), moved.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Prioritize", moved);
   const holds = backlogHolds(root);
   const hold = (command === "bug" ? holds.bugs : holds.plans)[0] ?? null;
   if (json) sayJson({ file: moved.file, title: moved.title, ...(hold === null ? {} : { hold }) });
@@ -326,12 +345,9 @@ export async function bottomAndAnnounce(
   command: "bug" | "plan",
   bottom: (n: number) => { file: string; title: string },
 ): Promise<void> {
-  const { json, position: scanned, rest } = scanPositionArgs(args, "--bottom", "--bottom 2");
-  rejectUnknownArgs(command, rest, []);
-  const position = requirePositionFlag(command, "--bottom", scanned);
-  await requireReadyRepo(root);
+  const { json, position } = await parsePositionAndGate(root, command, args, "--bottom");
   const moved = bottom(position);
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, moved.file, stampedSubject("operator", `Defer ${command}: ${moved.title}`)), moved.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Defer", moved);
   if (json) sayJson({ file: moved.file, title: moved.title });
   else say(`moved ${command} to the bottom of ${moved.file}: ${moved.title}`);
 }
@@ -445,7 +461,7 @@ async function announceEdited(
   json: boolean,
   edited: { file: string; title: string },
 ): Promise<void> {
-  warnIfUncommitted(await commitOperatorBacklogEdit(root, edited.file, stampedSubject("operator", `Edit ${command}: ${edited.title}`)), edited.file); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+  await commitBacklogEditOnMain(root, command, "Edit", edited);
   const holds = backlogHolds(root);
   const hold = (command === "bug" ? holds.bugs : holds.plans)[position - 1] ?? null;
   if (json) sayJson({ file: edited.file, title: edited.title, ...(hold === null ? {} : { hold }) });
