@@ -333,26 +333,21 @@ export function seamFree(
   catalog: OpencodeCatalogCache | null = null,
 ): boolean {
   const backend = seamAgent(seam);
-  // One free-ness rule per backend: pi's pair price, the subscription account a backend bills
-  // (claude today), opencode's catalog, and nothing for any other backend (its spend could
-  // still reach the cap, so the badge must not read n/a). The opencode arm reads the
-  // gateway-qualified id (part 6b/7) and changes the pi and subscription arms nothing.
+  // One free-ness rule per backend: pi's pair price, the subscription account a backend
+  // bills (claude and codex today), opencode's catalog, and nothing for any other backend
+  // (its spend could still reach the cap, so the badge must not read n/a). The opencode arm
+  // reads the gateway-qualified id (part 6b/7) and changes the pi and subscription arms nothing.
   switch (backend) {
     case "pi":
       return pairFree(providers, seam.provider, seam.model);
-    case "claude": {
-      // The generic subscription arm: read the seam's own backend's account (today always
-      // "claude") so a future subscription backend is judged by its own lookup, not a captured
-      // one. A subscription that is spending into overage is NOT free.
-      const account = accounts(seamAgent(seam));
-      return account?.billing === "subscription" && !accountUsesOverage(account);
-    }
+    case "claude":
     case "codex": {
-      // The same subscription arm for codex (part 8/9): read the seam's own backend's account
-      // ("codex") so a codex seam is free while it bills a ChatGPT subscription and is not
-      // spending into overage. API-key billing — which this build refuses at the startup gate —
-      // and an absent account read NOT free, so the badge never reads n/a while spend it cannot
-      // see could still reach the cap.
+      // The one subscription arm, shared by claude (part 2a/9) and codex (part 8/9): read the
+      // seam's own backend's account so a subscription backend is judged by its own lookup, not
+      // a captured one — a seam is free while it bills a subscription (ChatGPT for codex) and
+      // is not spending into overage. API-key billing — which this build refuses at the startup
+      // gate — and an absent account read NOT free, so the badge never reads n/a while spend it
+      // cannot see could still reach the cap.
       const account = accounts(seamAgent(seam));
       return account?.billing === "subscription" && !accountUsesOverage(account);
     }
@@ -427,7 +422,7 @@ export function fallbackModelFree(
  * free when models.json prices it at zero, and everything else counts as NOT free — the badge
  * must never read n/a while spend it is tracking could still reach the cap. With no enabled
  * roles and review off there are no pairs at all, so the team cannot spend and the answer is
- * true. `accounts` names each seam's own backend's subscription account (claude today),
+ * true. `accounts` names each seam's own backend's subscription account (claude and codex today),
  * absent meaning "no subscription", and `catalog` the opencode models cache (absent, an
  * opencode seam reads not free). */
 export function teamModelsFree(
