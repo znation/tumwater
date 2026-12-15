@@ -27,6 +27,7 @@
 // provider schema and validates a call against it (a plain object round-trips both).
 
 import { ctxCwd } from "./ctx-cwd.js";
+import { readContextUsage } from "./context-usage.js";
 
 interface CheckpointParams { done?: string; state?: string; next?: string }
 
@@ -371,7 +372,7 @@ export function buildCheckpointTool(
     parameters: CHECKPOINT_PARAMS,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const decision = checkpointDecision(
-        ctx?.getContextUsage?.(),
+        readContextUsage(ctx),
         currentTurn() - state.lastCheckpointTurn,
       );
       if (!decision.accept) {

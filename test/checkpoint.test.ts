@@ -148,6 +148,18 @@ test("the tool refuses a too-fresh call and says why, and accepts a ready one", 
   assert.ok(!accepted.content[0]!.text.includes("being compacted"), "nothing is compacting yet");
 });
 
+test("the tool tolerates a throwing usage getter, degrading to the turn floor", async () => {
+  // pi's getContextUsage throws when the run has no session yet; readContextUsage turns that
+  // into an unknown reading, and an unknown token count leaves the decision to the turn floor
+  // (checkpointDecision's tested undefined-usage path) instead of erroring the tool call.
+  const ready = { lastCheckpointTurn: -3, requested: false, fields: null } as never;
+  const result = await buildCheckpointTool(ready, () => 3).execute("t", { done: "x" }, undefined, undefined, {
+    getContextUsage: () => { throw new Error("no session"); },
+    compact: () => { throw new Error("must not be called"); },
+  });
+  assert.match(result.content[0]!.text, /recorded/);
+});
+
 // A structural fake of pi's extension API: it records the registrations so the adapter's
 // behaviour (register the tool, serve only a self-requested compaction) can be tested without pi.
 // The `exec` fake returns a fixed status line and no shortstat, so the git block renders through
