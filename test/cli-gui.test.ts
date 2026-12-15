@@ -55,6 +55,19 @@ async function spawnGuiOnFreePort(
   }
 }
 
+/** The ready predicate the default-banner spawnGuiOnFreePort sites share: the child's output
+ * carries the banner line naming its own probed port. The token and all-interfaces tests wait
+ * for their extra lines and build their own predicates. */
+function bannerOnPort(p: number): (out: string) => boolean {
+  return (out) => out.includes(`tumwater gui at http://127.0.0.1:${p}`);
+}
+
+/** GET /api/status from the gui on `port` and hand back the parsed payload — the snapshot the
+ * queue-revision and redeploy tests read off the spawned child. */
+async function statusSnapshot(port: number) {
+  return (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
+}
+
 test("gui --port validates its range instead of listening on an unexpected port", async () => {
   const repo = makeRepo();
   await initProject(repo, "cli gui validation");
@@ -102,7 +115,7 @@ test("gui starts, prints its banner, and --all-interfaces names the LAN exposure
   const { gui: local } = await spawnGuiOnFreePort(
     repo,
     [],
-    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    bannerOnPort,
     "the gui banner",
   );
   try {
@@ -141,11 +154,11 @@ test("the served /api/status carries the merge queue's entries", async () => {
   const { gui, port } = await spawnGuiOnFreePort(
     repo,
     [],
-    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    bannerOnPort,
     "the gui banner",
   );
   try {
-    const snap = await (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
+    const snap = await statusSnapshot(port);
     assert.equal(snap.mergeQueue.depth, 2);
     assert.deepEqual(
       snap.mergeQueue.entries.map((e: { role: string; sha: string; run: number; summary: string; enqueuedAt: number }) =>
@@ -170,11 +183,11 @@ test("the served /api/status carries a re-submitted entry's revision fields, and
   const { gui, port } = await spawnGuiOnFreePort(
     repo,
     [],
-    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    bannerOnPort,
     "the gui banner",
   );
   try {
-    const snap = await (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
+    const snap = await statusSnapshot(port);
     const first = snap.mergeQueue.entries[0];
     const second = snap.mergeQueue.entries[1];
     assert.equal("revisionRound" in first, false, "a fresh entry carries no revisionRound");
@@ -283,7 +296,7 @@ test("a probed port taken before the gui binds is retried on a fresh port", asyn
     const { gui, port } = await spawnGuiOnFreePort(
       repo,
       ["--all-interfaces"],
-      (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+      bannerOnPort,
       "the gui banner",
       async () => picks.shift() ?? freeTcpPort(),
     );
@@ -430,7 +443,7 @@ test("the gui reloads onto a newer build: closes, re-execs, re-binds the same po
 
   try {
     await waitFor(() => banners() >= 1, "the first gui banner");
-    const first = await (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
+    const first = await statusSnapshot(port);
     assert.equal(first.serverBuildSha, startupSha, "the first server reports the startup stamp");
 
     // The redeploy: main moves and its build is stamped into dist/ in place, like redeploy.ts's
@@ -443,7 +456,7 @@ test("the gui reloads onto a newer build: closes, re-execs, re-binds the same po
     let reloaded: { serverBuildSha?: string | null } | undefined;
     for (let i = 0; i < 50; i++) {
       try {
-        const body = await (await fetch(`http://127.0.0.1:${port}/api/status`)).json();
+        const body = await statusSnapshot(port);
         if (body.serverBuildSha === reloadedSha) {
           reloaded = body;
           break;
@@ -648,7 +661,7 @@ test("gui stops on Ctrl+C: SIGINT ends the serve loop instead of wedging the ter
   const { gui, port } = await spawnGuiOnFreePort(
     repo,
     [],
-    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    bannerOnPort,
     "the banner",
   );
   gui.child.kill("SIGINT");
@@ -674,7 +687,7 @@ test("gui publishes its bind record in state/gui.json while it listens, removed 
   const { gui, port } = await spawnGuiOnFreePort(
     repo,
     [],
-    (p) => (b) => b.includes(`tumwater gui at http://127.0.0.1:${p}`),
+    bannerOnPort,
     "the banner",
   );
   // The listen writes the record before resolving, and the banner prints after the resolve:
