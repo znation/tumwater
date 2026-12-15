@@ -14,6 +14,10 @@ import { exitCode, spawnCli } from "./helpers/cli-harness.js";
 import { sleep } from "./helpers/wait.js";
 import { onlyCleanRole } from "./helpers/start-live-harness.js";
 import { readJson } from "./helpers/json-read.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { parseHelpBraceList, type HelpBraceList } from "./helpers/help-brace-lists.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // `tumwater start`'s two live run modes: the `--for` bounded window that stops itself at its
 // deadline, and `--gui`, which serves the browser dashboard from the supervisor so it outlives
@@ -40,6 +44,26 @@ function exitWaitMessage(what: string, code: number | null, out: string): string
   return code === null
     ? `${what} did not exit within ${EXIT_BUDGET_MS / 1000}s of the deadline (a hang or an over-long drain); output so far:\n${out}`
     : `${what} exited ${code} instead of 0; output so far:\n${out}`;
+}
+
+/** The start topic's --json brace list one clause carries: all three lists parsed with the
+ * keys-only family's annotation-aware parser — loud on a count other than three, so a stanza
+ * rewording that breaks the extraction fails here, never passing silently — and the clause's
+ * own list taken as the first {…} span at or after its anchor, so a list that moved across
+ * clauses is never mistaken for this document's. The file's runs go through the `run` alias,
+ * and helpTopic("run") is helpTopic("start") (test/help.test.ts pins the alias). */
+function startClauseList(anchor: string): HelpBraceList {
+  const topic = oneLine(helpTopic("start")!);
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 3,
+    `help start carries ${lists.length} brace lists, expected exactly three`,
+  );
+  const from = topic.indexOf(anchor);
+  assert.ok(from !== -1, `the start topic no longer carries its "${anchor}" clause`);
+  const match = /\{([^{}]*)\}/.exec(topic.slice(from));
+  assert.ok(match, `the "${anchor}" clause carries no brace list`);
+  return parseHelpBraceList(match[1]!);
 }
 /** True when nothing is listening on `port` on loopback — the live test can then let `run --gui`
  * bind it and can confirm it is free again after teardown. */
@@ -180,6 +204,16 @@ test("run --for --json prints one JSON object and no banner or event stream", as
     assert.equal(typeof parsed.total.runs, "number");
     assert.equal(typeof parsed.covered, "boolean");
     assert.ok(Array.isArray(parsed.roles));
+    // The keys-only family's drift check for the window report: the --for clause's brace
+    // list deepEquales the document's keys in the emitter's insertion order — a renamed
+    // or added top-level key reddens this through the drift message.
+    const windowList = startClauseList("--for --json prints");
+    assertFieldListDrift(
+      "help start's --for --json brace list",
+      "a `run --for --json` run's payload keys",
+      windowList.keys,
+      Object.keys(parsed),
+    );
     const out = s.out();
     assert.ok(!out.includes("tumwater running on branch"), `no banner in json output:\n${out}`);
     assert.ok(!out.includes("deadline reached — stopping"), `no deadline prose in json output:\n${out}`);

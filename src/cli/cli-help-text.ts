@@ -30,7 +30,9 @@ Usage:
                                    Ctrl+C finishes current work, then stops);
                                    --detach launches the team in the background — this terminal
                                    exits once the team is up, its output appends to
-                                   .tumwater/log/start.log, and \`tumwater stop\` stops it;
+                                   .tumwater/log/start.log, and \`tumwater stop\` stops it; with
+                                   --json the launch acks { command, status, log, pid (pid only
+                                   when the launch started) };
                                    --detach refuses --once and --role (it combines with --gui,
                                    --port, --all-interfaces, --token and --for);
                                    --once does one round of runs, finishes the
@@ -38,10 +40,10 @@ Usage:
                                    exits 3 when a run ended in error, review failed,
                                    a merge conflicted or was blocked;
                                    --once --role <id>[,<id>...] limits that round to the listed roles;
-                                   --once --json prints the round's totals, per-result counts, skipped roles and failures as one JSON object on stdout (no banner or event stream) (the --once report; --json is refused without --once or --for);
+                                   --once --json prints the round's { runs, outcomes, skipped, failures } as one JSON object on stdout (no banner or event stream) (the --once report; --json is refused without --once or --for);
                                    --for <duration> runs for that window then finishes current work, prints a per-role summary
                                    (one window across self-redeploys),
-                                   --for --json prints the window's per-role summary as one JSON object on stdout at exit (no banner or event stream); --json with --gui is refused;
+                                   --for --json prints the window report { window, covered, roles, total } as one JSON object on stdout at exit (no banner or event stream); --json with --gui is refused;
                                    and exits like Ctrl+C would (for an overnight
                                    trial, a demo, a CI step);
                                    --gui also serves the browser dashboard at

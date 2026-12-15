@@ -5,6 +5,71 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Extend the keys-only field-list check to `tumwater start`'s three `--json` documents: amend the start stanza so each document's top-level keys sit in one brace list — the `--detach` ack's `{ command, status, log, pid (pid only when the launch started) }`, the `--once` round report's `{ runs, outcomes, skipped, failures }` in place of the "totals, per-result counts, skipped roles and failures" prose, and the `--for` window report's `{ window, covered, roles, total }` — then deepEqual each measured document's keys against its list in insertion order, the detach ack's failed arm against the base list (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the start stanza, with no hunk overlap, and part 4/5 is blocked behind 2d/5 anyway — and of the doctor keys-only entry merged 6b4522a70, which takes the doctor stanza and test/doctor.test.ts, same file different stanza, no hunk overlap; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to start/run's --json documents — the family's landed entries (init/questions, bug/plan, backlog, history summary, prompt, role, notify --test, the operator acks, diff, reviews, quarantine, logs, retire, salvage, config, wake, issues, reclaim) each took their own command or topic, and the doctor entry's own independence note names test/cli-start-once.test.ts as start's behavior-side pin, not a keys-only extension; anchors verified at main 38d5cddef — the start stanza's three clauses and its zero brace spans (src/cli/cli-help-text.ts), OnceReport's literal and windowReport (src/cli/cli-start-summary.ts; the round and window documents' two sayJson calls in src/cli/cli-start.ts), reportDetachedStart's doc literal and DetachedStartOutcome's optional pid (src/cli/cli-start-detach.ts), the three measuring fixtures (test/cli-start-once.test.ts's "run --once --json prints one JSON object and no banner or event stream", test/cli-start-window.test.ts's "run --for --json prints one JSON object and no banner or event stream", test/start-detach.test.ts's "start --detach --json prints the one acknowledgement object" and its failed-launch case), parseHelpBraceList in test/helpers/help-brace-lists.ts and assertFieldListDrift in test/helpers/field-list-drift.ts, helpTopic("run") === helpTopic("start") — run is start's hidden alias (test/help.test.ts) — and the two pins that read the synopsis line and the docs rows rather than the topic's brace lists (test/help.test.ts's start usage-line match and test/docs-cli-start-flags.test.ts's block-text claim); touches src/cli/cli-help-text.ts test/cli-start-once.test.ts test/cli-start-window.test.ts test/start-detach.test.ts — done 2026-12-15 by the feature role
+
+**Goal.** The three documents `tumwater start --json` prints — the `--detach` launch ack, the
+`--once` round report and the `--for` window report — are the contract a cron/CI caller parses,
+but the help topic enumerates none of their keys: the `--once --json` clause describes them in
+prose ("the round's totals, per-result counts, skipped roles and failures"), the `--for --json`
+clause names only "the window's per-role summary", and the `--detach` clause never mentions its
+ack — so a top-level key added or renamed ships silent on the help side, the drift class the
+keys-only family was built to stop. The payloads are pinned behavior-side —
+test/cli-start-once.test.ts deepEquales the round document's four fields,
+test/cli-start-window.test.ts parses the window document off a real `run --for 3s --json` run,
+test/start-detach.test.ts asserts the ack's command, status, pid and log — but no test ties the
+topic to them; the doctor entry won doctor's conditional-slot payload, and start's three
+documents are the family's next surface.
+
+**Approach.** Two parts. (1) Amend the start stanza's three clauses in src/cli/cli-help-text.ts —
+the stanza carries no `{…}` span today, so the family's flat brace-list extraction stays
+unambiguous: the `--once --json` clause's prose enumeration becomes
+`{ runs, outcomes, skipped, failures }` (OnceReport's literal order), the `--for --json` clause
+names `{ window, covered, roles, total }` (WindowReport's literal order — the rows' conditional
+`cutOffRuns` sits below the family's top-level tie), and the `--detach` clause gains the ack's
+`{ command, status, log, pid (pid only when the launch started) }` (reportDetachedStart builds
+{command, status, log} and appends pid only when the launch started). Each (…) annotation starts
+with the slot name it carries, the shape parseHelpBraceList reads; the synopsis line stays
+untouched. (2) Add one keys-only check per document, each in the file whose fixture already
+measures it: parse the three lists out of oneLine(helpTopic("start")!) with the family's
+extraction (/\{[^{}]*\}/ spans through parseHelpBraceList — oneLine from
+test/helpers/oracles.ts), assert the count loudly (three lists — a stanza rewording that breaks
+the extraction fails at every check, never passing silently), take the file's own list by its
+clause position (the detach ack's list sits in the `--detach` clause ahead of the two round
+clauses, the once list in the `--once --json` clause, the window list in the `--for --json`
+clause), and deepEqual the measured document's keys against it in insertion order through
+assertFieldListDrift: the once check through the file's existing `run --once --json` CLI run, the
+window check through its `run --for --json` run, the detach check through its started ack against
+the full list and its failed-launch ack against the base — the list's keys minus the conditional
+pid — the way the config entry's base and full arms work. The CLI tests invoke the `run` alias;
+helpTopic("run") is helpTopic("start"), so each check parses the start topic. No src behavior
+change: the three emitters — cli-start.ts's two sayJson calls and cli-start-detach.ts's doc —
+are untouched, both round documents carry fixed top-level keys, and the ack's only conditional
+key is pid.
+
+**Files touched.** src/cli/cli-help-text.ts (the start stanza's three clauses),
+test/cli-start-once.test.ts, test/cli-start-window.test.ts and test/start-detach.test.ts. No
+docs/cli.md edit — the docs-cli-start-flags pin reads docs/cli.md's own block text ("the round's
+totals, per-result counts, skipped roles and failures"), never the help topic's brace lists, and
+stays green; no docs/invariants.md edit — no invariants section pins the three documents'
+top-level keys, and the test-only tie changes no guarantee.
+
+- `tumwater help start` prints the three brace lists above, each naming its document's top-level
+  keys in the emitter's insertion order, `pid` the only conditional annotation, the synopsis line
+  unchanged.
+- A rename or added top-level key in onceReport, windowReport or reportDetachedStart's doc
+  reddens its file's check through assertFieldListDrift's drift wording, the failure naming the
+  drifted list.
+- A stanza edit leaving fewer than three brace lists, or moving one across clauses, fails the
+  extraction-count assertion in all three files' checks, and the position mismatch reddens the
+  deepEquals too.
+- The detach check's two arms hold: the started ack's keys deepEqual the full list and the
+  failed-launch ack's deepEqual the base list — pid appended unconditionally, or absent from the
+  started arm, reddens the check.
+- The three files' existing --json tests pass unchanged — the documents themselves are untouched
+  — and the project's gate is green.
+
+**Built note (feature role 2026-12-15).** Built as planned, with two implementation choices recorded. The clause-position selection is a per-file local startClauseList(anchor) helper: it parses all three of the start topic's brace lists out of oneLine(helpTopic("start")!) — loud on a count other than three, so a rewording that breaks the extraction fails in every check — and takes the file's own list as the first {…} span at or after the clause's anchor text, so a list that moved across clauses reddens the deepEquals instead of passing on an index. The three checks extend the files' existing --json tests and reuse their CLI runs, the approach's own wording ("through the file's existing … run"): the once and window checks deepEqual their clause's list keys against the measured document's keys, and the detach file's started arm deepEquales the full list (asserting the conditional set [pid]) while its failed-launch arm deepEquales the list's keys minus the conditional pid. The --for clause's "the window's per-role summary" prose becomes "the window report { window, covered, roles, total }" — the plan's "names" — while the prose path's own per-role summary clause above it is untouched; the --detach clause gains "with --json the launch acks { command, status, log, pid (pid only when the launch started) }". The three emitters, docs/cli.md and docs/invariants.md are untouched, as planned; files touched are exactly the plan's four.
+
 ### Extend the keys-only field-list check to `tumwater doctor`'s `--json` payloads: amend the doctor stanza so the one-shot report object's top-level keys sit in one annotation-aware brace list — `{ header, checks, routing, verdict, leftoverRetire (leftoverRetire only when --retire-leftovers was asked), brokenPinDrop (brokenPinDrop only when --drop-broken-pins was asked), resyncInstall (resyncInstall only when --resync-install was asked), backlogCommit (backlogCommit only when --commit-backlog was asked), orphanKill (orphanKill only when --kill-orphans was asked) }`, the base four first and the five slots in doctorPayload's append order — naming the `routing` key the stanza never mentions and the five repair slots each present only when its flag was asked — and `--list-checks`'s `{ checks }` in place of "the names as a `checks` array" — then deepEqual both lists against the measured payloads' keys in insertion order, the report object against a base run and an all-five-flags run and the array against the list-checks run (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the doctor stanza, with no hunk overlap, and part 4/5 is blocked behind 2d/5 anyway — and of the write-door entry, which takes src/backlog, src/stage and src/cli/cli-backlog.ts and their tests; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to doctor — the family's last named remainder, config's, is done 2026-12-14 — and the check's other unwon commands' payloads are pinned by their own tests: test/status-payload.test.ts for status, the docs-cli-audit-report-* family for report, test/cli-start-once.test.ts for start; anchors verified at main 9097aa451 — DoctorReport's four keys and their order (the interface in src/doctor/doctor-checks.ts; runDoctor's `{ header, checks, routing, verdict }` return in src/doctor/doctor.ts), doctorPayload's slot append order (src/cli/cli-doctor-command.ts — leftoverRetire, brokenPinDrop, resyncInstall, backlogCommit, orphanKill, each gated on its flag by doctorSideEffect), the doctor stanza's --json and --list-checks clauses and its absent braces (src/cli/cli-help-text.ts), test/doctor.test.ts's field-by-field --json test and its two helpTopic("doctor") matches, the hermetic repair-flag CLI runs in test/doctor-reap.test.ts and test/doctor-reap-refs.test.ts, parseHelpBraceList in test/helpers/help-brace-lists.ts and assertFieldListDrift in test/helpers/field-list-drift.ts, and docs/cli.md's Audit row's keyless "--json prints the report as JSON, for scripts") — done 2026-12-15 by the feature role
 
 **Goal.** The keys-only family's guarantee — a help topic's field list deepEqualed against the

@@ -18,6 +18,10 @@ import { onlyCleanRole } from "./helpers/start-live-harness.js";
 import { withIdlePi, withPi } from "./fakes/fake-pi.js";
 import { cli } from "./helpers/cli-harness.js";
 import { waitFor } from "./helpers/wait.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { parseHelpBraceList, type HelpBraceList } from "./helpers/help-brace-lists.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // `tumwater start --detach` (Paseo ACP part 2b): the launcher spawns the team in the background
 // (output appended to .tumwater/log/start.log), exits once teamLiveness reads running, and the
@@ -32,6 +36,26 @@ function allRolesDisabled(repo: string): void {
   const cfg = defaultConfig();
   for (const role of Object.values(cfg.roles)) role.enabled = false;
   writeConfig(repo, cfg);
+}
+
+/** The start topic's --json brace list one clause carries: all three lists parsed with the
+ * keys-only family's annotation-aware parser — loud on a count other than three, so a stanza
+ * rewording that breaks the extraction fails here, never passing silently — and the clause's
+ * own list taken as the first {…} span at or after its anchor, so a list that moved across
+ * clauses is never mistaken for this document's. helpTopic("run") is helpTopic("start")
+ * (test/help.test.ts pins the alias), so the `run`-invoked siblings measure the same topic. */
+function startClauseList(anchor: string): HelpBraceList {
+  const topic = oneLine(helpTopic("start")!);
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 3,
+    `help start carries ${lists.length} brace lists, expected exactly three`,
+  );
+  const from = topic.indexOf(anchor);
+  assert.ok(from !== -1, `the start topic no longer carries its "${anchor}" clause`);
+  const match = /\{([^{}]*)\}/.exec(topic.slice(from));
+  assert.ok(match, `the "${anchor}" clause carries no brace list`);
+  return parseHelpBraceList(match[1]!);
 }
 
 /** The process group of `pid` (ps -o pgid=), trimmed. */
@@ -126,6 +150,17 @@ test("start --detach --json prints the one acknowledgement object", async () => 
     assert.equal(parsed.status, "started");
     assert.equal(typeof parsed.pid, "number");
     assert.equal(parsed.log, fs.realpathSync(startLogPath(repo)), "the log path (realpathed: the CLI resolves its root through realpath)");
+    // The keys-only family's drift check for the ack: the --detach clause's brace list
+    // deepEquales the started ack's keys in the emitter's insertion order — pid rides the
+    // list's conditional annotation, the only conditional key the three documents carry.
+    const ackList = startClauseList("--detach launches the team in the background");
+    assert.deepEqual(ackList.conditional, ["pid"], "pid is the ack list's only conditional key");
+    assertFieldListDrift(
+      "help start's --detach brace list",
+      "a started `start --detach --json` launch's ack keys",
+      ackList.keys,
+      Object.keys(parsed),
+    );
     const stopped = await cli(repo, "stop");
     assert.equal(stopped.code, 0, `stop (stderr: ${stopped.stderr})`);
     await awaitTeamDown(repo);
@@ -219,6 +254,16 @@ test("start --detach reports a failed launch on the --json and prose paths (both
     assert.equal(doc.log, fs.realpathSync(startLogPath(repo)));
     assert.equal("pid" in doc, false, "a failed launch carries no pid");
     assert.equal("tail" in doc, false, "the log's tail stays off the JSON document");
+    // The failed arm of the drift check: the list's keys minus the conditional pid deepEqual
+    // the failed ack's keys — pid appended unconditionally, or missing from the started arm,
+    // reddens the check.
+    const ackList = startClauseList("--detach launches the team in the background");
+    assertFieldListDrift(
+      "help start's --detach brace list",
+      "a failed `start --detach --json` launch's ack keys",
+      ackList.keys.filter((key) => !ackList.conditional.includes(key)),
+      Object.keys(doc),
+    );
     assert.match(json.stderr, /the child exited \(code \d+\)/);
 
     // The prose path: the log's last lines print on stdout, and the failure names the reason and
