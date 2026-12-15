@@ -168,12 +168,15 @@ Usage:
                                    map or role entry; bare keys replace the whole value.
                                    roles still merges the built-in catalog per entry, so
                                    disable a role with roles.<id>.enabled false, not by
-                                   omitting it. With [--json], set and unset print one
-                                   acknowledgement object instead of the confirmation prose
-                                   — set with status set or unchanged (carrying value) and
-                                   unset with status removed or not_set (carrying oldValue
-                                   when the file held the key, and resolved when the key
-                                   still resolves after removal)
+                                   omitting it. With [--json], each write prints one
+                                   acknowledgement object instead of the confirmation prose —
+                                   set's {command, action:"set", key, value,
+                                   status:"set"|"unchanged", note (note only when the write
+                                   carries one)}, unset's {command, action:"unset", key,
+                                   status:"removed"|"not_set", oldValue (oldValue only when
+                                   the file held the key), resolved (resolved only when the
+                                   key still resolves after removal)}, and edit's
+                                   {command, action:"edit", file, status:"set"|"unchanged"}
   tumwater logs [-f/--follow] [-n N] [--since <duration>] [--until <duration>] [--role <id>[,<id>...]] [--grep <text>] [--type <event type>[,<event type>...]] [--result <class>[,<class>...]] [--count] [--notable] [--json]
                                    Show (and follow) tumwater events; --since shows the
                                    events of the past window (capped at 7d); --until ends that

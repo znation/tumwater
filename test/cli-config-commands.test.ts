@@ -6,6 +6,9 @@ import { cmdConfig, CONFIG_USAGE } from "../src/cli/cli-config-commands.js";
 import { attemptAsync } from "./helpers/exit-capture.js";
 import { readJson } from "./helpers/json-read.js";
 import { makeRepo, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // cmdConfig is the `tumwater config` command's CLI shell around loadConfigSafe and
 // setConfigKey. cli.test.ts drives it end-to-end through the CLI child; these tests pin the
@@ -776,5 +779,131 @@ test("config edit with no --file and no editor fails with the no-editor hint", a
   } finally {
     if (savedVisual !== undefined) process.env.VISUAL = savedVisual;
     if (savedEditor !== undefined) process.env.EDITOR = savedEditor;
+  }
+});
+
+// The config command's --json acks are the contract a script reads when it steers config from
+// a terminal, and the help topic named them only in prose — the stanza's closing sentence
+// described set's and unset's acks, edit's was named nowhere — so nothing on the help side
+// tied any ack to the objects cmdConfig actually emits: a top-level key added to or renamed
+// in an ack shipped silent on the help side, the drift class the keys-only family was built
+// to stop. The check parses the stanza's three brace lists out of oneLine(helpTopic("config")!)
+// with the operator-topics check's extraction — every item reduced to its leading identifier,
+// (...) annotation groups stripped while the conditional key each names rides — and deepEquals
+// the lists against Object.keys of acks measured in-process through cmdConfig on the tmpdir
+// roots the file's fixtures provide, in the insertion order the emitters write: the plain set
+// ack against the base list, the roles write's note-carrying ack against the annotation-
+// extended list, the removed unset's oldValue-and-resolved ack against the full list, the
+// not_set ack against the base, and the edit ack on both the changed and unchanged arms. The
+// measurement calls are the section's own ack tests' calls. No src behavior changes — the
+// emitters are untouched, and the amended stanza names keys the acks already carry.
+
+/** One parsed brace list: `keys` in list order with the annotation groups stripped, and
+ * `conditional` naming the keys the (...) groups carry (set's note, unset's oldValue and
+ * resolved). */
+interface ConfigHelpList {
+  keys: string[];
+  conditional: string[];
+}
+
+/** Reduce one brace-list item to its leading identifier: the text before the first `:`, quote
+ * or whitespace, so `status:"set"|"unchanged"` yields `status` and spaced items still yield
+ * bare names. */
+function configItemKey(item: string): string {
+  return item.trim().split(/[\s:"]/)[0]!;
+}
+
+/** Parse one brace list's content: (...) annotation groups are stripped while the key each
+ * names rides `conditional`; the remainder splits on commas and every item reduces to its
+ * leading identifier. */
+function parseConfigHelpList(content: string): ConfigHelpList {
+  const conditional: string[] = [];
+  const bare = content.replace(/\(([^)]*)\)/g, (_all: string, group: string) => {
+    const named = configItemKey(group);
+    if (named.length > 0) conditional.push(named);
+    return " ";
+  });
+  const keys = bare.split(",").map(configItemKey).filter((key) => key.length > 0);
+  return { keys, conditional };
+}
+
+/** The config topic's brace lists in help order, loud on a count other than three — a stanza
+ * rewording that breaks the extraction fails here, never passing silently. */
+function configHelpLists(): ConfigHelpList[] {
+  const topic = helpTopic("config");
+  assert.ok(topic !== null, "the config help topic is missing");
+  const lists = [...oneLine(topic).matchAll(/\{([^{}]*)\}/g)]
+    .map((match) => parseConfigHelpList(match[1]!));
+  assert.ok(
+    lists.length === 3,
+    `help config carries ${lists.length} brace lists, expected 3`,
+  );
+  return lists;
+}
+
+/** The config check's drift message, naming the ack whose list moved. */
+function assertConfigAckFields(ack: string, helpFields: string[], codeFields: string[]): void {
+  assertFieldListDrift(
+    `help config's ${ack} --json ack`,
+    "the ack object's keys",
+    helpFields,
+    codeFields,
+  );
+}
+
+test("the config topic's help field lists deepEqual the ack objects cmdConfig emits", async () => {
+  const lists = configHelpLists();
+  const setList = lists[0]!;
+  const unsetList = lists[1]!;
+  const editList = lists[2]!;
+  // The base names each conditional-carrying list without its annotation keys; the full list
+  // carries them — the abort/stop pattern the operator-topics check established.
+  const setBase = setList.keys.filter((key) => !setList.conditional.includes(key));
+  const unsetBase = unsetList.keys.filter((key) => !unsetList.conditional.includes(key));
+  // set: the plain write's ack against the base (no note), and the roles write's against the
+  // annotation-extended list — the roles-catalog-merge note rides last after status.
+  {
+    const root = makeRepo();
+    writeConfig(root, {});
+    const out = await attemptAsync(() => cmdConfig(root, ["set", "model", "gpt-5", "--json"]));
+    assert.ok(!out.exited);
+    assertConfigAckFields("set", setBase, Object.keys(JSON.parse(out.stdout)));
+  }
+  {
+    const root = makeRepo();
+    writeConfig(root, { model: "m1" });
+    const out = await attemptAsync(() =>
+      cmdConfig(root, ["set", "roles", '{"feature":{"enabled":true}}', "--json"]),
+    );
+    assert.ok(!out.exited);
+    assertConfigAckFields("set roles", setList.keys, Object.keys(JSON.parse(out.stdout)));
+  }
+  // unset: the removed ack's oldValue plus the resolved a default-carrying key still resolves
+  // to against the full list, and the not_set ack against the base — no oldValue, no resolved.
+  {
+    const root = makeRepo();
+    writeConfig(root, { maxConcurrent: 5 });
+    const out = await attemptAsync(() => cmdConfig(root, ["unset", "maxConcurrent", "--json"]));
+    assert.ok(!out.exited);
+    assertConfigAckFields("unset removed", unsetList.keys, Object.keys(JSON.parse(out.stdout)));
+  }
+  {
+    const root = makeRepo();
+    writeConfig(root, {});
+    const out = await attemptAsync(() => cmdConfig(root, ["unset", "provider", "--json"]));
+    assert.ok(!out.exited);
+    assertConfigAckFields("unset not_set", unsetBase, Object.keys(JSON.parse(out.stdout)));
+  }
+  // edit: the four-key list against both the changed and the unchanged arm's acks.
+  {
+    const root = makeRepo();
+    writeConfig(root, { maxConcurrent: 3 });
+    const rep = replacementFile({ maxConcurrent: 5, model: "gpt-5" });
+    const out = await attemptAsync(() => cmdConfig(root, ["edit", "--file", rep, "--json"]));
+    assert.ok(!out.exited);
+    assertConfigAckFields("edit", editList.keys, Object.keys(JSON.parse(out.stdout)));
+    const again = await attemptAsync(() => cmdConfig(root, ["edit", "--file", rep, "--json"]));
+    assert.ok(!again.exited);
+    assertConfigAckFields("edit unchanged", editList.keys, Object.keys(JSON.parse(again.stdout)));
   }
 });
