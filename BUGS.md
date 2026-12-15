@@ -18,6 +18,54 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 **Fix sketch (bugfix role):** the product deliberately documents the SIGKILL'd-dashboard stale-record path (the pid guard in `removeGuiAddressRecord`, src/gui/gui-server.ts), so this is a test/harness timing question, not a product defect: either size the test's wait to outlast `KILL_GRACE_MS` so a slow-but-graceful stop still removes the record before the escalation, or make the harness's escalation cleanup-aware; asserting removal after a SIGKILL that beat the cleanup asks for something the product never promised.
 
+### the stage self-check finding "the change removes the final newline from: src/merge/merge-post-review-drain.ts" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change removes the final newline from: src/merge/merge-post-review-drain.ts`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`drainPostReviews` was removed by this change but is still named at: docs/invariants.md:5410, docs/invariants.md:5416,…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``drainPostReviews` was removed by this change but is still named at: docs/invariants.md:5410, docs/invariants.md:5416, src/merge/merge-post-review-drain.ts:7, test/post-merge-review-permit.test.ts:7, test/post-merge-review-permit.test.ts:68, test/post-merge-review-permit.test.ts:88, test/post-merge…`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`admitPostReview` was removed by this change but is still named at: src/merge/merge-post-review-drain.ts:8" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``admitPostReview` was removed by this change but is still named at: src/merge/merge-post-review-drain.ts:8`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`startPostReview` was removed by this change but is still named at: docs/invariants.md:5361, docs/invariants.md:5403, d…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``startPostReview` was removed by this change but is still named at: docs/invariants.md:5361, docs/invariants.md:5403, docs/invariants.md:5436, docs/invariants.md:5446, docs/invariants.md:5523, src/merge/merge-post-review-drain.ts:7, test/post-merge-review-permit.test.ts:29, test/post-merge-review.t…`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`stopReviewsForHandoff` was removed by this change but is still named at: docs/invariants.md:4953" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``stopReviewsForHandoff` was removed by this change but is still named at: docs/invariants.md:4953`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "the change's own RISK or VERIFIED declares it "INCOMPLETE": make the failing tests pass, or revert the change, before i…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change's own RISK or VERIFIED declares it "INCOMPLETE": make the failing tests pass, or revert the change, before it is queued`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
 ## Fixed
 
 ## Verified
