@@ -1407,3 +1407,79 @@ test("the reclaim topic's help field lists deepEqual the --json payloads cmdRecl
     assertOperatorAckFields("reclaim", real.keys, Object.keys(JSON.parse(r.stdout)));
   }
 });
+
+// The wake topic carries five brace lists — the --list row list {position, roles, atMs} and
+// the four acknowledgement lists, the request/scheduled one carrying the conditional inMs and
+// atMs annotations and the three cancel lists the conditional roles — against the --json
+// payloads cmdWake emits. The wake arms write only marker and state files (no git spawn, the
+// reclaim check's cli() child runs), so every payload is measured in-process the way the
+// section's wake ack tests do.
+
+test("the wake topic's help field lists deepEqual the --json payloads cmdWake emits", async () => {
+  const lists = operatorHelpLists("wake", 5);
+  // The row list: wakeList emits the rows as a JSON array, and the rows' keys stay pinned by
+  // the section's --list tests — skipped like pause's and resume's {role, status} rows, its
+  // absence a loud failure.
+  const isWakeRowList = (list: OperatorHelpList): boolean =>
+    list.keys.length === 3 &&
+    list.keys[0] === "position" &&
+    list.keys[1] === "roles" &&
+    list.keys[2] === "atMs" &&
+    list.conditional.length === 0;
+  const rows = lists.filter(isWakeRowList);
+  assert.ok(rows.length === 1, `help wake carries ${rows.length} row lists, expected one {position, roles, atMs}`);
+  const acks = lists.filter((list) => !isWakeRowList(list));
+  // The request/scheduled list: the base names the immediate ack, the annotation-extended list
+  // the scheduled ack — inMs and atMs between roles and live, the emitter's insertion order.
+  {
+    const immediateRoot = tmpdir();
+    const immediate = await expectOk(() => cmdWake(immediateRoot, ["--json"]));
+    const scheduledRoot = tmpdir();
+    const scheduled = await expectOk(() => cmdWake(scheduledRoot, ["--in", "2h", "--json"]));
+    const list = acks[0]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("wake", base, Object.keys(JSON.parse(immediate.stdout)));
+    assertOperatorAckFields("wake", list.keys, Object.keys(JSON.parse(scheduled.stdout)));
+  }
+  // The bare-cancel list: the base names the no_scheduled_wake ack on a fresh root, the
+  // annotation-extended list the cancelled ack on a root holding a scheduled wake.
+  {
+    const emptyRoot = tmpdir();
+    const empty = await expectOk(() => cmdWake(emptyRoot, ["--cancel", "--json"]));
+    const seededRoot = tmpdir();
+    requestWake(seededRoot, ["clean"], 3_600_000);
+    const cancelled = await expectOk(() => cmdWake(seededRoot, ["--cancel", "--role", "clean", "--json"]));
+    const list = acks[1]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("wake", base, Object.keys(JSON.parse(empty.stdout)));
+    assertOperatorAckFields("wake", list.keys, Object.keys(JSON.parse(cancelled.stdout)));
+  }
+  // The --cancel <n> hit list: the base names the unscoped hit, the extension the scoped one —
+  // each on its own seeded root, the unscoped cancel consuming the wake the scoped form needs.
+  {
+    const hitRoot = tmpdir();
+    requestWake(hitRoot, ["clean"], 3_600_000);
+    const hit = await expectOk(() => cmdWake(hitRoot, ["--cancel", "1", "--json"]));
+    const scopedRoot = tmpdir();
+    requestWake(scopedRoot, ["clean"], 3_600_000);
+    const scopedHit = await expectOk(() => cmdWake(scopedRoot, ["--cancel", "1", "--role", "clean", "--json"]));
+    const list = acks[2]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("wake", base, Object.keys(JSON.parse(hit.stdout)));
+    assertOperatorAckFields("wake", list.keys, Object.keys(JSON.parse(scopedHit.stdout)));
+  }
+  // The --cancel <n> miss list: the base names the not_found ack, the extension the scoped
+  // miss — position 9 past the seeded list on each root.
+  {
+    const missRoot = tmpdir();
+    requestWake(missRoot, ["clean"], 3_600_000);
+    const miss = await expectOk(() => cmdWake(missRoot, ["--cancel", "9", "--json"]));
+    const scopedRoot = tmpdir();
+    requestWake(scopedRoot, ["clean"], 3_600_000);
+    const scopedMiss = await expectOk(() => cmdWake(scopedRoot, ["--cancel", "9", "--role", "clean", "--json"]));
+    const list = acks[3]!;
+    const base = list.keys.filter((key) => !list.conditional.includes(key));
+    assertOperatorAckFields("wake", base, Object.keys(JSON.parse(miss.stdout)));
+    assertOperatorAckFields("wake", list.keys, Object.keys(JSON.parse(scopedMiss.stdout)));
+  }
+});

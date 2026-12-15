@@ -961,12 +961,15 @@ Usage:
                                    atMs}); --json on the immediate, --in, or --cancel forms
                                    prints the one acknowledgement object instead of the prose
                                    line: {command:"wake", status:"requested" | "scheduled",
-                                   roles, live, disabled} — the scheduled form adds inMs and
-                                   atMs — or {command:"wake", status:"cancelled" |
-                                   "no_scheduled_wake", count, roles?} for a bare --cancel, and
-                                   {command:"wake", status:"cancelled", position, wakeRoles,
-                                   atMs, pending, roles?} / {… status:"not_found", position,
-                                   pending, roles?} for --cancel <n>
+                                   roles, inMs (inMs only when the form is scheduled), atMs (atMs
+                                   only when the form is scheduled), live, disabled} — or
+                                   {command:"wake", status:"cancelled" | "no_scheduled_wake",
+                                   count, roles (roles only when the call named roles)} for a bare
+                                   --cancel, and {command:"wake", status:"cancelled", position,
+                                   wakeRoles, atMs, pending, roles (roles only when the call
+                                   named roles)} / {command:"wake", status:"not_found", position,
+                                   pending, roles (roles only when the call named roles)} for
+                                   --cancel <n>
   tumwater reclaim [--dry-run] [--json]
                                    Reclaim gitignored build outputs from every
                                    workspace; --dry-run lists each candidate with its idle age
