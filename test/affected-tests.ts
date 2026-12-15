@@ -443,6 +443,7 @@ const POLICY_SCANS = new Set([
   "test/comment-width.test.ts",
   "test/design-doc-headers.test.ts",
   "test/exports.test.ts",
+  "test/final-newline.test.ts",
   "test/glossary-table-sync.test.ts",
   "test/invariants-doc.test.ts",
   "test/live-archive-duplicates.test.ts",

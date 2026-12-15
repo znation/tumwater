@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### the stage self-check finding "the change removes the final newline from: src/merge/merge-post-review-drain.ts" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change removes the final newline from: src/merge/merge-post-review-drain.ts`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+**Fix:** the finding was a true detection of a reverted change: the 2026-12-15 part-2b authoring run rewrote src/merge/merge-post-review-drain.ts with a whole-file write whose content ended without a final newline (the write's content is in that run's session log), the self-check caught it, and the fix-up turn reverted the whole change, so it never merged. Main is sound: the file ends with a newline at HEAD and at every commit of its history, and the check that raised the finding (`newlineFindings`, src/stage/stage-prose-checks.ts) worked as designed and is unchanged. What could make the finding re-fire silently was a gap: the newline check runs only in the pre-queue self-check — the gate runs none of the prose checks — so a change that lost a final newline and queued through an unfixed fix-up reached main with nothing checking, and the diff check's base-side-lacks exemption stays silent once a loss lands (the next change to the file never re-trips the finding). The new scan test/final-newline.test.ts pins the property the finding guards — every tracked text file ends with a final newline — and joins POLICY_SCANS (INV-DB1), so the budgeted gate that merges a change always runs it: a loss anywhere in the tree now reddens that gate and main's full check, naming the file. The new test watched both directions: with the final newline stripped from src/merge/merge-post-review-drain.ts it failed naming `src/merge/merge-post-review-drain.ts (no final newline)` — the finding's exact shape — and passed when the file was restored.
+
+**Validation gap:** no-repro — the reverted change is not on disk; the finding was reconstructed from the run's session log and reproduced with a stand-in (the real file's final newline stripped), pinned by the new scan rather than replayed through a fix-up turn.
+
 ### the stage self-check finding "`admitPostReview` was removed by this change but is still named at: src/merge/merge-post-review-drain.ts:8" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15) — fixed 2026-12-15 by the bugfix role
 
 - **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.

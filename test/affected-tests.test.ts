@@ -148,6 +148,7 @@ test("the real tree's registered policy scans survive a budget that fits only on
     "test/comment-width.test.ts",
     "test/design-doc-headers.test.ts",
     "test/exports.test.ts",
+    "test/final-newline.test.ts",
     "test/glossary-table-sync.test.ts",
     "test/invariants-doc.test.ts",
     "test/live-archive-duplicates.test.ts",
