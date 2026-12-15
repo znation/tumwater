@@ -5,6 +5,80 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Document the per-call stalled-tool kill — the watchdog's second kill arm at twice the quiet window, the user's 2026-11-11 Option A — in docs/config.md, docs/how-it-works.md and docs/backends.md, retarget the three stale INV-A8 cites to INV-A9, and pin the config row's stated bound to the watchdog's factor (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the waiting Review as a run series, which takes docs/how-it-works.md's review and run sections but not its Interruptions paragraph, and none of docs/config.md, docs/backends.md, src/pi/ or the new test file; anchors verified at ee7daf10f — docs/config.md's `quietTimeoutSeconds` row (default `3600`, "Kill a run that emits no output for this many seconds; 0 disables.") and `toolCallStallSeconds` row (default `300`, "Warn, without killing, when one tool call has been open this many seconds with no output, or a model request has gone this long with no reply; 0 disables."), docs/how-it-works.md's Interruptions sentence "Crashes recover the same way, and so do runs the watchdog stops as stalled, up to three in a row.", docs/backends.md's "tumwater's `quietTimeoutSeconds` stall watchdog (default 1 hour; kills a run when no *progress* … happens …) and `runTimeoutSeconds` remain the layered hang guards.", `stallKillMs = deps.quietMs > 0 ? deps.quietMs * 2 : 0` and `killStalledCallCheck` in src/pi/pi-watchdogs.ts with its two "(INV-A8)" comment cites, the "(INV-A8)" cite in test/pi-watchdogs.test.ts's "a still-updating tool call is never stall-killed" comment, INV-A9 in docs/invariants.md — the invariant whose guarantee names the per-call stall kill measuring a tool call's last activity in awake time and whose **Binds.** line names `startPiWatchdogs` and `awakeMsSince` — the kill message "killed as stalled tool call <label>: no activity for over <quietTimeoutSeconds * 2>s" in src/agent/agent-settle.ts's settleErrorMessage, the `stalled-tool` resume cause in src/run/run-verdict.ts's quietKillArm and the bridge in src/prompt/prompt-followup.ts's buildResumePrompt, the behavior pin "a stalled tool call kills the run at two quiet windows while the run keeps progressing" in test/pi-watchdogs.test.ts with its stalledCallDeps helper, and the doc-pin family precedent test/docs-config-table-claims.test.ts with test/helpers/doc-claims.ts's configDocRowText; touches docs/config.md docs/how-it-works.md docs/backends.md src/pi/pi-watchdogs.ts test/pi-watchdogs.test.ts test/docs-config-stall-kill.test.ts) — done 2026-12-15 by the feature role
+
+**Goal.** The per-call stall kill is the harness's answer to the user's 2026-11-11 decision in
+QUESTIONS.md "Should a stuck run unstick itself — by escalating to a stronger model, or by the
+harness killing the hung call and proceeding?" (Option A): a tool call that stays hung past a
+generous bound kills the run and the existing resume path takes over promptly, instead of the
+"looks stuck" banner waiting out the total-silence window. It shipped — `stallKillMs` at twice
+the quiet window in src/pi/pi-watchdogs.ts, `killStalledCallCheck`, the `stalled-tool` resume
+cause, the kill message in agent-settle.ts — and its timing is pinned by test/pi-watchdogs.test.ts.
+But it is invisible in the operator docs: docs/config.md's `quietTimeoutSeconds` row describes only
+the total-silence kill, and the `toolCallStallSeconds` row's "Warn, without killing" leaves a
+reader no way to learn that one hung call kills at twice the quiet window even while the run keeps
+progressing; docs/how-it-works.md's Interruptions paragraph says "runs the watchdog stops as
+stalled" without the bound or the resume path; docs/backends.md's hang-guard sentence names two
+guards where the per-call arm is a third. And three comments citing INV-A8 for the stall-age rule
+name the build-label invariant; the invariant that binds the rule is INV-A9.
+
+**Approach.**
+- docs/config.md's `quietTimeoutSeconds` row gains the per-call arm: a single tool call open twice
+  this window with no content-bearing update kills the run even while the run as a whole keeps
+  making progress — the case the total-silence quiet kill cannot see — and `0` disables both kills,
+  the bound deriving from the same window.
+- docs/config.md's `toolCallStallSeconds` row keeps "Warn, without killing" — accurate for the
+  warning's own threshold — and cross-references that the kill binds to `quietTimeoutSeconds`
+  doubled, not this window. The cross-reference names a key `validateConfig` accepts (INV-A10).
+- docs/how-it-works.md's Interruptions paragraph extends the "Crashes recover the same way, and so
+  do runs the watchdog stops as stalled, up to three in a row." sentence to name both kill arms —
+  the total-silence quiet kill ("killed as hung: no agent progress for over <the quiet window>s")
+  and the per-call stall kill ("killed as stalled tool call <label>: no activity for over <twice
+  the quiet window>s") — and that both keep the session and the worktree's edits and resume, the
+  stall-killed run resuming with a bridge naming the killed call and warning against re-running it
+  unchanged. The "up to three in a row" resume-streak claim stays.
+- docs/backends.md's hang-guard sentence names the per-call arm: one hung call cannot hold a
+  progressing run to the run deadline, because the call's own age kills it at twice the quiet
+  window.
+- The three stale cites — the two "(INV-A8)" comments in src/pi/pi-watchdogs.ts's stall-kill block
+  and the "(INV-A8)" cite in test/pi-watchdogs.test.ts's "a still-updating tool call is never
+  stall-killed" comment — read INV-A9, the invariant naming the per-call stall kill and binding
+  its awake-time last-activity measurement. The legitimate INV-A8 cites (src/ui/badges.ts,
+  src/build/build-info.ts — the build-label rule) are untouched.
+- A new test/docs-config-stall-kill.test.ts (the docs-config-* pin family) reads docs/config.md's
+  `quietTimeoutSeconds` row through configDocRowText, asserts the row states the per-call kill at
+  twice the window and that `0` disables both kills, and measures the code's factor through the
+  watchdog's own deps the way test/pi-watchdogs.test.ts's stalledCallDeps does on the mocked clock:
+  a stale call killed at factor×N and not at factor×N − 1, so a factor change on either side — the
+  watchdog's or the row's — without the other reddens the test. Deterministic and offline, like
+  the family.
+
+**Files touched.** docs/config.md, docs/how-it-works.md, docs/backends.md,
+src/pi/pi-watchdogs.ts (comments only), test/pi-watchdogs.test.ts (comment only),
+test/docs-config-stall-kill.test.ts (new). No docs/invariants.md change — no guarantee changes,
+INV-A9 already binds the stall kill's measurement and this entry documents shipped behavior; no
+new dependency; the config table keeps its three-column shape and row count, so
+test/config-doc.test.ts's structure pin stays green.
+
+**Acceptance criteria.**
+- docs/config.md's `quietTimeoutSeconds` row names the per-call kill: twice the window, no
+  content-bearing update on the call, fires while the run keeps making progress, `0` disables both
+  kills.
+- docs/config.md's `toolCallStallSeconds` row scopes "without killing" to the warning and
+  cross-references the kill's `quietTimeoutSeconds`-derived bound, naming a key the parser accepts.
+- docs/how-it-works.md's Interruptions paragraph names both kill arms with their message bounds and
+  says a stall-killed run resumes naming the killed call; the resume-streak sentence keeps its
+  "up to three in a row" claim.
+- docs/backends.md's hang-guard sentence names the per-call arm beside the quiet watchdog and the
+  run deadline.
+- `grep -rn "INV-A8" src/pi/pi-watchdogs.ts test/pi-watchdogs.test.ts` prints nothing, and the
+  three former cites now read INV-A9.
+- test/docs-config-stall-kill.test.ts passes against the current tree, and fails when `stallKillMs`'s
+  factor changes without the row or the row's stated factor changes without the factor — the pin
+  ties the doc text to the watchdog's behavior through the mocked clock.
+- The config table's row count and column shape are unchanged from before the edit, and
+  test/config-doc.test.ts stays green.
+
 ### Review as a run, part 2a/5: the review-run mechanism in isolation — the runner pipeline can run a post-merge review as a run of kind `review`, with `reviewing` on RunnerState and the role card's `reviewing <sha>` label, while the drain still starts every review and production behavior is unchanged (planned 2026-12-15 by the plan role; design in plans/review-as-run.md "What a review run is" and "What the UI gains"; requires Review as a run part 1/5 landed; touches src/runner/runner-run.ts src/runner/runner.ts src/runner/runner-state-types.ts src/run/run-apply.ts src/run/run-finalize.ts src/events/events.ts src/ui/status-model.ts test/run-apply.test.ts test/run-finalize.test.ts test/status-model.test.ts test/post-merge-review.test.ts; touches extended by the build to src/run/run-outcome.ts — the `reviewCommit` outcome field the finalize path recognizes as a review) — done 2026-12-15 by the feature role
 
 **Goal.** Give the runner pipeline the ability to run a post-merge review as a run — the

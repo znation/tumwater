@@ -331,7 +331,7 @@ function startQuietWatch(state: WatchdogState, deps: PiWatchdogDeps): void {
   // disables" holds for both kills): an open tool call with no content-bearing activity
   // for two quiet windows kills the run, even while the run as a whole keeps making
   // progress and the total-silence quiet kill would not fire. Two quiet windows, never
-  // less: a call's age is measured from its last content-bearing update (INV-A8), and the
+  // less: a call's age is measured from its last content-bearing update (INV-A9), and the
   // bound must never sit below the silence a run that made exactly one progress event is
   // allowed — it would false-kill the very runs the quiet window's scale protects.
   const stallKillMs = deps.quietMs > 0 ? deps.quietMs * 2 : 0;
@@ -349,7 +349,7 @@ function startQuietWatch(state: WatchdogState, deps: PiWatchdogDeps): void {
   // fire — in a fully silent run the quiet window is always shorter than the stall-kill
   // bound (one vs two quiet windows from the same last activity), so it always wins there.
   // A call still receiving content-bearing updates refreshes `lastActivityAt` and never
-  // reaches the bound (INV-A8). Gated on quietMs, not stallMs: "0 disables" on
+  // reaches the bound (INV-A9). Gated on quietMs, not stallMs: "0 disables" on
   // quietTimeoutSeconds must disable the kill even when stall warnings stay on. Also gated
   // on `state.sawOutput`: the kill engages only once the run has begun (emitted a byte), so
   // the zero-byte startup grace (BUGS.md 2026-09-29's finite 30-minute bound) stays the sole

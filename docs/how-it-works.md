@@ -540,7 +540,13 @@ session and uncommitted edits. `tumwater stop` is the graceful path — it signa
 lets in-flight runs finish and merge, then exits. The orchestrator also runs the same graceful
 stop if its supervisor dies without forwarding a signal (a `kill -9` or OOM kill), so a dead
 supervisor takes the team down instead of leaving it orphaned and running unattended. Crashes
-recover the same way, and so do runs the watchdog stops as stalled, up to three in a row. A run
+recover the same way, and so do runs the watchdog stops as stalled, up to three in a row. The
+watchdog's two kill arms both leave the session and the worktree's edits intact: the
+total-silence arm ends a run that emits no progress at all ("killed as hung: no agent progress
+for over <the quiet window>s"), and the per-call arm ends a run whose single open tool call has
+had no activity for twice the quiet window even while the run keeps progressing ("killed as
+stalled tool call <label>: no activity for over <twice the quiet window>s"). A stall-killed run
+resumes with a bridge naming the killed call and warning against re-running it unchanged. A run
 that ends before tumwater can account for its workspace (a crash, or tumwater's own git commands
 failing, as when the machine runs out of processes) leaves its uncommitted edits in the
 workspace. A crashed run's workspace is held for its role, and the restart resumes the run in it.

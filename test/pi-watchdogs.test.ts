@@ -459,7 +459,7 @@ test("a stalled tool call kills the run at two quiet windows while the run keeps
 test("a still-updating tool call is never stall-killed", (t) => {
   const clock = watchdogClock(t);
   // A call whose lastActivityAt tracks the clock receives content-bearing updates, so its age
-  // stays ~0 and it never reaches the bound — INV-A8. This is the false-kill the two-window
+  // stays ~0 and it never reaches the bound — INV-A9. This is the false-kill the two-window
   // scale (never below one quiet window) and the shared activity clock guard against.
   const alive = () => ({ id: "c1", label: "tail -f log", lastActivityAt: Date.now() });
   const { wd, kill, stop } = stalledCallDeps(2000, 0, alive);

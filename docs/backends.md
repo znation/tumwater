@@ -485,8 +485,10 @@ longer describe what runs.
   `~/.pi/agent/settings.json` —. Do not use `0` (fully disabled): a zombie socket then waits
   forever. tumwater's `quietTimeoutSeconds` stall watchdog (default 1 hour; kills a run when no
   *progress* — message, turn, and tool boundary events, plus content-bearing streaming deltas —
-  happens, so content-free keepalives cannot reset it) and `runTimeoutSeconds` remain the
-  layered hang guards.
+  happens, so content-free keepalives cannot reset it), its per-call arm (a single tool call with
+  no activity for twice the quiet window kills the run even while the run keeps progressing, so
+  one hung call cannot hold a progressing run to the deadline), and `runTimeoutSeconds` remain
+  the layered hang guards.
 - **Context accounting**: declare an honest `contextWindow` for the model in pi's `models.json` —
   it is what triggers pi's auto-compaction. With LM Studio's unified KV cache, concurrent requests
   share one context pool (declare pool ÷ slots); with unified KV off, each slot owns the full
