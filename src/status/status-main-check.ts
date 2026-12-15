@@ -39,13 +39,14 @@ export interface MainCheckStatus {
    * verdict is a red (the watch rechecks the next head rather than the interval), when the
    * operator set the interval to 0 (one full run per new head — nothing is due), or when
    * there is no checkedAt. */
-    nextDueAt?: number;
+  nextDueAt?: number;
   /** True when the covered head is no longer main's tip (a green taken on a head main has
    * since moved past): the badge keeps the verdict word and covered sha but flags the
    * staleness, so a stale green is not read as a statement about current main (BUGS.md
    * 2026-11-11). A red never carries it — the red is already flagged by color and the watch
    * rechecks it on the next head. */
-  tipAdvanced?: true; /** Present when a red cleared (part 3b/4) and its one confirming full run has not settled
+  tipAdvanced?: true;
+  /** Present when a red cleared (part 3b/4) and its one confirming full run has not settled
    * yet: no full verdict covers the clearing head, so the surfaces show "cleared at <sha> ·
    * full check running" instead of a verdict. `sha` is the cleared head, `at` when it
    * cleared, and `status` reads "passed" because the open failures passed there — surfaces
@@ -147,12 +148,13 @@ const mainCheckScanCache = new Map<string, StatKeyedValue<MainCheckScan>>();
 /** The single pass over one window of the event tail: what that window contributes to the
  * main-check scan — the newest merge-scope build_check, every merged event, the newest
  * main_culprit blame, the open red spell's opener (the oldest main_culprit still open at the
- * window's end), and the newest cleared main_check. One pass collects all four facts the
+ * window's end), and the newest cleared main_check. One pass collects all five facts the
  * derivation needs: the newest merge-scope check, every merged event, the newest
- * main_culprit blame, and the spell opener — the oldest main_culprit still open at the tail's
+ * main_culprit blame, the spell opener — the oldest main_culprit still open at the tail's
  * end (a passing full main_check after it closed its spell, so the next culprit in the tail is
- * a new spell's opener). The merges are re-read against the check's ts below — a pass over the
- * merges alone, not a second pass over every event in the window. A cleared red (part 3b/4)
+ * a new spell's opener) — and the newest cleared main_check. The merges are re-read against
+ * the check's ts below — a pass over the merges alone, not a second pass over every event in
+ * the window. A cleared red (part 3b/4)
  * whose one confirming full run has not settled: the surfaces read "full check running" from
  * the cleared event alone — no full verdict was written. A settled main_check after it (the
  * confirming run's verdict) closes the state, and so does a newer full build_check (the
