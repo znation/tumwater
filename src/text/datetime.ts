@@ -164,34 +164,21 @@ export function isDateInstant(ms: number): boolean {
  * a pin no stale-check can age past, a worktree never idle-reclaimed, a role gated out of
  * every scheduled run — and renders as Invalid wherever a `Date` is built from it. The call
  * sites, by the fallback each passes: git/slots-state.ts's isSlotLease (a lease's `since` →
- * null, making the claim incomplete so the slot frees) and readSlotRecord (`pinnedAt`,
- * `lastReleasedAt` → null, the file's absent form); git/worktree-use.ts's
- * readWorktreeRecord (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a
- * never-seen worktree the reclaim pass reseeds — or the field); model-check/model-check.ts's
- * `parseModelCheckEntry` (a held entry's `probeAt` → 0, overdue, a verified one's → null, and
- * `checkedAt` → undefined, the field absent so suspicion still re-probes) and
- * `readModelCheckStore` (the store's `savedAt` → null, not fresh — a past-range stamp would
- * otherwise read as stamped year 318870, never stale); runner/runner-state-load.ts's
- * healStamp (every RunnerState stamp → 0); team/team-state.ts's pause-marker reads (the
+ * null, making the claim incomplete so the slot frees); runner/runner-state-load.ts's
+ * nextRunAt read (→ 0 — the one stamp that loader keeps on dateStamp: a deadline, not an
+ * event); model-check/model-check.ts's `parseModelCheckEntry` (a held entry's `probeAt` → 0,
+ * overdue, a verified one's → null); team/team-state.ts's pause-marker reads (the
  * team and paused-roles markers' `until`, and `scheduledStopAt`'s deadline → undefined, a
  * corrupt deadline reading as an indefinite pause or no stop rather than an unreachable
  * one); operator/operator-requests.ts's wakeDeadlineMs (the scheduled-wake marker's
  * `notBeforeMs` → undefined, the immediate reading a non-finite stamp already gets — a
  * past-range deadline would otherwise strand the wake for ~115M years, reachable only by a
- * hand edit since the CLI caps `--in` at 90 days); redeploy/redeploy.ts's autoRestartRecord
- * (the completed-restart stamp's `at` → null, no completed restart yet — a past-range or
- * future stamp would otherwise read as a cooldown start past every clock after every restart,
- * blocking every auto-restart);
- * agent/subscription-account.ts —
- * readAccount (the file's top-level `observedAt`
- * → NaN, the torn-file rule: a past-range stamp reads as no subscription), readWindow (the
- * per-window `observedAt` → the file's, and `resetsAt` → NaN, the field absent so the window
- * keeps its reported status with no countdown rather than a "reset" that hides a limit or a
- * 300,000-year "resets in" no clock reaches), and windowFromRun (the run-reported `resetsAt`'s
- * epoch-ms conversion → dropped, never saved); and baseline/main-baseline.ts's
- * restoreGreenVerdict/restoreRedVerdict (a saved verdict's `checkedAt` → undefined, the field
- * absent, so the hourly full check reads as due now rather than never due — a past-range or
- * future stamp would otherwise anchor the cadence past every clock after every restart). This
+ * hand edit since the CLI caps `--in` at 90 days); agent/subscription-account.ts — readAccount
+ * (the file's top-level `observedAt` → NaN, the torn-file rule: a past-range stamp reads as no
+ * subscription), readWindow (the per-window `observedAt` → the file's, and `resetsAt` → NaN,
+ * the field absent so the window keeps its reported status with no countdown rather than a
+ * "reset" that hides a limit or a 300,000-year "resets in" no clock reaches), and windowFromRun
+ * (the run-reported `resetsAt`'s epoch-ms conversion → dropped, never saved). This
  * module's stampAtOrBefore is the shared wrapper for readers that also drop in-range future
  * stamps: it calls dateStamp and adds the horizon. */
 export function dateStamp<T>(value: unknown, fallback: T): number | T {
@@ -208,10 +195,16 @@ export function dateStamp<T>(value: unknown, fallback: T): number | T {
  * `Date.now()`; pass one shared instant when a reader derives several stamps from one clock
  * read. Call sites, by the fallback each passes: git/worktree-use.ts's readWorktreeRecord
  * (`lastUsedAt`, `reclaimedAt` → undefined, dropping the record — a never-seen worktree the
- * reclaim pass reseeds — or the field); model-check/model-check.ts's parseModelCheckEntry
+ * reclaim pass reseeds — or the field); git/slots-state.ts's readSlotRecord (`pinnedAt`,
+ * `lastReleasedAt` → null, the file's absent form — a future pin never ages and a future
+ * release sorts the slot as released after everything forever);
+ * model-check/model-check.ts's parseModelCheckEntry
  * (`checkedAt` → undefined, the field absent so suspicion still re-probes) and
- * readModelCheckStore (`savedAt` → null, not fresh); redeploy/redeploy.ts's autoRestartRecord
- * (`at` → null, no completed restart yet); baseline/main-baseline.ts's
+ * readModelCheckStore (`savedAt` → null, not fresh); runner/runner-state-load.ts's
+ * healStamp/healOptionalStamp (the load's event stamps → 0, scalars and nested `.at` alike —
+ * `nextRunAt` keeps its dateStamp read, a deadline not an event);
+ * redeploy/redeploy.ts's autoRestartRecord (`at` → null, no completed restart yet);
+ * baseline/main-baseline.ts's
  * restoreGreenVerdict/restoreRedVerdict (`checkedAt` → undefined, the hourly full check reads
  * as due now). model-check's `probeAt` is a deadline-like back-off anchor with its own horizon
  * (`now + maxRetryMs`, the earned back-off cap) and keeps its `dateStamp` read, deliberately. */
