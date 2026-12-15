@@ -392,8 +392,8 @@ function imageBlindArm(ctx: RunVerdictContext): RunOutcome | undefined {
 
 /** The `pi.refused` decision: a refusal is a decision, not a failure — the sentinel and any
  * note it left are the run's verdict (src/verdict/refusal.ts). A refusal contradicted by its
- * own reply is only warned about and falls through to the normal flow.
- * @returns the refusal outcome, or undefined when the refusal is contradicted (keep the work). */
+ * own reply is only warned about and falls through to the normal flow: it returns the
+ * refusal outcome, or undefined when the refusal is contradicted (keep the work). */
 async function refusalArm(ctx: RunVerdictContext): Promise<RunOutcome | undefined> {
   const { pi, state: s } = ctx;
   // A refusal is a decision, not a failure: even when pi's exit was abnormal, the sentinel

@@ -71,12 +71,11 @@ function discardDirectorRequest(requestFile: string, error: string | undefined):
  * the handoff entry never latches behind a prompt that was never sent. The file is deleted
  * on every path (INV-B8).
  *
- * @param root the repo root the prompt queue and event log live under
- * @param wt the requesting role's worktree, where the request file sits at its root
- * @param queue the queue seam (submitRolePrompt by default)
- * @returns `{ queued: true }` when a director prompt was enqueued (an over-cap body is
- *   truncated to fit first), `{ error }` when the body was empty or the queue threw, or
- *   null when no request file existed.
+ * `root` is the repo root the prompt queue and event log live under, `wt` the requesting
+ * role's worktree (where the request file sits at its root), and `queue` the queue seam
+ * (`submitRolePrompt` by default). It returns `{ queued: true }` when a director prompt was
+ * enqueued (an over-cap body is truncated to fit first) and `{ error }` when the body was
+ * empty or the queue threw.
  */
 export function applyDirectorRequest(
   root: string,
