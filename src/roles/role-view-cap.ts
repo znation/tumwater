@@ -52,7 +52,9 @@ export function dailyCapOf(
   if (role !== DIRECTOR_ROLE && typeof capUsd === "number" && Number.isFinite(capUsd) && capUsd > 0) {
     const ids = runnerIds(cfg).filter((id) => baseRoleOf(id) === base);
     if (!ids.includes(role)) ids.push(role);
-    const runners = ids.map((id) => ({ role: id, state: id === role ? state : loadRunnerState(root, id) }));
+    // Sibling loads share the payload's `now` as their future-stamp horizon, the same instant
+    // the cap verdict below folds ages against.
+    const runners = ids.map((id) => ({ role: id, state: id === role ? state : loadRunnerState(root, id, now.getTime()) }));
     const verdict = roleCapVerdicts(runners, cfg.maxDailyCostUsdPerRole, now.getTime()).get(base);
     if (verdict) {
       dailyCap = { capUsd, spentUsd: verdict.spentUsd, over: verdict.over, roleIds: verdict.roleIds };

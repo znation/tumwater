@@ -257,8 +257,12 @@ function healOneShotMarkers(s: RunnerState): void {
  * keeps a hand-edited string, null, negative, out-of-range, or in-range-future stamp out of
  * the schedulers and the dashboards' arithmetic instead of relying on each reader to guard
  * it. Optional
- * fields that are absent stay absent, so an older state file's shape is preserved. */
-export function loadRunnerState(root: string, role: string): RunnerState {
+ * fields that are absent stay absent, so an older state file's shape is preserved. `now` is the
+ * load's shared future-stamp horizon — one instant for every event-stamp check in the load, so
+ * one load cannot straddle a clock tick; it defaults to the real clock, and a caller that
+ * answers ages and countdowns against its own `now` (the role view's payload) passes that
+ * instant so the load's horizon cannot disagree with the page it fills. */
+export function loadRunnerState(root: string, role: string, now: number = Date.now()): RunnerState {
   const saved = readJsonFile<Partial<RunnerState>>(statePath(root, role));
   if (saved !== undefined && saved !== null && isJsonObject(saved)) migrateLegacyStateKeys(saved);
   const s: RunnerState = { ...freshRunnerState(role), ...(saved ?? {}) };
@@ -270,9 +274,6 @@ export function loadRunnerState(root: string, role: string): RunnerState {
   // says, so the state saves (and loads) under the name it was asked for.
   // (Retired-name-ok: legacy role id read from an old state file.)
   s.role = role;
-  // One shared `now` instant for every event-stamp horizon in this load, so one load cannot
-  // straddle a clock tick (stampAtOrBefore's `now` parameter).
-  const now = Date.now();
   healScalarNumbers(s, now);
   healVocabulary(s);
   healNestedRecords(s, now);

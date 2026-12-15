@@ -410,6 +410,33 @@ test("loadRunnerState heals every in-range future event stamp to 0 and keeps a f
   assert.equal(s.conflictHandback?.at, 0, "a future conflictHandback.at heals to 0");
 });
 
+test("loadRunnerState's future-stamp horizon is the passed now, not the real clock", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "horizon");
+  ensureParentDir(file);
+  // The role view passes its payload's `now` into the load, so the page's clock and the load's
+  // horizon are one instant: a stamp ahead of the real clock but inside the passed horizon is
+  // kept — the page that ages it against that same `now` reads the same stamp — while a stamp
+  // past the passed horizon still heals to 0. The horizon check is inclusive (stampAtOrBefore's
+  // "orBefore"), so a stamp exactly at the horizon is kept too.
+  const real = Date.now();
+  const horizon = real + 120_000;
+  const kept = real + 60_000; // ahead of the real clock, inside the passed horizon
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role: "horizon",
+      lastRunEndedAt: kept,
+      wokenAt: horizon,
+      claim: { file: "PLANS.md", key: "k", title: "t", at: horizon + 1, source: "assigned" },
+    }),
+  );
+  const s = loadRunnerState(dir, "horizon", horizon);
+  assert.equal(s.lastRunEndedAt, kept, "a stamp inside the passed horizon is kept, ahead of the real clock");
+  assert.equal(s.wokenAt, horizon, "a stamp at the passed horizon is kept — the check is inclusive");
+  assert.equal(s.claim?.at, 0, "a stamp past the passed horizon heals to 0");
+});
+
 test("loadRunnerState heals corrupt numeric fields inside nested records", () => {
   const dir = tmpdir();
   const file = statePath(dir, "nested");

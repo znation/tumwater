@@ -25,8 +25,9 @@ export function previewRun(
   schedule: RoleScheduleView;
   deferredInbox: { count: number; nextAt: number } | null;
 } {
-  // One state read serves the next-run preview below.
-  const state = loadRunnerState(root, role);
+  // One state read serves the next-run preview below. The load's future-stamp horizon is the
+  // payload's own `now`, so a stamp the page ages against `now` reads the same in the load.
+  const state = loadRunnerState(root, role, now);
   const deferredInbox = deferredRolePrompts(root, role, now);
   // A deferred prompt is not deliverable, so the preview never embeds it (peek skips it); the
   // role's next scheduled run still executes its charter and finds work, so nextPrompt stays
