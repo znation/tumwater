@@ -162,16 +162,23 @@ test("gen / peak ctx are per-run windows: a second run does not accumulate on th
     `n=$(cat '${counter}'); n=$((n+1)); echo $n > '${counter}'\n` +
     `[ "$n" -eq 1 ] && { printf '%s\n' '${line1}'; echo one > t.txt; } || { printf '%s\n' '${line2}'; echo two >> t.txt; }`;
   await withPi(script, async () => {
-    const runner = makeRoleRunner(repo, "improve");
+    // Post-merge review is OFF for this test: the second mergeHead's drain starts the review the
+    // first merge queued as a run of this same runner (plans/review-as-run.md part 2c), and that
+    // review run's beginRun resets the per-run window this test pins — an approve-only review
+    // folds no usage, so the window would read 0 instead of the second author run's 7. With the
+    // review off, the window holds exactly the two author runs' totals.
+    const config = defaultConfig();
+    config.review.enabled = false;
+    const runner = makeRoleRunner(repo, "improve", config);
     assert.equal((await runner.run()).result, "queued");
     // After the first completed run + its merge the state file holds that run's usage only.
-    assert.equal(await mergeHead(repo, runner, defaultConfig(), "improve"), "changed");
+    assert.equal(await mergeHead(repo, runner, config, "improve"), "changed");
     assert.equal(runner.state.generatedTokens, 42);
     assert.equal(runner.state.peakContextTokens, 42);
     assert.equal(loadRunnerState(repo, "improve").generatedTokens, 42);
 
     assert.equal((await runner.run()).result, "queued");
-    assert.equal(await mergeHead(repo, runner, defaultConfig(), "improve"), "changed");
+    assert.equal(await mergeHead(repo, runner, config, "improve"), "changed");
     // The second run's totals REPLACE the first — not summed onto it (the old cumulative
     // bug showed 49 here). Peak ctx is a per-run window too: 7, not max(42, 7).
     assert.equal(runner.state.generatedTokens, 7);
