@@ -13,10 +13,12 @@
  * message) and the whole server rig the running-team tests build (`runningTeamServerRig`, read
  * by test/acp-cards.test.ts, test/acp-feed.test.ts and test/acp-send-to.test.ts) so the four
  * running-team rigs cannot drift from one another's checkout reads, session ids, feed cadence,
- * liveness, pause or facts readings. It also owns the injected session-open server rig
- * (`sessionOpenServerRig`, read by test/acp-reattach.test.ts and test/acp-session-open.test.ts)
- * so the two launch-recording rigs cannot drift from one another's liveness walk or launch
- * recording. */
+ * liveness, pause or facts readings. It also owns the fixed `sessionOpen` the two injected
+ * command rigs share (`fixedRunningSessionOpen`, read by test/acp-commands.test.ts and
+ * test/acp-role-prompt.test.ts) so their running-team readings cannot drift apart. It also owns
+ * the injected session-open server rig (`sessionOpenServerRig`, read by
+ * test/acp-reattach.test.ts and test/acp-session-open.test.ts) so the two launch-recording
+ * rigs cannot drift from one another's liveness walk or launch recording. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -56,6 +58,22 @@ export function runningTeamSessionOpen(
     readPaused: isTeamPaused,
     readDefaultBranch: () => null,
     readTeamFacts: () => RUNNING_TEAM_FACTS,
+  };
+}
+
+/** The `SessionOpenDeps` the two injected command rigs share: the team runs at `/repo`
+ * with pid 4242, a launch succeeds, the pause marker is absent, the default branch is `main`,
+ * and the facts report mergeBranch `main`. Read by test/acp-commands.test.ts and
+ * test/acp-role-prompt.test.ts as each rig's `sessionOpen`. */
+export function fixedRunningSessionOpen(): SessionOpenDeps {
+  return {
+    readLiveness: () => ({ state: "running", root: "/repo", pid: 4242 }),
+    launchTeam: async () => ({ status: "started", pid: 4242, log: "" }),
+    readPaused: () => false,
+    readDefaultBranch: () => "main",
+    readTeamFacts: () => ({
+      mergeBranch: "main", spend: null, rolesRunning: null, supervisorPid: 4242, openQuestionCount: 0,
+    }),
   };
 }
 

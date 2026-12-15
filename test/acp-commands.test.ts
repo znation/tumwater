@@ -25,7 +25,7 @@ import { runAcpServer } from "../src/acp/acp-server.js";
 import { defaultTeamControlDeps } from "../src/acp/acp-commands.js";
 import { dieMidWrite } from "./helpers/fs-faults.js";
 import { RpcError } from "../src/acp/acp-rpc.js";
-import { acpClientOver } from "./helpers/acp-client.js";
+import { acpClientOver, fixedRunningSessionOpen } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import type { StatusSnapshot } from "../src/status/status-types.js";
 import type { InitResult } from "../src/init/init.js";
@@ -326,15 +326,7 @@ function serverRig(controls: Partial<TeamControlDeps>): {
     output: fromAgent,
     version: "0.0.0-test",
     newSessionId: () => `tw-cmd-${++n}`,
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root: "/repo", pid: 4242 }),
-      launchTeam: async () => ({ status: "started", pid: 4242, log: "" }),
-      readPaused: () => false,
-      readDefaultBranch: () => "main",
-      readTeamFacts: () => ({
-        mergeBranch: "main", spend: null, rolesRunning: null, supervisorPid: 4242, openQuestionCount: 0,
-      }),
-    },
+    sessionOpen: fixedRunningSessionOpen(),
     controls: deps,
   });
   return { client: acpClientOver(toAgent, fromAgent), calls };

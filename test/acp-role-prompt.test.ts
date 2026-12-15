@@ -15,7 +15,7 @@ import { startPromptTurn, type PromptTurn } from "../src/acp/acp-turn.js";
 import { queuedRolePrompts } from "../src/inbox/inbox.js";
 import { eventsLogPath, roleInboxDir, piLogPath } from "../src/paths.js";
 import { runAcpServer } from "../src/acp/acp-server.js";
-import { acpClientOver, type AcpClient } from "./helpers/acp-client.js";
+import { acpClientOver, fixedRunningSessionOpen, type AcpClient } from "./helpers/acp-client.js";
 import { acpRepo, tmpdir } from "./fixtures/repo-fixtures.js";
 import { waitFor } from "./helpers/wait.js";
 
@@ -120,15 +120,7 @@ function serverRig(): { client: AcpClient } {
     output: fromAgent,
     version: "0.0.0-test",
     newSessionId: () => "tw-role-1",
-    sessionOpen: {
-      readLiveness: () => ({ state: "running", root: "/repo", pid: 4242 }),
-      launchTeam: async () => ({ status: "started", pid: 4242, log: "" }),
-      readPaused: () => false,
-      readDefaultBranch: () => "main",
-      readTeamFacts: () => ({
-        mergeBranch: "main", spend: null, rolesRunning: null, supervisorPid: 4242, openQuestionCount: 0,
-      }),
-    },
+    sessionOpen: fixedRunningSessionOpen(),
     controls: {
       readLiveness: () => ({ state: "running", root: "/repo", pid: 4242 }),
       readPaused: () => false,
