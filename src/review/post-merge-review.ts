@@ -20,7 +20,7 @@ import { readPrinciples } from "../prompt/principles.js";
 import { buildReviewPrompt } from "../prompt/gate-prompts.js";
 import { shortSha } from "../text/format.js";
 import { DAY_MS } from "../text/datetime.js";
-import { errorMessage } from "../text/text.js";
+import { collapseWhitespace, errorMessage } from "../text/text.js";
 import { revisionRoundOf } from "../run/commit-message.js";
 import { REVISION_BACKSTOP } from "../runner/runner-revision.js";
 import { eventRole, eventWithheldFix } from "../events/event-read.js";
@@ -297,7 +297,7 @@ export type PostReviewOutcome =
  * `tumwater(reviewer): Fix …` subject names it): trimmed of leading/trailing and repeated
  * whitespace, clipped at a word boundary around 100 chars with an ellipsis. */
 function clipFixReason(reason: string): string {
-  const trimmed = reason.trim().replace(/\s+/g, " ");
+  const trimmed = collapseWhitespace(reason);
   if (trimmed.length <= 100) return trimmed;
   return `${trimmed.slice(0, 97).replace(/\s+\S*$/, "")}…`;
 }
