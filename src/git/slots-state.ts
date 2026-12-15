@@ -73,7 +73,6 @@ function withSlotsLock<T>(root: string, fn: () => T): T {
  * `dir` is not a direct child of the project's worktrees directory reads as absent too (see
  * isOwnedSlotDir): the field is hand-editable and every reader uses it as a real path, so a
  * foreign value must never reach one. */
-
 export function readSlotsState(root: string): SlotsState {
   const state = readJsonFile<SlotsState>(slotsStatePath(root));
   if (state === null || !Array.isArray(state.slots)) return { slots: [] };
