@@ -5,12 +5,18 @@
  * plus the two rules behind them: a run_end fills a take's result only when it names the same
  * (source, run), and the newest lifecycle state overrides the ones before it. Each expected line
  * is the contract wording pendingLine builds; the events are written straight to the log with
- * explicit stamps, so no clock or server sits between the test and the read. */
+ * explicit stamps, so no clock or server sits between the test and the read. The last three
+ * tests pin the archive walk's tail-read policy: a tail read that fails answers null and the
+ * caller falls back to the whole read, and an archive ending mid-line answers the skip from its
+ * last complete line — the torn-tail policy readCompleteLines applies. */
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { buildCatchUp } from "../src/acp/acp-catch-up.js";
 import { logEvent } from "../src/events/events.js";
+import { eventsArchivePath, eventsLogPath } from "../src/paths.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import type { AcpPendingPrompt, AcpSessionState } from "../src/acp/acp-session-state.js";
 
@@ -101,4 +107,85 @@ test("a prompt with no lifecycle event reads as left the queue, and a non-lifecy
       `- your prompt "ship it" — left the queue without a run.`,
     ].join("\n"),
   );
+});
+
+/** Rename the live log into generation 1 of the archive — the shape rotateIfLarge leaves
+ * behind — so the walk reads it as an archive and the live log stands missing. */
+function archiveAtGen1(root: string): void {
+  fs.renameSync(eventsLogPath(root), eventsArchivePath(root, 1));
+}
+
+test("an archive whose tail open fails is read whole instead of skipped, keeping its gap events", () => {
+  const root = tmpdir("acp-catch-up-open-fail-");
+  logEvent(root, { source: "director", type: "run_start", run: 1, ts: 1000 });
+  logEvent(root, { source: "director", type: "question_posted", question: "which backend?", ts: 1001 });
+  archiveAtGen1(root);
+
+  // The tail read's first open fails; every later open (readCompleteLines' whole-file read)
+  // passes through to the real one. The contract: a tail read that cannot answer falls back
+  // to the full read — the archive's gap events are still counted, not lost with the skip.
+  const realOpenSync = fs.openSync;
+  let thrown = false;
+  (fs as { openSync: unknown }).openSync = function (...args: unknown[]): unknown {
+    if (!thrown) {
+      thrown = true;
+      throw new Error("simulated open failure");
+    }
+    return Reflect.apply(realOpenSync, fs, args);
+  };
+  let catchUp;
+  try {
+    catchUp = buildCatchUp(root, stateAtOrigin([]));
+  } finally {
+    (fs as { openSync: unknown }).openSync = realOpenSync;
+  }
+  assert.equal(catchUp.message, "While the agent was closed: 1 run, 1 new question.");
+});
+
+test("an archive whose tail read fails is read whole instead of skipped, keeping its gap events", () => {
+  const root = tmpdir("acp-catch-up-read-fail-");
+  logEvent(root, { source: "director", type: "run_start", run: 1, ts: 1000 });
+  logEvent(root, { source: "director", type: "question_posted", question: "which backend?", ts: 1001 });
+  archiveAtGen1(root);
+
+  // Same contract through the read arm: the tail window's single read throws, the whole-file
+  // read that follows passes through, and the gap is counted from it.
+  const realReadSync = fs.readSync;
+  let thrown = false;
+  (fs as { readSync: unknown }).readSync = function (...args: unknown[]): number {
+    if (!thrown) {
+      thrown = true;
+      throw new Error("simulated read failure");
+    }
+    return Reflect.apply(realReadSync, fs, args) as number;
+  };
+  let catchUp;
+  try {
+    catchUp = buildCatchUp(root, stateAtOrigin([]));
+  } finally {
+    (fs as { readSync: unknown }).readSync = realReadSync;
+  }
+  assert.equal(catchUp.message, "While the agent was closed: 1 run, 1 new question.");
+});
+
+test("an archive ending mid-line answers the skip from its last complete line, and the torn fragment counts as no event", () => {
+  const root = tmpdir("acp-catch-up-torn-");
+  // The lines come from logEvent's own writer, so the fixture carries the canonical event
+  // shape: gen 1 holds a complete line at 999 plus a fragment at 1001 torn of its newline
+  // (the writer died between the JSON and the "\n" — the fragment is valid JSON but not a
+  // complete line), and gen 2 — the generation the skip decision stands to leave unread —
+  // holds a complete line at 1002. The cursor sits at 1000: the last complete line is seen,
+  // so the walk must stop at gen 1 and gen 2's newer event must not surface.
+  const scratch = tmpdir("acp-catch-up-torn-scratch-");
+  logEvent(scratch, { source: "director", type: "question_posted", question: "first", ts: 999 });
+  logEvent(scratch, { source: "director", type: "question_posted", question: "torn", ts: 1001 });
+  logEvent(scratch, { source: "director", type: "question_posted", question: "second gen", ts: 1002 });
+  const [line999, line1001, line1002] = fs.readFileSync(eventsLogPath(scratch), "utf8").split("\n");
+  fs.mkdirSync(path.dirname(eventsArchivePath(root, 1)), { recursive: true });
+  fs.writeFileSync(eventsArchivePath(root, 1), `${line999}\n${line1001}`);
+  fs.writeFileSync(eventsArchivePath(root, 2), `${line1002}\n`);
+
+  const catchUp = buildCatchUp(root, { cwd: "/", cursor: { offset: 0, ts: 1000 }, feed: "merges", pendingPrompts: [], updatedAt: 0 });
+  assert.equal(catchUp.message, "While the agent was closed, nothing changed in the team.");
+  assert.deepEqual(catchUp.cursor, { offset: 0, ts: 1000 }, "the boundary cannot move backwards on an empty gap");
 });
