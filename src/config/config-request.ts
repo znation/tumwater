@@ -12,13 +12,12 @@
  * verbs in config-write-whole.ts), validateConfig from
  * config-validation.ts, writeJsonAtomic from json-files.js — because a request is a
  * whole-config write too. */
-import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { CheckConfigSlice, TumwaterConfig } from "./config-schema.js";
 import { configPath, configRequestPath } from "../paths.js";
 import { errorMessage, isNonBlankString } from "../text/text.js";
-import { readTextOrNull } from "../files/files.js";
+import { readTextOrNull, discardRequestFile } from "../files/files.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { withConfigLock, rawConfigObject } from "./config-write-core.js";
@@ -287,19 +286,6 @@ function writeConfigRequest(
   return { unchanged, applied };
 }
 
-/** Delete the request on EVERY path — success, rejection, malformed JSON — so it can never be
- * staged by commitAll, reach a review gate, or retry forever. A failed unlink is surfaced as
- * an error so the caller logs it (the file would otherwise survive into the diff); a passed-in
- * error outranks the failed-deletion message. Returns the error to surface. */
-function discardConfigRequest(requestFile: string, error: string | undefined): string | undefined {
-  try {
-    fs.unlinkSync(requestFile);
-  } catch (err) {
-    return error ?? `config request file could not be deleted: ${errorMessage(err)}`;
-  }
-  return error;
-}
-
 /** Consume the role's config-write request file (plans/portability.md §3/7). After its pi
  * run the director may leave `.tumwater-config-request.json` at its worktree root:
  * `{ "customRoles": [ { "name", "task" }, … ] }` — the whole array, replacing the current one;
@@ -346,7 +332,8 @@ function discardConfigRequest(requestFile: string, error: string | undefined): s
  * (or only part of the work) was done — the caller turns it and `ignored` into warning events.
  * `unchanged` is set when the request changes nothing; nothing is written. The body delegates
  * each phase to a named helper — parseConfigRequest, checkCommandFrom, verifyDeclaredCheck,
- * writeConfigRequest and discardConfigRequest. */
+ * writeConfigRequest — and the delete-on-every-path step to files.ts's shared
+ * discardRequestFile. */
 export async function applyConfigRequest(
   root: string,
   wt: string,
@@ -378,6 +365,6 @@ export async function applyConfigRequest(
     applied = []; // no write happened, or it must not be reported as applied
     error = errorMessage(err);
   }
-  error = discardConfigRequest(requestFile, error);
+  error = discardRequestFile(requestFile, error, "config");
   return unchanged ? { applied, ignored, error, unchanged } : { applied, ignored, error };
 }

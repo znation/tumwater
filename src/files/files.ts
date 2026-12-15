@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { errCode } from "../errno.js";
 import { DAY_MS } from "../text/datetime.js";
+import { errorMessage } from "../text/text.js";
 
 /** Generic file operations under the harness's error policy — missing is no data, cleanup
  * must not throw, directories are created before writes: stat-or-missing for log readers,
@@ -188,6 +189,25 @@ export function unlinkAllMissingTolerant(files: readonly string[]): void {
       if (errCode(err) !== "ENOENT") throw err;
     }
   }
+}
+
+/** Delete a consumed one-shot request file on EVERY path — success, rejection, an enqueue
+ * throw — so it can never be staged by commitAll, reach a review gate, or retry forever. A
+ * failed unlink is surfaced as an error string so the caller logs it (the file would otherwise
+ * survive into the diff); a passed-in error outranks the failed-deletion message. `label` names
+ * the file in the message ("director", "config"). Returns the error to surface.
+ * Readers: inbox/director-request.ts and config/config-request.ts. */
+export function discardRequestFile(
+  requestFile: string,
+  error: string | undefined,
+  label: string,
+): string | undefined {
+  try {
+    fs.unlinkSync(requestFile);
+  } catch (err) {
+    return error ?? `${label} request file could not be deleted: ${errorMessage(err)}`;
+  }
+  return error;
 }
 
 /** The PATH a binary lookup searches by default: the process PATH, or the empty string when

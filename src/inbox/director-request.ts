@@ -1,6 +1,5 @@
-import fs from "node:fs";
 import { directorRequestPath } from "../paths.js";
-import { readTextOrNull } from "../files/files.js";
+import { readTextOrNull, discardRequestFile } from "../files/files.js";
 import { cutSplitsSurrogatePair, errorMessage } from "../text/text.js";
 import { DIRECTOR_PROMPT_MAX_CHARS, submitRolePrompt } from "./inbox-submit.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
@@ -40,20 +39,6 @@ function fitBody(body: string): string {
   let cut = budget;
   if (cutSplitsSurrogatePair(body, cut)) cut -= 1; // Never emit a lone high surrogate.
   return `${body.slice(0, cut).trimEnd()}${OVER_CAP_NOTE}`;
-}
-
-/** Delete the request on EVERY path — success, empty body, over-cap, enqueue throw — so it
- * can never be staged by commitAll, reach a review gate, or retry forever (the same
- * best-effort unlink the director's config request uses, config-request.ts's
- * discardConfigRequest): a failed unlink is surfaced as an error so the caller logs it, and
- * a passed-in error outranks the failed-deletion message. Returns the error to surface. */
-function discardDirectorRequest(requestFile: string, error: string | undefined): string | undefined {
-  try {
-    fs.unlinkSync(requestFile);
-  } catch (err) {
-    return error ?? `director request file could not be deleted: ${errorMessage(err)}`;
-  }
-  return error;
 }
 
 /** Consume a bugfix role's director-review request file (`.tumwater-director-request.md`
@@ -98,6 +83,6 @@ export function applyDirectorRequest(
       error = errorMessage(err);
     }
   }
-  error = discardDirectorRequest(requestFile, error);
+  error = discardRequestFile(requestFile, error, "director");
   return error === undefined ? { queued: true } : { error };
 }
