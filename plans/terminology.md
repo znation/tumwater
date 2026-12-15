@@ -46,27 +46,28 @@ Every other suggestion from the 2026-10-16 survey is adopted as written below.
 ## Glossary
 
 The user-facing terms. Each entry gives the term, what it means, and the old words it replaces.
-`docs/glossary.md` is generated from this table, with each term's one-line meaning.
+The shipped `docs/glossary.md` Terms table is the user-facing surface this table mirrors: `test/glossary-table-sync.test.ts` keeps the two row-for-row in step.
 
 | Term | Meaning | Replaces |
 | --- | --- | --- |
-| team | All the roles running on a project, together | fleet |
+| team | All the roles running on a project, together. | fleet |
 | role | One specialist (feature, bugfix, plan, …) and the worker that runs it. A role with parallel instances shows each as `feature #2` (id `feature-2`). | loop, runner |
-| instance | One of several parallel workers of the same role (`roles.<id>.instances`). Shown only when a role has more than one. | loop id |
+| instance | One of several parallel workers of the same role (`roles.<id>.instances`). Shown only when a role has more than one, for example `feature #2` (id `feature-2`). | loop id |
 | run | One pass of a role: wake up, find one thing to do, do it, commit. A reviewer run and a conflict-resolver run are runs too. | tick |
 | merge | The pipeline that takes a run's commit onto main: rebase, check, review, fast-forward. | landing, land |
-| merge queue | Commits waiting to merge, in order | land queue |
-| merged | On main | landed, changed, "Changes" |
-| approved | Passed the check and review, waiting for its turn to merge | vetted |
-| director | The role that runs your messages first and keeps working through a team pause | (unchanged) |
-| you | The person running tumwater (prose only; the commit prefix stays `tumwater(operator):`) | operator |
-| custom role | A role you define in `customRoles` | user-defined loop, custom loop |
-| brief | The project description every role reads | initial prompt, project brief |
-| instructions | A role's built-in instructions plus your override | standing prompt, find text, instructions override |
-| notes | A role's own scratch file that carries over between runs | notebook |
-| inbox | Messages waiting for a role's next run (`tumwater prompt`) | queued prompts, "Queued" tab |
-| check | The project's declared check (`check.command`) | main check, build check, gate check, baseline check, project check, suite |
-| update | tumwater's own newer build, restarted onto when idle | stale build, self-redeploy, generation |
+| merge queue | Commits waiting to merge, in order. | land queue |
+| merged | On main. | landed, changed, "Changes" |
+| approved | Passed the check and review; the merge then rebases it onto main and fast-forwards it. | vetted |
+| director | The role that runs your messages first and keeps working through a team pause. | (unchanged) |
+| you | The person running tumwater. Prose only; the commit prefix stays `tumwater(operator):`. | operator |
+| custom role | A role you define in `customRoles`. | user-defined loop, custom loop |
+| brief | The project description every role reads. | initial prompt, project brief |
+| instructions | A role's built-in instructions plus your override. | standing prompt, find text, instructions override |
+| notes | A role's own scratch file that carries over between runs. | notebook |
+| inbox | Messages waiting for a role's next run (`tumwater prompt`). | queued prompts, "Queued" tab |
+| check | The project's declared check (`check.command`). | main check, build check, gate check, baseline check, project check, suite |
+| update | tumwater's own newer build, restarted onto after the cooldown; work continues on the current build meanwhile. | stale build, self-redeploy, generation |
+| your agent | The interactive agent program (claude, codex, omp) you run in the repo yourself to steer the team; not one of tumwater's roles, and not tumwater itself. | (new) |
 
 ## Wording rules
 
@@ -275,7 +276,7 @@ idempotently at orchestrator startup before the first read.
 | --- | --- |
 | `state/<id>.json` fields `ticks`, `lastTickStartedAt`, `lastTickEndedAt`, `landingReviewError`, `landingCheckFailures`, `lastLandedAt` | `runs`, `lastRunStartedAt`, `lastRunEndedAt`, `mergeReviewError`, `mergeCheckFailures`, `lastMergedAt`. The loader maps the old keys, and the next save writes the new ones. |
 | `.tumwater/land-queue/` and its entries' `tick` | `.tumwater/merge-queue/` and `run`. Startup moves the old directory's entries. |
-| `state/landing.json`, status `"landing" \| "vetted" \| "done"` | `state/merging.json`, status `"merging" \| "approved" \| "done"` |
+| `state/landing.json`, status `"landing" \| "vetted" \| "done"` | `state/merging.json`, status `"merging" \| "done"` |
 | `slots.json` `purpose: "tick" \| "vet"` | `"run" \| "verify"` |
 | refs `refs/tumwater/landing/<id>` | `refs/tumwater/merge/<id>`. Startup moves them with `update-ref`. `refs/tumwater/rejected/<id>` is unchanged. |
 | commit trailer `Tick: <id> #N · turns … · ctx …` | `Run: <id> #N · turns … · ctx …`. Every trailer parser accepts both, and so does every prompt that greps for it. ("turns" keeps meaning model turns.) |
