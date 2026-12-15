@@ -6,6 +6,38 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
+### the stage self-check finding "the change removes the final newline from: src/merge/merge-post-review-drain.ts" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change removes the final newline from: src/merge/merge-post-review-drain.ts`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`drainPostReviews` was removed by this change but is still named at: docs/invariants.md:5411, docs/invariants.md:5417,…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``drainPostReviews` was removed by this change but is still named at: docs/invariants.md:5411, docs/invariants.md:5417, src/merge/merge-post-review-drain.ts:24, test/post-merge-review-permit.test.ts:7, test/post-merge-review-permit.test.ts:69, test/post-merge-review-permit.test.ts:89, test/post-merg…`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "`startPostReview` was removed by this change but is still named at: docs/invariants.md:5362, docs/invariants.md:5404 —…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``startPostReview` was removed by this change but is still named at: docs/invariants.md:5362, docs/invariants.md:5404 — update the mention to the new name, or mark the line retired-name-ok: <why> when it intentionally records the retirement`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+### the stage self-check finding "the change's own RISK or VERIFIED declares it "INCOMPLETE": make the failing tests pass, or revert the change, before i…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15)
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** `the change's own RISK or VERIFIED declares it "INCOMPLETE": make the failing tests pass, or revert the change, before it is queued`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
 ## Fixed
 
 ## Verified
