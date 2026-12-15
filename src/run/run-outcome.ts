@@ -123,6 +123,12 @@ export interface RunOutcome {
    * and its `run_end` must not join the queued-row verdict — resolveQueuedResult returns null
    * on the flag so the earlier change's merge outcome is not attributed to this held run. */
   heldOnBranch?: true;
+  /** The merged commit sha this run reviewed — set only by a run of kind `review` (the
+   * post-merge review as a run, plans/review-as-run.md part 2a). Its presence is how the
+   * finalize path recognizes a review outcome: run_start/run_end carry kind/commit from it,
+   * and applyRunOutcome leaves the authoring record (lastRunEndedAt, every streak, the yield
+   * ring, lastResult, lastSummary, the schedule) alone. */
+  reviewCommit?: string;
 }
 
 /** Record the review gate's verdict on a HEAD into `lastReview` — the field the author's next

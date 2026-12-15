@@ -8,7 +8,10 @@ import { validateConfig } from "../src/config/config-validation.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { drainPostReviews } from "../src/merge/merge-post-review-drain.js";
 import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
-import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit } from "../src/review/post-merge-review.js";
+import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit, type PostReview } from "../src/review/post-merge-review.js";
+import { reviewRunPhase, type RunnerRunContext } from "../src/runner/runner-run.js";
+import type { RunnerState } from "../src/runner/runner-state-types.js";
+import { readSlotsState } from "../src/git/slots-state.js";
 import { reviewBackoffMs } from "../src/review/post-merge-review-settle.js";
 import { logEvent, subscribeEvents, TUMWATER_SOURCE, type HarnessEvent } from "../src/events/events.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
@@ -1824,4 +1827,189 @@ test("the post-merge queue keeps the newest settled records and every pending en
   const kept = readPostReviews(root).map((e) => e.commit);
   const expectedSettled = Array.from({ length: POST_REVIEW_SETTLED_KEEP }, (_, k) => sha(105 - POST_REVIEW_SETTLED_KEEP + k));
   assert.deepEqual(kept, [pending, ...expectedSettled], "the pending entry stays and only the newest 100 settled records remain, in order");
+});
+
+// ---------------------------------------------------------------------------
+// The review-run arm (plans/review-as-run.md part 2a): the runner pipeline can run a
+// post-merge review as a run of kind `review`. Nothing in the scheduler or the drain
+// constructs a review run yet (part 2b wires the launch), so these tests drive
+// reviewRunPhase directly over a fixture merged commit: a fake RunnerRunContext whose
+// pi is the only fake — the slot lease, the detached checkout of C, the reviewer seam
+// and the settle are the real ones.
+// ---------------------------------------------------------------------------
+
+/** The fake pi run's view of the world at the moment the reviewer ran: the directory it
+ * ran in (reviewMergedCommit's ensured worktree — the leased slot), that slot's HEAD and
+ * whether a lease named it, so the test can pin the checkout and the slot without
+ * racing the release. */
+interface ReviewRunSeen {
+  cwd: string;
+  head: string;
+  detached: boolean;
+  leased: boolean;
+}
+
+function reviewRunHarness(
+  root: string,
+  role: string,
+  runGatePi: (opts: { cwd: string }) => Promise<Partial<PiRunResult>>,
+): {
+  ctx: RunnerRunContext;
+  state: RunnerState;
+  seen: { current: ReviewRunSeen | null };
+  folds: PiRunResult[];
+  hooks: { mergeFix: () => Promise<void>; fileDropped: () => Promise<void>; calls: string[] };
+  abort: () => void;
+} {
+  const state = freshRunnerState(role);
+  const seen: { current: ReviewRunSeen | null } = { current: null };
+  const folds: PiRunResult[] = [];
+  const calls: string[] = [];
+  const controller = new AbortController();
+  const ctx = {
+    root,
+    role,
+    mainBranch: "main",
+    baseRole: role,
+    config: defaultConfig(),
+    state,
+    usage: new RunUsage(),
+    // The review path never touches the inbox or the authoring pipeline's hooks.
+    pending: { get: () => null, requeuePendingUnfulfilled: () => {}, settleImages: () => {} },
+    pi: {
+      runGatePi: async (opts: { cwd: string }) => {
+        const head = sh(opts.cwd, "git", "rev-parse", "HEAD");
+        let branch = "";
+        try {
+          branch = sh(opts.cwd, "git", "symbolic-ref", "-q", "HEAD");
+        } catch {
+          branch = ""; // detached: symbolic-ref fails on a non-branch HEAD
+        }
+        const leased = readSlotsState(root).slots.some(
+          (slot) => slot.dir === opts.cwd && slot.lease?.role === role && slot.lease.purpose === "run",
+        );
+        seen.current = { cwd: opts.cwd, head, detached: branch === "", leased };
+        return runGatePi(opts);
+      },
+    },
+    save: () => {},
+    warn: () => {},
+    runSignal: () => controller.signal,
+    runPrompt: () => null,
+    rerouteRegime: () => "primary" as const,
+    recoveryFailure: undefined,
+    setRecoveryFailure: () => {},
+    setRunPair: () => {},
+    setHandedBack: () => {},
+    foldMergeUsage: (run: PiRunResult) => {
+      folds.push(run);
+    },
+    resetRunAbort: () => {},
+    runOnce: async () => ({ result: "no_change" as const }),
+    finishAbortedRun: async () => ({ result: "no_change" as const }),
+    pinAndReset: async () => true,
+    finishRecoveryRun: async () => ({ result: "no_change" as const }),
+  } as unknown as RunnerRunContext;
+  const hooks = {
+    mergeFix: async () => {
+      calls.push("mergeFix");
+    },
+    fileDropped: async () => {
+      calls.push("fileDropped");
+    },
+    calls,
+  };
+  return { ctx, state, seen, folds, hooks, abort: () => controller.abort() };
+}
+
+/** A fixture repo with one merged commit and its queued post-merge review entry. */
+function reviewRunRepo(role: string): { root: string; commit: string; entry: PostReview } {
+  const root = makeRepo();
+  fs.writeFileSync(path.join(root, "x.txt"), "x");
+  sh(root, "git", "add", "--", "x.txt");
+  sh(root, "git", "commit", "-m", "add x");
+  const commit = headSha(root);
+  const entry: PostReview = { commit, role, summary: "add x" };
+  addPostReview(root, entry);
+  return { root, commit, entry };
+}
+
+test("the review-run arm reviews its merged commit as a run of kind review", async () => {
+  const { root, commit, entry } = reviewRunRepo("feature");
+  const h = reviewRunHarness(root, "feature", async () => ({ ok: true, verdictText: "VERDICT: approve\n1. fine" }));
+  const outcome = await reviewRunPhase(h.ctx, entry, h.hooks);
+  assert.equal(outcome.result, "no_change", "an approval changes nothing");
+  assert.equal(outcome.reviewCommit, commit, "the outcome carries the reviewed sha");
+  // The run checked C out detached in its leased slot, and reviewMergedCommit ran there.
+  const seen = h.seen.current;
+  assert.ok(seen !== null, "the reviewer ran");
+  assert.equal(seen.head, commit, "the slot held C when the reviewer ran");
+  assert.ok(seen.detached, "the slot was detached at C");
+  assert.ok(seen.leased, "the reviewer ran in the slot the run leased");
+  // The verdict settled through the review settle: the approve cleared the entry.
+  assert.deepEqual(readPostReviews(root), [], "the approve cleared the entry");
+  assert.deepEqual(h.hooks.calls, [], "an approve touches neither caller-owned act");
+  // The run is a run: run_start and run_end carry kind "review" and the commit.
+  const starts = eventsOfType(root, "run_start");
+  const ends = eventsOfType(root, "run_end");
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0]!.kind, "review");
+  assert.equal(starts[0]!.commit, commit);
+  assert.equal(ends.length, 1);
+  assert.equal(ends[0]!.kind, "review");
+  assert.equal(ends[0]!.commit, commit);
+  assert.equal(ends[0]!.result, "no_change");
+  assert.equal(eventsOfType(root, "review_start").length, 1, "the reviewer seam ran under the run");
+  // The review-run markers cleared; the authoring record is untouched (part 2a's isolation).
+  assert.equal(h.state.phase, undefined);
+  assert.equal(h.state.reviewing, undefined);
+  assert.equal(h.state.lastResult, undefined, "a review is not the last result");
+  assert.equal(h.state.runs, 1, "the review counted as the runner's run");
+  // The reviewer's final run folded into the run (INV-BT7 — the drain's fold, under a run).
+  assert.equal(h.folds.length, 1);
+  // The slot released: no lease names the role afterwards.
+  assert.ok(
+    !readSlotsState(root).slots.some((slot) => slot.lease?.role === "feature"),
+    "the run released its slot",
+  );
+});
+
+test("an aborted review run clears phase and reviewing and keeps the entry's resume", async () => {
+  const { root, commit, entry } = reviewRunRepo("feature");
+  let entered!: () => void;
+  const atPi = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const h = reviewRunHarness(root, "feature", async () => {
+    entered();
+    await gate;
+    return { ok: false, aborted: true, errorMessage: "run aborted" };
+  });
+  const running = reviewRunPhase(h.ctx, entry, h.hooks);
+  // Bound the wait for the pi run so a failure before it fails the test, not hangs it.
+  const reached = await Promise.race([atPi.then(() => true), sleep(15_000).then(() => false)]);
+  assert.ok(reached, "the review run reached its pi run");
+  // The abort lands mid-review, as a shutdown or `tumwater abort --role` does.
+  h.abort();
+  release();
+  const outcome = await running;
+  assert.equal(outcome.result, "aborted");
+  assert.equal(outcome.reviewCommit, commit);
+  // INV-BT9: the entry stays queued, uncounted, with its session marked for resume.
+  const kept = readPostReviews(root);
+  assert.equal(kept.length, 1, "the entry stays queued");
+  assert.equal(kept[0]!.resume, true, "the next attempt continues the aborted run's session");
+  assert.equal(kept[0]!.failures, undefined, "an abort counts no failed run");
+  // The markers clear at run end, aborted included.
+  assert.equal(h.state.phase, undefined);
+  assert.equal(h.state.reviewing, undefined);
+  const ends = eventsOfType(root, "run_end");
+  assert.equal(ends.length, 1);
+  assert.equal(ends[0]!.kind, "review");
+  assert.equal(ends[0]!.commit, commit);
+  assert.equal(ends[0]!.result, "aborted");
 });

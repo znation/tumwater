@@ -142,6 +142,17 @@ export function applyRunOutcome(
 ): void {
   s.running = false;
   s.parkedSince = undefined;
+  // A review run is not an authoring outcome (plans/review-as-run.md part 2a): the review
+  // neither pushes back the role's next authoring run nor reads as one — lastRunEndedAt,
+  // every streak, the yield ring, lastResult and lastSummary keep their authoring values,
+  // and no schedule helper runs (the next authoring run stays on the clock it was on).
+  // The review-run markers clear here, aborted included: the run is over. An authoring
+  // outcome in the same state still updates every field below.
+  if (outcome.reviewCommit !== undefined) {
+    s.phase = undefined;
+    s.reviewing = undefined;
+    return;
+  }
   applyRunStreaks(s, outcome);
   recordCompletedOutcome(s, outcome);
   scheduleRunAfterOutcome(s, cfg, role, outcome);

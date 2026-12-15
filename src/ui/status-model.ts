@@ -17,7 +17,7 @@ import {
 } from "./run-progress-model.js";
 import { mergeChanges, MERGE_STAGE_LABELS, type MergeChange } from "../merge/merge-slot.js";
 import { restartHoldRolePhase } from "./badges.js";
-import { compactTokens, promptShareParenthetical } from "../text/format.js";
+import { compactTokens, promptShareParenthetical, shortSha } from "../text/format.js";
 
 /** The status DISPLAY MODEL: the role's cycle position (the phase ladder), its merge cell,
  * and its per-role row derivation (the header badges live next door in badges.ts, the
@@ -180,7 +180,11 @@ export function rolePhase(
       // finished authoring run (BUGS.md 2026-09-22).
       if (s.phase === "review") {
         const p = root ? runProgress(root, s, live, "gate") : null;
-        return inFlightDetail(inFlightLabel(s, "reviewing"), p);
+        // A post-merge review run names the commit it reviews (plans/review-as-run.md part
+        // 2a); the reviewer gate's run (phase "review", `reviewing` unset) keeps the bare
+        // label it has today.
+        const label = s.reviewing !== undefined ? `reviewing ${shortSha(s.reviewing)}` : "reviewing";
+        return inFlightDetail(inFlightLabel(s, label), p);
       }
       // In-flight runs finish even while the budget is paused — only NEW runs are blocked,
       // so a running role keeps its live detail.

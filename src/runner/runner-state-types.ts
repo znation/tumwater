@@ -162,6 +162,12 @@ export interface RunnerState {
    * reviewer's stray output (discarded on resume), not author work. Set + saved around the
    * reviewer run; cleared at run end alongside `running`. */
   phase?: "pi" | "review";
+  /** The merged commit sha a post-merge review run is reviewing (plans/review-as-run.md part
+   * 2a): set with phase "review" around the run and cleared at run end, aborted included
+   * (run-apply.ts's review arm). The role card's reviewing branch reads it as
+   * `reviewing <short sha>`; absent on every authoring run and on the reviewer gate's run,
+   * which keep the bare label. Absent on states written before the field existed. */
+  reviewing?: string;
   /** The most recent review-gate outcome for this runner: what was decided, why, and which
    * branch HEAD it covered. A reject's reasons are injected into the role's next run prompt
    * — every run starts a fresh session, so this is the only cross-run memory of what was

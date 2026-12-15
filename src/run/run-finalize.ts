@@ -120,6 +120,9 @@ export async function finalizeRun(deps: FinalizeRunDeps): Promise<RunOutcome> {
  * that resumes — keeps the claim so the same instance retries it; an outstanding revision or
  * a pending resume also holds it, because the entry is still this instance's task. */
 function releaseFinishedClaim(root: string, role: string, state: RunnerState, outcome: RunOutcome): void {
+  // A review run reviews a merged commit, not the claim's entry: however it ends, the claim
+  // stays (plans/review-as-run.md part 2a).
+  if (outcome.reviewCommit !== undefined) return;
   if (
     state.claim &&
     CLAIM_RELEASING.has(outcome.result) &&
@@ -137,6 +140,9 @@ function releaseFinishedClaim(root: string, role: string, state: RunnerState, ou
  * "when does this episode warn, and what does it print" instead of one read of an
  * interleaved `if`-ladder. The call order matches the episode order the body held. */
 function warnOnStreakCrossings(root: string, role: string, state: RunnerState, outcome: RunOutcome): void {
+  // A review run folds no streaks (run-apply.ts's review arm), so a crossing read here would
+  // describe a prior authoring episode, not this run.
+  if (outcome.reviewCommit !== undefined) return;
   warnOnConsecutiveErrors(root, role, state, outcome);
   warnOnQuietKill(root, role, state);
   warnOnCutOff(root, role, state, outcome);
@@ -229,6 +235,9 @@ function logRunEnd(
     source: role,
     type: "run_end",
     run: runNumber,
+    // A post-merge review run names itself and the commit it reviewed (plans/review-as-run.md
+    // part 2a); omitted on every authoring run, so those render byte-identically.
+    ...(outcome.reviewCommit !== undefined ? { kind: "review", commit: outcome.reviewCommit } : {}),
     result: outcome.result,
     summary: outcome.summary,
     error: state.lastError,

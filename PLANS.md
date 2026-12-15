@@ -9,51 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Review as a run, part 2a/5: the review-run mechanism in isolation — the runner pipeline can run a post-merge review as a run of kind `review`, with `reviewing` on RunnerState and the role card's `reviewing <sha>` label, while the drain still starts every review and production behavior is unchanged (planned 2026-12-15 by the plan role; design in plans/review-as-run.md "What a review run is" and "What the UI gains"; requires Review as a run part 1/5 landed; touches src/runner/runner-run.ts src/runner/runner.ts src/runner/runner-state-types.ts src/run/run-apply.ts src/run/run-finalize.ts src/events/events.ts src/ui/status-model.ts test/run-apply.test.ts test/run-finalize.test.ts test/status-model.test.ts test/post-merge-review.test.ts)
-
-**Goal.** Give the runner pipeline the ability to run a post-merge review as a run — the
-author's runner reviews its own merged commit in a leased slot, so the role card, runs list
-and logs see the review because it is a run — without changing what production does: the
-merge pipeline's drain still starts every review exactly as today. The scheduler that starts
-review runs instead of the drain is the sibling entry "Review as a run, part 2b/5". This
-entry and that one split the original part 2/5, which the feature role flagged too large for
-one run on 2026-12-15.
-
-**Approach.**
-- **State.** runner-state-types.ts gains `reviewing?: string` — the merged commit sha under
-  review. The existing `phase` field ("review") is set around the run and cleared at run end,
-  aborted included; the aborted case keeps the entry's `resume` (INV-BT9).
-- **The run.** runner-run.ts gains a review-run arm beside `authorRun`: the run leases its
-  slot as any run does, checks the merged commit C out detached in the slot, calls part 1's
-  `reviewMergedCommit` (src/review/post-merge-review.ts) there with the entry and the slot
-  directory, and settles through part 1's settle with the pipeline's hooks. The arm returns a
-  run outcome the finalize path recognizes as a review.
-- **Events.** `run_start` (runner-run.ts's `beginRun`) and `run_end` (run-finalize.ts) carry
-  `kind: "review"` and `commit` for review runs; document both fields on the two event lines
-  in events.ts's comments.
-- **Outcome isolation.** run-apply.ts's `applyRunOutcome` and its schedule helpers leave
-  `lastRunEndedAt`, every streak, the yield ring, `lastResult` and `lastSummary` alone for a
-  review outcome — an authoring outcome in the same state still updates them.
-- **The role card.** status-model.ts's existing `phase === "review"` branch reads
-  `reviewing <short sha>` when `reviewing` is set; the reviewer-gate case (phase "review",
-  `reviewing` unset) keeps today's label.
-- **No production path yet.** Nothing in the scheduler or the drain constructs a review run
-  in this part: `drainPostReviews`, `startPostReview` and `admitPostReview` are untouched, so
-  production behavior is identical. Tests drive the review-run arm directly.
-
-**Acceptance criteria.**
-- A test drives the review-run arm against a fixture merged commit: the run checks C out
-  detached in its leased slot, `reviewMergedCommit` receives the slot directory, and
-  `run_start`/`run_end` carry `kind: "review"` and the commit sha.
-- A test in run-apply shows a review outcome leaves `lastRunEndedAt`, `lastResult` and the
-  streaks unchanged, and an authoring outcome in the same state still updates them.
-- A test shows an aborted review run clears `phase` and `reviewing` and keeps the entry's
-  `resume`.
-- status-model renders `reviewing <short sha>` for a running runner whose state has
-  `phase: "review"` and `reviewing` set, and today's gate label when `reviewing` is unset.
-- The existing post-merge review tests pass unchanged: the drain still starts and settles
-  every review.
-
 ### Review as a run, part 2b/5: the cutover — a due runner that owns a reviewable entry runs that review next as a run of kind `review`, the merge pipeline's drain stops starting reviews, and the reviewer's hold parks a review run instead of a drain task (planned 2026-12-15 by the plan role; design in plans/review-as-run.md "When a review run starts" and "How a review ends"; requires Review as a run part 2a/5 landed; touches src/scheduling/scheduling.ts src/scheduling/skip.ts src/scheduling/scope.ts src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator-poll.ts src/run/run-timing.ts src/merge/merge-drain.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts docs/how-it-works.md test/scheduling.test.ts test/orchestrator-launch.test.ts test/run-timing.test.ts test/post-merge-review-permit.test.ts)
 
 **Goal.** Switch post-merge review from the merge pipeline's drain to the role that wrote the

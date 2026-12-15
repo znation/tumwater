@@ -14,12 +14,13 @@ import { readPiListedModels } from "../pi/pi-listed-models.js";
 import { branchName, worktreePath } from "../paths.js";
 import { logEventBestEffort } from "../events/events.js";
 import { buildSalvageRestoreNote } from "../prompt/gate-prompts.js";
-import type { RunnerPi } from "./runner-pi.js";
+import type { RunnerPi, GateRunsPi } from "./runner-pi.js";
 import {
   modelSelectorField,
   resolvedBackendConfig,
   scheduleConfigForRole,
   seamHoldKey,
+  seamPairName,
   type ResolvedModelConfig,
 } from "../config/config-views.js";
 import { imageReroute, rerouteSeamConfig, seamImageInput } from "../agent/image-input.js";
@@ -34,6 +35,9 @@ import { planBacklogFull } from "../scheduling/claims.js";
 import { refreshPendingPlans } from "../backlog/backlog-pending.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { finalizeRun } from "../run/run-finalize.js";
+import { reviewMergedCommit, type PostReview, type PostReviewOutcome } from "../review/post-merge-review.js";
+import { settlePostReviewOutcome, type PostReviewSettleHooks } from "../review/post-merge-review-settle.js";
+import { shortSha } from "../text/format.js";
 import { errorMessage } from "../text/text.js";
 
 import type { RunUsage } from "../run/run-usage.js";
@@ -97,6 +101,10 @@ export interface RunnerRunContext {
   setRecoveryFailure(message: string | undefined): void;
   setRunPair(pair: { provider?: string; model?: string } | undefined): void;
   setHandedBack(cause: HandBackCause | undefined): void;
+  /** Fold a review agent run's spend into this run's usage counters and the runner's failure
+   * stamps (INV-BT7): the review-run arm wraps its runGatePi with it — the fold the drain
+   * applies to the authoring role, now recorded under the review's own run. */
+  foldMergeUsage(run: PiRunResult, provider?: string, pair?: string): void;
   /** A fresh per-run abort controller and a cleared user-abort flag. */
   resetRunAbort(): void;
   /** A run's pipeline entry: the runner's `runOnce` (test-overridable). */
@@ -176,10 +184,14 @@ function resolveRunConfig(
 /** The per-run start bookkeeping for the config that run executes on: the run pair the budget
  * handback matches, the counters reset to a fresh per-run window, the abort controller and
  * running flags, the save, and the announced run_start event. Returns the run number and start
- * time the finalize stage must describe. */
+ * time the finalize stage must describe. `review` is set for a run of kind `review` (the
+ * post-merge review as a run, plans/review-as-run.md part 2a): run_start carries kind "review"
+ * and the merged commit under review; omitted on every authoring run, so those render
+ * byte-identically. */
 function beginRun(
   ctx: RunnerRunContext,
   cfg: ResolvedModelConfig,
+  review?: { commit: string },
 ): { runNumber: number; runStartedAt: number } {
   const s = ctx.state;
   // Capture what this run runs on (the orchestrator's budget handback matches it against
@@ -220,6 +232,7 @@ function beginRun(
     source: ctx.role,
     type: "run_start",
     run: runNumber,
+    ...(review !== undefined ? { kind: "review", commit: review.commit } : {}),
     // A run routed onto the image-capable target — a blind-read handoff or an attachment
     // preflight — is stamped so the feed shows the reroute and the model it landed on.
     ...(s.imageRerouteActive ? { reroute: "image" } : {}),
@@ -308,6 +321,149 @@ export async function runPhase(ctx: RunnerRunContext): Promise<RunOutcome> {
   // an idle runner's stale pair against a resumed fallback).
   ctx.setRunPair(undefined);
   return finalizeResult;
+}
+
+/** Run one post-merge review as a run of kind `review` (plans/review-as-run.md part 2a): the
+ * review-run arm beside the authoring pipeline above. The run leases a slot like any run, checks
+ * the merged commit out detached in it, reviews it through the reviewer seam, and settles the
+ * verdict through the review settle with the caller's hooks — the two caller-owned acts (landing
+ * a fix, filing a dropped review) the settle module owns no business knowing.
+ *
+ * Nothing in the scheduler or the drain starts a review run yet (part 2b wires the launch), so
+ * production behavior is unchanged; tests drive this arm directly. The outcome carries
+ * `reviewCommit`, so the finalize path treats it as a review: the authoring record (lastRunEndedAt,
+ * every streak, the yield ring, lastResult, lastSummary, the schedule) is untouched, run_start
+ * and run_end carry kind/commit, and the review-run markers (`phase`, `reviewing`) clear at run
+ * end, aborted included. The abort case keeps the entry's session for resume through the settle's
+ * abort arm (INV-BT9). Never throws: a failure outside the review body ends the run "error" like
+ * any run, saved and logged, with the entry left as it was for the next attempt. */
+export async function reviewRunPhase(
+  ctx: RunnerRunContext,
+  entry: PostReview,
+  hooks: PostReviewSettleHooks,
+): Promise<RunOutcome> {
+  const s = ctx.state;
+  // The review-run markers are set around the run — beginRun's save persists them — and cleared
+  // at run end by applyRunOutcome's review arm. A review run never reroutes onto the
+  // image-capable target, so the flag a prior authoring run left is cleared here too: run_start's
+  // reroute stamp describes this run's config, not the last authoring run's.
+  s.phase = "review";
+  s.reviewing = entry.commit;
+  s.imageRerouteActive = false;
+  const cfg = scheduleConfigForRole(ctx.config, ctx.role, false);
+  // Main's head as this run starts: the same finalize-time head rule the authoring pipeline
+  // uses (run-finalize.ts's startHead).
+  const startHead = await branchHead(ctx.root, ctx.mainBranch);
+  const { runNumber, runStartedAt } = beginRun(ctx, cfg, { commit: entry.commit });
+  let outcome: RunOutcome;
+  try {
+    outcome = await reviewRunBody(ctx, entry, hooks);
+  } catch (err) {
+    // A failure outside the review body (a lease that could not be taken, a settle hook that
+    // threw): the run errors like any run, and the entry stays as it was — the settle's failure
+    // arms did not run, so nothing is counted or filed.
+    outcome = { result: "error", reviewCommit: entry.commit };
+    s.lastError = errorMessage(err);
+  }
+  const finalized = await finalizeRun({
+    root: ctx.root,
+    role: ctx.role,
+    mainBranch: ctx.mainBranch,
+    config: cfg,
+    state: s,
+    outcome,
+    runNumber,
+    runStartedAt,
+    startHead,
+    usage: ctx.usage,
+  });
+  // The run is over: the captured pair must not outlive it (runPhase's rule).
+  ctx.setRunPair(undefined);
+  return finalized;
+}
+
+/** The review-run arm's body: lease a slot like any run, review the merged commit C detached in
+ * it (reviewMergedCommit's own reset does the checkout), fold the reviewer's final run into this
+ * run's usage (INV-BT7 — the fold the drain applies to the authoring role, now recorded under
+ * the run), and settle the verdict through the review settle with the caller's hooks. The slot
+ * releases detached and unpinned: the review's work — a fix commit, if the reviewer made one —
+ * survives on the review-fix ref the settle's mergeFix hook consumes, never in the slot. A git
+ * that could not start says nothing about C (reviewMergedCommit's gitCouldNotStart contract): the
+ * entry stays as it was, unsettled — uncounted and unfiled — exactly as the drain's catch keeps
+ * it. */
+async function reviewRunBody(
+  ctx: RunnerRunContext,
+  entry: PostReview,
+  hooks: PostReviewSettleHooks,
+): Promise<RunOutcome> {
+  const lease = await leaseSlot(ctx.root, {
+    role: ctx.role,
+    purpose: "run",
+    ref: ctx.mainBranch,
+    keep: false,
+    signal: ctx.runSignal(),
+    // The live view's pool budget: this read must not depend on tumwater.json being
+    // readable right now (a broken file must not error the run before its pi run).
+    slotBudget: slotCount(ctx.config),
+  });
+  try {
+    // The reviewer's final run folds into THIS run's usage on the reviewer seam the run executed
+    // on — the one fold the drain applies to the authoring role (INV-BT7); the retried folds
+    // inside runGatePi are unchanged.
+    const runGatePi: GateRunsPi["runGatePi"] = (opts) =>
+      ctx.pi.runGatePi(opts).then((pi) => {
+        ctx.foldMergeUsage(pi, seamHoldKey(opts.config), seamPairName(opts.config));
+        return pi;
+      });
+    let reviewOutcome;
+    try {
+      reviewOutcome = await reviewMergedCommit(
+        ctx.root,
+        ctx.config,
+        entry,
+        runGatePi,
+        ctx.runSignal(),
+        lease.dir,
+      );
+    } catch (err) {
+      // gitCouldNotStart: the review never ran and nothing was learned about C — the entry stays
+      // queued for the next attempt, uncounted and unfiled (the drain's catch rule).
+      ctx.warn(
+        `the post-merge review of ${shortSha(entry.commit)} could not run: ${errorMessage(err)}`,
+      );
+      return { result: ctx.runSignal().aborted ? "aborted" : "error", reviewCommit: entry.commit };
+    }
+    // The settle reads the abort flag at the point the ladder read it, as the drain does: a
+    // shutdown between the review and the settle leaves the entry for the next generation.
+    const aborted = ctx.runSignal().aborted;
+    await settlePostReviewOutcome(ctx.root, entry, reviewOutcome, hooks, aborted);
+    return { result: reviewRunResult(reviewOutcome, aborted), reviewCommit: entry.commit };
+  } finally {
+    // The slot never holds the review's work: the detach is best-effort so it can never mask
+    // the run's outcome, and the release is settled — every path above produced an outcome.
+    await gitTry(lease.dir, "checkout", "--detach");
+    lease.release({ pin: false, unsettled: false });
+  }
+}
+
+/** The run result a review run's verdict maps to — the honest read of each verdict arm inside
+ * the existing RunResult vocabulary (part 2a keeps the events' kind as the review's marker, so
+ * no new result member): an abort is the run's own shape; a verdict-less failure is an error;
+ * the reviewer's repair landed as `changed` (its fix commit rides the settle's mergeFix hook);
+ * a rejection is `rejected`; an approval or an exhausted chain changed nothing. */
+function reviewRunResult(outcome: PostReviewOutcome, aborted: boolean): RunResult {
+  if (aborted) return "aborted";
+  switch (outcome.kind) {
+    case "approve":
+    case "exhausted":
+      return "no_change";
+    case "reject":
+      return "rejected";
+    case "fixed":
+      return "changed";
+    case "failed":
+      return "error";
+  }
 }
 
 /** The run pipeline's start half: resume-or-fresh policy, then run in the director's own

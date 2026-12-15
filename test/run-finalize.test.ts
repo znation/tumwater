@@ -108,6 +108,47 @@ test("finalizeRun rides a context cut-off on run_end", async () => {
   assert.equal(end.cutOff, true);
 });
 
+test("finalizeRun rides kind and commit on run_end for a review outcome", async () => {
+  // A post-merge review run (plans/review-as-run.md part 2a) names itself and the merged
+  // commit it reviewed; authoring runs carry neither field, so their lines render unchanged.
+  const root = await initializedRepo();
+  const s = freshRunnerState("organize");
+  const reviewed = "0123456789abcdef0123456789abcdef01234567";
+  await run(root, "organize", s, { result: "no_change", reviewCommit: reviewed });
+  const end = eventsOfType(root, "run_end")[0]!;
+  assert.equal(end.kind, "review");
+  assert.equal(end.commit, reviewed);
+  await run(root, "organize", s, { result: "no_change" });
+  const plain = eventsOfType(root, "run_end")[1]!;
+  assert.equal(plain.kind, undefined);
+  assert.equal(plain.commit, undefined);
+});
+
+test("a review outcome never ends the role's claim", async () => {
+  // A `no_change` result releases a claim on an authoring run; a review run reviews a merged
+  // commit, not the claim's entry, so however it ends the claim stands.
+  const root = await initializedRepo();
+  const s = freshRunnerState("organize");
+  s.claim = { file: "PLANS.md", key: "Build the widget", title: "Build the widget", at: Date.now(), source: "assigned" };
+  const reviewed = "0123456789abcdef0123456789abcdef01234567";
+  await run(root, "organize", s, { result: "no_change", reviewCommit: reviewed });
+  assert.ok(s.claim !== undefined, "the claim survives the review run");
+  assert.equal(eventsOfType(root, "claim").length, 0);
+});
+
+test("a review outcome at the error-streak bar raises no warning — it folds no streaks", async () => {
+  // The warn belongs to the outcome that did the incrementing; a review run folds no streaks
+  // (run-apply.ts's review arm), so a crossing read at its end would describe the prior
+  // authoring episode, not the review.
+  const root = await initializedRepo();
+  const s = freshRunnerState("organize");
+  s.consecutiveErrors = ERROR_STREAK_WARN;
+  const reviewed = "0123456789abcdef0123456789abcdef01234567";
+  await run(root, "organize", s, { result: "error", reviewCommit: reviewed });
+  assert.equal(eventsOfType(root, "warning").length, 0, "the crossing belongs to the authoring episode");
+  assert.equal(s.consecutiveErrors, ERROR_STREAK_WARN, "the review outcome folds no streaks");
+});
+
 test("finalizeRun logs the run number it was handed, not a re-read of state.runs", async () => {
   const root = await initializedRepo();
   const s = freshRunnerState("organize");

@@ -7,6 +7,7 @@ import {
   onErrorStreak,
   QUIET_KILL_RESUME_LIMIT,
 } from "../src/run/run-apply.js";
+import type { RunOutcome } from "../src/run/run-outcome.js";
 import {
   clearBackoff,
   ERROR_BACKOFF,
@@ -16,6 +17,7 @@ import {
   yieldMultiplier,
 } from "../src/scheduling/backoff.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
+import type { RunnerState } from "../src/runner/runner-state-types.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { defaultConfig } from "../src/config/config.js";
 import { DIRECTOR_ROLE, OBSERVER_ROLES } from "../src/roles/roles.js";
@@ -212,6 +214,52 @@ test("applyRunOutcome records the outcome and schedules a changed run at the rol
     s.nextRunAt >= before + 20_000 && s.nextRunAt <= Date.now() + 20_000,
     "waits at least the minimum interval",
   );
+});
+
+test("a review outcome leaves the authoring record alone; an authoring outcome in the same state still updates it", () => {
+  // A post-merge review run is not an authoring outcome (plans/review-as-run.md part 2a): the
+  // review neither pushes back the role's next authoring run nor reads as one in the "last
+  // result" cell. lastRunEndedAt, every streak, the yield ring, lastResult and lastSummary keep
+  // their authoring values, no schedule helper runs, and the review-run markers (phase,
+  // reviewing) clear — aborted included (the arm's abort test, post-merge-review.test.ts).
+  const REVIEWED = "0123456789abcdef0123456789abcdef01234567";
+  const seeded = (outcome: RunOutcome): RunnerState => {
+    const s = freshRunnerState("feature");
+    s.running = true;
+    s.phase = "review";
+    s.reviewing = REVIEWED;
+    s.lastRunEndedAt = 1_700_000_000_000;
+    s.lastResult = "changed";
+    s.lastSummary = "did the thing";
+    s.noChangeStreak = 2;
+    s.consecutiveErrors = 1;
+    s.recentOutcomes = "LLn";
+    s.nextRunAt = 1_700_000_900_000;
+    applyRunOutcome(s, testConfig(), "feature", outcome);
+    return s;
+  };
+  const review = seeded({ result: "no_change", reviewCommit: REVIEWED });
+  assert.equal(review.running, false, "the run is over");
+  assert.equal(review.phase, undefined);
+  assert.equal(review.reviewing, undefined);
+  assert.equal(review.lastRunEndedAt, 1_700_000_000_000, "the authoring end stamp stands");
+  assert.equal(review.lastResult, "changed");
+  assert.equal(review.lastSummary, "did the thing");
+  assert.equal(review.noChangeStreak, 2, "the no-change streak is untouched");
+  assert.equal(review.consecutiveErrors, 1, "the error streak is untouched");
+  assert.equal(review.recentOutcomes, "LLn", "the yield ring keeps its authoring record");
+  assert.equal(review.nextRunAt, 1_700_000_900_000, "the authoring clock is untouched");
+  assert.equal(review.commits, 0);
+  // The same state under an authoring outcome still updates every field the review leaves alone.
+  const authoring = seeded({ result: "no_change", summary: "nothing to do" });
+  assert.ok((authoring.lastRunEndedAt ?? 0) > 1_700_000_000_000, "lastRunEndedAt re-stamped");
+  assert.equal(authoring.lastResult, "no_change");
+  assert.equal(authoring.lastSummary, "nothing to do");
+  assert.equal(authoring.noChangeStreak, 3, "the no-change streak grows");
+  assert.equal(authoring.consecutiveErrors, 0, "a completed non-error result resets the error streak");
+  assert.equal(authoring.recentOutcomes, "LLnn", "the ring records the empty");
+  assert.notEqual(authoring.nextRunAt, 1_700_000_900_000, "the schedule helper ran");
+  assert.equal(authoring.phase, undefined);
 });
 
 test("applyRunOutcome: rejected runs and a director's skipped run wait the minimum interval without counting a commit", () => {

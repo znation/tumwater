@@ -256,6 +256,24 @@ test("rolePhase shows the review gate label without a log to read from", (t) => 
   assert.equal(rolePhase(bare, true), "reviewing"); // no start time: nothing to show elapsed for
 });
 
+test("rolePhase reads reviewing <short sha> for a review run, and the bare gate label without one", (t) => {
+  // A post-merge review run names the merged commit it reviews (plans/review-as-run.md part
+  // 2a); the reviewer gate's run (phase "review", `reviewing` unset) keeps the bare label it
+  // has today.
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const s = freshRunnerState("feature");
+  s.running = true;
+  s.phase = "review";
+  s.reviewing = sha;
+  pinDate(t); // then seeding and formatting read the same instant
+  s.lastRunStartedAt = Date.now() - 90_000;
+  const phase = rolePhase(s, true);
+  assert.ok(phase.startsWith(`reviewing ${sha.slice(0, 8)}`), `unexpected label: ${phase}`);
+  assert.ok(phase.includes("1m30s"), "the run's own elapsed still shows");
+  s.reviewing = undefined;
+  assert.equal(rolePhase(s, true), "reviewing 1m30s", "the gate label is unchanged without `reviewing`");
+});
+
 test("rolePhase shows the reviewer run's live detail while a run is under review", () => {
   const root = tmpdir();
   // The reviewer writes to the same per-role raw log, starting a fresh session IN THE ROLE'S
