@@ -17,7 +17,7 @@ import { mergeToMain } from "./merge-to-main.js";
 import { rebaseOntoMain } from "./merge-git.js";
 import { MERGE_TIER, resolveAuthor } from "./merge-author.js";
 import { gateBuildPrecheck } from "../review/review-precheck.js";
-import { reviewAheadOfMain } from "../review/review.js";
+import { reviewAheadOfMain, type ReviewContext } from "../review/review.js";
 import { setupFailureResult } from "../agent/agent-settle.js";
 import { recordReview } from "../run/run-apply.js";
 import { firstReason } from "../text/phrases.js";
@@ -133,6 +133,29 @@ function recordWithheldFixRejection(
   return { decision: "rejected", detail: firstReason(reasons) };
 }
 
+/** The ReviewContext for this file's three deterministic gates (the pinned pre-check, the
+ * merged-tree check, the resolution recheck). None runs a model, so runGatePi is a stub that only
+ * satisfies the ReviewContext; its reason names which check never spent a reviewer run. The three
+ * sites differ only in the worktree, the run number, the session-dir label, and the check name. */
+function deterministicGateContext(
+  ctx: MergePipelineContext,
+  entry: PostReview,
+  opts: { wt: string; runNumber: number; sessionLabel: string; check: string },
+): ReviewContext {
+  return {
+    root: ctx.root,
+    role: entry.role,
+    wt: opts.wt,
+    mainBranch: ctx.mainBranch,
+    config: ctx.liveConfig,
+    runNumber: opts.runNumber,
+    sessionDir: reviewRunSessionDir(ctx.root, entry.role, opts.sessionLabel),
+    signal: ctx.signal,
+    runGatePi: async () =>
+      setupFailureResult("precheck", `the ${opts.check} is deterministic; no reviewer run`),
+  };
+}
+
 /** The deterministic pre-check that withholds a reviewer's fix before main moves. A reviewer's
  * fix is reviewer-authored bytes main has never checked: since part 4l/3 mergeToMain is a bare
  * rebase and fast-forward with no check of its own, the fix tree runs through the same
@@ -149,19 +172,12 @@ function recordWithheldFixRejection(
 async function precheckReviewerFix(ctx: MergePipelineContext, entry: PostReview, fix: string, finding: string[], state: RunnerState): Promise<boolean> {
   const wt = postReviewWorktreePath(ctx.root);
   const pre = await gateBuildPrecheck(
-    {
-      root: ctx.root,
-      role: entry.role,
+    deterministicGateContext(ctx, entry, {
       wt,
-      mainBranch: ctx.mainBranch,
-      config: ctx.liveConfig,
       runNumber: state.runs,
-      sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}`),
-      signal: ctx.signal,
-      // The fix's pre-check is deterministic and never runs a model; this stub exists only to
-      // satisfy the ReviewContext the pre-check takes and is never invoked.
-      runGatePi: async () => setupFailureResult("precheck", "the fix pre-check is deterministic; no reviewer run"),
-    },
+      sessionLabel: `post-${shortSha(fix)}`,
+      check: "fix pre-check",
+    }),
     state,
     fix,
     async (reasons) => {
@@ -346,18 +362,12 @@ async function checkMergedTreeAfterRebase(
   mergedHead: string,
 ): Promise<boolean> {
   const pre = await gateBuildPrecheck(
-    {
-      root: ctx.root,
-      role: entry.role,
+    deterministicGateContext(ctx, entry, {
       wt: mergeWt,
-      mainBranch: ctx.mainBranch,
-      config: ctx.liveConfig,
       runNumber: author.state.runs,
-      sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-merged`),
-      signal: ctx.signal,
-      // Deterministic like the pinned pre-check: no model run, no reviewer budget.
-      runGatePi: async () => setupFailureResult("precheck", "the merged-tree check is deterministic; no reviewer run"),
-    },
+      sessionLabel: `post-${shortSha(fix)}-merged`,
+      check: "merged-tree check",
+    }),
     author.state,
     mergedHead,
     async (reasons) => {
@@ -395,19 +405,12 @@ async function recheckFixResolution(
   resolvedWt: string,
 ): Promise<{ verdict: "approved" | "rejected" | "retry" }> {
   const gate = await reviewAheadOfMain(
-    {
-      root: ctx.root,
-      role: entry.role,
+    deterministicGateContext(ctx, entry, {
       wt: resolvedWt,
-      mainBranch: ctx.mainBranch,
-      config: ctx.liveConfig,
       runNumber: author.state.runs,
-      sessionDir: reviewRunSessionDir(ctx.root, entry.role, `post-${shortSha(fix)}-resolved`),
-      signal: ctx.signal,
-      // The gate is deterministic (part 3h/3, no model reviewer); this stub exists only
-      // to satisfy the ReviewContext the gate takes and is never invoked.
-      runGatePi: async () => setupFailureResult("precheck", "the fix-resolution recheck is deterministic; no reviewer run"),
-    },
+      sessionLabel: `post-${shortSha(fix)}-resolved`,
+      check: "fix-resolution recheck",
+    }),
     author.state,
   );
   // A rejected resolution is a verdict on the tree (a brief/protected/secret finding
