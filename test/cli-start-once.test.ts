@@ -10,9 +10,7 @@ import { cli, exitCode, spawnCli } from "./helpers/cli-harness.js";
 import { waitFor } from "./helpers/wait.js";
 import { orchestratorStatePath } from "../src/paths.js";
 import { readJson } from "./helpers/json-read.js";
-import { helpTopic } from "../src/cli/cli-help.js";
-import { oneLine } from "./helpers/oracles.js";
-import { parseHelpBraceList, type HelpBraceList } from "./helpers/help-brace-lists.js";
+import { startClauseList } from "./helpers/help-brace-lists.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The scoped `run --once --role` happy path through the real CLI. The pre-boot `--role` guards
@@ -20,26 +18,6 @@ import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 // so the once round's own startup/exit is measured apart from the long-running lifecycle and
 // forced-exit/sigint files (cli-start-shutdown.test.ts, cli-start-sigint.test.ts,
 // cli-start-force-exit.test.ts).
-
-/** The start topic's --json brace list one clause carries: all three lists parsed with the
- * keys-only family's annotation-aware parser — loud on a count other than three, so a stanza
- * rewording that breaks the extraction fails here, never passing silently — and the clause's
- * own list taken as the first {…} span at or after its anchor, so a list that moved across
- * clauses is never mistaken for this document's. The file's runs go through the `run` alias,
- * and helpTopic("run") is helpTopic("start") (test/help.test.ts pins the alias). */
-function startClauseList(anchor: string): HelpBraceList {
-  const topic = oneLine(helpTopic("start")!);
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 3,
-    `help start carries ${lists.length} brace lists, expected exactly three`,
-  );
-  const from = topic.indexOf(anchor);
-  assert.ok(from !== -1, `the start topic no longer carries its "${anchor}" clause`);
-  const match = /\{([^{}]*)\}/.exec(topic.slice(from));
-  assert.ok(match, `the "${anchor}" clause carries no brace list`);
-  return parseHelpBraceList(match[1]!);
-}
 
 test("run --once --role runs only the scoped role through the real CLI and exits 0", async () => {
   // The scoped round's happy path. Until now only the e2e tier pinned a successful --once

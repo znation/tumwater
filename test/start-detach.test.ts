@@ -18,9 +18,7 @@ import { onlyCleanRole } from "./helpers/start-live-harness.js";
 import { withIdlePi, withPi } from "./fakes/fake-pi.js";
 import { cli } from "./helpers/cli-harness.js";
 import { waitFor } from "./helpers/wait.js";
-import { helpTopic } from "../src/cli/cli-help.js";
-import { oneLine } from "./helpers/oracles.js";
-import { parseHelpBraceList, type HelpBraceList } from "./helpers/help-brace-lists.js";
+import { startClauseList } from "./helpers/help-brace-lists.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // `tumwater start --detach` (Paseo ACP part 2b): the launcher spawns the team in the background
@@ -36,26 +34,6 @@ function allRolesDisabled(repo: string): void {
   const cfg = defaultConfig();
   for (const role of Object.values(cfg.roles)) role.enabled = false;
   writeConfig(repo, cfg);
-}
-
-/** The start topic's --json brace list one clause carries: all three lists parsed with the
- * keys-only family's annotation-aware parser — loud on a count other than three, so a stanza
- * rewording that breaks the extraction fails here, never passing silently — and the clause's
- * own list taken as the first {…} span at or after its anchor, so a list that moved across
- * clauses is never mistaken for this document's. helpTopic("run") is helpTopic("start")
- * (test/help.test.ts pins the alias), so the `run`-invoked siblings measure the same topic. */
-function startClauseList(anchor: string): HelpBraceList {
-  const topic = oneLine(helpTopic("start")!);
-  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
-  assert.ok(
-    lists.length === 3,
-    `help start carries ${lists.length} brace lists, expected exactly three`,
-  );
-  const from = topic.indexOf(anchor);
-  assert.ok(from !== -1, `the start topic no longer carries its "${anchor}" clause`);
-  const match = /\{([^{}]*)\}/.exec(topic.slice(from));
-  assert.ok(match, `the "${anchor}" clause carries no brace list`);
-  return parseHelpBraceList(match[1]!);
 }
 
 /** The process group of `pid` (ps -o pgid=), trimmed. */
