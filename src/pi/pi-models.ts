@@ -323,9 +323,9 @@ function accountUsesOverage(account: SubscriptionAccount | null): boolean {
  * through it (plans/agent-backends.md "Free-ness" and "Every seam, checked"). The opencode
  * `catalog` is threaded the way the subscription `accounts` lookup is: an absent catalog means
  * "no cache to read", so an opencode seam reads NOT free, the safe direction for a budget gate.
- * `accounts` names the per-backend subscription account (part 2a/9): today only a claude seam
- * asks, and it reads the same account it always did via `accounts((backend) => …)` returning
- * claude's account for "claude" and null otherwise. */
+ * `accounts` names the per-backend subscription account (part 2a/9): today the claude and
+ * codex seams ask, each reading its own backend's account via `accounts((backend) => …)` and
+ * null for any other backend. */
 export function seamFree(
   providers: Map<string, PiModelDef[]> | null,
   seam: SeamModel,
