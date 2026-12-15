@@ -19,6 +19,7 @@ import { statePath } from "../src/paths.js";
 import { CLAIM_IDLE_MAX_MS } from "../src/scheduling/claims.js";
 import { assembleRunPrompt } from "../src/run/run-prompt.js";
 import { enqueueMerge } from "../src/merge/merge-queue.js";
+import { addPostReview, settlePostReview } from "../src/review/post-merge-review.js";
 import { refSha, setRef } from "../src/git/git.js";
 import { mergeRefName, rejectedRefName } from "../src/paths.js";
 import { commitIn, headSha, initializedRepo, mainSha, pinOffMain, sh, tmpdir, twoPlansDoc } from "./fixtures/repo-fixtures.js";
@@ -1651,4 +1652,111 @@ test("a withdrawn run's salvaged edits are kept for the operator, not restored i
     [],
     "no run handed off over the withdrawn edits",
   );
+});
+
+// The owed-review pick of the scheduling pass (plans/review-as-run.md part 2d): the pass's
+// second output — the reviews map its `review` reasons claim — and the cross-poll claim on the
+// runner state. The launch pass's half of the start (the review run itself, the VERIFY_TIER
+// permit, the turn-away paths) is covered by test/orchestrator-launch.test.ts and
+// test/post-merge-review-permit.test.ts.
+
+test("a runner that owns an owed review gets the review reason and a persisted claim, ahead of its min-run gap", async () => {
+  const root = tmpdir("tumwater-scheduling-review-own-");
+  const feature = fakeRunner("feature", defaultConfig());
+  // The authoring clock would hold it: its run just ended and its next run is far off — the
+  // owed review starts ahead of new work regardless, the priority the drain's owed selection had.
+  feature.state.lastRunEndedAt = T0 + 10_000;
+  feature.state.nextRunAt = T0 + HOUR;
+  addPostReview(root, { commit: "abc1234", role: "feature", summary: "add x" });
+  const ctx = schedulingCtx(root, [feature], new Map([["feature", undefined]]));
+  const { reasons, reviews } = await pollRunnerReasons(ctx);
+  assert.equal(reasons.get(feature), "review", "the owed review starts where the held authoring clock would not");
+  assert.equal(reviews.get(feature)?.commit, "abc1234", "the reviews map carries the claimed entry to the launch pass");
+  assert.deepEqual(feature.state.reviewClaim, { commit: "abc1234", role: "feature", at: ctx.now });
+  assert.equal(loadRunnerState(root, "feature").reviewClaim?.commit, "abc1234", "the claim reached the state file");
+});
+
+test("two owed entries by two roles start as reviews at once, one entry per owner per poll", async () => {
+  const root = tmpdir("tumwater-scheduling-review-two-");
+  const config = defaultConfig();
+  const feature = fakeRunner("feature", config);
+  const plan = fakeRunner("plan", config);
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  addPostReview(root, { commit: "bbbb222", role: "plan", summary: "s" });
+  addPostReview(root, { commit: "cccc333", role: "feature", summary: "s" });
+  const ctx = schedulingCtx(root, [feature, plan], new Map([["feature", undefined], ["plan", undefined]]));
+  const { reasons, reviews } = await pollRunnerReasons(ctx);
+  assert.equal(reasons.get(feature), "review");
+  assert.equal(reasons.get(plan), "review", "each review starts on its own author's runner, concurrently");
+  assert.equal(reviews.get(feature)?.commit, "aaaa111", "the owner's oldest owed entry");
+  assert.equal(reviews.get(plan)?.commit, "bbbb222");
+  assert.equal(reviews.size, 2, "one entry per owner per poll: the second feature entry waits for the next poll");
+});
+
+test("an entry whose author runner is absent is owned by an enabled instance of its base role, else by any enabled worker", async () => {
+  // The sibling: the author role is enabled but its runner is not in this poll's list, so the
+  // base role's enabled instance owns the entry.
+  const root = tmpdir("tumwater-scheduling-review-fallback-");
+  const feature2 = fakeRunner("feature-2", twoFeatureInstances());
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  const sibling = await pollRunnerReasons(schedulingCtx(root, [feature2], new Map([["feature-2", undefined]])));
+  assert.equal(sibling.reasons.get(feature2), "review", "the base role's enabled instance owns the entry");
+  assert.equal(sibling.reviews.get(feature2)?.commit, "aaaa111");
+  // The last resort: the author role disabled entirely, no enabled sibling — any enabled
+  // non-director role runs the review (a review never waits for the operator to re-enable it).
+  const root2 = tmpdir("tumwater-scheduling-review-fallback2-");
+  const disabled = defaultConfig();
+  disabled.roles.feature = { ...disabled.roles.feature, enabled: false };
+  const featureOff = fakeRunner("feature", disabled);
+  const plan = fakeRunner("plan", disabled);
+  addPostReview(root2, { commit: "aaaa111", role: "feature", summary: "s" });
+  const lastResort = await pollRunnerReasons(
+    schedulingCtx(root2, [featureOff, plan], new Map([["feature", undefined], ["plan", undefined]])),
+  );
+  assert.equal(lastResort.reviews.get(plan)?.commit, "aaaa111", "the last-resort worker owns the entry");
+  assert.equal(lastResort.reviews.has(featureOff), false, "the disabled author never owns it");
+});
+
+test("while reviews are held the owning runner authors instead, and its idle claim releases", async () => {
+  const root = tmpdir("tumwater-scheduling-review-held-");
+  const feature = fakeRunner("feature", defaultConfig());
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  feature.state.reviewClaim = { commit: "aaaa111", role: "feature", at: T0 };
+  const ctx = schedulingCtx(root, [feature], new Map([["feature", undefined]]));
+  ctx.reviewsHeld = true;
+  const { reasons, reviews } = await pollRunnerReasons(ctx);
+  assert.equal(reviews.size, 0, "the owed map stays empty while reviews are held");
+  assert.notEqual(reasons.get(feature), "review", "the runner authors instead of reviewing");
+  assert.equal(feature.state.reviewClaim, undefined, "the idle runner's claim released while held");
+  assert.equal(loadRunnerState(root, "feature").reviewClaim, undefined, "the release reached the state file");
+});
+
+test("a claimed entry is not taken by a second runner while the claim lives, and a settled entry releases it", async () => {
+  const root = tmpdir("tumwater-scheduling-review-claim-");
+  const config = defaultConfig();
+  const feature = fakeRunner("feature", config);
+  const feature2 = fakeRunner("feature-2", config);
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
+  // Poll 1: the owner claims the entry, ahead of its sibling.
+  const first = await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  assert.equal(first.reasons.get(feature), "review");
+  assert.equal(first.reviews.get(feature)?.commit, "aaaa111");
+  assert.equal(loadRunnerState(root, "feature").reviewClaim?.commit, "aaaa111", "the claim reached the state file");
+  // The review's runner is now busy (the launch pass reserved it): the claim stays, and the
+  // sibling — never the owner — is not offered the entry.
+  feature.state.running = true;
+  const second = await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  assert.notEqual(second.reasons.get(feature), "review", "the busy owner starts no second review");
+  assert.notEqual(second.reasons.get(feature2), "review", "the sibling never takes the owner's claimed entry");
+  assert.equal(second.reviews.size, 0);
+  assert.equal(loadRunnerState(root, "feature").reviewClaim?.commit, "aaaa111", "the busy runner's claim survives the poll");
+  // The entry settles meanwhile (`tumwater review --accept`): the next poll releases the claim
+  // for the next owner instead of stranding it.
+  feature.state.running = false;
+  settlePostReview(root, "aaaa111", null);
+  const third = await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  assert.equal(third.reviews.size, 0, "the settled entry is owed to nobody");
+  assert.equal(feature.state.reviewClaim, undefined, "the claim released");
+  assert.equal(loadRunnerState(root, "feature").reviewClaim, undefined, "the release reached the state file");
 });

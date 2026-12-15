@@ -132,9 +132,11 @@ reads only the live merge pins.)
   model reviewer. Every merged change is judged once, after it lands, by the post-landing review.
   The review is a run of kind `review` on the runner of the role that authored the commit: the
   role card shows `reviewing <sha>` while it runs, and the runs list and `tumwater logs` show it
-  as a run beside the authoring ones. The merge pipeline's drain still starts every owed review,
-  one at a time, and waits for its author's runner to be idle before starting one, so a review
-  never shares the role log with a live run; it parks for one `maxConcurrent` permit at the
+  as a run beside the authoring ones. The scheduling pass starts the owed reviews: the runner
+  that owns an entry — its author role when enabled, else an enabled instance of its base role,
+  else any enabled non-director role — runs that review next, ahead of new work, and the merge
+  pipeline's drain only lands fixes. A review never shares the role log with a live run (the
+  runner starts one run at a time), and it parks for one `maxConcurrent` permit at the
   verification tier, ahead of queued role runs, as a merge's gate does. A reviewer's fix lands
   through the pipeline as its own task, and the reviewed entry settles `fixed` when the fix merges.
   Each reviewer run is capped at `review.timeoutSeconds` (default 900, never above
