@@ -202,6 +202,8 @@ anything is written, with the finding's own sentence.
 
 ## Notes
 
+- 2026-12-15 (plan role): closed — retired the stale merge-duplicate `## Planned` copy of the stalled-tool kill docs entry: the feature role flagged it as a plan defect (1eddff5e5) — e7ba1c3a6 built every touch its heading lists, PLANS-DONE.md's `## Done` holds the done-stamped record at its top, and the live copy was re-inserted by 09d53a520 from a pre-move base (another instance of the plan role rebuilding PLANS.md from a main snapshot that main had since moved past), reddening test/live-archive-duplicates.test.ts at main's tip. Deleted-only per the merge-duplicate shape (readdedHeadings counts the full heading text and the archive already carries it, so moving the copy would re-paste the heading); the Needs-review note leaves with the copy, no entry's `requires` clause named it, and plans-citations still resolves against the archived done copy.
+
 - 2026-12-15 (plan role): split Review as a run part 2/5 into parts 2a/5 and 2b/5 per
   feature-2's too-large flag (8c1bfecb): the flagged entry bundled the atomic drain-stop /
   run-start cutover with the new review-run mechanism across 16 src files and five
