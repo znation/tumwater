@@ -8,7 +8,7 @@
  * only. */
 import { addTo } from "../collections.js";
 import { isPassingFullCheck, isRedFullCheck } from "../build/build-check-events.js";
-import { eventRole, eventUsage, eventWithheldFix, runStartModel } from "../events/event-read.js";
+import { clampedPromptUsage, eventRole, eventUsage, eventWithheldFix, runStartModel } from "../events/event-read.js";
 import type { HarnessEvent } from "../events/events.js";
 import { finiteNumber, nonNegativeNumber } from "../files/json-object.js";
 import { OUTCOME_CLASS } from "../failure/failure-time-spend.js";
@@ -155,13 +155,11 @@ function foldRunOutcomes(target: UsageFold, ev: HarnessEvent): void {
   if (target.runs !== undefined) target.runs++;
 }
 
-/** The finite guard and the clamp the prompt counters share: prompt and the cache-read
- * share of it, clamped to never exceed the prompt total. */
+/** The prompt counters the report's fold shares, through clampedPromptUsage: prompt and its
+ * cache-read and pre-edit shares, the shares clamped to never exceed the prompt total. */
 function promptCacheFor(ev: HarnessEvent): { prompt: number; cacheRead: number; preEdit: number } {
-  const prompt = nonNegativeNumber(ev.promptTokens, 0);
-  const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
-  const preEdit = Math.min(nonNegativeNumber(ev.preEditPromptTokens, 0), prompt);
-  return { prompt, cacheRead, preEdit };
+  const shares = clampedPromptUsage(ev);
+  return { prompt: shares.promptTokens, cacheRead: shares.cacheReadTokens, preEdit: shares.preEditPromptTokens };
 }
 
 /** Fold a run_end's duration and token bill: the run-duration median sample, the role's

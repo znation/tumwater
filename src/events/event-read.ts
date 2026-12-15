@@ -107,6 +107,28 @@ export function eventUsage(ev: HarnessEvent): { tokens: number; costUsd: number;
   return { tokens, costUsd, notionalCostUsd, promptTokens, cacheReadTokens, preEditPromptTokens };
 }
 
+/** The run_end's prompt total and its two shares with the clamp every share-rendering consumer
+ * applies: cacheReadTokens and preEditPromptTokens capped at promptTokens, on top of
+ * eventUsage's guarded reads, so a torn or hand-edited line never renders a share above 100%.
+ * Readers: runUsageText (events/event-format-fragments.ts), promptCacheFor
+ * (report/report-usage-fold.ts), foldPromptRuns (failure/failure-prompt-stats.ts),
+ * runRowFromEnd (history/history-data.ts) and runPromptFields (history/run-detail-data.ts).
+ * The role view's per-role totals (roles/role-view-history.ts) sum the raw shares and do not
+ * clamp; the compaction-count clamp (checkpointCompactions under compactions) is a different
+ * field family and stays at its two sites. */
+export function clampedPromptUsage(ev: HarnessEvent): {
+  promptTokens: number;
+  cacheReadTokens: number;
+  preEditPromptTokens: number;
+} {
+  const { promptTokens, cacheReadTokens, preEditPromptTokens } = eventUsage(ev);
+  return {
+    promptTokens,
+    cacheReadTokens: Math.min(cacheReadTokens, promptTokens),
+    preEditPromptTokens: Math.min(preEditPromptTokens, promptTokens),
+  };
+}
+
 /** Pair the run_start events of `events` by run, keyed `${role}#${run}` → the start event
  * itself — the one home of that pairing and its key format, shared by the timestamps
  * (runStartMap), the models (runStartModelMap), and the run drill-down's duration

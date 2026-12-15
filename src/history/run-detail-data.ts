@@ -11,7 +11,7 @@
  * and the CLI command in run-detail.ts. */
 import { HISTORY_SCAN_MAX_EVENTS } from "./history-data.js";
 import { bucketMergeEvents, resolveQueuedResult } from "./history-queued.js";
-import { eventUsage, readEvents, runSpanMs, runStartMap } from "../events/event-read.js";
+import { clampedPromptUsage, eventUsage, readEvents, runSpanMs, runStartMap } from "../events/event-read.js";
 import { outcomeText, usageText } from "../events/event-format.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { loadConfigSafe, defaultConfig } from "../config/config.js";
@@ -287,14 +287,17 @@ function runUsageTextOf(end: HarnessEvent | null): string {
 }
 
 /** The run_end's prompt-token total and its cache-read and pre-edit subsets, corrupt-field-
- * guarded reads (nonNegativeNumber) with the subsets clamped to the total so the rendered share
- * never exceeds 100%; all three keys absent on a prompt-free or in-flight run. */
+ * guarded reads through clampedPromptUsage with the subsets clamped to the total so the
+ * rendered share never exceeds 100%; all three keys absent on a prompt-free or in-flight run. */
 function runPromptFields(
   end: HarnessEvent | null,
 ): Pick<RunDetail, "promptTokens" | "cacheReadTokens" | "preEditPromptTokens"> {
-  const promptTokens = end === null ? 0 : nonNegativeNumber(end.promptTokens, 0);
-  const cacheReadTokens = end === null ? 0 : Math.min(nonNegativeNumber(end.cacheReadTokens, 0), promptTokens);
-  const preEditPromptTokens = end === null ? 0 : Math.min(nonNegativeNumber(end.preEditPromptTokens, 0), promptTokens);
+  const shares = end === null
+    ? { promptTokens: 0, cacheReadTokens: 0, preEditPromptTokens: 0 }
+    : clampedPromptUsage(end);
+  const promptTokens = shares.promptTokens;
+  const cacheReadTokens = shares.cacheReadTokens;
+  const preEditPromptTokens = shares.preEditPromptTokens;
   return {
     ...(promptTokens > 0 ? { promptTokens } : {}),
     ...(cacheReadTokens > 0 ? { cacheReadTokens } : {}),

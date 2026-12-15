@@ -3,9 +3,8 @@
  * served from cache. Split from failure-data.ts (which owns the rest of the collection) — the
  * two builders share one fold, keyed by role or by start model. */
 import type { HarnessEvent } from "../events/events.js";
-import { eventRole, runStartModel, runStartModelMap } from "../events/event-read.js";
+import { clampedPromptUsage, eventRole, runStartModel, runStartModelMap } from "../events/event-read.js";
 import { sortByRoleAscending, getOrCreate } from "../collections.js";
-import { nonNegativeNumber } from "../files/json-object.js";
 import type { PromptModelStatRow, PromptStatRow } from "./failure-types.js";
 
 /** Median of a non-empty numeric list (the mean of the two middles for an even count). */
@@ -58,17 +57,15 @@ interface PromptAcc {
 }
 
 /** The shared prompt fold behind both prompt builders: `keyOf` maps a run_end to its grouping
- * key (role, or start model); a null/empty key skips the run. Guards are the same
- * nonNegativeNumber reads the role builder used. */
+ * key (role, or start model); a null/empty key skips the run. Reads are clampedPromptUsage's
+ * guarded, total-clamped shares. */
 function foldPromptRuns(runs: HarnessEvent[], keyOf: (ev: HarnessEvent) => string | null): Map<string, PromptAcc> {
   const byKey = new Map<string, PromptAcc>();
   for (const ev of runs) {
-    const prompt = nonNegativeNumber(ev.promptTokens, 0);
-    // Per-run clamp like every other prompt/cache surface (the report fold, history and the
-    // run_end event formatter): a torn or hand-edited line must not push a run's cache read or
-    // pre-edit prefix past its own prompt total, so a role's share never renders above 100%.
-    const preEdit = Math.min(nonNegativeNumber(ev.preEditPromptTokens, 0), prompt);
-    const cacheRead = Math.min(nonNegativeNumber(ev.cacheReadTokens, 0), prompt);
+    const shares = clampedPromptUsage(ev);
+    const prompt = shares.promptTokens;
+    const preEdit = shares.preEditPromptTokens;
+    const cacheRead = shares.cacheReadTokens;
     if (prompt === 0 && preEdit === 0 && cacheRead === 0) continue;
     const key = keyOf(ev);
     if (key === null || key === "") continue;

@@ -1,10 +1,10 @@
 import type { HarnessEvent } from "./events.js";
-import { eventUsage } from "./event-read.js";
+import { clampedPromptUsage, eventUsage } from "./event-read.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { compactTokens, formatGB, usd, wholePercent } from "../text/format.js";
 import { isNonBlankString, textOr } from "../text/text.js";
 import { formatClock } from "../text/datetime.js";
-import { finiteNumber, isJsonObject, nonNegativeNumber } from "../files/json-object.js";
+import { finiteNumber, isJsonObject } from "../files/json-object.js";
 
 /** The ` (most by <role> $1.23, …)` suffix on the budget lines: the event's `topRoles` array
  * (budget.ts's topDailySpenders, written onto the event by budget-gates.ts) rendered in the
@@ -62,15 +62,16 @@ export function usageText(e: HarnessEvent): string {
  * `<notional> est.` after the real cost (or after the prompt part when real cost is absent),
  * joined with " · "; a zero or absent notional keeps today's exact text. */
 export function runUsageText(e: HarnessEvent): string {
-  const prompt = nonNegativeNumber(e.promptTokens, 0);
-  if (prompt <= 0) return usageText(e);
+  const prompt = clampedPromptUsage(e);
+  const promptTokens = prompt.promptTokens;
+  if (promptTokens <= 0) return usageText(e);
   const usage = eventUsage(e);
-  const cache = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), prompt);
-  const preEdit = Math.min(nonNegativeNumber(e.preEditPromptTokens, 0), prompt);
+  const cache = prompt.cacheReadTokens;
+  const preEdit = prompt.preEditPromptTokens;
   const shares: string[] = [];
-  if (cache > 0) shares.push(`${wholePercent(cache, prompt)}% cached`);
-  if (preEdit > 0) shares.push(`${wholePercent(preEdit, prompt)}% pre-edit`);
-  const promptPart = `${compactTokens(prompt)} prompt tok` + (shares.length > 0 ? ` (${shares.join(" · ")})` : "");
+  if (cache > 0) shares.push(`${wholePercent(cache, promptTokens)}% cached`);
+  if (preEdit > 0) shares.push(`${wholePercent(preEdit, promptTokens)}% pre-edit`);
+  const promptPart = `${compactTokens(promptTokens)} prompt tok` + (shares.length > 0 ? ` (${shares.join(" · ")})` : "");
   const parts: string[] = [];
   if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
   parts.push(promptPart);

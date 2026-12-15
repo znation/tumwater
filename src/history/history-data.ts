@@ -7,7 +7,7 @@
  * which change for different reasons — and keeps core data collection out of the
  * presentation layer, so a core consumer (as the GUI's /api/history already is) never
  * forces a core→ui import. */
-import { eventRole, eventRun, eventUsage, readEvents, runSpanMs, runStartMap, runStartModel, runStartModelMap } from "../events/event-read.js";
+import { clampedPromptUsage, eventRole, eventRun, eventUsage, readEvents, runSpanMs, runStartMap, runStartModel, runStartModelMap } from "../events/event-read.js";
 import type { HarnessEvent } from "../events/events.js";
 import { readEventsSinceJoined } from "../events/event-window.js";
 import { formatTimestamp, HOUR_MS } from "../text/datetime.js";
@@ -522,9 +522,10 @@ function runRowFromEnd(e: HarnessEvent, evidence: RunRowEvidence): RunRow {
   const peak = nonNegativeNumber(e.peakContextTokens, 0);
   const compactions = nonNegativeNumber(e.compactions, 0);
   const checkpointCompactions = Math.min(nonNegativeNumber(e.checkpointCompactions, 0), compactions);
-  const promptTokens = nonNegativeNumber(e.promptTokens, 0);
-  const preEditPromptTokens = Math.min(nonNegativeNumber(e.preEditPromptTokens, 0), promptTokens);
-  const cacheReadTokens = Math.min(nonNegativeNumber(e.cacheReadTokens, 0), promptTokens);
+  const promptUsage = clampedPromptUsage(e);
+  const promptTokens = promptUsage.promptTokens;
+  const preEditPromptTokens = promptUsage.preEditPromptTokens;
+  const cacheReadTokens = promptUsage.cacheReadTokens;
   return {
     ts: e.ts,
     time: formatTimestamp(e.ts),
