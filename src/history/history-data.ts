@@ -17,7 +17,7 @@ import { roleInScope } from "../roles/runner-ids.js";
 import { asList, squash, textOr } from "../text/text.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { outcomeText, runUsageText } from "../events/event-format.js";
-import { compareCodeUnits, lowerMedian } from "../collections.js";
+import { addTo, compareCodeUnits, lowerMedian } from "../collections.js";
 import { bucketMergeEvents, resolveQueuedResult } from "./history-queued.js";
 import { nonNegativeNumber } from "../files/json-object.js";
 
@@ -150,21 +150,21 @@ function tallyRows(rows: RunRow[], keyOf: (row: RunRow) => string): { groups: Hi
       t[cls] += 1;
       t.tokens += row.tokens;
       t.costUsd += row.costUsd;
-      if (row.durationMs !== null) t.durationMs = (t.durationMs ?? 0) + row.durationMs;
+      if (row.durationMs !== null) addTo(t, "durationMs", row.durationMs);
       if (row.durationMs !== null) {
         (spansByKey.get(key) ?? spansByKey.set(key, []).get(key)!).push(row.durationMs);
         totalSpans.push(row.durationMs);
       }
       if (row.peakContextTokens !== undefined) t.peakContextTokens = Math.max(t.peakContextTokens ?? 0, row.peakContextTokens);
-      if (row.cutOff === true) t.cutOffRuns = (t.cutOffRuns ?? 0) + 1;
-      if (row.selfCheckReverted === true) t.selfCheckRevertedRuns = (t.selfCheckRevertedRuns ?? 0) + 1;
-      if (row.highFriction === true) t.highFrictionRuns = (t.highFrictionRuns ?? 0) + 1;
-      if (row.notionalCostUsd !== undefined) t.notionalCostUsd = (t.notionalCostUsd ?? 0) + row.notionalCostUsd;
-      if (row.compactions !== undefined) t.compactions = (t.compactions ?? 0) + row.compactions;
-      if (row.checkpointCompactions !== undefined) t.checkpointCompactions = (t.checkpointCompactions ?? 0) + row.checkpointCompactions;
-      if (row.promptTokens !== undefined) t.promptTokens = (t.promptTokens ?? 0) + row.promptTokens;
-      if (row.preEditPromptTokens !== undefined) t.preEditPromptTokens = (t.preEditPromptTokens ?? 0) + row.preEditPromptTokens;
-      if (row.cacheReadTokens !== undefined) t.cacheReadTokens = (t.cacheReadTokens ?? 0) + row.cacheReadTokens;
+      if (row.cutOff === true) addTo(t, "cutOffRuns", 1);
+      if (row.selfCheckReverted === true) addTo(t, "selfCheckRevertedRuns", 1);
+      if (row.highFriction === true) addTo(t, "highFrictionRuns", 1);
+      if (row.notionalCostUsd !== undefined) addTo(t, "notionalCostUsd", row.notionalCostUsd);
+      if (row.compactions !== undefined) addTo(t, "compactions", row.compactions);
+      if (row.checkpointCompactions !== undefined) addTo(t, "checkpointCompactions", row.checkpointCompactions);
+      if (row.promptTokens !== undefined) addTo(t, "promptTokens", row.promptTokens);
+      if (row.preEditPromptTokens !== undefined) addTo(t, "preEditPromptTokens", row.preEditPromptTokens);
+      if (row.cacheReadTokens !== undefined) addTo(t, "cacheReadTokens", row.cacheReadTokens);
       if (cls === "changes") t.lastChangeTs = Math.max(t.lastChangeTs ?? row.ts, row.ts);
     }
   }

@@ -87,12 +87,17 @@ export function increment<K>(map: Map<K, number>, key: K): void {
 /** Add `amount` to a plain-object counter, seeding a missing key at `amount` — the record
  * sibling of `increment`, the single home of the `record[key] = (record[key] ?? 0) + n`
  * step (the seed matters because `noUncheckedIndexedAccess` reads every entry as possibly
- * undefined), shared by the failure digest's outcome tally per role (failure-data.ts), the
- * usage report's window role totals (report-render.ts), its per-day fold's run and cost
- * tallies (report-usage-fold.ts), and the exit-summary round's outcome tally
- * (cli/cli-start-summary.ts), so those sites cannot drift on how a missing key is seeded. The
- * test duration reporter (test/test-durations-reporter.ts) keeps its own copy: it imports no
- * tumwater module by design, since node --test loads it into its own parent process.
+ * undefined), shared by the failure digest's outcome tally per role (failure-data.ts) and its
+ * per-cell notional row (failure-time-spend.ts), the usage report's window role totals
+ * (report-render.ts), its per-day fold's run, cost and merge-outcome tallies
+ * (report-usage-fold.ts), the day report's backlog counts and series-total roll-up
+ * (report-data.ts), the hold-time fold's per-key sums (report-holds.ts), the history
+ * summary's row tally (history-data.ts), the merge usage's notional totals and per-backend
+ * tally (merge-slot.ts), the runner state's error streak (run-apply.ts), and the
+ * exit-summary round's outcome tally (cli/cli-start-summary.ts), so those sites cannot
+ * drift on how a missing key is seeded. The test duration reporter
+ * (test/test-durations-reporter.ts) keeps its own copy: it imports no tumwater module by
+ * design, since node --test loads it into its own parent process.
  *
  * The seed reads an OWN property (Object.hasOwn), not a bare `record[key] ?? 0`: the
  * custom-role name charset admits "constructor", an Object.prototype key, whose inherited

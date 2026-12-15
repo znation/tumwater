@@ -8,6 +8,7 @@
  * open red spell) — the report measures the hold inside the window it was asked for. */
 import type { HarnessEvent } from "../events/events.js";
 import { dayAt, dayKey } from "../text/datetime.js";
+import { addTo } from "../collections.js";
 
 /** The four team-wide gates, in stable render order (budget, quiet hours, disk, maintenance). */
 export type GateId = "budget" | "quiet-hours" | "disk" | "maintenance";
@@ -63,7 +64,7 @@ function heldSpellMs<K extends string>(
       if (open === undefined) {
         openStart.set(key, ts);
       } else if (rules.reopenOnDayChange === true && dayKey(open) !== dayKey(ts)) {
-        held[key] = (held[key] ?? 0) + (endAt(open, ts) - open);
+        addTo<string>(held, key, endAt(open, ts) - open);
         openStart.set(key, ts);
       }
       continue;
@@ -72,10 +73,10 @@ function heldSpellMs<K extends string>(
     const start = openStart.get(key);
     if (start === undefined) continue; // closer with no opener: ignored
     openStart.delete(key);
-    held[key] = (held[key] ?? 0) + (endAt(start, ts) - start);
+    addTo<string>(held, key, endAt(start, ts) - start);
   }
   for (const [key, start] of openStart) {
-    held[key] = (held[key] ?? 0) + (endAt(start, toMs) - start);
+    addTo<string>(held, key, endAt(start, toMs) - start);
   }
   const result: Record<string, number> = {};
   for (const [key, ms] of Object.entries(held)) {

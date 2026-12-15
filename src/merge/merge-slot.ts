@@ -1,4 +1,5 @@
 import { dropMerge, type MergeEntry } from "./merge-queue.js";
+import { addTo } from "../collections.js";
 import type { RunResult } from "../run/run-outcome.js";
 import { runCostIsReal, type PiRunResult } from "../pi/pi-run-result.js";
 import { reviewRunConfig, seamHoldKey, seamPairName } from "../config/config-views.js";
@@ -512,7 +513,7 @@ function addProviderCost(usage: MergeUsage, provider: string, amount: number, no
 function addBackendNotional(usage: MergeUsage, agent: string | undefined, amount: number): void {
   const backend = agent && agent !== "" ? agent : "claude";
   usage.notionalByBackend = usage.notionalByBackend ?? {};
-  usage.notionalByBackend[backend] = (usage.notionalByBackend[backend] ?? 0) + amount;
+  addTo(usage.notionalByBackend, backend, amount);
 }
 
 /** The merge's usage accumulator plus the fold one of its runs adds to it: `usage` starts empty,
@@ -553,7 +554,7 @@ export function mergeUsage(author: RoleRunner, root: string): {
           addProviderCost(usage, reviewProvider, run.costUsd, false);
         }
       } else {
-        usage.notionalCost = (usage.notionalCost ?? 0) + run.costUsd;
+        addTo(usage, "notionalCost", run.costUsd);
         addBackendNotional(usage, run.agent, run.costUsd);
         if (reviewProvider !== undefined) {
           addProviderCost(usage, reviewProvider, run.costUsd, true);

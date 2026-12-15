@@ -308,7 +308,7 @@ function applyCompletionAndFilingCounts(
     field: "featuresDone" | "bugsFixed" | "plansAdded" | "bugsFiled",
   ): void => {
     const day = byDate.get(date);
-    if (day) day[field] = (day[field] ?? 0) + 1; // Out-of-window dates drop out here.
+    if (day) addTo(day, field, 1); // Out-of-window dates drop out here.
   };
   // Role scope leaves the day-granular backlog tallies at zero: their dates are day-granular
   // file metadata with no role, so a scoped report cannot attribute a completion or a filing
@@ -416,11 +416,11 @@ function foldRunAndCommitCounts(acc: SeriesTotals, d: ReportDay): void {
   acc.totals.tokensOut += d.tokensOut;
   acc.totals.runs += sumValues(d.runsByRole);
   acc.totals.commits += d.commits;
-  acc.totals.failedRuns = (acc.totals.failedRuns ?? 0) + sumValues(d.failedRunsByRole ?? {});
+  addTo(acc.totals, "failedRuns", sumValues(d.failedRunsByRole ?? {}));
   for (const [role, n] of Object.entries(d.commitsByRole ?? {})) addTo(acc.totals.commitsByRole, role, n);
-  acc.totals.promptTokens = (acc.totals.promptTokens ?? 0) + sumValues(d.promptTokensByRole ?? {});
-  acc.totals.cacheReadTokens = (acc.totals.cacheReadTokens ?? 0) + sumValues(d.cacheReadTokensByRole ?? {});
-  acc.totals.preEditPromptTokens = (acc.totals.preEditPromptTokens ?? 0) + sumValues(d.preEditPromptTokensByRole ?? {});
+  addTo(acc.totals, "promptTokens", sumValues(d.promptTokensByRole ?? {}));
+  addTo(acc.totals, "cacheReadTokens", sumValues(d.cacheReadTokensByRole ?? {}));
+  addTo(acc.totals, "preEditPromptTokens", sumValues(d.preEditPromptTokensByRole ?? {}));
   acc.totals.workCommits += d.workCommits ?? 0;
   acc.totals.maintenanceCommits += d.maintenanceCommits ?? 0;
   acc.totals.costUsd += d.costUsd;

@@ -11,7 +11,7 @@ import { eventRole, eventUsage, runSpanMs, runStartMap } from "../events/event-r
 import { errorTextOrPlaceholder, normalizeClusterKey, poolTimeoutKey, sortedRoles, truncateExample } from "./failure-cluster.js";
 import { resolveQueuedResult, bucketMergeEvents } from "../history/history-queued.js";
 import { nonNegativeNumber, stringList } from "../files/json-object.js";
-import { getOrCreate, groupBy, lowerMedian, rankByCount, topAndHidden } from "../collections.js";
+import { addTo, getOrCreate, groupBy, lowerMedian, rankByCount, topAndHidden } from "../collections.js";
 
 /** How the Outcome table's results collapse for costing:
  * "merged" made progress, "no_change" spent a run and merged nothing, and every remaining
@@ -395,7 +395,7 @@ function tally(target: { runs: number; ms: number; costUsd: number; notionalCost
   target.ms += durationMs;
   target.costUsd += usage.costUsd;
   if (usage.notionalCostUsd > 0) {
-    target.notionalCostUsd = (target.notionalCostUsd ?? 0) + usage.notionalCostUsd;
+    addTo(target, "notionalCostUsd", usage.notionalCostUsd);
   }
 }
 

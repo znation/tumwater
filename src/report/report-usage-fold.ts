@@ -424,8 +424,8 @@ function foldCheckWait(target: UsageFold, ev: HarnessEvent): void {
 /** Fold a merge_done/merge_failed outcome: its run count, its accumulation into the merge
  * fields only (costByRole stays a runs-only breakdown), and its notional/provider shares. */
 function foldMergeOutcome(target: UsageFold, ev: HarnessEvent): void {
-  target.mergeRuns = (target.mergeRuns ?? 0) + 1;
-  if (ev.type === "merge_failed") target.mergeFailed = (target.mergeFailed ?? 0) + 1;
+  addTo(target, "mergeRuns", 1);
+  if (ev.type === "merge_failed") addTo(target, "mergeFailed", 1);
   // Attribute the outcome to the authoring role (writeMergeOutcome logs role: entry.role)
   // folded to base role, the same normalization the merged branch uses, so `feature-2`
   // aggregates into `feature`. A parallel tally beside the team run counts, never
@@ -448,8 +448,8 @@ function foldMergeOutcome(target: UsageFold, ev: HarnessEvent): void {
     addTo(target.mergeFailedByReason, reason, 1);
   }
   const { tokens, costUsd, notionalCostUsd } = eventUsage(ev);
-  target.mergeTokens = (target.mergeTokens ?? 0) + tokens;
-  target.mergeCostUsd = (target.mergeCostUsd ?? 0) + costUsd;
+  addTo(target, "mergeTokens", tokens);
+  addTo(target, "mergeCostUsd", costUsd);
   // A subscription merge's API-equivalent spend joins the notional line, never the
   // budgeted cost totals (plans/agent-backends.md part 6a).
   target.notionalCostUsd += notionalCostUsd;

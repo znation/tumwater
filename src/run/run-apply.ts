@@ -1,6 +1,7 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import type { MergeEntry } from "../merge/merge-queue.js";
 import { conflictAttempts, hasOutstandingWork } from "../runner/runner-state.js";
+import { addTo } from "../collections.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import { DIRECTOR_ROLE, OBSERVER_ROLES } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -194,7 +195,7 @@ function applyRunStreaks(s: RunnerState, outcome: RunOutcome): void {
   // rejection streak at 1 forever, since every authoring run in a rejection episode ends
   // `queued` before its merge is decided.
   const failed = outcome.result === "error" || outcome.recoveryFailure !== undefined;
-  if (failed) s.consecutiveErrors = (s.consecutiveErrors ?? 0) + 1;
+  if (failed) addTo(s, "consecutiveErrors", 1);
   else if (outcome.result !== "queued") s.consecutiveErrors = 0;
   // The quiet-kill streak counts consecutive watchdog kills; any other result resets it.
   // run-finalize.ts warns once when it crosses QUIET_KILL_RESUME_LIMIT, and the branch below uses
@@ -522,7 +523,7 @@ function applyRejectedChange(s: RunnerState): void {
   // (src/team/team-polls.ts) already read. No new machinery, no new constants: the warn
   // bar and the breaker bar are ERROR_STREAK_WARN and ERROR_STREAK_BREAKER themselves.
   if (s.revision === undefined) {
-    s.consecutiveErrors = (s.consecutiveErrors ?? 0) + 1;
+    addTo(s, "consecutiveErrors", 1);
     const lastReasons = s.lastReview?.verdict === "reject" || s.lastReview?.verdict === "reverted" ? s.lastReview.reasons : undefined;
     s.lastError = `review rejected: ${firstReason(lastReasons).slice(0, 200)}`;
     // Past the warn bar the re-author backs off on the error ladder instead of the minimum
@@ -532,7 +533,7 @@ function applyRejectedChange(s: RunnerState): void {
     // rung derives from the streak (not from backoffSeconds, which every queued run zeroes
     // on its way out, pinning a state-derived ladder at its first rung), and never pulls
     // nextRunAt earlier than the already-scheduled minimum interval.
-    const streak = s.consecutiveErrors;
+    const streak = s.consecutiveErrors ?? 0;
     if (streak >= ERROR_STREAK_WARN) {
       const rung = Math.min(
         ERROR_BACKOFF.initialSeconds * 2 ** (streak - ERROR_STREAK_WARN),
