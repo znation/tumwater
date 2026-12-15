@@ -47,6 +47,9 @@ export function reviewRunFakeRunner(opts: {
   const self = {
     role,
     baseRole: role,
+    // The config the scheduling pass reads (runnerEnabled, part 2d's owed-review pick) — the
+    // same config the review run reads.
+    config,
     state,
     runGatePi: async (piOpts: PiRunOptions) => runGatePi(piOpts),
     runMergePi: runMergePi

@@ -17,7 +17,7 @@ import type { RoleRunner } from "../runner/runner.js";
 import { branchHead, currentBranch } from "../git/git.js";
 import { readMergePins } from "../merge/merge-pins.js";
 import { drainMergeQueue } from "../merge/merge-drain.js";
-import { abortableMerges, mergeTasks, type MergePipeline } from "../merge/merge-pipeline.js";
+import { abortableMerges, mergeTasks, type MergePipeline, type MergePipelineContext } from "../merge/merge-pipeline.js";
 import { TUMWATER_SOURCE, type HarnessEventInput } from "../events/events.js";
 import type { OnceRound } from "../scheduling/once-round.js";
 import type { newNotifier } from "../events/event-notify.js";
@@ -521,13 +521,39 @@ export async function pollRedeploy(
   return false;
 }
 
+/** The merge pipeline's per-poll context (merge-pipeline.ts's MergePipelineContext): the poll's
+ * root, branch, signal, semaphore, runners and configs, with the start gate the merge drain and
+ * the launch pass's review arm both read — mergeStartHeld's shared rule: a restart/disk hold
+ * counts against every role, while the reviewer hold parks only the no-role form (the review
+ * starts), never a named entry. Built once per poll and shared by pollMergeDrain and
+ * pollSchedule's launch wiring, so the two cannot drift. */
+function buildMergeContext(
+  ctx: PollContext,
+  state: PollState,
+  liveConfig: TumwaterConfig,
+  gates: PollGates,
+): MergePipelineContext {
+  const { root, mainBranch } = ctx;
+  return {
+    root,
+    mainBranch,
+    signal: ctx.signal,
+    semaphore: ctx.semaphore,
+    runners: ctx.runners,
+    liveConfig,
+    roleConfig: gates.roleConfig,
+    directorConfig: liveConfig,
+    startHeld: (role) => mergeStartHeld(runStartHeld(state), gates.reviewHeldNow(), role),
+  };
+}
+
 /** Merge queue 3/5 — drain the durable merge queue while neither a restart nor a disk hold is
  * pending (the scheduler's WHEN; merge-drain.ts owns the HOW — the verification stage, its
  * merge slot, and the dedupe against main). A restart or disk hold stops the whole drain, as it
  * starts no run; what is already in flight carries on, and a verify parked for its permit
  * meets the same start gate as a parked run when the permit comes. A hold on the reviewer's
  * provider parks nothing in the drain — no merge entry is held by the reviewer (its hold parks
- * only the post-merge review drain, whose no-role start gate reads it). */
+ * only the review starts the scheduling pass owes, plans/review-as-run.md part 2d). */
 export async function pollMergeDrain(
   ctx: PollContext,
   state: PollState,
@@ -535,25 +561,12 @@ export async function pollMergeDrain(
   gates: PollGates,
 ): Promise<void> {
   if (state.holdForRestart || state.diskHeld) return;
-  const { root, mainBranch } = ctx;
-  await drainMergeQueue(
-    {
-      root,
-      mainBranch,
-      signal: ctx.signal,
-      semaphore: ctx.semaphore,
-      runners: ctx.runners,
-      liveConfig,
-      roleConfig: gates.roleConfig,
-      directorConfig: liveConfig,
-      startHeld: (role) => mergeStartHeld(runStartHeld(state), gates.reviewHeldNow(), role),
-    },
-    ctx.merges,
-  );
+  await drainMergeQueue(buildMergeContext(ctx, state, liveConfig, gates), ctx.merges);
 }
 
 /** The scheduling pass: the deferral inputs feed pollRunnerReasons, whose reasons map
- * launchDueRuns starts runs from. */
+ * launchDueRuns starts runs from and whose reviews map (the entries its `review` reasons
+ * claimed, plans/review-as-run.md part 2d) it starts the review runs from. */
 export async function pollSchedule(
   ctx: PollContext,
   state: PollState,
@@ -568,7 +581,7 @@ export async function pollSchedule(
   // throws into the poll.
   await refreshPendingPlans(root, mainBranch);
   const inputs = pollDeferralInputs(root, runners, liveConfig, gateStates, gates, ctx.breakerNow());
-  const reasons = await pollRunnerReasons({
+  const { reasons, reviews } = await pollRunnerReasons({
     root,
     mainBranch,
     runners,
@@ -597,11 +610,21 @@ export async function pollSchedule(
     deferredDue: ctx.deferredDue,
     workMergedSince: ctx.workMergedSince,
     modelCheckHeld: gates.modelCheckHeld,
+    // The reviewer hold this poll (part 2d): a held review is not owed — the owning runner
+    // authors instead, and the owed map stays empty.
+    reviewsHeld: gates.reviewHeldNow(),
   });
   const modelCheck = ctx.modelCheck;
   launchDueRuns({
     root,
     reasons,
+    reviews,
+    merges: ctx.merges,
+    mergeCtx: buildMergeContext(ctx, state, liveConfig, gates),
+    // The review run's permit-time gate: the drain's retired no-role start gate — a restart or
+    // disk hold, or the reviewer hold landing while the review waited. The role-run gate's
+    // provider-storm and model-check arms do not join (the review runs on the reviewer seam).
+    reviewStartHeld: () => mergeStartHeld(runStartHeld(state), gates.reviewHeldNow()),
     // roleSignal, not signal: the timed run wrapper watches the full signal PLUS the
     // role-only stop, exactly as the pre-extraction inline pass did — the restart drain's
     // give-up abort must also turn away a waiter granted its permit at that moment.

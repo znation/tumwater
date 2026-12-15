@@ -93,7 +93,14 @@ function schedulingCtx(root: string, runners: readonly RoleRunner[], roleProvide
     diskHeld: false,
     deferredDue: new Map<string, boolean>(),
     workMergedSince: {} as unknown as WorkMergedCache,
+    reviewsHeld: false,
   };
+}
+
+/** The reasons map alone — the pass's other output (the reviews map, part 2d) has its own
+ * coverage below; these hold-gate tests read the due reasons as they always did. */
+async function reasonsOf(ctx: SchedulingPassCtx): Promise<Map<RoleRunner, string | undefined>> {
+  return (await pollRunnerReasons(ctx)).reasons;
 }
 
 test("a storm at provider P holds only P's roles through scheduling, and the lift re-admits them on a later poll", async () => {
@@ -123,7 +130,7 @@ test("a storm at provider P holds only P's roles through scheduling, and the lif
   // review-gate full block is in play here).
   const heldCtx = schedulingCtx(root, runners, roleProviders);
   heldCtx.heldProviders = held;
-  const reasonsHeld = await pollRunnerReasons(heldCtx);
+  const reasonsHeld = await reasonsOf(heldCtx);
   assert.equal(reasonsHeld.has(runners[0]!), false, "a role on the held provider starts no run");
   assert.equal(reasonsHeld.has(runners[1]!), false, "its sibling on the same provider is held too");
   assert.equal(reasonsHeld.has(runners[2]!), true, "a role on the healthy provider keeps running");
@@ -137,7 +144,7 @@ test("a storm at provider P holds only P's roles through scheduling, and the lif
   assert.notEqual(liftedHolds.get("P"), undefined, "the lifted entry stays keyed for its relapse memory");
   const liftedCtx = schedulingCtx(root, runners, roleProviders);
   liftedCtx.heldProviders = lifted;
-  const reasonsLifted = await pollRunnerReasons(liftedCtx);
+  const reasonsLifted = await reasonsOf(liftedCtx);
   assert.equal(reasonsLifted.has(runners[0]!), true, "the previously held role is admitted again");
   assert.equal(reasonsLifted.has(runners[1]!), true);
   assert.equal(reasonsLifted.has(runners[2]!), true);
@@ -156,12 +163,12 @@ test("a subscription-window hold stops the director too, while a 429-storm hold 
   const window = schedulingCtx(root, runners, roleProviders);
   window.heldProviders = heldProviders(hold("subscription-window"));
   window.windowHeldProviders = windowHeldProviders(hold("subscription-window"));
-  assert.equal((await pollRunnerReasons(window)).has(runners[0]!), false, "window hold: director waits");
+  assert.equal((await reasonsOf(window)).has(runners[0]!), false, "window hold: director waits");
 
   const storm = schedulingCtx(root, runners, roleProviders);
   storm.heldProviders = heldProviders(hold("rate-limit"));
   storm.windowHeldProviders = windowHeldProviders(hold("rate-limit"));
-  assert.equal((await pollRunnerReasons(storm)).has(runners[0]!), true, "429 hold: director keeps running");
+  assert.equal((await reasonsOf(storm)).has(runners[0]!), true, "429 hold: director keeps running");
 });
 
 test("a model-load hold names its pairs and holds only the roles on them through scheduling", async () => {
@@ -190,7 +197,7 @@ test("a model-load hold names its pairs and holds only the roles on them through
   ctx.heldProviders = held;
   ctx.heldPairs = heldPairsNow;
   ctx.rolePairs = rolePairs;
-  const reasons = await pollRunnerReasons(ctx);
+  const reasons = await reasonsOf(ctx);
   assert.equal(reasons.has(runners[0]!), false, "feature is on the failed model — held");
   assert.equal(reasons.has(runners[1]!), true, "perf is on another model at the same provider — it runs");
   assert.equal(reasons.has(runners[2]!), true, "dedupe is on another provider — it runs");
@@ -203,7 +210,7 @@ test("a model-load hold names its pairs and holds only the roles on them through
   liftedCtx.heldProviders = heldProviders(liftedHolds);
   liftedCtx.heldPairs = heldPairs(liftedHolds);
   liftedCtx.rolePairs = rolePairs;
-  const reasonsLifted = await pollRunnerReasons(liftedCtx);
+  const reasonsLifted = await reasonsOf(liftedCtx);
   assert.equal(reasonsLifted.has(runners[0]!), true, "the previously held role is admitted again");
 });
 
@@ -211,19 +218,19 @@ test("a director with a stale merge pin is due as leftover, but a live draining 
   const repo = await initializedRepo();
   const runners = [fakeRunner("director", defaultConfig())];
   const roleProviders = new Map<string, string | undefined>();
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "no pin, no prompt: idle");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "no pin, no prompt: idle");
   // A stale pin (its sha already in main — a crash skipped the un-pin after the merge) is
   // owed the run: leftover recovery deletes it and the pass offers the leftover run.
   const stale = mainSha(repo);
   await setRef(repo, mergeRefName("director"), stale);
-  const due = await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders));
+  const due = await reasonsOf(schedulingCtx(repo, runners, roleProviders));
   assert.equal(due.get(runners[0]!), "leftover");
   // A live pin ahead of main under the cap (a fresh run's change) is DRAINING: the drain
   // settles it on its own, so the director owes no authoring run — the 2026-11-04/11-09
   // spin, gone. (BUGS.md 2026-11-04 and 2026-11-09.)
   const live = pinOffMain(repo, (d) => fs.writeFileSync(path.join(d, "d.txt"), "d\n"), "one");
   await setRef(repo, mergeRefName("director"), live);
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a live draining pin is not owed the authoring run");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a live draining pin is not owed the authoring run");
 });
 
 test("a director with a live draining pin and a second commit on its branch is not offered leftover", async () => {
@@ -242,13 +249,13 @@ test("a director with a live draining pin and a second commit on its branch is n
   commitIn(repo, "two");
   sh(repo, "git", "checkout", "main");
   await setRef(repo, mergeRefName("director"), first);
-  const due = await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders));
+  const due = await reasonsOf(schedulingCtx(repo, runners, roleProviders));
   assert.equal(due.has(runners[0]!), false, "live draining pin + held second commit: not owed a leftover run");
   // The same live pin with NO second commit on the branch (the branch at main) is not owed the
   // run either — the classification does not read the branch, so the held-commit distinction
   // is a no-op for the drain-settles decision.
   sh(repo, "git", "checkout", "-B", "tumwater/director", "main");
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a live draining pin whose branch holds nothing extra is not owed the run either");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a live draining pin whose branch holds nothing extra is not owed the run either");
 });
 
 test("a director whose kept pin sits at the conflict cap awaiting hand-back is not offered leftover until the hand-back", async () => {
@@ -262,9 +269,9 @@ test("a director whose kept pin sits at the conflict cap awaiting hand-back is n
   const roleProviders = new Map<string, string | undefined>();
   // The pin is at the conflict cap, but the lineage is not yet handed back, so only a prompt
   // makes it due: the pin alone is not owed a run (the skip.ts guard suppresses it).
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a kept at-cap pin without a hand-back is not owed a run");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).has(runners[0]!), false, "a kept at-cap pin without a hand-back is not owed a run");
   runners[0]!.state.conflictHandback = { sha, at: Date.now(), reason: "merge", applied: false };
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).get(runners[0]!), "leftover", "a handed-back lineage at the cap is discarded promptlessly");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).get(runners[0]!), "leftover", "a handed-back lineage at the cap is discarded promptlessly");
 });
 
 test("a director with a queued prompt waits while its own stashed change drains, and runs once it settles", async () => {
@@ -279,15 +286,15 @@ test("a director with a queued prompt waits while its own stashed change drains,
   const sha = pinOffMain(repo, (d) => fs.writeFileSync(path.join(d, "d.txt"), "d\n"), "director change");
   await setRef(repo, mergeRefName("director"), sha);
   director.state.queuedSummary = { sha, summary: "director change" };
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).has(director), false, "own draining pin: inbox held");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).has(director), false, "own draining pin: inbox held");
   // A pin the stash does not name (a crashed run's, or one whose failed merge cleared the stash)
   // still gets its one recovery run, which re-pins it and stashes the sha.
   director.state.queuedSummary = undefined;
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).get(director), "inbox", "unstashed pin: the recovery run is admitted");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).get(director), "inbox", "unstashed pin: the recovery run is admitted");
   // The merge settles: the pin is gone and the prompt runs.
   director.state.queuedSummary = { sha, summary: "director change" };
   sh(repo, "git", "update-ref", "-d", mergeRefName("director"));
-  assert.equal((await pollRunnerReasons(schedulingCtx(repo, runners, roleProviders))).get(director), "inbox", "pin settled: the prompt runs");
+  assert.equal((await reasonsOf(schedulingCtx(repo, runners, roleProviders))).get(director), "inbox", "pin settled: the prompt runs");
 });
 
 /** A config whose feature role runs two instances, set through the schema field part 5a/7
@@ -344,7 +351,7 @@ test("two feature instances take distinct entry claims in one poll", async () =>
   const config = twoFeatureInstances();
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(reasons.has(feature), true);
@@ -363,7 +370,7 @@ test("an extra instance with no free entry is skipped and keeps its schedule", a
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const before = { nextRunAt: feature2.state.nextRunAt, backoffSeconds: feature2.state.backoffSeconds };
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(reasons.has(feature), true);
@@ -382,7 +389,7 @@ test("a claimed entry that merges releases the claim on the next poll", async ()
   const config = twoFeatureInstances();
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
-  const first = await pollRunnerReasons(
+  const first = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(first.has(feature), true);
@@ -394,7 +401,7 @@ test("a claimed entry that merges releases the claim on the next poll", async ()
       "## Done\n\n### Alpha (planned 2026-01-01 by operator; done 2026-01-02 by feature)",
     ),
   );
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature.state.claim, undefined);
@@ -407,7 +414,7 @@ test("a primary whose queued change already claims its entry is not handed the e
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   // Poll 1 assigns: feature takes alpha, feature-2 takes beta; gamma stays free.
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature.state.claim?.key, "alpha");
@@ -425,7 +432,7 @@ test("a primary whose queued change already claims its entry is not handed the e
   });
   // Poll 2: the queue's alpha claim holds alpha for the group, feature's claim is released, so
   // the primary takes the free gamma; feature-2 keeps its own beta claim.
-  const second = await pollRunnerReasons(
+  const second = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(second.has(feature), true, "the primary is admitted on a different entry");
@@ -445,7 +452,7 @@ test("a primary whose pinned change already claims its entry is not handed the e
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   // Poll 1 assigns: feature takes alpha, feature-2 takes beta; gamma stays free.
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature.state.claim?.key, "alpha");
@@ -459,7 +466,7 @@ test("a primary whose pinned change already claims its entry is not handed the e
     'tumwater(feature): work alpha\n\nRun: feature #1 · turns 1 · ctx 0\nClaim: {"file":"PLANS.md","key":"alpha","title":"Alpha (planned 2026-01-01 by operator)"}',
   );
   await setRef(root, mergeRefName("feature"), sha);
-  const second = await pollRunnerReasons(
+  const second = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(second.has(feature), true, "the primary is admitted on a different entry");
@@ -477,7 +484,7 @@ test("a primary owed a revision keeps its claim while its earlier change is queu
   const config = twoFeatureInstances();
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   // A rejected change's revision is still owed to alpha, and the original change is queued:
@@ -491,7 +498,7 @@ test("a primary owed a revision keeps its claim while its earlier change is queu
     enqueuedAt: T0 + 20_000,
     claim: { file: "PLANS.md", key: "alpha", title: "Alpha (planned 2026-01-01 by operator)" },
   });
-  const second = await pollRunnerReasons(
+  const second = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(second.has(feature), true);
@@ -505,13 +512,13 @@ test("a released claim is saved to disk before the runner runs again", async () 
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   assert.equal(feature2.state.claim?.key, "beta");
   saveRunnerState(root, feature2.state);
   assert.equal(loadRunnerState(root, "feature-2").claim?.key, "beta");
   // Both entries leave Planned: no free entry, so feature-2 is an idle extra and gets no run.
   fs.writeFileSync(path.join(root, "PLANS.md"), "# Plans\n\n## Planned\n\n_None yet._\n\n## Done\n");
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   assert.equal(feature2.state.claim, undefined);
   assert.equal(loadRunnerState(root, "feature-2").claim, undefined, "the release reached the state file");
 });
@@ -522,7 +529,7 @@ test("lowering feature.instances releases a surplus instance's claim instead of 
   const config = twoFeatureInstances();
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim?.key, "beta", "instance 2 starts holding the second entry");
@@ -530,7 +537,7 @@ test("lowering feature.instances releases a surplus instance's claim instead of 
   // skips its future runs. Its claim must be released as `disabled`, freeing beta for a sibling
   // instead of locking it until the 24h stale sweep.
   config.roles.feature = { enabled: true, instances: 1 };
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim, undefined, "the surplus instance's claim is released");
@@ -545,9 +552,9 @@ test("pausing one instance releases its claim so a sibling can take the entry", 
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   assert.equal(feature2.state.claim?.key, "beta");
-  await pollRunnerReasons({
+  await reasonsOf({
     ...schedulingCtx(root, [feature, feature2], roles()),
     pausedRoles: new Set(["feature-2"]),
   });
@@ -563,9 +570,9 @@ test("pausing instance 1 under its feature-1 key releases its claim and leaves f
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   assert.equal(feature.state.claim?.key, "alpha");
-  const reasons = await pollRunnerReasons({
+  const reasons = await reasonsOf({
     ...schedulingCtx(root, [feature, feature2], roles()),
     pausedRoles: new Set(["feature-1"]),
   });
@@ -582,8 +589,8 @@ test("pausing the whole feature role keeps every instance's claim", async () => 
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
-  await pollRunnerReasons({
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf({
     ...schedulingCtx(root, [feature, feature2], roles()),
     pausedRoles: new Set(["feature", "feature-2"]),
   });
@@ -594,7 +601,7 @@ test("a single feature runner is not assigned a claim", async () => {
   const root = tmpdir("tumwater-scheduling-single-");
   fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);
   const feature = fakeRunner("feature", defaultConfig());
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature], new Map([["feature", undefined]])),
   );
   assert.equal(reasons.has(feature), true);
@@ -611,7 +618,7 @@ test("a busy unclaimed base holds the group so a new instance cannot take its en
   // is mid-run when the live reload raises `instances` and spawns feature-2. The group must
   // hold assignment until the base settles rather than hand alpha to the sibling.
   feature.state.running = true;
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim, undefined, "the added instance is not assigned the base's in-flight entry");
@@ -627,7 +634,7 @@ test("a base with an outstanding revision and no claim also holds the group", as
   // The base's change is out of the merge queue for a revision (state.revision) and it never
   // recorded a claim: the same unclaimed-mid-entry shape, caught while the base is idle.
   feature.state.revision = { sha: "deadbeef", round: 1, at: T0 };
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim, undefined, "the revision holds the group too");
@@ -645,11 +652,11 @@ test("a sibling held by an unclaimed mid-entry runner records claim-hold, cleare
   const feature2 = fakeRunner("feature-2", config);
   feature.state.revision = { sha: "deadbeef", round: 1, at: T0 };
   const roleProviders = new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roleProviders));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roleProviders));
   assert.equal(feature2.state.skipReason, "claim-hold");
   assert.equal(loadRunnerState(root, "feature-2").skipReason, "claim-hold");
   feature.state.revision = undefined;
-  const reasons = await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roleProviders));
+  const reasons = await reasonsOf(schedulingCtx(root, [feature, feature2], roleProviders));
   assert.equal(reasons.has(feature2), true, "the hold cleared, so the sibling is admitted");
   assert.equal(feature2.state.skipReason, undefined);
   assert.equal(loadRunnerState(root, "feature-2").skipReason, undefined);
@@ -666,13 +673,13 @@ test("a deferred maintenance role records its deferral once per episode", async 
     workBacklogOpen: true,
     planBacklogFull: false,
   });
-  const reasons = await pollRunnerReasons(ctx());
+  const reasons = await reasonsOf(ctx());
   assert.equal(reasons.has(clean), false, "the open backlog defers the due role");
   assert.equal(clean.state.skipReason, "deferred-backlog");
   assert.equal(loadRunnerState(root, "clean").skipReason, "deferred-backlog");
   const file = statePath(root, "clean");
   fs.rmSync(file);
-  await pollRunnerReasons(ctx());
+  await reasonsOf(ctx());
   assert.equal(fs.existsSync(file), false, "the unchanged verdict does not rewrite the state file");
 });
 
@@ -689,7 +696,7 @@ test("the reviewer-hold parks only the no-role drain — a named role is never h
   // the no-role post-review drain, never a named entry — so a role's merge starts while the
   // reviewer's provider is held.
   const ctx = schedulingCtx(root, runners, roleProviders);
-  const reasonsHeld = await pollRunnerReasons(ctx);
+  const reasonsHeld = await reasonsOf(ctx);
   assert.equal(reasonsHeld.size, 2, "every role's run is admitted; the scheduling pass carries no reviewer hold");
   assert.equal(mergeStartHeld(false, true, "feature"), false, "a role's merge starts while the reviewer's provider is held");
   assert.equal(mergeStartHeld(false, true), true, "the post-review drain (the no-role startHeld) stays parked while the reviewer's provider is held");
@@ -713,7 +720,7 @@ test("a claim assignment survives an unwritable events feed", async () => {
   unwritableEvents(root);
   // Before the fix this poll rejected with EISDIR at the assignment's logEvent; the claim
   // must still be taken so the instance's work is not silently skipped.
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(reasons.has(feature), true);
@@ -727,14 +734,14 @@ test("a claim release survives an unwritable events feed", async () => {
   const config = twoFeatureInstances();
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim?.key, "beta");
   // Lower the instance count; the surplus instance's claim release logs an event.
   config.roles.feature = { enabled: true, instances: 1 };
   unwritableEvents(root);
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.claim, undefined, "the release happened despite the unwritable feed");
@@ -761,7 +768,7 @@ test("a stale-claim warning survives an unwritable events feed", async () => {
     source: "assigned",
   };
   unwritableEvents(root);
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature.state.claim?.key, "alpha", "the live claim is kept");
@@ -779,7 +786,7 @@ test("a run_deferred event survives an unwritable events feed", async () => {
   unwritableEvents(root);
   const c = schedulingCtx(root, [runner], new Map([["clean", undefined]]));
   c.workBacklogOpen = true;
-  const reasons = await pollRunnerReasons(c);
+  const reasons = await reasonsOf(c);
   assert.equal(reasons.has(runner), false, "the maintenance run is still deferred");
   assert.equal(c.deferredDue.get("clean"), true, "the deferral edge is still remembered");
 });
@@ -801,7 +808,7 @@ test("the bootstrap hold blocks maintenance through scheduling but admits plan a
     ]),
   );
   ctx.bootstrapHeld = new Set(["clean"]);
-  const reasons = await pollRunnerReasons(ctx);
+  const reasons = await reasonsOf(ctx);
   assert.equal(reasons.has(runners[2]!), false, "a bootstrap-held maintenance role starts no run");
   assert.equal(reasons.has(runners[0]!), true, "plan keeps running during bootstrap");
   assert.equal(reasons.has(runners[1]!), true, "feature keeps running during bootstrap");
@@ -819,7 +826,7 @@ test("the maintenance quota holds a maintenance role; a fresh wake admits one ru
     ]),
   );
   ctx.maintenanceQuota = { allowance: 12, used: 12, held: true };
-  const held = await pollRunnerReasons(ctx);
+  const held = await reasonsOf(ctx);
   assert.equal(held.has(runners[0]!), false, "a quota-held maintenance role starts no run");
   assert.equal(held.has(runners[1]!), true, "work roles are unaffected by the maintenance allowance");
 
@@ -828,7 +835,7 @@ test("the maintenance quota holds a maintenance role; a fresh wake admits one ru
   const clean = runners[0]!;
   clean.state.wokenAt = T0 + 5_000;
   clean.state.lastRunEndedAt = T0 + 1_000;
-  const woken = await pollRunnerReasons(ctx);
+  const woken = await reasonsOf(ctx);
   assert.equal(woken.has(clean), true, "a fresh wake admits one run while the quota holds");
 });
 
@@ -918,7 +925,7 @@ test("once-mode settles each starting hold with its own label, so a held role ne
     const clean = fakeRunner("clean", defaultConfig());
     const ctx = { ...schedulingCtx(root, [clean], new Map([["clean", undefined]])), once: new OnceRound([clean], true) };
     hold(ctx, clean);
-    await pollRunnerReasons(ctx);
+    await reasonsOf(ctx);
     assert.equal(ctx.once.reasons.get("clean"), want, `${name}: the settle label names the hold`);
     assert.equal(ctx.once.reasons.get("clean") === "paused", want === "paused", `${name}: only a pause reads bare`);
   }
@@ -960,7 +967,7 @@ test("the allowance's in-flight headroom starts at most one of two due maintenan
     ]),
   );
   first.maintenanceQuota = gate;
-  const firstReasons = await pollRunnerReasons(first);
+  const firstReasons = await reasonsOf(first);
   assert.equal(firstReasons.has(runners[0]!), true, "the first due role takes the open slot");
   assert.equal(firstReasons.has(runners[1]!), false, "the second waits its turn");
   // The per-poll headroom declined the second due maintenance role with a skipReason, so the
@@ -981,7 +988,7 @@ test("the allowance's in-flight headroom starts at most one of two due maintenan
     ]),
   );
   second.maintenanceQuota = gate;
-  const secondReasons = await pollRunnerReasons(second);
+  const secondReasons = await reasonsOf(second);
   assert.equal(secondReasons.has(runners[0]!), false, "the first role is back in its gap");
   assert.equal(secondReasons.has(runners[1]!), true, "the second role starts one run later");
 });
@@ -1006,7 +1013,7 @@ test("a primary whose eligible entries siblings hold stands down, and the prompt
   const { root, config, feature, ctx } = heldPrimarySetup("tumwater-scheduling-held-");
   const nextRunAt = feature.state.nextRunAt;
   const backoffSeconds = feature.state.backoffSeconds;
-  const reasons = await pollRunnerReasons(ctx);
+  const reasons = await reasonsOf(ctx);
   assert.equal(reasons.has(feature), false);
   assert.equal(feature.state.skipReason, "no-free-entry");
   assert.equal(feature.state.nextRunAt, nextRunAt);
@@ -1022,7 +1029,7 @@ test("a freshly woken primary whose eligible entries siblings hold is admitted u
   const { feature, ctx } = heldPrimarySetup("tumwater-scheduling-held-woken-");
   feature.state.lastRunEndedAt = 1_000_000_000;
   feature.state.wokenAt = 1_000_005_000;
-  const reasons = await pollRunnerReasons(ctx);
+  const reasons = await reasonsOf(ctx);
   assert.equal(reasons.has(feature), true);
   assert.equal(feature.state.claim, undefined);
   assert.equal(feature.state.heldElsewhere?.length, 2);
@@ -1037,7 +1044,7 @@ test("a bugfix primary stands down when siblings hold every eligible bug, but se
   const primary = fakeRunner("bugfix", config);
   const second = fakeRunner("bugfix-2", config);
   second.state.claim = { file: "BUGS.md", key: "live bug", title: "Live bug", at: 1_000_010_000, source: "assigned" };
-  const reasons = await pollRunnerReasons(schedulingCtx(held, [primary, second], roleProviders));
+  const reasons = await reasonsOf(schedulingCtx(held, [primary, second], roleProviders));
   assert.equal(reasons.has(primary), false);
   assert.equal(primary.state.skipReason, "no-free-entry");
 
@@ -1045,7 +1052,7 @@ test("a bugfix primary stands down when siblings hold every eligible bug, but se
   fs.writeFileSync(path.join(none, "BUGS.md"), bugsFile());
   const primary2 = fakeRunner("bugfix", config);
   const second2 = fakeRunner("bugfix-2", config);
-  const reasons2 = await pollRunnerReasons(schedulingCtx(none, [primary2, second2], roleProviders));
+  const reasons2 = await reasonsOf(schedulingCtx(none, [primary2, second2], roleProviders));
   assert.equal(reasons2.has(primary2), true);
 });
 
@@ -1057,7 +1064,7 @@ test("a stale held-entries list is cleared once the role has no claim group", as
   config.roles.feature = { enabled: true, instances: 1 };
   const feature = fakeRunner("feature", config);
   feature.state.heldElsewhere = ["alpha"];
-  await pollRunnerReasons(schedulingCtx(root, [feature], new Map([["feature", undefined]])));
+  await reasonsOf(schedulingCtx(root, [feature], new Map([["feature", undefined]])));
   assert.equal(feature.state.heldElsewhere, undefined);
 });
 
@@ -1089,7 +1096,7 @@ for (const [label, setup] of [
       primary.state.heldElsewhere = [own]; // stale: written while its own change was queued
       const ctx = schedulingCtx(root, [primary, second], roleProviders);
       ctx.openBugsNow = true;
-      const reasons = await pollRunnerReasons(ctx);
+      const reasons = await reasonsOf(ctx);
       assert.equal(reasons.has(primary), true, `${label} run is admitted`);
       assert.equal(primary.state.claim, undefined, "it proceeds unassigned");
       return primary.state.heldElsewhere;
@@ -1129,7 +1136,7 @@ for (const [label, plans] of [["a refused-only PLANS.md", ONE_REFUSED_PLAN], ["n
     const root = tmpdir("tumwater-scheduling-standdown-");
     if (plans) fs.writeFileSync(path.join(root, "PLANS.md"), plans);
     const feature = ranFeature(defaultConfig());
-    const reasons = await pollRunnerReasons(schedulingCtx(root, [feature], new Map([["feature", undefined]])));
+    const reasons = await reasonsOf(schedulingCtx(root, [feature], new Map([["feature", undefined]])));
     assert.equal(reasons.has(feature), false);
     assert.equal(feature.state.skipReason, "no-free-entry");
     assert.equal(loadRunnerState(root, "feature").skipReason, "no-free-entry");
@@ -1146,7 +1153,7 @@ test("a once round settles an extra feature instance with no free entry", async 
   const feature2 = fakeRunner("feature-2", config);
   const ctx = schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]]));
   ctx.once = new OnceRound([feature, feature2], true);
-  await pollRunnerReasons(ctx);
+  await reasonsOf(ctx);
   assert.equal(ctx.once.reasons.get("feature-2"), "no free entry");
   assert.equal(ctx.once.isSettled(feature2), true);
 });
@@ -1157,7 +1164,7 @@ test("a once round settles a primary feature runner with no eligible plan", asyn
   const feature = ranFeature(defaultConfig());
   const ctx = schedulingCtx(root, [feature], new Map([["feature", undefined]]));
   ctx.once = new OnceRound([feature], true);
-  await pollRunnerReasons(ctx);
+  await reasonsOf(ctx);
   assert.equal(ctx.once.reasons.get("feature"), "no free entry");
 });
 
@@ -1167,7 +1174,7 @@ test("a nothing-eligible feature runner is still admitted on demand, startup, re
     fs.writeFileSync(path.join(root, "PLANS.md"), plans);
     const r = ranFeature(defaultConfig());
     setup(r, root);
-    const reasons = await pollRunnerReasons(schedulingCtx(root, [r], new Map([["feature", undefined]])));
+    const reasons = await reasonsOf(schedulingCtx(root, [r], new Map([["feature", undefined]])));
     return reasons.has(r);
   };
   assert.equal(await admitted(() => {}), false, "control: stands down");
@@ -1190,7 +1197,7 @@ test("a bugfix runner whose open bugs are all held stands down", async () => {
   const ctx = schedulingCtx(root, [bugfix], new Map([["bugfix", undefined]]));
   ctx.openBugsNow = true;
   ctx.once = new OnceRound([bugfix], true);
-  const reasons = await pollRunnerReasons(ctx);
+  const reasons = await reasonsOf(ctx);
   assert.equal(reasons.has(bugfix), false);
   assert.equal(bugfix.state.skipReason, "no-free-entry");
   assert.equal(loadRunnerState(root, "bugfix").skipReason, "no-free-entry");
@@ -1207,7 +1214,7 @@ test("a held-only bugfix runner is still admitted on demand, startup, revision, 
     setup(r, root);
     const ctx = schedulingCtx(root, [r], new Map([["bugfix", undefined]]));
     ctx.openBugsNow = true;
-    return (await pollRunnerReasons(ctx)).has(r);
+    return (await reasonsOf(ctx)).has(r);
   };
   assert.equal(await admitted(() => {}), false, "control: stands down");
   assert.equal(await admitted((r) => { r.state.wokenAt = T0 + 5; r.state.lastRunEndedAt = T0; }), true, "wake");
@@ -1233,18 +1240,18 @@ test("a due-now plan runner is admitted while PLANS.md has planning room, skippe
     workBacklogOpen: true,
   });
 
-  const admitted = await pollRunnerReasons(ctx());
+  const admitted = await reasonsOf(ctx());
   assert.ok(admitted.has(r), "plan is admitted while PLANS.md has planning room");
 
   // Mark the backlog full; the same due-now runner is now held on its 3600 s clock.
-  const skipped = await pollRunnerReasons({ ...ctx(), planBacklogFull: true });
+  const skipped = await reasonsOf({ ...ctx(), planBacklogFull: true });
   assert.ok(!skipped.has(r), "plan is skipped once PLANS.md holds its plan target");
 });
 
 test("a bugfix runner in search mode is not stood down", async () => {
   const root = tmpdir("tumwater-scheduling-bugfix-search-");
   const bugfix = ranFeature(defaultConfig(), "bugfix");
-  await pollRunnerReasons(schedulingCtx(root, [bugfix], new Map([["bugfix", undefined]])));
+  await reasonsOf(schedulingCtx(root, [bugfix], new Map([["bugfix", undefined]])));
   assert.notEqual(bugfix.state.skipReason, "no-free-entry");
 });
 
@@ -1285,14 +1292,14 @@ test("a work role's own self-requeued prompt waits its clock through the schedul
     pollRunnerReasons({ ...schedulingCtx(root, [ci], new Map([["ci", undefined]])), now });
 
   const held = await pass(realNow);
-  assert.equal(held.has(ci), false, "the self-requeued inbox does not re-fire on the next poll");
+  assert.equal(held.reasons.has(ci), false, "the self-requeued inbox does not re-fire on the next poll");
   // Once its own clock turns, the same inbox is attempted again.
   const due = await pass(realNow + 2 * HOUR);
-  assert.equal(due.get(ci), "inbox", "due on the min-run clock, still attributed to the inbox");
+  assert.equal(due.reasons.get(ci), "inbox", "due on the min-run clock, still attributed to the inbox");
   // Real demand is never cooled: a prompt submitted after the run ends runs on the next poll.
   writeTextAtomic(path.join(inbox, queueFileName(realNow - 60_000 + 1_000, 1, ".md")), "a fresh operator request");
   const fresh = await pass(realNow);
-  assert.equal(fresh.get(ci), "inbox", "a prompt stamped after the run end starts immediately");
+  assert.equal(fresh.reasons.get(ci), "inbox", "a prompt stamped after the run end starts immediately");
 });
 
 test("a role with a queued change is admitted on the next poll: the queue is not a scheduling gate", async () => {
@@ -1300,7 +1307,7 @@ test("a role with a queued change is admitted on the next poll: the queue is not
   fs.writeFileSync(path.join(root, "PLANS.md"), TWO_PLANS);
   const feature = fakeRunner("feature", defaultConfig());
   enqueueMerge(root, { role: "feature", sha: mainSha(root), run: 1, summary: "waits", enqueuedAt: Date.now() });
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature], new Map([["feature", undefined]])),
   );
   assert.equal(reasons.has(feature), true, "a queued change no longer parks the author");
@@ -1314,7 +1321,7 @@ test("running runners count against instances, and admissions in one poll count 
   feature.state.running = true;
   feature.state.claim = claimFor("alpha");
   const providers = new Map(["feature", "feature-2", "feature-3", "feature-4"].map((id) => [id, undefined]));
-  const reasons = await pollRunnerReasons(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
+  const reasons = await reasonsOf(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
   assert.equal(reasons.has(feature2), true, "the lowest-index free runner takes the open place");
   assert.equal(reasons.has(feature3), false);
   assert.equal(reasons.has(feature4), false);
@@ -1335,7 +1342,7 @@ test("a runner with a revision is admitted before a free runner when one place i
   feature3.state.claim = claimFor("beta");
   feature3.state.revision = { reason: "review asked for changes" } as unknown as NonNullable<RoleRunner["state"]["revision"]>;
   const providers = new Map(["feature", "feature-2", "feature-3", "feature-4"].map((id) => [id, undefined]));
-  const reasons = await pollRunnerReasons(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
+  const reasons = await reasonsOf(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
   assert.equal(reasons.has(feature3), true, "the returned change runs on its own runner");
   assert.equal(reasons.has(feature2), false, "the free runner waits for another place");
 });
@@ -1349,7 +1356,7 @@ test("a claimed-but-never-admitted runner is admitted before free siblings when 
   feature.state.claim = claimFor("alpha");
   feature4.state.claim = claimFor("beta");
   const providers = new Map(["feature", "feature-2", "feature-3", "feature-4"].map((id) => [id, undefined]));
-  const reasons = await pollRunnerReasons(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
+  const reasons = await reasonsOf(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
   // The claimed higher-index sibling wins the open place a lower-index free runner would
   // otherwise take, so its held entry does not wait on the stale sweep.
   assert.equal(reasons.has(feature4), true, "the claimed runner takes the open place");
@@ -1373,7 +1380,7 @@ test("the runner whose claim is higher in PLANS.md is admitted even at a higher 
   feature4.state.claim = claimFor("alpha");
   feature3.state.claim = claimFor("gamma");
   const providers = new Map(["feature", "feature-2", "feature-3", "feature-4"].map((id) => [id, undefined]));
-  const reasons = await pollRunnerReasons(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
+  const reasons = await reasonsOf(schedulingCtx(root, [feature, feature2, feature3, feature4], providers));
   // Alpha (index 0) is earlier in PLANS.md than Gamma (index 2), so feature-4 is admitted
   // ahead of feature-3 despite its higher runner index.
   assert.equal(reasons.has(feature4), true, "the higher-in-file claim is admitted");
@@ -1393,7 +1400,7 @@ test("a skip reason that cannot be saved warns and leaves the poll running", asy
   const roleProviders = new Map([["feature", undefined], ["feature-2", undefined]]);
   const undo = failRenameSyncOn(statePath(root, "feature-2"), "state write refused");
   try {
-    await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roleProviders));
+    await reasonsOf(schedulingCtx(root, [feature, feature2], roleProviders));
   } finally {
     undo();
   }
@@ -1410,12 +1417,12 @@ test("a claim release that cannot be saved warns and leaves the poll running", a
   const feature = fakeRunner("feature", config);
   const feature2 = fakeRunner("feature-2", config);
   const roleProviders = new Map([["feature", undefined], ["feature-2", undefined]]);
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roleProviders));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roleProviders));
   assert.equal(feature2.state.claim?.key, "beta");
   config.roles.feature = { enabled: true, instances: 1 };
   const undo = failRenameSyncOn(statePath(root, "feature-2"), "state write refused");
   try {
-    await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roleProviders));
+    await reasonsOf(schedulingCtx(root, [feature, feature2], roleProviders));
   } finally {
     undo();
   }
@@ -1446,7 +1453,7 @@ test("a claimed entry the operator deletes while its run waits to resume drops t
   feature2.state.resumePending = true;
   fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
 
-  const reasons = await pollRunnerReasons(
+  const reasons = await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
 
@@ -1475,7 +1482,7 @@ test("a claimed entry the operator deletes while its rejected change waits for r
   await setRef(root, rejectedRefName("feature-2"), mainSha(root));
   fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
 
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
 
@@ -1497,7 +1504,7 @@ test("a run in flight keeps its claim on a deleted entry, and a restart that cut
   fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
   const roles = () => new Map([["feature", undefined], ["feature-2", undefined]]);
 
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   // Kept, not released: the run that settles it is still known to be Beta's — its queue entry
   // records the claim for the merge, or (below) its interrupted resume is dropped.
   assert.equal(feature2.state.claim?.key, "beta");
@@ -1506,7 +1513,7 @@ test("a run in flight keeps its claim on a deleted entry, and a restart that cut
   // A restart aborts the run: it would resume on the next poll.
   feature2.state.running = false;
   feature2.state.resumePending = true;
-  await pollRunnerReasons(schedulingCtx(root, [feature, feature2], roles()));
+  await reasonsOf(schedulingCtx(root, [feature, feature2], roles()));
   assert.equal(feature2.state.resumePending, false);
   assert.equal(feature2.state.claim?.key, "gamma");
 });
@@ -1524,7 +1531,7 @@ test("a deleted claimed entry leaves an interrupted user request's resume alone"
   feature2.state.resumePromptFile = path.join(root, "queued-request.md");
   fs.writeFileSync(path.join(root, "PLANS.md"), withdrawnPlan("Beta"));
 
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
 
@@ -1555,7 +1562,7 @@ async function withdrawnLeftover(root: string, leave: () => Promise<void>) {
   feature2.state.resumePending = true;
   await leave();
   commitPlans(root, withdrawnPlan("Beta"), "withdraw beta");
-  await pollRunnerReasons(
+  await reasonsOf(
     schedulingCtx(root, [feature, feature2], new Map([["feature", undefined], ["feature-2", undefined]])),
   );
   assert.equal(feature2.state.resumePending, false, "the poll dropped the withdrawn resume");

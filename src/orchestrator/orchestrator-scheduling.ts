@@ -13,6 +13,7 @@ import { fallbackProbeDuePair } from "../budget/fallback-breaker.js";
 import { modelPairName } from "../budget/budget.js";
 import type { pollTeamGates, TeamGateStates } from "../gates/gate-polls.js";
 import type { RoleRunner } from "../runner/runner.js";
+import type { PostReview } from "../review/post-merge-review.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { eligibleEntries } from "../backlog/backlog-eligibility.js";
@@ -26,16 +27,19 @@ import {
   type SchedulingScope,
 } from "../scheduling/scope.js";
 
-/** Decide which runners are due this poll. Mutates `deferredDue` (and once-mode settlement)
- * as its only side effects; returns the reason per admitted runner. The once-per-poll
- * precompute lives on the scope scheduling/scope.ts's buildSchedulingScope builds (the
- * merge-queue snapshot, director pin, per-base claim groups, gate predicates and admission
- * state); this per-runner loop reads them all through it. */
+/** Decide which runners are due this poll and which post-review entries their `review` reason
+ * claimed (plans/review-as-run.md part 2d). Mutates `deferredDue` (and once-mode settlement,
+ * and the review claims on the runner states) as its only side effects; returns the reason per
+ * admitted runner beside the reviews map the launch pass starts review runs from. The
+ * once-per-poll precompute lives on the scope scheduling/scope.ts's buildSchedulingScope builds
+ * (the merge-queue snapshot, director pin, per-base claim groups, owed reviews, gate predicates
+ * and admission state); this per-runner loop reads them all through it. */
 export async function pollRunnerReasons(
   ctx: SchedulingPassCtx,
-): Promise<Map<RoleRunner, string | undefined>> {
+): Promise<{ reasons: Map<RoleRunner, string | undefined>; reviews: Map<RoleRunner, PostReview> }> {
   const scope: SchedulingScope = await buildSchedulingScope(ctx);
   const { root, writing, reasons } = scope;
+  const reviews = new Map<RoleRunner, PostReview>();
   for (const runner of scope.ordered) {
     // The WHY-due policy: every gate that decides this runner is due or skipped, and the
     // once/deferral bookkeeping that travels with them, lives in scheduling/skip.ts's
@@ -50,11 +54,18 @@ export async function pollRunnerReasons(
     if (admitRunner(scope, runner, reason) === "admitted") {
       noteSkip(root, runner, undefined);
       reasons.set(runner, reason);
-      if (scope.claimGroups.has(baseRoleOf(runner.role)) && !runner.state.running)
+      // The review reason carries its claimed entry to the launch pass (part 2d); the writing
+      // increment stays authoring-only — a review is not a backlog-writing run, and today's
+      // drain ran reviews beside the instances count, not inside it.
+      if (reason === "review") {
+        const entry = scope.owedReviews.get(runner);
+        if (entry !== undefined) reviews.set(runner, entry);
+      } else if (scope.claimGroups.has(baseRoleOf(runner.role)) && !runner.state.running) {
         increment(writing, baseRoleOf(runner.role));
+      }
     }
   }
-  return reasons;
+  return { reasons, reviews };
 }
 
 /** The team-hold key of the reviewer's seam, read from the config merges actually review under

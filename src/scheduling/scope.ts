@@ -33,6 +33,7 @@ import {
 } from "./claims.js";
 import { deleteRef } from "../git/git.js";
 import { rejectedRefName } from "../paths.js";
+import { readPostReviews, unreviewed, type PostReview } from "../review/post-merge-review.js";
 
 /** One poll's gate verdicts and context, exactly the local view the poll body holds when
  * the scheduling pass runs (TeamGatePoll's fields beside the pass's own inputs). */
@@ -102,6 +103,11 @@ export interface SchedulingPassCtx {
    * verdict is not here — it parks only the no-role post-merge review drain. Absent while the
    * check is off. */
   modelCheckHeld?: ReadonlySet<string>;
+  /** Whether post-merge reviews are held this poll (orchestrator-poll.ts's reviewHeldNow: the
+   * reviewer seam's provider hold, its model-load pair hold, or the model check's reviewer
+   * verdict). A held review is not owed: the owning runner authors instead, and the owed map
+   * stays empty (plans/review-as-run.md part 2d). */
+  reviewsHeld: boolean;
 }
 
 /** A base role's compiled claim group (part 4/7, per-base, computed once per poll). */
@@ -144,6 +150,13 @@ export interface SchedulingScope {
   deferredDue: Map<string, boolean>;
   workMergedSince: WorkMergedCache;
   modelCheckHeld: ReadonlySet<string>;
+  /** Whether post-merge reviews are held this poll (the pass ctx's reviewHeldNow). */
+  reviewsHeld: boolean;
+  /** One poll's owed reviews (plans/review-as-run.md part 2d): the queue's `unreviewed`
+   * entries in order, each offered to its owner while reviews are not held — one entry per
+   * owner per poll, the runner's next run being that review ahead of new work. Empty while
+   * reviews are held or nothing is owed. */
+  owedReviews: Map<RoleRunner, PostReview>;
   /** The director holds a kept merge pin: owed an authoring run to re-pin it. */
   pinnedDirector: boolean;
   /** The director's DRAINING pin's sha (live, ahead of main, under the conflict cap), or null.
@@ -479,6 +492,83 @@ async function directorPinOwedRun(
   return { owedRun: !draining, drainingSha: draining ? sha : null };
 }
 
+/** Resolve the runner a merged commit's review is owed to (plans/review-as-run.md part 2d
+ * "Who runs it"): the entry's author runner id when it exists and is enabled, else any enabled
+ * instance of its base role, else any enabled non-director role — a review never waits for the
+ * operator to re-enable a role (self-healing by default, 2026-10-22), and the review's seam and
+ * prompt do not depend on which role runs it, so the last resort is any enabled worker. The
+ * director is never a fallback runner: it runs the user's prompts, not the team's reviews. */
+function reviewOwnerFor(runners: readonly RoleRunner[], role: string): RoleRunner | undefined {
+  const author = runners.find((r) => r.role === role);
+  if (author !== undefined && runnerEnabled(author.config, author.role)) return author;
+  const base = baseRoleOf(role);
+  const instance = runners.find((r) => runnerEnabled(r.config, r.role) && baseRoleOf(r.role) === base);
+  if (instance !== undefined) return instance;
+  return runners.find((r) => r.role !== DIRECTOR_ROLE && runnerEnabled(r.config, r.role));
+}
+
+/** Release the review claims that can no longer run (plans/review-as-run.md part 2d): the
+ * entry left the queue as an owed review (settled, accepted, or inside its transient backoff),
+ * the claimant no longer owns it (it was disabled, and ownership fell to another runner), or
+ * reviews are held and the claimant is idle — it authors instead, and the hold is the review's
+ * backoff. A claim on a BUSY runner stays: that runner's review is parked or running, and the
+ * launch pass releases the claim on every path that starts no run. Mutates the runner states and
+ * persists each release (the claim outlives the poll that set it, so a crash between claim and
+ * run start must not strand the entry). */
+function releaseStaleReviewClaims(
+  root: string,
+  runners: readonly RoleRunner[],
+  queue: readonly PostReview[],
+  reviewsHeld: boolean,
+): void {
+  for (const r of runners) {
+    const claim = r.state.reviewClaim;
+    if (claim === undefined) continue;
+    const entry = queue.find((e) => e.commit === claim.commit);
+    const owner = entry === undefined ? undefined : reviewOwnerFor(runners, entry.role);
+    const stale =
+      entry === undefined ||
+      !unreviewed(entry) ||
+      owner?.role !== r.role ||
+      (reviewsHeld && !r.state.running);
+    if (!stale) continue;
+    r.state.reviewClaim = undefined;
+    saveRunnerStateBestEffort(root, r.state);
+  }
+}
+
+/** One poll's owed reviews (plans/review-as-run.md part 2d): the queue's `unreviewed` entries
+ * in order — the queue's own selection, which keeps honoring the transient backoff clock
+ * INV-BT6 pins — each offered to its owner (reviewOwnerFor) while reviews are not held. One
+ * entry per owner per poll (the runner's next run is that review, ahead of new work); an entry
+ * another runner's reviewClaim holds is not offered, so two runners never take the same entry
+ * while one's review waits at the permit. An entry the OWNING runner itself claimed on an
+ * earlier poll (the review never started — a crash, a turn-away) is offered to that runner
+ * again, so the claim renews instead of stranding the entry. */
+function owedReviewMap(
+  runners: readonly RoleRunner[],
+  pending: readonly PostReview[],
+  reviewsHeld: boolean,
+): Map<RoleRunner, PostReview> {
+  const owed = new Map<RoleRunner, PostReview>();
+  if (reviewsHeld) return owed;
+  const claimedBy = new Map<string, string>();
+  for (const r of runners) {
+    const claim = r.state.reviewClaim;
+    if (claim !== undefined) claimedBy.set(claim.commit, r.role);
+  }
+  const taken = new Set<RoleRunner>();
+  for (const e of pending) {
+    const owner = reviewOwnerFor(runners, e.role);
+    if (owner === undefined || taken.has(owner)) continue;
+    const claimant = claimedBy.get(e.commit);
+    if (claimant !== undefined && claimant !== owner.role) continue;
+    taken.add(owner);
+    owed.set(owner, e);
+  }
+  return owed;
+}
+
 /** Compute the once-per-poll precompute the scheduling pass's per-runner loop reads. Has the
  * same side effects the poll body's own precompute had: the merge-queue snapshot, the
  * director-pin check, the per-base claim-group build (with its claim-release loop,
@@ -545,6 +635,11 @@ export async function buildSchedulingScope(ctx: SchedulingPassCtx): Promise<Sche
     maintenanceQuota.used >= maintenanceQuota.allowance &&
     !demand;
   const writing = countWriters(runners, claimGroups);
+  // The owed reviews (part 2d): the queue's owed entries, stale claims released first, then
+  // the owner map built against the released state.
+  const reviewQueue = readPostReviews(root);
+  releaseStaleReviewClaims(root, runners, reviewQueue, ctx.reviewsHeld);
+  const owedReviews = owedReviewMap(runners, reviewQueue.filter(unreviewed), ctx.reviewsHeld);
   const ownsOutstanding = (r: RoleRunner): boolean => ownsOutstandingWork(r, claimGroups);
   const ordered = orderForAdmission(runners, claimGroups);
   // The stand-down's eligible lists per base role, read at most once per poll (see the check
@@ -561,6 +656,7 @@ export async function buildSchedulingScope(ctx: SchedulingPassCtx): Promise<Sche
     ownsOutstanding,
     ordered,
     eligibleMemo,
+    owedReviews,
     reasons: new Map<RoleRunner, string | undefined>(),
     quotaAdmitted: 0,
     budgetHolds,

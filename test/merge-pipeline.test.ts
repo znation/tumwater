@@ -84,15 +84,15 @@ test("a settled merge detaches its shutdown listener: the long-lived stop signal
     const { ctx, pipeline } = makePipeline(root, runnersFor(root, ["alpha"]), { signal: shutdown.signal });
     assert.equal(getEventListeners(shutdown.signal, "abort").length, 0, "nothing is wired before a merge starts");
     await pumpUntil(ctx, pipeline, pinDrained(root, pipeline, ["alpha"]), "the entry to merge");
-    // Part 3g/3: the merged change now queues a post-merge review whatever its role, and that
-    // review task also wires itself to the long-lived shutdown signal. Wait for it to start and
-    // settle so nothing is left wired before the detached-count assertion.
-    await pumpUntil(ctx, pipeline, () => pipeline.reviewFix !== null, "the post-review to start");
-    await pumpUntil(ctx, pipeline, () => pipeline.reviewFix === null, "the post-review to settle");
+    // Since plans/review-as-run.md part 2d the merged change's post-merge review is no longer a
+    // pipeline task: the drain starts no review, and the launch pass's review run meets the stop
+    // signal at its permit rather than wiring a per-task listener onto it (the review-start side
+    // is covered by orchestrator-launch.test.ts). The merge task's own wiring is what settles
+    // here — the change still queues the review, so only the merge half's detach is in view.
     assert.equal(
       getEventListeners(shutdown.signal, "abort").length,
       0,
-      "the verification's, merge's and post-review's wiring detached as each task settled",
+      "the verification's and merge's wiring detached as the merge task settled",
     );
   });
 });

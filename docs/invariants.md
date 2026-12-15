@@ -5358,8 +5358,7 @@ produce is a `failed` outcome with no reviewer run, never a review of an empty d
 could not start (`gitCouldNotStart`) rethrows, and the drain's catch leaves the entry as it was for
 the next poll instead of counting a failed run toward `POST_REVIEW_FAILURE_LIMIT`.
 
-**Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`) and
-`src/merge/merge-post-review-drain.ts` (`startPostReview`).
+**Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a merged commit whose diff git cannot produce
 fails its review, never approving an empty diff" and "a post-merge review git could not start keeps
@@ -5401,20 +5400,21 @@ A plain content failure stamps no `notBeforeMs` and keeps the today retry (count
 **Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`, the `infrastructure` flag and
 `retryAfterSeconds` on the `failed` outcome), `src/review/post-merge-review-settle.ts`
 (`settlePostReviewOutcome`'s `infrastructure` arm, `reviewBackoffMs`), and
-`src/merge/merge-post-review-drain.ts` (`startPostReview`).
+`src/orchestrator/orchestrator-launch.ts` (`launchOneReview`, the review run the settle keeps the
+entry queued for).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review that ended on a transient
 provider failure keeps its entry without counting or filing (regression, BUGS.md 2026-11-09)".
 
 ### INV-BT6: a post-merge review that ended on a transient provider failure is not re-run on the next poll
 
-**Guarantee.** `unreviewed` (and so `drainPostReviews`' selection) returns false for an entry
+**Guarantee.** `unreviewed` (and so the scheduling pass's owed-review selection) returns false for an entry
 whose `notBeforeMs` backoff deadline is in the future, so the next poll does not start another
 review of the same commit while it is inside its transient-failure backoff; a later queue entry's
 review still runs, and a plain content failure stamps no `notBeforeMs` and keeps the today retry.
 
 **Binds.** `src/review/post-merge-review.ts` (`unreviewed`, `PostReview.notBeforeMs`,
-`parsePostReview`), `src/merge/merge-post-review-drain.ts` (`drainPostReviews`), and the three
+`parsePostReview`), `src/scheduling/scope.ts` (`owedReviewMap`'s owed-review selection), and the three
 readers of that field's meaning: `src/review/post-merge-review-render.ts`
 (`postReviewBackoffNote`, the CLI list's bracket and the `--show` detail's backoff lines),
 `src/ui/gui/gui-client-pending-table.ts` (`postReviewsHtml`, the dashboard card's bracket), and

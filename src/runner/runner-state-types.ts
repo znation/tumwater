@@ -168,6 +168,17 @@ export interface RunnerState {
    * `reviewing <short sha>`; absent on every authoring run and on the reviewer gate's run,
    * which keep the bare label. Absent on states written before the field existed. */
   reviewing?: string;
+  /** The post-merge review entry the scheduling pass picked for this runner's next run
+   * (plans/review-as-run.md part 2d): the reviewed commit, the authoring role the entry
+   * names, and when the pass picked it. Set when the pass selects the entry — ahead of any
+   * new work and regardless of the min-run gap — and read by the next poll's selection so
+   * no second runner takes the entry while this one's review waits (a review parked at the
+   * semaphore has not begun, so `reviewing` cannot be the claim: it is set only when the
+   * run begins, after the permit grant). Cleared when the review run begins (`reviewing`
+   * supersedes it) or when the claim is released — the runner no longer owns the entry, the
+   * entry left the queue, or the review never started. Absent on runners with no owed review,
+   * so existing state files read unchanged. */
+  reviewClaim?: { commit: string; role: string; at: number };
   /** The most recent review-gate outcome for this runner: what was decided, why, and which
    * branch HEAD it covered. A reject's reasons are injected into the role's next run prompt
    * — every run starts a fresh session, so this is the only cross-run memory of what was

@@ -21,6 +21,11 @@ import {
 import { seamHoldKey, seamPairName } from "../config/config-views.js"
 import { runCarriesHealPrompt } from "../baseline/main-red.js"
 import { VERIFY_TIER } from "../merge/merge-author.js"
+import { startReviewerFix } from "../merge/merge-post-review-drain.js"
+import { acquireUnlessAborted, type MergePipeline, type MergePipelineContext } from "../merge/merge-pipeline.js"
+import { fileDroppedReview, type PostReviewSettleHooks } from "../review/post-merge-review-settle.js"
+import { readPostReviews, unreviewed, type PostReview } from "../review/post-merge-review.js"
+import { saveRunnerStateBestEffort } from "../runner/runner-state.js"
 import type { TeamGateStates } from "../gates/gate-polls.js";
 import { logEventBestEffort, warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { errorMessage } from "../text/text.js";
@@ -100,6 +105,21 @@ interface LaunchContext {
   /** The start gate a waiter meets at permit time: the restart hold plus the failure hold
    * for role runs (the director is exempt, as at scheduling). */
   startHeld: (role: string) => boolean;
+  /** The post-review entries the scheduling pass claimed for its `review`-reason runners
+   * (plans/review-as-run.md part 2d): this pass starts each one as a review run of kind
+   * `review` through the runner's reviewRun arm, parked at VERIFY_TIER. Empty outside a
+   * poll that claimed a review. */
+  reviews: ReadonlyMap<RoleRunner, PostReview>;
+  /** The merge pipeline and its context: a review run's settle hooks start the reviewer-fix
+   * landing as a task in the pipeline's fix-landing slot (part 2c's rename), so this pass
+   * needs both to wire the hooks the way the retired drain start did. */
+  merges: MergePipeline;
+  mergeCtx: MergePipelineContext;
+  /** The permit-time start gate for review runs: a restart or disk hold, or the reviewer hold
+   * (the review's own seam) landing while the review waited. The role-run gate's provider-storm
+   * and model-check arms do not join — a review runs on the reviewer seam, not the author's,
+   * and the drain this replaces read no such hold (mergeStartHeld's no-role form). */
+  reviewStartHeld: () => boolean;
   /** Called with the pair a run ran on when the run ended without changes and without
    * declaring nothing-to-do (RunOutcome.undeclared), or failed before its model replied at all
    * (RunOutcome.unanswered) — the model check's re-check trigger. Absent while the check is
@@ -347,15 +367,136 @@ function launchOneRun(ctx: LaunchContext, runner: RoleRunner, probe: boolean): v
     });
 }
 
-/** The per-poll launch pass: for each due runner (in fairOrder), admit its probe (the
- * one-per-poll fallback-probe latch) and, if the runner is not skipped, launch its run. The
- * decision half — which runners are due — stays in runOrchestrator; this module turns each
- * due runner into a reserved, semaphore-gated, in-flight run. */
+/** Whether the entry still owes its review at permit time: still in the queue, still
+ * `unreviewed` — not settled by an accept, not re-reviewed, not inside a fresh transient
+ * backoff. A stat-cached read: the queue file is unchanged across polls, so the re-check costs
+ * nothing until a write lands. */
+function reviewEntryOwed(root: string, entry: PostReview): boolean {
+  return readPostReviews(root).some((e) => e.commit === entry.commit && unreviewed(e));
+}
+
+/** Release a review claim that never became a run, so the entry is free for the next owner:
+ * the claim is cleared only while it still names this entry (a later poll may have moved it),
+ * and the release is persisted — the claim outlives the poll that set it. */
+function releaseReviewClaim(root: string, runner: RoleRunner, entry: PostReview): void {
+  if (runner.state.reviewClaim?.commit !== entry.commit) return;
+  runner.state.reviewClaim = undefined;
+  saveRunnerStateBestEffort(root, runner.state);
+}
+
+/** The per-runner review-run lifecycle (plans/review-as-run.md part 2d): this pass's answer to
+ * the drain's retired startPostReview — retired-name-ok: this line records the retirement.
+ * Reserve the runner, park at VERIFY_TIER (the tier the drain's task rode, ahead of every queued
+ * role run), meet the review start gate at the permit,
+ * re-check the entry is still owed, then run it through the runner's reviewRun arm (part 2a)
+ * with the settle hooks the drain built: a `fixed` verdict's fix lands as a task in the
+ * pipeline's fix-landing slot, and a dropped review is filed by the settle module's own filer.
+ * The review claim is cleared when the run begins (`reviewing` supersedes it) and released on
+ * every path that starts no run, so the entry is free for the next owner. The run rides the
+ * role-in-flight bucket (shutdown and restart wait for it) and the permit-holder set (the
+ * restart abort's target); its duration does NOT join the authoring-run ring the restart
+ * window samples — a review is not authoring work. */
+function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostReview): void {
+  const {
+    root,
+    signal,
+    semaphore,
+    rolePermitHolders,
+    roleInFlight,
+    merges,
+    mergeCtx,
+    reviewStartHeld,
+  } = ctx;
+  logEventBestEffort(root, { source: runner.role, type: "wake", reason: "review" });
+  runner.state.running = true; // Reserve before the semaphore wait so we don't double-schedule.
+  runner.state.parkedSince = Date.now();
+  // Whether runner.reviewRun() was ever called — false when the start gate (or a shutdown, or
+  // a settled entry) turned the run away at its permit.
+  let started = false;
+  let lease: Awaited<ReturnType<Semaphore["acquireLease"]>> | null = null;
+  const hooks: PostReviewSettleHooks = {
+    // Fire-and-forget by design: the landing is its own pipeline task, and the review run must
+    // end (and hand its permit back) when the verdict settles, not when the fix lands.
+    mergeFix: async (reviewed, fix, reasons) => {
+      startReviewerFix(mergeCtx, merges, reviewed, fix, reasons, runner);
+    },
+    fileDropped: (reviewed, detail) => fileDroppedReview(root, reviewed, detail),
+  };
+  const task = (async () => {
+    await runTimedRoleRun(
+      signal,
+      async () => {
+        // The parked wait races the shutdown signal the way the retired drain's permit wait did:
+        // a restart that fires while the review waits settles it at once instead of holding the
+        // restart drain until a permit frees, and a grant that arrives after the signal is
+        // handed straight back (acquireUnlessAborted's race).
+        lease = await acquireUnlessAborted(semaphore, VERIFY_TIER, signal);
+        if (lease === null) return; // the signal won the race before the grant
+        // Permit granted: the run is now an active, permit-holding state until the release
+        // below. A run the start gate turns away releases within the same microtask chain.
+        runner.state.parkedSince = undefined;
+        rolePermitHolders.add(runner);
+      },
+      () => {
+        rolePermitHolders.delete(runner);
+        if (lease !== null) lease.release();
+      },
+      async () => {
+        started = true;
+        // The run begins: `reviewing` supersedes the claim — reviewRunPhase sets it, and its
+        // beginRun save persists the cleared claim.
+        if (runner.state.reviewClaim?.commit === entry.commit) runner.state.reviewClaim = undefined;
+        return withRunPermit(lease!, () => runner.reviewRun(entry, hooks));
+      },
+      Date.now,
+      // The permit-time gate: a restart or disk hold, or the reviewer hold landing while the
+      // review waited, turns it away — and so does an entry settled meanwhile (`tumwater
+      // review --accept`) or re-reviewed. The turn-away leaves the entry queued and the permit
+      // free, never a stuck record (the 2026-11-03 park wedge's other half).
+      () => reviewStartHeld() || !reviewEntryOwed(root, entry),
+    );
+    if (!started) {
+      // The review never began: hand the reservation back so the role re-schedules, and
+      // release the claim for the next owner — the entry stays queued, uncounted, exactly as
+      // the drain's turn-away paths left it.
+      runner.state.running = false;
+      releaseReviewClaim(root, runner, entry);
+    }
+  })();
+  roleInFlight.add(task);
+  // The review arm never throws (reviewRunPhase's contract) and the hooks are fire-and-forget,
+  // so this task should resolve; a throw outside that fold is surfaced as a warning with the
+  // reservation and the claim handed back, exactly as the authoring arm's reject path does.
+  void task
+    .catch((err: unknown) => {
+      runner.state.running = false;
+      releaseReviewClaim(root, runner, entry);
+      warnEventBestEffort(root, runner.role, `review task rejected: ${errorMessage(err)}`);
+    })
+    .finally(() => {
+      roleInFlight.delete(task);
+    });
+}
+
+/** The per-poll launch pass: for each due runner (in fairOrder), start its owed review run
+ * (plans/review-as-run.md part 2d), or admit its probe (the one-per-poll fallback-probe latch)
+ * and, if the runner is not skipped, launch its run. The decision half — which runners are due,
+ * and which post-review entry each `review` reason claimed — stays in the scheduling pass; this
+ * module turns each due runner into a reserved, semaphore-gated, in-flight run. */
 export function launchDueRuns(ctx: LaunchContext): void {
   const { reasons, signal } = ctx;
   const probeState = { admittedProbe: false };
   for (const runner of fairOrder([...reasons.keys()])) {
     if (signal.aborted) continue;
+    // The owed review (part 2d): the review reason starts the review run through the runner's
+    // reviewRun arm — the probe admission and the authoring run stay out of its way. A review
+    // reason with no claimed entry (a binder inconsistency) falls through to the authoring
+    // path rather than stranding the runner.
+    const reviewEntry = reasons.get(runner) === "review" ? ctx.reviews.get(runner) : undefined;
+    if (reviewEntry !== undefined) {
+      launchOneReview(ctx, runner, reviewEntry);
+      continue;
+    }
     const d = admitProbe(ctx, runner, probeState);
     if (d.skip) continue;
     launchOneRun(ctx, runner, d.probe);

@@ -6,11 +6,11 @@
  * follows a skip:false verdict. */
 import type { RoleRunner } from "../runner/runner.js";
 import { logEventBestEffort } from "../events/events.js";
-import { baseRoleOf, configuredInstances, runnerPaused } from "../roles/runner-ids.js";
+import { baseRoleOf, configuredInstances, runnerEnabled, runnerPaused } from "../roles/runner-ids.js";
 import { BUGFIX_ROLE, DIRECTOR_ROLE, commitTier } from "../roles/roles.js";
 import { deferRunReason, isEligible, type DeferReason } from "./scheduling.js";
 import { inboxSize, deliverablePromptStamps } from "../inbox/inbox.js";
-import { freshlyWoken } from "../runner/runner-state.js";
+import { freshlyWoken, saveRunnerStateBestEffort } from "../runner/runner-state.js";
 import type { SkipReason } from "../runner/runner-state-types.js";
 import { MERGE_CONFLICT_LIMIT } from "../runner/runner-leftover.js";
 import { noteSkip, type SchedulingScope } from "./scope.js";
@@ -37,6 +37,21 @@ export async function skipRunner(scope: SchedulingScope, runner: RoleRunner): Pr
   // pass), so one read per runner is stable, and `now` here matches the poll's own clock.
   const inboxCount = inboxSize(root, runner.role);
   const demand = inboxCount > 0 || freshlyWoken(runner.state);
+  // The owed review (plans/review-as-run.md part 2d): a runner that owns a reviewable entry
+  // runs that review next — ahead of new work, regardless of the min-run gap, and under holds
+  // the operator pause, the cost cap and the failure holds do not join: a review finishes
+  // committed work, as a merge does, so the only starting holds that stop it are the restart
+  // and the disk hold, like any run (the drain this replaces read no pause, cap or hold
+  // either). The claim is recorded here, at selection — the scope's owed map already excluded
+  // entries another runner's claim holds — and persisted, so the next poll's selection reads
+  // it and no second runner takes the entry while this review waits at the permit.
+  const owedReview = runnerEnabled(runner.config, runner.role) ? scope.owedReviews.get(runner) : undefined;
+  if (owedReview !== undefined && !runner.state.running) {
+    if (scope.holdForRestart || scope.diskHeld) return { skip: true };
+    runner.state.reviewClaim = { commit: owedReview.commit, role: owedReview.role, at: now };
+    saveRunnerStateBestEffort(root, runner.state);
+    return { skip: false, reason: "review" };
+  }
   settleOncePaused(scope, runner, demand);
   // Once mode's at-most-one-run contract (src/scheduling/once-round.ts): a role that already had
   // its run — or was settled with a skip reason — runs nothing further this round, even

@@ -18,6 +18,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 import { launchDueRuns } from "../src/orchestrator/orchestrator-launch.js";
+import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
+import { addPostReview, settlePostReview, type PostReview } from "../src/review/post-merge-review.js";
 import { DIRECTOR_ROLE, roleTier } from "../src/roles/roles.js";
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { mainRedHealPrompt } from "../src/baseline/main-red.js";
@@ -60,6 +62,10 @@ function ctx(overrides: Partial<Parameters<typeof launchDueRuns>[0]>) {
   return {
     root: tmpdir("launch-"),
     reasons: new Map<RoleRunner, string | undefined>(),
+    reviews: new Map<RoleRunner, PostReview>(),
+    merges: newMergePipeline(),
+    mergeCtx: {} as MergePipelineContext,
+    reviewStartHeld: () => false,
     signal: new AbortController().signal,
     gateStates: emptyGateStates(),
     breakerPolicy: FALLBACK_BREAKER_POLICY,
@@ -450,4 +456,128 @@ test("a run that ended undeclared or before any reply suspects the pair it start
   launchDueRuns(c);
   await settle(c);
   assert.deepEqual(suspected.sort(), ["local/m0", "local/m1"]);
+});
+
+/** A stand-in review runner: the launch pass reads its reservation state and calls reviewRun
+ * (the arm the scheduling pass's `review` reason starts, plans/review-as-run.md part 2d). */
+function reviewRunner(role: string): RoleRunner & { calls: PostReview[] } {
+  const calls: PostReview[] = [];
+  return {
+    role,
+    state: { role, running: false, runs: 0 } as RunnerState,
+    reviewRun: async (entry: PostReview) => {
+      calls.push(entry);
+      return { result: "no_change" } as RunOutcome;
+    },
+    calls,
+  } as unknown as RoleRunner & { calls: PostReview[] };
+}
+
+/** The queue entry the review arm re-checks at its permit, written to the root's post-review
+ * file so the permit-time "still owed" read sees it. */
+function queuedReview(root: string, commit: string, role: string): PostReview {
+  const entry: PostReview = { commit, role, summary: "s" };
+  addPostReview(root, entry);
+  return entry;
+}
+
+test("a due review run reserves its runner, runs through reviewRun, and clears its claim", async () => {
+  // The part-2d start: the scheduling pass's `review` reason reaches the launch pass with the
+  // entry its claim names, and the review runs on the runner's own reviewRun arm — a run of
+  // kind `review` in production, here the arm's stub. The claim is cleared when the run begins
+  // (`reviewing` supersedes it), and the run's duration does NOT join the authoring ring.
+  const root = tmpdir("launch-review-");
+  const entry = queuedReview(root, "abc1234", "improve");
+  const runner = reviewRunner("improve");
+  runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
+  const c = ctx({ root, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
+  launchDueRuns(c);
+  assert.equal(runner.state.running, true, "the review reserves its runner before the permit");
+  assert.ok(typeof runner.state.parkedSince === "number", "a review parks while it waits");
+  assert.equal(c.roleInFlight.size, 1, "the review runs in the role-in-flight bucket");
+  await settle(c);
+  assert.deepEqual(runner.calls, [entry], "the review ran through the runner's reviewRun arm");
+  assert.equal(runner.state.reviewClaim, undefined, "the claim is cleared when the review run begins");
+  assert.equal(runner.state.running, true, "a started run keeps its reservation");
+  assert.equal(runner.state.parkedSince, undefined, "parking is cleared when the permit arrives");
+  assert.equal(c.roleInFlight.size, 0, "the finished review left the bucket");
+  assert.equal(c.roleRunDurationsMs.length, 0, "a review run does not sample the authoring duration ring");
+});
+
+test("a review run waits for a busy team's next permit ahead of a queued role run", async () => {
+  // The 2026-11-05 healer starvation's review twin: the review parks at VERIFY_TIER, so the
+  // next freed permit goes to it ahead of a role run that queued first (the tier the drain's
+  // review task rode, plans/review-as-run.md part 2d).
+  const root = tmpdir("launch-review-tier-");
+  const entry = queuedReview(root, "abc1234", "improve");
+  const semaphore = new Semaphore(1);
+  const held = await semaphore.acquireLease(0);
+  const order: string[] = [];
+  const review = reviewRunner("improve");
+  review.reviewRun = async (_e: PostReview) => {
+    order.push("review");
+    return { result: "no_change" };
+  };
+  const role = fakeRunner("organize", async () => {
+    order.push("role");
+    return { result: "no_change" };
+  });
+  const c = ctx({
+    root,
+    semaphore,
+    reasons: new Map<RoleRunner, string | undefined>([
+      [role, "scheduled"],
+      [review, "review"],
+    ]),
+    reviews: new Map([[review, entry]]),
+  });
+  launchDueRuns(c);
+  await sleep(10);
+  assert.deepEqual(order, [], "nothing starts while the only permit is busy");
+  held.release();
+  await settle(c);
+  assert.deepEqual(order, ["review", "role"], "the freed permit runs the review ahead of the queued role run");
+});
+
+test("a review turned away at its permit releases the claim and hands the reservation back", async () => {
+  // The reviewer hold (or a restart/disk hold) landing while the review waited: the permit-time
+  // gate turns the run away, the claim is released for the next owner, and the entry stays
+  // queued — the turn-away must not wedge (the 2026-11-03 park wedge's other half).
+  const root = tmpdir("launch-review-turnaway-");
+  const entry = queuedReview(root, "abc1234", "improve");
+  const runner = reviewRunner("improve");
+  runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
+  const c = ctx({
+    root,
+    reasons: new Map([[runner, "review"]]),
+    reviews: new Map([[runner, entry]]),
+    reviewStartHeld: () => true,
+  });
+  launchDueRuns(c);
+  await settle(c);
+  assert.equal(runner.calls.length, 0, "the closed gate ran no review");
+  assert.equal(runner.state.running, false, "the reservation is handed back");
+  assert.equal(runner.state.reviewClaim, undefined, "the claim is released for the next owner");
+  assert.equal(c.rolePermitHolders.size, 0, "the turn-away took no permit");
+});
+
+test("a review whose entry settled meanwhile turns away at its permit", async () => {
+  // `tumwater review --accept` while the review waited: the permit-time re-check reads the
+  // queue, sees the entry no longer owed, and runs nothing — the operator's accept is honored
+  // at the gate, exactly as the retired drain's admit check honored it.
+  const root = tmpdir("launch-review-settled-");
+  const entry = queuedReview(root, "abc1234", "improve");
+  const semaphore = new Semaphore(1);
+  const held = await semaphore.acquireLease(0);
+  const runner = reviewRunner("improve");
+  runner.state.reviewClaim = { commit: entry.commit, role: "improve", at: 1 };
+  const c = ctx({ root, semaphore, reasons: new Map([[runner, "review"]]), reviews: new Map([[runner, entry]]) });
+  launchDueRuns(c);
+  await sleep(10);
+  settlePostReview(root, entry.commit, null);
+  held.release();
+  await settle(c);
+  assert.equal(runner.calls.length, 0, "the settled commit is not reviewed");
+  assert.equal(runner.state.reviewClaim, undefined, "the claim is released");
+  assert.equal(semaphore.canLeaseAtOnce(0), true, "the permit is free again");
 });

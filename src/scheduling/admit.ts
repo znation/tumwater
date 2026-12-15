@@ -25,6 +25,12 @@ export function admitRunner(
   runner: RoleRunner,
   reason: string | undefined,
 ): "admitted" | "skipped" {
+  // The owed review (plans/review-as-run.md part 2d): a review run is not an authoring run —
+  // it takes no backlog entry — so the stand-down turn-down and the claim-group assignment
+  // stay out of its way. An unclaimed multi-instance runner would otherwise be skipped
+  // "no-free-entry" (its siblings hold every eligible entry), which would starve the review;
+  // the review's own queue is the post-review file, not the backlog's eligible list.
+  if (reason === "review") return "admitted";
   if (standDownForNoWork(scope, runner, reason)) return "skipped";
   return claimGroupAdmission(scope, runner, reason);
 }

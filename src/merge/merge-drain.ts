@@ -10,7 +10,6 @@ import { warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { saveRunnerState } from "../runner/runner-state.js";
 
 import { addPostReview } from "../review/post-merge-review.js";
-import { drainPostReviews } from "./merge-post-review-drain.js";
 import { subscribeEvents } from "../events/events.js";
 import { treeDiffFiles } from "../git/git-diff.js";
 import { isExemptDiff } from "../review/exemptions.js";
@@ -53,17 +52,17 @@ async function postReviewDue(config: TumwaterConfig, root: string, commit: strin
 }
 
 /** One poll of the merge queue (the scheduler's WHEN: after the gates, never while a restart
- * or a disk hold is pending — a reviewer-provider hold does not stop the whole drain: it parks
- * only the post-merge review drain, whose no-role startHeld reads it, never a merge entry, so
- * no verify or landing waits on the reviewer): the no-role post-merge review drain, then the
- * merge drain's one serial gate-then-merge task per kept pin — a pinned change is gated and
- * merged by the one task (drainMerge, below). A
+ * or a disk hold is pending): the merge drain's one serial gate-then-merge task per kept pin —
+ * a pinned change is gated and merged by the one task (drainMerge, below). Since
+ * plans/review-as-run.md part 2d the drain starts NO post-merge review: the scheduling pass
+ * selects the owed reviews (the queue's own `unreviewed` selection) and the launch pass runs
+ * each on the author runner's `reviewRun` arm, so a reviewer-provider hold parks the review
+ * starts there and never a merge entry — no verify or landing waits on the reviewer. A
  * pinned merge is COMMITTED work awaiting completion, not a new run, so the budget and
  * user-pause gates deliberately do not hold it (pausing it would leave main behind while the
  * interlock blocks that role's next run forever). Starts tasks and returns; never awaits them
  * — authors keep running behind them, which is the entire point. */
 export async function drainMergeQueue(ctx: MergePipelineContext, p: MergePipeline): Promise<void> {
-  drainPostReviews(ctx, p);
   await drainMerge(ctx, p);
 }
 
