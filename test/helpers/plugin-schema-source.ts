@@ -19,7 +19,8 @@
  * checks skip instead of failing.
  * Readers: test/paseo-plugin-card-schemas.test.ts, test/paseo-plugin-status-schema.test.ts,
  * test/paseo-plugin-control-schema.test.ts, test/paseo-plugin-usage-source.test.ts,
- * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-watchers.test.ts. */
+ * test/paseo-plugin-card-transformer.test.ts, test/paseo-plugin-watchers.test.ts,
+ * test/paseo-plugin-worktree-shell.test.ts. */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
