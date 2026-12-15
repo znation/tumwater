@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 import { repoRoot } from "./helpers/repo-root.js";
 import { oneLine } from "./helpers/oracles.js";
 
@@ -10,8 +11,8 @@ import { oneLine } from "./helpers/oracles.js";
  * paragraph. The register promises every invariant a stable `INV-…` id, the three field labels,
  * and a resolvable `test/...` citation, but nothing enforced it: a renamed test, a moved module,
  * or a copied entry would turn the register the team reads into silent drift. The helpers below
- * parse the document and name each broken entry, and the last test pins the register as it stands.
- * Tests only; no source change. */
+ * parse the document and name each broken entry, and a live test pins the register as it
+ * stands. Tests only; no source change. */
 
 const DOC = fileURLToPath(new URL("../../docs/invariants.md", import.meta.url));
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
@@ -394,9 +395,22 @@ test("quotes inside a code span and before any test path are not titles", () => 
   );
 });
 
-test("this repo's docs/invariants.md is honest", () => {
+/** The register scan's offender title — not cited by the register, so it rides a constant like
+ * the other policy scans' POLICY_TITLE. */
+const HONEST_TITLE = "this repo's docs/invariants.md is honest";
+
+test("this scan reports each offender on a machine-readable policy-offender line", () => {
+  const offender = "INV-A1 (entry 1): cited path does not exist: src/does-not-exist.ts";
+  const line = policyOffenderLine(HONEST_TITLE, offender);
+  assert.ok(line.startsWith(`tumwater-policy-offender\t${HONEST_TITLE}\t`), `contracted line: ${line}`);
+  assert.ok(line.endsWith(offender), `contracted line: ${line}`);
+});
+
+test(HONEST_TITLE, () => {
   const md = fs.readFileSync(DOC, "utf8");
-  assert.deepEqual(invariantProblems(md), []);
+  const problems = invariantProblems(md);
+  reportPolicyOffenders(HONEST_TITLE, problems);
+  assert.deepEqual(problems, []);
 });
 
 // The planted fixtures are assembled from parts so this file's own source does not carry the
@@ -429,7 +443,11 @@ test("an allowlisted file that no longer probes or binds is reported as stale", 
   assert.ok(problems.some((p) => p.includes("allowlist entry is stale")), problems.join("; "));
 });
 
+// INV-F1's **Pinned by.** quotes this title, and the register check resolves cited titles from
+// literal test(...) calls, so the title stays a literal here and the report keys on the same
+// string — the two must not drift.
 test("this repo's gating test sources probe no live host and bind no real listener", () => {
   const problems = hermeticProblems(gatingTestSources());
+  reportPolicyOffenders("this repo's gating test sources probe no live host and bind no real listener", problems);
   assert.deepEqual(problems, []);
 });
