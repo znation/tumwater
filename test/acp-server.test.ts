@@ -405,6 +405,27 @@ test("session/set_mode on an unknown session answers -32602 naming the id", asyn
   }
 });
 
+test("session/set_mode on an unknown mode answers -32602 naming the mode", async () => {
+  const repo = acpRepo();
+  const { client } = serverRig();
+  const { sessionId } = await client.request("session/new", { cwd: repo }) as { sessionId: string };
+  try {
+    // A valid session: the mode lookup is what refuses, so the mode never runs.
+    await client.request("session/set_mode", { sessionId, modeId: "sleeping" });
+    assert.fail("session/set_mode must not resolve on an unknown modeId");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown mode: sleeping/);
+  }
+  assert.equal((await client.nextError()).code, INVALID_PARAMS_CODE);
+  // A missing modeId reaches the check through String(), so the refusal names "undefined".
+  try {
+    await client.request("session/set_mode", { sessionId });
+    assert.fail("session/set_mode must not resolve without a modeId");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown mode: undefined/);
+  }
+});
+
 test("session/prompt concatenates only text blocks: a textless block adds nothing, and an image block on a command is refused", async () => {
   const repo = acpRepo();
   const { client } = serverRig();
