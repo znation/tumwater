@@ -14,7 +14,7 @@ import { statOrNull } from "../files/files.js";
 import { plural } from "../text/phrases.js";
 import type { BacklogEntry } from "./backlog-md.js";
 import { parseEntryDetails, stripEntryStamp } from "./backlog-md.js";
-import { entryKey } from "./backlog-parts.js";
+import { entriesByKey, entryKey } from "./backlog-parts.js";
 import { plannedPlanEntries } from "./backlog.js";
 
 /** One unmerged change's effect on `## Planned`, judged against the merge-base of `sha` with
@@ -137,7 +137,7 @@ async function diffAt(
   if (baseMd === null || headMd === null) return null;
   const baseEntries = parseEntryDetails(baseMd, "Planned");
   const headEntries = parseEntryDetails(headMd, "Planned");
-  const baseByKey = new Map(baseEntries.map((e) => [entryKey(e.title), e] as const));
+  const baseByKey = entriesByKey(baseEntries);
   const headKeys = new Set(headEntries.map((e) => entryKey(e.title)));
   const added = headEntries.filter((e) => !baseByKey.has(entryKey(e.title))).map((e) => ({ ...e }));
   const removed = [...baseByKey.values()].filter((e) => !headKeys.has(entryKey(e.title))).map((e) => ({ ...e }));
@@ -349,7 +349,7 @@ export function renderPendingPlansBlock(root: string): string | undefined {
  * them. Returns copies: callers may treat the result as their own. */
 export function projectedPlannedEntries(root: string): BacklogEntry[] {
   const entries = plannedPlanEntries(root).map((e) => ({ ...e }));
-  const byKey = new Map(entries.map((e) => [entryKey(e.title), e] as const));
+  const byKey = entriesByKey(entries);
   for (const change of pendingPlanChanges(root)) {
     const removedKeys = new Set(change.removed.map((e) => entryKey(e.title)));
     for (let i = entries.length - 1; i >= 0; i--) {

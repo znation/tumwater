@@ -5,7 +5,7 @@ import { writeTextAtomic } from "../files/files.js";
 import { parseEntryDetails, stripEntryStamp } from "../backlog/backlog-md.js";
 import { actionableEntryRanges } from "../backlog/backlog-index-data.js";
 import { entryHoldAgainst, refusalNote, withoutRefusalNotes } from "../backlog/backlog-eligibility.js";
-import { entryKey, plannedPartKeys } from "../backlog/backlog-parts.js";
+import { entriesByKey, entryKey, plannedPartKeys } from "../backlog/backlog-parts.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import { changedFiles } from "../git/git-diff.js";
 import { resetWorktreeToMain } from "../git/worktree.js";
@@ -58,7 +58,7 @@ export function withoutBlockedPlanRefusals(
   headMd: string,
 ): { md: string; dropped: string[] } {
   const basePlanned = parseEntryDetails(baseMd, "Planned");
-  const baseByKey = new Map(basePlanned.map((e) => [entryKey(e.title), e]));
+  const baseByKey = entriesByKey(basePlanned);
   const baseParts = plannedPartKeys(basePlanned);
   const lines = headMd.split("\n");
   const dropped: string[] = [];
@@ -80,7 +80,7 @@ export function withoutBlockedPlanRefusals(
  * a note and base either lacks the entry (matched by entryKey) or holds it with none. Returned in
  * head's file order, so the entry_refused event can name what is now held. */
 export function newlyRefusedTitles(baseMd: string, headMd: string, section: string): string[] {
-  const baseByKey = new Map(parseEntryDetails(baseMd, section).map((e) => [entryKey(e.title), e]));
+  const baseByKey = entriesByKey(parseEntryDetails(baseMd, section));
   return parseEntryDetails(headMd, section)
     .filter((e) => {
       if (refusalNote(e.body) === null) return false;

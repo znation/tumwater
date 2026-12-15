@@ -75,6 +75,15 @@ export function entryKey(title: string): string {
   return collapseWhitespace(stripEntryStamp(title)).toLowerCase();
 }
 
+/** The entries indexed by their stable entryKey — the index the merge and refusal comparisons
+ * build to match one entry across two revisions of a backlog file. Duplicate keys resolve to
+ * the last entry, as Map construction does. */
+export function entriesByKey(entries: readonly BacklogEntry[]): Map<string, BacklogEntry> {
+  const byKey = new Map<string, BacklogEntry>();
+  for (const e of entries) byKey.set(entryKey(e.title), e);
+  return byKey;
+}
+
 /** An entry's own series and part from its heading, or null when the heading is not a
  * `<Series>, part i/n: …` title. The series is the text before `, part i/n:`. */
 export function seriesPart(title: string): PartRef | null {
