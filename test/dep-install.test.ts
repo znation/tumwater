@@ -171,6 +171,32 @@ test("syncRootInstall re-syncs a drifted root install and prices it as a dep_ins
   assert.equal(install.calls.length, 1, "an in-step root spawns nothing on the next merge");
 });
 
+// The one outcome logger the two root re-sync paths share (logInstallOutcome): the event prices
+// the run under the source the caller names — the merge path passes the role — with the failure's
+// detail as `error` (events.ts's dep_install contract: "error on a failure"), and a failure also
+// warns the documented full sentence: the failure phrase, the re-synced packages, the detail,
+// and the clause naming what happens meanwhile. A passed run carries no `error` key at all.
+test("the shared outcome logger writes the caller's source and the failure detail into the event", async () => {
+  const failRoot = tmpdir("dep-install-outcome-fail-");
+  writeLock(failRoot, { ink: "7.1.1" });
+  await syncRootInstall(failRoot, "feature", fakeInstaller("fail"));
+  const [failed] = eventsOfType(failRoot, "dep_install");
+  assert.equal(failed?.source, "feature", "the merge path prices the event under the role that merged");
+  assert.equal(failed?.status, "failed");
+  assert.equal(failed?.error, "npm install exited 1: ENOTFOUND registry.npmjs.org", "the detail rides as `error`");
+  assert.deepEqual(warningMessages(failRoot), [
+    "the root install did not pick up main's dependencies (ink): npm install exited 1: " +
+      "ENOTFOUND registry.npmjs.org; checks install into their own trees until a later merge re-syncs it",
+  ]);
+
+  const passRoot = tmpdir("dep-install-outcome-pass-");
+  writeLock(passRoot, { ink: "7.1.1" });
+  await syncRootInstall(passRoot, "bugfix", fakeInstaller());
+  const [passed] = eventsOfType(passRoot, "dep_install");
+  assert.equal(passed?.source, "bugfix");
+  assert.ok(!("error" in (passed ?? {})), "a passed run has no detail, so the event carries no error key");
+});
+
 // The production installer itself, driven by a fake npm on PATH (the suite's offline shim
 // pattern): every branch of npmInstall's outcome handling — success, nonzero exit, a missing
 // binary, a timeout, a signal death — exercises the real runScriptGroup spawn, and no run
