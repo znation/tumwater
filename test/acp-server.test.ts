@@ -386,6 +386,25 @@ test("session/prompt on an unknown session answers -32602 naming the id", async 
   }
 });
 
+test("session/set_mode on an unknown session answers -32602 naming the id", async () => {
+  const { client } = serverRig();
+  try {
+    // A valid modeId: the session lookup is what refuses, so the mode never runs.
+    await client.request("session/set_mode", { sessionId: "tw-never", modeId: "stopped" });
+    assert.fail("session/set_mode must not resolve on an unknown session");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown session: tw-never/);
+  }
+  assert.equal((await client.nextError()).code, INVALID_PARAMS_CODE);
+  // A missing sessionId reaches the lookup through String(), so the refusal names "undefined".
+  try {
+    await client.request("session/set_mode", {});
+    assert.fail("session/set_mode must not resolve without a sessionId");
+  } catch (err) {
+    assert.match((err as Error).message, /unknown session: undefined/);
+  }
+});
+
 test("session/prompt concatenates only text blocks: a textless block adds nothing, and an image block on a command is refused", async () => {
   const repo = acpRepo();
   const { client } = serverRig();
