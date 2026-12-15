@@ -91,7 +91,8 @@ interface PaseoFlagSpec {
  * and a non-repeatable flag may appear at most once. Returns the values keyed by flag name
  * (a repeatable flag's value is the array of its occurrences, in order; a single flag's value
  * is the string), or the error message for the first violation. `--contract` is not special
- * here — the caller reads it from the values and runs it through contractFromArg. */
+ * here — parsePaseoSubcommandArgs below reads it from the values and runs it through
+ * contractFromArg. */
 function parsePaseoFlags(
   args: readonly string[],
   specs: readonly PaseoFlagSpec[],
@@ -124,6 +125,27 @@ function parsePaseoFlags(
   return { ok: true, single, repeated };
 }
 
+/** The shared preamble of every `tumwater paseo` subcommand parser: the parsePaseoFlags flag
+ * pass, then `--contract` through contractFromArg, with either failure answered as the usage
+ * error document (a flag problem) or the contract error document (a bad `--contract`) — the two
+ * conversions all eight parsers restated. The per-subcommand flag reads stay at the call sites
+ * (their names and validations differ); this owns only the preamble. Readers: parsePaseoArgs,
+ * parseControlArgs, parseWorktreeCreatedArgs, parseWatchArgs, parseTestNotifyArgs,
+ * parseContextArgs, parseToolArgs and parseSearchArgs. */
+function parsePaseoSubcommandArgs(
+  args: readonly string[],
+  specs: readonly PaseoFlagSpec[],
+  commandName: string,
+):
+  | { ok: true; single: Map<string, string>; repeated: Map<string, string[]>; contract: number }
+  | { ok: false; answer: PaseoAnswer } {
+  const parsed = parsePaseoFlags(args, specs, commandName);
+  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
+  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
+  if (!contract.ok) return contract;
+  return { ok: true, single: parsed.single, repeated: parsed.repeated, contract: contract.contract };
+}
+
 /** Parse `--contract <n>` and the repeatable `--cwd <dir>` from the args after the subcommand.
  * Returns the parsed values, or the contract error document when `--contract` is missing,
  * non-numeric, or unsupported, or a usage error document for an unknown flag or a flag missing
@@ -133,7 +155,7 @@ function parsePaseoArgs(
 ):
   | { ok: true; contract: number; cwds: string[] }
   | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -141,10 +163,8 @@ function parsePaseoArgs(
     ],
     "status",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
-  return { ok: true, contract: contract.contract, cwds: parsed.repeated.get("--cwd") ?? [] };
+  if (!parsed.ok) return parsed;
+  return { ok: true, contract: parsed.contract, cwds: parsed.repeated.get("--cwd") ?? [] };
 }
 
 /** Build the answer document: the asked contract, this install's version, and one status row
@@ -174,7 +194,7 @@ interface ParsedControl {
 function parseControlArgs(
   args: readonly string[],
 ): { ok: true; parsed: ParsedControl } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -185,9 +205,7 @@ function parseControlArgs(
     ],
     "control",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const cwd = parsed.single.get("--cwd") ?? null;
   const action = parsed.single.get("--action") ?? null;
   const question = parsed.single.get("--question") ?? null;
@@ -207,7 +225,7 @@ function parseControlArgs(
   return {
     ok: true,
     parsed: {
-      contract: contract.contract,
+      contract: parsed.contract,
       cwd,
       action,
       question: question === null ? null : Number(question),
@@ -254,7 +272,7 @@ async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
 function parseWorktreeCreatedArgs(
   args: readonly string[],
 ): { ok: true; contract: number; source: string; worktree: string } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -263,14 +281,12 @@ function parseWorktreeCreatedArgs(
     ],
     "worktree-created",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const source = parsed.single.get("--source") ?? null;
   const worktree = parsed.single.get("--worktree") ?? null;
   if (source === null) return { ok: false, answer: usageAnswer("worktree-created needs --source <dir>") };
   if (worktree === null) return { ok: false, answer: usageAnswer("worktree-created needs --worktree <dir>") };
-  return { ok: true, contract: contract.contract, source, worktree };
+  return { ok: true, contract: parsed.contract, source, worktree };
 }
 
 /** Parse `tumwater paseo watch`'s flags: `--contract`, exactly one `--cwd`, and the optional
@@ -280,7 +296,7 @@ function parseWorktreeCreatedArgs(
 function parseWatchArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string; sinceIso: string | null } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -289,15 +305,13 @@ function parseWatchArgs(
     ],
     "watch",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const cwd = parsed.single.get("--cwd") ?? null;
   const sinceIso = parsed.single.get("--since") ?? null;
   if (cwd === null) return { ok: false, answer: usageAnswer("watch needs --cwd <dir>") };
   if (sinceIso !== null && Number.isNaN(Date.parse(sinceIso)))
     return { ok: false, answer: usageAnswer(`--since needs an ISO timestamp (got "${sinceIso}")`) };
-  return { ok: true, contract: contract.contract, cwd, sinceIso };
+  return { ok: true, contract: parsed.contract, cwd, sinceIso };
 }
 
 /** Run `tumwater paseo watch`: follow the checkout's events log until stdin closes, SIGTERM
@@ -319,7 +333,7 @@ async function watchAnswer(parsed: { contract: number; cwd: string; sinceIso: st
 function parseTestNotifyArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -327,12 +341,10 @@ function parseTestNotifyArgs(
     ],
     "test-notify",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const cwd = parsed.single.get("--cwd") ?? null;
   if (cwd === null) return { ok: false, answer: usageAnswer("test-notify needs --cwd <dir>") };
-  return { ok: true, contract: contract.contract, cwd };
+  return { ok: true, contract: parsed.contract, cwd };
 }
 
 /** Parse `tumwater paseo context`'s flags: `--contract`, exactly one `--cwd` and exactly one
@@ -341,7 +353,7 @@ function parseTestNotifyArgs(
 function parseContextArgs(
   args: readonly string[],
 ): { ok: true; contract: number; cwd: string; provider: string } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -350,14 +362,12 @@ function parseContextArgs(
     ],
     "context",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const cwd = parsed.single.get("--cwd") ?? null;
   const provider = parsed.single.get("--provider") ?? null;
   if (cwd === null) return { ok: false, answer: usageAnswer("context needs --cwd <dir>") };
   if (provider === null) return { ok: false, answer: usageAnswer("context needs --provider <id>") };
-  return { ok: true, contract: contract.contract, cwd, provider };
+  return { ok: true, contract: parsed.contract, cwd, provider };
 }
 
 /** Parse `tumwater paseo tool <name>`'s flags: the tool name as the first positional, then
@@ -369,7 +379,7 @@ function parseToolArgs(
   const [name = "", ...rest] = args;
   if (!isPaseoAgentTool(name))
     return { ok: false, answer: usageAnswer(`unknown tool: ${name} — try one of ${PASEO_AGENT_TOOLS.join(", ")}`) };
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     rest,
     [
       { name: "--contract", required: true },
@@ -378,13 +388,11 @@ function parseToolArgs(
     ],
     "tool",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const cwd = parsed.single.get("--cwd") ?? null;
   const inputRaw = parsed.single.get("--input") ?? null;
   if (cwd === null) return { ok: false, answer: usageAnswer("tool needs --cwd <dir>") };
-  return { ok: true, contract: contract.contract, cwd, name, inputRaw };
+  return { ok: true, contract: parsed.contract, cwd, name, inputRaw };
 }
 
 /** Build the tool answer: parse `--input` (invalid JSON answers `isError: true` with a
@@ -418,7 +426,7 @@ async function toolAnswer(parsed: {
 function parseSearchArgs(
   args: readonly string[],
 ): { ok: true; contract: number; query: string; cwds: string[] } | { ok: false; answer: PaseoAnswer } {
-  const parsed = parsePaseoFlags(
+  const parsed = parsePaseoSubcommandArgs(
     args,
     [
       { name: "--contract", required: true },
@@ -427,13 +435,11 @@ function parseSearchArgs(
     ],
     "search",
   );
-  if (!parsed.ok) return { ok: false, answer: usageAnswer(parsed.message) };
-  const contract = contractFromArg(parsed.single.get("--contract") ?? null);
-  if (!contract.ok) return contract;
+  if (!parsed.ok) return parsed;
   const query = parsed.single.get("--query") ?? null;
   if (query === null) return { ok: false, answer: usageAnswer("search needs --query <text>") };
   if (query.trim() === "") return { ok: false, answer: usageAnswer("search needs --query <text>") };
-  return { ok: true, contract: contract.contract, query, cwds: parsed.repeated.get("--cwd") ?? [] };
+  return { ok: true, contract: parsed.contract, query, cwds: parsed.repeated.get("--cwd") ?? [] };
 }
 /** One `tumwater paseo <subcommand>` invocation. Prints exactly one JSON value and returns;
  * sets `process.exitCode` to 2 on a contract or usage error (never `process.exit`, so the
