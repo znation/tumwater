@@ -29,10 +29,11 @@ export function badRequest(res: http.ServerResponse, message: string): void {
 /** Run a domain call for a GUI handler, mapping a thrown filesystem/validation error onto the
  * same 400 `{error}` reply the handlers' explicit validation arms send — so a thrown check and
  * an explicit one answer identically and the try/catch no longer opens at every call site, one
- * return each. Readers: gui-backlog-commands.ts (backlog/QUESTIONS handlers) and
- * gui-prompt-commands.ts (queued-prompt edit/move handlers). Every guarded outcome type is a
- * union of object shapes (never null), so null is a safe "already answered" sentinel: the
- * caller returns early on it, matching the `return` the inline try/catch used. */
+ * return each. Readers: gui-backlog-commands.ts (backlog/QUESTIONS handlers),
+ * gui-prompt-commands.ts (queued-prompt edit/move handlers), and gui-operator-commands.ts
+ * (role-notes/role-lessons handlers). Every guarded outcome type excludes null — a string, a
+ * union of object shapes, or a small const union — so null is a safe "already answered"
+ * sentinel: the caller returns early on it, matching the `return` the inline try/catch used. */
 export function outcomeOrBadRequest<T>(res: http.ServerResponse, run: () => T): T | null {
   try {
     return run();

@@ -29,7 +29,7 @@ import { postReviewMatchesGrep, renderPostReviewDetail } from "../review/post-me
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
 import { requireStringField, configuredRoleIds, requireSha, requireGrep } from "./gui-args.js";
-import { badRequest, sendJson } from "./gui-http-body.js";
+import { badRequest, outcomeOrBadRequest, sendJson } from "./gui-http-body.js";
 import { errorMessage, gotSuffix } from "../text/text.js";
 import { readPostBody, readRoleBody, readShaBody, sendRequestResult } from "./gui-endpoint-common.js";
 import { wakeInSecondsMs } from "./gui-team-commands.js";
@@ -251,11 +251,9 @@ export async function handleRoleNotes(req: http.IncomingMessage, res: http.Serve
   if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no notes");
   const text = requireStringField(res, body, "text", `the full replacement note, or "" to clear it`);
   if (text === null) return;
-  try {
-    sendJson(res, 200, { ok: true, message: saveRoleNote(roleNotesPath(root, role), text) });
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-  }
+  const message = outcomeOrBadRequest(res, () => saveRoleNote(roleNotesPath(root, role), text));
+  if (message === null) return;
+  sendJson(res, 200, { ok: true, message });
 }
 /** Handle POST /api/role-lessons: the role drawer's lessons Clear — the same clearRoleLessons
  * `tumwater role <id> --clear-lessons` calls, so the two stores clear independently and cannot
@@ -267,12 +265,8 @@ export async function handleRoleLessons(req: http.IncomingMessage, res: http.Ser
   if (!read) return;
   const { role } = read;
   if (role === DIRECTOR_ROLE) return badRequest(res, "the director has no lessons");
-  try {
-    clearRoleLessons(roleLessonsPath(root, role));
-    sendJson(res, 200, { ok: true, message: `lessons cleared` });
-  } catch (err) {
-    badRequest(res, errorMessage(err));
-  }
+  if (outcomeOrBadRequest(res, () => clearRoleLessons(roleLessonsPath(root, role))) === null) return;
+  sendJson(res, 200, { ok: true, message: `lessons cleared` });
 }
 /** Handle POST /api/role-lesson-retire: the role drawer's per-lesson Retire — the same
  * retireRoleLesson core the lessons store drops one lesson with, so the atomic write and the
@@ -288,15 +282,16 @@ export async function handleRoleLessonRetire(req: http.IncomingMessage, res: htt
   const id = body.id;
   if (typeof id !== "string" || !/^L[1-9]\d*$/.test(id)) return badRequest(res, `the lesson id must look like L<n>, e.g. "L1"`);
   const lessons = roleLessonsPath(root, role);
-  try {
-    if (!readRoleLessons(lessons).lessons.some((l) => l.id === id)) {
-      return sendJson(res, 409, { error: `no lesson ${id} in ${role}'s lessons — it may already be retired` });
-    }
+  const outcome = outcomeOrBadRequest(res, () => {
+    if (!readRoleLessons(lessons).lessons.some((l) => l.id === id)) return "missing" as const;
     retireRoleLesson(lessons, id);
-    sendJson(res, 200, { ok: true, message: `${id} retired` });
-  } catch (err) {
-    badRequest(res, errorMessage(err));
+    return "retired" as const;
+  });
+  if (outcome === null) return;
+  if (outcome === "missing") {
+    return sendJson(res, 409, { error: `no lesson ${id} in ${role}'s lessons — it may already be retired` });
   }
+  sendJson(res, 200, { ok: true, message: `${id} retired` });
 }
 /** Handle POST /api/retire: the Settings view's Retire button — the same retireRole core
  * `tumwater retire --role <id>` calls, never forced (a `force` key is a 400 naming the CLI
