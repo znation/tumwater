@@ -4942,21 +4942,22 @@ before a restart hold is turned away at its permit, which it hands on unused".
 ### INV-BL2: a restart's hand-off waits on every merge task for at most two windows
 
 **Guarantee.** An operator stop waits for the runs and every merge task without a bound and never
-aborts. A restart folds every gate-then-merge task into one hand-off that names all of their
-roles, and stops every in-flight post-merge review at once instead: a review lands nothing until
-its verdict, so it gets no hand-off window — only its own controller fires, never the caller's
-internal stop, and its settle is awaited to `MERGE_ABORT_SETTLE_FLOOR_MS` (a run wedged past that
-is left behind as a crash leaves it). The merge hand-off gets one window, then an abort, then one
-more window. After that it clears the merge marker and hands off without waiting on the reserved
-runs.
+aborts. A restart folds every in-flight task — the gate-then-merge task, a post-merge review's
+record, and the reviewer-fix landing a `fixed` verdict's settle started — into one hand-off that
+names all of their roles. A post-merge review is a run of its author's runner (plans/review-as-run.md
+part 2c), so it waits or aborts at a restart as any run does: the hand-off's window covers it and
+the caller's internal stop ends it at the deadline, and the run's abort path keeps its entry
+queued with its session for the next attempt (INV-BT9). The merge hand-off gets one window, then an
+abort, then one more window. After that it clears the merge marker and hands off without waiting on
+the reserved runs.
 
-**Binds.** `src/run/run-timing.ts` (`drainInFlightWork`, `stopReviewsForHandoff`,
+**Binds.** `src/run/run-timing.ts` (`drainInFlightWork`,
 `awaitMergeForHandoff`, `HANDOFF_MERGE_WINDOW_MS`).
 
 **Pinned by.** `test/run-timing-edges.test.ts` — "a restart's hand-off waits for every merge task
-and names all their roles", "a restart stops an in-flight post-merge review at once and keeps its
-hand-off window for the merge" and "a restart hands off without waiting on a review run wedged
-past its abort-settle floor"; `test/run-timing.test.ts` — "drainInFlightWork on an operator stop
+and names all their roles", "a restart waits an in-flight review task inside its hand-off window
+like any task" and "a wedged review task gets the hand-off window and the settle floor like any
+task"; `test/run-timing.test.ts` — "drainInFlightWork on an operator stop
 waits out runs and merges, announcing the merge", "drainInFlightWork on a restart with a merge
 inside its window waits out the runs too" and "drainInFlightWork hands off without a wedged merge
 and without waiting on reserved runs"; `test/orchestrator-seams.test.ts` — "awaitMergeForHandoff
@@ -5433,21 +5434,22 @@ both clauses when each applies".
 
 ### INV-BT7: a post-merge review's final run is folded into the author's usage and failure stamps
 
-**Guarantee.** `startPostReview` folds the reviewer's final run into the authoring role exactly
-once, through `foldFinalGateRun` (src/runner/runner-pi.ts) calling `author.foldMergeUsage` on the
-run's own seam — the reviewer seam the run actually executed on (`seamHoldKey` / `seamPairName` of
-the run's `config`) — the same fold the pre-merge gate applies to its final reviewer run
-(merge-core's `reviewPinnedChange` folds `gate.run`).
+**Guarantee.** The review-run arm (`reviewRunBody`, src/runner/runner-run.ts — the arm the drain's
+delegated start runs on, part 2c) folds the reviewer's final run into the authoring role exactly
+once, through `foldFinalGateRun` (src/runner/runner-pi.ts) calling the author's `foldMergeUsage`
+on the run's own seam — the reviewer seam the run actually executed on (`seamHoldKey` /
+`seamPairName` of the run's `config`) — the same fold the pre-merge gate applies to its final
+reviewer run (merge-core's `reviewPinnedChange` folds `gate.run`).
 `runGatePi` folds only a RETRIED first attempt, never the final run, so the final run is folded
 once, not twice. Without this fold a post-merge review's cost and tokens never reach the
 authoring role's counters (so `maxDailyCostUsd` and the daily report undercount review spend),
 and its 429 / backend-failure stamps (`lastRateLimit` / `lastBackendFailure`) never write, so a
 quota wall on the reviewer never feeds the team failure hold (BUGS.md 2026-11-16).
 
-**Binds.** `src/runner/runner-pi.ts` (`foldFinalGateRun`, the fold's one home), whose two callers
-fold the final run returned by `reviewMergedCommit`'s single `runGatePi` call:
-`src/merge/merge-post-review-drain.ts` (`startPostReview`'s `runGatePi` callback) and
-`src/runner/runner-run.ts` (`reviewRunBody`, the review-run arm).
+**Binds.** `src/runner/runner-pi.ts` (`foldFinalGateRun`, the fold's one home), whose caller folds
+the final run returned by `reviewMergedCommit`'s single `runGatePi` call:
+`src/runner/runner-run.ts` (`reviewRunBody`, the review-run arm — the drain's delegated start runs
+the review on it, part 2c, so the drain itself no longer wraps the reviewer's run).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review's final run is folded into
 the author's usage and failure stamps (regression, BUGS.md 2026-11-16)".
@@ -5523,7 +5525,9 @@ unreviewed. Without the kept session, every restart threw away the review's whol
 session 3 seconds later (BUGS.md 2026-11-21).
 
 **Binds.** `src/review/post-merge-review-settle.ts` (`settlePostReviewOutcome`'s abort arm) and
-`src/merge/merge-post-review-drain.ts` (`startPostReview`'s `review: true` task stamp), consumed by
+`src/runner/runner-run.ts` (`reviewRunBody`, which reads the run's abort flag at the point the
+ladder read it and passes it to the settle — the run's signal carries the harness shutdown, a
+restart's internal stop and `tumwater abort --role` alike), consumed by
 `src/review/post-merge-review.ts` (`reviewMergedCommit`'s `continueSession`).
 
 **Pinned by.** `test/post-merge-review-permit.test.ts` — "a restart's abort of a running

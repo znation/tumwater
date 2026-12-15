@@ -162,13 +162,15 @@ test("every merged role queues a post-landing review, whatever its role", async 
       // behind the fake shim) can settle it away, so the queued review is what is asserted.
       await pumpUntil(ctx, pipeline, () => readPostReviews(root).length > 0, "the unlisted role's post-landing review to queue");
     } finally {
-      // The drain queues the PostReview and starts its review task (p.postReview) behind the fake
-      // pi. Abort it and await it BEFORE withPi restores the real pi: aborting routes the task to
-      // return without settling the queued entry (so the length assertion below still sees it), and
-      // awaiting it here keeps the fake pi on PATH for the whole of its reviewer run instead of
-      // letting that run outlive the test against the restored real pi (the offline principle).
+      // The drain queues the PostReview and starts its review record (p.reviewFix) behind the
+      // fake pi — the review itself runs on the author runner's review-run arm (part 2c). Abort
+      // and await it BEFORE withPi restores the real pi: the abort reaches the run through the
+      // runner's run signal, and the run's abort arm keeps the entry queued (so the length
+      // assertion below still sees it), and awaiting it here keeps the fake pi on PATH for the
+      // whole of its reviewer run instead of letting that run outlive the test against the
+      // restored real pi (the offline principle).
       shutdown.abort();
-      await Promise.allSettled([...(pipeline.postReview ? [pipeline.postReview.promise] : []), ...mergeTasks(pipeline).map((t) => t.promise)]);
+      await Promise.allSettled([...(pipeline.reviewFix ? [pipeline.reviewFix.promise] : []), ...mergeTasks(pipeline).map((t) => t.promise)]);
     }
   });
   const queued = readPostReviews(root);

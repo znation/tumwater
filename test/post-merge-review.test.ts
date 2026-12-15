@@ -7,15 +7,19 @@ import { FALLBACK_REVIEW_TIMEOUT_S, REVIEW_TIMEOUT_S } from "../src/config/confi
 import { validateConfig } from "../src/config/config-validation.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { drainPostReviews } from "../src/merge/merge-post-review-drain.js";
-import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
+import { newMergePipeline, type MergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit, type PostReview } from "../src/review/post-merge-review.js";
 import { reviewRunPhase, type RunnerRunContext } from "../src/runner/runner-run.js";
+import { reviewRunFakeRunner } from "./fixtures/review-run-fixtures.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
+import type { TumwaterConfig } from "../src/config/config-schema.js";
+import type { ResolvedModelConfig } from "../src/config/config-views.js";
 import { readSlotsState } from "../src/git/slots-state.js";
 import { reviewBackoffMs } from "../src/review/post-merge-review-settle.js";
 import { logEvent, subscribeEvents, TUMWATER_SOURCE, type HarnessEvent } from "../src/events/events.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { RunUsage } from "../src/run/run-usage.js";
+import type { PiRunOptions } from "../src/pi/pi.js";
 import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { RoleRunner } from "../src/runner/runner.js";
 import { postReviewLockPath, postReviewPath, postReviewWorktreePath, reviewFixRef } from "../src/paths.js";
@@ -67,17 +71,41 @@ test("all roles pass the gate with no reviewer run before the merge", async () =
   });
 });
 
-function fakeRunner(role: string, verdict: string): RoleRunner {
-  return {
+/** What a drain-driven fake runner needs from its test: the fixture repo the review runs in (the
+ * review-run arm leases a real slot there), the drain's signal — the harness signal in production,
+ * which is what reaches the run at a shutdown, a restart's internal stop and
+ * `tumwater abort --role` — and the config the review reads (the live config in production). */
+interface FakeHost {
+  root: string;
+  signal?: AbortSignal;
+  config?: TumwaterConfig;
+}
+
+function fakeRunner(role: string, verdict: string, host: FakeHost): RoleRunner {
+  // The review runs through the real review-run arm (plans/review-as-run.md part 2c's delegated
+  // start): the verdict stub is the only fake — the slot lease, the detached checkout, the
+  // reviewer seam and the settle are the production ones. The no-op fold keeps the fold a no-op
+  // for these verdict-shape tests, which assert nothing about the author's usage; the INV-BT7
+  // fold test replaces the face.
+  return reviewRunFakeRunner({
+    root: host.root,
     role,
-    baseRole: role,
-    state: freshRunnerState(role),
+    signal: host.signal,
+    config: host.config,
     runGatePi: async () => ({ ok: true, verdictText: verdict }),
-    // No-op fold: a minimal fake stands in for the author, and startPostReview folds the
-    // reviewer's final run into it (BUGS.md 2026-11-16) — the no-op keeps the fold a no-op for
-    // these verdict-shape tests, which assert nothing about the author's usage.
-    foldMergeUsage: () => {},
-  } as unknown as RoleRunner;
+  }).runner;
+}
+
+/** A review-run fake with a custom verdict stub — the hand-built fixers: side-effecting stubs
+ * that write the repair in the slot, move main under the review, etc. Same arm, same host
+ * wiring as fakeRunner. */
+function reviewFake(
+  role: string,
+  host: FakeHost,
+  runGatePi: (opts: PiRunOptions) => Promise<Partial<PiRunResult>>,
+  runMergePi?: (wt: string, prompt: string, sessionName: string, config?: ResolvedModelConfig) => Promise<PiRunResult>,
+): RoleRunner {
+  return reviewRunFakeRunner({ root: host.root, role, signal: host.signal, config: host.config, runGatePi, runMergePi }).runner;
 }
 
 function setup(verdict: string, initialFile = "x") {
@@ -86,18 +114,28 @@ function setup(verdict: string, initialFile = "x") {
   sh(root, "git", "add", "--", "x.txt");
   sh(root, "git", "commit", "-m", "add x");
   const commit = headSha(root);
-  const runner = fakeRunner("improve", verdict);
+  const config = defaultConfig();
+  const shutdown = new AbortController();
+  const host: FakeHost = { root, signal: shutdown.signal, config };
+  const runner = fakeRunner("improve", verdict, host);
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
+    liveConfig: config,
     runners: [runner],
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   addPostReview(root, { commit, role: "improve", summary: "add x" });
-  return { root, commit, runner, ctx };
+  return { root, commit, runner, ctx, host };
+}
+
+/** Await whatever the pipeline slot holds until it empties: the review run's record, then —
+ * when the verdict was `fixed` — the reviewer-fix landing the settle started as a replacement
+ * task (part 2c). A verdict that lands no fix settles with the review run alone. */
+async function settleSlot(p: MergePipeline): Promise<void> {
+  while (p.reviewFix !== null) await p.reviewFix.promise;
 }
 
 test("a post-merge review's final run is folded into the author's usage and failure stamps (regression, BUGS.md 2026-11-16)", async () => {
@@ -108,47 +146,76 @@ test("a post-merge review's final run is folded into the author's usage and fail
   // a quota wall on the reviewer never fed the team failure hold. A real RunUsage (the
   // production accounting) makes the fold observable: the run's cost lands in usage.costUsd and
   // the 429 stamps lastRateLimit, the two things the drain leaves behind.
-  const { root, ctx } = setup("VERDICT: approve\n1. fine");
-  const usage = new RunUsage();
-  const state = freshRunnerState("improve");
-  const author = {
+  const { root, ctx, host } = setup("VERDICT: approve\n1. fine");
+  const author = reviewRunFakeRunner({
+    root: host.root,
     role: "improve",
-    baseRole: "improve",
-    state,
+    config: host.config,
+    signal: host.signal,
     // The reviewer's final run ends on a 429 with a known cost (a failed, verdict-less run).
     runGatePi: async () => piRunResult({ ok: false, transientRateLimit: true, costUsd: 1.5, retryAfterSeconds: 300 }),
-    foldMergeUsage: (run: PiRunResult, provider?: string, pair?: string) => usage.fold(state, run, false, provider, pair),
-  } as unknown as RoleRunner;
-  (ctx as { runners: RoleRunner[] }).runners = [author];
+  });
+  // The real fold (INV-BT7): the arm's foldFinalGateRun calls this face with the final run and
+  // the reviewer seam's provider/pair, and the fold lands it in the author's usage counters.
+  author.runner.foldMergeUsage = (run: PiRunResult, provider?: string, pair?: string) =>
+    author.usage.fold(author.state, run, false, provider, pair);
+  (ctx as { runners: RoleRunner[] }).runners = [author.runner];
   // A distinct reviewer seam (provider "prov") so the stamp's provider is a known, non-top-level
   // value — proof the fold ran on the reviewer's own seam, not a coincident one.
   ctx.liveConfig.review = { enabled: true, exemptPaths: ["*.md"], provider: "prov", model: "prov/reviewer" };
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   // The review ran and ended on the 429; the drain keeps the entry uncounted (BUGS.md 2026-11-09).
   assert.equal(eventsOfType(root, "review_start").length, 1, "the post-merge review ran");
   assert.equal(readPostReviews(root)[0]?.failures ?? 0, 0, "the transient failure is not counted (existing guarantee)");
   // The final run's usage reached the author: its cost, and the 429 stamp under the reviewer seam.
-  assert.equal(usage.costUsd, 1.5, "the review's cost reached the author's usage counters");
-  assert.equal(usage.lastRateLimit?.provider, "prov", "the 429 stamps the author under the reviewer's seam");
-  assert.equal(usage.lastRateLimit?.retryAfterSeconds, 300, "the 429's retry-after hint rides the stamp");
+  assert.equal(author.usage.costUsd, 1.5, "the review's cost reached the author's usage counters");
+  assert.equal(author.usage.lastRateLimit?.provider, "prov", "the 429 stamps the author under the reviewer's seam");
+  assert.equal(author.usage.lastRateLimit?.retryAfterSeconds, 300, "the 429's retry-after hint rides the stamp");
 });
 
 test("an approving post-merge review ends the entry and logs afterMerge events", async () => {
   const { root, ctx } = setup("VERDICT: approve\n1. fine");
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(readPostReviews(root).length, 0);
   assert.equal(eventsOfType(root, "review_verdict")[0]?.afterMerge, true);
+});
+
+test("the drain starts no review while its author runner is mid-run, and starts it at the next poll once the author is idle", async () => {
+  // The delegated start's one-writer rule (plans/review-as-run.md part 2c): the review runs on
+  // the author's runner, so a runner with a run in flight cannot take one without giving the
+  // role log two writers — the 2026-11-04 concurrency that rotated a live run's log and filed
+  // the "bugfix looks stuck" false stall. A busy author's review waits for the next poll's idle
+  // runner instead, the entry queued and uncounted meanwhile.
+  const { root, commit, runner, ctx } = setup("VERDICT: approve\n1. fine");
+  const p = newMergePipeline();
+  runner.state.running = true; // the author is mid-run: a live run or a launch-pass reservation
+  drainPostReviews(ctx, p);
+  assert.equal(p.reviewFix, null, "no review task starts while the author runner is mid-run");
+  assert.equal(eventsOfType(root, "review_start").length, 0, "nothing runs over the author's live run");
+  assert.deepEqual(readPostReviews(root).map((e) => e.commit), [commit], "the entry stays queued for the next poll");
+  runner.state.running = false; // the author's run ends
+  drainPostReviews(ctx, p);
+  assert.ok(p.reviewFix, "the next poll starts the review once the author is idle");
+  await settleSlot(p);
+  assert.equal(eventsOfType(root, "review_start").length, 1, "the review ran on the now-idle runner");
+  // It ran as a run of kind review on the author's runner: the runs list and logs see it.
+  const starts = eventsOfType(root, "run_start");
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0]?.kind, "review", "the review is a run of kind review");
+  assert.equal(starts[0]?.commit, commit);
+  assert.equal(starts[0]?.source, "improve", "the review runs under its author's role");
+  assert.equal(readPostReviews(root).length, 0, "the approval settles the entry");
 });
 
 test("a rejecting post-merge review never fills the revert slot and keeps the commit on main", async () => {
   const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(eventsOfType(root, "review_rejected")[0]?.afterMerge, true);
   // Several more polls with an idle merge slot: the rejection must never route to a revert.
   for (let i = 0; i < 5; i++) {
@@ -185,20 +252,22 @@ test("a post-merge rejection leaves an archived entry archived: nothing walks th
   sh(root, "git", "add", "-A");
   sh(root, "git", "commit", "-m", "archive the finished entry");
   const commit = headSha(root);
-  const runner = fakeRunner("improve", "VERDICT: reject\n1. the change must not land");
+  const shutdown = new AbortController();
+  const config = defaultConfig();
+  const runner = fakeRunner("improve", "VERDICT: reject\n1. the change must not land", { root, signal: shutdown.signal, config });
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
+    liveConfig: config,
     runners: [runner],
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   addPostReview(root, { commit, role: "improve", summary: "archive the finished entry" });
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(headSha(root), commit, "the rejected commit stays on main");
   const plans = fs.readFileSync(path.join(root, "PLANS.md"), "utf8");
   assert.ok(plans.includes("## Planned\n\n_None yet._"), "the archived entry stays archived — no revert restores it");
@@ -209,7 +278,7 @@ test("a rejected entry stays recorded in post-review.json and never takes the re
   const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.ok(readPostReviews(root).some((e) => e.commit === commit && e.rejected !== undefined), "the rejection is kept as the record");
   // Whatever the slot state, further polls never route the rejection to a revert.
   for (let i = 0; i < 5; i++) {
@@ -227,7 +296,7 @@ test("a listed role's change merges with no review before it, then is queued and
     await pumpUntil(
       ctx,
       pipeline,
-      () => pinDrained(root, pipeline, ["improve"])() && pipeline.postReview === null && eventsOfType(root, "review_verdict").length > 0,
+      () => pinDrained(root, pipeline, ["improve"])() && pipeline.reviewFix === null && eventsOfType(root, "review_verdict").length > 0,
       "the merge and its post-merge review",
     );
     assert.equal(eventsOfType(root, "merged").length, 1);
@@ -283,7 +352,7 @@ test("a merged commit whose diff git cannot produce fails its review, never appr
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed" }] }));
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(reviews.count, 0, "no reviewer ran over an empty diff");
   assert.equal(eventsOfType(root, "review_verdict").length, 0);
   const keptEntries = readPostReviews(root);
@@ -304,7 +373,7 @@ test("a later failed run replaces the recorded last failure reason", async () =>
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed", failures: 1, lastFailure: "old detail" }] }));
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(reviews.count, 0, "no reviewer ran over an empty diff");
   const kept = readPostReviews(root).at(0)!;
   assert.equal(kept.failures, 2);
@@ -325,7 +394,9 @@ test("a post-merge review of a large diff runs under a larger budget than a smal
   sh(root, "git", "commit", "-m", "add big");
   const commit = headSha(root);
   const captured: { runTimeoutSeconds?: number }[] = [];
-  const runner = fakeRunner("improve", "VERDICT: approve\n1. fine");
+  const shutdown = new AbortController();
+  const config = defaultConfig();
+  const runner = fakeRunner("improve", "VERDICT: approve\n1. fine", { root, signal: shutdown.signal, config });
   const orig = runner.runGatePi;
   runner.runGatePi = (opts) => {
     captured.push({ runTimeoutSeconds: opts.config?.runTimeoutSeconds });
@@ -334,16 +405,16 @@ test("a post-merge review of a large diff runs under a larger budget than a smal
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
+    liveConfig: config,
     runners: [runner],
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   addPostReview(root, { commit, role: "improve", summary: "add big" });
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(captured.length, 1, "the reviewer ran once");
   const budget = captured[0]!.runTimeoutSeconds;
   assert.ok(budget !== undefined, "the run was handed a reviewer budget");
@@ -494,14 +565,14 @@ test("a post-merge review that timed out while still making progress resumes its
   };
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const after = readPostReviews(root)[0];
   assert.equal(after?.failures, 1, "the timed-out run still counts toward the drop limit");
   assert.equal(after?.resume, true, "the entry records that its session is kept");
   assert.equal(after?.lastFailure?.includes("worktree edits preserved"), false, "the message no longer claims the worktree edits are kept");
   const p2 = newMergePipeline();
   drainPostReviews(ctx, p2);
-  await p2.postReview!.promise;
+  await settleSlot(p2);
   assert.deepEqual(continued, [false, true], "the second run continues the first run's session");
 });
 
@@ -511,7 +582,7 @@ test("a post-merge review that timed out without progress does not mark its entr
     piRunResult({ ok: false, timedOut: true, timedOutProgressing: false, errorMessage: "timed out after 7200s" });
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(readPostReviews(root)[0]?.resume, undefined, "a timeout with no progress keeps no session");
 });
 
@@ -524,7 +595,7 @@ test("a post-merge review git could not start keeps its entry without counting a
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [entry] }));
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(reviews.count, 0);
   assert.deepEqual(readPostReviews(root), [entry], "kept as it was, for the next poll");
 });
@@ -548,7 +619,7 @@ test("a post-merge review that ended on a transient provider failure keeps its e
   for (let i = 0; i < POST_REVIEW_FAILURE_LIMIT + 2; i++) {
     const p = newMergePipeline();
     drainPostReviews(ctx, p);
-    if (p.postReview) await p.postReview.promise;
+    if (p.reviewFix) await settleSlot(p);
   }
   const after = readPostReviews(root);
   assert.equal(after.length, 1, "the entry stays queued — a transient failure is never dropped");
@@ -573,7 +644,7 @@ test("a post-merge review that ended on a transient provider failure is not re-r
   const t0 = Date.now();
   // First poll: the review starts and ends on the wall, stamping a backoff deadline.
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(eventsOfType(root, "review_start").length, 1, "the first poll ran the review");
   const afterFirst = readPostReviews(root)[0]!;
   assert.ok(
@@ -584,7 +655,7 @@ test("a post-merge review that ended on a transient provider failure is not re-r
   // runs — no second review_start. Pre-fix this ran again and opened a second session.
   const p2 = newMergePipeline();
   drainPostReviews(ctx, p2);
-  assert.equal(p2.postReview, null, "the second poll does not re-run a review still inside its backoff");
+  assert.equal(p2.reviewFix, null, "the second poll does not re-run a review still inside its backoff");
   await sleep(50);
   assert.equal(eventsOfType(root, "review_start").length, 1, "the transient failure is not retried on the next poll");
   const afterSecond = readPostReviews(root)[0]!;
@@ -604,7 +675,7 @@ test("a 429 that carries a retry-after hint longer than the base sets the backof
   const t0 = Date.now();
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const entry = readPostReviews(root)[0]!;
   assert.ok(entry.notBeforeMs !== undefined, "the 429 stamps a backoff deadline");
   const waitMs = entry.notBeforeMs! - t0;
@@ -622,7 +693,7 @@ test("a later queue entry is reviewed while an entry inside its transient-failur
   // Poll 1: the hint-less 429 takes the head entry and stamps its backoff.
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(eventsOfType(root, "review_start").length, 1, "the first poll reviewed the head entry");
   const firstStamp = readPostReviews(root).find((e) => e.commit === commit)!.notBeforeMs;
   // A second commit queues behind it (which re-writes the file, spread and all), then poll 2.
@@ -633,8 +704,8 @@ test("a later queue entry is reviewed while an entry inside its transient-failur
   addPostReview(root, { commit: later, role: "improve", summary: "later" });
   const p2 = newMergePipeline();
   drainPostReviews(ctx, p2);
-  assert.ok(p2.postReview, "the drain starts a review despite the head entry being backed off");
-  await p2.postReview!.promise;
+  assert.ok(p2.reviewFix, "the drain starts a review despite the head entry being backed off");
+  await settleSlot(p2);
   const started = eventsOfType(root, "review_start");
   assert.equal(started.length, 2, "one more review started on the second poll");
   assert.equal(started[1]?.head, later, "it is the later entry's, not the backed-off head's");
@@ -659,7 +730,7 @@ test("a re-probe that ends on the wall again doubles the pause: the consecutive-
   );
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const t1 = Date.now();
   const kept = readPostReviews(root)[0]!;
   assert.equal(kept.consecutiveTransientFailures, 3, "the streak rides into the record the drain writes");
@@ -673,7 +744,7 @@ test("a re-probe that ends on the wall again doubles the pause: the consecutive-
   fs.writeFileSync(postReviewPath(second.root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed", consecutiveTransientFailures: 2 }] }));
   const p2 = newMergePipeline();
   drainPostReviews(second.ctx, p2);
-  await p2.postReview!.promise;
+  await settleSlot(p2);
   const afterContent = readPostReviews(second.root)[0]!;
   assert.equal(afterContent.consecutiveTransientFailures, 0, "a content failure resets the streak");
   assert.equal(afterContent.notBeforeMs, undefined, "and the reset arm stamps no deadline");
@@ -690,7 +761,7 @@ test("a post-merge review that ended on a content failure is re-run on the next 
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed" }] }));
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const kept = readPostReviews(root)[0]!;
   assert.equal(kept.failures ?? 0, 1, "the content failure is counted");
   assert.equal(kept.notBeforeMs, undefined, "a content failure stamps no backoff deadline");
@@ -698,8 +769,8 @@ test("a post-merge review that ended on a content failure is re-run on the next 
   // counted failure increments again — the content path never gains a backoff deadline.
   const p2 = newMergePipeline();
   drainPostReviews(ctx, p2);
-  assert.ok(p2.postReview, "the content failure is re-run on the next poll");
-  await p2.postReview!.promise;
+  assert.ok(p2.reviewFix, "the content failure is re-run on the next poll");
+  await settleSlot(p2);
   assert.equal(readPostReviews(root)[0]!.failures, 2, "the re-run counted the failure again");
   assert.equal(readPostReviews(root)[0]!.notBeforeMs, undefined, "still no backoff deadline after the re-run");
 });
@@ -735,8 +806,8 @@ test("a torn post-review.json entry is dropped and the well-formed one is still 
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [...torn.slice(0, 3), good] }));
   const p = newMergePipeline();
   assert.doesNotThrow(() => drainPostReviews(ctx, p));
-  assert.ok(p.postReview);
-  await p.postReview.promise;
+  assert.ok(p.reviewFix);
+  await p.reviewFix.promise;
   assert.equal(readPostReviews(root).length, 0);
 });
 
@@ -746,11 +817,11 @@ test("a failed post-review.json write on a rejection warns and does not wedge th
   const undo = failRenameSyncOn(postReviewPath(root), "pr write refused");
   try {
     drainPostReviews(ctx, p);
-    await p.postReview!.promise;
+    await settleSlot(p);
   } finally {
     undo();
   }
-  assert.equal(p.postReview, null, "the review task freed the slot");
+  assert.equal(p.reviewFix, null, "the review task freed the slot");
   const warnings = eventsOfType(root, "warning").filter((e) => e.source === "tumwater");
   assert.ok(warnings.some((e) => String(e.message).includes("pr write refused")), "the failed write warns");
 });
@@ -817,18 +888,20 @@ test("addPostReview stamps enqueuedAt and a re-queued entry and a failed run kee
   addPostReview(root, { commit, role: "improve", summary: "add x" }, 5_000);
   assert.deepEqual(readPostReviews(root), [{ commit, role: "improve", summary: "add x", enqueuedAt: 1_000 }]);
   // A verdict-less run through drainPostReviews preserves the original stamp on the kept entry.
+  const shutdown = new AbortController();
+  const config = defaultConfig();
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
-    runners: [fakeRunner("improve", "")],
+    liveConfig: config,
+    runners: [fakeRunner("improve", "", { root, signal: shutdown.signal, config })],
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const kept = readPostReviews(root);
   assert.equal(kept.length, 1);
   assert.equal(kept[0]!.enqueuedAt, 1_000);
@@ -852,14 +925,16 @@ test("the poll drains a fleet-scale queue in FIFO order, reviewing each commit e
   // seed postReviewPath directly so the queue order is exactly the array order
   fs.mkdirSync(path.dirname(postReviewPath(root)), { recursive: true });
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: queued }));
-  const runners = roles.map((role) => fakeRunner(role, "VERDICT: approve\n1. fine"));
+  const shutdown = new AbortController();
+  const config = defaultConfig();
+  const runners = roles.map((role) => fakeRunner(role, "VERDICT: approve\n1. fine", { root, signal: shutdown.signal, config }));
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
+    liveConfig: config,
     runners,
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   // Drive the poll, one review at a time, until the queue empties; a permit is free right now
@@ -867,7 +942,7 @@ test("the poll drains a fleet-scale queue in FIFO order, reviewing each commit e
   const p = newMergePipeline();
   for (let i = 0; i < 100 && readPostReviews(root).length > 0; i++) {
     drainPostReviews(ctx, p);
-    if (p.postReview) await p.postReview.promise;
+    if (p.reviewFix) await settleSlot(p);
     else await sleep(5);
   }
   assert.equal(readPostReviews(root).length, 0, "the queue drains");
@@ -901,19 +976,21 @@ test("a queued rejection is neither re-reviewed nor reverted while the poll revi
       ],
     }),
   );
-  const runner = fakeRunner("improve", "VERDICT: approve\n1. fine");
+  const shutdown = new AbortController();
+  const config = defaultConfig();
+  const runner = fakeRunner("improve", "VERDICT: approve\n1. fine", { root, signal: shutdown.signal, config });
   const ctx = {
     root,
     mainBranch: "main",
-    liveConfig: defaultConfig(),
+    liveConfig: config,
     runners: [runner],
     semaphore: new Semaphore(2),
-    signal: new AbortController().signal,
+    signal: shutdown.signal,
     startHeld: () => false,
   } as unknown as MergePipelineContext;
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(eventsOfType(root, "review_start")[0]?.head, a, "FIFO: the first unreviewed commit is picked, skipping the rejected one");
   const kept = readPostReviews(root);
   const b = kept.find((e) => e.commit === rejectedB)!;
@@ -937,7 +1014,7 @@ test("a verdict-less review past the failure limit drops the entry, warns, and s
   );
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(reviews.count, 1, "one verdict-less review ran");
   assert.equal(readPostReviews(root).length, 0, "the entry is dropped");
   assert.ok(
@@ -977,7 +1054,7 @@ test("a dirty BUGS.md skips the dropped-review filing but still drops the review
   const commitsBefore = sh(root, "git", "rev-list", "--count", "HEAD");
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(readPostReviews(root).length, 0, "the entry is dropped despite the skipped filing");
   assert.equal(sh(root, "git", "rev-list", "--count", "HEAD"), commitsBefore, "no filing commit was made");
   assert.equal(fs.readFileSync(path.join(root, "BUGS.md"), "utf8"), dirty, "the dirty BUGS.md is left untouched");
@@ -1015,28 +1092,27 @@ test("postMergeRejectionCounts folds instance runner ids into their base role", 
 
 /** A post-merge reviewer that repairs what it found: writes `x.txt` into the review worktree
  * and replies with `reply`, by default a `FIX:` line alongside a rejecting verdict (Forward never
- * back 1a/6). */
-function fixingRunner(role: string, reply = "VERDICT: reject\n1. breaks the contract\nFIX: x.txt"): RoleRunner {
-  return {
+ * back 1a/6). The repair runs through the real review-run arm in the runner's leased slot, so
+ * `opts.cwd` is the slot directory the fix is committed from. */
+function fixingRunner(role: string, host: FakeHost, reply = "VERDICT: reject\n1. breaks the contract\nFIX: x.txt"): RoleRunner {
+  return reviewRunFakeRunner({
+    root: host.root,
     role,
-    baseRole: role,
-    state: freshRunnerState(role),
-    runGatePi: async (opts: { cwd: string }) => {
+    signal: host.signal,
+    config: host.config,
+    runGatePi: async (opts) => {
       fs.writeFileSync(path.join(opts.cwd, "x.txt"), "fixed\n");
       return { ok: true, verdictText: reply };
     },
-    // No-op fold: startPostReview folds the reviewer's final run into the author (BUGS.md
-    // 2026-11-16); these fix tests assert nothing about the author's usage, so the fold is a no-op.
-    foldMergeUsage: () => {},
-  } as unknown as RoleRunner;
+  }).runner;
 }
 
 test("the harness commits and lands a reviewer's edit as one fix", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   // main fast-forwarded to exactly one new commit whose parent is the reviewed commit.
   const tip = headSha(root);
   assert.equal(sh(root, "git", "rev-parse", `${tip}^`).trim(), commit, "the fix's parent is the reviewed commit");
@@ -1067,13 +1143,13 @@ test("an approving review that repaired a finding still lands its repair as one 
   // The live reviewer's usual shape (600749317, 2026-11-02): it repairs what it found, judges the
   // repaired change sound, and approves with a FIX line. The FIX line plus the edit is the repair,
   // whatever the verdict, so it lands exactly as a rejecting reviewer's does.
-  const { root, commit, ctx } = setup("VERDICT: approve\n1. fine");
+  const { root, commit, ctx , host } = setup("VERDICT: approve\n1. fine");
   (ctx as { runners: RoleRunner[] }).runners = [
-    fixingRunner("improve", "VERDICT: approve\n1. x.txt held a stale value; I rewrote it\n2. the rest matches the summary\nFIX: x.txt"),
+    fixingRunner("improve", host, "VERDICT: approve\n1. x.txt held a stale value; I rewrote it\n2. the rest matches the summary\nFIX: x.txt"),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   assert.equal(sh(root, "git", "rev-parse", `${tip}^`).trim(), commit, "the fix's parent is the reviewed commit");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "fixed\n", "the repair landed on main");
@@ -1099,17 +1175,17 @@ test("a reviewer's fix that fails its pre-check is withheld from main (BUGS.md 2
   // fix tree now runs the same deterministic gate check a queued change gets before the write
   // path touches main: a reproduced failure that is the fix's (a green main here) withholds it
   // instead of landing it, so a broken repair never turns main red.
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   // A declared check that fails exactly when the reviewer's repair is present: the reviewed
   // tree (x.txt = "x") passes, the fix tree (x.txt = "fixed") fails. main is green, so the
   // failure reproduces on its flake re-run and is attributed to the fix, not to main.
   const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
   config.check = { command: "[ \"$(cat x.txt 2>/dev/null)\" != \"fixed\" ]" };
-  const fixer = fixingRunner("improve");
+  const fixer = fixingRunner("improve", host);
   (ctx as { runners: RoleRunner[] }).runners = [fixer];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   // main never moved past the reviewed commit: the broken repair did not land.
   assert.equal(headSha(root), commit, "the withheld fix never fast-forwards main");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "x", "main keeps the reviewed tree, not the broken fix");
@@ -1157,7 +1233,7 @@ test("a reviewer's fix is pre-checked on the tree its rebase onto a moved main c
   // incident's shape: main adds its own `SHARED` line and the fix appends one, in disjoint hunks,
   // so the rebase auto-merges a duplicate. Each tree alone passes the one-`SHARED` check; only the
   // tree that lands fails it.
-  const { root, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
   config.check = {
     command:
@@ -1172,11 +1248,7 @@ test("a reviewer's fix is pre-checked on the tree its rebase onto a moved main c
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: reviewed, role: "improve", summary: "add f" }] }));
   // The reviewer edits in its worktree and, in the same turn, main moves under the review: a
   // separate change lands a `SHARED` line of its own, in a hunk far from the reviewer's.
-  const fixer = {
-    role: "improve",
-    baseRole: "improve",
-    state: freshRunnerState("improve"),
-    runGatePi: async (opts: { cwd: string }) => {
+  const fixer = reviewFake("improve", host, async (opts) => {
       fs.writeFileSync(path.join(opts.cwd, "f.txt"), `${base}SHARED\n`);
       const lines = base.trimEnd().split("\n");
       lines.splice(2, 0, "SHARED");
@@ -1185,13 +1257,11 @@ test("a reviewer's fix is pre-checked on the tree its rebase onto a moved main c
       sh(root, "git", "commit", "-m", "main adds its own shared line");
       mainMoved = headSha(root);
       return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: f.txt" };
-    },
-    foldMergeUsage: () => {},
-  } as unknown as RoleRunner;
+  });
   (ctx as { runners: RoleRunner[] }).runners = [fixer];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const mainTip = headSha(root);
   // The landing tree fails the check, so the fix is withheld: main keeps only its own new commit.
   assert.equal(mainTip, mainMoved, "main keeps the commit that moved under the review and takes no fix");
@@ -1223,7 +1293,7 @@ test("a reviewer's fix is pre-checked on the tree its rebase onto a moved main c
 test("a reviewer's fix rebased onto a main that moved still lands when the landing tree is green (BUGS.md 2026-11-23)", async () => {
   // The pre-check now runs on the post-rebase tree, so a fix main moved under must still land on
   // top of main's new commit: the re-pin must not block a sound repair or land the stale base.
-  const { root, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
   config.check = { command: "[ -f x.txt ]" };
   fs.writeFileSync(path.join(root, "x.txt"), "x\nbase\n");
@@ -1231,23 +1301,17 @@ test("a reviewer's fix rebased onto a main that moved still lands when the landi
   sh(root, "git", "commit", "-m", "grow x");
   const reviewed = headSha(root);
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: reviewed, role: "improve", summary: "grow x" }] }));
-  const fixer = {
-    role: "improve",
-    baseRole: "improve",
-    state: freshRunnerState("improve"),
-    runGatePi: async (opts: { cwd: string }) => {
+  const fixer = reviewFake("improve", host, async (opts) => {
       fs.writeFileSync(path.join(opts.cwd, "x.txt"), "x\nbase\nfixed\n");
       fs.writeFileSync(path.join(root, "x.txt"), "main moved\nbefore\nx\nbase\n");
       sh(root, "git", "add", "--", "x.txt");
       sh(root, "git", "commit", "-m", "main moves under the review");
       return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-    },
-    foldMergeUsage: () => {},
-  } as unknown as RoleRunner;
+  });
   (ctx as { runners: RoleRunner[] }).runners = [fixer];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   const mainMoved = sh(root, "git", "rev-parse", "main~1").trim();
   assert.notEqual(tip, reviewed, "the fix landed on top of main's new commit");
@@ -1261,10 +1325,10 @@ test("a withheld fix at the failure limit files both the reviewer's finding and 
   // The entry is dropped at POST_REVIEW_FAILURE_LIMIT and filed to BUGS.md; the filed body must
   // carry what the reviewer found and why its repair never landed — losing either makes the filed
   // entry a duplicate of the reviewed commit's subject, which is what the 6c05d278 filing was.
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
   config.check = { command: "[ \"$(cat x.txt 2>/dev/null)\" != \"fixed\" ]" };
-  const fixer = fixingRunner("improve");
+  const fixer = fixingRunner("improve", host);
   (ctx as { runners: RoleRunner[] }).runners = [fixer];
   fs.writeFileSync(
     postReviewPath(root),
@@ -1274,7 +1338,7 @@ test("a withheld fix at the failure limit files both the reviewer's finding and 
   );
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(readPostReviews(root).length, 0, "the entry is dropped at the limit");
   const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
   assert.match(bugs, /breaks the contract/, "the filed entry names the reviewer's finding");
@@ -1294,13 +1358,13 @@ test("a withheld fix at the failure limit files both the reviewer's finding and 
 test("a fix commit's subject and recorded reasons name the finding, never the FIX line", async () => {
   // The live 38887ca4 reply's shape (7375d2cc4, 2026-11-02): the finding sits above the verdict
   // and only the FIX line follows it, which once made the subject "— FIX: x.txt".
-  const { root, commit, ctx } = setup("VERDICT: approve\n1. fine");
+  const { root, commit, ctx , host } = setup("VERDICT: approve\n1. fine");
   (ctx as { runners: RoleRunner[] }).runners = [
-    fixingRunner("improve", "1. x.txt held a stale value; I rewrote it\n\nVERDICT: reject\nFIX: x.txt"),
+    fixingRunner("improve", host, "1. x.txt held a stale value; I rewrote it\n\nVERDICT: reject\nFIX: x.txt"),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   assert.equal(sh(root, "git", "rev-parse", `${tip}^`).trim(), commit, "the fix's parent is the reviewed commit");
   assert.equal(
@@ -1315,11 +1379,11 @@ test("a fix commit's subject and recorded reasons name the finding, never the FI
 });
 
 test("a fix whose reply carries no reason besides its FIX line names the reviewed change", async () => {
-  const { root, commit, ctx } = setup("VERDICT: approve\n1. fine");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", "VERDICT: approve\nFIX: x.txt")];
+  const { root, commit, ctx , host } = setup("VERDICT: approve\n1. fine");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host, "VERDICT: approve\nFIX: x.txt")];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   assert.equal(sh(root, "git", "rev-parse", `${tip}^`).trim(), commit, "the fix's parent is the reviewed commit");
   assert.equal(
@@ -1335,11 +1399,11 @@ test("a fix whose reply carries no reason besides its FIX line names the reviewe
 test("an approving review that edits the worktree without a FIX line lands nothing", async () => {
   // The FIX line is the repair's declaration: an edit the reply never names (a scratch write)
   // is not committed, and the approval ends the entry.
-  const { root, commit, ctx } = setup("VERDICT: approve\n1. fine");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", "VERDICT: approve\n1. fine")];
+  const { root, commit, ctx , host } = setup("VERDICT: approve\n1. fine");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host, "VERDICT: approve\n1. fine")];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(headSha(root), commit, "main stays at the reviewed commit");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "x");
   assert.equal(readPostReviews(root).length, 0);
@@ -1352,7 +1416,7 @@ test("a fix whose rebase onto a main that moved mid-precheck breaks the build is
   // builds a DIFFERENT tree, and git resolves a line both sides added without a conflict, keeping
   // both copies. The recorded case is main's tip 1706a712: a duplicated import, TS2300, on a
   // tree no check ever saw. The merge itself must check the tree it fast-forwards onto.
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract", "x\n");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract", "x\n");
   // The check fails exactly when the import line appears twice: green on the fix (one copy) and on
   // main's new commit (one copy), red on the rebase's output (two copies). Its first run also
   // stands in for the concurrent merge that moves main DURING the pre-check — guarded on main's
@@ -1367,22 +1431,16 @@ test("a fix whose rebase onto a main that moved mid-precheck breaks the build is
       `[ "$(grep -c '^import x$' x.txt)" -le 1 ]`,
   };
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
+    reviewFake("improve", host, async (opts) => {
       // The fix adds the SAME line main's concurrent commit adds, at a nearby position: git
       // auto-merges that pair and keeps both copies.
-      runGatePi: async (opts: { cwd: string }) => {
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "x\nimport x\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    }),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   // The fix passed its pre-check on the synced tree, and main moved under that check. The merge's
   // own gate over the rebase's output convicted the doubled tree before main moved onto it.
   const movedMain = sh(root, "git", "rev-list", "--grep=concurrently", "--max-count=1", "main").trim();
@@ -1416,7 +1474,7 @@ test("a merged-tree withholding at the failure limit settles after the merge loc
   // The withholding runs inside mergeToMain's merge lock. At the drop limit its settle files a
   // BUGS.md entry, and fileBugsOnMain takes that same lock: settling there would wait on the lock
   // the same call holds. The deferred settle must drop the entry and file the bug instead.
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract", "x\n");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract", "x\n");
   const initial = headSha(root);
   const config = (ctx as { liveConfig: unknown }).liveConfig as Record<string, unknown>;
   config.check = {
@@ -1431,20 +1489,14 @@ test("a merged-tree withholding at the failure limit settles after the merge loc
     JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x", failures: POST_REVIEW_FAILURE_LIMIT - 1 }] }),
   );
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
-      runGatePi: async (opts: { cwd: string }) => {
+    reviewFake("improve", host, async (opts) => {
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "x\nimport x\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    }),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   // The entry is dropped and filed, with the reviewer's finding and the merged-tree check's own
   // reason. Neither the drop-limit settle nor the failed-merge settle ran twice.
   assert.equal(readPostReviews(root).length, 0, "the entry is dropped at the limit");
@@ -1464,29 +1516,23 @@ test("a merged-tree withholding at the failure limit settles after the merge loc
 });
 
 test("a fix that lands on a main which moved under the review records the actually-merged sha", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   // The reviewer advances main (another role's commit lands) while the review is in flight, then
   // returns its fix: mergeToMain rebases the fix onto the moved tip, so the landed commit is a
   // different sha than the pre-rebase fix — and `fixed` must name that actually-merged commit
   // (from the landed merge's `merged` event), not the fix commit the review created.
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
-      runGatePi: async (opts: { cwd: string }) => {
+    reviewFake("improve", host, async (opts) => {
         fs.writeFileSync(path.join(root, "y.txt"), "other\n");
         sh(root, "git", "add", "-A");
         sh(root, "git", "commit", "-m", "another role lands concurrently");
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "fixed\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    }),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   // The fix rebased onto the concurrent commit, not the reviewed commit: main moved under the
   // review, so the landed sha differs from the pre-rebase fix sha.
@@ -1502,18 +1548,14 @@ test("a fix that lands on a main which moved under the review records the actual
 });
 
 test("another same-role merge's event does not stand in for the reviewer fix's landed sha", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   // A role's queued change can land through mergeToMain under the same role while its earlier
   // commit's post-merge fix is finishing; that event must not be recorded as this fix's landing.
   const other = "f".repeat(40);
   let injected = false;
   let unsubscribeInjected: (() => void) | undefined;
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
-      runGatePi: async (opts: { cwd: string }) => {
+    reviewFake("improve", host, async (opts) => {
         // A concurrent main commit conflicts with the fix, so the resolver hook below runs
         // after this fix's merge subscription is live but before its merged event.
         fs.writeFileSync(path.join(root, "x.txt"), "main\n");
@@ -1521,25 +1563,23 @@ test("another same-role merge's event does not stand in for the reviewer fix's l
         sh(root, "git", "commit", "-m", "main lands a conflicting edit");
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "fixed\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      runMergePi: async (wt: string) => {
-        fs.writeFileSync(path.join(wt, "x.txt"), "main and fixed\n");
-        // Subscribed after the post-review task's own listener: on the fix's real merged event
-        // this runs second and logs another same-role landing, the event that must not win.
-        unsubscribeInjected = subscribeEvents((e) => {
-          if (injected || e.type !== "merged" || e.source !== "improve") return;
-          injected = true;
-          logEvent(root, { source: "improve", type: "merged", commit: other, summary: "an earlier fix" });
-        });
-        return piRunResult({ finalText: "resolved" });
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    },
+    async (wt: string) => {
+      fs.writeFileSync(path.join(wt, "x.txt"), "main and fixed\n");
+      // Subscribed after the post-review task's own listener: on the fix's real merged event
+      // this runs second and logs another same-role landing, the event that must not win.
+      unsubscribeInjected = subscribeEvents((e) => {
+        if (injected || e.type !== "merged" || e.source !== "improve") return;
+        injected = true;
+        logEvent(root, { source: "improve", type: "merged", commit: other, summary: "an earlier fix" });
+      });
+      return piRunResult({ finalText: "resolved" });
+    }),
   ];
   try {
     const p = newMergePipeline();
     drainPostReviews(ctx, p);
-    await p.postReview!.promise;
+    await settleSlot(p);
     const tip = headSha(root);
     assert.equal(injected, true, "another same-role merge landed while the fix's merge finished");
     const settled = readPostReviews(root);
@@ -1551,8 +1591,8 @@ test("another same-role merge's event does not stand in for the reviewer fix's l
 });
 
 test("a fix whose landing fails keeps the entry and leaves main unmoved", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   // Dirty the primary checkout's x.txt so the fix's fast-forward is refused: main stays put and
   // the entry is kept (failure recorded) for the next poll's retry.
   fs.writeFileSync(path.join(root, "x.txt"), "local\n");
@@ -1561,7 +1601,7 @@ test("a fix whose landing fails keeps the entry and leaves main unmoved", async 
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x", resume: true }] }));
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(headSha(root), commit, "main stays at the reviewed commit");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "local\n");
   const kept = readPostReviews(root);
@@ -1573,7 +1613,7 @@ test("a fix whose landing fails keeps the entry and leaves main unmoved", async 
 });
 
 test("a reviewer's fix commit carries the next revision round", async () => {
-  const { root, ctx } = setup("VERDICT: reject\n1. still broken");
+  const { root, ctx , host } = setup("VERDICT: reject\n1. still broken");
   // The reviewed commit is itself a round-1 fix whose body carries `Revision: 1`; the next fix
   // the reviewer makes must carry `Revision: 2` — one past the reviewed commit's round — so the
   // self-fix chain counts toward the shared REVISION_BACKSTOP (Forward never back 2/6).
@@ -1582,17 +1622,17 @@ test("a reviewer's fix commit carries the next revision round", async () => {
   sh(root, "git", "commit", "-m", "the fix\n\nRevision: 1");
   const commit = headSha(root);
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x" }] }));
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const tip = headSha(root);
   assert.notEqual(tip, commit, "a new fix landed on top of the round-1 fix");
   assert.match(sh(root, "git", "log", "-1", "--format=%B", tip).trim(), /^Revision: 2$/m, "the next fix carries one past the reviewed commit's round");
 });
 
 test("a self-fix chain stops at the backstop and clears the entry", async () => {
-  const { root, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   // The reviewed commit is a round-5 fix — one short of REVISION_BACKSTOP (6) — so the next fix
   // would be round 6, where the chain must stop: the reviewer records its surviving reasons
   // instead of another fix landing. The answered plan lives under `## Done` (its implementation
@@ -1611,10 +1651,10 @@ test("a self-fix chain stops at the backstop and clears the entry", async () => 
     postReviewPath(root),
     JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x" }] }),
   );
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(headSha(root), commit, "no fix commit is created at the backstop — main stays at the reviewed commit");
   assert.equal(sh(root, "git", "for-each-ref", reviewFixRef(commit)).trim(), "", "no review-fix ref points anywhere");
   assert.equal(readPostReviews(root).length, 0, "the exhausted entry is cleared");
@@ -1622,7 +1662,7 @@ test("a self-fix chain stops at the backstop and clears the entry", async () => 
 });
 
 test("a fix whose conflict resolution leaves the reviewer's scope is withheld by the recheck gate", async () => {
-  const { root, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   // Seed a brief block in README.md so the deterministic recheck gate has a brief to protect; the
   // fix itself only edits x.txt and leaves the brief untouched, so the fix's own verification is
   // clean. A concurrent main commit rewrites x.txt during the review, so landing the fix rebases
@@ -1640,31 +1680,25 @@ test("a fix whose conflict resolution leaves the reviewer's scope is withheld by
   let concurrent: string | undefined;
   let resolverRuns = 0;
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
-      runGatePi: async (opts: { cwd: string }) => {
+    reviewFake("improve", host, async (opts) => {
         fs.writeFileSync(path.join(root, "x.txt"), "main\n");
         sh(root, "git", "add", "--", "x.txt");
         sh(root, "git", "commit", "-m", "main lands a conflicting edit");
         concurrent = headSha(root);
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "fixed\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      runMergePi: async (wt: string) => {
-        resolverRuns++;
-        fs.writeFileSync(path.join(wt, "x.txt"), "fixed\n");
-        // The resolver over-steps: it rewrites the brief, a non-repairable gate finding.
-        fs.writeFileSync(path.join(wt, "README.md"), prompt("rewritten by the resolver"));
-        return piRunResult({ finalText: "resolved" });
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    },
+    async (wt: string) => {
+      resolverRuns++;
+      fs.writeFileSync(path.join(wt, "x.txt"), "fixed\n");
+      // The resolver over-steps: it rewrites the brief, a non-repairable gate finding.
+      fs.writeFileSync(path.join(wt, "README.md"), prompt("rewritten by the resolver"));
+      return piRunResult({ finalText: "resolved" });
+    }),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(headSha(root), concurrent, "main stays at the concurrent commit — the diverging resolution never lands");
   assert.equal(resolverRuns, 1, "the conflict path ran the resolver exactly once");
   assert.equal(fs.readFileSync(path.join(root, "x.txt"), "utf8"), "main\n", "the diverging resolution never reaches main");
@@ -1683,39 +1717,33 @@ test("a conflicting fix whose resolver soundly merges main's edit now lands (rec
   // fix by reworking the line (which genuinely diverges from the fix-only diff), the gate approves
   // (no declared check, so a clean pass), and the fix lands once instead of being retried and
   // dropped.
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
   let concurrent: string | undefined;
   let resolverRuns = 0;
   (ctx as { runners: RoleRunner[] }).runners = [
-    {
-      role: "improve",
-      baseRole: "improve",
-      state: freshRunnerState("improve"),
-      runGatePi: async (opts: { cwd: string }) => {
+    reviewFake("improve", host, async (opts) => {
         fs.writeFileSync(path.join(root, "x.txt"), "main\n");
         sh(root, "git", "add", "--", "x.txt");
         sh(root, "git", "commit", "-m", "main lands a conflicting edit");
         concurrent = headSha(root);
         fs.writeFileSync(path.join(opts.cwd, "x.txt"), "fixed\n");
         return { ok: true, verdictText: "VERDICT: reject\n1. breaks the contract\nFIX: x.txt" };
-      },
-      runMergePi: async (wt: string) => {
-        resolverRuns++;
-        // A sound but genuinely divergent resolution: both main's new wording and the fix's edit
-        // are integrated by REWORDING the line neither side carried verbatim, so the resolved
-        // tree's diff leaves the fix-only diff the reviewer judged (BUGS.md 2026-11-05 describes
-        // exactly this — "a resolution of lines both sides edited always leaves them"). Under the
-        // old code this was discarded by always-retry and the fix could never land; the recheck
-        // gate now approves the sound resolution once.
-        fs.writeFileSync(path.join(wt, "x.txt"), "main and fixed\n");
-        return piRunResult({ finalText: "resolved" });
-      },
-      foldMergeUsage: () => {},
-    } as unknown as RoleRunner,
+    },
+    async (wt: string) => {
+      resolverRuns++;
+      // A sound but genuinely divergent resolution: both main's new wording and the fix's edit
+      // are integrated by REWORDING the line neither side carried verbatim, so the resolved
+      // tree's diff leaves the fix-only diff the reviewer judged (BUGS.md 2026-11-05 describes
+      // exactly this — "a resolution of lines both sides edited always leaves them"). Under the
+      // old code this was discarded by always-retry and the fix could never land; the recheck
+      // gate now approves the sound resolution once.
+      fs.writeFileSync(path.join(wt, "x.txt"), "main and fixed\n");
+      return piRunResult({ finalText: "resolved" });
+    }),
   ];
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   assert.equal(resolverRuns, 1, "the conflict path ran the resolver exactly once — the resolution is not retried");
   // The fix landed on top of main's moved tip (the resolution rebased the fix onto the concurrent
   // commit), fast-forwarding main past it.
@@ -1743,7 +1771,7 @@ test("a verdict-less review dropped at the limit logs one review_dropped event n
   );
   const p = newMergePipeline();
   drainPostReviews(ctx, p);
-  await p.postReview!.promise;
+  await settleSlot(p);
   const dropped = eventsOfType(root, "review_dropped");
   assert.equal(dropped.length, 1, "exactly one review_dropped event for the dropped review");
   assert.equal(dropped[0]?.commit, commit, "the event carries the full reviewed SHA");
@@ -1757,13 +1785,13 @@ test("a verdict-less review dropped at the limit logs one review_dropped event n
 });
 
 test("a failed fix merge dropped at the limit logs one review_dropped event for its commit", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   fs.writeFileSync(path.join(root, "x.txt"), "local\n"); // every landing is refused fast-forward
   for (let i = 0; i < POST_REVIEW_FAILURE_LIMIT; i++) {
     const p = newMergePipeline();
     drainPostReviews(ctx, p);
-    await p.postReview!.promise;
+    await settleSlot(p);
   }
   const dropped = eventsOfType(root, "review_dropped");
   assert.equal(dropped.length, 1, "exactly one review_dropped event for the dropped fix");
@@ -1780,19 +1808,19 @@ test("a transient provider failure past the limit logs no review_dropped event",
   for (let i = 0; i < POST_REVIEW_FAILURE_LIMIT + 1; i++) {
     const p = newMergePipeline();
     drainPostReviews(ctx, p);
-    if (p.postReview) await p.postReview.promise;
+    if (p.reviewFix) await settleSlot(p);
   }
   assert.equal(eventsOfType(root, "review_dropped").length, 0, "a transient failure never drops, so it logs no drop");
 });
 
 test("a fix whose landing keeps failing is dropped at POST_REVIEW_FAILURE_LIMIT", async () => {
-  const { root, commit, ctx } = setup("VERDICT: reject\n1. breaks the contract");
-  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve")];
+  const { root, commit, ctx , host } = setup("VERDICT: reject\n1. breaks the contract");
+  (ctx as { runners: RoleRunner[] }).runners = [fixingRunner("improve", host)];
   fs.writeFileSync(path.join(root, "x.txt"), "local\n"); // every landing is refused fast-forward
   for (let i = 0; i < POST_REVIEW_FAILURE_LIMIT; i++) {
     const p = newMergePipeline();
     drainPostReviews(ctx, p);
-    await p.postReview!.promise;
+    await settleSlot(p);
   }
   assert.ok(await isMergedInto(root, commit, "main"), "the reviewed commit stays on main");
   const kept = readPostReviews(root);

@@ -14,25 +14,23 @@ import type { RunResult } from "../run/run-outcome.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 
 /** One merge task the pipeline owns (merge queue 3/5, land-queue speed 2c) — the merge slot's
- * one gate-then-merge task, or a post-merge review: its task, the controller that aborts it
- * (harness shutdown OR `tumwater abort --role` for any of its roles), and whether the abort was
- * a deliberate user stop — which decides what happens to the pinned refs when it ends. `roles`
- * is every role the task holds: the one queued change the merge task gates and merges, or the
- * author of the commit a post-merge review reads. */
+ * one gate-then-merge task, a post-merge review's record (the review itself runs on the author's
+ * runner, plans/review-as-run.md part 2c), or the reviewer-fix landing a `fixed` verdict's settle
+ * started: its task, the controller that aborts it (harness shutdown OR `tumwater abort --role`
+ * for any of its roles), and whether the abort was a deliberate user stop — which decides what
+ * happens to the pinned refs when it ends. `roles` is every role the task holds: the one queued
+ * change the merge task gates and merges, or the author of the commit the review reads (and its
+ * fix lands). */
 export interface InFlightMerge {
   promise: Promise<void>;
   controller: AbortController;
   roles: string[];
   userAborted: boolean;
-  /** True while a post-merge review waits for its permit: it holds nothing and has started
-   * nothing, so it is not in flight (mergeTasks) and not abortable, and no marker record is
-   * open for it. */
+  /** True while a post-merge review's record waits for its permit: it holds nothing and has
+   * started nothing, so it is not in flight (mergeTasks) and not abortable, and no marker record
+   * is open for it. The reviewer-fix landing is never parked — it starts only once the review
+   * has settled. */
   parked?: boolean;
-  /** True for a post-merge review task, false (undefined) for a gate-then-merge task. A restart
-   * aborts a review at once instead of waiting its hand-off window: a review lands nothing, so
-   * the wait buys only a longer hand-off, and its session is kept for the next generation to
-   * continue (BUGS.md 2026-11-21). */
-  review?: boolean;
 }
 
 /** The per-poll state the pipeline reads from the scheduler, resolved once by the poll loop.
@@ -79,34 +77,38 @@ export interface MergePipelineContext {
  * - `merge`: the one task that writes main — the oldest eligible kept pin, in pin-age order,
  *   gated and merged one at a time through mergeApprovedChange (a rebase and a fast-forward,
  *   no shared check).
- * - `postReview`: the one post-merge review in flight (src/merge/merge-post-review-drain.ts). It
- *   holds a permit but no role, queue entry or the merge slot.
+ * - `reviewFix`: the one post-merge review slot (src/merge/merge-post-review-drain.ts). It holds
+ *   the delegated review run's record while a review runs — the run itself is the author's
+ *   runner's, in the runner's own leased slot (plans/review-as-run.md part 2c) — and then the one
+ *   reviewer-fix landing a `fixed` verdict's settle starts. It holds a permit only while the
+ *   review runs, and no role, queue entry or the merge slot beyond the reviewed author.
  * A role is in at most one of them: its one queued change is held by the one merge task until
  * it settles, so no two tasks ever touch the same worktree or ref. */
 export interface MergePipeline {
   merge: InFlightMerge | null;
-  /** The one post-merge review in flight (src/merge/merge-post-review-drain.ts). It holds a
-   * permit but no role, queue entry or the merge slot. */
-  postReview: InFlightMerge | null;
+  /** The one post-merge review slot (src/merge/merge-post-review-drain.ts): the delegated
+   * review run's record while a review runs, then the reviewer-fix landing a `fixed` verdict's
+   * settle starts. It holds a permit only while the review runs. */
+  reviewFix: InFlightMerge | null;
 }
 
 /** A fresh pipeline: nothing in flight anywhere — no merge holding main, no post-merge review
  * running. The orchestrator builds one per team start (orchestrator.ts). */
 export function newMergePipeline(): MergePipeline {
-  return { merge: null, postReview: null };
+  return { merge: null, reviewFix: null };
 }
 
-/** Every merge task in flight — the merge slot's gate-then-merge task and each post-merge
- * review — for the shutdown and restart waits. A parked post-merge review is not one of them:
- * it has started nothing, and a shutdown (its controller) or a closed start gate (at its grant)
- * settles it without a run. */
+/** Every merge task in flight — the merge slot's gate-then-merge task, a post-merge review's
+ * record, and the reviewer-fix landing a settled `fixed` verdict started — for the shutdown and
+ * restart waits. A parked review record is not one of them: it has started nothing, and a
+ * shutdown (its controller) or a closed start gate (at its grant) settles it without a run. */
 export function mergeTasks(p: MergePipeline): InFlightMerge[] {
-  return [...(p.merge ? [p.merge] : []), ...(p.postReview && !p.postReview.parked ? [p.postReview] : [])];
+  return [...(p.merge ? [p.merge] : []), ...(p.reviewFix && !p.reviewFix.parked ? [p.reviewFix] : [])];
 }
 
 /** Everything `tumwater abort --role` can reach: every task in flight (the one merge slot's
- * task and each post-merge review). A parked post-merge review is out of reach, as a plainly
- * queued entry always was: its change has not started merging. */
+ * task, a post-merge review's record, and the reviewer-fix landing). A parked review record is
+ * out of reach, as a plainly queued entry always was: its change has not started merging. */
 export function abortableMerges(p: MergePipeline): AbortableMerge[] {
   return mergeTasks(p);
 }

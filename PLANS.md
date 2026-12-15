@@ -9,51 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Review as a run, part 2c/5: the delegated start — the drain still starts each owed review, but runs it on the author runner's `reviewRun` arm as a run of kind `review`, the fix landing moves to the pipeline slot renamed for it, and the restart review split goes (planned 2026-12-15 by the plan role; split from the original part 2/5 cutover 2026-12-15 by the plan role per feature's too-large flag; design in plans/review-as-run.md "When a review run starts" and "What the UI gains"; requires Review as a run part 2a/5 landed; touches src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/merge/merge-drain.ts src/run/run-timing.ts src/review/post-merge-review-settle.ts docs/how-it-works.md test/post-merge-review.test.ts test/run-timing-edges.test.ts test/run-timing.test.ts test/merge-pipeline-2.test.ts test/post-merge-review-permit.test.ts)
-
-**Goal.** A post-merge review becomes a run of its author's runner — the role card, runs list,
-logs and abort see it — while the merge pipeline's drain still starts every owed review, one at
-a time as today. This is the first half of the cutover (the feature role flagged the combined
-entry too large for one run on 2026-12-15); the scheduler start and the drain-stop land together
-in "Review as a run, part 2d/5", because landing the drain-stop without the scheduler start
-starves reviews and landing the scheduler start while the drain still starts them double-runs
-them. The run mechanism is "Review as a run, part 2a/5".
-
-**Approach.**
-- **The delegated start.** `drainPostReviews`/`startPostReview` (src/merge/merge-post-review-drain.ts)
-  keep selecting the next `unreviewed` entry and parking for the team permit at `VERIFY_TIER`, but
-  at admission they hand the entry to the author runner's `reviewRun` arm (`RoleRunner.reviewRun` →
-  `reviewRunPhase`, part 2a) instead of running `reviewMergedCommit` in the shared post-review
-  worktree: the review runs in the runner's own leased slot, logs `run_start`/`run_end` with
-  `kind: "review"`, sets `phase`/`reviewing`, and settles through the same hooks. The start waits
-  for the author runner to be idle (the `RoleRunner`'s state reports no run in flight), so a review
-  waits for a busy author's next idle poll instead of rotating a live run's log.
-- **The fix landing slot.** `MergePipeline.postReview` is renamed for what it now holds — one
-  reviewer-fix landing: the settle's `mergeFix` hook starts `mergeReviewerFix` as a task in that
-  slot instead of landing the fix inside the review, and the drain services the slot as it does
-  any pipeline task. The drain still records the in-flight review, so a second review waits for
-  the first to settle, one at a time as today.
-- **The restart.** run-timing.ts's restart review split goes (`stopReviewsForHandoff` and its
-  reviews plumbing): a review run waits or aborts at a restart as any run does, and its entry
-  stays queued with `resume` (INV-BT9's guarantee, now through the run's abort path).
-- **Docs.** docs/how-it-works.md's review paragraph in "The merge pipeline" says who runs a
-  review once this lands.
-
-**Acceptance criteria.**
-- A merged entry's review appears as a run: the runs list and `tumwater logs` show it with
-  `run_start`/`run_end` and `kind: "review"` and the commit, the role card shows `reviewing <sha>`
-  while it runs, and `tumwater abort --role <author>` stops it with the entry kept with `resume`.
-- A test shows the drain starts no review while its author runner is mid-run, and starts it at
-  the next poll once the author is idle — the role log has one writer at a time.
-- A reviewer's fix lands through the renamed pipeline slot and the entry settles `fixed`; the
-  verdict arms, pre-check and merged-tree withholdings, the revision backstop, dropped-review
-  filings and transient failures of test/post-merge-review.test.ts pass re-driven through the
-  review-run path, each with its observable outcome unchanged.
-- A restart with a review in flight stops it as it stops any run and keeps the entry queued with
-  `resume`: test/run-timing-edges.test.ts's restart review split tests are re-driven to that
-  behavior, and test/run-timing.test.ts, test/merge-pipeline-2.test.ts (the no-role start gate
-  reader) and test/post-merge-review-permit.test.ts pass against the delegated start.
-
 ### Review as a run, part 2d/5: the scheduler starts owed review runs and the merge pipeline's drain stops starting reviews (planned 2026-12-15 by the plan role; split from part 2b/5 2026-12-15 by the plan role; design in plans/review-as-run.md "When a review run starts"; requires Review as a run part 2c/5 landed; touches src/scheduling/scheduling.ts src/scheduling/skip.ts src/scheduling/scope.ts src/scheduling/admit.ts src/orchestrator/orchestrator-poll.ts src/orchestrator/orchestrator-scheduling.ts src/orchestrator/orchestrator-launch.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/runner/runner-state-types.ts docs/invariants.md docs/how-it-works.md test/scheduling.test.ts test/orchestrator-launch.test.ts test/post-merge-review.test.ts test/post-merge-review-permit.test.ts)
 
 **Goal.** Owed reviews start from the scheduling pass instead of the drain: a due runner that owns

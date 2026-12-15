@@ -87,8 +87,8 @@ test("a settled merge detaches its shutdown listener: the long-lived stop signal
     // Part 3g/3: the merged change now queues a post-merge review whatever its role, and that
     // review task also wires itself to the long-lived shutdown signal. Wait for it to start and
     // settle so nothing is left wired before the detached-count assertion.
-    await pumpUntil(ctx, pipeline, () => pipeline.postReview !== null, "the post-review to start");
-    await pumpUntil(ctx, pipeline, () => pipeline.postReview === null, "the post-review to settle");
+    await pumpUntil(ctx, pipeline, () => pipeline.reviewFix !== null, "the post-review to start");
+    await pumpUntil(ctx, pipeline, () => pipeline.reviewFix === null, "the post-review to settle");
     assert.equal(
       getEventListeners(shutdown.signal, "abort").length,
       0,

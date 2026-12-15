@@ -43,48 +43,56 @@ test("a restart's hand-off waits for every merge task and names all their roles"
   assert.match(w[0]!, /^restart waiting on the merge in progress for clean, dedupe \(deadline 5s\)$/);
 });
 
-test("a restart stops an in-flight post-merge review at once and keeps its hand-off window for the merge", async () => {
-  // The 2026-11-21 waste: a post-merge review — which lands nothing until its verdict — sat out
-  // the whole hand-off window, was aborted, and started over in a fresh session. The hand-off
-  // stops it at its own controller instead of waiting, and arms no hand-off window for it.
+test("a restart waits an in-flight review task inside its hand-off window like any task", async () => {
+  // The review split is gone (plans/review-as-run.md part 2c): a post-merge review is a run of
+  // its author's runner, so its record in the pipeline is no longer a review-only stop at the
+  // hand-off's start — it waits inside the one announced window like any in-flight task, and the
+  // caller's internal stop is what ends it at the deadline. Its abort path keeps its entry queued
+  // with its session for the next attempt (INV-BT9, pinned by the permit tests), which is the
+  // guarantee the old at-once stop existed to deliver.
   const root = tmpdir();
   let resolveReview!: () => void;
   let resolveMerge!: () => void;
-  const review = { ...standInMerge(new Promise<void>((r) => (resolveReview = r)), ["improve"]), review: true };
+  const review = standInMerge(new Promise<void>((r) => (resolveReview = r)), ["improve"]);
   const mergeTask = standInMerge(new Promise<void>((r) => (resolveMerge = r)), ["clean"]);
   const timers = scriptedTimers();
   let aborts = 0;
-  const drain = drainInFlightWork(root, new Set(), new Set(), [review, mergeTask], true, 5_000, () => void aborts++, timers.after);
-  assert.deepEqual(
-    timers.delays,
-    [MERGE_ABORT_SETTLE_FLOOR_MS, 5_000],
-    "the review is armed only its abort-settle floor; the merge keeps the hand-off window",
-  );
-  assert.equal(review.controller.signal.aborted, true, "the review is stopped as the hand-off begins");
+  let returned = false;
+  const drain = drainInFlightWork(root, new Set(), new Set(), [review, mergeTask], true, 5_000, () => void aborts++, timers.after).then(() => (returned = true));
+  assert.deepEqual(timers.delays, [5_000], "the review task gets the hand-off window like any task — no review-only floor");
+  assert.equal(review.controller.signal.aborted, false, "the review is not stopped at the hand-off's start");
   assert.equal(mergeTask.controller.signal.aborted, false, "the merge is not aborted before its window");
-  assert.equal(aborts, 0, "the review's stop fires its own controller, never the caller's internal stop");
+  assert.equal(aborts, 0);
   resolveReview();
+  await flushImmediate();
+  assert.equal(returned, false, "one task finishing does not end the hand-off");
   resolveMerge();
   await drain;
-  assert.equal(timers.pending(), 0, "both windows were cleared on settle");
+  assert.equal(timers.pending(), 0, "the window was cleared on settle");
   const w = warningMessages(root);
-  assert.equal(w.length, 2, "the review stop is announced alongside the merge wait");
-  assert.match(w[0]!, /^restart: the post-merge review for improve lands nothing, so it stops at once/);
-  assert.match(w[1]!, /^restart waiting on the merge in progress for clean \(deadline 5s\)$/);
+  assert.equal(w.length, 1, "the one merge wait is announced once, naming both roles");
+  assert.match(w[0]!, /^restart waiting on the merge in progress for improve, clean \(deadline 5s\)$/);
 });
 
-test("a restart hands off without waiting on a review run wedged past its abort-settle floor", async () => {
-  // A reviewer run that ignores its abort cannot hold the hand-off open: the review is left
-  // behind exactly as a crash leaves it — its entry stays queued, uncounted, for the next drain.
+test("a wedged review task gets the hand-off window and the settle floor like any task", async () => {
+  // The split's review-only stop is gone: a review task wedged past its abort is the wedged-merge
+  // case — the hand-off window first, the caller's internal stop at its lapse, the abort-settle
+  // floor after, and the hand-off goes ahead without it. The review run's own abort path settles
+  // its entry queued with resume (the permit tests pin that); nothing here is review-specific.
   const root = tmpdir();
-  const review = { ...standInMerge(new Promise<void>(() => {}), ["feature"]), review: true };
+  const review = standInMerge(new Promise<void>(() => {}), ["feature"]);
   const timers = scriptedTimers();
-  const drain = drainInFlightWork(root, new Set(), new Set(), [review], true, 5_000, () => {}, timers.after);
-  assert.deepEqual(timers.delays, [MERGE_ABORT_SETTLE_FLOOR_MS], "the wedged review gets the settle floor, not a hand-off window");
-  assert.equal(review.controller.signal.aborted, true);
+  let aborts = 0;
+  const drain = drainInFlightWork(root, new Set(), new Set(), [review], true, 5_000, () => void aborts++, timers.after);
+  assert.deepEqual(timers.delays, [5_000], "the wedged review task gets the hand-off window, not a review-only settle floor");
+  assert.equal(aborts, 0, "nothing is aborted before the window lapses");
+  timers.fire(); // the window lapses with the task still wedged
+  await flushImmediate();
+  assert.equal(aborts, 1, "the window's lapse stops the task through the caller's internal stop");
+  assert.deepEqual(timers.delays, [5_000, MERGE_ABORT_SETTLE_FLOOR_MS], "the abort's settle window is the floor, not the tiny deadline");
   timers.fire(); // the floor lapses with the run still wedged
   await drain;
-  assert.equal(timers.pending(), 0, "the hand-off armed nothing else behind the wedged review");
+  assert.equal(timers.pending(), 0, "the hand-off armed nothing else behind the wedged task");
 });
 
 /** Make every append to an events feed fail with ENOSPC; returns the undo. */

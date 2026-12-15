@@ -20,8 +20,9 @@ import {
 } from "./post-merge-review.js";
 
 /** The two acts a verdict needs that the settle module owns no business knowing: `mergeFix` lands
- * the reviewer's repair — the drain routes it through mergeReviewerFix today, a review run lands
- * it as an ordinary pinned change — and `fileDropped` files the review the verdict drops at
+ * the reviewer's repair — the drain's hook starts mergeReviewerFix as its own pipeline task (a
+ * review run settles the verdict and ends its run; the landing follows as pipeline work, part
+ * 2c) — and `fileDropped` files the review the verdict drops at
  * POST_REVIEW_FAILURE_LIMIT as ordinary backlog work. */
 export interface PostReviewSettleHooks {
   mergeFix(entry: PostReview, fix: string, reasons: string[]): Promise<void>;

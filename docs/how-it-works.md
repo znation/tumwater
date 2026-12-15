@@ -130,6 +130,13 @@ reads only the live merge pins.)
   later commit, so the gate lets them land and the main watch reports each on main's tip after
   it lands; a markdown-only diff is exempt; and a healthy change passes with no
   model reviewer. Every merged change is judged once, after it lands, by the post-landing review.
+  The review is a run of kind `review` on the runner of the role that authored the commit: the
+  role card shows `reviewing <sha>` while it runs, and the runs list and `tumwater logs` show it
+  as a run beside the authoring ones. The merge pipeline's drain still starts every owed review,
+  one at a time, and waits for its author's runner to be idle before starting one, so a review
+  never shares the role log with a live run; it parks for one `maxConcurrent` permit at the
+  verification tier, ahead of queued role runs, as a merge's gate does. A reviewer's fix lands
+  through the pipeline as its own task, and the reviewed entry settles `fixed` when the fix merges.
   Each reviewer run is capped at `review.timeoutSeconds` (default 900, never above
   `runTimeoutSeconds`; at least 3600 while the reviewer's own model is a free one, since a slower
   free model needs as many turns); under a starved host the budget stretches by the

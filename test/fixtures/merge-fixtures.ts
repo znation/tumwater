@@ -126,16 +126,16 @@ export async function pinChanges(root: string, roles: string[]): Promise<Record<
 export const pinDrained = (root: string, p: MergePipeline, roles: string[]) => () =>
   roles.every((role) => refAbsentFromFiles(root, mergeRefName(role))) && mergeTasks(p).length === 0;
 
-/** Every task still settling — the merge slot's task and the post-merge review included — for a
- * test's cleanup. A busySlot stand-in never settles, so it is skipped: a test that fails before
- * freeing its slot then reports the failure instead of hanging in its finally. The post-merge
- * review starts its pi after the merge that queued it, so a cleanup that restored the fake pi
- * without waiting for it ran the real pi binary past the test's end, holding its file's worker
- * open for minutes. */
+/** Every task still settling — the merge slot's task, a post-merge review's record or the
+ * reviewer-fix landing a `fixed` verdict started — for a test's cleanup. A busySlot stand-in
+ * never settles, so it is skipped: a test that fails before freeing its slot then reports the
+ * failure instead of hanging in its finally. The post-merge review starts its pi after the merge
+ * that queued it, so a cleanup that restored the fake pi without waiting for it ran the real pi
+ * binary past the test's end, holding its file's worker open for minutes. */
 export const allTasks = (p: MergePipeline) =>
   [
     ...(p.merge && !standIns.has(p.merge) ? [p.merge] : []),
-    ...(p.postReview ? [p.postReview] : []),
+    ...(p.reviewFix ? [p.reviewFix] : []),
   ].map((t) => t.promise);
 
 /** A fake reviewer that tells the roles apart by the lease on its pooled checkout (a verification

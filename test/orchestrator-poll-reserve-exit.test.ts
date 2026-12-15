@@ -25,7 +25,7 @@ function ctx(root: string, active: boolean, semaphore = new Semaphore(1)): PollC
     once: new OnceRound([], active),
     roleInFlight: new Set(),
     directorInFlight: new Set(),
-    merges: { merge: null, postReview: null },
+    merges: { merge: null, reviewFix: null },
     semaphore,
     emit: () => {},
   } as unknown as PollContext;
