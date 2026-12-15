@@ -156,6 +156,11 @@ function snapshotPauseFields(
   quiet: ReturnType<typeof quietHoursStatus>,
   now: number,
 ): Partial<StatusSnapshot> {
+  // The open-bugs verdict is loop-invariant across the role rows, so read it once per poll, not
+  // once per row: the bootstrap gate folds the same value once (bootstrap-gates.ts's openBugsNow)
+  // before its hold loop, and openBugs clones the whole `## Open` section — recomputing it inside
+  // the filter below re-cloned that section for every role row on every poll.
+  const openBugsNow = bootstrapNow?.active ? openBugs(root).length > 0 : false;
   return {
     paused: teamPause !== null,
     pausedRoles: markerRoles,
@@ -171,7 +176,7 @@ function snapshotPauseFields(
         : undefined,
     bootstrapHeld:
       bootstrapNow?.active
-        ? roleRows.filter((l) => bootstrapHoldsRole(l.role, openBugs(root).length > 0)).map((l) => l.role)
+        ? roleRows.filter((l) => bootstrapHoldsRole(l.role, openBugsNow)).map((l) => l.role)
         : [],
     budgetPausedRoles,
     // The per-role quiet windows' held roles (PLANS.md quietHoursPerRole): keyed role →
