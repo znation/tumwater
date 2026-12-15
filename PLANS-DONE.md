@@ -5,6 +5,69 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Extend the keys-only field-list check to `tumwater report`'s usage-report `--json` payload: amend the report stanza's --json clause so the collector's payload top-level keys sit in one annotation-aware brace list — `{ days, from, to, role (role only when --role scoped the report), series, totals, coversFullWindow }` — naming the `role` key the clause never mentions — then deepEqual the parsed list against the measured payloads' keys in insertion order, the team report against the list minus the conditional `role` and the `--role`-scoped report against the full list (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests, with no report-stanza or test/report-cli.test.ts overlap — and of the keys-only family's two just-landed siblings, the doctor and start entries (both done and archived 2026-12-15), which took the doctor and start stanzas and test/doctor.test.ts, test/cli-start-once.test.ts, test/cli-start-window.test.ts and test/start-detach.test.ts — same file cli-help-text.ts, different stanzas, no hunk overlap; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to report's usage-report payload — the family's landed entries (init/questions, bug/plan, backlog, history summary, prompt, role, notify --test, the operator acks, diff, reviews, quarantine, logs, retire, salvage, config, wake, issues, reclaim, doctor, start) each took their own command or topic, and the docs-cli-audit-report-* family reads docs/cli.md's Audit row prose, which names no top-level payload keys, never the help topic's brace lists; the family's remaining report documents stay brace-less as deliberate later-entry candidates — the --failures digest at 34 top-level keys with 8 conditionals (FailureReportData) and the --since totals at 51 with 19 (SinceReport) — each exceeding any list the family has landed, and the status payload (65+ top-level keys: 24+ conditional spreads in statusPayload's field-group helpers plus a tail of keys that drop from the JSON when undefined, pausedUntil and scheduledWake among them) is ruled out of the brace-list shape altogether; anchors verified at main aaa6f8e78 — collectReport's return literal (src/report/report-data.ts — days, from, to, the role spread gated on bases, series, totals, coversFullWindow), the ReportData interface (src/report/report-types.ts), the report stanza's --json clause and the four report stanzas' zero brace spans (src/cli/cli-help-text.ts), helpTopic joining the four report stanzas (src/cli/cli-help.ts), test/report-cli.test.ts's "--json" section fixture (makeRepo, writeEvents, writeBacklogFile, runCli) and its scoped day-form runs, parseHelpBraceList in test/helpers/help-brace-lists.ts, assertFieldListDrift in test/helpers/field-list-drift.ts, oneLine in test/helpers/oracles.ts, test/help.test.ts's report topic pins matching only the synopsis lines, and docs/cli.md's Audit row's keyless "tumwater report --json (the --days/--since/--failures reports as JSON, for scripts)") — done 2026-12-15 by the feature role
+
+**Goal.** The keys-only family's guarantee — a help topic's field list deepEqualed against the
+payload keys the command actually emits, so a field added without its help list fails the suite —
+reaches every `--json` command except report's usage document: the report stanza's --json clause
+describes the payload only as "the collector's own payload, not the Markdown render", naming none
+of its top-level keys, and the payload's one conditional top-level key, `role` — the scoped base
+roles comma-joined, spread in only when --role named a scope (collectReport's bases gate) — is
+named nowhere in the stanza. The shape is tested field-by-field and never as a key set tied to the
+help: test/report-cli.test.ts's "report --json --days prints the collector's payload; the Markdown
+render is untouched" asserts days/from/to and totals values, and deepEquales the whole parsed
+object against collectReport's own return, which moves with the code — so a top-level key added,
+renamed or dropped in collectReport passes every test today, and nothing compares the stanza to
+the payload. The usage document is the family's smallest remaining shape: seven top-level keys with
+one conditional, the payload's other conditionals (mergeFailed, heldByRoleCapMs, heldByProviderMs
+and the like) nested inside totals, which the stanza already describes key by key.
+
+**Approach.** Measure first — collectReport's return literal (src/report/report-data.ts) builds
+the payload in this order: days, from, to, the `role` spread gated on bases (present only in the
+--role-scoped form), series, totals, coversFullWindow — so the team form measures [days, from, to,
+series, totals, coversFullWindow] and the scoped form [days, from, to, role, series, totals,
+coversFullWindow]; the ReportData interface (src/report/report-types.ts) declares the same set with
+role optional. Amend src/cli/cli-help-text.ts's report stanza --json clause: "the collector's own
+payload, not the Markdown render" becomes "the collector's own payload, not the Markdown render —
+{ days, from, to, role (role only when --role scoped the report), series, totals,
+coversFullWindow }", the (…) annotation starting with the key it names so parseHelpBraceList rides
+`role` in `conditional`, keeping the clause's frame and every other clause's wording; the four
+report stanzas then carry exactly one brace list between them (they carry zero today), so the
+topic's `/\{([^{}]*)\}/g` matches are exactly one list. In test/report-cli.test.ts, beside the
+existing "--json" section tests, one test that: imports helpTopic (../src/cli/cli-help.js), adds
+oneLine to the file's existing ./helpers/oracles.js import, and imports parseHelpBraceList from
+./helpers/help-brace-lists.js and assertFieldListDrift from ./helpers/field-list-drift.js; counts
+the topic's brace-list matches exactly one (a stanza rewording that breaks the extraction fails
+loudly, never passing silently); deepEquals the list's keys minus its conditional set, through
+assertFieldListDrift's shared drift message, against the measured Object.keys of `runCli(root,
+"report", "--json", "--days", "4")` on the section's existing makeRepo/writeEvents/writeBacklogFile
+fixture — the team arm, no `role` key — and against the Object.keys of `runCli(root, "report",
+"--role", "feature", "--json", "--days", "2")`, the JSON twin of the file's existing scoped day-form
+runs; deepEquals the list's conditional set against exactly [role]. docs/cli.md's Audit row names
+no top-level payload keys ("tumwater report --json (the --days/--since/--failures reports as JSON,
+for scripts)") and the docs-cli-audit-report-* pins read that row, never the topic — the docs file
+is untouched, and so are the --failures digest and --since totals documents (their stanzas stay
+brace-less; each is a later-entry candidate at 34 and 51 top-level keys, with 8 and 19
+conditionals).
+
+**Files touched.** src/cli/cli-help-text.ts test/report-cli.test.ts
+
+**Acceptance criteria.**
+- oneLine(helpTopic("report")) carries exactly one brace list: the topic's `/\{([^{}]*)\}/g`
+  matches count exactly one, and parseHelpBraceList over them yields keys [days, from, to, role,
+  series, totals, coversFullWindow] with the conditional set exactly [role].
+- The team `tumwater report --json --days 4` run's payload keys deepEqual [days, from, to, series,
+  totals, coversFullWindow] and the `--role feature`-scoped run's keys deepEqual [days, from, to,
+  role, series, totals, coversFullWindow] — both through assertFieldListDrift's shared drift
+  message, which names help vs code on any difference in either arm.
+- A top-level payload key added, renamed or dropped in collectReport without a stanza amendment —
+  a new top-level field, `role` renamed — reddens the new test, the failure naming the drifted
+  list.
+- The report stanza's totals prose (the heldByRoleCapMs/heldByProviderMs clauses), the
+  -f/--follow clause and the three sibling report stanzas keep their wording; test/help.test.ts's
+  report topic pins (the synopsis matches) and test/report-cli.test.ts's existing --json tests pass
+  unchanged; docs/cli.md and docs/invariants.md are untouched.
+
 ### Review as a run, part 2c/5: the delegated start — the drain still starts each owed review, but runs it on the author runner's `reviewRun` arm as a run of kind `review`, the fix landing moves to the pipeline slot renamed for it, and the restart review split goes (planned 2026-12-15 by the plan role; split from the original part 2/5 cutover 2026-12-15 by the plan role per feature's too-large flag; design in plans/review-as-run.md "When a review run starts" and "What the UI gains"; requires Review as a run part 2a/5 landed; touches src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/merge/merge-drain.ts src/run/run-timing.ts src/review/post-merge-review-settle.ts docs/how-it-works.md test/post-merge-review.test.ts test/run-timing-edges.test.ts test/run-timing.test.ts test/merge-pipeline-2.test.ts test/post-merge-review-permit.test.ts; touches extended by the build to docs/invariants.md — INV-BL2's guarantee, Binds and the two renamed Pinned-by titles follow the deleted restart split, and INV-BT7's and INV-BT9's Binds follow the fold and the abort path to the review-run arm — and to test/fixtures/review-run-fixtures.ts, test/fixtures/merge-fixtures.ts, test/merge-drain.test.ts, test/merge-pipeline.test.ts and test/orchestrator-poll-reserve-exit.test.ts, which carry the shared review-run fake the drain-driven tests build on and the postReview slot's rename) — done 2026-12-15 by the feature role
 
 **Goal.** A post-merge review becomes a run of its author's runner — the role card, runs list,

@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import { collectReport } from "../src/report/report-data.js";
 import { collectReportSince } from "../src/report/report-since-data.js";
 import { renderReportMarkdown } from "../src/report/report-render.js";
-import { atLocalTs as at, dayKey, HOUR, ago, todayTs } from "./helpers/oracles.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { atLocalTs as at, dayKey, HOUR, ago, todayTs, oneLine } from "./helpers/oracles.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { makeRepo, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { cli, runCli } from "./helpers/cli-harness.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 
 // The `tumwater report` CLI entry point and its --json payloads (see report.test.ts for the
 // split): the window bound, the collectors' payloads with their merge fields, and the merge
@@ -77,6 +80,56 @@ test("report --json --days prints the collector's payload; the Markdown render i
   const help = await runCli(root, "help", "report");
   assert.equal(help.code, 0);
   assert.match(help.out, /--json/);
+});
+
+// The keys-only family's drift check for the usage report's --json document: the report
+// stanza's --json clause carries the collector payload's seven top-level keys in one
+// brace list, with `role` — the scoped base roles, comma-joined, spread in only when
+// --role named a scope (collectReport's bases gate) — as its one annotated conditional.
+// Both payload forms deepEqual their measured keys against the list in insertion order:
+// the team form against the keys minus the conditional, the scoped form against the
+// full list. A top-level key added, renamed or dropped in collectReport without a stanza
+// amendment reddens this through the drift message.
+test("report --json's help brace list deepEquales both payload forms' keys", async () => {
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: at(3), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 500, costUsd: 0.5 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: at(0), loop: "bugfix", type: "run_end", run: 2, result: "no_change", tokens: 42 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  writeBacklogFile(root, "PLANS.md", [
+    { heading: "## Planned" },
+    { heading: "## Done", body: `- Epitaph (planned 2026-09-01, done ${dayKey(at(0))}; commit abc)` },
+  ]);
+
+  // The four report stanzas carry exactly one brace list between them, so the topic's
+  // matches are exactly one — a rewording that breaks the extraction fails loudly here.
+  const topic = oneLine(helpTopic("report")!);
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 1,
+    `help report carries ${lists.length} brace lists, expected exactly one`,
+  );
+  const list = parseHelpBraceList(lists[0]![1]!);
+  assert.deepEqual(list.conditional, ["role"]);
+  const teamKeys = list.keys.filter((key) => !list.conditional.includes(key));
+
+  const teamRun = await runCli(root, "report", "--json", "--days", "4");
+  assert.equal(teamRun.code, 0);
+  assertFieldListDrift(
+    "help report's --json brace list",
+    "a `report --json --days 4` run's payload keys",
+    teamKeys,
+    Object.keys(JSON.parse(teamRun.out)),
+  );
+
+  const scopedRun = await runCli(root, "report", "--role", "feature", "--json", "--days", "2");
+  assert.equal(scopedRun.code, 0);
+  assertFieldListDrift(
+    "help report's --json brace list",
+    "a `report --role feature --json --days 2` run's payload keys",
+    list.keys,
+    Object.keys(JSON.parse(scopedRun.out)),
+  );
 });
 
 test("report --since --role omits Estimated by role when the scoped role spent none", async () => {

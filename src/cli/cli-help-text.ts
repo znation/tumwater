@@ -85,7 +85,9 @@ Usage:
                                    carries heldByProviderMs only when non-empty, team-only so
                                    scoped reports omit it), absent when none was held;
                                    --json prints machine-readable usage data — the
-                                   collector's own payload, not the Markdown render;
+                                   collector's own payload, not the Markdown render —
+                                   { days, from, to, role (role only when --role scoped
+                                   the report), series, totals, coversFullWindow };
                                    -f/--follow repaints the report, or with --failures the
                                    failure digest, every couple of seconds until Ctrl+C or the
                                    process that started it exits, so a backgrounded follow does
