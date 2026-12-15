@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
 import { tsFilesUnder } from "./helpers/ts-files.js";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 
 // Comments in this tree wrap at 100 columns; code lines have no limit. This test makes that
 // a deterministic gate: a new long comment line fails the commit that adds it, and the clean
@@ -76,10 +76,9 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `over-wide or nested comment: ${offender}`);
     });
   }
-  // Emit one machine-readable offender line (policy-offenders.ts) before the assertion fails, so
-  // the check's complete output carries the offender list as well as this diff — how a later
-  // attribution tells a change's new offender from a base's or main's old one (BUGS.md 2026-11-08).
-  for (const offender of offenders) console.log(policyOffenderLine(POLICY_TITLE, offender));
+  // The offender lines themselves (policy-offenders.ts) print before the assertion fails, so
+  // the check's complete output carries the list as well as this diff (BUGS.md 2026-11-08).
+  reportPolicyOffenders(POLICY_TITLE, offenders);
   assert.deepEqual(offenders, []);
 });
 

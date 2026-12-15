@@ -21,7 +21,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 import { FINISHED_PLAN_RE, FIXED_DATE_RE, isRetiredTitle } from "../src/backlog/backlog.js";
 import { parseEntryDetails } from "../src/backlog/backlog-md.js";
 import { finishedKey } from "../src/stage/stage-backlog-checks.js";
@@ -180,9 +180,7 @@ test(POLICY_TITLE, () => {
     ...liveArchiveDuplicateFindings(fileUnder(root, "PLANS.md"), fileUnder(root, "PLANS-DONE.md"), PLAN_PAIR),
     ...liveArchiveDuplicateFindings(fileUnder(root, "BUGS.md"), fileUnder(root, "BUGS-FIXED.md"), BUG_PAIR),
   ];
-  // Emit one machine-readable offender line each (policy-offenders.ts), so the complete output
-  // also carries the offender list alongside this diff.
-  for (const hit of hits) console.log(policyOffenderLine(POLICY_TITLE, hit));
+  reportPolicyOffenders(POLICY_TITLE, hits);
   assert.deepEqual(
     hits,
     [],

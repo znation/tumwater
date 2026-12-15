@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 import { PLACEHOLDER_FILES, placeholderSections } from "../src/stage/stage-backlog-checks.js";
 import { plural } from "../src/text/phrases.js";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
@@ -117,9 +117,7 @@ test(POLICY_TITLE, () => {
   for (const file of PLACEHOLDER_FILES) {
     hits.push(...strayPlaceholderFindings(file, fileUnder(root, file)));
   }
-  // Emit one machine-readable offender line each (policy-offenders.ts), so the complete output
-  // also carries the offender list alongside this diff.
-  for (const hit of hits) console.log(policyOffenderLine(POLICY_TITLE, hit));
+  reportPolicyOffenders(POLICY_TITLE, hits);
   assert.deepEqual(
     hits,
     [],

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { repoRoot } from "./helpers/repo-root.js";
 import { tsFilesUnder } from "./helpers/ts-files.js";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 
 // A deterministic unused-export check: tsconfig's noUnusedLocals does not cover exports, so an
 // exported symbol nothing outside its own file uses would otherwise cost a clean run per case.
@@ -118,9 +118,7 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `export with no user outside its own file: ${entry}`);
     });
   }
-  // Emit one machine-readable offender line each (policy-offenders.ts), so the complete output
-  // also carries the offender list alongside this diff (BUGS.md 2026-11-08).
-  for (const entry of unexpected) console.log(policyOffenderLine(POLICY_TITLE, entry));
+  reportPolicyOffenders(POLICY_TITLE, unexpected);
   assert.deepEqual(
     unexpected,
     [],

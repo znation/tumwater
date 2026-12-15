@@ -13,7 +13,7 @@ import ts from "typescript";
 
 import { repoRoot } from "./helpers/repo-root.js";
 import { LEGACY_FILES, exemptLines } from "./helpers/legacy-files.js";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 
 interface RetiredFamily {
   family: string;
@@ -234,9 +234,7 @@ test(POLICY_TITLE, () => {
       assert.ok(false, `retired name: ${hit}`);
     });
   }
-  // Emit one machine-readable offender line each (policy-offenders.ts), so the complete output
-  // also carries the offender list alongside this diff (BUGS.md 2026-11-08).
-  for (const hit of hits) console.log(policyOffenderLine(POLICY_TITLE, hit));
+  reportPolicyOffenders(POLICY_TITLE, hits);
   assert.deepEqual(hits, [], `retired names (rename them; never exempt a missed rename):\n${hits.join("\n")}`);
 });
 

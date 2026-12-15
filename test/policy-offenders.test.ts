@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   parsePolicyOffenders,
   policyOffenderLine,
+  reportPolicyOffenders,
   POLICY_OFFENDER_PREFIX,
 } from "../src/build/policy-offenders.js";
 
@@ -18,6 +19,31 @@ test("policyOffenderLine prints the prefix, the exact title and the offender, ta
     policyOffenderLine(title, "src/a.ts:10 (cols)"),
     `${POLICY_OFFENDER_PREFIX}\t${title}\tsrc/a.ts:10 (cols)`,
   );
+});
+
+test("reportPolicyOffenders prints one line per offender, in order, under the scan's title", (t) => {
+  const printed: string[] = [];
+  t.mock.method(console, "log", (line: string) => {
+    printed.push(line);
+  });
+  reportPolicyOffenders("scan A", ["src/a.ts:1 (cols)", "src/b.ts:2 (cols)"]);
+  assert.deepEqual(printed, [
+    policyOffenderLine("scan A", "src/a.ts:1 (cols)"),
+    policyOffenderLine("scan A", "src/b.ts:2 (cols)"),
+  ]);
+  // The parse reads back exactly what the scans' report call printed.
+  assert.deepEqual(parsePolicyOffenders(printed.join("\n")), {
+    "scan A": ["src/a.ts:1 (cols)", "src/b.ts:2 (cols)"],
+  });
+});
+
+test("reportPolicyOffenders of an empty list prints nothing", (t) => {
+  const printed: string[] = [];
+  t.mock.method(console, "log", (line: string) => {
+    printed.push(line);
+  });
+  reportPolicyOffenders("scan A", []);
+  assert.deepEqual(printed, []);
 });
 
 test("parsePolicyOffenders returns title-keyed lists in output order, deduplicated", () => {

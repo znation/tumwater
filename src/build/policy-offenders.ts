@@ -21,6 +21,14 @@ export function policyOffenderLine(testTitle: string, offender: string): string 
   return `${POLICY_OFFENDER_PREFIX}\t${testTitle}\t${offender}`;
 }
 
+/** Print one POLICY_OFFENDER_PREFIX line per offender under `testTitle`, before the scan's own
+ * assertion fails, so the check's complete output carries the machine-readable offender list
+ * alongside the assertion diff — how a later attribution tells a change's new offender from a
+ * base's or main's old one (BUGS.md 2026-11-08). Every policy scan reports through this. */
+export function reportPolicyOffenders(testTitle: string, offenders: readonly string[]): void {
+  for (const offender of offenders) console.log(policyOffenderLine(testTitle, offender));
+}
+
 /** Parse a check's complete output into the offender lists its policy scans reported: title-keyed,
  * in output order, deduplicated (a repeated offender for one title is listed once); lines without
  * the prefix are ignored, as are prefixed lines missing a tab or an offender. */

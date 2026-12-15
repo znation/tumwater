@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 import assert from "node:assert/strict";
 
 test("a test process that used tmpdir() leaves no temp dir behind at exit", () => {
@@ -68,7 +68,7 @@ test(TMPDIR_GUARD_TITLE, () => {
   }
   // And one machine-readable offender line each (policy-offenders.ts), so the check's complete
   // output carries the offender list beside this diff (BUGS.md 2026-11-08).
-  for (const offender of offenders) console.log(policyOffenderLine(TMPDIR_GUARD_TITLE, offender));
+  reportPolicyOffenders(TMPDIR_GUARD_TITLE, offenders);
   assert.deepEqual(offenders, [],
     `temp dirs created outside the per-run root leak into the system temp dir; use tmpdir() from fixtures/repo-fixtures.ts in: ${offenders.join(", ")}`);
 });

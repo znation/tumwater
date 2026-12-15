@@ -17,7 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { policyOffenderLine } from "../src/build/policy-offenders.js";
+import { policyOffenderLine, reportPolicyOffenders } from "../src/build/policy-offenders.js";
 import { repoRoot } from "./helpers/repo-root.js";
 
 /** The lines between a doc's H1 and its first `## ` heading: the block its status clause lives
@@ -129,9 +129,7 @@ test(POLICY_TITLE, () => {
     const md = fs.readFileSync(path.join(dir, name), "utf8");
     hits.push(...staleHeaderFindings(`plans/${name}`, md, doneMd));
   }
-  // Emit one machine-readable offender line each (policy-offenders.ts), so the complete output
-  // also carries the offender list alongside this diff (BUGS.md 2026-11-08).
-  for (const hit of hits) console.log(policyOffenderLine(POLICY_TITLE, hit));
+  reportPolicyOffenders(POLICY_TITLE, hits);
   assert.deepEqual(hits, [], `stale design-doc status clauses (update the header's clause):\n${hits.join("\n")}`);
 });
 
