@@ -2,7 +2,7 @@ import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 import type { StatusSnapshot } from "../status/status-types.js";
-import { CUT_OFF_STREAK_WARN, FRICTION_STREAK_WARN, REVERTED_STREAK_WARN, errorStreakAtWarn, QUIET_KILL_RESUME_LIMIT } from "../run/run-apply.js";
+import { CUT_OFF_STREAK_WARN, FRICTION_STREAK_WARN, REVERTED_STREAK_WARN, onErrorStreak } from "../run/run-apply.js";
 import { readLiveProgress, type LiveProgress } from "./progress-data.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
@@ -83,20 +83,6 @@ export function restingStreakSuffix(s: { cutOffStreak?: number; noChangeStreak?:
     if (streak >= 2) parts.push(`no change ×${streak}`);
   }
   return parts.length === 0 ? "" : " · " + parts.join(" · ");
-}
-
-/** One role's failure-streak tell: an error streak at the warning threshold, or a quiet-kill
- * streak at the give-up threshold (run-apply.ts's ERROR_STREAK_WARN and QUIET_KILL_RESUME_LIMIT) —
- * the exact condition heldPhase renders as "failing". Split out so the team alert
- * (team-alert-status.ts) and both dashboards key their red "failing run after run" banner on the
- * streak itself rather than on the rendered phase: an in-flight run hides the streak behind a
- * `working`/`merge` label, but the alert must stay up while the role's next run is in flight and
- * clear only when the streak resets (BUGS.md 2026-10-14). */
-export function onErrorStreak(s: Pick<RunnerState, "consecutiveErrors" | "lastResult" | "quietKillStreak">): boolean {
-  return (
-    errorStreakAtWarn(s) ||
-    (s.lastResult === "quiet_killed" && (s.quietKillStreak ?? 0) >= QUIET_KILL_RESUME_LIMIT)
-  );
 }
 
 /** The role's state label — the one precedence ladder shared by the status table and both

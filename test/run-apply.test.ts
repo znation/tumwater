@@ -4,6 +4,7 @@ import {
   applyMergeOutcome,
   applyRunOutcome,
   ERROR_STREAK_WARN,
+  onErrorStreak,
   QUIET_KILL_RESUME_LIMIT,
 } from "../src/run/run-apply.js";
 import {
@@ -993,4 +994,34 @@ test("applyRunOutcome: an error after idle backoff caps at the error ceiling, an
     applyRunOutcome(z, cfg, "feature", { result });
     assert.equal(z.backoffSeconds, 0, `${result} zeroes the backoff`);
   }
+});
+
+test("onErrorStreak: the failing tell fires at either threshold and at neither below them", () => {
+  const base = { lastResult: "no_change" as const, consecutiveErrors: 0, quietKillStreak: 0 };
+  assert.equal(onErrorStreak(base), false, "a healthy role is not failing");
+  assert.equal(
+    onErrorStreak({ ...base, consecutiveErrors: ERROR_STREAK_WARN }),
+    true,
+    "an error streak at the warn bar fires",
+  );
+  assert.equal(
+    onErrorStreak({ ...base, consecutiveErrors: ERROR_STREAK_WARN - 1 }),
+    false,
+    "an error streak one below the warn bar does not",
+  );
+  assert.equal(
+    onErrorStreak({ ...base, lastResult: "quiet_killed", quietKillStreak: QUIET_KILL_RESUME_LIMIT }),
+    true,
+    "a quiet-kill streak at the give-up threshold fires",
+  );
+  assert.equal(
+    onErrorStreak({ ...base, lastResult: "quiet_killed", quietKillStreak: QUIET_KILL_RESUME_LIMIT - 1 }),
+    false,
+    "a quiet-kill streak one below the threshold does not",
+  );
+  assert.equal(
+    onErrorStreak({ ...base, lastResult: "error", quietKillStreak: QUIET_KILL_RESUME_LIMIT }),
+    false,
+    "a quiet-kill streak without a quiet_killed last result does not fire",
+  );
 });

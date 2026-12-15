@@ -14,7 +14,8 @@ import { scopeSnapshotToRoles, snapshot } from "../status/status-data.js";
 import type { StatusSnapshot } from "../status/status-types.js";
 import { buildLabel } from "../build/build-info.js";
 import { bootstrapBadge, buildBadge, budgetBadge, diskBadge, mergeBadge, mainCheckBadge, mainCountsFragment, ciParityBadge, ciParityTone, remoteCiBadge, remoteCiTone, qaBadge, qaBadgeTone, permitsBadge, checksBadge, quietBadge, restartHoldText, runWindowBadge, workspacesBadge } from "./badges.js";
-import { isActivePhase, promptCell, roleRowCells, onErrorStreak } from "./status-model.js";
+import { isActivePhase, promptCell, roleRowCells } from "./status-model.js";
+import { onErrorStreak } from "../run/run-apply.js";
 import { yieldMultiplierFor } from "../scheduling/backoff.js";
 import { teamAlerts } from "./team-alerts.js";
 import { teamLiveness } from "../team/team-liveness.js";
@@ -52,7 +53,7 @@ type RoleLive = ReturnType<typeof roleRowCells>["live"];
 function roleIdentityFields(s: RoleState) {
   return {
     role: s.role,
-    // The role's own failure-streak tell (onErrorStreak, status-model.ts): the red
+    // The role's own failure-streak tell (onErrorStreak, run-apply.ts): the red
     // "failing run after run" alert keys on this rather than the rendered phase, so it
     // stays up while the role's next run is in progress (phase reads "working") and clears only
     // when the streak resets (BUGS.md 2026-10-14).

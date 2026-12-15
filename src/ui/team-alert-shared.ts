@@ -32,7 +32,7 @@ export interface TeamAlert {
 }
 
 /** The role facts teamAlerts reads: whether the role's OWN failure streak is at or past the
- * alert threshold (onErrorStreak, src/ui/status-model.ts) — the tell the red "failing run
+ * alert threshold (onErrorStreak, src/run/run-apply.ts) — the tell the red "failing run
  * after run" banner keys on, independent of the rendered phase, so the alert stays up while
  * the role's next run is in progress (its phase reads "working") and clears only once the streak
  * resets; plus its rendered phase (for the main-red and stuck banners), whether it is in

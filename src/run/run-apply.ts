@@ -51,9 +51,10 @@ export function clearSupersededRejection(s: RunnerState): void {
 export const ERROR_STREAK_WARN = 3;
 
 /** Whether a role's consecutive-error count is at or past the warn bar (ERROR_STREAK_WARN) —
- * the "failing" predicate the status phase cell (status-model.ts's onErrorStreak), the status
- * poll's slot-demand read (status-roles.ts), and the doctor's error-streaks check
- * (doctor-holds.ts) each test, so the threshold comparison cannot drift between them. The
+ * the "failing" predicate onErrorStreak (below) composes with the quiet-kill threshold for the
+ * status phase cell, both dashboards, and the status poll's slot-demand read, and the doctor's
+ * error-streaks check (doctor-holds.ts) tests directly, so the threshold comparison cannot
+ * drift between them. The
  * `=== ERROR_STREAK_WARN` crossing edges (run-finalize.ts, merge-slot.ts) are a different
  * comparison (the single run that reached the bar, not the at-or-past state) and stay
  * inline. */
@@ -102,6 +103,21 @@ export const FRICTION_STREAK_WARN = 2;
  * consumed 44% of the team over two days). Mirrors CUT_OFF_RESUME_LIMIT; the streak itself
  * keeps counting (RunnerState.quietKillStreak) so one warning per episode can be raised. */
 export const QUIET_KILL_RESUME_LIMIT = 3;
+
+/** One role's failure-streak tell: an error streak at the warning threshold, or a quiet-kill
+ * streak at the give-up threshold (QUIET_KILL_RESUME_LIMIT) — the exact condition heldPhase
+ * (status-model.ts) renders as "failing". Split out so the team alert (team-alert-status.ts),
+ * both dashboards (status-payload.ts, status-render.ts), and the status poll's surplus-runner
+ * filter (status-roles.ts) key their red "failing run after run" banner on the streak itself
+ * rather than on the rendered phase: an in-flight run hides the streak behind a
+ * `working`/`merge` label, but the alert must stay up while the role's next run is in flight
+ * and clear only when the streak resets (BUGS.md 2026-10-14). */
+export function onErrorStreak(s: Pick<RunnerState, "consecutiveErrors" | "lastResult" | "quietKillStreak">): boolean {
+  return (
+    errorStreakAtWarn(s) ||
+    (s.lastResult === "quiet_killed" && (s.quietKillStreak ?? 0) >= QUIET_KILL_RESUME_LIMIT)
+  );
+}
 
 /** Bump a streak counter to `current + 1` when `hit`, and reset it to 0 otherwise — the one
  * home of the shared streak shape in applyRunOutcome (cut-off, quiet-kill, no-change, skipped,

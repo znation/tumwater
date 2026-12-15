@@ -58,7 +58,7 @@ test("collectRoleRows keeps a surplus runner's row while paused or on an error s
   rows = collectRoleRows(repo, cfg, slots, modelsFile, empty);
   assert.ok(rows.some((r) => r.role === "feature-3"), "an error-streak surplus runner keeps its row");
   // A quiet-kill streak at the give-up threshold keeps the row too — the other half of
-  // onErrorStreak, the exact condition the failing-run alert keys on (status-model.ts).
+  // onErrorStreak, the exact condition the failing-run alert keys on (run-apply.ts).
   saveRunnerState(repo, {
     ...freshRunnerState("feature-3"),
     lastResult: "quiet_killed",
