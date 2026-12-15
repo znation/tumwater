@@ -5,6 +5,30 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Review as a run, part 1/5: the post-merge review body takes its worktree and its settle hooks from its caller, with no change in behavior (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "The decision" and "Order"; independent; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/merge/merge-post-review-drain.ts src/merge/merge-post-review-fix.ts test/post-merge-review.test.ts; touches extended by the build to src/doctor/doctor-activity-checks.ts src/doctor/doctor-backlog.ts src/team/team-hold.ts test/docs-how-it-works-interruptions.test.ts docs/invariants.md — the comments and Binds pointers naming the moved symbols — and the design's `landFix` hook is built as `mergeFix` because the vocabulary scan retires `land`) — done 2026-12-15 by the feature role
+
+**Goal.** One review body that both today's drain and part 2's review run can call. Today
+`reviewMergedCommit` owns the shared post-review worktree (`useWorktree` over
+`postReviewWorktreePath`), and `settlePostReviewOutcome` lives in the drain module, typed on
+`MergePipelineContext`. Neither can be reused by a runner.
+
+**Approach.**
+- `reviewMergedCommit` takes the directory to review in from its caller and no longer calls
+  `useWorktree`. The drain wraps its call, and the fix landing that follows, in the same
+  `useWorktree(postReviewWorktreePath(root))` hold it has today, so nothing can reuse the worktree
+  between the reviewer's edit and the commit that captures it.
+- Move `settlePostReviewOutcome` and `fileDroppedReview` into a new
+  src/review/post-merge-review-settle.ts. The settle takes a small hooks object, `{ landFix(entry,
+  fix, reasons), fileDropped(entry, detail) }`, instead of the pipeline context. The drain passes
+  hooks that call `mergeReviewerFix` and the moved `fileDroppedReview`.
+- Every verdict arm keeps its exact behavior; only homes and signatures move.
+
+**Acceptance criteria.**
+- The existing post-merge review tests pass with import and signature updates only, and no
+  assertion changes.
+- `grep -n "useWorktree" src/review/post-merge-review.ts` prints nothing.
+- src/review/post-merge-review-settle.ts imports nothing from src/merge/.
+
 ### Delete the two stale `queue --json` rename-table rows that survived the command's removal: plans/terminology.md's Script interfaces table and docs/glossary.md's Older names → Script interfaces table still map the `queue --json` script interface of a command that no longer exists (the command went with Subtract part 3d/7, 912dd8441, done 2026-11-08; the reviewer fix c4b8bd13c and the done 2026-12-15 six-site repair both grepped "tumwater queue" with the prefix, and both rows name the command bare — delete both rows; no pin reads either subtable) (planned 2026-12-15 by the plan role; independent — the entry takes plans/terminology.md and docs/glossary.md only, and no Review as a run part's touches list names either file) — done 2026-12-15 by the feature role
 
 **Goal.** `tumwater queue` listed the merge queue and steered it (`--cancel`, `--top`); Subtract

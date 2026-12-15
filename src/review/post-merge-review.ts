@@ -1,7 +1,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { compareCodeUnits, increment } from "../collections.js";
-import { postReviewLockPath, postReviewPath, postReviewWorktreePath, nativeLogPath, piLogPath, reviewRunSessionDir, reviewFixRef } from "../paths.js";
+import { postReviewLockPath, postReviewPath, nativeLogPath, piLogPath, reviewRunSessionDir, reviewFixRef } from "../paths.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { reviewConfig, reviewRunConfig } from "../config/config-views.js";
 import { sampleHostLoad } from "../build/host-sleep.js";
@@ -15,7 +15,6 @@ import { isJsonObject } from "../files/json-object.js";
 import { git, gitCouldNotStart, gitTry, gitTryOrEmpty } from "../git/git-run.js";
 import { commitAll, deleteRef, setRef } from "../git/git.js";
 import { ensureDetachedWorktree } from "../git/worktree.js";
-import { useWorktree } from "../git/worktree-use.js";
 import { readPrinciples } from "../prompt/principles.js";
 import { buildReviewPrompt } from "../prompt/gate-prompts.js";
 import { shortSha } from "../text/format.js";
@@ -271,6 +270,20 @@ export function settlePostReview(root: string, commit: string, next: PostReview 
   );
 }
 
+/** Whether an entry still awaits its review. A `fixed` entry is a settled record naming both shas
+ * (the reviewed commit and its landed fix); a rejected one is terminal too — the reviewer proposed
+ * no fix, or its pre-check withheld the one it proposed — so neither is ever re-reviewed (Forward
+ * never back 1a/6). An entry still inside its transient-failure backoff (`notBeforeMs` in the
+ * future) is not reviewable yet either: the last review run ended on a provider failure and the
+ * team is re-probing the wall on a schedule, not every poll (BUGS.md 2026-11-16), so the drain
+ * skips it until the deadline passes and picks the next due entry — a later entry's review still
+ * runs, only the wall-fed one waits. */
+export function unreviewed(e: PostReview): boolean {
+  if (e.rejected !== undefined || e.fixed !== undefined) return false;
+  if (e.notBeforeMs !== undefined && e.notBeforeMs > Date.now()) return false;
+  return true;
+}
+
 /** What a post-merge review (`reviewMergedCommit`) found — the verdict the drain settles the
  * entry against, one arm per shape: `approve`/`reject` carry the reviewer's recorded reasons;
  * `fixed` is the reviewer's repair landed as a fix commit (its sha, for the drain to land on
@@ -406,17 +419,20 @@ function reviewerSlowFree(root: string, config: TumwaterConfig): boolean {
 }
 
 /** Review the merged commit C: the usual reviewer prompt over `git diff C^ C`, run in a detached
- * checkout of C. Logs `review_start` and `review_verdict` / `review_rejected` with
- * `afterMerge: true`. A diff git fails to produce is a failed review with no reviewer run: read
- * as empty, the reviewer approved a commit it never saw. Throws only when git could not start
- * (gitCouldNotStart), which says nothing about C, so the caller keeps the entry as it was for
- * the next poll instead of counting a failed run toward dropping it. */
+ * checkout of C in `reviewDir`, the directory the caller names and holds — the drain holds the
+ * post-review worktree across this call and the settle that may land its fix, a review run holds
+ * its own leased slot (plans/review-as-run.md part 1). Logs `review_start` and `review_verdict` /
+ * `review_rejected` with `afterMerge: true`. A diff git fails to produce is a failed review with
+ * no reviewer run: read as empty, the reviewer approved a commit it never saw. Throws only when
+ * git could not start (gitCouldNotStart), which says nothing about C, so the caller keeps the
+ * entry as it was for the next poll instead of counting a failed run toward dropping it. */
 export async function reviewMergedCommit(
   root: string,
   config: TumwaterConfig,
   entry: PostReview,
   runGatePi: GateRunsPi["runGatePi"],
   signal: AbortSignal | undefined,
+  reviewDir: string,
   slowReviewer?: boolean,
 ): Promise<PostReviewOutcome> {
   const { commit, role } = entry;
@@ -433,82 +449,80 @@ export async function reviewMergedCommit(
     const startedAt = Date.now();
     const fixRef = reviewFixRef(commit);
     // The whole review — the detached checkout, the reviewer run, and (on a repair) the status
-    // read, the fix commit and its ref — runs under one hold of the post-review worktree
-    // (plans/disk-floor.md part 2/4), so nothing can reset or reuse the shared worktree between
-    // the reviewer's edit and the commit that captures it.
-    return await useWorktree(root, postReviewWorktreePath(root), async () => {
-      // The review-fix ref tracks the reviewed commit C (and later the reviewer's fix commit), so
-      // a repair survives as a durable reachable ref the pin housekeeping sees. The ref is reset
-      // to C at every review and ensureDetachedWorktree hard-resets the worktree to C, so a
-      // leftover ref or edit from an earlier review cannot change what is reviewed. Checking the
-      // worktree out at C itself (not the ref) keeps the "git could not start" semantics of the
-      // detached checkout it replaces: a review whose git cannot start throws gitCouldNotStart.
-      const wt = await ensureDetachedWorktree(root, postReviewWorktreePath(root), commit);
-      await setRef(root, fixRef, commit);
-      const diff = await git(wt, "diff", `${commit}^`, commit);
-      // The reviewer's wall-clock budget tracks the diff it must read: the budget stretches with
-      // host load and with the diff's size (reviewRunConfig), so a progressing review of a large
-      // diff is not killed at the load-only 2× cap. The bytes are the diff's actual UTF-8 size,
-      // measured against REVIEW_DIFF_REFERENCE_BYTES.
-      const reviewCfg = reviewRunConfig(
-        config,
-        sampleHostLoad,
-        Buffer.byteLength(diff, "utf8"),
-        slow,
-      );
-      logEventBestEffort(root, { source: role, type: "review_start", head: commit, afterMerge: true });
-      const pi = await runGatePi({
-        cwd: wt,
-        kind: "gate",
-        prompt: buildReviewPrompt(diff, entry.summary, entry.body, readPrinciples(root), undefined, `${commit}^`, undefined, undefined, undefined, true),
-        config: reviewCfg,
-        sessionDir: reviewRunSessionDir(root, role, `post-${shortSha(commit)}`),
-        sessionName: `tumwater-review-${role}-post-${shortSha(commit)}`,
-        // A review whose last run timed out while still making progress continues that run's
-        // session (BUGS.md 2026-11-18); every other run starts a fresh one.
-        continueSession: entry.resume === true,
-        rawLogFile: piLogPath(root, role),
-        nativeLogFile: nativeLogPath(root, role, reviewCfg.agent ?? "pi"),
-        label: "review",
-        signal,
-      });
-      const reply = reviewerReplyOf(pi);
-      const verdict = reply.verdict;
-      if (!verdict) {
-        await deleteRef(root, fixRef);
-        // A run that ended on a transient provider failure (a 429/quota wall, a backend
-        // failure) is a world failure, not a review content failure: the drain keeps the
-        // entry queued without counting it toward the drop limit or filing a product bug
-        // (BUGS.md: a multi-hour Codex quota wall mass-filed one fake entry per commit).
-        const infrastructure =
-          pi.transientRateLimit ||
-          pi.transientBackend ||
-          pi.transientServerTimeout ||
-          pi.transientPiCrash;
-        // A timeout on a progressing run keeps its session for the next run to continue. The next
-        // run's worktree reset discards the edits, so the detail names the session and not the
-        // edits (the wording src/agent/agent-settle.ts gives a timed-out run, reworded here).
-        const resumable = pi.timedOutProgressing;
-        const detail = pi.errorMessage ?? "no parseable VERDICT line in the reviewer's reply";
-        return {
-          kind: "failed",
-          detail: resumable ? detail.replace(PRESERVED_EDITS_WORDING, SESSION_KEPT_WORDING) : detail,
-          ...(infrastructure ? { infrastructure: true, retryAfterSeconds: pi.retryAfterSeconds } : {}),
-          ...(resumable ? { resumable: true } : {}),
-        };
-      }
-      const durationMs = Date.now() - startedAt;
-      logReviewVerdict(root, role, commit, verdict, durationMs);
-      // A review whose reply carries a FIX: line and whose worktree holds an edit survives as one
-      // fix commit on the review ref, kept for merge-post-review-fix.ts to land on main through
-      // the ordinary change path. A clean worktree or a reply with no FIX line keeps the plain
-      // approve/reject outcome and deletes the ref.
-      const fixed = await applyReviewFix(root, entry, verdict, reply.paths, wt, fixRef);
-      if (fixed !== null) return fixed;
-      await deleteRef(root, fixRef);
-      if (verdict.verdict === "reject") return { kind: "reject", reasons: verdict.reasons };
-      return { kind: "approve", reasons: verdict.reasons };
+    // read, the fix commit and its ref — runs inside the caller's hold of `reviewDir`, so
+    // nothing can reset or reuse the directory between the reviewer's edit and the commit that
+    // captures it (plans/disk-floor.md part 2/4).
+    // The review-fix ref tracks the reviewed commit C (and later the reviewer's fix commit), so
+    // a repair survives as a durable reachable ref the pin housekeeping sees. The ref is reset
+    // to C at every review and ensureDetachedWorktree hard-resets the worktree to C, so a
+    // leftover ref or edit from an earlier review cannot change what is reviewed. Checking the
+    // worktree out at C itself (not the ref) keeps the "git could not start" semantics of the
+    // detached checkout it replaces: a review whose git cannot start throws gitCouldNotStart.
+    const wt = await ensureDetachedWorktree(root, reviewDir, commit);
+    await setRef(root, fixRef, commit);
+    const diff = await git(wt, "diff", `${commit}^`, commit);
+    // The reviewer's wall-clock budget tracks the diff it must read: the budget stretches with
+    // host load and with the diff's size (reviewRunConfig), so a progressing review of a large
+    // diff is not killed at the load-only 2× cap. The bytes are the diff's actual UTF-8 size,
+    // measured against REVIEW_DIFF_REFERENCE_BYTES.
+    const reviewCfg = reviewRunConfig(
+      config,
+      sampleHostLoad,
+      Buffer.byteLength(diff, "utf8"),
+      slow,
+    );
+    logEventBestEffort(root, { source: role, type: "review_start", head: commit, afterMerge: true });
+    const pi = await runGatePi({
+      cwd: wt,
+      kind: "gate",
+      prompt: buildReviewPrompt(diff, entry.summary, entry.body, readPrinciples(root), undefined, `${commit}^`, undefined, undefined, undefined, true),
+      config: reviewCfg,
+      sessionDir: reviewRunSessionDir(root, role, `post-${shortSha(commit)}`),
+      sessionName: `tumwater-review-${role}-post-${shortSha(commit)}`,
+      // A review whose last run timed out while still making progress continues that run's
+      // session (BUGS.md 2026-11-18); every other run starts a fresh one.
+      continueSession: entry.resume === true,
+      rawLogFile: piLogPath(root, role),
+      nativeLogFile: nativeLogPath(root, role, reviewCfg.agent ?? "pi"),
+      label: "review",
+      signal,
     });
+    const reply = reviewerReplyOf(pi);
+    const verdict = reply.verdict;
+    if (!verdict) {
+      await deleteRef(root, fixRef);
+      // A run that ended on a transient provider failure (a 429/quota wall, a backend
+      // failure) is a world failure, not a review content failure: the drain keeps the
+      // entry queued without counting it toward the drop limit or filing a product bug
+      // (BUGS.md: a multi-hour Codex quota wall mass-filed one fake entry per commit).
+      const infrastructure =
+        pi.transientRateLimit ||
+        pi.transientBackend ||
+        pi.transientServerTimeout ||
+        pi.transientPiCrash;
+      // A timeout on a progressing run keeps its session for the next run to continue. The next
+      // run's worktree reset discards the edits, so the detail names the session and not the
+      // edits (the wording src/agent/agent-settle.ts gives a timed-out run, reworded here).
+      const resumable = pi.timedOutProgressing;
+      const detail = pi.errorMessage ?? "no parseable VERDICT line in the reviewer's reply";
+      return {
+        kind: "failed",
+        detail: resumable ? detail.replace(PRESERVED_EDITS_WORDING, SESSION_KEPT_WORDING) : detail,
+        ...(infrastructure ? { infrastructure: true, retryAfterSeconds: pi.retryAfterSeconds } : {}),
+        ...(resumable ? { resumable: true } : {}),
+      };
+    }
+    const durationMs = Date.now() - startedAt;
+    logReviewVerdict(root, role, commit, verdict, durationMs);
+    // A review whose reply carries a FIX: line and whose worktree holds an edit survives as one
+    // fix commit on the review ref, kept for merge-post-review-fix.ts to land on main through
+    // the ordinary change path. A clean worktree or a reply with no FIX line keeps the plain
+    // approve/reject outcome and deletes the ref.
+    const fixed = await applyReviewFix(root, entry, verdict, reply.paths, wt, fixRef);
+    if (fixed !== null) return fixed;
+    await deleteRef(root, fixRef);
+    if (verdict.verdict === "reject") return { kind: "reject", reasons: verdict.reasons };
+    return { kind: "approve", reasons: verdict.reasons };
   } catch (err) {
     if (gitCouldNotStart(err)) throw err;
     return { kind: "failed", detail: errorMessage(err) };

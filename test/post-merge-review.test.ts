@@ -6,15 +6,16 @@ import { defaultConfig } from "../src/config/config.js";
 import { FALLBACK_REVIEW_TIMEOUT_S, REVIEW_TIMEOUT_S } from "../src/config/config-views.js";
 import { validateConfig } from "../src/config/config-validation.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
-import { drainPostReviews, reviewBackoffMs } from "../src/merge/merge-post-review-drain.js";
+import { drainPostReviews } from "../src/merge/merge-post-review-drain.js";
 import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { addPostReview, readPostReviews, settlePostReview, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit } from "../src/review/post-merge-review.js";
+import { reviewBackoffMs } from "../src/review/post-merge-review-settle.js";
 import { logEvent, subscribeEvents, TUMWATER_SOURCE, type HarnessEvent } from "../src/events/events.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
 import { RunUsage } from "../src/run/run-usage.js";
 import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { RoleRunner } from "../src/runner/runner.js";
-import { postReviewLockPath, postReviewPath, reviewFixRef } from "../src/paths.js";
+import { postReviewLockPath, postReviewPath, postReviewWorktreePath, reviewFixRef } from "../src/paths.js";
 import { HOLD_BASE_MS, HOLD_CAP_MS } from "../src/team/team-hold.js";
 import { shortSha } from "../src/text/format.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
@@ -374,6 +375,7 @@ test("a post-merge review's budget stretches with the reviewed diff's size", asy
     { commit, role: "improve", summary: "add a large file" },
     runGatePi as Parameters<typeof reviewMergedCommit>[3],
     undefined,
+    postReviewWorktreePath(root),
   );
   const budget = seen.config?.runTimeoutSeconds;
   assert.ok(budget !== undefined, "the reviewer run received a resolved budget");
@@ -401,6 +403,7 @@ test("a post-merge review of a small diff keeps the load-only budget", async () 
     { commit, role: "improve", summary: "add a small file" },
     runGatePi as Parameters<typeof reviewMergedCommit>[3],
     undefined,
+    postReviewWorktreePath(root),
   );
   const budget = seen.config?.runTimeoutSeconds;
   assert.ok(budget !== undefined, "the reviewer run received a resolved budget");
@@ -429,6 +432,7 @@ test("a free post-merge reviewer's budget is floored at the fallback floor, what
     { commit, role: "improve", summary: "add a large file" },
     runGatePi as Parameters<typeof reviewMergedCommit>[3],
     undefined,
+    postReviewWorktreePath(root),
     true,
   );
   const budget = seen.config?.runTimeoutSeconds;
@@ -460,6 +464,7 @@ test("a not-free post-merge reviewer keeps the pre-floor budget, below the fallb
     { commit, role: "improve", summary: "add a small file" },
     runGatePi as Parameters<typeof reviewMergedCommit>[3],
     undefined,
+    postReviewWorktreePath(root),
     false,
   );
   const budget = seen.config?.runTimeoutSeconds;

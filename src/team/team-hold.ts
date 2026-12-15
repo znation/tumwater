@@ -326,7 +326,7 @@ function holdEscalation(
  * when the provider asked for more than that, capped at HOLD_CAP_MS. Every wait this ladder
  * answers is measured from now, so `retryAfterMs` is a DURATION, not a deadline. Two callers
  * read it: this module's storm hold, and the post-merge review's transient-failure backoff
- * (`reviewBackoffMs`, src/merge/merge-post-review-drain.ts), which re-uses the ladder because
+ * (`reviewBackoffMs`, src/review/post-merge-review-settle.ts), which re-uses the ladder because
  * it is re-probing the same kind of provider wall. */
 export function escalatedHoldMs(escalation: number, retryAfterMs: number): number {
   return Math.min(HOLD_CAP_MS, Math.max(HOLD_BASE_MS * 2 ** escalation, retryAfterMs));

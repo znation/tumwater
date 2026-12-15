@@ -1,7 +1,7 @@
-/** Landing a post-merge reviewer's fix on main, and filing a review the drain drops. The drain
- * (merge-post-review-drain.ts) settles each review's verdict and calls in here: mergeReviewerFix
- * lands a fix the reviewer committed, and fileDroppedReview files a review at
- * POST_REVIEW_FAILURE_LIMIT. */
+/** Landing a post-merge reviewer's fix on main. The settle module
+ * (src/review/post-merge-review-settle.ts) settles each review's verdict and calls in here to
+ * land a fix the reviewer committed (mergeReviewerFix); a review it drops at
+ * POST_REVIEW_FAILURE_LIMIT is filed by fileDroppedReview, which lives in that settle module. */
 import { withRunPermit } from "../concurrency/run-permit.js";
 import { subscribeEvents, warnEventBestEffort, logEventBestEffort } from "../events/events.js";
 import { deleteRef, headOf, setRef, subjectOfCommit } from "../git/git.js";
@@ -9,10 +9,8 @@ import { ensureDetachedWorktree } from "../git/worktree.js";
 import { useWorktree } from "../git/worktree-use.js";
 import { postReviewWorktreePath, reviewFixRef, reviewRunSessionDir } from "../paths.js";
 import { POST_REVIEW_FAILURE_LIMIT, addPostReview, settlePostReview, type PostReview } from "../review/post-merge-review.js";
+import { fileDroppedReview } from "../review/post-merge-review-settle.js";
 import { shortSha } from "../text/format.js";
-import { formatDate } from "../text/datetime.js";
-import { collapseWhitespace, errorMessage } from "../text/text.js";
-import { fileBugsOnMain } from "../backlog/backlog-file-bugs.js";
 import type { MergePipelineContext } from "./merge-pipeline.js";
 import { resolveWaitStage } from "./merge-slot.js";
 import { mergeToMain } from "./merge-to-main.js";
@@ -31,56 +29,6 @@ import type { RunResult } from "../run/run-outcome.js";
 /** Distinguishes this task's `merged` event from another merge for the same role: a role's queued
  * change (or another fix) logs `merged` under the same `source` while this fix's merge finishes. */
 let postReviewMergeSeq = 0;
-
-/** How a dropped review's BUGS.md entry is settled, written into the entry itself. The drain
- * settles the review, so it never runs again and no later failure can lift a bugfix
- * wait-for-the-next-failure note: on 2026-10-29/30 seven entries were parked that way after
- * their commits had been checked, and every open bug ended up held. */
-const DROPPED_REVIEW_CLOSE =
-  "To settle it, read the commit's diff on main: fix what is wrong, or move this entry to Fixed with a Fix paragraph " +
-  "naming what you checked. Do not park it with a Needs review note: the review never runs again, so nothing would " +
-  "lift the note.";
-
-/** File a post-merge review that is being dropped at POST_REVIEW_FAILURE_LIMIT (its commit stays
- * on main, so it becomes ordinary backlog work a role can pick up) as one BUGS.md `## Open`
- * entry in a best-effort `tumwater(operator):` commit. A skipped filing (off-base checkout or a
- * BUGS.md with uncommitted changes) or a throw logs one warning and returns, so a filing problem
- * never prevents the entry from being dropped and never throws out of the drain. */
-export async function fileDroppedReview(ctx: MergePipelineContext, entry: PostReview, failure: string, finding?: string[]): Promise<void> {
-  const root = ctx.root;
-  // The machine-readable record of the drop: the warning names the commit by short SHA only, so a
-  // reader cannot select or match it. Logged before the filing, so a filing failure keeps it too.
-  logEventBestEffort(root, { source: entry.role, type: "review_dropped", commit: entry.commit, summary: entry.summary, reason: failure });
-  try {
-    const outcome = await fileBugsOnMain(
-      root,
-      [
-        {
-          title: `post-merge review of ${shortSha(entry.commit)} never reached a verdict (found by the review role ${formatDate(new Date())})`,
-          // The failure text is untrusted and can carry newlines (a backend/stderr trace) or a
-          // `## `/code-fence line that would make appendBugEntryLocked call fail() and exit the
-          // whole drain; folding it to one line keeps the body structurally sound, so a hostile
-          // failure skips the filing via the ordinary throw path instead of killing the process.
-          // A review that got as far as a finding names it too: the reviewer's objection is what a
-          // role acting on this entry needs, and a withheld fix used to be all the entry carried.
-          body: collapseWhitespace(
-            `The post-merge review of commit \`${entry.commit}\` (${entry.summary}) never reached a verdict: ${failure}.` +
-              (finding && finding.length > 0
-                ? ` The reviewer's finding on the reviewed change: ${finding.join("; ")}.`
-                : "") +
-              ` It stays on main as ordinary unreviewed backlog work. ${DROPPED_REVIEW_CLOSE}`,
-          ),
-        },
-      ],
-      () => "File an unreviewed post-merge commit in BUGS.md",
-    );
-    if (outcome.status === "skipped") {
-      warnEventBestEffort(root, entry.role, `could not file the dropped post-merge review of ${shortSha(entry.commit)} in BUGS.md (${outcome.reason})`);
-    }
-  } catch (err) {
-    warnEventBestEffort(root, entry.role, `could not file the dropped post-merge review of ${shortSha(entry.commit)} in BUGS.md: ${errorMessage(err)}`);
-  }
-}
 
 /** Land a reviewer's fix commit on main, in five named phases: the pin synced onto main's current
  * tip, the deterministic pre-check that may withhold the fix, the guarded merge onto main that
@@ -502,7 +450,7 @@ async function settleWithheldReviewerFix(
   if (failures >= POST_REVIEW_FAILURE_LIMIT) {
     warnEventBestEffort(ctx.root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} withheld fix runs; it stays on main unreviewed`);
     await deleteRef(ctx.root, reviewFixRef(entry.commit));
-    await fileDroppedReview(ctx, entry, detail, finding);
+    await fileDroppedReview(ctx.root, entry, detail, finding);
     settlePostReview(ctx.root, entry.commit, null);
     return;
   }
@@ -526,7 +474,7 @@ async function settleFailedReviewerFix(ctx: MergePipelineContext, entry: PostRev
   if (failures >= POST_REVIEW_FAILURE_LIMIT) {
     warnEventBestEffort(ctx.root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} failed fix merges; the fix stays unreviewed`);
     await deleteRef(ctx.root, reviewFixRef(entry.commit)); // the merge gave up on the fix; the ref must not pin it forever
-    await fileDroppedReview(ctx, entry, `fix did not merge: ${result}`);
+    await fileDroppedReview(ctx.root, entry, `fix did not merge: ${result}`);
     settlePostReview(ctx.root, entry.commit, null);
     return;
   }

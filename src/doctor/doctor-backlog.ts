@@ -271,8 +271,8 @@ export function atRiskPostReviewsPhrase(rows: readonly AtRiskPostReview[]): stri
 }
 
 /** How many consecutive transient provider failures make a parked post-merge review worth a
- * doctor warn: two. The drain stamps `notBeforeMs` on the entry's FIRST transient failure too,
- * with the one-minute team-hold base (reviewBackoffMs, src/merge/merge-post-review-drain.ts), so
+ * doctor warn: two. The settle stamps `notBeforeMs` on the entry's FIRST transient failure too,
+ * with the one-minute team-hold base (reviewBackoffMs, src/review/post-merge-review-settle.ts), so
  * a single hiccup that clears in a minute is noise a doctor row should not raise; a second
  * consecutive one means the pause has escalated and the wall is still up. An opinionated default
  * with no knob, like POST_REVIEW_AT_RISK_FAILURES beside it. */

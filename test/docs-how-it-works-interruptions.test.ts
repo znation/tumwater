@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { salvageDir, salvagePendingDir } from "../src/paths.js";
 import { EVENT_TYPE_LABELS } from "../src/events/event-labels.js";
 import { HOLD_BASE_MS } from "../src/team/team-hold.js";
-import { reviewBackoffMs } from "../src/merge/merge-post-review-drain.js";
+import { reviewBackoffMs } from "../src/review/post-merge-review-settle.js";
 import { checkSalvagePatches } from "../src/doctor/doctor-salvage.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { buildStandingAlerts } from "../src/ui/team-alert-standings.js";
@@ -23,7 +23,7 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * the code under test. Anchors: `salvageDir`/`salvagePendingDir` (src/paths.ts), the
  * `maintenance_start`/`maintenance_done` keys (src/events/event-labels.ts), `HOLD_BASE_MS`
  * (src/team/team-hold.ts, reached through `reviewBackoffMs` in
- * src/merge/merge-post-review-drain.ts), `checkSalvagePatches` and its half-second
+ * src/review/post-merge-review-settle.ts), `checkSalvagePatches` and its half-second
  * "at the next prune pass" rule (src/doctor/doctor-salvage.ts), the `salvage-patches` standing
  * alert key (src/ui/team-alert-standings.ts), and `MERGE_CONFLICT_LIMIT`
  * (src/runner/runner-leftover.ts). A failure names the doc phrase it pinned, so the stale

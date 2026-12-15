@@ -9,30 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Review as a run, part 1/5: the post-merge review body takes its worktree and its settle hooks from its caller, with no change in behavior (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "The decision" and "Order"; independent; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/merge/merge-post-review-drain.ts src/merge/merge-post-review-fix.ts test/post-merge-review.test.ts)
-
-**Goal.** One review body that both today's drain and part 2's review run can call. Today
-`reviewMergedCommit` owns the shared post-review worktree (`useWorktree` over
-`postReviewWorktreePath`), and `settlePostReviewOutcome` lives in the drain module, typed on
-`MergePipelineContext`. Neither can be reused by a runner.
-
-**Approach.**
-- `reviewMergedCommit` takes the directory to review in from its caller and no longer calls
-  `useWorktree`. The drain wraps its call, and the fix landing that follows, in the same
-  `useWorktree(postReviewWorktreePath(root))` hold it has today, so nothing can reuse the worktree
-  between the reviewer's edit and the commit that captures it.
-- Move `settlePostReviewOutcome` and `fileDroppedReview` into a new
-  src/review/post-merge-review-settle.ts. The settle takes a small hooks object, `{ landFix(entry,
-  fix, reasons), fileDropped(entry, detail) }`, instead of the pipeline context. The drain passes
-  hooks that call `mergeReviewerFix` and the moved `fileDroppedReview`.
-- Every verdict arm keeps its exact behavior; only homes and signatures move.
-
-**Acceptance criteria.**
-- The existing post-merge review tests pass with import and signature updates only, and no
-  assertion changes.
-- `grep -n "useWorktree" src/review/post-merge-review.ts` prints nothing.
-- src/review/post-merge-review-settle.ts imports nothing from src/merge/.
-
 ### Review as a run, part 2/5: the author's runner reviews its own merged commit in a run of kind `review`, and its role card shows `reviewing <sha>` (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What a review run is", "When a review run starts" and "What the UI gains"; requires Review as a run part 1/5 landed; touches src/runner/runner-run.ts src/runner/runner.ts src/runner/runner-state-types.ts src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator-poll.ts src/scheduling/scheduling.ts src/scheduling/skip.ts src/scheduling/scope.ts src/run/run-apply.ts src/run/run-timing.ts src/merge/merge-drain.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/events/events.ts src/ui/status-model.ts docs/how-it-works.md test/post-merge-review-permit.test.ts test/scheduling.test.ts test/orchestrator-launch.test.ts test/status-model.test.ts test/run-timing.test.ts)
 
 **Goal.** Make post-merge review a visible run of the role that wrote the commit, instead of a

@@ -5398,8 +5398,9 @@ every poll.
 A plain content failure stamps no `notBeforeMs` and keeps the today retry (counted, limit-braked).
 
 **Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`, the `infrastructure` flag and
-`retryAfterSeconds` on the `failed` outcome) and `src/merge/merge-post-review-drain.ts`
-(`startPostReview`, the `infrastructure` branch) and `reviewBackoffMs`.
+`retryAfterSeconds` on the `failed` outcome), `src/review/post-merge-review-settle.ts`
+(`settlePostReviewOutcome`'s `infrastructure` arm, `reviewBackoffMs`), and
+`src/merge/merge-post-review-drain.ts` (`startPostReview`).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review that ended on a transient
 provider failure keeps its entry without counting or filing (regression, BUGS.md 2026-11-09)".
@@ -5411,8 +5412,8 @@ whose `notBeforeMs` backoff deadline is in the future, so the next poll does not
 review of the same commit while it is inside its transient-failure backoff; a later queue entry's
 review still runs, and a plain content failure stamps no `notBeforeMs` and keeps the today retry.
 
-**Binds.** `src/merge/merge-post-review-drain.ts` (`unreviewed`, `drainPostReviews`),
-`src/review/post-merge-review.ts` (`PostReview.notBeforeMs`, `parsePostReview`), and the three
+**Binds.** `src/review/post-merge-review.ts` (`unreviewed`, `PostReview.notBeforeMs`,
+`parsePostReview`), `src/merge/merge-post-review-drain.ts` (`drainPostReviews`), and the three
 readers of that field's meaning: `src/review/post-merge-review-render.ts`
 (`postReviewBackoffNote`, the CLI list's bracket and the `--show` detail's backoff lines),
 `src/ui/gui/gui-client-pending-table.ts` (`postReviewsHtml`, the dashboard card's bracket), and
@@ -5518,8 +5519,8 @@ unreviewed. Without the kept session, every restart threw away the review's whol
 2026-11-21 review of `2c4b1ddb` was aborted 38 minutes in and its next attempt opened a fresh
 session 3 seconds later (BUGS.md 2026-11-21).
 
-**Binds.** `src/merge/merge-post-review-drain.ts` (`settlePostReviewOutcome`'s abort arm,
-`startPostReview`'s `review: true` task stamp), consumed by
+**Binds.** `src/review/post-merge-review-settle.ts` (`settlePostReviewOutcome`'s abort arm) and
+`src/merge/merge-post-review-drain.ts` (`startPostReview`'s `review: true` task stamp), consumed by
 `src/review/post-merge-review.ts` (`reviewMergedCommit`'s `continueSession`).
 
 **Pinned by.** `test/post-merge-review-permit.test.ts` — "a restart's abort of a running
