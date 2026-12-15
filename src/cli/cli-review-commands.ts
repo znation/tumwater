@@ -190,7 +190,6 @@ async function cmdReviewsRequeueDropped(root: string, args: string[]): Promise<v
  * `--json` the one boolean (at most once), `--help`/`-h` tolerated, anything else refused. An
  * out-of-range position fails naming the current depth; an entry whose repair already merged
  * (`fixed`) is refused. A rejected entry waits on nothing and is accepted like any pending one. */
-
 async function cmdReviewsAccept(root: string, args: string[]): Promise<void> {
   const { json, position: scanned, rest } = scanPositionArgs(args, "--accept", "--accept 2");
   // The vocabulary an accept invocation accepts is exactly --accept and --json, both consumed
