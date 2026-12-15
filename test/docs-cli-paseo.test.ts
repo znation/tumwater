@@ -168,6 +168,12 @@ async function spawnWatch(root: string): Promise<ReturnType<typeof spawnCli>> {
   const append = setInterval(() => appendRawEvent(root, Date.now(), "merge_failed"), 200);
   try {
     await spawned.waitFor((out) => out.includes('"kind":"cursor"'), "the watch's first cursor", 30_000);
+  } catch (err) {
+    // A readiness failure must not leave the watch running: the callers' finally blocks never
+    // run (this await precedes them), and the child holds its stdin open against this process,
+    // so it would outlive the failed test until the suite's own timeout. Sweep it as they would.
+    spawned.kill();
+    throw err;
   } finally {
     clearInterval(append);
   }
