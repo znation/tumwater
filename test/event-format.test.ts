@@ -1152,6 +1152,108 @@ test("formatEvent renders prompt_discarded with the role and reason", () => {
   assert.ok(!bare.includes("undefined") && !bare.includes("NaN"), `corrupt fields must not leak: ${bare}`);
 });
 
+// The dispatch-table audit's remainder: the EVENT_MESSAGE_FAMILY arms whose rendered lines
+// had no assertion anywhere in test/ — the tests that name these types assert the event record
+// (the github ledger, the model-check state machine, the migration log's fields), the requeue
+// CLI's message, or the digest's describeStateChange wording, never the feed line `tumwater
+// logs` renders. Each fixture matches what its producer writes (post-merge-review-settle.ts's
+// fileDroppedReview, github/issue-outcome.ts, github/issue-scan.ts, model-check/model-check-
+// gate.ts, orchestrator/startup-migrations.ts, paseo/paseo-notify-test.ts); the expected lines
+// are the builders' contracts.
+test("eventMessage renders review_dropped with the commit, the reason, and the stays-on-main clause", () => {
+  const line = eventMessage({
+    ts: 0,
+    source: "reviewer",
+    type: "review_dropped",
+    commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    summary: "fix the parser",
+    reason: "3 review failures in a row",
+  } as never);
+  // shortSha is the first 8 characters (text/format.ts); the summary rides in the filed BUGS.md
+  // entry, not the line.
+  assert.equal(line, "review dropped for a1b2c3d4 after repeated failures: 3 review failures in a row (commit stays on main unreviewed)");
+
+  const bare = eventMessage({ ts: 0, type: "review_dropped" } as never);
+  assert.equal(bare, "review dropped for ? after repeated failures: ? (commit stays on main unreviewed)");
+});
+
+test("eventMessage renders the github-issue action lines the ledger records without", () => {
+  // issue-outcome.ts records a decline on the ledger and logs the event; the ledger test reads
+  // the record's fields, so the feed line is pinned here. Every field goes through textOr, so
+  // a torn line still renders.
+  const declined = eventMessage({
+    ts: 0, source: "director", type: "github_issue_declined",
+    repo: "znation/tumwater", issue: 12, reason: "duplicate of #9",
+  } as never);
+  assert.equal(declined, "declined GitHub issue #12 on znation/tumwater: duplicate of #9");
+  const tornDeclined = eventMessage({ ts: 0, type: "github_issue_declined" } as never);
+  assert.equal(tornDeclined, "declined GitHub issue #? on ?: ?");
+
+  // issue-scan.ts's poll hands an unmirrored issue to the director.
+  const queued = eventMessage({
+    ts: 0, source: "tumwater", type: "github_issue_queued", repo: "znation/tumwater", issue: 7,
+  } as never);
+  assert.equal(queued, "queued GitHub issue #7 on znation/tumwater for the director");
+
+  // The outage line, logged once per outage: the repo, the gh status, and the reason.
+  const unavailable = eventMessage({
+    ts: 0, source: "tumwater", type: "github_issues_unavailable",
+    repo: "znation/tumwater", gh: "auth", reason: "gh auth login required",
+  } as never);
+  assert.equal(unavailable, "GitHub issues unavailable for znation/tumwater (auth): gh auth login required");
+});
+
+test("eventMessage renders the model-check pair: the lift, the deferral, and the failures suffix", () => {
+  // model-check-gate.ts logs model_check_passed when a failed pair answers and model_check_
+  // busy when the team answers while the probe waits; the state-machine test reads the checks
+  // map and the digest test its own describeStateChange wording — these feed lines are neither.
+  const passed = eventMessage({
+    ts: 0, source: "tumwater", type: "model_check_passed", pair: "deepseek-v4 → claude", failures: 3,
+  } as never);
+  assert.equal(passed, "model check passed: deepseek-v4 → claude answers again after 3 failed checks — its roles run again");
+
+  // The suffix counts failed probes: one is "check", several are "checks", and a torn or zero
+  // count leaves no dangling separator (modelCheckFailuresSuffix).
+  const once = eventMessage({
+    ts: 0, source: "tumwater", type: "model_check_passed", pair: "deepseek-v4 → claude", failures: 1,
+  } as never);
+  assert.equal(once, "model check passed: deepseek-v4 → claude answers again after 1 failed check — its roles run again");
+  const bare = eventMessage({
+    ts: 0, source: "tumwater", type: "model_check_passed", pair: "deepseek-v4 → claude",
+  } as never);
+  assert.equal(bare, "model check passed: deepseek-v4 → claude answers again — its roles run again");
+
+  // Not a fault and not a hold: the probe is deferred, and the line says so without a warning.
+  const busy = eventMessage({
+    ts: 0, source: "tumwater", type: "model_check_busy", pair: "deepseek-v4 → claude",
+  } as never);
+  assert.equal(busy, "model check deferred: deepseek-v4 → claude answered the team's own runs while its probe waited — the probe is not a failure");
+  const tornBusy = eventMessage({ ts: 0, type: "model_check_busy" } as never);
+  assert.equal(tornBusy, "model check deferred: ? answered the team's own runs while its probe waited — the probe is not a failure");
+  assert.ok(!tornBusy.includes("undefined") && !tornBusy.includes("NaN"), `corrupt fields must not leak: ${tornBusy}`);
+});
+
+test("eventMessage renders state_migrated with the detail, and the static paseo_notify_test line", () => {
+  // startup-migrations.ts logs one state_migrated per migrated step with the moved entries
+  // joined by "; "; the migration test reads the event's fields, so the feed line is pinned
+  // here — the step name and count ride the record, not the line.
+  const line = eventMessage({
+    ts: 0, source: "tumwater", type: "state_migrated", step: "mergeQueue", moved: 1,
+    detail: "land queue; merge queue",
+  } as never);
+  assert.equal(line, "state migrated — land queue; merge queue");
+  const bare = eventMessage({ ts: 0, type: "state_migrated" } as never);
+  assert.equal(bare, "state migrated — ?");
+
+  // `tumwater paseo test-notify` appends a paseo_notify_test event to prove the notify route;
+  // the table's arm is static — nothing in the payload (the appended message) varies the line.
+  const notify = eventMessage({
+    ts: 0, source: "tumwater", type: "paseo_notify_test",
+    message: "Paseo notify test — appended by `tumwater paseo test-notify`",
+  } as never);
+  assert.equal(notify, "Paseo notify test — the notify route is live");
+});
+
 // The root install's dep_install event (build/dep-install.ts syncRootInstall): the operator's
 // line for the checkout catching up with main's lockfile — routine when it passed, with the
 // failed packages and reason carried when it did not. Both shapes belong in the feed's tests
