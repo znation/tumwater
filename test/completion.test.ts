@@ -78,10 +78,28 @@ test("the bash script parses and completes commands, subcommands, and flags", as
   assert.deepEqual(await complete(script, ["tumwater", "completion", "z"], 2), ["zsh"]);
 });
 
-test("the zsh script wraps the bash script in bashcompinit", () => {
+test("the zsh script guards compinit before bashcompinit, then wraps the bash script", () => {
   const zsh = completionScript("zsh");
-  assert.ok(zsh.startsWith("autoload -U +X bashcompinit && bashcompinit"));
+  assert.ok(zsh.startsWith("(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }"));
+  assert.ok(zsh.includes("\nautoload -U +X bashcompinit && bashcompinit\n"));
   assert.ok(zsh.includes("complete -F _tumwater tumwater"));
+  // The guard must precede bashcompinit: `complete` resolves through compdef, which only
+  // compinit defines, so a plain zsh with no compinit of its own needs the bootstrap first.
+  assert.ok(zsh.indexOf("compinit") < zsh.indexOf("bashcompinit"));
+});
+
+const zshInstalled = await run("zsh", ["--version"]).then(() => true, () => false);
+
+test("the zsh script registers completion in a zsh with no compinit of its own", { skip: !zshInstalled }, async () => {
+  const dir = tmpdir();
+  const scriptFile = join(dir, "tumwater-completion.zsh");
+  writeFileSync(scriptFile, completionScript("zsh"));
+  // A fresh ZDOTDIR with no rc runs no compinit, the plain-zsh case the docs' `eval` install
+  // hits: without the script's own bootstrap, compdef never exists and registration dies.
+  const { stdout } = await run("zsh", ["-i", "-c",
+    `source ${scriptFile}; (( $+functions[compdef] )) && (( $+functions[_tumwater] )) && echo registered || echo missing`],
+    { env: { ...process.env, ZDOTDIR: dir } });
+  assert.equal(stdout.trim(), "registered");
 });
 
 test("the completion command works outside a repo and rejects other shells", async () => {

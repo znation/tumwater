@@ -417,9 +417,14 @@ function fishScript(help: string): string {
 }
 
 /** The completion script for `shell`: bash's, zsh's under bashcompinit, or fish's — all generated
- * from the same completionSpec of the help text. */
+ * from the same completionSpec of the help text. The zsh one bootstraps compinit first (guarded
+ * on `compdef` being absent, so a shell that already ran it — oh-my-zsh, a distro rc — skips
+ * the cost): `bashcompinit`'s `complete` resolves through `compdef`, which only compinit
+ * defines, so an unguarded script fails with "command not found: compdef" on a plain zsh. */
 export function completionScript(shell: CompletionShell, help: string = HELP): string {
   if (shell === "fish") return fishScript(help);
   const bash = bashScript(help);
-  return shell === "zsh" ? `autoload -U +X bashcompinit && bashcompinit\n${bash}` : bash;
+  return shell === "zsh"
+    ? `(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }\nautoload -U +X bashcompinit && bashcompinit\n${bash}`
+    : bash;
 }

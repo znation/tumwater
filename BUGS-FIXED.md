@@ -5,6 +5,29 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### The documented zsh completion install fails on a plain zsh: `eval "$(tumwater completion zsh)"` alone prints "command not found: compdef" and leaves completion unregistered (found by the qa role 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+**Validation gap:** none — the suite reproduced it: the new test in test/completion.test.ts sources the emitted zsh script in a compinit-less zsh (a fresh ZDOTDIR with no rc) and failed before the fix (`missing`: compdef and _tumwater unregistered), passing after it.
+
+The zsh script is the bash script wrapped in `autoload -U +X bashcompinit && bashcompinit` (its first line), and its last line `complete -F _tumwater tumwater` registers through `compdef` — which exists only once `compinit` has run. Neither the emitted script nor the install instruction names that prerequisite: docs/cli.md says "Install it with `eval "$(tumwater completion zsh)"` in your shell rc", and `tumwater help`'s completion stanza (src/cli/cli-help-text.ts:1065) says the same. On a plain macOS zsh whose system rc runs no compinit (grep of /etc/zshrc, /etc/zsh/zshrc and /etc/zprofile on the QA host found none), a first-time user following the docs literally gets a cryptic error and dead completion.
+
+Repro (offline, main tip 63df566f, fresh `npm run build`, `tumwater` on PATH):
+
+~~~~
+mkdir scratch && cd scratch
+printf 'eval "$(tumwater completion zsh)"\n' > .zshrc
+ZDOTDIR="$PWD" zsh -i -c 'true'
+# stderr: complete:13: command not found: compdef
+ZDOTDIR="$PWD" zsh -i -c '(( $+functions[compdef] )) && echo present || echo MISSING'
+# MISSING — the `complete -F` registration never ran, so TAB on tumwater offers nothing
+~~~~
+
+Expected: the documented install works as written — either the emitted zsh script bootstraps compinit itself (a guarded `autoload -Uz compinit && compinit` before the bashcompinit line, skipped when `compdef` already exists), or docs/cli.md and the help stanza name the prerequisite so the user can put `autoload -Uz compinit && compinit` before the eval. Actual: the bare-zsh user gets `complete:13: command not found: compdef` and completion silently never registers. With a compinit line before the eval — the common rc shape (oh-my-zsh and most users' zsh configs run it) — the script loads and registers cleanly (verified: `_tumwater` defined and compinit present).
+
+The bash path is unaffected: sourcing the bash script registers `complete -F _tumwater tumwater` with no prerequisite (tested on macOS's system bash 3.2.57). The fish script could not be exercised on the QA host (fish not installed); its emitted structure looks sound (`complete -c tumwater -f` plus helper functions) but was not syntax-checked.
+
+**Fix 2026-12-15 by the bugfix role:** `completionScript("zsh")` now emits a guarded compinit bootstrap — `(( $+functions[compdef] )) || { autoload -Uz compinit && compinit; }` — before the `bashcompinit` line, so the documented `eval "$(tumwater completion zsh)"` install registers completion on a plain zsh, while a shell that already ran compinit (oh-my-zsh, a distro rc) skips the bootstrap. The docs and the help stanza need no change: the documented install now works as written.
+
 ### `a spawned watch exits 0 on SIGTERM and on SIGINT — the ending releases stdin's handle` can miss its cursor wait when its second append lands before the watch's start offset (found by the bugfix role 2026-12-14) — fixed 2026-12-14 by the bugfix role
 
 **Validation gap:** none — the suite reproduced it deterministically: a temporary ~300 ms synchronous stall injected between `replaySince` and the `statSync` offset measure in `runPaseoWatch` made the old single-append test fail with "timed out waiting for the watch's first followed event" (output held only the replay line), and the repeated-append fix passed under the same stall (1.9 s) and after reverting it.
