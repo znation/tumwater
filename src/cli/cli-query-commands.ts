@@ -216,9 +216,9 @@ export async function cmdBacklog(root: string, args: string[], seams: FollowView
  * gate's flake quarantine, read-only except the one destructive `--release <n>` mode that
  * removes the Nth entry the list prints at the operator's request. `-f/--follow` repaints the
  * list every couple of seconds until Ctrl+C or the process that started it exits, so a
- * backgrounded follow does not outlive its parent (the same rule `queue -f` uses). The read
- * path keeps its no-gate refuseTeamWorkspace stance: loadQuarantine degrades an absent or
- * malformed file to the empty list, so the command prints the empty line in any directory and
+ * backgrounded follow does not outlive its parent (the same rule the departed `queue -f` used).
+ * The read path keeps its no-gate refuseTeamWorkspace stance: loadQuarantine degrades an absent
+ * or malformed file to the empty list, so the command prints the empty line in any directory and
  * the read never writes quarantine.json (a test otherwise leaves the list through
  * releaseQuarantine). --json serves the same positioned rows to scripts. */
 export async function cmdQuarantine(root: string, args: string[], seams: FollowViewSeams = {}): Promise<void> {
@@ -250,8 +250,9 @@ export async function cmdQuarantine(root: string, args: string[], seams: FollowV
   const follow = parseFollowFlag(rest, "quarantine --json");
   // Each frame re-reads the quarantine file and reads the clock once, so an entry that
   // appears, ages toward the ceiling, or leaves when its bug closes shows up in the next
-  // repaint — the same per-frame read `queue -f` uses. The --grep filter applies inside the
-  // per-frame read, so a filtered frame still numbers the kept rows whole-list.
+  // repaint — the same per-frame read the departed `queue -f` used. The --grep filter
+  // applies inside the per-frame read, so a filtered frame still numbers the kept rows
+  // whole-list.
   const readRows = (): { full: QuarantineRow[]; kept: QuarantineRow[] } => {
     const rows = quarantineRows(loadQuarantine(root));
     return { full: rows, kept: pattern === null ? rows : grepQuarantineRows(rows, pattern) };

@@ -5,6 +5,39 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Repair the two present-tense `queue -f` precedent citations in src/cli/cli-query-commands.ts: cmdQuarantine's doc comment and its frame-read comment still cite the `queue -f` command as a living precedent, and the command went with Subtract part 3d/7, 912dd8441, done 2026-11-08 — the done 2026-12-15 queue-rows entry left these four sites (two here, two in cli-review-commands.ts, a file Review as a run part 4/5's touches list names) to a later change; rewrite both here to the established past-tense "departed" form (planned 2026-12-15 by the plan role; independent — the entry takes src/cli/cli-query-commands.ts only, a file no Review as a run part's touches list names and no waiting entry takes, and no test reads the comment text: a grep of src test docs plans scripts finds "queue -f" in exactly these two comments and the two cli-review-commands.ts ones) — done 2026-12-15 by the feature role
+
+**Goal.** `tumwater queue` listed the merge queue and steered it; Subtract part 3d/7 removed the
+command (done 2026-11-08, 912dd8441). Two comments in src/cli/cli-query-commands.ts still cite it
+in the present tense as the precedent for `tumwater quarantine -f`'s behavior: cmdQuarantine's doc
+comment says the follow's parent-exit rule is "the same rule `queue -f` uses", and its frame-read
+comment says each frame re-reads the quarantine file "the same per-frame read `queue -f` uses". A
+reader meets a command that is not there, and the done 2026-12-15 queue-rows entry (which deleted
+the two stale rename-table rows) left these citations to a later change on purpose.
+
+**Approach.** Rewrite both comments to the past-tense "departed" form the codebase already uses
+for removed commands — src/cli/cli-review-commands.ts's "Parsed the way the departed `queue
+--cancel` was" line and src/events/events.ts's departed comments are the precedent. The doc
+comment's parenthetical becomes "(the same rule the departed `queue -f` used)" and the frame-read
+comment's clause becomes "the same per-frame read the departed `queue -f` used". Comment text
+only: no code line, no behavior, no test change. The two parallel citations in
+src/cli/cli-review-commands.ts stay with that file's owner: part 4/5's touches list names it, and
+this entry stays free of every waiting entry's files.
+
+**Files touched.** src/cli/cli-query-commands.ts (cmdQuarantine's doc comment and its frame-read
+comment). No test change, no docs/invariants.md edit (no guarantee changes), no new scan — the
+done queue-rows entry's reasoning stands: these are the removal waves' missed sites, not a
+recurring theme a registry-driven scan would justify.
+
+**Acceptance criteria.**
+
+- `grep -n "queue -f" src/cli/cli-query-commands.ts` prints exactly two lines, both reading
+"departed `queue -f` used"; no present-tense citation remains.
+- The change's diff shows exactly the two comment hunks and no file outside
+src/cli/cli-query-commands.ts differs; the build's typecheck passes.
+- test/vocabulary.test.ts and test/retired-names.test.ts stay green over the file, and
+test/cli-quarantine.test.ts is unchanged and green — no test reads the comment text.
+
 ### Review as a run, part 2/5: the author's runner reviews its own merged commit in a run of kind `review`, and its role card shows `reviewing <sha>` (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What a review run is", "When a review run starts" and "What the UI gains"; requires Review as a run part 1/5 landed; touches src/runner/runner-run.ts src/runner/runner.ts src/runner/runner-state-types.ts src/orchestrator/orchestrator-launch.ts src/orchestrator/orchestrator-poll.ts src/scheduling/scheduling.ts src/scheduling/skip.ts src/scheduling/scope.ts src/run/run-apply.ts src/run/run-timing.ts src/merge/merge-drain.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/events/events.ts src/ui/status-model.ts docs/how-it-works.md test/post-merge-review-permit.test.ts test/scheduling.test.ts test/orchestrator-launch.test.ts test/status-model.test.ts test/run-timing.test.ts, retired 2026-12-15 by the plan role)
 
 **Retired 2026-12-15 by the plan role: duplicate of "Review as a run, part 2/5: the author's runner reviews its own merged commit in a run of kind `review`, and its role card shows `reviewing <sha>`"**
