@@ -9,6 +9,7 @@
 
 import path from "node:path";
 import { errorMessage } from "../text/text.js";
+import { objectOrEmpty } from "../files/json-object.js";
 import {
   INVALID_PARAMS_CODE,
   methodNotFound,
@@ -575,7 +576,7 @@ async function handleSessionPrompt(ctx: AcpServerCtx, args: Record<string, unkno
 /** One request: the per-method handlers above; an unknown method throws the transport's
  * method-not-found error. */
 export async function handleRequest(ctx: AcpServerCtx, method: string, params: unknown): Promise<unknown> {
-  const args = (typeof params === "object" && params !== null ? params : {}) as Record<string, unknown>;
+  const args = objectOrEmpty(params);
   switch (method) {
     case "initialize":
       return handleInitialize(ctx);
@@ -604,7 +605,7 @@ export async function handleRequest(ctx: AcpServerCtx, method: string, params: u
 /** One notification: the client's post-initialize `initialized` (nothing to do in part 1)
  * and the notification form of `session/cancel`. */
 export function handleNotify(ctx: AcpServerCtx, method: string, params: unknown): void {
-  const args = (typeof params === "object" && params !== null ? params : {}) as Record<string, unknown>;
+  const args = objectOrEmpty(params);
   switch (method) {
     case "session/cancel":
       cancelSession(ctx, args.sessionId);
