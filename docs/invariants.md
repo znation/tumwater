@@ -3445,7 +3445,8 @@ failing queueFileNameProblem, touching nothing".
 
 **Guarantee.** `requireQueueFileName` sends `queueFileNameProblem`'s reason as the shared 400 and
 returns null, so the handler stops; on a pass it returns the validated name, never a cast of the
-unvalidated input. It is called twice in `src/gui/gui-admin-endpoints.ts` and once in
+unvalidated input. It is called once in `src/gui/gui-admin-endpoints.ts` — the shared
+`queuedPromptTarget` both queued-prompt GETs read through — and once in
 `src/gui/gui-prompt-commands.ts`.
 
 **Binds.** `src/gui/gui-args.ts` (`requireQueueFileName`).

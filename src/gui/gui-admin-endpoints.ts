@@ -22,6 +22,35 @@ import { listWideScope, queuedListRows } from "../inbox/inbox.js";
 import { requireQueueFileName, requireRole } from "./gui-args.js";
 import { DIRECTOR_ROLE } from "../roles/roles.js";
 import { okGone, sendJson } from "./gui-http-body.js";
+
+/** The role+file pair both queued-prompt GETs (/api/prompt-text, /api/prompt-show) validate
+ * identically: an unknown role and a file name failing the shared basename guard each answer
+ * 400 through their own guard (requireRole, requireQueueFileName), which send the response
+ * themselves — so a null here means "answered, stop". The director is the default role. */
+function queuedPromptTarget(
+  q: URLSearchParams,
+  res: http.ServerResponse,
+  root: string,
+): { role: string; file: string } | null {
+  const roleParam = requireRole(root, res, q.get("role") ?? undefined, true);
+  if (roleParam === null) return null;
+  const file = requireQueueFileName(res, q.get("file"));
+  if (file === null) return null;
+  return { role: roleParam ?? DIRECTOR_ROLE, file };
+}
+
+/** The Settings GETs' (/api/config, /api/config-diff, /api/retire) one config load: the same
+ * load path `tumwater config get` uses (loadConfigSafe, defaults merged in), so a broken or
+ * invalid tumwater.json answers all three 500 with validateConfig's message instead of serving
+ * a half-empty panel. It sends that 500 itself, so a null here means "answered, stop". */
+function loadSettingsConfig(res: http.ServerResponse, root: string): TumwaterConfig | null {
+  const { config, error } = loadConfigSafe(root);
+  if (config === undefined) {
+    sendJson(res, 500, { error });
+    return null;
+  }
+  return config;
+}
 import type http from "node:http";
 /** Handle GET /api/prompt-text?file=<name>[&role=<id>]: one queued prompt's editable body —
  * the text an edit replaces, for the dashboard's per-row edit affordance (PLANS.md
@@ -35,11 +64,9 @@ import type http from "node:http";
  * it, which is data for the UI, not a server fault. Reads one file directly, so it works
  * whether or not the team is running. */
 export function handlePromptText(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const roleParam = requireRole(root, res, q.get("role") ?? undefined, true);
-  if (roleParam === null) return;
-  const role = roleParam ?? DIRECTOR_ROLE;
-  const file = requireQueueFileName(res, q.get("file"));
-  if (file === null) return;
+  const target = queuedPromptTarget(q, res, root);
+  if (target === null) return;
+  const { role, file } = target;
   const text = readQueuedPromptBody(root, role, file);
   if (text === null) {
     okGone(res);
@@ -74,11 +101,8 @@ function settingsValue(config: TumwaterConfig, key: string): unknown {
  * load. A broken or invalid tumwater.json answers 500 with validateConfig's message instead
  * of serving a half-empty panel. */
 export function handleConfig(res: http.ServerResponse, root: string): void {
-  const { config, error } = loadConfigSafe(root);
-  if (config === undefined) {
-    sendJson(res, 500, { error });
-    return;
-  }
+  const config = loadSettingsConfig(res, root);
+  if (config === null) return;
   const out: Record<string, unknown> = {};
   for (const key of EDITABLE_CONFIG_KEYS) out[key] = settingsValue(config, key);
   sendJson(res, 200, out);
@@ -89,11 +113,8 @@ export function handleConfig(res: http.ServerResponse, root: string): void {
  * through the same load path as /api/config, so a broken or invalid tumwater.json answers the
  * same 500. Read-only. */
 export function handleConfigDiff(res: http.ServerResponse, root: string): void {
-  const { config, error } = loadConfigSafe(root);
-  if (config === undefined) {
-    sendJson(res, 500, { error });
-    return;
-  }
+  const config = loadSettingsConfig(res, root);
+  if (config === null) return;
   sendJson(res, 200, { entries: nonDefaultConfigEntries(config).map(([key, value]) => ({ key, value })) });
 }
 /** Handle GET /api/retire: the Settings view's "Disabled roles" card — every configured,
@@ -104,11 +125,8 @@ export function handleConfigDiff(res: http.ServerResponse, root: string): void {
  * not the team runs; a throw reaches the server's outer 500, an unreadable tumwater.json
  * answers 500 like /api/config. */
 export async function handleRetireList(res: http.ServerResponse, root: string): Promise<void> {
-  const { config, error } = loadConfigSafe(root);
-  if (config === undefined) {
-    sendJson(res, 500, { error });
-    return;
-  }
+  const config = loadSettingsConfig(res, root);
+  if (config === null) return;
   const roles = [];
   for (const role of knownRoleIds(config).filter((id) => id !== DIRECTOR_ROLE && !runnerEnabled(config, id))) {
     const { wouldRemove, objections } = await previewRetire(root, role);
@@ -141,11 +159,9 @@ export function handleBrief(res: http.ServerResponse, root: string): void {
  * A missing row answers the shared gone shape; a name failing the shared basename guard or an
  * unknown role follows /api/prompt-text's 400 rules. */
 export function handlePromptShow(q: URLSearchParams, res: http.ServerResponse, root: string): void {
-  const roleParam = requireRole(root, res, q.get("role") ?? undefined, true);
-  if (roleParam === null) return;
-  const role = roleParam ?? DIRECTOR_ROLE;
-  const file = requireQueueFileName(res, q.get("file"));
-  if (file === null) return;
+  const target = queuedPromptTarget(q, res, root);
+  if (target === null) return;
+  const { role, file } = target;
   const row = queuedListRows(root, role, listWideScope(root)).find((r) => r.file === file);
   if (!row) {
     okGone(res);
