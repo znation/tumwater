@@ -43,11 +43,13 @@ function eventsLogged(root: string): { type: string; sha?: unknown; repo?: unkno
     .map((line) => JSON.parse(line));
 }
 
-test("recordDismissedFlow records a passed flow with no summary and a bug with one", () => {
+test("recordDismissedFlow homes the bug-only summary rule: a passed flow records none, a bug one", () => {
   const root = tmpdir();
   const sink = warnSink();
   const before = Date.now();
-  recordDismissedFlow(sink.ctx, root, "status", "passed", undefined);
+  // The passed call carries a summary the helper must drop — callers pass their summary
+  // unguarded now that the bug-only rule lives here.
+  recordDismissedFlow(sink.ctx, root, "status", "passed", "a summary a passed flow drops");
   recordDismissedFlow(sink.ctx, root, "run (real)", "bug", "status --json omits the badge");
   assert.deepEqual(sink.warns, []);
   const coverage = readQaCoverage(root);

@@ -558,7 +558,7 @@ function recordNoChangeBookkeeping(
       ctx.root,
       ctx.flow.flow,
       ctx.flow.result,
-      ctx.flow.result === "bug" ? extractSummary(pi.finalText) ?? undefined : undefined,
+      extractSummary(pi.finalText) ?? undefined,
     );
   }
   // A fulfilled feedback run that filed records its per-install ledger entry and logs the

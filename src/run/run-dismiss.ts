@@ -28,10 +28,9 @@ interface RunDismissCtx {
 }
 
 /** Record a dismissed run's qa flow (observer/qa-coverage.ts's recordFlow) — a failed write
- * warns with the same wording on both dismissal paths. `summary` is the run's summary only
- * when
- * the flow result is a bug (the recordFlow shape carries one just for the bug case, as each
- * path's caller spelled the ternary inline); a passed flow records none. */
+ * warns with the same wording on both dismissal paths. `summary` is the run's summary whatever
+ * the flow result; the bug-only rule (the recordFlow shape carries a summary just for the bug
+ * case) lives here, so a passed flow records none and callers pass their summary unguarded. */
 export function recordDismissedFlow(
   ctx: RunDismissCtx,
   root: string,

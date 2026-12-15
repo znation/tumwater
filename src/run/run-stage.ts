@@ -442,7 +442,7 @@ function recordStageRecords(
       ctx.root,
       ctx.flow.flow,
       ctx.flow.result,
-      ctx.flow.result === "bug" ? summary : undefined,
+      summary,
     );
   }
   // A feedback run that somehow changed the tree still records its filing, exactly as the
