@@ -5434,17 +5434,20 @@ both clauses when each applies".
 ### INV-BT7: a post-merge review's final run is folded into the author's usage and failure stamps
 
 **Guarantee.** `startPostReview` folds the reviewer's final run into the authoring role exactly
-once, through `author.foldMergeUsage` on the run's own seam — the reviewer seam the run actually
-executed on (`seamHoldKey` / `seamPairName` of the run's `config`) — the same fold the pre-merge
-gate applies to its final reviewer run (merge-core's `reviewPinnedChange` folds `gate.run`).
+once, through `foldFinalGateRun` (src/runner/runner-pi.ts) calling `author.foldMergeUsage` on the
+run's own seam — the reviewer seam the run actually executed on (`seamHoldKey` / `seamPairName` of
+the run's `config`) — the same fold the pre-merge gate applies to its final reviewer run
+(merge-core's `reviewPinnedChange` folds `gate.run`).
 `runGatePi` folds only a RETRIED first attempt, never the final run, so the final run is folded
 once, not twice. Without this fold a post-merge review's cost and tokens never reach the
 authoring role's counters (so `maxDailyCostUsd` and the daily report undercount review spend),
 and its 429 / backend-failure stamps (`lastRateLimit` / `lastBackendFailure`) never write, so a
 quota wall on the reviewer never feeds the team failure hold (BUGS.md 2026-11-16).
 
-**Binds.** `src/merge/merge-post-review-drain.ts` (`startPostReview`'s `runGatePi` callback), which
-folds the final run returned by `reviewMergedCommit`'s single `runGatePi` call.
+**Binds.** `src/runner/runner-pi.ts` (`foldFinalGateRun`, the fold's one home), whose two callers
+fold the final run returned by `reviewMergedCommit`'s single `runGatePi` call:
+`src/merge/merge-post-review-drain.ts` (`startPostReview`'s `runGatePi` callback) and
+`src/runner/runner-run.ts` (`reviewRunBody`, the review-run arm).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review's final run is folded into
 the author's usage and failure stamps (regression, BUGS.md 2026-11-16)".

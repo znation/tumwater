@@ -8,7 +8,7 @@ import { shortSha } from "../text/format.js";
 import { errorMessage } from "../text/text.js";
 import { abortOnShutdown, acquireUnlessAborted, guardMergeTask, type InFlightMerge, type MergePipeline, type MergePipelineContext } from "./merge-pipeline.js";
 import { resolveAuthor, VERIFY_TIER } from "./merge-author.js";
-import { seamHoldKey, seamPairName } from "../config/config-views.js";
+import { foldFinalGateRun } from "../runner/runner-pi.js";
 import { mergeReviewerFix } from "./merge-post-review-fix.js";
 
 /** One poll of the post-merge reviews: a rejected commit is answered by the reviewer's own fix
@@ -89,25 +89,20 @@ function startPostReview(ctx: MergePipelineContext, p: MergePipeline, entry: Pos
       await useWorktree(root, postReviewWorktreePath(root), async () => {
         let outcome;
         try {
-          // The reviewer's final run is folded into the AUTHORING role here (foldMergeUsage on
-          // the run's own seam — exactly the reviewer seam the run executed on), exactly as the
-          // pre-merge gate folds its final reviewer run (merge-core's reviewPinnedChange folds
-          // gate.run). runGatePi folds only a RETRIED first attempt, never the final run, so
-          // this is the final run's one fold — not a double count. Without it a post-merge
-          // review's cost and its 429 / backend stamps never reach the author (BUGS.md
-          // 2026-11-16). The retried fold inside runGatePi already stamps the hold before any
-          // wait; this stamps the outcome it ends on.
+          // The reviewer's final run folds into the AUTHORING role through foldFinalGateRun
+          // (runner-pi.ts) on the seam the run executed on — runGatePi folds only a RETRIED
+          // first attempt, so this is the final run's one fold, not a double count; without it
+          // a post-merge review's cost and its 429 / backend stamps never reach the author
+          // (BUGS.md 2026-11-16). The retried fold inside runGatePi already stamps the hold
+          // before any wait; this stamps the outcome it ends on.
           outcome = await reviewMergedCommit(
             root,
             ctx.liveConfig,
             entry,
-            (opts) =>
-              author
-                .runGatePi(opts)
-                .then((pi) => {
-                  author.foldMergeUsage(pi, seamHoldKey(opts.config), seamPairName(opts.config));
-                  return pi;
-                }),
+            foldFinalGateRun(
+              (opts) => author.runGatePi(opts),
+              (run, provider, pair) => author.foldMergeUsage(run, provider, pair),
+            ),
             task.controller.signal,
             postReviewWorktreePath(root),
           );

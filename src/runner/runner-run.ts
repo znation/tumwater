@@ -15,12 +15,12 @@ import { branchName, worktreePath } from "../paths.js";
 import { logEventBestEffort } from "../events/events.js";
 import { buildSalvageRestoreNote } from "../prompt/gate-prompts.js";
 import type { RunnerPi, GateRunsPi } from "./runner-pi.js";
+import { foldFinalGateRun } from "./runner-pi.js";
 import {
   modelSelectorField,
   resolvedBackendConfig,
   scheduleConfigForRole,
   seamHoldKey,
-  seamPairName,
   type ResolvedModelConfig,
 } from "../config/config-views.js";
 import { imageReroute, rerouteSeamConfig, seamImageInput } from "../agent/image-input.js";
@@ -407,14 +407,13 @@ async function reviewRunBody(
     slotBudget: slotCount(ctx.config),
   });
   try {
-    // The reviewer's final run folds into THIS run's usage on the reviewer seam the run executed
-    // on — the one fold the drain applies to the authoring role (INV-BT7); the retried folds
+    // The reviewer's final run folds into THIS run's usage through foldFinalGateRun (runner-pi.ts)
+    // — the one fold the drain applies to the authoring role (INV-BT7); the retried folds
     // inside runGatePi are unchanged.
-    const runGatePi: GateRunsPi["runGatePi"] = (opts) =>
-      ctx.pi.runGatePi(opts).then((pi) => {
-        ctx.foldMergeUsage(pi, seamHoldKey(opts.config), seamPairName(opts.config));
-        return pi;
-      });
+    const runGatePi: GateRunsPi["runGatePi"] = foldFinalGateRun(
+      (opts) => ctx.pi.runGatePi(opts),
+      (run, provider, pair) => ctx.foldMergeUsage(run, provider, pair),
+    );
     let reviewOutcome;
     try {
       reviewOutcome = await reviewMergedCommit(

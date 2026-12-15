@@ -634,6 +634,24 @@ export interface GateRunsPi {
   runGatePi(opts: PiRunOptions): Promise<PiRunResult>;
 }
 
+/** The post-merge review callers' one fold of the reviewer's FINAL run (INV-BT7): wrap a gate's
+ * runGatePi so the run that decides the review folds into the authoring role on the seam it
+ * actually ran on. runGatePi itself folds only a RETRIED first attempt (runWithTransientRetry's
+ * foldFinal=false), never the final run — without this wrap a post-merge review's cost and its
+ * 429 / backend stamps never reach the author (BUGS.md 2026-11-16). Two callers, one policy: the
+ * post-merge review drain (merge-post-review-drain.ts) and the review-run arm (runner-run.ts's
+ * reviewRunBody). */
+export function foldFinalGateRun(
+  gate: GateRunsPi["runGatePi"],
+  foldMergeUsage: (run: PiRunResult, provider?: string, pair?: string) => void,
+): GateRunsPi["runGatePi"] {
+  return (opts) =>
+    gate(opts).then((pi) => {
+      foldMergeUsage(pi, seamHoldKey(opts.config), seamPairName(opts.config));
+      return pi;
+    });
+}
+
 /** One agent run's spend folded into the owning runner's usage counters exactly once — the
  * reviewer's and conflict-resolution's runs charge to the authoring role, so the folding
  * belongs to the runner, not to the agent run itself (the runner's runPi wiring,
