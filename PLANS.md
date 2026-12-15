@@ -193,6 +193,57 @@ other topics do.
 - test/help.test.ts's ALL_COMMANDS coverage, test/docs-cli-steer-backlog-archive.test.ts and
   test/backlog-archive.test.ts's existing archive tests pass unchanged beside the new section.
 
+### Extend the keys-only field-list check to the `revert` and `land` commands' `--json` payloads: amend each command's stanza --json clause so its two document forms' top-level keys sit in one annotation-aware brace list each — revert's preview `{ dryRun: true, run, sha, subject, paths, head, primary, applies, dirty }` and revert's ack `{ dryRun: false, run, subject, headSha, beforeSha, followUp }`, land's preview `{ dryRun: true, commits, paths, replay, applies }` and land's ack `{ dryRun: false, steered, beforeSha, headSha, replayed, commits, refNote }` — each list in its emitter's own insertion order and with no conditional slot (every form carries every key it lists unconditionally), then deepEqual each parsed list against the measured payloads' keys in insertion order, one list per form, measured through the same cli() child runs the existing tests use (planned 2026-12-15 by the plan role; standalone — no sibling series; its one shared surface with queue siblings is src/cli/cli-help-text.ts, which the --since entry amends for the report stanza and the archive entry amends for the archive stanza — different topics from the revert and land stanzas this entry amends, so no hunk overlap; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the revert/land topics, and parts 3/5–5/5 are blocked behind 2d/5 anyway; this entry changes no src behavior — the two command modules' sayJson emitters are untouched — only the two help stanzas and two CLI test files; no landed count assertion widens: a grep of test/ and src/ finds no reference to helpTopic("revert") or helpTopic("land") on main and both topics carry zero brace lists today — each command's --json clause is keyless prose — so each topic's two new lists are its first and this entry's new tests own the count assertions; test/help.test.ts names revert and land only in its ALL_COMMANDS list and its retired-name guard reads the whole HELP text, not the topics; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to the revert or land payloads — the family's landed entries each took their own command or topic, and the family's remaining unlanded documents are the archive payload and the --since totals, both already planned and in the feature queue; anchors verified at main 076978a8 — sayRevertPreview's sayJson({ dryRun: true, run, sha, subject, paths, head, primary, applies, dirty }) and sayRevertOutcome's sayJson({ dryRun: false, run, subject, headSha, beforeSha, followUp }) (src/cli/cli-revert-command.ts — the file's only two sayJson arms, run carrying the role/run pair the ref resolved from or null), saySteerPreview's sayJson({ dryRun: true, commits, paths, replay, applies }) and saySteerOutcome's sayJson({ dryRun: false, steered, beforeSha, headSha, replayed, commits, refNote }) (src/cli/cli-land-command.ts — the file's only two sayJson arms, each commits row a sha/subject object), the `tumwater revert` and `tumwater land` stanzas' keyless --json clauses — "--json prints the preview or the new head as data" and "--json prints that preview or the merged head as data" — and zero brace spans (src/cli/cli-help-text.ts — both synopses already carry `[--json]`, so no synopsis changes), helpTopic joining each single stanza by exact command match (src/cli/cli-help.ts), test/cli-operators-revert.test.ts's "revert --dry-run --json prints the preview as data and writes nothing" and "revert --json prints the new head as data" tests with their initProject/makeRepo/commitIn seeds and cli() child-run measurement, test/cli-land-command.test.ts's rootWithFeat fixture and its "land --dry-run --json lists the commits, their paths, and a plain fast-forward" and "land --json names the before and after heads, and says the checked-out branch was left in place" tests, parseHelpBraceList in test/helpers/help-brace-lists.ts (its leading-identifier parse covers the `dryRun: true`/`dryRun: false` tokens), assertFieldListDrift in test/helpers/field-list-drift.ts, oneLine in test/helpers/oracles.ts, and docs/cli.md's Steer row — which already names both commands' payload keys in prose accurately (the revert row's preview sha/subject/paths/head/primary/applies/dirty and ack headSha/beforeSha/subject/followUp "each with `dryRun` and the `run` it was resolved from, or `null`"; the land row's dryRun/steered/beforeSha/headSha/replayed/commits/refNote) — so no docs amendment)
+
+**Goal.** `tumwater revert --json` and `tumwater land --json` are how a script reads a revert
+preview and ack and a land preview and ack — the two operator Steer documents whose keys are
+named nowhere in the help — and they gain the keys-only family's drift check: each topic's
+help text names every top-level key of both its document forms in brace lists, and a test
+deequales those lists against the keys the command actually emits, so a key added, removed or
+renamed in either emitter without its help list growing fails the check the way the family's
+other topics do.
+
+**Approach.**
+- **The lists.** Amend the two stanzas' --json clauses in src/cli/cli-help-text.ts with the
+  four brace lists above — two per topic, one per document form, in clause order, the retire
+  family's two-list shape (the forms differ structurally: the preview carries
+  sha/paths/head/primary/applies/dirty or commits/paths/replay/applies, the ack carries
+  headSha/beforeSha/followUp or steered/beforeSha/headSha/replayed/commits/refNote). No
+  conditional groups: every key in each list rides unconditionally in that form. Keep the
+  topics' text free of nested braces — `run` and `commits` ride bare in the lists, their row
+  shapes (the role/run pair or null; each commit a sha/subject pair) named in the clause's
+  prose after the lists — the /\{[^{}]*\}/ parse would capture a nested span as a list of its
+  own (the quarantine entry's lesson), and each topic must carry exactly the four lists this
+  entry adds.
+- **The tests.** One new test per file beside the existing "--json" tests, each building the
+  file's existing fixture and measuring both forms through the same cli() calls the existing
+  tests use — the revert test on the initProject/commitIn seed its dry-run test builds
+  (`revert <sha> --dry-run --json` for the preview, `revert <sha> --json` for the ack; the
+  sha form's preview carries run: null — the key rides regardless of value, and the preview
+  list is arm-invariant across the clean and conflict arms), the land test on its rootWithFeat
+  seed (`land feat --dry-run --json` and `land feat --json`) — flattening the topic with
+  oneLine, parsing every brace list helpTopic("revert")/helpTopic("land") carries, asserting
+  exactly two lists per topic (assert.ok fails loudly on any other count rather than passing
+  silently), and assertFieldListDrift each list against Object.keys of its measured payload in
+  insertion order — 9 and 7 keys for revert, 5 and 7 for land. Both commands spawn git, so all
+  measurement stays in cli() child runs, the reclaim entry's scope-limit lesson.
+- **Docs.** None: docs/cli.md's Steer row already names both commands' payload keys in prose
+  accurately; test/help.test.ts names revert and land only in ALL_COMMANDS.
+
+**Acceptance criteria.**
+- `tumwater help revert`'s description names all nine preview keys and all seven ack keys in
+  two brace lists in the emitters' insertion order, and `tumwater help land` likewise — five
+  preview and seven ack keys — with no other brace span in either topic.
+- The two new tests pass: each topic's measured preview and ack payloads deepEqual their lists
+  — revert 9/7, land 5/7 — and the four existing payload tests ("revert --dry-run --json
+  prints the preview as data and writes nothing", "revert --json prints the new head as data",
+  "land --dry-run --json lists the commits, their paths, and a plain fast-forward", "land
+  --json names the before and after heads, and says the checked-out branch was left in place")
+  keep passing beside them with every `--json` output byte-identical — no src change.
+- Removing any one key from either sayJson pair in src/cli/cli-revert-command.ts or
+  src/cli/cli-land-command.ts — or adding one without its list — reddens the new test with the
+  family's drift message naming the topic and the form whose list moved.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
