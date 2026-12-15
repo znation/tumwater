@@ -8,6 +8,7 @@ import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import type { QuarantineRow } from "../src/review/quarantine-render.js";
 
@@ -280,11 +281,11 @@ function quarantineHelpFieldLists(topic: string): [string[], string[]] {
 
 /** The init check's drift message, naming the list whose keys moved. */
 function assertQuarantineFields(helpFields: string[], codeFields: string[], surface: string): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `quarantine help's ${surface}`,
+    "the measured payload's keys",
     helpFields,
     codeFields,
-    `quarantine help's ${surface} field list drifted from the measured payload's keys — ` +
-      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
   );
 }
 

@@ -7,6 +7,7 @@ import { submitPrompt } from "../src/inbox/inbox-submit.js";
 import { eventsLogPath, piLogPath } from "../src/paths.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { expectedTimestamp, oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { makeRepo, writeMalformedJson } from "./fixtures/repo-fixtures.js";
 import { cli, spawnCli } from "./helpers/cli-harness.js";
 import { assistantLine } from "./fixtures/pi-events.js";
@@ -341,11 +342,11 @@ function logsHelpFieldList(topic: string): string[] {
 
 /** The init check's drift message, naming the document whose keys moved. */
 function assertLogsFields(helpFields: string[], codeFields: string[], surface: string): void {
-  assert.deepEqual(
+  assertFieldListDrift(
+    `help logs' --transcript ${surface}`,
+    "the measured payload's keys",
     helpFields,
     codeFields,
-    `help logs' --transcript ${surface} field list drifted from the measured payload's keys — ` +
-      `help says [${helpFields.join(", ")}], code returns [${codeFields.join(", ")}]`,
   );
 }
 
