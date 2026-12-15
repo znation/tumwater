@@ -50,7 +50,7 @@ import { squash, stripTerminalControls, decimalSlipClause, parsePositiveInt } fr
 import { typoSuffix } from "./text/suggest.js";
 import { plural, shortSpanPhrase } from "./text/phrases.js";
 import { backlogHolds } from "./backlog/backlog-eligibility.js";
-import { compactTokens, wholePercent, usd } from "./text/format.js";
+import { compactTokens, promptShareParenthetical, usd } from "./text/format.js";
 import { bootstrapBadge, buildBadge, budgetBadge, mainCheckBadge, pauseBadge, quietBadge, runWindowBadge, wakeBadge } from "./ui/badges.js";
 import { nextRunCell } from "./ui/status-render.js";
 import { rolePhase, restingStreakSuffix } from "./ui/status-model.js";
@@ -267,19 +267,18 @@ function statusLines(root: string, now: number): string[] {
   return [header, ...roles, ...queued];
 }
 
-/** The prompt-token fragment for a run line: ` · prompt <compactTokens(n)> tok` plus a
- * parenthetical naming the cache-read and pre-edit shares (each clamped to the prompt total),
- * joined with ` · ` in cache-then-pre-edit order. Empty when the row carries no positive
- * prompt total, so an old or prompt-free run's line stays byte-identical. */
+/** The prompt-token fragment for a run line: ` · prompt <compactTokens(n)> tok` plus the
+ * promptShareParenthetical clause naming the cache-read and pre-edit shares (each clamped to
+ * the prompt total), joined with ` · ` in cache-then-pre-edit order. Empty when the row
+ * carries no positive prompt total, so an old or prompt-free run's line stays byte-identical. */
 function promptFragment(row: RunRow): string {
   const promptTokens = row.promptTokens ?? 0;
   if (promptTokens <= 0) return "";
-  const shares: string[] = [];
-  const cache = row.cacheReadTokens ?? 0;
-  const preEdit = row.preEditPromptTokens ?? 0;
-  if (cache > 0) shares.push(`${wholePercent(Math.min(cache, promptTokens), promptTokens)}% cached`);
-  if (preEdit > 0) shares.push(`${wholePercent(Math.min(preEdit, promptTokens), promptTokens)}% pre-edit`);
-  const parenthetical = shares.length > 0 ? ` (${shares.join(" · ")})` : "";
+  const parenthetical = promptShareParenthetical(
+    promptTokens,
+    row.cacheReadTokens ?? 0,
+    row.preEditPromptTokens ?? 0,
+  );
   return ` · prompt ${compactTokens(promptTokens)} tok${parenthetical}`;
 }
 

@@ -1,6 +1,6 @@
 import { joinParts } from "../text/text.js";
 import { agree, shortSpanPhrase } from "../text/phrases.js";
-import { compactTokens, wholePercent, shortCiId, usd } from "../text/format.js";
+import { compactTokens, promptShareParenthetical, shortCiId, usd } from "../text/format.js";
 import { clockHm, formatAge, formatTimestamp, humanAgo, humanSeconds, nextRunPhrase, secondsUntil } from "../text/datetime.js";
 import { windowLabel } from "../agent/subscription-account.js";
 import { backendDefaultLabel, backendDisplayName } from "../agent/backend-traits.js";
@@ -434,10 +434,7 @@ function spendLine(p: RoleViewPayload): string[] {
   let spend = `- Spend: ${usd(u.costUsd)} · ${compactTokens(u.tokens)} tokens`;
   if (u.promptTokens > 0) {
     spend += ` · ${compactTokens(u.promptTokens)} prompt tokens`;
-    const parts: string[] = [];
-    if (u.cacheReadTokens > 0) parts.push(`${wholePercent(Math.min(u.cacheReadTokens, u.promptTokens), u.promptTokens)}% cached`);
-    if (u.preEditPromptTokens > 0) parts.push(`${wholePercent(Math.min(u.preEditPromptTokens, u.promptTokens), u.promptTokens)}% pre-edit`);
-    if (parts.length > 0) spend += ` (${parts.join(" · ")})`;
+    spend += promptShareParenthetical(u.promptTokens, u.cacheReadTokens, u.preEditPromptTokens);
   }
   if (u.notionalCostUsd !== 0) spend += ` · ${usd(u.notionalCostUsd)} notional`;
   return [spend];

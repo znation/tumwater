@@ -60,6 +60,24 @@ export function wholePercent(part: number, whole: number): number {
   return Math.round((100 * part) / whole);
 }
 
+/** The prompt-share parenthetical — ` (12% cached · 4% pre-edit)` — the one home of the clause
+ * five surfaces append after a prompt-token reading. Each share is clamped to the prompt
+ * total so a miscounted sub-count never prints above 100%, a zero share prints nothing
+ * (zero-means-absent), and the two render in cache-then-pre-edit order joined with " · ". A
+ * prompt total that is not positive, or shares that are both zero, yields exactly "" so the
+ * reading stays byte-identical. Read by runPromptSuffix (events/event-format-run.ts),
+ * runUsageText (events/event-format-fragments.ts), promptFragment (team-cli.ts), promptCell
+ * (ui/status-model.ts), and spendLine (roles/role-render.ts). The report's "% before first
+ * edit" caveat (report-render.ts's promptShareCaveat) and the --since line's pair form are
+ * deliberately not this: different labels and shapes. */
+export function promptShareParenthetical(prompt: number, cache: number, preEdit: number): string {
+  if (!(prompt > 0)) return "";
+  const shares: string[] = [];
+  if (cache > 0) shares.push(`${wholePercent(Math.min(cache, prompt), prompt)}% cached`);
+  if (preEdit > 0) shares.push(`${wholePercent(Math.min(preEdit, prompt), prompt)}% pre-edit`);
+  return shares.length > 0 ? ` (${shares.join(" · ")})` : "";
+}
+
 /** A peak context reading its share of the role's declared context window (`110.0k (84%)`) —
  * the single home of the share format so the status table's `peak ctx` cell, the GUI/`status
  * --json` role payload, the dashboard role drawer, and the `history <role> <n>` summary header

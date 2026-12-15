@@ -17,7 +17,7 @@ import {
 } from "./run-progress-model.js";
 import { mergeChanges, MERGE_STAGE_LABELS, type MergeChange } from "../merge/merge-slot.js";
 import { restartHoldRolePhase } from "./badges.js";
-import { compactTokens, wholePercent } from "../text/format.js";
+import { compactTokens, promptShareParenthetical } from "../text/format.js";
 
 /** The status DISPLAY MODEL: the role's cycle position (the phase ladder), its merge cell,
  * and its per-role row derivation (the header badges live next door in badges.ts, the
@@ -457,14 +457,11 @@ export function sortRolesByState<T extends RoleSortRow>(roles: readonly T[]): T[
 }
 
 /** The `prompt` cell: `-` when the role has no completed run with a prompt reading, else
- * `<prompt>` plus ` (<share>% cached · <share>% pre-edit)` when a share is positive. */
+ * `<prompt>` plus the promptShareParenthetical clause ` (<share>% cached · <share>% pre-edit)`
+ * when a share is positive. */
 export function promptCell(prompt: number, cache: number, preEdit = 0): string {
   if (!(prompt > 0)) return "-";
-  const cell = compactTokens(prompt);
-  const shares: string[] = [];
-  if (cache > 0) shares.push(`${wholePercent(Math.min(cache, prompt), prompt)}% cached`);
-  if (preEdit > 0) shares.push(`${wholePercent(Math.min(preEdit, prompt), prompt)}% pre-edit`);
-  return shares.length === 0 ? cell : `${cell} (${shares.join(" · ")})`;
+  return compactTokens(prompt) + promptShareParenthetical(prompt, cache, preEdit);
 }
 
 /** Token metrics for display. gen / peak ctx / prompt / cacheRead / preEdit are per-run windows —

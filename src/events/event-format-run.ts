@@ -4,7 +4,7 @@ import { eventTypeLabel } from "./event-labels.js";
 import { plural, rolesPhrase } from "../text/phrases.js";
 import { textOr } from "../text/text.js";
 import { finiteNumber } from "../files/json-object.js";
-import { compactTokens, wholePercent } from "../text/format.js";
+import { compactTokens, promptShareParenthetical } from "../text/format.js";
 import { usagePhrase, outcomeText, deferredReasonText } from "./event-format-fragments.js";
 
 /** The run-family lines: `run_start`, `run_end`, `run_deferred`, `run_aborted`, `resume`,
@@ -63,18 +63,16 @@ function runEndMessage(e: HarnessEvent): string {
 
 /** The prompt-token suffix appended after usage: ` · prompt N tok` with a ` (M% cached ·
  * M% pre-edit)` parenthetical when either share is positive — the per-run twin of the history
- * trail header's prompt cell. Share shares are clamped to the prompt total, never above 100%;
- * empty when the prompt total is not positive. */
+ * trail header's prompt cell. The parenthetical is promptShareParenthetical's, which clamps
+ * each share to the prompt total, never above 100%; empty when the prompt total is not
+ * positive. */
 function runPromptSuffix(e: HarnessEvent): string {
   const prompt = finiteNumber(e.promptTokens, 0);
   if (prompt <= 0) return "";
-  const cached = Math.min(finiteNumber(e.cacheReadTokens, 0), prompt);
-  const preEdit = Math.min(finiteNumber(e.preEditPromptTokens, 0), prompt);
-  const parts: string[] = [];
-  if (cached > 0) parts.push(`${wholePercent(cached, prompt)}% cached`);
-  if (preEdit > 0) parts.push(`${wholePercent(preEdit, prompt)}% pre-edit`);
-  const parenthetical = parts.length > 0 ? ` (${parts.join(" · ")})` : "";
-  return ` · prompt ${compactTokens(prompt)} tok${parenthetical}`;
+  const cache = finiteNumber(e.cacheReadTokens, 0);
+  const preEdit = finiteNumber(e.preEditPromptTokens, 0);
+  const clause = promptShareParenthetical(prompt, cache, preEdit);
+  return ` · prompt ${compactTokens(prompt)} tok${clause}`;
 }
 
 /** The compactions suffix appended after usage: ` · compactions N` when the run completed

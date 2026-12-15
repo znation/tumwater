@@ -1,7 +1,7 @@
 import type { HarnessEvent } from "./events.js";
 import { clampedPromptUsage, eventUsage } from "./event-read.js";
 import { shortSpanPhrase } from "../text/phrases.js";
-import { compactTokens, formatGB, usd, wholePercent } from "../text/format.js";
+import { compactTokens, formatGB, promptShareParenthetical, usd } from "../text/format.js";
 import { isNonBlankString, textOr } from "../text/text.js";
 import { formatClock } from "../text/datetime.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
@@ -58,7 +58,8 @@ export function usageText(e: HarnessEvent): string {
  * when the run reported one. A run whose `run_end` carries no positive `promptTokens` returns
  * `usageText(e)` byte-identically, so older lines and prompt-free rows keep today's cell.
  * The cache and pre-edit shares are each clamped to the prompt total and rendered in
- * cache-then-pre-edit order joined with " · ". A positive `notionalCostUsd` appends
+ * cache-then-pre-edit order joined with " · " by promptShareParenthetical. A positive
+ * `notionalCostUsd` appends
  * `<notional> est.` after the real cost (or after the prompt part when real cost is absent),
  * joined with " · "; a zero or absent notional keeps today's exact text. */
 export function runUsageText(e: HarnessEvent): string {
@@ -66,12 +67,9 @@ export function runUsageText(e: HarnessEvent): string {
   const promptTokens = prompt.promptTokens;
   if (promptTokens <= 0) return usageText(e);
   const usage = eventUsage(e);
-  const cache = prompt.cacheReadTokens;
-  const preEdit = prompt.preEditPromptTokens;
-  const shares: string[] = [];
-  if (cache > 0) shares.push(`${wholePercent(cache, promptTokens)}% cached`);
-  if (preEdit > 0) shares.push(`${wholePercent(preEdit, promptTokens)}% pre-edit`);
-  const promptPart = `${compactTokens(promptTokens)} prompt tok` + (shares.length > 0 ? ` (${shares.join(" · ")})` : "");
+  const promptPart =
+    `${compactTokens(promptTokens)} prompt tok` +
+    promptShareParenthetical(promptTokens, prompt.cacheReadTokens, prompt.preEditPromptTokens);
   const parts: string[] = [];
   if (usage.tokens > 0) parts.push(`${compactTokens(usage.tokens)} tok`);
   parts.push(promptPart);
