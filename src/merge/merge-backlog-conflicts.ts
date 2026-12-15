@@ -31,6 +31,7 @@ import path from "node:path";
 import { BACKLOG_FILES, FINISHED_ARCHIVES, fenceTracker } from "../backlog/backlog-md.js";
 import { readTextOrNull, writeTextAtomic } from "../files/files.js";
 import { git, gitTry } from "../git/git-run.js";
+import { trimTrailingBlankLines } from "../text/text.js";
 
 /** A parsed diff3 conflict hunk: the three sides between `<<<<<<<`, `|||||||`, `=======` and
  * `>>>>>>>`. `base` is empty for an insertion both sides made at the same spot. */
@@ -173,7 +174,7 @@ function parseBacklogBlocks(text: string): ParsedBacklog | null {
     parsed.preamble = block;
   };
   const close = (): void => {
-    while (current.length > 0 && current[current.length - 1]!.trim() === "") current.pop();
+    trimTrailingBlankLines(current);
     flush(current.join("\n"));
     current = [];
   };

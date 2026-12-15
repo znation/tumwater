@@ -3,7 +3,7 @@ import path from "node:path";
 import { dirEntryNames, unlinkAllMissingTolerant, writeBytesAtomic } from "../files/files.js";
 import { isJsonObject } from "../files/json-object.js";
 import { roleInboxDir } from "../paths.js";
-import { errorMessage, isNonBlankString } from "../text/text.js";
+import { errorMessage, isNonBlankString, trimTrailingBlankLines } from "../text/text.js";
 import { typoSuffix } from "../text/suggest.js";
 import { agree, plural } from "../text/phrases.js";
 
@@ -340,7 +340,7 @@ export function movePromptImagesBack(moves: readonly { from: string; to: string 
  * imageReferencePaths: the same line predicate, applied to drop rather than collect. */
 export function stripImageReferenceLines(text: string): string {
   const kept = text.split("\n").filter((line) => referencedImagePath(line) === undefined);
-  while (kept.length > 0 && (kept[kept.length - 1] as string).trim() === "") kept.pop();
+  trimTrailingBlankLines(kept);
   return kept.join("\n");
 }
 

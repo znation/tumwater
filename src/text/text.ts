@@ -153,17 +153,17 @@ export function nonEmptyLines(text: string): string[] {
 }
 
 /** Drop the blank lines at the start of `lines`, in place — the one home of the
- * leading-blank trim loop shared by the backlog writer's section-content rebuild and
- * `questions answer`'s tail slice (the lines after the moved answer). Blank means
- * whitespace-only: the same `(line ?? "").trim() === ""` test the inline loops spelled. */
+ * leading-blank trim loop; every reader imports it from here. Blank means
+ * whitespace-only: the same `(line ?? "").trim() === ""` test the inline loops spelled.
+ * The array may end up empty. */
 export function trimLeadingBlankLines(lines: string[]): void {
   while (lines.length > 0 && (lines[0] ?? "").trim() === "") lines.shift();
 }
 
 /** Drop the blank lines at the end of `lines`, in place — the one home of the trailing-blank
- * trim loop shared by the backlog writer's section-content rebuild and `questions answer`'s
- * moved block and head slice, so the three cannot drift on what counts as blank or on
- * whether the array may end up empty (it may). */
+ * trim loop, so every reader cannot drift on what counts as blank or on whether the
+ * array may end up empty (it may). Blank means whitespace-only: the same
+ * `(line ?? "").trim() === ""` test the inline loops spelled. */
 export function trimTrailingBlankLines(lines: string[]): void {
   while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
 }

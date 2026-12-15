@@ -30,7 +30,7 @@ import { stampedSubject } from "../run/commit-message.js";
 import { commitOnlyArgs, git, gitTry } from "../git/git-run.js";
 import { mergeLockDir } from "../paths.js";
 import { plural } from "../text/phrases.js";
-import { collapseWhitespace, errorFirstLine, errorMessage } from "../text/text.js";
+import { collapseWhitespace, errorFirstLine, errorMessage, trimLeadingBlankLines, trimTrailingBlankLines } from "../text/text.js";
 import { FINISHED_ARCHIVES, sectionSpan, type FinishedArchive } from "./backlog-md.js";
 import { actionableEntryRanges, type ActionableEntryRange } from "./backlog-index-data.js";
 import { strandedPlanEntries } from "./backlog-structure.js";
@@ -58,13 +58,13 @@ function archiveKey(title: string): string {
   return collapseWhitespace(title);
 }
 
-/** `lines` without its leading and trailing blank lines. */
+/** `lines` without its leading and trailing blank lines — text.ts's two in-place trim
+ * helpers applied to a copy, so the blank test has one home. */
 function trimBlank(lines: readonly string[]): string[] {
-  let a = 0;
-  let b = lines.length;
-  while (a < b && (lines[a] ?? "").trim() === "") a++;
-  while (b > a && (lines[b - 1] ?? "").trim() === "") b--;
-  return lines.slice(a, b);
+  const out = [...lines];
+  trimLeadingBlankLines(out);
+  trimTrailingBlankLines(out);
+  return out;
 }
 
 /** `lines` rejoined with the section at `span` holding `body` (already trimmed): the heading, a
