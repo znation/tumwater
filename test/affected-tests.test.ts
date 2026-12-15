@@ -146,6 +146,7 @@ test("the real tree's registered policy scans survive a budget that fits only on
   const graph = buildDepGraph(path.join(root, "dist"), root);
   const scans = [
     "test/comment-width.test.ts",
+    "test/design-doc-headers.test.ts",
     "test/exports.test.ts",
     "test/invariants-doc.test.ts",
     "test/repo-fixtures.test.ts",

@@ -441,6 +441,7 @@ const SCANNER_DISTANCE = 2;
  * real tree in test/affected-tests.test.ts. */
 const POLICY_SCANS = new Set([
   "test/comment-width.test.ts",
+  "test/design-doc-headers.test.ts",
   "test/exports.test.ts",
   "test/invariants-doc.test.ts",
   "test/repo-fixtures.test.ts",
