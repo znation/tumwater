@@ -24,21 +24,7 @@ import { githubIssuesPath } from "../src/paths.js";
 import { nextIssuePrompt } from "../src/github/issue-queue.js";
 import { issueRows, renderIssueDetail } from "../src/github/github-issues-render.js";
 import { fakeGh } from "./fakes/fake-gh.js";
-
-/** A raw issue as `gh api repos/<repo>/issues` returns it, with defaults a test overrides. */
-function issue(n: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    number: n,
-    title: `Issue ${n}`,
-    html_url: `https://github.com/o/r/issues/${n}`,
-    body: "",
-    updated_at: "2026-11-20T00:00:00Z",
-    author_association: "NONE",
-    user: { login: "someone" },
-    labels: [],
-    ...overrides,
-  };
-}
+import { ghIssue, ledgerRow, OWNER_ISSUE } from "./fixtures/github-issue-fixtures.js";
 
 /** A temp project whose checkout is a git repo with a GitHub remote and the given files committed
  * on main. */
@@ -83,10 +69,10 @@ test("a scan records trusted and mirrored issues, skips pull requests, and keeps
   try {
     const gh = fakeGh({
       issues: [[
-        issue(1, { author_association: "OWNER", body: "fix it" }),
-        issue(2, { body: "untrusted text" }),
-        issue(3, { labels: [{ name: "tumwater" }] }),
-        issue(4, { pull_request: {} }),
+        ghIssue(1, { ...OWNER_ISSUE, body: "fix it" }),
+        ghIssue(2, { body: "untrusted text" }),
+        ghIssue(3, { labels: [{ name: "tumwater" }] }),
+        ghIssue(4, { pull_request: {} }),
       ]],
     });
     const ledger = await scanGithubIssues(dir, config, gh.probe, 1_000);
@@ -123,7 +109,7 @@ test("a scan baselines a mirrored issue's updatedAt, keeps the baseline through 
       scanGithubIssues(
         dir,
         config,
-        fakeGh({ issues: [[issue(1, { author_association: "OWNER", updated_at: updatedAt })]] }).probe,
+        fakeGh({ issues: [[ghIssue(1, { ...OWNER_ISSUE, updated_at: updatedAt })]] }).probe,
         at,
       );
     // The first scan that observes the mirror baselines at the state it saw.
@@ -154,7 +140,7 @@ test("an issue leaving the open list drops its mirror baseline, a gh failure kee
     await scanGithubIssues(
       plain.dir,
       plain.config,
-      fakeGh({ issues: [[issue(1, { author_association: "OWNER" })]] }).probe,
+      fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]] }).probe,
       1_000,
     );
     assert.equal(readGithubIssues(plain.dir)?.mirrored, undefined);
@@ -168,7 +154,7 @@ test("an issue leaving the open list drops its mirror baseline, a gh failure kee
     await scanGithubIssues(
       dir,
       config,
-      fakeGh({ issues: [[issue(1, { author_association: "OWNER" })]] }).probe,
+      fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]] }).probe,
       1_000,
     );
     assert.deepEqual(readGithubIssues(dir)!.mirrored, {
@@ -204,7 +190,7 @@ test("a missing gh records missing and makes no listing call", async () => {
 test("a logged-out gh keeps the previous open list and records unauthenticated", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 1_000);
     const gh = fakeGh({ auth: false });
     const ledger = await scanGithubIssues(dir, config, gh.probe, 2_000);
     assert.equal(ledger?.gh, "unauthenticated");
@@ -230,7 +216,7 @@ test("the listing stops at five pages, so a repo with 600 issues yields 500", as
   const { dir, config, cleanup } = githubRepo({});
   try {
     const pages = Array.from({ length: 6 }, (_, p) =>
-      Array.from({ length: 100 }, (_, i) => issue(p * 100 + i + 1)),
+      Array.from({ length: 100 }, (_, i) => ghIssue(p * 100 + i + 1)),
     );
     const gh = fakeGh({ issues: pages });
     const ledger = await scanGithubIssues(dir, config, gh.probe, 1_000);
@@ -244,8 +230,8 @@ test("the listing stops at five pages, so a repo with 600 issues yields 500", as
 test("a short last page ends the listing and keeps every issue on it", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    const first = Array.from({ length: 100 }, (_, i) => issue(i + 1));
-    const second = [issue(101), issue(102), issue(103)];
+    const first = Array.from({ length: 100 }, (_, i) => ghIssue(i + 1));
+    const second = [ghIssue(101), ghIssue(102), ghIssue(103)];
     const gh = fakeGh({ issues: [first, second] });
     const ledger = await scanGithubIssues(dir, config, gh.probe, 1_000);
     assert.equal(ledger?.open.length, 103);
@@ -258,7 +244,7 @@ test("a short last page ends the listing and keeps every issue on it", async () 
 test("a trusted body is kept to its excerpt cap", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    const gh = fakeGh({ issues: [[issue(1, { author_association: "MEMBER", body: "x".repeat(3_000) })]] });
+    const gh = fakeGh({ issues: [[ghIssue(1, { author_association: "MEMBER", body: "x".repeat(3_000) })]] });
     const ledger = await scanGithubIssues(dir, config, gh.probe, 1_000);
     assert.equal(ledger?.open[0]?.bodyExcerpt?.length, BODY_EXCERPT_MAX_CHARS);
   } finally {
@@ -274,7 +260,7 @@ test("a rewrite keeps the queue records a later part wrote into the ledger", asy
       githubIssuesPath(dir),
       JSON.stringify({ repo: "o/r", branch: "main", checkedAt: 1, gh: "ok", open: [], queued: { "5": { at: 1, updatedAt: "t" } } }),
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(5)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(5)]] }).probe, 2_000);
     assert.deepEqual(readLedgerFile(dir).queued, { "5": { at: 1, updatedAt: "t" } });
     assert.equal(readLedgerFile(dir).checkedAt, 2_000);
   } finally {
@@ -285,7 +271,7 @@ test("a rewrite keeps the queue records a later part wrote into the ledger", asy
 test("two consecutive outages log one github_issues_unavailable event", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(1)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(1)]] }).probe, 1_000);
     await scanGithubIssues(dir, config, fakeGh({ auth: false }).probe, 2_000);
     await scanGithubIssues(dir, config, fakeGh({ auth: false }).probe, 3_000);
     const events = readEvents(dir).filter((e) => e.type === "github_issues_unavailable");
@@ -323,7 +309,7 @@ test("a project with no GitHub remote makes no gh call", async () => {
 test("the poll scans once when due, then waits a full interval", async () => {
   const { dir, config, cleanup } = githubRepo({});
   try {
-    const gh = fakeGh({ issues: [[issue(1)]] });
+    const gh = fakeGh({ issues: [[ghIssue(1)]] });
     const clock = newIssueScanClock(0);
     await pollGithubIssues(dir, config, clock, () => {}, gh.probe, 59_999);
     assert.equal(gh.calls.length, 0);
@@ -359,8 +345,8 @@ test("a scan keeps a closed issue's row across scans and drops it when the issue
         closed: { "7": { at: closedAt, shas: ["abc1234"] } },
       }),
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8)]] }).probe, 2_000);
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8)]] }).probe, 3_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 3_000);
     let ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8]);
     assert.deepEqual(
@@ -369,7 +355,7 @@ test("a scan keeps a closed issue's row across scans and drops it when the issue
       "two scans that never saw #7 leave its closed row intact",
     );
 
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7, { author_association: "OWNER" }), issue(8)]] }).probe, 4_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7, OWNER_ISSUE), ghIssue(8)]] }).probe, 4_000);
     ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [7, 8], "#7 is listed as open again");
     assert.equal(ledger.closedRows?.some((r) => r.number === 7), false, "a closed row for an open issue is gone");
@@ -389,7 +375,7 @@ test("a scan whose gh cannot list keeps the closed rows it already holds", async
   // silently drops the mirror's record of what it closed.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 1_000);
     // The closer's state: #7 is out of `open` and its row is in `closedRows`.
     writeGithubIssues(dir, {
       ...(readGithubIssues(dir) as GithubIssuesLedger),
@@ -411,8 +397,8 @@ test("an issue the next listing stops reporting is recorded as closed upstream, 
   // scan that first missed it, and GitHub's own updatedAt kept.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7), issue(8)]] }).probe, 1_000);
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7), ghIssue(8)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 2_000);
     const ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [7], "#8 left the open list");
     assert.deepEqual(
@@ -434,13 +420,13 @@ test("losing an issue upstream logs one github_issue_upstream_closed event, and 
   // per outage rather than one per scan.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7), issue(8)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7), ghIssue(8)]] }).probe, 1_000);
     assert.equal(
       readEvents(dir).filter((e) => e.type === "github_issue_upstream_closed").length,
       0,
       "a first scan loses nothing, so it logs nothing",
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 2_000);
     const events = readEvents(dir).filter((e) => e.type === "github_issue_upstream_closed");
     assert.equal(events.length, 1, "one event for #8");
     assert.equal(events[0]?.repo, "o/r", "the scanned repo");
@@ -448,7 +434,7 @@ test("losing an issue upstream logs one github_issue_upstream_closed event, and 
     assert.equal(events[0]?.updatedAt, "2026-11-20T00:00:00Z", "GitHub's last word on it, as recorded");
     // The same listing again: #8 already sits in `upstreamClosed`, so the same loss is not
     // announced a second time.
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 3_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 3_000);
     assert.equal(
       readEvents(dir).filter((e) => e.type === "github_issue_upstream_closed").length,
       1,
@@ -465,13 +451,13 @@ test("a listing that stopped at MAX_ISSUE_PAGES records no upstream closes", asy
   const { dir, config, cleanup } = githubRepo({});
   try {
     const pages = Array.from({ length: 6 }, (_, p) =>
-      Array.from({ length: 100 }, (_, i) => issue(p * 100 + i + 1)),
+      Array.from({ length: 100 }, (_, i) => ghIssue(p * 100 + i + 1)),
     );
     await scanGithubIssues(dir, config, fakeGh({ issues: pages }).probe, 1_000);
     assert.equal(readLedgerFile(dir).upstreamClosed, undefined, "the first capped scan records nothing");
     // A capped scan that misses #500 from its pages — five full pages again, one renumbered — still
     // records nothing: it never saw the issue, so it has no evidence of a loss.
-    const shrunk = pages.map((page, p) => page.map((_, i) => issue(p * 100 + i + 1 === 500 ? 501 : p * 100 + i + 1)));
+    const shrunk = pages.map((page, p) => page.map((_, i) => ghIssue(p * 100 + i + 1 === 500 ? 501 : p * 100 + i + 1)));
     writeGithubIssues(dir, {
       ...(readGithubIssues(dir) as GithubIssuesLedger),
       waitingPush: { "500": ["abc1234"] },
@@ -503,7 +489,7 @@ test("a capped listing clears a carried upstream close it lists open, and record
   const { dir, config, cleanup } = githubRepo({});
   try {
     const pages = Array.from({ length: 6 }, (_, p) =>
-      Array.from({ length: 100 }, (_, i) => issue(p * 100 + i + 1)),
+      Array.from({ length: 100 }, (_, i) => ghIssue(p * 100 + i + 1)),
     );
     const base = row8(1_000);
     writeGithubIssues(dir, {
@@ -551,14 +537,14 @@ test("an upstream close skips an issue tumwater closed, and a reopen clears its 
         closed: { "7": { at: 5_000, shas: ["abc1234"] } },
       }),
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8)]] }).probe, 6_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 6_000);
     let ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8], "#7 stays out of open: it is a closed row");
     assert.deepEqual(ledger.closedRows?.map((r) => r.number), [7], "the closed row is kept as it was");
     assert.equal(ledger.upstreamClosed, undefined, "a closed issue leaves no upstream record");
 
     writeGithubIssues(dir, { ...ledger, open: [], upstreamClosed: [row8(7_000)] });
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8)]] }).probe, 8_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 8_000);
     ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8], "#8 is listed open again");
     assert.equal(ledger.upstreamClosed, undefined, "so its upstream record is dropped");
@@ -594,7 +580,7 @@ test("a reopen of an issue tumwater closed keeps its records and offers it again
         queued: { "8": { at: 1_600, updatedAt: "2026-11-20T00:00:00Z" } },
       }),
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8, { author_association: "OWNER" })]] }).probe, 9_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8, OWNER_ISSUE)]] }).probe, 9_000);
     const ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.open.map((r) => r.number), [8], "the reopened issue is listed open");
     assert.equal(ledger.closedRows?.some((r) => r.number === 8), false, "its closed row is gone");
@@ -617,7 +603,7 @@ test("an upstream-close record whose issue the ledger still lists open is never 
   // `open`, so a lost issue is neither offered nor closed, and its waitingPush stays owed.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8, { labels: [{ name: "tumwater" }] })]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8, { labels: [{ name: "tumwater" }] })]] }).probe, 1_000);
     writeGithubIssues(dir, {
       ...(readGithubIssues(dir) as GithubIssuesLedger),
       open: [],
@@ -640,7 +626,7 @@ test("a complete listing drops a lost issue's waitingPush record and settles not
   // still-open issue whose fix is unpushed still prints its own.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7), issue(8), issue(9)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7), ghIssue(8), ghIssue(9)]] }).probe, 1_000);
     const closed8 = { at: 500, shas: ["abc1234"] };
     const queued8 = { at: 600, updatedAt: "2026-11-20T00:00:00Z" };
     const declined8 = { at: 700, updatedAt: "2026-11-20T00:00:00Z", reason: "out of scope" };
@@ -651,7 +637,7 @@ test("a complete listing drops a lost issue's waitingPush record and settles not
       queued: { "8": queued8 },
       declined: { "8": declined8 },
     });
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7), issue(9)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7), ghIssue(9)]] }).probe, 2_000);
     const ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.upstreamClosed?.map((r) => r.number), [8], "#8 is recorded as lost");
     assert.deepEqual(readLedgerFile(dir).waitingPush, { "9": ["def5678"] }, "only the lost key is gone");
@@ -696,7 +682,7 @@ test("a complete listing drops a stale waitingPush record for a carried upstream
         waitingPush: { "8": ["abc1234"], "7": ["def5678"] },
       }),
     );
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 3_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 3_000);
     let ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.upstreamClosed?.map((r) => r.number), [8], "the carried record is still there");
     assert.deepEqual(
@@ -706,7 +692,7 @@ test("a complete listing drops a stale waitingPush record for a carried upstream
     );
 
     writeGithubIssues(dir, { ...ledger, waitingPush: { "8": ["abc1234"] } });
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 4_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 4_000);
     ledger = readGithubIssues(dir)!;
     assert.equal(ledger.waitingPush, undefined, "a map emptied by the drop is deleted");
     assert.equal("waitingPush" in readLedgerFile(dir), false, "so the file holds no empty map");
@@ -721,7 +707,7 @@ test("the upstream-close list keeps the 50 newest records, stored ascending", as
   const { dir, config, cleanup } = githubRepo({});
   try {
     const numbers = Array.from({ length: 51 }, (_, i) => i + 1);
-    await scanGithubIssues(dir, config, fakeGh({ issues: [numbers.map((n) => issue(n))] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [numbers.map((n) => ghIssue(n))] }).probe, 1_000);
     await scanGithubIssues(dir, config, fakeGh({ issues: [[]] }).probe, 2_000);
     const ledger = readGithubIssues(dir)!;
     assert.deepEqual(ledger.upstreamClosed?.map((r) => r.number), numbers.slice(1));
@@ -736,8 +722,8 @@ test("a gh outage or a failed listing records no upstream close and keeps the re
   // nothing new is written, exactly as a failed listing keeps `open` and `closedRows`.
   const { dir, config, cleanup } = githubRepo({});
   try {
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7), issue(8)]] }).probe, 1_000);
-    await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(7)]] }).probe, 2_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7), ghIssue(8)]] }).probe, 1_000);
+    await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(7)]] }).probe, 2_000);
     const held = readGithubIssues(dir)!.upstreamClosed;
     writeGithubIssues(dir, {
       ...(readGithubIssues(dir) as GithubIssuesLedger),
@@ -772,16 +758,7 @@ test("a gh outage or a failed listing records no upstream close and keeps the re
 
 /** An open row as the scan writes it, for the ledger fixtures the scan tests hand-write. */
 function row8(checkedAt: number): GithubIssueRow {
-  return {
-    number: 8,
-    title: "Issue 8",
-    url: "https://github.com/o/r/issues/8",
-    author: "someone",
-    trusted: false,
-    mirrored: false,
-    labels: [],
-    updatedAt: new Date(checkedAt).toISOString(),
-  };
+  return ledgerRow(8, { author: "someone", trusted: false, updatedAt: new Date(checkedAt).toISOString() });
 }
 
 test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed still writes its scan", async () => {
@@ -796,7 +773,7 @@ test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed
       githubIssuesPath(dir),
       JSON.stringify({ repo: "o/r", branch: "main", checkedAt: 1_000, gh: "ok", open: [], closedRows: "not-a-list", upstreamClosed: "not-a-list" }),
     );
-    const ledger = await scanGithubIssues(dir, config, fakeGh({ issues: [[issue(8)]] }).probe, 2_000);
+    const ledger = await scanGithubIssues(dir, config, fakeGh({ issues: [[ghIssue(8)]] }).probe, 2_000);
     assert.equal(ledger?.gh, "ok");
     assert.deepEqual(ledger?.open.map((r) => r.number), [8], "the scan still lists what gh reports open");
     assert.deepEqual(readLedgerFile(dir).closedRows, "not-a-list", "the unreadable key is left as it was, harmless to every reader");
@@ -808,15 +785,6 @@ test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed
 
 /** A closed row as the closer writes it, for the scan's own tests. */
 function row7(at: number): GithubIssueRow {
-  return {
-    number: 7,
-    title: "Issue 7",
-    url: "https://github.com/o/r/issues/7",
-    author: "someone",
-    trusted: true,
-    mirrored: true,
-    labels: [],
-    updatedAt: new Date(at).toISOString(),
-  };
+  return ledgerRow(7, { author: "someone", mirrored: true, updatedAt: new Date(at).toISOString() });
 }
 

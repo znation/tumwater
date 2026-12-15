@@ -25,10 +25,10 @@ import { queueOneIssue, scanGithubIssues } from "../src/github/issue-scan.js";
 import {
   readGithubIssues,
   writeGithubIssues,
-  type GithubIssueRow,
   type GithubIssuesLedger,
 } from "../src/github/github-issues-state.js";
 import type { GhRunner } from "../src/github/gh.js";
+import { ghIssue, ledgerRow, ledgerWith, OWNER_ISSUE } from "./fixtures/github-issue-fixtures.js";
 
 const T0 = Date.parse("2026-11-20T00:00:00Z");
 /** Far from T0 and from every other instant here, so a value left by another writer or kept from a
@@ -37,19 +37,6 @@ const SCAN_AT = T0 + 3_600_000;
 const DECLINE_AT = T0 + 60_000;
 const FIX_AT = T0 + 90_000;
 const CLOSE_AT = T0 + 120_000;
-
-function row(n: number): GithubIssueRow {
-  return {
-    number: n,
-    title: `Issue ${n}`,
-    url: `https://github.com/o/r/issues/${n}`,
-    author: "maintainer",
-    trusted: true,
-    mirrored: false,
-    labels: [],
-    updatedAt: "2026-11-20T00:00:00Z",
-  };
-}
 
 /** A temp project whose checkout is a git repo with a GitHub remote (so
  * `githubTarget` resolves) and a ledger naming issues 7, 8 and 9. One commit is
@@ -77,14 +64,7 @@ function project(): { dir: string; config: TumwaterConfig; fixSha: string; clean
 }
 
 function seedLedger(dir: string, extra: Partial<GithubIssuesLedger> = {}): void {
-  writeGithubIssues(dir, {
-    repo: "o/r",
-    branch: "main",
-    checkedAt: T0,
-    gh: "ok",
-    open: [row(9), row(8), row(7)],
-    ...extra,
-  });
+  writeGithubIssues(dir, ledgerWith([ledgerRow(9), ledgerRow(8), ledgerRow(7)], { checkedAt: T0, ...extra }));
 }
 
 /** A `gh` runner that answers the readiness probes, the issue listing, and the compare/close calls,
@@ -123,18 +103,7 @@ function parkedGh(opts: {
 
 /** What a scan's parked listing call answers: only issue 9, so the scan's own rewrite is visible in
  * `open` and the writers' fields can be told apart. */
-const LISTING = [
-  {
-    number: 9,
-    title: "Issue 9",
-    html_url: "https://github.com/o/r/issues/9",
-    updated_at: "2026-11-20T00:00:00Z",
-    author_association: "OWNER",
-    user: { login: "maintainer" },
-    labels: [],
-    body: "",
-  },
-];
+const LISTING = [ghIssue(9, OWNER_ISSUE)];
 
 /** Every test: the ledger on disk is valid JSON with a trailing newline, never a
  * truncated write. */

@@ -18,25 +18,18 @@ import { mirrorStates, type MirrorEntry } from "../src/github/issue-mirrors.js";
 import { pollGithubIssues, scanGithubIssues, type IssueScanClock } from "../src/github/issue-scan.js";
 import { fakeGh } from "./fakes/fake-gh.js";
 import { readCapture } from "./helpers/read-capture.js";
+import {
+  ghIssue,
+  ledgerRow,
+  ledgerWith,
+  OWNER_ISSUE,
+  LEDGER_NOW as NOW,
+} from "./fixtures/github-issue-fixtures.js";
 
-const NOW = Date.parse("2026-11-21T12:00:00Z");
-
+/** The close tests' rows are mirrored by default — the close pass closes issues the backlog
+ * mirrors — so this presets the shared factory's unmirrored baseline. */
 function row(n: number, overrides: Partial<GithubIssueRow> = {}): GithubIssueRow {
-  return {
-    number: n,
-    title: `Issue ${n}`,
-    url: `https://github.com/o/r/issues/${n}`,
-    author: "maintainer",
-    trusted: true,
-    mirrored: true,
-    labels: [],
-    updatedAt: "2026-11-20T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function ledgerWith(open: GithubIssueRow[], extra: Partial<GithubIssuesLedger> = {}): GithubIssuesLedger {
-  return { repo: "o/r", branch: "main", checkedAt: NOW, gh: "ok", open, ...extra };
+  return ledgerRow(n, { mirrored: true, ...overrides });
 }
 
 function entry(section: string, retired = false): MirrorEntry {
@@ -163,7 +156,7 @@ test("a waitingPush record the scan dropped leaves githubCloseForStatus with not
       ...(readGithubIssues(repo.dir) as GithubIssuesLedger),
       waitingPush: { "8": ["aaaa"], "9": ["bbbb"] },
     });
-    await scanGithubIssues(repo.dir, repo.config, fakeGh({ issues: [[issue(9)]] }).probe, NOW + 1_000);
+    await scanGithubIssues(repo.dir, repo.config, fakeGh({ issues: [[ghIssue(9, OWNER_ISSUE)]] }).probe, NOW + 1_000);
     assert.deepEqual(githubCloseForStatus(repo.dir), { repo: "o/r", waitingPush: 1, retiredOnly: 0 });
   } finally {
     repo.cleanup();
@@ -192,19 +185,6 @@ function commitFiles(dir: string, git: (...args: string[]) => string, files: Rec
   return git("rev-parse", "HEAD");
 }
 
-function issue(n: number): Record<string, unknown> {
-  return {
-    number: n,
-    title: `Issue ${n}`,
-    html_url: `https://github.com/o/r/issues/${n}`,
-    body: "",
-    updated_at: "2026-11-20T00:00:00Z",
-    author_association: "OWNER",
-    user: { login: "maintainer" },
-    labels: [],
-  };
-}
-
 const MIRROR_HEADING = "### Heap OOM after the GUI starts (mirrors GitHub issue #1)";
 const FIX_SUBJECT = "tumwater(bugfix): Cap the history read";
 
@@ -218,7 +198,7 @@ test("a fix on main closes the mirrored issue once GitHub has it, citing the fix
       { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
       FIX_SUBJECT,
     );
-    const gh = fakeGh({ issues: [[issue(1)]], compare: { [fix]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare: { [fix]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
 
     const closes = gh.calls.filter((args) => args[0] === "issue");
@@ -249,7 +229,7 @@ test("a fix that is not on GitHub yet waits for the push, then closes when GitHu
       FIX_SUBJECT,
     );
     const compare: Record<string, string> = {};
-    const gh = fakeGh({ issues: [[issue(1)]], compare });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     assert.equal(gh.calls.filter((args) => args[0] === "issue").length, 0, "no close while the fix is unpushed");
     assert.deepEqual(readGithubIssues(repo.dir)?.waitingPush, { "1": [fix] });
@@ -304,7 +284,7 @@ test("a commit that only quotes the mirror phrase in prose is not the fix commit
       { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\nThe entry "${MIRROR_HEADING}" is the mirror line.\n\n${MIRROR_HEADING}\n\nBody.\n` },
       FIX_SUBJECT,
     );
-    const gh = fakeGh({ issues: [[issue(1)]], compare: { [fix]: "ahead", [quote]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare: { [fix]: "ahead", [quote]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     const closes = gh.calls.filter((args) => args[0] === "issue");
     assert.equal(closes.length, 1);
@@ -414,7 +394,7 @@ test("githubIssues.close false makes no issue close call", async () => {
       { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
       FIX_SUBJECT,
     );
-    const gh = fakeGh({ issues: [[issue(1)]], compare: { [fix]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare: { [fix]: "ahead" } });
     const config = { ...repo.config, githubIssues: { close: false } };
     await pollGithubIssues(repo.dir, config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     assert.equal(gh.calls.filter((args) => args[0] === "issue").length, 0);
@@ -434,7 +414,7 @@ test("a pushed fix closes its waiting issue within minutes, between scans, witho
       FIX_SUBJECT,
     );
     const compare: Record<string, string> = {};
-    const gh = fakeGh({ issues: [[issue(1)]], compare });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare });
     // The scan runs once at NOW, and the fix is not on GitHub yet, so it waits for a push.
     const clock: IssueScanClock = { nextAt: 0 };
     await pollGithubIssues(repo.dir, repo.config, clock, () => {}, gh.probe, NOW);
@@ -481,7 +461,7 @@ test("the fix walk names no pickaxe at all: one diff-grep walk answers every iss
       },
       "tumwater(bugfix): Fix all three reports",
     );
-    const gh = fakeGh({ issues: [[issue(1), issue(2), issue(3)]], compare: { [fix]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE), ghIssue(2, OWNER_ISSUE), ghIssue(3, OWNER_ISSUE)]], compare: { [fix]: "ahead" } });
     const logFile = path.join(tmpdir("gh-close-nopickaxe-"), "git.log");
     const restore = loggingGit(logFile);
     try {
@@ -515,7 +495,7 @@ test("the walk attributes a heading to its own numbers: #12 is never a fix for #
       { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n\n### Twelve (mirrors GitHub issue #12; first filed as #1)\n\nBody.\n` },
       "tumwater(bugfix): Fix the twelfth issue",
     );
-    const gh = fakeGh({ issues: [[issue(1), issue(12)]], compare: { [init]: "ahead", [fix12]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE), ghIssue(12, OWNER_ISSUE)]], compare: { [init]: "ahead", [fix12]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     const closes = gh.calls.filter((args) => args[0] === "issue");
     assert.deepEqual(closes.map((args) => args[2]), ["1", "12"], "both finished mirrors close");
@@ -549,7 +529,7 @@ test("a later heading rewrite is not a fix: it cannot park an issue on a local-o
       { "BUGS-FIXED.md": `## Fixed\n\n### Heap OOM after the GUI starts, revisited (mirrors GitHub issue #1)\n\nBody.\n` },
       "tumwater(docs): Reword the archived heading",
     );
-    const gh = fakeGh({ issues: [[issue(1)]], compare: { [fix]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare: { [fix]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     const closes = gh.calls.filter((args) => args[0] === "issue");
     assert.equal(closes.length, 1, "the pushed fix still closes the issue");
@@ -574,7 +554,7 @@ test("the fix walk runs once per branch tip: passes at an unchanged tip re-walk 
     );
     // The fix is unpushed for the first two passes, so the same walk would otherwise run again.
     const compare: Record<string, string> = {};
-    const gh = fakeGh({ issues: [[issue(1)]], compare });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE)]], compare });
     const logFile = path.join(tmpdir("gh-close-walk-log-"), "git.log");
     const restore = loggingGit(logFile);
     try {
@@ -616,7 +596,7 @@ test("a moved tip re-walks: a fix commit the cached tip never saw is found and c
       { "BUGS.md": "## Open\n\n### Second bug (mirrors GitHub issue #2)\n\nBody.\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n` },
       "tumwater(bugfix): Fix the first bug",
     );
-    const gh = fakeGh({ issues: [[issue(1), issue(2)]], compare: { [fix1]: "ahead" } });
+    const gh = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE), ghIssue(2, OWNER_ISSUE)]], compare: { [fix1]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh.probe, NOW);
     assert.deepEqual(gh.calls.filter((args) => args[0] === "issue").map((args) => args[2]), ["1"], "only the fixed issue closes");
 
@@ -626,7 +606,7 @@ test("a moved tip re-walks: a fix commit the cached tip never saw is found and c
       { "BUGS.md": "## Open\n\n", "BUGS-FIXED.md": `## Fixed\n\n${MIRROR_HEADING}\n\nBody.\n\n### Second bug (mirrors GitHub issue #2)\n\nBody.\n` },
       "tumwater(bugfix): Fix the second bug",
     );
-    const gh2 = fakeGh({ issues: [[issue(1), issue(2)]], compare: { [fix1]: "ahead", [fix2]: "ahead" } });
+    const gh2 = fakeGh({ issues: [[ghIssue(1, OWNER_ISSUE), ghIssue(2, OWNER_ISSUE)]], compare: { [fix1]: "ahead", [fix2]: "ahead" } });
     await pollGithubIssues(repo.dir, repo.config, { nextAt: 0 }, () => {}, gh2.probe, NOW + 3_600_000);
     const closes = gh2.calls.filter((args) => args[0] === "issue");
     assert.deepEqual(closes.map((args) => args[2]), ["2"], "the new tip's fix commit is found after the tip moved");
