@@ -1,7 +1,7 @@
 import type { TumwaterConfig } from "../config/config-schema.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { checkDeclarationStatePath } from "../paths.js";
-import { isDateInstant } from "../text/datetime.js";
+import { isTimestamp } from "../text/datetime.js";
 import { errorMessage } from "../text/text.js";
 import { buildCheckForPoll } from "../build/build-check-poll.js";
 import { directorIdleSlot, submitDirectorPrompt, type DirectorRequestSeams } from "./director-slot.js";
@@ -96,7 +96,7 @@ const attemptsByRoot = new Map<string, CheckDeclarationAttempt>();
 function retryDue(root: string, head: string, now: number): boolean {
   const record = readJsonFile<Partial<CheckDeclarationAttempt>>(checkDeclarationStatePath(root));
   const fromRecord =
-    record && typeof record.at === "number" && isDateInstant(record.at) && typeof record.head === "string"
+    record && isTimestamp(record.at) && typeof record.head === "string"
       ? { at: record.at, head: record.head }
       : null;
   const remembered = attemptsByRoot.get(root) ?? null;

@@ -1,7 +1,7 @@
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { qaCoveragePath } from "../paths.js";
 import { isJsonObject, setOwn } from "../files/json-object.js";
-import { DAY_MS, formatAge, isDateInstant } from "../text/datetime.js";
+import { DAY_MS, formatAge, isTimestamp } from "../text/datetime.js";
 
 /** The `qa` observer's flow-coverage ledger (plans/observer-roles.md 2/2). Every `qa` run
  * starts a fresh pi session, so the only durable memory of which flow it last exercised is a
@@ -125,8 +125,7 @@ export function readQaCoverage(root: string): QaCoverage {
     if (!isJsonObject(raw)) continue;
     const entry = raw;
     if (
-      typeof entry.lastRunAt !== "number" ||
-      !isDateInstant(entry.lastRunAt) ||
+      !isTimestamp(entry.lastRunAt) ||
       !isResult(entry.result)
     )
       continue;

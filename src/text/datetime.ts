@@ -155,6 +155,19 @@ export function isDateInstant(ms: number): boolean {
   return Number.isFinite(ms) && !Number.isNaN(new Date(ms).getTime());
 }
 
+/** True when `value` is a number within Date's instant range — the type-guard form of the
+ * "typeof X === 'number' && isDateInstant(X)" check every untrusted-JSON validator spells out
+ * by hand (the observer ledgers' entry gates, the opencode catalog's billedAt, the declaration
+ * record's at). Narrows to `number` so the caller's subsequent field reads stay type-safe.
+ * The call sites, by the field each gates: observer/ci-parity.ts's isParityEntry (`lastRunAt`),
+ * observer/qa-coverage.ts's readQaCoverage (`lastRunAt`), observer/feedback-filings.ts's
+ * isFiling (`filedAt`), observer/remote-ci.ts's isRemoteCiEntry (`checkedAt`),
+ * agent/opencode/opencode-catalog.ts's entry gate (`billedAt`), and
+ * prompt/check-declaration-request.ts's record read (`at`). */
+export function isTimestamp(value: unknown): value is number {
+  return typeof value === "number" && isDateInstant(value);
+}
+
 /** Read an untrusted persisted epoch-ms stamp: `nonNegativeNumber`'s non-negative finite
  * floor plus this file's `isDateInstant` range test, returning `fallback` when the stamp is
  * absent, not a number, negative, non-finite, or past Date's ±8.64e15 range. The stamp

@@ -16,7 +16,7 @@ import { ciParityPath } from "../paths.js";
 import { isJsonObject } from "../files/json-object.js";
 import { cachedByStat, cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { currentBranchFromHeadFile, readBranchHead, targetBranch } from "../git/git.js";
-import { DAY_MS, isDateInstant } from "../text/datetime.js";
+import { DAY_MS, isTimestamp } from "../text/datetime.js";
 import { shortCiId } from "../text/format.js";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
@@ -63,8 +63,7 @@ function isParityEntry(value: unknown): value is CiParityEntry {
     typeof value.tip === "string" &&
     typeof value.lockHash === "string" &&
     (value.result === "passed" || value.result === "failed") &&
-    typeof value.lastRunAt === "number" &&
-    isDateInstant(value.lastRunAt)
+    isTimestamp(value.lastRunAt)
   );
 }
 

@@ -13,7 +13,7 @@ import { isJsonObject, validEntries } from "../../files/json-object.js";
 import { readJsonFile, writeJsonAtomic } from "../../files/json-files.js";
 import { cachedByStat, type StatKeyedValue } from "../../files/stat-cache.js";
 import { errorMessage } from "../../text/text.js";
-import { DAY_MS, isDateInstant } from "../../text/datetime.js";
+import { DAY_MS, isTimestamp } from "../../text/datetime.js";
 import { opencodeModelsPath } from "../../paths.js";
 import { logEventBestEffort, type HarnessEventInput } from "../../events/events.js";
 import { opencodeQualifiedModel } from "./opencode-args.js";
@@ -237,7 +237,7 @@ function isOpencodeCatalogModel(value: unknown): value is OpencodeCatalogModel {
   // outside Date's ±8.64e15 range (JSON's `1e16`), which would render as NaN-NaN-NaN. A stamp
   // the Date constructor cannot represent drops the whole entry — an unknown model reads as not
   // free (INV-BV1), the safe direction for the budget gate; keeping it would print NaN.
-  if (value.billedAt !== undefined && !(typeof value.billedAt === "number" && isDateInstant(value.billedAt))) {
+  if (value.billedAt !== undefined && !isTimestamp(value.billedAt)) {
     return false;
   }
   if (value.images !== undefined && typeof value.images !== "boolean") return false;
