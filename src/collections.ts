@@ -123,8 +123,10 @@ export function addTo<K extends string>(
  * exceed `max` entries, dropping the oldest (first-inserted) one. The single home of the
  * bounded-memo discipline — the `delete(key); set(key, …)` refresh and the
  * `keys().next().value` oldest-eviction — shared by the report fold (report-fold.ts's
- * reportFoldCache), the failure digest (failure-data.ts's failureDigestCache), and the
- * baseline verdict cache (main-baseline.ts's baselineCache), so those sites cannot drift on
+ * reportFoldCache), the failure digest (failure-data.ts's failureDigestCache), the baseline
+ * verdict cache (main-baseline.ts's baselineCache), the rebase memo
+ * (merge-git.ts's rebaseMemo), and the redeploy walk cache (redeploy-target.ts's
+ * redeployWalkCache), so those sites cannot drift on
  * how a hit is refreshed or an over-cap cache drained. After any call the map holds at most
  * `max` entries. */
 export function memoSetLru<K, V>(cache: Map<K, V>, key: K, value: V, max: number): void {

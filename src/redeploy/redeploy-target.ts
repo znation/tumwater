@@ -1,4 +1,5 @@
 import { baselineCache, firstParentWalk } from "../baseline/main-baseline.js";
+import { memoSetLru } from "../collections.js";
 import { mirrorWorktreePath } from "../paths.js";
 
 /** The commit self-redeploy should run, split out of src/baseline/main-baseline.ts — whose
@@ -45,11 +46,7 @@ async function newestGreenAboveBuild(wt: string, tip: string, buildSha: string):
     walk = await firstParentWalk(wt, tip, REDEPLOY_WALK_MAX);
     // A real walk always holds `tip` itself; an empty one is a git failure, not the tip's history.
     if (walk.length > 0) {
-      if (redeployWalkCache.size >= REDEPLOY_WALK_CACHE_MAX) {
-        const oldest = redeployWalkCache.keys().next().value;
-        if (oldest !== undefined) redeployWalkCache.delete(oldest);
-      }
-      redeployWalkCache.set(key, walk);
+      memoSetLru(redeployWalkCache, key, walk, REDEPLOY_WALK_CACHE_MAX);
     }
   }
   const buildAt = walk.indexOf(buildSha);

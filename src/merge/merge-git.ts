@@ -9,7 +9,7 @@ import { CONFIG_BASENAME, configPath } from "../paths.js";
 import { withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
 import { TUMWATER_SOURCE, warnEventBestEffort } from "../events/events.js";
 import { errorFirstLine, errorMessage, joinWithMore } from "../text/text.js";
-import { topAndHidden } from "../collections.js";
+import { memoSetLru, topAndHidden } from "../collections.js";
 
 /** Git plumbing for the merge flow: rebasing a worktree branch onto main, inspecting and
  * finishing a conflicted rebase, and fast-forwarding main — the mechanics, with no merge policy
@@ -112,13 +112,7 @@ function recordRebaseMemo(wt: string, main: string): void {
     rebaseMemo.delete(wt);
     return;
   }
-  rebaseMemo.delete(wt);
-  rebaseMemo.set(wt, { head, main });
-  while (rebaseMemo.size > REBASE_MEMO_CAP) {
-    const oldest = rebaseMemo.keys().next().value;
-    if (oldest === undefined) break;
-    rebaseMemo.delete(oldest);
-  }
+  memoSetLru(rebaseMemo, wt, { head, main }, REBASE_MEMO_CAP);
 }
 
 /** Attempt to rebase the worktree branch onto main and classify the outcome WITHOUT
