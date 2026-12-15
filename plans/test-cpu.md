@@ -1,6 +1,6 @@
 # Test CPU: the suite's own process costs, and four cuts
 
-Planned 2026-11-30 · requested by the operator · not started
+Planned 2026-11-30 · requested by the operator · landed
 
 ## Goal
 

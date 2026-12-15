@@ -6,7 +6,7 @@ fallback, so the chains, the per-tier maps and the breaker stay as the over-cap 
 plan's first trigger — a used-up subscription window moving a tier onto its chain before the cap
 — goes, with the window carve-outs (Subtract part 5d/6).
 
-Planned 2026-10-16 · requested by user · not started
+Planned 2026-10-16 · requested by user · landed
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # Fast merge: roles stop waiting on their own change, and main's full check runs after merging
 
-Planned 2026-10-19 · requested by user · not started
+Planned 2026-10-19 · requested by user · landed
 
 ## Goal
 

@@ -1,6 +1,6 @@
 # CPU hot paths: where tumwater's CPU goes, and the ten biggest cuts
 
-Planned 2026-11-29 · requested by the operator · not started
+Planned 2026-11-29 · requested by the operator · landed
 
 ## Goal
 
