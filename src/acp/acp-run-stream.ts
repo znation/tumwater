@@ -13,6 +13,7 @@ import { followFile } from "../files/tail.js";
 import { isJsonObject } from "../files/json-object.js";
 import { parsePiEventLine } from "../pi/pi-event-line.js";
 import { describeToolCall } from "../text/phrases.js";
+import { isNonEmptyString } from "../text/text.js";
 import { verdictLines } from "../verdict/reply-contract.js";
 import {
   agentMessageChunk,
@@ -152,10 +153,10 @@ export function startRunStream(deps: RunStreamDeps): RunStream {
     let prose = "";
     for (const raw of message.content) {
       if (!isJsonObject(raw)) continue;
-      if (raw.type === "text" && typeof raw.text === "string" && raw.text !== "") {
+      if (raw.type === "text" && isNonEmptyString(raw.text)) {
         prose += prose === "" ? raw.text : `\n${raw.text}`;
         if (segment === "author") deps.send(agentMessageChunk(raw.text));
-      } else if (raw.type === "thinking" && typeof raw.thinking === "string" && raw.thinking !== "") {
+      } else if (raw.type === "thinking" && isNonEmptyString(raw.thinking)) {
         if (segment === "author") deps.send(agentThoughtChunk(raw.thinking));
       }
     }

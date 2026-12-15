@@ -1,5 +1,5 @@
 import { dayKey, isDateInstant } from "../text/datetime.js";
-import { nonEmptyLines } from "../text/text.js";
+import { isNonEmptyString, nonEmptyLines } from "../text/text.js";
 import { finiteNumber, nonNegativeNumber, parseJsonObject } from "../files/json-object.js";
 import { eventsLogPath } from "../paths.js";
 import { cachedByStat, type StatKeyedValue } from "../files/stat-cache.js";
@@ -62,7 +62,7 @@ export function eventDayKey(ev: HarnessEvent): string | null {
 /** The role id an event is filed under, or "?" when absent or empty — the guard the usage
  * report and the failure digest both apply when grouping by role. */
 export function eventRole(ev: HarnessEvent): string {
-  return typeof ev.source === "string" && ev.source !== "" ? ev.source : "?";
+  return isNonEmptyString(ev.source) ? ev.source : "?";
 }
 
 /** Whether a `review_rejected` event records a REVIEWER fix that its own pre-check withheld, not
@@ -73,7 +73,7 @@ export function eventRole(ev: HarnessEvent): string {
  * post-merge subset — settle the same way on what counts as a post-merge rejection of the
  * author. A non-string value (a torn or hand-edited line) is not a withholding. */
 export function eventWithheldFix(ev: HarnessEvent): boolean {
-  return typeof ev.withheldFix === "string" && ev.withheldFix !== "";
+  return isNonEmptyString(ev.withheldFix);
 }
 
 /** The run number an event names, or 0 when it is absent or non-finite. The one guard every
@@ -190,7 +190,7 @@ export function runStartMap(events: HarnessEvent[]): Map<string, number> {
 export function applyRunStartModel(models: Map<string, string>, ev: HarnessEvent): void {
   if (ev.type !== "run_start") return;
   const key = runStartKey(ev);
-  if (typeof ev.model === "string" && ev.model !== "") models.set(key, ev.model);
+  if (isNonEmptyString(ev.model)) models.set(key, ev.model);
   else models.delete(key);
 }
 

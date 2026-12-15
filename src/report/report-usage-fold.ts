@@ -7,6 +7,7 @@
  * apart. Zero incidental runtime dependencies: node built-ins and the app's own modules
  * only. */
 import { addTo } from "../collections.js";
+import { isNonEmptyString } from "../text/text.js";
 import { isPassingFullCheck, isRedFullCheck } from "../build/build-check-events.js";
 import { clampedPromptUsage, eventRole, eventUsage, eventWithheldFix, runStartModel } from "../events/event-read.js";
 import type { HarnessEvent } from "../events/events.js";
@@ -255,7 +256,7 @@ function foldRunBackendShare(target: UsageFold, ev: HarnessEvent): void {
   // default stays the report's only backend. A run with no backend and no subscription
   // billing is unattributed and adds no key, so the render keeps its generic line for it.
   const notionalBackend =
-    typeof ev.agent === "string" && ev.agent !== ""
+    isNonEmptyString(ev.agent)
       ? ev.agent
       : ev.billing === "subscription"
         ? "claude"

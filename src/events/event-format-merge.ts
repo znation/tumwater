@@ -1,7 +1,7 @@
 import type { HarnessEvent } from "./events.js";
 import { eventTypeLabel } from "./event-labels.js";
 import { shortSha } from "../text/format.js";
-import { isNonBlankString, joinWithMore, textOr, truncate } from "../text/text.js";
+import { isNonBlankString, isNonEmptyString, joinWithMore, textOr, truncate } from "../text/text.js";
 import { finiteNumber, stringList } from "../files/json-object.js";
 import { usagePhrase, elapsed, outcomeText } from "./event-format-fragments.js";
 
@@ -27,7 +27,7 @@ function conflictHandbackMessage(e: HarnessEvent): string {
   return `conflict hand-back ${textOr(e.action)} ${shortSha(e.sha)}${why}${where}`;
 }
 function operatorRevertMessage(e: HarnessEvent): string {
-  const undid = typeof e.runner === "string" && e.runner !== "" ? `, undid ${e.runner}` : "";
+  const undid = isNonEmptyString(e.runner) ? `, undid ${e.runner}` : "";
   return `reverted ${shortSha(e.commit)} (by operator) as ${shortSha(e.revert)}${undid}`; // vocabulary-ok: the deliberate-revert writer is the operator role
 }
 function mainCheckMessage(e: HarnessEvent): string {
@@ -42,7 +42,7 @@ function mainCheckMessage(e: HarnessEvent): string {
   return `main ${shortSha(e.sha)}${covered} full check ${verdict}${names}`;
 }
 function mainCulpritMessage(e: HarnessEvent): string {
-  const by = typeof e.runner === "string" && e.runner !== "" ? ` (merged by ${e.runner})` : "";
+  const by = isNonEmptyString(e.runner) ? ` (merged by ${e.runner})` : "";
   return `main turned red at ${shortSha(e.commit)}${by}`;
 }
 /** The merge-family lines: `merged`, `merge_queued`, `merge_cancelled`, `merge_topped`,

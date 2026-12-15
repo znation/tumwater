@@ -5,7 +5,7 @@
  * inside either consumer. Pure string
  * and grouping logic — no event reads, no clock. */
 import { rankByCount, topAndHidden } from "../collections.js";
-import { cutSplitsSurrogatePair } from "../text/text.js";
+import { cutSplitsSurrogatePair, isNonEmptyString } from "../text/text.js";
 
 /** The verbatim example's trim bound, shared by the normalized key and each cluster's example.
  * The digest's other caps (top-N counts, summary width) live beside their consumers in
@@ -23,7 +23,7 @@ const NO_ERROR_TEXT = "(no error text recorded)";
  * digest's error clusters (failure-data.ts) and the loss ranking's clustered and review_error
  * arms (failure-time-spend.ts), so a message-less failure reads the same on every surface. */
 export function errorTextOrPlaceholder(v: unknown): string {
-  return typeof v === "string" && v !== "" ? v : NO_ERROR_TEXT;
+  return isNonEmptyString(v) ? v : NO_ERROR_TEXT;
 }
 
 /** Render a message as a display example of at most `max` chars, marking any cut. A bare

@@ -12,7 +12,7 @@ import { isJsonObject } from "../files/json-object.js";
 import { expandHomeTilde } from "../files/files.js";
 import os from "node:os";
 import path from "node:path";
-import { isNonBlankString, tooLongMessage } from "../text/text.js";
+import { isNonBlankString, isNonEmptyString, tooLongMessage } from "../text/text.js";
 import { typoSuffix } from "../text/suggest.js";
 import { PREFILL_REASON } from "../text/phrases.js";
 import { parseQuietHours } from "../scheduling/quiet-hours.js";
@@ -132,7 +132,7 @@ export function validateConfig(raw: unknown, label = "tumwater.json", rawFile = 
   // unexpected. Only claude and codex accept the key, so it is inert nowhere else.
   const checkBackendConfig = (entry: Record<string, unknown>, prefix: string): void => {
     checkString(entry, `${prefix}.`, "configDir", false);
-    if (typeof entry.configDir === "string" && entry.configDir !== "")
+    if (isNonEmptyString(entry.configDir))
       if (!path.isAbsolute(expandHomeTilde(entry.configDir, os.homedir())))
         problems.push(
           `${prefix}.configDir must be an absolute path after ~ expansion (got ${show(entry.configDir)})`,

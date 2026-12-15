@@ -17,7 +17,7 @@ import { humanSince } from "../text/datetime.js";
 import type { RoleRunner } from "../runner/runner.js";
 import type { PermitWaitHooks } from "../concurrency/check-permit.js";
 import { consecutiveFailuresWarning } from "../text/phrases.js";
-import { truncate } from "../text/text.js";
+import { isNonEmptyString, truncate } from "../text/text.js";
 import { canonicalRoleId } from "../roles/legacy-role-ids.js";
 
 /** The merge pipeline's bookkeeping (merge queue 3/5 and 4/5), split out of the drain
@@ -511,7 +511,7 @@ function addProviderCost(usage: MergeUsage, provider: string, amount: number, no
  * run's agent (falling back to the claude default, like the run-end fold), so the merge event
  * names the backend whose runs made its API-equivalent cost (plans/codex-backend.md part 3d/9). */
 function addBackendNotional(usage: MergeUsage, agent: string | undefined, amount: number): void {
-  const backend = agent && agent !== "" ? agent : "claude";
+  const backend = isNonEmptyString(agent) ? agent : "claude";
   usage.notionalByBackend = usage.notionalByBackend ?? {};
   addTo(usage.notionalByBackend, backend, amount);
 }

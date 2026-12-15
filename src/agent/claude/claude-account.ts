@@ -19,6 +19,7 @@ import { resolvedBackendConfig } from "../../config/config-views.js";
 import { ACCOUNT_PROBE_TIMEOUT_MS, boundedProbeSync } from "../../process/bounded-probe.js";
 
 import { parseJsonObject } from "../../files/json-object.js";
+import { isNonEmptyString } from "../../text/text.js";
 import {
   observeAccount,
   readAccount,
@@ -115,7 +116,7 @@ export function seedClaudeAccount(
  * otherwise `claude auth status` names the login. */
 function seedBilling(config: TumwaterConfig): { billing: ClaudeBilling; plan?: string } | null {
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (typeof apiKey === "string" && apiKey !== "") return { billing: "api" };
+  if (isNonEmptyString(apiKey)) return { billing: "api" };
   if (claudeThirdPartyProvider(process.env)) return { billing: "api" };
   const auth = probeAuthStatus(config);
   if (!auth?.loggedIn) return null;

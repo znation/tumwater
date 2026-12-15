@@ -10,6 +10,7 @@ import type {
 import { writeJsonAtomic } from "../files/json-files.js";
 import { cachedJsonParsedByStat, type StatKeyedValue } from "../files/stat-cache.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
+import { isNonEmptyString } from "../text/text.js";
 import { pidAlive } from "../process/process.js";
 import { orchestratorStatePath } from "../paths.js";
 import { tryOrWarn, TUMWATER_SOURCE } from "../events/events.js";
@@ -121,7 +122,7 @@ function parseBuild(v: unknown): BuildStatus | undefined {
   if (typeof v.checkedHead === "string") build.checkedHead = v.checkedHead;
   // The npm release version: kept only as a non-empty string, like every other field's shape
   // discipline — a foreign value drops without dropping the build.
-  if (typeof v.release === "string" && v.release !== "") build.release = v.release;
+  if (isNonEmptyString(v.release)) build.release = v.release;
   if (typeof v.restartPending === "boolean") build.restartPending = v.restartPending;
   if (typeof v.restartBlocked === "string") build.restartBlocked = v.restartBlocked;
   const hold = parseRestartHold(v.restartHold);

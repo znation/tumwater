@@ -5,6 +5,7 @@ import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { finiteNumber } from "../files/json-object.js";
 import { commitExists, refSha, resolveCommitSha } from "../git/git.js";
 import { shortSha } from "../text/format.js";
+import { isNonEmptyString } from "../text/text.js";
 import { packageVersion } from "../version.js";
 
 /** Build provenance for the compiled harness: which commit `dist/` was compiled from, written by
@@ -62,7 +63,7 @@ export function readBuildInfo(dist = distDir()): BuildInfo | null {
   if (!info || typeof info.sha !== "string" || !info.sha || typeof info.root !== "string") return null;
   // A foreign or empty release drops like the other optional fields: a stamp whose release half
   // cannot be trusted shows its commit, which is always true.
-  const release = typeof info.release === "string" && info.release !== "" ? info.release : undefined;
+  const release = isNonEmptyString(info.release) ? info.release : undefined;
   return { sha: info.sha, builtAt: finiteNumber(info.builtAt, 0), root: info.root, ...(release ? { release } : {}) };
 }
 

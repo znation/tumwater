@@ -103,11 +103,28 @@ export function gotSuffix(v: unknown): string {
  * and its legacy provider, exempt paths, custom-role tasks), pi-event-line.ts's tool-result content
  * test, quiet-hours.ts's per-role window lookup, and inbox-attachments.ts's image-name check, so
  * the blank-means-unset rule cannot drift per call site. Callers where a bare empty string means
- * unset rather than blank text (event-notify.ts, version.ts, inbox-cancel.ts) keep their own
- * `=== ""` check; typed-string callers (checkStringField's two-branch shape,
+ * unset rather than blank text test with isNonEmptyString below; sites spelling the test as a
+ * guard clause (`typeof v !== "string" || v === ""`) keep that form; typed-string callers
+ * (checkStringField's two-branch shape,
  * checkStringArray's blank-index report) spell the trim test inline. */
 export function isNonBlankString(v: unknown): v is string {
   return typeof v === "string" && v.trim() !== "";
+}
+
+/** Is `v` a string that is not the empty string — the sibling of isNonBlankString above for
+ * callers where a bare empty string means unset but a whitespace-only string is content (an
+ * event's `agent`, a config's `configDir`, a run's `commit`). A type predicate, so a true
+ * answer also narrows `v` to `string`. One home so the empty-means-unset rule cannot drift per
+ * site: it replaces the inline `typeof v === "string" && v !== ""` test at the event readers
+ * and formatters (event-read, event-format-merge, event-format-fragments, acp-run-stream), the
+ * history/report/failure folds (run-detail-data, report-usage-fold, failure-cluster,
+ * failure-data), the role-view, team-orchestrator, backend account/stream/guard and merge reads
+ * (role-view-history, team-orchestrator-info, claude-account, opencode-stream, write-guard,
+ * merge-slot), and the config/build/version reads (config-validation, doctor-thinking-budget,
+ * main-baseline, build-info, version). The GUI client's String.raw regions keep the inline
+ * test — browser code cannot import this module. */
+export function isNonEmptyString(v: unknown): v is string {
+  return typeof v === "string" && v !== "";
 }
 
 /** Case-insensitive equality of two sha strings — git object ids are written in lowercase

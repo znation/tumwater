@@ -2,7 +2,7 @@ import type { HarnessEvent } from "./events.js";
 import { clampedPromptUsage, eventUsage } from "./event-read.js";
 import { shortSpanPhrase } from "../text/phrases.js";
 import { compactTokens, formatGB, promptShareParenthetical, usd } from "../text/format.js";
-import { isNonBlankString, textOr } from "../text/text.js";
+import { isNonBlankString, isNonEmptyString, textOr } from "../text/text.js";
 import { formatClock } from "../text/datetime.js";
 import { finiteNumber, isJsonObject } from "../files/json-object.js";
 
@@ -174,7 +174,7 @@ export function providerScope(e: HarnessEvent): string {
  * events carried a `backend`. A claude-only team's lines read exactly as the older
  * `claude_window_*` lines did. */
 export function backendLabel(e: HarnessEvent): string {
-  return typeof e.backend === "string" && e.backend !== "" ? e.backend : "claude";
+  return isNonEmptyString(e.backend) ? e.backend : "claude";
 }
 
 /** A subscription-window event's window, as "<backend> subscription window <type>" — the head

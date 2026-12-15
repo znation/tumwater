@@ -8,6 +8,7 @@ import type { RoleViewPayload } from "./role-view-types.js";
 import { eventRole, eventTs, eventUsage, readEvents, runStartModel, runStartModelMap } from "../events/event-read.js";
 import { runUsageText } from "../events/event-format-fragments.js";
 import { finiteNumber } from "../files/json-object.js";
+import { isNonEmptyString } from "../text/text.js";
 
 /** The run-history fold — "what did this role recently do and cost?": the single
  * readEvents(root) call filtered once to this role's run_end events, then the outcome
@@ -41,7 +42,7 @@ export function historyOf(
   // durationMs is dropped like a missing one.
   const recentOutcomes = runEnds
     .filter((ev) => {
-      return eventTs(ev) !== null && typeof ev.result === "string" && ev.result !== "";
+      return eventTs(ev) !== null && isNonEmptyString(ev.result);
     })
     .slice(-8)
     .map((ev) => {
@@ -53,7 +54,7 @@ export function historyOf(
         ts: ev.ts,
         result: ev.result as string,
         ...(finiteNumber(ev.durationMs, null) !== null ? { durationMs: ev.durationMs as number } : {}),
-        ...(typeof ev.summary === "string" && ev.summary !== "" ? { summary: ev.summary } : {}),
+        ...(isNonEmptyString(ev.summary) ? { summary: ev.summary } : {}),
         ...(usage !== "" ? { usage } : {}),
         ...(model !== null ? { model } : {}),
       };

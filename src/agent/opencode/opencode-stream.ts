@@ -18,6 +18,7 @@
  * future `--thinking` run degrades gracefully. */
 
 import { QUOTA_LIMIT_TEXT, recordWarningOnce, replyDeltaLine, replyStartLine, transientProseKind } from "../backend-traits.js";
+import { isNonEmptyString } from "../../text/text.js";
 import { canonicalUsageBlock, isJsonObject, nonNegativeNumber, objectOrEmpty, parseJsonObject } from "../../files/json-object.js";
 import type { BackendFailureKind } from "../../pi/pi-failure.js";
 import type { TumwaterKind } from "../../pi/pi-stream-types.js";
@@ -197,7 +198,7 @@ export function opencodeTranslator(opts: { cwd?: string } = {}): OpencodeStreamT
     let out: string[] = [];
     if (!sessionStarted) {
       const sid = event.sessionID;
-      if (typeof sid === "string" && sid !== "") {
+      if (isNonEmptyString(sid)) {
         sessionStarted = true;
         out.push(
           JSON.stringify({

@@ -18,6 +18,7 @@ import { OUTCOME_CLASS, timeAndSpend } from "./failure-time-spend.js";
 import { promptStatsFor, promptModelStatsFor } from "./failure-prompt-stats.js";
 import { warningMessage, type HarnessEvent } from "../events/events.js";
 import { dayAt, dayKey, dayWindow, DAY_MS, formatDate } from "../text/datetime.js";
+import { isNonEmptyString } from "../text/text.js";
 import { describeStateChange, STATE_CHANGE_TOP, STATE_CHANGE_TYPES } from "./failure-state-change.js";
 import { clusterMessages, errorTextOrPlaceholder, truncateExample, type Cluster } from "./failure-cluster.js";
 import { addTo, distinctOrdered, getOrCreate, memoSetLru, rankByCount, sumValues } from "../collections.js";
@@ -113,7 +114,7 @@ function messageSection(
   urgent?: (message: string) => boolean,
 ): ClusterSection {
   const selected = events.filter(
-    (ev) => ev.type === type && typeof ev.message === "string" && ev.message !== "",
+    (ev) => ev.type === type && isNonEmptyString(ev.message),
   );
   return section(
     clusterMessages(

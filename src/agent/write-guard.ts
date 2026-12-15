@@ -23,6 +23,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { roleNotesPath, STATE_DIR, worktreesDir } from "../paths.js";
+import { isNonEmptyString } from "../text/text.js";
 
 /** Seconds each backend waits for a write-guard hook before running the tool anyway. The one
  * home of the timeout the claude and codex PreToolUse hooks both get (claude-write-guard.ts,
@@ -217,6 +218,6 @@ export function guardToolPayload(payload: unknown): { tool: string; input: Recor
   if (typeof payload !== "object" || payload === null) return null;
   const { tool_name: tool, tool_input: input, cwd } = payload as Record<string, unknown>;
   if (typeof tool !== "string" || typeof input !== "object" || input === null) return null;
-  return { tool, input: input as Record<string, unknown>, cwd: typeof cwd === "string" && cwd !== "" ? cwd : null };
+  return { tool, input: input as Record<string, unknown>, cwd: isNonEmptyString(cwd) ? cwd : null };
 }
 

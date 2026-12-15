@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isPlainDecimal, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
+import { asList, collapseWhitespace, cutSplitsSurrogatePair, errorFirstLine, errorMessage, escapeRegExp, firstTrimmedLineStartingWith, gotSuffix, isExponentSpelling, isNonBlankString, isNonEmptyString, isPlainDecimal, joinParts, joinWithMore, nonEmptyLines, parseNonNegativeInt, parsePositiveInt, pathTokens, splitCommaList, splitCommaListUnique, squash, stripTerminalControls, textOr, tooLongMessage, trimLeadingBlankLines, trimTrailingBlankLines, truncate, truncateWithNote } from "../src/text/text.js";
 import { hasLoneSurrogate } from "./helpers/oracles.js";
 
 // text.ts is the single home of the one-line label semantics every display surface
@@ -301,6 +301,17 @@ test("isNonBlankString narrows strings with non-whitespace content", () => {
   assert.equal(isNonBlankString(null), false);
   assert.equal(isNonBlankString(undefined), false);
   assert.equal(isNonBlankString([]), false);
+});
+
+test("isNonEmptyString narrows non-empty strings; whitespace is content, unlike isNonBlankString", () => {
+  assert.equal(isNonEmptyString("hi"), true);
+  assert.equal(isNonEmptyString(" "), true);
+  assert.equal(isNonEmptyString("\t\n"), true);
+  assert.equal(isNonEmptyString(""), false);
+  assert.equal(isNonEmptyString(0), false);
+  assert.equal(isNonEmptyString(null), false);
+  assert.equal(isNonEmptyString(undefined), false);
+  assert.equal(isNonEmptyString([]), false);
 });
 
 test("splitCommaList splits, trims, and drops blank pieces in order", () => {

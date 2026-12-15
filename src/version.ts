@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { readJsonFile } from "./files/json-files.js";
-import { errorMessage } from "./text/text.js";
+import { errorMessage, isNonEmptyString } from "./text/text.js";
 
 /** The running harness's own version, read from its package.json — the one bare JSON read
  * the CLI dispatches through. Split out of cli.ts so the failure shapes are unit-testable:
@@ -52,7 +52,7 @@ export function packageVersion(file: string): PackageVersion {
  * no distinction between the failure modes, so it needs no error of its own. */
 export function packageEnginesNode(file: string): string | null {
   const node = readJsonFile<{ engines?: { node?: unknown } }>(file)?.engines?.node;
-  return typeof node === "string" && node !== "" ? node : null;
+  return isNonEmptyString(node) ? node : null;
 }
 
 /** Is `version` (e.g. "18.20.4") below the `>=` floor a package.json engines spec declares

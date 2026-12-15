@@ -17,6 +17,7 @@ import { baseRoleOf } from "../roles/runner-ids.js";
 import { loadConfigSafe, defaultConfig } from "../config/config.js";
 import { seamContextWindowForRole } from "../pi/pi-models.js";
 import { nonNegativeNumber } from "../files/json-object.js";
+import { isNonEmptyString } from "../text/text.js";
 import { readPostReviews } from "../review/post-merge-review.js";
 import { postReviewState, type PostReviewState } from "../review/post-merge-review-render.js";
 import type { HarnessEvent } from "../events/events.js";
@@ -133,7 +134,7 @@ export interface RunDetail {
  * block carrying a non-empty one, else null. The one rule both the header's sha and --stat use. */
 export function runCommitSha(d: RunDetail): string | null {
   const queued = d.events.find(
-    (e) => (e.type === "merge_queued" || e.type === "merge_done") && typeof e.commit === "string" && e.commit !== "",
+    (e) => (e.type === "merge_queued" || e.type === "merge_done") && isNonEmptyString(e.commit),
   );
   return queued === undefined ? null : (queued.commit as string);
 }
@@ -449,7 +450,7 @@ function revertedOf(d: RunDetail, all: readonly HarnessEvent[]): RunDetail["reve
 function newestMergedEvent(pool: HarnessEvent[], from: number, to: number): HarnessEvent | null {
   for (let i = pool.length - 1; i >= 0; i--) {
     const e = pool[i]!;
-    if (e.type === "merged" && e.ts >= from && e.ts <= to && typeof e.commit === "string" && e.commit !== "") {
+    if (e.type === "merged" && e.ts >= from && e.ts <= to && isNonEmptyString(e.commit)) {
       return e;
     }
   }

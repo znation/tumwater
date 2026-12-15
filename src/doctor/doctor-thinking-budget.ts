@@ -4,6 +4,7 @@ import { readJsonFile } from "../files/json-files.js";
 import { piModelsPath } from "../pi/pi-models.js";
 import { piSettingsPath, readPiDefaultModel, readPiThinkingLevel } from "../pi/pi-settings.js";
 import { agree } from "../text/phrases.js";
+import { isNonEmptyString } from "../text/text.js";
 import { isLocalUrl } from "./doctor-fallback-checks.js";
 import { loadConfigForCheck } from "./doctor-model-checks.js";
 import { okOutcome, warnOutcome, type CheckOutcome } from "./doctor-outcome.js";
@@ -44,7 +45,7 @@ function mergedCompat(provider: JsonObject, model: JsonObject): JsonObject {
 function budgetField(provider: JsonObject, model: JsonObject): string | null {
   const compat = mergedCompat(provider, model);
   const field = compat.thinkingTokenBudgetField;
-  if (typeof field === "string" && field !== "") return field;
+  if (isNonEmptyString(field)) return field;
   if (compat.supportsThinkingTokenBudget === true) return "thinking_token_budget";
   const format = compat.thinkingFormat;
   const [templateKey, sent] =

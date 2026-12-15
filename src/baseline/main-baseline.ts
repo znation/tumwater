@@ -13,6 +13,7 @@ import { gitTry } from "../git/git-run.js";
 import { treeDiffFiles } from "../git/git-diff.js";
 import { isExemptDiff } from "../review/exemptions.js";
 import { stampAtOrBefore } from "../text/datetime.js";
+import { isNonEmptyString } from "../text/text.js";
 import type { CheckConfigSlice } from "../config/config-schema.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { isJsonObject } from "../files/json-object.js";
@@ -420,7 +421,7 @@ async function inheritedGreen(wt: string, sha: string, exemptPaths: readonly str
  * here. */
 function exemptPathsOf(config: CheckConfigSlice): string[] {
   const patterns = config.review?.exemptPaths;
-  return Array.isArray(patterns) ? patterns.filter((p): p is string => typeof p === "string" && p !== "") : [];
+  return Array.isArray(patterns) ? patterns.filter((p): p is string => isNonEmptyString(p)) : [];
 }
 
 /** The cached verdict for `sha` WITHOUT running anything — "green", "red", or undefined when this
