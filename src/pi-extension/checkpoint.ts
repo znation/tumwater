@@ -26,6 +26,8 @@
 // import, so this module builds in a worktree with no node_modules. pi reads the object for the
 // provider schema and validates a call against it (a plain object round-trips both).
 
+import { ctxCwd } from "./ctx-cwd.js";
+
 interface CheckpointParams { done?: string; state?: string; next?: string }
 
 /** A context-usage reading, the fields the floor reads. */
@@ -462,7 +464,7 @@ export default function (
         // registers its `turn_end` handler before this one (its name leads the load order in
         // src/pi/pi-args.ts), and a checkpoint at the same boundary would silently discard the
         // `context_edit` entries it proposed.
-        const cwd = typeof ctx?.cwd === "string" ? ctx.cwd : process.cwd();
+        const cwd = ctxCwd(ctx);
         // Two git spawns at most (the design's budget): the worktree's status and diff-stat.
         const gitStatus = await gitReading(pi.exec, ["status", "--short"], cwd);
         const diffStat = parseShortstat(await gitReading(pi.exec, ["diff", "--shortstat"], cwd));
@@ -501,7 +503,7 @@ export default function (
     pi.on("session_before_compact", async (event, ctx) => {
       try {
         if (!state.requested || !state.fields) return undefined;
-        const cwd = typeof ctx?.cwd === "string" ? ctx.cwd : process.cwd();
+        const cwd = ctxCwd(ctx);
         // Two git spawns at most (the design's budget): the worktree's status and diff-stat.
         // `exec` rides the captured API object: pi's handler ctx does not carry it, so a
         // `ctx?.exec` read would always be undefined and the git block would never render.
