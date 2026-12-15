@@ -83,28 +83,35 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       loadDrawerRole(arg);
       return serverMessage(d) ?? fallback;
     };
-    if (act === "role") openRole(arg);
-    else if (act === "close") closeDrawer();
-    else if (act === "view") {
+    if (act === "role") { openRole(arg); return; }
+    if (act === "close") { closeDrawer(); return; }
+    if (act === "view") {
       // The band's "Open Health check" control routes to the Settings view at its Health check
       // card (arg "settings") and asks switchView to scroll #doctorcard into view after it
       // paints; any other view arg scrolls nowhere.
       if (arg === "settings") pendingDoctorScroll = true;
       location.hash = arg;
+      return;
     }
-    else if (act === "budget") openBudgetEditor();
-    else if (act === "resume") setTeamPause(false);
-    else if (act === "copy") copyText(arg);
-    else if (act === "restart")
+    if (act === "budget") { openBudgetEditor(); return; }
+    if (act === "resume") { setTeamPause(false); return; }
+    if (act === "copy") { copyText(arg); return; }
+    if (act === "restart") {
       postAction("/api/restart", {}, (d) =>
         serverMessage(d) ?? "Restart requested — tumwater applies it within one poll");
-    else if (act === "reclaim")
+      return;
+    }
+    if (act === "reclaim") {
       postAction("/api/reclaim", {}, (d) =>
         serverMessage(d) ?? "Reclaim requested");
-    else if (act === "model-check")
+      return;
+    }
+    if (act === "model-check") {
       postAction("/api/model-check", {}, (d) =>
         serverMessage(d) ?? "model check requested");
-    else if (act === "questions" || act === "queued" || act === "backlog") {
+      return;
+    }
+    if (act === "questions" || act === "queued" || act === "backlog") {
       if (activeView !== "team") location.hash = "team";
       if (act === "questions" || act === "queued") setBacklogTab(act);
       else if (act === "backlog" && arg) {
@@ -115,10 +122,14 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         toggleEntry(file, index);
       }
       $("backlogcard").scrollIntoView({ behavior: "smooth", block: "start" });
-    } else if (act === "answer") {
+      return;
+    }
+    if (act === "answer") {
       const q = ((lastStatus && lastStatus.questions) || [])[Number(arg)];
       if (q !== undefined) draftForDirector("Answer to the open question “" + splitTitle(q).title + "”: ");
-    } else if (act === "answer-record") {
+      return;
+    }
+    if (act === "answer-record") {
       const q = ((lastStatus && lastStatus.questions) || [])[Number(arg)];
       const area = $("answertext");
       const decision = area ? area.value.trim() : "";
@@ -130,7 +141,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "Answered “" + splitTitle(q).title + "” — moved to ## Answered" + (d.committed === false ? ", but NOT committed to main (QUESTIONS.md is uncommitted in the checkout)" : "")
           : "That question was already answered or moved — refreshed";
       });
-    } else if (act === "entry-cancel") {
+      return;
+    }
+    if (act === "entry-cancel") {
       const target = entryTarget(arg);
       if (target === null) return;
       const { file, title } = target;
@@ -142,7 +155,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "Deleted “" + splitTitle(title).title + "” from " + entryFile(file) + " (no record kept)" + uncommittedTail(d) + (d.workingNote ? " — " + d.workingNote : "") + (d.releasedNote ? " — " + d.releasedNote : "")
           : "That entry was already removed or moved — refreshed";
       });
-    } else if (act === "entry-retire") {
+      return;
+    }
+    if (act === "entry-retire") {
       const target = entryTarget(arg);
       if (target === null) return;
       const { file, title } = target;
@@ -154,7 +169,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "Closed “" + splitTitle(title).title + "” without " + (kindOf(file) === "bug" ? "fixing it — kept in " + entryFile(file) + " under Fixed" : "building it — kept in " + entryFile(file) + " under Done") + " as retired" + uncommittedTail(d)
           : "That entry was already removed or moved — refreshed";
       });
-    } else if (act === "entry-release") {
+      return;
+    }
+    if (act === "entry-release") {
       const target = entryTarget(arg);
       if (target === null) return;
       const { file, title } = target;
@@ -167,7 +184,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "That entry carries no Refused note — refreshed"
           : ENTRY_GONE_TOAST;
       });
-    } else if (act === "entry-top") {
+      return;
+    }
+    if (act === "entry-top") {
       const target = entryTarget(arg);
       if (target === null) return;
       const { file, title } = target;
@@ -180,7 +199,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "That entry is already first — refreshed"
           : ENTRY_GONE_TOAST;
       });
-    } else if (act === "entry-bottom") {
+      return;
+    }
+    if (act === "entry-bottom") {
       const target = entryTarget(arg);
       if (target === null) return;
       const { file, title } = target;
@@ -193,13 +214,19 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "That entry is already last — refreshed"
           : ENTRY_GONE_TOAST;
       });
-    } else if (act === "entry-edit") {
+      return;
+    }
+    if (act === "entry-edit") {
       const target = entryTarget(arg);
       if (target !== null) startEntryEdit(arg, target.title);
-    } else if (act === "entry-edit-discard") {
+      return;
+    }
+    if (act === "entry-edit-discard") {
       stopEntryEdit();
       refreshEntry();
-    } else if (act === "entry-edit-save") {
+      return;
+    }
+    if (act === "entry-edit-save") {
       const { file, index } = entryRef(arg);
       // The title captured when editing began, not the list's current one: a shifted list must
       // reach the server's title check as a mismatch rather than silently retarget the save.
@@ -218,12 +245,18 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
           ? "No change to “" + splitTitle(d.title).title + "” — " + entryFile(file) + " was not written"
           : ENTRY_GONE_TOAST;
       });
-    } else if (act === "note-edit") {
+      return;
+    }
+    if (act === "note-edit") {
       const note = drawerRole && drawerRole.view && typeof drawerRole.view.notes === "string" ? drawerRole.view.notes : "";
       startNoteEdit(arg, note);
-    } else if (act === "note-discard") {
+      return;
+    }
+    if (act === "note-discard") {
       stopNoteEdit();
-    } else if (act === "note-save" || act === "note-clear") {
+      return;
+    }
+    if (act === "note-save" || act === "note-clear") {
       let text = "";
       if (act === "note-save") {
         const box = $("noteedittext");
@@ -233,11 +266,15 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         disarmNoteClear();
       }
       postAction("/api/role-notes", { role: arg, text }, settingDone(() => { noteEdit.close(); }, "Notes updated"));
-    } else if (act === "lesson-clear") {
+      return;
+    }
+    if (act === "lesson-clear") {
       if (!lessonsClearArmed(arg)) { armLessonsClear(arg); return; }
       disarmLessonsClear();
       postAction("/api/role-lessons", { role: arg }, settingDone(() => {}, "Lessons cleared"));
-    } else if (act === "lesson-retire") {
+      return;
+    }
+    if (act === "lesson-retire") {
       // The arg is role:id; the first click arms that lesson, the second retires it.
       const cut = arg.indexOf(":");
       if (cut < 0) return;
@@ -247,11 +284,17 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       const role = arg.slice(0, cut);
       const id = arg.slice(cut + 1);
       postAction("/api/role-lesson-retire", { role, id }, (d) => { loadDrawerRole(role); return serverMessage(d) ?? id + " retired"; });
-    } else if (act === "cap-edit") {
+      return;
+    }
+    if (act === "cap-edit") {
       startCapEdit(arg, drawerRole?.view?.dailyCap?.capUsd ?? 0);
-    } else if (act === "cap-discard") {
+      return;
+    }
+    if (act === "cap-discard") {
       stopCapEdit();
-    } else if (act === "cap-save") {
+      return;
+    }
+    if (act === "cap-save") {
       const input = $("capeditinput");
       if (!input) return;
       // The same guard the team budget editor runs, from the operator blob concatenated
@@ -264,11 +307,17 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         if (d && d.unchanged) return "Daily cap unchanged";
         return value > 0 ? "Daily cap set to " + fmtCap(value) : "Daily cap removed";
       });
-    } else if (act === "interval-edit") {
+      return;
+    }
+    if (act === "interval-edit") {
       startIntervalEdit(arg, drawerRole?.view?.minRunIntervalOverride ?? "");
-    } else if (act === "interval-discard") {
+      return;
+    }
+    if (act === "interval-discard") {
       stopIntervalEdit();
-    } else if (act === "interval-save") {
+      return;
+    }
+    if (act === "interval-save") {
       const input = $("intervaleditinput");
       if (!input) return;
       // typedNumberValue holds the badInput and plain-decimal shape guards; undefined means
@@ -282,11 +331,17 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       if (typed === undefined) return;
       const value = typed === "" ? null : Number(typed);
       postAction("/api/role-interval", { role: arg, minRunIntervalSeconds: value }, settingDone(() => { intervalEdit.close(); }, "Min run interval updated"));
-    } else if (act === "instances-edit") {
+      return;
+    }
+    if (act === "instances-edit") {
       startInstancesEdit(arg, drawerRole?.view?.instances ?? "");
-    } else if (act === "instances-discard") {
+      return;
+    }
+    if (act === "instances-discard") {
       stopInstancesEdit();
-    } else if (act === "instances-save") {
+      return;
+    }
+    if (act === "instances-save") {
       const input = $("instanceseditinput");
       if (!input) return;
       // typedNumberValue holds the badInput and plain-decimal shape guards; undefined means
@@ -302,30 +357,48 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       if (typed === undefined) return;
       const value = typed === "" ? null : Number(typed);
       postAction("/api/role-instances", { role: arg, instances: value }, settingDone(() => { instancesEdit.close(); }, "Instances updated"));
-    } else if (act === "instructions-edit") {
+      return;
+    }
+    if (act === "instructions-edit") {
       startInstructionsEdit(arg, drawerRole?.view?.instructions ?? "");
-    } else if (act === "instructions-discard") {
+      return;
+    }
+    if (act === "instructions-discard") {
       stopInstructionsEdit();
-    } else if (act === "instructions-save") {
+      return;
+    }
+    if (act === "instructions-save") {
       const box = $("instructionsedittext");
       const text = box ? box.value : "";
       postAction("/api/role-instructions", { role: arg, text }, settingDone(() => { instructionsEdit.close(); }, "Instructions updated"));
-    } else if (act === "quiet-edit") {
+      return;
+    }
+    if (act === "quiet-edit") {
       startQuietEdit(arg, drawerRole?.view?.quietHours?.find((w) => w && w.scope === "role")?.window ?? "");
-    } else if (act === "quiet-discard") {
+      return;
+    }
+    if (act === "quiet-discard") {
       stopQuietEdit();
-    } else if (act === "quiet-save") {
+      return;
+    }
+    if (act === "quiet-save") {
       const input = $("quieteditinput");
       const window = input ? input.value : "";
       // A text input has no badInput guard; an empty value reaches the server's clear branch,
       // and a malformed window is refused by checkQuietHours, flashed through postAction's
       // error path.
       postAction("/api/role-quiet-hours", { role: arg, window }, settingDone(() => { quietEdit.close(); }, "Quiet hours updated"));
-    } else if (act === "model-edit") {
+      return;
+    }
+    if (act === "model-edit") {
       startModelEdit(arg, { provider: drawerRole?.view?.providerOverride ?? "", model: drawerRole?.view?.modelOverride ?? "", thinking: drawerRole?.view?.thinkingOverride ?? "", backend: drawerRole?.view?.backendOverride ?? "" });
-    } else if (act === "model-discard") {
+      return;
+    }
+    if (act === "model-discard") {
       stopModelEdit();
-    } else if (act === "model-save") {
+      return;
+    }
+    if (act === "model-save") {
       // Every field is a text input, so no badInput guard; an empty value reaches the
       // server's clear branch for that field. All four are sent (each trimmed) — the server
       // ignores whatever it does not recognize and requires at least one present.
@@ -338,9 +411,12 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
       const thinking = thinkingBox ? thinkingBox.value.trim() : "";
       const backend = backendBox ? backendBox.value.trim() : "";
       postAction("/api/role-model", { role: arg, provider, model, thinking, backend }, settingDone(() => { modelEdit.close(); }, "Model overrides updated"));
-    } else if (act === "mention") {
+      return;
+    }
+    if (act === "mention") {
       const target = entryTarget(arg);
       if (target !== null) draftForDirector("About “" + splitTitle(target.title).title + "”: ");
+      return;
     }
   }
   // run-act:end
