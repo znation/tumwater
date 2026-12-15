@@ -101,14 +101,15 @@ test("report --json's help brace list deepEquales both payload forms' keys", asy
     { heading: "## Done", body: `- Epitaph (planned 2026-09-01, done ${dayKey(at(0))}; commit abc)` },
   ]);
 
-  // The four report stanzas carry two brace lists between them — this usage-report clause's
-  // and the --failures digest clause's (pinned by the next test) — so the topic's matches
-  // are exactly two; a rewording that breaks the extraction fails loudly here.
+  // The four report stanzas carry three brace lists between them — this usage-report
+  // clause's, the --failures digest clause's (pinned by the next test) and the --since
+  // totals clause's (pinned by the test after that) — so the topic's matches are
+  // exactly three; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
   const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
   assert.ok(
-    lists.length === 2,
-    `help report carries ${lists.length} brace lists, expected exactly two`,
+    lists.length === 3,
+    `help report carries ${lists.length} brace lists, expected exactly three`,
   );
   const list = parseHelpBraceList(lists[0]![1]!);
   assert.deepEqual(list.conditional, ["role"]);
@@ -156,14 +157,15 @@ test("report --failures --json's help brace list deepEquales every digest form's
     JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", promptTokens: 100 }), // retired-name-ok: legacy event field in a fixture
   ]);
 
-  // The report topic carries two brace lists — the usage-report clause's (pinned by the
-  // test above) and this --failures clause's — and the digest's is the second, its stanza
-  // following the report stanza in HELP; a rewording that breaks the extraction fails loudly here.
+  // The report topic carries three brace lists — the usage-report clause's (pinned by the
+  // test above), this --failures clause's and the --since totals clause's (pinned by the
+  // next test) — and the digest's is the second, its stanza following the report stanza
+  // in HELP; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
   const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
   assert.ok(
-    lists.length === 2,
-    `help report carries ${lists.length} brace lists, expected exactly two`,
+    lists.length === 3,
+    `help report carries ${lists.length} brace lists, expected exactly three`,
   );
   const list = parseHelpBraceList(lists[1]![1]!);
   assert.deepEqual(list.conditional, [
@@ -242,6 +244,128 @@ test("report --failures --json's help brace list deepEquales every digest form's
     "a `report --failures --json` run over the failing-run fixture's payload keys",
     teamModelKeys,
     Object.keys(JSON.parse(teamModel.out)),
+  );
+});
+
+// The keys-only family's drift check for the --since totals' --json document: the report
+// topic's --since stanza carries the collector payload's 51 top-level keys in one brace
+// list — the twenty conditional keys each naming when the key rides. One order serves
+// every form: collectReportSince spreads sinceWindowTiming's slice (sinceMs, fromIso and,
+// with --until, untilMs and toIso), then the scoped role, totals, the prior-window
+// proof's priorTotals, sinceRoleMaps' maps in their own return order, and the main-red
+// and coversFullWindow tail. Each arm's measured payload deepEquales the list at the
+// annotated positions, and priorTotals' two coverage-proof arms hold as measured.
+test("report --since --json's help brace list deepEquales each payload form's keys", async () => {
+  // The report topic carries three brace lists — the usage-report clause's and the
+  // --failures digest clause's (both pinned by the tests above) and this --since
+  // clause's — and the totals' is the third, its stanza following the --failures
+  // stanzas in HELP; a rewording that breaks the extraction fails loudly here.
+  const topic = oneLine(helpTopic("report")!);
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 3,
+    `help report carries ${lists.length} brace lists, expected three (the --json, --failures and --since clauses)`,
+  );
+  const list = parseHelpBraceList(lists[2]![1]!);
+  assert.deepEqual(list.conditional, [
+    "untilMs",
+    "toIso",
+    "role",
+    "priorTotals",
+    "cutOffRunsByRole",
+    "selfCheckRevertedRunsByRole",
+    "highFrictionRunsByRole",
+    "promptTokensByRole",
+    "cacheReadTokensByRole",
+    "preEditPromptTokensByRole",
+    "notionalByRole",
+    "notionalByBackend",
+    "promptTokensByModel",
+    "cacheReadTokensByModel",
+    "preEditPromptTokensByModel",
+    "deferredByReason",
+    "githubIssuesByOutcome",
+    "droppedReviewsByRole",
+    "mainRedByTest",
+    "mainRedByCulprit",
+  ]);
+  assert.equal(list.keys.length, 51);
+  // The one order serves every form: a window's keys are the list minus the conditional
+  // slots that window does not carry — the team window none, the scoped window `role`,
+  // the --until window untilMs and toIso, the covered prior window priorTotals.
+  const keysFor = (extra: readonly string[]) =>
+    list.keys.filter((key) => extra.includes(key) || !list.conditional.includes(key));
+  const teamKeys = keysFor([]);
+  assert.equal(teamKeys.length, 31);
+
+  // The team, scoped and --until windows share one fixture: run_end events carrying no
+  // prompt, cache-read, pre-edit, notional, deferral, issue-mirror, drop or red fields,
+  // so those conditional keys stay absent — measured, not assumed — and its oldest
+  // retained event (8h ago) cannot reach the prior window's cutoff (12h ago), so
+  // priorTotals stays absent on all three.
+  const root = makeRepo();
+  writeEvents(root, [
+    JSON.stringify({ ts: ago(8 * HOUR), loop: "feature", type: "run_end", run: 2, result: "no_change", tokens: 999 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(30 * 60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 777, costUsd: 0.5 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  const teamRun = await runCli(root, "report", "--json", "--since", "6h");
+  assert.equal(teamRun.code, 0);
+  assertFieldListDrift(
+    "help report's --since brace list",
+    "a `report --since 6h` run's payload keys",
+    teamKeys,
+    Object.keys(JSON.parse(teamRun.out)),
+  );
+
+  const scopedRun = await runCli(root, "report", "--json", "--role", "feature", "--since", "6h");
+  assert.equal(scopedRun.code, 0);
+  assertFieldListDrift(
+    "help report's --since brace list",
+    "a `report --role feature --since 6h` run's payload keys",
+    keysFor(["role"]),
+    Object.keys(JSON.parse(scopedRun.out)),
+  );
+
+  const untilRun = await runCli(root, "report", "--json", "--since", "6h", "--until", "3h");
+  assert.equal(untilRun.code, 0);
+  assertFieldListDrift(
+    "help report's --since brace list",
+    "a `report --since 6h --until 3h` run's payload keys",
+    keysFor(["untilMs", "toIso"]),
+    Object.keys(JSON.parse(untilRun.out)),
+  );
+
+  // priorTotals' two arms of the coverage proof, measured: a log whose oldest retained
+  // event (13h ago) reaches before the prior window's cutoff carries it after totals;
+  // a fresh log whose only retained event sits inside the window — retention too recent
+  // to cover the prior span — omits it. (An empty log proves coverage vacuously and
+  // rides the key as zeros, so absence needs the too-recent log.)
+  const covered = makeRepo();
+  writeEvents(covered, [
+    JSON.stringify({ ts: ago(13 * HOUR), loop: "feature", type: "run_end", run: 3, result: "changed", tokens: 100 }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: ago(30 * 60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 777 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const coveredRun = await runCli(covered, "report", "--json", "--since", "6h");
+  assert.equal(coveredRun.code, 0);
+  assertFieldListDrift(
+    "help report's --since brace list",
+    "a covered prior window's payload keys",
+    keysFor(["priorTotals"]),
+    Object.keys(JSON.parse(coveredRun.out)),
+  );
+
+  const fresh = makeRepo();
+  writeEvents(fresh, [
+    JSON.stringify({ ts: ago(30 * 60_000), loop: "feature", type: "run_end", run: 1, result: "changed", tokens: 777 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+  const freshRun = await runCli(fresh, "report", "--json", "--since", "6h");
+  assert.equal(freshRun.code, 0);
+  assertFieldListDrift(
+    "help report's --since brace list",
+    "an uncovered prior window's payload keys",
+    teamKeys,
+    Object.keys(JSON.parse(freshRun.out)),
   );
 });
 

@@ -136,7 +136,51 @@ Usage:
                                    absent when none was held; also names the window's
                                    provider-failure holds by provider as a Held by provider
                                    holds line (--json's totals carries heldByProviderMs only
-                                   when non-empty, team-only so scoped reports omit it)
+                                   when non-empty, team-only so scoped reports omit it);
+                                   --json prints machine-readable totals — the
+                                   collector's own payload, not the Markdown render —
+                                   { sinceMs, fromIso, untilMs (untilMs only with --until),
+                                   toIso (toIso only with --until), role (role only when
+                                   --role scoped the totals), totals, priorTotals
+                                   (priorTotals only when the retained log covers the
+                                   equal-length prior window), runsByRole, costByRole,
+                                   rejectionsByRole, postMergeRejectionsByRole,
+                                   revisionsByRole, refusalsByRole, cutOffRunsByRole
+                                   (cutOffRunsByRole only when the window held cut-off
+                                   runs), selfCheckRevertedRunsByRole
+                                   (selfCheckRevertedRunsByRole only when non-empty),
+                                   highFrictionRunsByRole (highFrictionRunsByRole only
+                                   when non-empty), failedRunsByRole, imageReroutesByRole,
+                                   compactionsByRole, checkpointCompactionsByRole,
+                                   tokensByRole, promptTokensByRole (promptTokensByRole
+                                   only when the window's runs reported prompts),
+                                   cacheReadTokensByRole (cacheReadTokensByRole only when
+                                   the window reported cache reads), preEditPromptTokensByRole
+                                   (preEditPromptTokensByRole only when the window reported
+                                   pre-edit tokens), commitsByRole, mergedByRole,
+                                   mergeFailedByRole, mergeFailedByReason, notionalByRole
+                                   (notionalByRole only when the window's notional spend
+                                   is non-zero), costByProvider, notionalByProvider,
+                                   notionalByBackend (notionalByBackend only when the
+                                   window had notional backend spend), runsByModel,
+                                   tokensByModel, promptTokensByModel (promptTokensByModel
+                                   only when the window's modelled runs reported prompts),
+                                   cacheReadTokensByModel (cacheReadTokensByModel only
+                                   when the window reported model cache reads),
+                                   preEditPromptTokensByModel
+                                   (preEditPromptTokensByModel only when the window
+                                   reported model pre-edit tokens), costByModel,
+                                   notionalByModel, cutOffRunsByModel, failedRunsByModel,
+                                   selfCheckRevertedRunsByModel, compactionsByModel,
+                                   checkpointCompactionsByModel, deferredByReason
+                                   (deferredByReason only when the window deferred runs),
+                                   githubIssuesByOutcome (githubIssuesByOutcome only when
+                                   the window had issue-mirror outcomes), droppedReviewsByRole
+                                   (droppedReviewsByRole only when the window dropped
+                                   reviews), mainRedMs, mainRedByTest (mainRedByTest only
+                                   when the window's red events named a test),
+                                   mainRedByCulprit (mainRedByCulprit only when the
+                                   window's red events blamed a merge), coversFullWindow };
   tumwater doctor [<check>...] [--list-checks [--json]] [--grep <text>] [-f/--follow] [--json] [--problems] [--kill-orphans] [--commit-backlog] [--resync-install] [--drop-broken-pins] [--retire-leftovers]
                                    Pre-flight check: node, git, repo, config, fallback
                                    model, pi, locks, update, orphans, macOS port leak
