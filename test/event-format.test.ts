@@ -1107,6 +1107,51 @@ test("formatEvent renders prompt_taken plainly with the run and preview", () => 
   assert.ok(!line.includes("warning"), `a taken prompt is routine: ${line}`);
 });
 
+// The requeue/discard pair an ended run leaves on the feed (pending-prompt.ts's
+// requeueUnfulfilled / discardRequest, the Paseo ACP part 3/10 path): what the operator reads
+// when a run handed its prompt back under the same id, or a user abort dropped it instead.
+// The ACP turn asserts its own card wording; these are the `tumwater logs` lines, and the
+// producer's doc makes the reason the line's payload — "the reason names the outcome that
+// returned it", and a discard is "dropped ... instead of re-queueing".
+test("formatEvent renders prompt_requeued with the role, run, and reason", () => {
+  const line = formatEvent({
+    ts: 0,
+    source: "director",
+    type: "prompt_requeued",
+    promptId: "p1",
+    run: 7,
+    preview: "fix x",
+    reason: "aborted",
+  } as never);
+  assert.match(line, /prompt re-queued for director after run 7 \(aborted\)/);
+  assert.ok(!line.includes("warning"), `a re-queued prompt is routine: ${line}`);
+
+  // A torn or hand-edited line can carry no role, run, or reason; each documented fallback
+  // renders ("?" via textOr, a run read as 0 by the corrupt-value-reads-as-0 rule), never
+  // String(undefined)'s literal "undefined" or a NaN.
+  const bare = formatEvent({ ts: 0, type: "prompt_requeued", promptId: "p1" } as never);
+  assert.match(bare, /prompt re-queued for \? after run 0 \(\?\)/);
+  assert.ok(!bare.includes("undefined") && !bare.includes("NaN"), `corrupt fields must not leak: ${bare}`);
+});
+
+test("formatEvent renders prompt_discarded with the role and reason", () => {
+  const line = formatEvent({
+    ts: 0,
+    source: "director",
+    type: "prompt_discarded",
+    promptId: "p1",
+    run: 7,
+    preview: "fix x",
+    reason: "user abort",
+  } as never);
+  assert.match(line, /prompt for director dropped \(user abort\)/);
+  assert.ok(!line.includes("warning"), `a discarded prompt is routine: ${line}`);
+
+  const bare = formatEvent({ ts: 0, type: "prompt_discarded", promptId: "p1" } as never);
+  assert.match(bare, /prompt for \? dropped \(\?\)/);
+  assert.ok(!bare.includes("undefined") && !bare.includes("NaN"), `corrupt fields must not leak: ${bare}`);
+});
+
 // The root install's dep_install event (build/dep-install.ts syncRootInstall): the operator's
 // line for the checkout catching up with main's lockfile — routine when it passed, with the
 // failed packages and reason carried when it did not. Both shapes belong in the feed's tests
