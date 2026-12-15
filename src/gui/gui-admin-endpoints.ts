@@ -17,6 +17,7 @@ import { BRIEF_TEXT_MAX_CHARS, NO_BRIEF_MESSAGE, readBrief } from "../brief/brie
 import { PRINCIPLES_MAX_CHARS } from "../prompt/principles.js";
 import { readRegularTextOrNull } from "../files/files.js";
 import path from "node:path";
+import type http from "node:http";
 import { readQueuedPromptBody } from "../inbox/inbox-edit.js";
 import { listWideScope, queuedListRows } from "../inbox/inbox.js";
 import { requireQueueFileName, requireRole } from "./gui-args.js";
@@ -51,7 +52,6 @@ function loadSettingsConfig(res: http.ServerResponse, root: string): TumwaterCon
   }
   return config;
 }
-import type http from "node:http";
 /** Handle GET /api/prompt-text?file=<name>[&role=<id>]: one queued prompt's editable body —
  * the text an edit replaces, for the dashboard's per-row edit affordance (PLANS.md
  * 2026-10-11). The prompt is addressed by its queue-file basename (the /api/prompt-cancel
