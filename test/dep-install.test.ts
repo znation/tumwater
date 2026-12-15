@@ -267,6 +267,31 @@ test("syncRootInstall warns when the root install fails, and stays silent with n
   assert.ok(warningMessages(root).some((m) => m.includes('root install did not pick up main\'s dependencies (ink)')));
 });
 
+test("the shared dep_install logger writes the caller's source and the failure detail, and warns the whole sentence", async () => {
+  // logInstallOutcome's writer-side contract (its doc comment; events.ts's dep_install row says
+  // "error on a failure"): the merge path's event names the role that awaited it, a failure
+  // carries the install's detail as `error`, and the warning is the WHOLE sentence — the
+  // ": detail" suffix and the closing clause included — not the prefix the tests above pin.
+  const root = tmpdir("dep-install-outcome-");
+  writeLock(root, { ink: "7.1.1" });
+  await syncRootInstall(root, "feature", fakeInstaller("fail"));
+  const [event] = eventsOfType(root, "dep_install");
+  assert.equal(event?.source, "feature", "the merge path prices the event under the awaiting role");
+  assert.equal(event?.status, "failed");
+  assert.equal(event?.error, "npm install exited 1: ENOTFOUND registry.npmjs.org");
+  assert.deepEqual(warningMessages(root), [
+    "the root install did not pick up main's dependencies (ink): npm install exited 1: ENOTFOUND registry.npmjs.org; checks install into their own trees until a later merge re-syncs it",
+  ]);
+
+  // A passed run carries no error field: the detail rides the event only when there is one.
+  const okRoot = tmpdir("dep-install-outcome-ok-");
+  writeLock(okRoot, { ink: "7.1.1" });
+  await syncRootInstall(okRoot, "bugfix", fakeInstaller());
+  const [okEvent] = eventsOfType(okRoot, "dep_install");
+  assert.equal(okEvent?.source, "bugfix");
+  assert.ok(!("error" in (okEvent ?? {})), "a passed run carries no error field");
+});
+
 test("syncRootInstall resolves when the events feed is unwritable, leaving the post-ff merge un-rejected", async () => {
   const root = tmpdir("dep-install-broken-feed-");
   writeLock(root, { ink: "7.1.1" });
