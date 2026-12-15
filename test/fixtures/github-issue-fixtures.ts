@@ -21,8 +21,8 @@ export const LEDGER_NOW = Date.parse("2026-11-21T12:00:00Z");
 /** An open ledger row as the scan writes it, with the fields a test overrides. `mirrored`
  * defaults false — the queue's unmirrored baseline. Read by test/github-issue-queue.test.ts
  * and test/github-issue-ledger-race.test.ts (seedLedger), and through the local wrappers of
- * test/github-issue-close.test.ts (mirrored true) and test/github-issue-scan.test.ts
- * (row8/row7). */
+ * test/github-issue-close.test.ts (mirrored true), test/github-issue-scan.test.ts
+ * (row8/row7), and test/mirror-upstream-note.test.ts (row). */
 export function ledgerRow(n: number, overrides: Partial<GithubIssueRow> = {}): GithubIssueRow {
   return {
     number: n,

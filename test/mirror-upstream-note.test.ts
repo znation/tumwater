@@ -7,6 +7,7 @@ import { noteUpstreamClosedMirrors } from "../src/backlog/mirror-upstream-note.j
 import { newPollState, pollMirrorNote } from "../src/orchestrator/orchestrator-poll.js";
 import { REFUSAL_HEAL_INTERVAL_MS } from "../src/backlog/backlog-self-heal.js";
 import { githubIssuesPath } from "../src/paths.js";
+import { ledgerRow } from "./fixtures/github-issue-fixtures.js";
 
 // The mirror's own loss note: an open entry mirroring an issue GitHub closed upstream gains one
 // dated line under its heading, lifted when the issue is listed open again. The doctor row keeps
@@ -15,16 +16,10 @@ import { githubIssuesPath } from "../src/paths.js";
 const NOTE_RE =
   /^\*\*Mirror note \d{4}-\d{2}-\d{2}: GitHub closed (?:issue|issues) #\d+(?:, #\d+)* upstream while this entry was open — retire the entry or reopen the issue\.\*\*$/;
 
-const row = (number: number) => ({
-  number,
-  title: `Issue ${number}`,
-  url: `https://github.com/o/r/issues/${number}`,
-  author: "someone",
-  trusted: true,
-  mirrored: true,
-  labels: [],
-  updatedAt: "2026-12-01T00:00:00Z",
-});
+/** A row as the closer writes it, for the mirror note's ledger fixtures: the shared factory's
+ * shape, with this file's author and updatedAt riding as overrides. */
+const row = (number: number) =>
+  ledgerRow(number, { author: "someone", mirrored: true, updatedAt: "2026-12-01T00:00:00Z" });
 
 function seed(repo: string, plans: string, bugs = ""): void {
   fs.writeFileSync(path.join(repo, "PLANS.md"), plans);
