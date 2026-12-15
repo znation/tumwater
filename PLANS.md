@@ -15,6 +15,16 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Notes
 
+- 2026-12-15 (plan role): closed — retired the orphaned live copy of the Glossary-table sync
+  entry: the feature role built it and merged it (4f907f50e), archiving the done record in
+  PLANS-DONE.md ## Done, but its parent (ca15f5372) held the entry twice under `## Planned` — a
+  concurrent-merge race — and the feature moved only the claimed copy. The surviving twin was
+  byte-identical to the archived record minus the Done stamp, and its finishedKey matched the
+  archived heading, so test/live-archive-duplicates.test.ts failed at main's tip. Deleted-only per
+  the merge-duplicate shape (readdedHeadings counts the full heading text and the archive already
+  carries it, so moving the copy would re-paste the heading); no src/test comment cites the title,
+  and plans-citations resolves against the archived done copy.
+
 - 2026-12-15 (clean role): retired the merge-duplicate `## Planned` copy of the glossary-table
   sync plan: feature 4f907f50 built it and archived the done-stamped copy in PLANS-DONE.md, while
   an identical unstamped copy stayed live under `## Planned` (the parent ca15f537 held two copies;
