@@ -67,7 +67,9 @@ function insideStringLiteral(line: string, index: number): boolean {
 }
 
 /** (d) Compound identifiers the change removed from JS/TS source that a comment or doc still
- * names. Candidates come from removed `-U0` lines; one `git grep -w --cached` covers them all. */
+ * names. Candidates come from removed `-U0` lines; one `git grep -w --cached` covers them all.
+ * The finding names both resolutions — update the mention, or the `retired-name-ok` marker — so
+ * a fix-up can close even an intentional historical mention with the smallest edit. */
 export async function staleNameFindings(wt: string, diff: string): Promise<string[]> {
   const { removedIn, addedIn } = declaredNameDeltas(diff);
   const candidates = staleNameCandidates(removedIn, addedIn);
@@ -83,7 +85,9 @@ export async function staleNameFindings(wt: string, diff: string): Promise<strin
     const hits = staleNameHits(word, mine);
     if (hits.length === 0) continue;
     findings.push(
-      `\`${name}\` was removed by this change but is still named at: ${cappedList(hits, MAX_STALE_HITS)}`,
+      `\`${name}\` was removed by this change but is still named at: ${cappedList(hits, MAX_STALE_HITS)}` +
+        ` — update the mention to the new name, or mark the line retired-name-ok: <why> when it ` +
+        `intentionally records the retirement`,
     );
   }
   return findings;

@@ -829,6 +829,22 @@ test("a removed name still declared elsewhere, quoted, marked retired-name-ok or
   }
 });
 
+test("a removed function a rewritten file records as retired yields the finding naming its resolution", async () => {
+  const { wt } = await repoWith({
+    "src/a.ts": "export function admitPostReview() {}\n",
+    "src/b.ts": "// one poll of the old scheduler\n",
+  });
+  // The cutover removes the declaration and records the retirement where the old code was.
+  fs.writeFileSync(path.join(wt, "src", "a.ts"), "export function reviewLanding() {}\n");
+  fs.writeFileSync(path.join(wt, "src", "b.ts"), "// admitPostReview went with the cutover\n");
+
+  const findings = await stageCheckFindings(wt, "main", "feature");
+
+  assert.equal(findings.length, 1);
+  assert.match(findings[0]!, /`admitPostReview` was removed by this change but is still named at: src\/b\.ts:1/);
+  assert.match(findings[0]!, /retired-name-ok/);
+});
+
 test("a removed single-word name is never a candidate", async () => {
   const { wt } = await repoWith({
     "src/a.ts": "const status = 1;\n",

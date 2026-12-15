@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### the stage self-check finding "`admitPostReview` was removed by this change but is still named at: src/merge/merge-post-review-drain.ts:8" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``admitPostReview` was removed by this change but is still named at: src/merge/merge-post-review-drain.ts:8`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+**Fix.** The finding came from the reverted Review-as-a-run part 2b cutover: its rewritten src/merge/merge-post-review-drain.ts recorded the retirement in a header comment ("…admitPostReview went with the cutover", staged line 8 — reconstructed from a dangling git blob in the run's worktree) without the check's `retired-name-ok` marker, and the fix-up could not close it because the whole change was INCOMPLETE (its sixth finding) and had to revert. The named file and line no longer exist in that form: main's tree is reverted and consistent — src/merge/merge-post-review-drain.ts still owns `admitPostReview` (doc comment line 34, declaration line 39, call line 84), its only other mention is record prose in plans/review-as-run.md, and docs/invariants.md never names it (grep checked) — so the finding cannot fire on main's tree. The check that raised it worked as designed; what it lacked was the way out: the `retired-name-ok` exemption is documented in src/stage/stage-check.ts but absent from the finding text, unlike the sibling checks, whose findings name their resolution (stage-path-checks.ts's "check each still describes what stays in …" and movedNameFindings's "point each at its new file"). `staleNameFindings` (src/stage/stage-name-checks.ts) now ends the finding "— update the mention to the new name, or mark the line retired-name-ok: <why> when it intentionally records the retirement", so a fix-up facing an intentional historical mention has the smallest edit to reach.
+
+**Validation gap:** no-repro — the triggering change was reverted before it merged, so the finding lived only in that run's warning event; I reconstructed the staged tree's line 8 from a dangling git blob in the run's worktree rather than reproducing the failure on main.
+
 ### `test/cli-gui.test.ts`'s "gui publishes its bind record in state/gui.json while it listens, removed when killed" is a load flake: the harness's 10 s SIGKILL escalation can beat the GUI child's signal cleanup, and the record it leaves exhausts the test's 15 s waitFor budget (found by the ci role 2026-12-15) — fixed 2026-12-15 by the bugfix role
 
 **Symptom:** the 2026-12-15 CI-parity full `npm test` at main tip 7b368aed2 failed this test at 15963 ms: `Error: timed out waiting for gui.json to be removed with the process` — the 15_000 ms `waitFor` at test/cli-gui.test.ts:704 spent its whole budget with `state/gui.json` still on disk.
