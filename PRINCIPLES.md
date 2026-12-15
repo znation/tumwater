@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 578 src / ~147,100 lines; 827 test / ~264,300 lines.
-- **Module-size ceiling**: 32 src files exceed 600 lines, 11 exceed 700, 5 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 1122. Hold it by extracting named helpers, not by
+- **Code size**: 581 src / ~147,700 lines; 848 test / ~268,900 lines.
+- **Module-size ceiling**: 32 src files exceed 600 lines, 12 exceed 700, 5 exceed 800; the
+  largest is src/cli/cli-help-text.ts at 1146. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
@@ -41,12 +41,12 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-14 by the steward role from main's tip a171a6aec (code size,
+_Last measured 2026-12-15 by the steward role from main's tip 4a38856f (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 65 commits since d3856a8e9: src held 578 files, ~146,900→~147,100
-lines, while test grew 824→827 files (~263,300→~264,300 lines) — the doc-pin wave continued,
-adding docs-table-structure.test.ts, gui-quarantine.test.ts and the editor-stub helper; >600
-(32) and >800 (5) held while >700 rose 10→11 as main-baseline.ts grew 699→707 (17a04afbc's
-dateStamp guards on restored checkedAt stamps); largest stayed cli-help-text.ts at 1122 (paths.ts
-818, prompt.ts 816, cli.ts 806, role-catalog.ts 802 held), and split count (289) and dependencies
-(0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
+paseo-plugin/package.json). 243 commits since a171a6aec: src grew 578→581 files,
+~147,100→~147,700 lines (new: base-branch.ts, ctx-cwd.ts, post-merge-review-settle.ts), while
+test grew 827→848 files (~264,300→~268,900 lines) — a doc-pin and plugin-schema wave, adding the
+final-newline, live-archive-duplicates, stray-placeholders and design-doc-headers tests and seven
+paseo-plugin tests plus helpers; >600 (32) and >800 (5) held while >700 rose 11→12 as
+runner-run.ts grew 627→787 and cli-help-text.ts 1122→1146 (main-baseline.ts 707→708), and split
+count (289) and dependencies (0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
