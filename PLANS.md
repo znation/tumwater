@@ -148,6 +148,51 @@ is redundant.
   the parse-tolerance line and its comment.
 - plans/review-as-run.md's header block gains `· landed` after its audit clause.
 
+### Extend the keys-only field-list check to `tumwater archive`'s `--json` payload: amend the archive stanza's --json clause so the payload's top-level keys sit in one annotation-aware brace list — `{ dryRun (dryRun only on the --dry-run form), archived, commit, moved }` — then deepEqual the parsed list against the measured payloads' keys in insertion order, the dry-run forms (nothing to move and moves held) against the list as written and the real forms (nothing to move and archived) against the list minus the dryRun slot, with a fixture carrying one finished plan entry and one already-archived duplicate showing moved's rows carrying file, archive, titles and dropped on both the dry-run and the real form (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — this entry takes the archive stanza of src/cli/cli-help-text.ts and test/backlog-archive.test.ts only, part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the archive topic, and parts 3/5–5/5 are blocked behind 2d/5 anyway; of the keys-only family's landed siblings, the backlog-stanza entry (done and archived 2026-12-15) took the `tumwater backlog` stanza — a different stanza in the same help file — while the archive stanza is its own topic today and this entry's list is its first brace list, so no landed count assertion widens; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to the archive --json payload, the family's smallest unlanded command document at four top-level keys; the family's remaining merge-adjacent pair (revert/land, whose payloads docs/cli.md's Steer row already describes in prose) is a later-entry candidate outside this entry; anchors verified at main 076978a8 — cmdArchive's four sayJson arms and its doc comment's `{ archived, commit, moved }` contract (src/cli/cli-backlog.ts — previewArchiveOnMain's nothing/skipped/moved statuses, archiveFinishedOnMain's outcome arms, NOTHING_TO_ARCHIVE_MESSAGE, describeArchivedFile and shortSha over the commit sha), the ArchivedFile interface `{ file, archive, titles, dropped }` (src/backlog/backlog-archive.ts), the archive stanza's synopsis already carrying `[--json]` and its --json clause's keyless "prints what moved and the commit as data" prose (src/cli/cli-help-text.ts — no synopsis changes), helpTopic joining the single archive stanza by exact command match (src/cli/cli-help.ts), test/backlog-archive.test.ts's fixtures that build a repo with finished entries and run archiveFinishedOnMain on main, the expectOk/expectFailAsync exit-capture helpers (test/helpers/exit-capture.ts), readJson (test/helpers/json-read.ts) and parseHelpBraceList (test/helpers/help-brace-lists.ts) as test/cli-operator-commands.test.ts's operator-acks section drives commands it imports directly from src, test/help.test.ts's ALL_COMMANDS list carrying archive with no topic-specific pin the amendment touches, and test/docs-cli-steer-backlog-archive.test.ts pinning docs/cli.md's prose and never the help text)
+
+**Goal.** `tumwater archive --json`'s payload — the four-key document scripts consume on both
+the dry-run and the real form — gains the keys-only family's drift check: the help topic's
+archive description names every top-level payload key in one annotation-aware brace list, and a
+test deepEquales that list against the keys cmdArchive actually emits on each reachable form, so
+a key added, removed or renamed without its help listing fails the check the way the family's
+other topics do.
+
+**Approach.**
+- **The list.** Amend the archive stanza's `--json` clause in src/cli/cli-help-text.ts: replace
+  the keyless "prints what moved and the commit as data" prose with the brace list
+  `{ dryRun (dryRun only on the --dry-run form), archived, commit, moved }` and, outside the
+  list, name commit's value (the full sha when a real archive committed, null on the dry-run and
+  nothing-to-move forms) and moved's per-row fields bare — file, archive, titles and dropped
+  (the live file, the archive file, the headings that moved, and the entries dropped because the
+  archive already held them) — no nested brace list, so the topic keeps exactly one.
+- **The test.** One new "--json" section in test/backlog-archive.test.ts driving cmdArchive
+  (imported from src/cli/cli-backlog.js) with the file's repo fixtures and the exit-capture and
+  parse helpers test/cli-operator-commands.test.ts uses: the dry-run with nothing to move prints
+  `{ dryRun: true, archived: false, commit: null, moved: [] }`; the dry-run with moves prints the
+  same four keys with moved rows carrying file, archive, titles and dropped; the real
+  nothing-to-move form prints `{ archived: false, commit: null, moved: [] }`; and the real
+  archived form prints `{ archived: true, commit: <the full sha>, moved: rows }`.
+- **The deepEqual.** One test parses parseHelpBraceList(helpTopic("archive")) — asserting the
+  topic carries exactly one brace list — and deepEquales the parsed keys against each arm's
+  measured payload keys in insertion order: the dry-run arms against the list as written, the
+  real arms against the list minus dryRun.
+- **Docs.** None: docs/cli.md's archive prose stays keyless (the family's landed entries left the
+  docs rows keyless), and test/docs-cli-steer-backlog-archive.test.ts pins that prose, never the
+  help text.
+
+**Acceptance criteria.**
+- `tumwater help archive`'s stanza carries exactly one brace list — `{ dryRun (dryRun only on
+  the --dry-run form), archived, commit, moved }` — and its prose names commit's full-sha-or-null
+  value and moved's file/archive/titles/dropped row fields without a second brace list; the
+  synopsis line is unchanged.
+- The four JSON arms' measured top-level keys deepEqual the parsed list — the dry-run arms as
+  written, the real arms minus dryRun — in insertion order; the real archived arm's commit is a
+  full sha string and its moved rows carry file, archive, titles and dropped.
+- No src behavior changes beyond the help text: cmdArchive, previewArchiveOnMain and
+  archiveFinishedOnMain are untouched, so no archive or commit behavior can shift.
+- test/help.test.ts's ALL_COMMANDS coverage, test/docs-cli-steer-backlog-archive.test.ts and
+  test/backlog-archive.test.ts's existing archive tests pass unchanged beside the new section.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
