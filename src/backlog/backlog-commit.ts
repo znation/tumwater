@@ -1,5 +1,5 @@
 import { loadConfigSafe } from "../config/config.js";
-import { withPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
+import { withYieldedPrimaryWorktreeLockAsync } from "../concurrency/lock.js";
 import { currentBranch, targetBranch } from "../git/git.js";
 import { commitOnlyArgs, gitTry } from "../git/git-run.js";
 
@@ -14,11 +14,7 @@ import { commitOnlyArgs, gitTry } from "../git/git-run.js";
  * working-tree content and leaves other staged or dirty paths alone. */
 export async function commitOperatorBacklogEdit(root: string, file: string, subject: string): Promise<boolean> {
   try {
-    // Yield first: a synchronous caller may write again right after this
-    // call, and that write takes the same lock synchronously — a lock already held across our
-    // awaits would block its event loop until the lock times out.
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    return await withPrimaryWorktreeLockAsync(root, async () => {
+    return await withYieldedPrimaryWorktreeLockAsync(root, async () => {
       const primary = await currentBranch(root);
       let committed =
         primary !== null &&

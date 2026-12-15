@@ -349,6 +349,16 @@ export function withPrimaryWorktreeLockAsync<T>(root: string, fn: () => Promise<
   return withStateLockAsync(primaryWorktreeLockPath(root), fn);
 }
 
+/** withPrimaryWorktreeLockAsync after yielding one event-loop pass, for an async section that a
+ * synchronous caller starts and may write to again right after: that re-write takes the same lock
+ * synchronously, and a lock already held across this section's awaits would block the re-writer's
+ * event loop until the lock times out. The yield lets the synchronous re-write run before the
+ * async section holds the lock. */
+export async function withYieldedPrimaryWorktreeLockAsync<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  return withPrimaryWorktreeLockAsync(root, fn);
+}
+
 /** The lock every read-modify-write of the GitHub issues ledger takes (the
  * state file's `updateGithubIssuesLedger`, its only holder). Sync on purpose:
  * the ledger's writers all await `gh` or git BEFORE they write, and the write
