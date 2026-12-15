@@ -36,8 +36,10 @@ import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } 
  * is the observer's config (configForStatus's last-known-good read) — instance-pool's
  * trigger is the CONFIGURED pool (worktreeSlots below maxConcurrent) and instance count
  * (an instance role's instances above 1), a state the running-only slotPool snapshot does
- * not carry at all for a stopped team, and the docs promise the alert there too. */
-interface StandingAlertsInput {
+ * not carry at all for a stopped team, and the docs promise the alert there too. Exported for
+ * team-alerts.ts's teamAlerts, whose standings parameter carries the same shape through to this
+ * builder — the one definition both surfaces type against. */
+export interface StandingAlertsInput {
   snap: Pick<
     StatusSnapshot,
     "noDeclaredCheck" | "noBrief" | "briefTruncated" | "roleNotesOverCap" | "roleLessonsOverCap" |

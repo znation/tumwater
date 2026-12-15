@@ -74,7 +74,8 @@ function armedFixture(): { root: string; config: ReturnType<typeof defaultConfig
 
 /** The snapshot half of the standing input: the raw flags whose standing state the fixture's
  * tree stands (the same object-literal shape test/docs-how-it-works-interruptions.test.ts uses —
- * StandingAlertsInput is module-private, the parameter is structurally typed). */
+ * buildStandingAlerts's StandingAlertsInput is exported; the fixture builds the input
+ * structurally, as the interruptions test does). */
 function armedFlags(savedAt: number) {
   return {
     noDeclaredCheck: true,

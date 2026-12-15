@@ -19,31 +19,16 @@
 import type { StatusSnapshot } from "../status/status-types.js";
 import type { OrphanAlert } from "./status-payload.js";
 import type { RefusedEntry } from "../backlog/backlog-eligibility.js";
-import type { TumwaterConfig } from "../config/config-schema.js";
 import type { AlertRole, TeamAlert } from "./team-alert-shared.js";
 import type { TeamLiveness } from "../team/team-liveness.js";
 import { buildGithubScanAlerts, buildStatusAlerts } from "./team-alert-status.js";
 import { buildBacklogAlerts } from "./team-alert-backlog.js";
+import type { StandingAlertsInput } from "./team-alert-standings.js";
 import { buildStandingAlerts } from "./team-alert-standings.js";
 import { buildTailAlerts } from "./team-alert-tail.js";
 
 /** The shared alert types, re-exported so consumers keep importing them from this path. */
 export type { TeamAlert, AlertRole } from "./team-alert-shared.js";
-
-/** The standing doctor-twin alerts' inputs (team-alert-standings.ts): the observer's
- * last-known-good config and the project root the doctor-twin rows read. Optional so a caller that
- * holds neither (a test that exercises only the other arms) raises no standing alerts —
- * the pre-fix rendering, never a false one.
- */
-interface StandingAlertInputs {
-  snap: Pick<
-    StatusSnapshot,
-    "noDeclaredCheck" | "noBrief" | "briefTruncated" | "roleNotesOverCap" | "roleLessonsOverCap" |
-      "salvagePatches" | "configProblem"
-  >;
-  config: TumwaterConfig;
-  root: string;
-}
 
 /** Everything about the team that needs the operator, most urgent first: a spent budget,
  * roles failing run after run, roles that look stuck, disk and install drift, the eight
@@ -70,7 +55,11 @@ export function teamAlerts(
   now: number,
   refused: readonly RefusedEntry[] = [],
   orphans: OrphanAlert | null = null,
-  standings: StandingAlertInputs | null = null,
+  /** The standing doctor-twin inputs (team-alert-standings.ts's StandingAlertsInput): the
+   * observer's last-known-good config and the project root the doctor-twin rows read. Optional
+   * so a caller that holds neither (a test that exercises only the other arms) raises no
+   * standing alerts — the pre-fix rendering, never a false one. */
+  standings: StandingAlertsInput | null = null,
   liveness: TeamLiveness | null = null,
 ): TeamAlert[] {
   const out: TeamAlert[] = [];
