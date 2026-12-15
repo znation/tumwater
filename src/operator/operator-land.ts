@@ -1,8 +1,8 @@
 import path from "node:path";
-import { loadConfigSafe } from "../config/config.js";
 import { mergeLockDir, MERGE_LOCK_WAIT_MS, worktreesDir } from "../paths.js";
 import { withLock } from "../concurrency/lock.js";
-import { currentBranch, gitLines, headOf, isDirty, isMergedInto, resolveCommitSha, targetBranch } from "../git/git.js";
+import { checkoutBaseBranch } from "../git/base-branch.js";
+import { gitLines, headOf, isDirty, isMergedInto, resolveCommitSha } from "../git/git.js";
 import { committerIdentArgs, git, gitTry, runGit } from "../git/git-run.js";
 import { shortSha } from "../text/format.js";
 import { conflictedFiles } from "../merge/merge-git.js";
@@ -53,12 +53,6 @@ interface SteerError {
   error: string;
 }
 
-
-/** `mainBranch` for the repo, from config's baseBranch else the checkout's branch. */
-async function baseBranch(root: string): Promise<string> {
-  const primary = await currentBranch(root);
-  return targetBranch(loadConfigSafe(root).config?.baseBranch, primary);
-}
 
 /** Resolve `ref` to a full commit sha, or the refusal that explains the miss. */
 async function resolveRef(root: string, ref: string): Promise<{ full: string } | { error: string }> {
@@ -126,7 +120,7 @@ async function steerRange(root: string, ref: string): Promise<SteerRange | Steer
   const resolved = await resolveRef(root, ref);
   if ("error" in resolved) return { ok: false, error: resolved.error };
   const refSha = resolved.full;
-  const mainBranch = await baseBranch(root);
+  const mainBranch = await checkoutBaseBranch(root);
   const mainSha = await headOf(root, mainBranch);
 
   if (await isMergedInto(root, refSha, mainBranch))

@@ -24,7 +24,7 @@ import { previewRevert, revertFollowUp, revertMergedCommit } from "../operator/o
 import { acceptPostReviewBySha, type AcceptPostReviewByShaOutcome } from "../review/post-merge-review-accept.js";
 import { readPostReviews } from "../review/post-merge-review.js";
 import { isCalendarDay, requeueDroppedReviews } from "../review/post-merge-review-requeue.js";
-import { currentBranch, targetBranch } from "../git/git.js";
+import { checkoutBaseBranch } from "../git/base-branch.js";
 import { postReviewMatchesGrep, renderPostReviewDetail } from "../review/post-merge-review-render.js";
 import { shortSha } from "../text/format.js";
 import { editBriefText } from "../brief/brief-edit.js";
@@ -375,7 +375,7 @@ export async function handlePostReviewRequeue(req: http.IncomingMessage, res: ht
   const since = requireStringField(res, body, "since", "the local calendar day to requeue dropped reviews from, written YYYY-MM-DD");
   if (since === null) return;
   if (!isCalendarDay(since)) return badRequest(res, `"since" needs a YYYY-MM-DD day, got "${since}"`);
-  const mainBranch = targetBranch(loadConfigSafe(root).config?.baseBranch, await currentBranch(root));
+  const mainBranch = await checkoutBaseBranch(root);
   const result = await requeueDroppedReviews(root, since, mainBranch);
   sendJson(res, 200, {
     ok: true,

@@ -3,8 +3,7 @@ import path from "node:path";
 import { BRIEF_TEXT_MAX_CHARS, NO_BRIEF_MESSAGE, PROMPT_END, PROMPT_START, briefPath, replaceBriefText } from "./brief.js";
 import { commitOperatorBacklogEdit } from "../backlog/backlog-commit.js";
 import { withPrimaryWorktreeLock } from "../concurrency/lock.js";
-import { loadConfigSafe } from "../config/config.js";
-import { currentBranch, targetBranch } from "../git/git.js";
+import { checkoutBaseBranch } from "../git/base-branch.js";
 import { writeTextAtomic } from "../files/files.js";
 import { stampedSubject } from "../run/commit-message.js";
 import { BRIEF_MARKER_REFUSAL, PREFILL_REASON } from "../text/phrases.js";
@@ -45,9 +44,7 @@ export async function editBriefText(root: string, text: string): Promise<BriefEd
   // The commit landed on the branch the guard accepted — not always "main": with no baseBranch
   // configured it is the branch the primary checkout holds — so name that branch, never the
   // literal "main" the checkout may not be on.
-  const branch = committed
-    ? targetBranch(loadConfigSafe(root).config?.baseBranch, await currentBranch(root))
-    : null;
+  const branch = committed ? await checkoutBaseBranch(root) : null;
   // A commit that fails is rolled back by commitOperatorBacklogEdit, so on disk the brief is
   // unchanged: report changed accordingly (nothing persisted) instead of claiming the edit landed.
   return { ok: true, file: name, changed: changed && committed, committed, branch };
