@@ -183,9 +183,10 @@ test("addTo counts a key named __proto__ as its own key", () => {
 });
 
 // memoSetLru is the shared home of the bounded-memo discipline the report fold, the failure
-// digest, and the baseline verdict cache hand-rolled. These pin the two facts its doc
-// comment claims: a hit is refreshed to the LRU tail (so it is not evicted next at the cap),
-// and the map never exceeds `max` entries.
+// digest, the baseline verdict cache, the rebase memo, and the redeploy walk cache all
+// hand-rolled before sharing it. These pin the two facts its doc comment claims: a hit is
+// refreshed to the LRU tail (so it is not evicted next at the cap), and the map never
+// exceeds `max` entries.
 
 test("memoSetLru refreshes a hit to the tail and evicts the oldest at the cap", () => {
   const cache = new Map<string, number>();
