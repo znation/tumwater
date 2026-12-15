@@ -35,6 +35,9 @@ import { assignedMovedFinding, heldMovedFinding } from "../stage/stage-backlog-c
 import { declaredRedPhrase } from "../stage/stage-declared-red.js";
 import { archiveNewFinishedEntries } from "../backlog/backlog-archive.js";
 import { fileBugsOnMain } from "../backlog/backlog-file-bugs.js";
+import { holdPlannedEntry } from "../runner/runner-revision.js";
+import { PLAN_DEFECT_MARKER } from "../roles/role-guidance.js";
+import { type RecurringFinding, recordRevertedFindings } from "./self-check-reverts.js";
 import {
   type StagedCommitDescription,
   resolveCommitDescription,
@@ -72,41 +75,95 @@ function logSelfCheckOutcome(
  * and line) while keeping the heading readable; the full finding text rides in the body. */
 const SELF_CHECK_FILED_FINDING_CHARS = 120;
 
-/** File one BUGS.md `## Open` entry per self-check finding the one-turn fix-up could not close
- * and reverted the whole change over (the run ends `no_change` flagged `selfCheckReverted`, with
- * the finding only in the warning event — nothing else surfaces it, so a recurring finding, one
- * of the repo-wide policy scans say, re-burns the same authoring next run instead of
- * becoming bugfix work). Filed under the merge lock and deduped by the finding's text, so an
- * already-open finding reuses its heading instead of piling up duplicate entries. Best-effort
- * and never throws: a skipped or failed filing warns and keeps the finding in the warning
- * event. */
-async function fileUnclosedSelfCheckFindings(ctx: RunStageContext, findings: readonly string[]): Promise<void> {
-  const date = formatDate(new Date());
-  const entries = findings.map((finding) => {
-    const quoted = `"${squash(finding, SELF_CHECK_FILED_FINDING_CHARS)}"`;
-    return {
-      title: `the stage self-check finding ${quoted} was not closed by the fix-up turn and re-fires each run (filed by tumwater ${date})`,
-      body: [
-        `- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended \`no_change\` (\`selfCheckReverted\`) and the finding lived only in the run's warning event.`,
-        `- **Finding:** \`${squash(finding, SELF_CHECK_FINDING_CHARS)}\``,
-        `- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends \`no_change\` with only the self-check warning carrying the finding.`,
-        `- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.`,
-        `- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.`,
-      ].join("\n"),
-      ifOpen: (open: string[]) => open.find((t) => t.includes(quoted)),
-    };
-  });
+/** The most findings a plan hold's note quotes, and the cap on each: the note is one line under
+ * the entry's heading, and the warning event keeps the full list. */
+const SELF_CHECK_HOLD_FINDINGS = 3;
+const SELF_CHECK_HOLD_FINDING_CHARS = 200;
+
+/** Route the findings of a self-check that reverted the run's whole change (the run ends
+ * `no_change` flagged `selfCheckReverted`). Every stage finding describes the reverted change,
+ * not main (stageCheckFindings returns nothing for a clean tree), so nothing on main is wrong and
+ * a one-off revert is no bugfix work: on 2026-12-15 one reverted run filed six BUGS.md entries
+ * whose only "fix" was deleting live code, and the bugfix role refused each. So:
+ * - a run that worked a PLANS.md plan hands it back to the plan role with a plan-defect
+ *   **Needs review …** note quoting the findings — the author's session got the authoring and the
+ *   fix-up turn and still discarded the work, so the plan role rewrites or splits it (the plan
+ *   charter's PLAN_DEFECT_MARKER rule) instead of the next author repeating the attempt;
+ * - any other run records the findings in the revert ledger and files ONE BUGS.md entry for the
+ *   findings that already reverted an earlier change — a recurrence means the check misreads
+ *   such changes or roles keep attempting what it refuses, which is bugfix work — deduped by the
+ *   first recurring finding's text so a third revert reuses the entry.
+ * A first revert outside a plan files nothing: the warning event already carries its findings.
+ * Best-effort and never throws: a failed hold or filing warns and the findings stay in the
+ * warning event. */
+async function routeRevertedFindings(ctx: RunStageContext, findings: readonly string[]): Promise<void> {
+  if (findings.length === 0) return;
+  const claim = ctx.state.claim;
+  if (claim?.file === "PLANS.md") {
+    try {
+      if (await holdPlanAfterRevert(ctx, claim.key, findings)) return;
+    } catch (err) {
+      ctx.warn(`the plan whose change the stage self-check reverted was not held for the plan role: ${errorMessage(err)}`);
+      return;
+    }
+  }
+  let recurring: RecurringFinding[];
   try {
-    const outcome = await fileBugsOnMain(
-      ctx.root,
-      entries,
-      (appended) => `File ${plural(appended, "stage self-check finding", "stage self-check findings")} in BUGS.md`,
-    );
+    recurring = recordRevertedFindings(ctx.root, baseRoleOf(ctx.role), findings);
+  } catch (err) {
+    ctx.warn(`the reverted stage self-check findings were not recorded: ${errorMessage(err)}`);
+    return;
+  }
+  if (recurring.length > 0) await fileRecurringRevert(ctx, recurring);
+}
+
+/** Hold the claimed plan `key` for the plan role with a plan-defect note quoting `findings`.
+ * Returns false when the entry is no longer in `## Planned`. */
+async function holdPlanAfterRevert(ctx: RunStageContext, key: string, findings: readonly string[]): Promise<boolean> {
+  const quoted = findings
+    .slice(0, SELF_CHECK_HOLD_FINDINGS)
+    // The note is one bold span: a `**` inside a finding would close it early.
+    .map((f) => `"${squash(f, SELF_CHECK_HOLD_FINDING_CHARS).replace(/\*{2,}/g, "*")}"`);
+  const more = findings.length > SELF_CHECK_HOLD_FINDINGS ? ` (+${findings.length - SELF_CHECK_HOLD_FINDINGS} more)` : "";
+  const note =
+    `**Needs review ${formatDate(new Date())} by ${baseRoleOf(ctx.role)}: ${PLAN_DEFECT_MARKER} — ` +
+    `the stage self-check reverted this plan's change after the fix-up turn could not close: ` +
+    `${quoted.join("; ")}${more}. Rewrite the plan so an implementation answers these, or split it per PLAN_SIZING if it does not fit one run**`;
+  return holdPlannedEntry(ctx.root, key, note, stampedSubject("operator", `Hold plan after a self-check revert: ${key}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+}
+
+/** File one BUGS.md `## Open` entry for the findings that reverted an earlier change too. */
+async function fileRecurringRevert(ctx: RunStageContext, recurring: readonly RecurringFinding[]): Promise<void> {
+  const date = formatDate(new Date());
+  const first = recurring[0]!;
+  const quoted = `"${squash(first.finding, SELF_CHECK_FILED_FINDING_CHARS)}"`;
+  const more = recurring.length > 1 ? ` (+${recurring.length - 1} more)` : "";
+  const role = baseRoleOf(ctx.role);
+  const reverts = [...first.prior, { role, at: Date.now() }];
+  const history = reverts.map((r) => `${r.role} ${formatDate(new Date(r.at))}`).join(", ");
+  const findingLines =
+    recurring.length === 1
+      ? [`- **Finding:** \`${squash(first.finding, SELF_CHECK_FINDING_CHARS)}\``]
+      : ["- **Findings:**", ...recurring.map((r) => `  - \`${squash(r.finding, SELF_CHECK_FINDING_CHARS)}\``)];
+  const entry = {
+    title: `the stage self-check finding ${quoted}${more} reverted ${reverts.length} changes (filed by tumwater ${date})`,
+    body: [
+      `- **Symptom:** the pre-queue self-check raised this finding on ${reverts.length} runs' changes (${history}); each time the one-turn fix-up could not close it, the whole change was reverted, and the run ended \`no_change\` (\`selfCheckReverted\`), its authoring discarded.`,
+      ...findingLines,
+      `- **Cause:** unknown. A stage self-check finding describes the run's own change, not main — main does not carry it — so a finding that keeps reverting changes means either the check misreads such changes, or a role keeps attempting a change the check correctly refuses.`,
+      `- **Fix sketch:** read the reverted runs' self-check warnings in the event log. If the check misreads those changes, fix the check, with a test built from the change it misread. If the check is right, fix what keeps steering roles to that change (the role's prompt, or the entry it works from). Do not edit main to make the finding go away: main never carried it.`,
+    ].join("\n"),
+    // Matches this filer's own headings and the older "was not closed by the fix-up turn" ones,
+    // which quote the finding the same way.
+    ifOpen: (open: string[]) => open.find((t) => t.includes(quoted)),
+  };
+  try {
+    const outcome = await fileBugsOnMain(ctx.root, [entry], () => `File a recurring stage self-check revert in BUGS.md`);
     if (outcome.status === "skipped") {
-      ctx.warn(`the stage self-check finding was not filed in BUGS.md (${outcome.reason})`);
+      ctx.warn(`the recurring stage self-check finding was not filed in BUGS.md (${outcome.reason})`);
     }
   } catch (err) {
-    ctx.warn(`the stage self-check finding was not filed in BUGS.md: ${errorMessage(err)}`);
+    ctx.warn(`the recurring stage self-check finding was not filed in BUGS.md: ${errorMessage(err)}`);
   }
 }
 
@@ -230,7 +287,8 @@ function recordStagedClaims(
  * `desc.summary`/`desc.body` from the reply, and end the run `no_change` flagged
  * `selfCheckReverted` when the follow-up left the worktree clean; otherwise stage-check again and
  * log the outcome warning. A declared-red change (`red`, the phrase its own RISK/VERIFIED
- * declared) whose declaration survives the turn is reverted and filed instead of queued. Returns
+ * declared) whose declaration survives the turn is reverted, its findings routed
+ * (routeRevertedFindings), instead of queued. Returns
  * an outcome only when it ends the run early, else `undefined`. */
 async function applyStageFixUp(
   ctx: RunStageContext,
@@ -271,16 +329,16 @@ async function applyStageFixUp(
       findings,
     );
     // A finding the one-turn fix-up could not close would otherwise live only in the warning
-    // event above, so it never reaches BUGS.md and re-burns the same authoring next run
-    // (BUGS.md 2026-11-08). File it as open work before the no_change ends the run.
-    await fileUnclosedSelfCheckFindings(ctx, findings);
+    // event above and re-burn the same authoring next run (BUGS.md 2026-11-08): hand a plan back
+    // to the plan role, or file a finding that keeps reverting changes (routeRevertedFindings).
+    await routeRevertedFindings(ctx, findings);
     return { result: "no_change", selfCheckReverted: true };
   }
   // A declaration the change still makes after the turn is never queued: the author's RISK or
   // VERIFIED says the change is incomplete or leaves the suite red, and merging it turns main red
   // (BUGS.md 2026-11-20). The reply's line is what the turn now says; a line the reply leaves
-  // out stands as authored, since the commit keeps it. The change is reverted to main and filed
-  // as open work, the same ending as a fix-up that reverts the whole change.
+  // out stands as authored, since the commit keeps it. The change is reverted to main and its
+  // findings routed, the same ending as a fix-up that reverts the whole change.
   const surviving = declaredRedPhrase({
     risk: fixBody?.risk ?? authored?.risk,
     verified: fixBody?.verified ?? authored?.verified,
@@ -292,7 +350,7 @@ async function applyStageFixUp(
       `stage self-check: the change still declares itself "${surviving}" after the follow-up turn; reverted, not queued`,
       findings,
     );
-    await fileUnclosedSelfCheckFindings(ctx, findings);
+    await routeRevertedFindings(ctx, findings);
     return { result: "no_change", selfCheckReverted: true };
   }
   const remaining = await ctx.stageCheck(ctx.wt);

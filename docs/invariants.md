@@ -4904,9 +4904,9 @@ worktree" and "a clean change yields no findings".
 "leaves the suite red", or "the suite is/stays red" (case-insensitive) adds one self-check finding
 that quotes the phrase, so the fix-up turn runs. A line that blames main's known-red tests
 ("main already fails", "known red") or states a conditional risk does not fire. When the
-declaration survives the turn, the worktree is reset to main, the finding is filed in BUGS.md,
-and the run ends `no_change` flagged `selfCheckReverted`; nothing is pinned or queued. A line the
-fix-up reply leaves out keeps its authored text for this check.
+declaration survives the turn, the worktree is reset to main, the findings are routed as INV-BK4
+says, and the run ends `no_change` flagged `selfCheckReverted`; nothing is pinned or queued. A
+line the fix-up reply leaves out keeps its authored text for this check.
 
 **Binds.** `src/stage/stage-declared-red.ts` (`declaredRedPhrase`) and `src/run/run-stage.ts`
 (`runStageSelfCheck`, `applyStageFixUp`).
@@ -4914,8 +4914,31 @@ fix-up reply leaves out keeps its authored text for this check.
 **Pinned by.** `test/stage-declared-red.test.ts` — "a RISK line that declares the change incomplete
 or the suite red is detected", "a line that blames main's known-red tests does not fire the
 detector" and "a conditional risk does not fire the detector"; `test/run-stage.test.ts` — "a
-declared-red change whose fix-up reply still declares red is reverted and filed, not queued" and
+declared-red change whose fix-up reply still declares red is reverted, not queued" and
 "a VERIFIED line the fix-up reply leaves out still stands as authored".
+
+### INV-BK4: a reverted change's findings go back to its plan, or to BUGS.md only when they recur
+
+**Guarantee.** When the self-check reverts a run's whole change, its findings never become one
+BUGS.md entry each. Every stage finding describes the reverted change, not main. If the run
+claimed a PLANS.md plan that is still in `## Planned`, the plan gets a plan-defect
+**Needs review …** note quoting at most three findings, committed on main, so the plan role
+rewrites or splits it. Nothing is filed in BUGS.md. Otherwise each finding is recorded in
+`.tumwater/state/self-check-reverts.json`, which matches findings with line numbers and
+whitespace ignored, over 30 days and at most 200 records. A first revert files nothing. When
+findings already reverted an earlier change, they get one BUGS.md entry for the run, which names
+every revert. A later revert on the same first finding reuses that open entry. A failed hold,
+ledger write or filing warns and never throws.
+
+**Binds.** `src/run/run-stage.ts` (`routeRevertedFindings`); `src/run/self-check-reverts.ts`
+(`recordRevertedFindings`, `revertKey`); `src/runner/runner-revision.ts` (`holdPlannedEntry`).
+
+**Pinned by.** `test/run-stage.test.ts` — "a first reverted finding outside a plan files nothing
+and records the revert", "a finding that reverts a second change files one BUGS.md entry naming
+both runs", "a third revert on the same finding reuses its filed entry", "several findings
+recurring in one run file one entry, not one per finding", "a reverted run that worked a plan
+hands the plan back to the plan role and files no bug" and "a reverted run whose claimed plan is
+gone falls back to the revert ledger"; `test/self-check-reverts.test.ts`.
 
 ## Run timing: a drain sample counts only a run's own work, and a restart's hand-off waits on every merge task for at most two windows
 

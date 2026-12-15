@@ -72,26 +72,7 @@ export async function holdEntryAfterExhaustion(
     (reasons.length === 0 ? "" : ` — ${reasons.join("; ")}`) +
     `**`;
   try {
-    withPrimaryWorktreeLock(root, () => {
-      const file = path.join(root, claim.file);
-      const md = readTextIfExists(file) ?? "";
-      const entry = actionableEntryRanges(md, "Planned").find((e) => entryKey(e.title) === claim.key);
-      if (entry === undefined) return;
-      const lines = md.split("\n");
-      // The entry's 0-based line span is [start-1, end-1] inclusive (a non-last entry's range
-      // carries its trailing separator blank; the last entry's ends at its last content line).
-      // Find the last non-blank line inside that span, then rebuild the file with the note,
-      // one blank on each side, directly after the body and before whatever follows (the next
-      // heading, or EOF) — never inside the following entry.
-      let lastContent = entry.end - 1;
-      while (lastContent > entry.start - 1 && (lines[lastContent] ?? "").trim() === "") lastContent--;
-      const rebuilt = [...lines.slice(0, lastContent + 1), "", note, "", ...lines.slice(entry.end)];
-      writeTextAtomic(file, rebuilt.join("\n"));
-    });
-    // Commit the hold on the base branch so the primary stays clean for ff-only and the note
-    // reaches the worktrees that branch from main — the same best-effort commit every other
-    // backlog writer makes (a primary not on the base branch just skips the commit).
-    await commitOperatorBacklogEdit(root, claim.file, stampedSubject("operator", `Hold converged plan: ${claim.key}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
+    await holdPlannedEntry(root, claim.key, note, stampedSubject("operator", `Hold converged plan: ${claim.key}`)); // vocabulary-ok: the tumwater(operator): commit prefix is a machine string
   } catch (err) {
     logEventBestEffort(root, {
       source: role,
@@ -100,6 +81,39 @@ export async function holdEntryAfterExhaustion(
       message: `could not hold the entry after a final rejection: ${errorMessage(err)}`,
     });
   }
+}
+
+/** Append `note` (one bold **Needs review …** line) under the PLANS.md `## Planned` entry whose
+ * key is `key` and commit it on main with `subject`, returning whether the entry was found. The
+ * shared writer of every automatic plan hold: the convergence hold above and the stage
+ * self-check revert's hand-back (run-stage.ts). Written through the primary worktree lock, as
+ * every other backlog write is, then committed by commitOperatorBacklogEdit so the primary stays
+ * clean for the next fast-forward and the hold reaches the worktrees that branch from main.
+ * Writes nothing and returns false when the entry is gone (already moved or done). Throws on a
+ * failed write; the caller decides how to report it. */
+export async function holdPlannedEntry(root: string, key: string, note: string, subject: string): Promise<boolean> {
+  const held = withPrimaryWorktreeLock(root, () => {
+    const file = path.join(root, "PLANS.md");
+    const md = readTextIfExists(file) ?? "";
+    const entry = actionableEntryRanges(md, "Planned").find((e) => entryKey(e.title) === key);
+    if (entry === undefined) return false;
+    const lines = md.split("\n");
+    // The entry's 0-based line span is [start-1, end-1] inclusive (a non-last entry's range
+    // carries its trailing separator blank; the last entry's ends at its last content line).
+    // Find the last non-blank line inside that span, then rebuild the file with the note,
+    // one blank on each side, directly after the body and before whatever follows (the next
+    // heading, or EOF) — never inside the following entry.
+    let lastContent = entry.end - 1;
+    while (lastContent > entry.start - 1 && (lines[lastContent] ?? "").trim() === "") lastContent--;
+    const rebuilt = [...lines.slice(0, lastContent + 1), "", note, "", ...lines.slice(entry.end)];
+    writeTextAtomic(file, rebuilt.join("\n"));
+    return true;
+  });
+  // Commit the hold on the base branch so the primary stays clean for ff-only and the note
+  // reaches the worktrees that branch from main — the same best-effort commit every other
+  // backlog writer makes (a primary not on the base branch just skips the commit).
+  if (held) await commitOperatorBacklogEdit(root, "PLANS.md", subject);
+  return held;
 }
 
 /** What pickSettlingBacklog did: the whole range is in the worktree with no markers (`clean`),

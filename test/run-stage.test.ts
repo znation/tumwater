@@ -26,6 +26,7 @@ import type { RunnerState } from "../src/runner/runner-state-types.js";
 import type { TumwaterConfig } from "../src/config/config-schema.js";
 import { truncate } from "../src/text/text.js";
 import { readEvents } from "../src/events/event-read.js";
+import { readRevertRecords } from "../src/run/self-check-reverts.js";
 import { piRunResult } from "./fakes/fake-pi.js";
 
 /** A fresh initialized repo plus the improve role's worktree with one changed file — the
@@ -1096,15 +1097,29 @@ test("a fix-up that reverts the whole change ends no_change with nothing queued"
   assert.deepEqual(outcomes[0]!.findings, ["a finding"]);
 });
 
-test("a fix-up that reverts the whole change files the finding in BUGS.md as open work", async () => {
-  const { root, wt } = await setup();
-  const state: RunnerState = freshRunnerState("improve");
-  const { ctx, calls } = makeCtx(root, wt, state, {
+/** The options of a run whose one self-check finding (`finding`) the fix-up closes by deleting
+ * the whole change: the run ends no_change flagged selfCheckReverted. */
+function revertingRun(finding: string | string[]): CtxOverrides {
+  return {
     finalText: "SUMMARY: add the feature\n",
-    stageChecks: [["src/feature.ts:3 (trailing whitespace)"]],
+    stageChecks: [Array.isArray(finding) ? finding : [finding]],
     stageFix: okPi({ finalText: "RISK: the change should not exist; reverted\n" }),
     stageFixDrops: true,
-  });
+  };
+}
+
+/** Re-create the change a reverting run deleted, so the next run stages it again. */
+function recreateChange(wt: string): void {
+  fs.writeFileSync(path.join(wt, "feature.ts"), "export const feature = true;\n");
+}
+
+// 2026-12-15: one reverted feature run filed six BUGS.md entries whose only "fix" was deleting
+// live code on main, and the bugfix role refused each. A stage finding describes the reverted
+// change, so one revert is no bugfix work.
+test("a first reverted finding outside a plan files nothing and records the revert", async () => {
+  const { root, wt } = await setup();
+  const headBefore = sh(root, "git", "rev-parse", "HEAD");
+  const { ctx, calls } = makeCtx(root, wt, freshRunnerState("improve"), revertingRun("src/feature.ts:3 (trailing whitespace)"));
 
   const outcome = await stageRunMerge(ctx);
 
@@ -1112,48 +1127,117 @@ test("a fix-up that reverts the whole change files the finding in BUGS.md as ope
   assert.equal(outcome.selfCheckReverted, true);
   assert.equal(calls.pins.length, 0);
   assert.equal(queueDepth(root), 0);
-  // The finding the fix-up could not close is filed under BUGS.md ## Open, so the bugfix role
-  // can take it next run instead of re-burning the same authoring.
+  assert.equal(sh(root, "git", "rev-parse", "HEAD"), headBefore, "nothing is committed on main");
+  assert.doesNotMatch(sh(root, "git", "show", "HEAD:BUGS.md"), /stage self-check finding/);
+  const records = readRevertRecords(root);
+  assert.equal(records.length, 1, "the revert is recorded so a second one is recognized");
+  assert.equal(records[0]!.role, "improve");
+  assert.deepEqual(calls.warnings, []);
+});
+
+test("a finding that reverts a second change files one BUGS.md entry naming both runs", async () => {
+  const { root, wt } = await setup();
+
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun("src/feature.ts:3 (trailing whitespace)")).ctx);
+  recreateChange(wt);
+  // An edit above the named line moves it between runs; the finding is still the same one.
+  const { ctx, calls } = makeCtx(root, wt, freshRunnerState("clean"), {
+    ...revertingRun("src/feature.ts:7 (trailing whitespace)"),
+    role: "clean",
+  });
+  await stageRunMerge(ctx);
+
   const bugs = sh(root, "git", "show", "HEAD:BUGS.md");
-  assert.match(bugs, /^## Open$/m);
   assert.match(
     bugs,
-    /^### the stage self-check finding "src\/feature.ts:3 \(trailing whitespace\)" was not closed by the fix-up turn/m,
+    /^### the stage self-check finding "src\/feature.ts:7 \(trailing whitespace\)" reverted 2 changes \(filed by tumwater /m,
   );
+  assert.match(bugs, /raised this finding on 2 runs' changes \(improve \d{4}-\d{2}-\d{2}, clean \d{4}-\d{2}-\d{2}\)/);
+  assert.match(bugs, /Do not edit main to make the finding go away/);
   assert.equal(
     sh(root, "git", "log", "-1", "--format=%s"),
-    "tumwater(operator): File 1 stage self-check finding in BUGS.md",
+    "tumwater(operator): File a recurring stage self-check revert in BUGS.md",
   );
   assert.deepEqual(calls.warnings, [], "the filing never warns on success");
 });
 
-test("a recurring reverted finding reuses its filed heading instead of appending a duplicate", async () => {
+test("a third revert on the same finding reuses its filed entry", async () => {
   const { root, wt } = await setup();
   const finding = "src/feature.ts:3 (trailing whitespace)";
-  const options = {
-    finalText: "SUMMARY: add the feature\n",
-    stageChecks: [[finding]],
-    stageFix: okPi({ finalText: "RISK: the change should not exist; reverted\n" }),
-    stageFixDrops: true,
-  };
 
-  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), options).ctx);
-  // The same finding recurs next run: re-create the change and stage it again.
-  fs.writeFileSync(path.join(wt, "feature.ts"), "export const feature = true;\n");
-  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), options).ctx);
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun(finding)).ctx);
+  recreateChange(wt);
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun(finding)).ctx);
+  const filedAt = sh(root, "git", "rev-parse", "HEAD");
+  recreateChange(wt);
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun(finding)).ctx);
 
   const bugs = sh(root, "git", "show", "HEAD:BUGS.md");
-  assert.equal(
-    bugs.split("### the stage self-check finding").length - 1,
-    1,
-    "the recurring finding reuses its one entry instead of piling up duplicates",
+  assert.equal(bugs.split("### the stage self-check finding").length - 1, 1, "one entry, not one per revert");
+  assert.equal(sh(root, "git", "rev-parse", "HEAD"), filedAt, "the third revert committed nothing");
+});
+
+test("several findings recurring in one run file one entry, not one per finding", async () => {
+  const { root, wt } = await setup();
+  const findings = ["`alpha` was removed by this change but is still named at: a.md:1", "`beta` was removed by this change but is still named at: b.md:2"];
+
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun(findings)).ctx);
+  recreateChange(wt);
+  await stageRunMerge(makeCtx(root, wt, freshRunnerState("improve"), revertingRun(findings)).ctx);
+
+  const bugs = sh(root, "git", "show", "HEAD:BUGS.md");
+  assert.equal(bugs.split("### the stage self-check finding").length - 1, 1);
+  assert.match(bugs, /^### the stage self-check finding "`alpha` was removed .*" \(\+1 more\) reverted 2 changes/m);
+  assert.match(bugs, /^- \*\*Findings:\*\*$/m);
+  assert.match(bugs, /`beta` was removed by this change/);
+});
+
+/** A repo whose PLANS.md holds Alpha and Beta, and a feature run that claimed Alpha. */
+async function planClaimSetup(): Promise<{ root: string; wt: string; state: RunnerState }> {
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS.md"), STAGE_PLANS);
+  commitIn(root, "plans");
+  const wt = await ensureWorktree(root, "feature", "main");
+  recreateChange(wt);
+  const state = freshRunnerState("feature");
+  state.claim = { file: "PLANS.md", key: "alpha", title: "Alpha (planned 2026-01-01 by operator)", at: Date.now(), source: "assigned" };
+  return { root, wt, state };
+}
+
+test("a reverted run that worked a plan hands the plan back to the plan role and files no bug", async () => {
+  const { root, wt, state } = await planClaimSetup();
+  const findings = ["`drainPostReviews` was removed by this change but is still named at: docs/invariants.md:5410", "two", "three", "four"];
+  const { ctx, calls } = makeCtx(root, wt, state, { ...revertingRun(findings), role: "feature" });
+
+  const outcome = await stageRunMerge(ctx);
+
+  assert.equal(outcome.result, "no_change");
+  assert.equal(outcome.selfCheckReverted, true);
+  const plans = sh(root, "git", "show", "HEAD:PLANS.md");
+  const alpha = plans.slice(plans.indexOf("### Alpha"), plans.indexOf("### Beta"));
+  assert.match(
+    alpha,
+    /^\*\*Needs review \d{4}-\d{2}-\d{2} by feature: plan defect — the stage self-check reverted this plan's change after the fix-up turn could not close: "`drainPostReviews` was removed .*"; "two"; "three" \(\+1 more\)\. Rewrite the plan .*\*\*$/m,
+    "the hold sits under the claimed entry, quoting the findings",
   );
-  // The second filing matched the open heading and committed nothing, so the last commit is
-  // still the first filing's.
-  assert.equal(
-    sh(root, "git", "log", "-1", "--format=%s"),
-    "tumwater(operator): File 1 stage self-check finding in BUGS.md",
-  );
+  assert.doesNotMatch(plans.slice(plans.indexOf("### Beta")), /Needs review/, "the other plan is untouched");
+  assert.equal(sh(root, "git", "log", "-1", "--format=%s"), "tumwater(operator): Hold plan after a self-check revert: alpha");
+  assert.doesNotMatch(sh(root, "git", "show", "HEAD:BUGS.md"), /stage self-check finding/);
+  assert.deepEqual(readRevertRecords(root), [], "a plan hold records no revert");
+  assert.deepEqual(calls.warnings, []);
+});
+
+test("a reverted run whose claimed plan is gone falls back to the revert ledger", async () => {
+  const { root, wt, state } = await planClaimSetup();
+  state.claim = { ...state.claim!, key: "gamma" };
+  const headBefore = sh(root, "git", "rev-parse", "HEAD");
+  const { ctx, calls } = makeCtx(root, wt, state, { ...revertingRun("a finding"), role: "feature" });
+
+  await stageRunMerge(ctx);
+
+  assert.equal(sh(root, "git", "rev-parse", "HEAD"), headBefore, "no hold and no filing");
+  assert.equal(readRevertRecords(root).length, 1);
+  assert.deepEqual(calls.warnings, []);
 });
 
 test("a git failure after the fix-up throws instead of reading as a reverted change", async () => {
@@ -1329,7 +1413,7 @@ test("a declared-red RISK gets one fix-up naming its phrase; a reply that clears
   assert.equal(queueDepth(root), 0, "a changed fresh run writes no queue file");
 });
 
-test("a declared-red change whose fix-up reply still declares red is reverted and filed, not queued", async () => {
+test("a declared-red change whose fix-up reply still declares red is reverted, not queued", async () => {
   const { root, wt } = await setup();
   const state: RunnerState = freshRunnerState("improve");
   const { ctx, calls } = makeCtx(root, wt, state, {
@@ -1345,9 +1429,9 @@ test("a declared-red change whose fix-up reply still declares red is reverted an
   assert.equal(queueDepth(root), 0, "no merge is queued");
   assert.equal(fs.existsSync(path.join(wt, "feature.ts")), false, "the change is reset off the worktree");
   assert.equal(sh(wt, "git", "status", "--porcelain"), "", "the worktree is clean");
-  const bugs = sh(root, "git", "show", "HEAD:BUGS.md");
-  assert.match(bugs, /^## Open$/m);
-  assert.match(bugs, /^### the stage self-check finding .*NOT complete/m, "the finding is filed as open work");
+  // A first revert outside a plan files nothing; the revert ledger records its finding.
+  assert.doesNotMatch(sh(root, "git", "show", "HEAD:BUGS.md"), /stage self-check finding/);
+  assert.match(readRevertRecords(root)[0]?.key ?? "", /NOT complete/);
 });
 
 test("a declared-red change with no fix-up reply is reverted, the authored declaration standing", async () => {

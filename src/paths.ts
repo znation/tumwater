@@ -281,6 +281,14 @@ export function feedbackFilingsPath(root: string): string {
   return path.join(tumwaterDir(root), "state", "feedback-filings.json");
 }
 
+/** The ledger of stage self-check findings that reverted a run's whole change
+ * (run/self-check-reverts.ts): one record per finding, so a later revert on the same finding is
+ * recognized as a recurrence and filed to BUGS.md, while a one-off revert files nothing. Runtime
+ * state under .tumwater/state/, never committed. */
+export function selfCheckRevertsPath(root: string): string {
+  return path.join(tumwaterDir(root), "state", "self-check-reverts.json");
+}
+
 /** A role's notes (.tumwater/state/notes/<role>.md): the bounded note the role's own earlier
  * runs wrote, carried into the next fresh session. Runtime state under .tumwater/state/, never
  * committed — the worktree resets to main each run, so a committed note would move main. The
