@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { classifyLock, readLockPid, releaseOwnedLockDir, tryClaimLockDir, withLock, withSyncLock } from "../src/concurrency/lock.js";
+import { classifyLock, readLockPid, releaseOwnedLockDir, tryClaimLockDir, withLock, withPrimaryWorktreeLock, withSyncLock, withYieldedPrimaryWorktreeLockAsync } from "../src/concurrency/lock.js";
+import { primaryWorktreeLockPath } from "../src/paths.js";
 import { runningAsRoot, tmpdir } from "./fixtures/repo-fixtures.js";
 import { errnoError, patchFsMethod, withReadOnlyDir } from "./helpers/fs-faults.js";
 import { backdate } from "./helpers/backdate.js";
@@ -605,4 +606,26 @@ test("a stale break spares a successor that took the lock after the stale read",
   assert.equal(readLockPid(lock), pid, "the successor's lock survives the stale break");
   const leftovers = fs.readdirSync(path.dirname(lock)).filter((n) => n !== path.basename(lock));
   assert.deepEqual(leftovers, [], "the moved-aside instance went back, leaving no remnant");
+});
+
+test("withYieldedPrimaryWorktreeLockAsync yields before it locks: a synchronous re-writer started right after takes the lock first", async () => {
+  const root = tmpdir();
+  const lock = primaryWorktreeLockPath(root);
+  // The documented scenario: a synchronous caller starts the async section and re-writes right
+  // after, the re-write taking the same lock synchronously. With the yield in place the section
+  // has not locked yet at that synchronous moment, so the re-writer acquires without waiting;
+  // a lock-first shape would publish the lock across the section's awaits and time this
+  // re-writer out instead (its busy-wait blocks the loop the section needs to release).
+  let heldInsideSection = false;
+  const yielded = withYieldedPrimaryWorktreeLockAsync(root, async () => {
+    heldInsideSection = fs.existsSync(lock);
+  });
+  let rewriterRan = false;
+  withPrimaryWorktreeLock(root, () => {
+    rewriterRan = true;
+  });
+  assert.ok(rewriterRan, "the synchronous re-writer acquires the lock without waiting");
+  await yielded;
+  assert.ok(heldInsideSection, "the section ran under the lock, after the yield");
+  assert.ok(!fs.existsSync(lock), "the lock is released after the section");
 });
