@@ -10,7 +10,7 @@ import { writeModelsFile } from "./fixtures/models-fixtures.js";
 // The doctor's `thinking budget` row (src/doctor/doctor-thinking-budget.ts): pi caps a local
 // reasoning model's thinking only when its models.json compat names a budget field, so the row
 // warns for a local reasoning model with none. The expected field names are pi 1.8's own:
-// docs/models-configuration.md lists thinkingTokenBudgetField's values, says
+// pi's docs/models-configuration.md lists thinkingTokenBudgetField's values, says
 // supportsThinkingTokenBudget means "thinking_token_budget", and its openai-completions
 // buildParams fills a chat-template `$var: "thinking.budget"` value with the budget.
 

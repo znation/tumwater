@@ -444,7 +444,7 @@ export function checkReservedArgs(
  * config passthrough. Codex takes the key and value in one token (`-c key=value`), and accepts a
  * joined `-c=<key>=<value>` identically to `-c <key>=<value>`; `-c` and `--config` alone are
  * followed by the `<key>=<value>` token as the next element, so the scanner passes both. Kept
- * here beside its one caller (the codex `backends.args` screen); the tokens actually split by
+ * here beside its one caller (the `backends.codex.args` screen); the tokens actually split by
  * checkReservedArgs cannot see this form, which is why the scan is its own loop. */
 export function codexConfigKey(arg: string, next: string | undefined): string | undefined {
   let rest: string | undefined;

@@ -5,7 +5,7 @@
  * latent-bug search is maintenance. The hold gives a young project a steady stream of plans and
  * code before hygiene roles start churning.
  *
- * Bootstrap is active while `config.bootstrap.untilPlansDone` is set and no latch file is
+ * Bootstrap is active while `bootstrap.untilPlansDone` is set and no latch file is
  * present. Reaching the count writes `.tumwater/bootstrap-complete.json` (src/paths.ts) and
  * logs one `bootstrap_complete`; the latch makes the end permanent, so a later steward
  * compression of `## Done` cannot re-enter bootstrap. In a writable repo the completion is
