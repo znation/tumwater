@@ -6,6 +6,9 @@ import { salvageDir, salvagePendingDir } from "../src/paths.js";
 import { makeRepo, sh, teamWorkspace, headSha, tmpdir, writeConfig } from "./fixtures/repo-fixtures.js";
 import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
 import { cli } from "./helpers/cli-harness.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { OLDER_TEXT, NEWER_TEXT, seedSalvagePair } from "./fixtures/salvage-fixtures.js";
 
 // The `salvage` command: the read-only view of the workspace patches kept under
@@ -65,6 +68,51 @@ test("salvage --json serves the positioned patches oldest first", async () => {
     const row = list.stdout.split("\n").find((l) => l.startsWith(`${p.position}. `))!;
     assert.ok(row.endsWith(`, ${p.prune}`), `--json prune "${p.prune}" matches the row "${row}"`);
   }
+});
+
+test("salvage help's --json field list deepEquals the measured rows' keys and pins the four ack enumerations", async () => {
+  const topic = helpTopic("salvage");
+  assert.ok(topic !== null, "the salvage help topic is missing");
+  const flat = oneLine(topic);
+  // The list row's clause, parsed into its tokens: the last pair splits at "and".
+  const clause = /each with ([^;]+);/.exec(flat);
+  assert.ok(clause !== null, "the salvage topic's row clause is gone");
+  const helpFields = clause![1]!
+    .split(",")
+    .flatMap((token) => token.split(" and "))
+    .map((token) => token.trim())
+    .filter((token) => token.length > 0);
+  assert.deepEqual(helpFields, ["position", "file", "savedAt", "bytes", "prune"]);
+
+  const repo = makeRepo();
+  seedSalvagePair(repo);
+  const r = await cli(repo, "salvage", "--json");
+  assert.equal(r.code, 0);
+  const rows = (JSON.parse(r.stdout) as { patches: Record<string, unknown>[] }).patches;
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assertFieldListDrift(
+      "salvage help's list row field list",
+      "the measured --json row's keys",
+      helpFields,
+      Object.keys(row),
+    );
+  }
+
+  // The four ack shapes' enumerations, exact-text matches against the topic: the --show and
+  // --drop clauses now name every key their objects carry, beside the apply and dry-run
+  // clauses that already did. The whole-object deepEquals in this file pin the payloads these
+  // enumerations describe.
+  assert.ok(
+    flat.includes(
+      "--show <n> --json prints that patch's object — position, file, savedAt, bytes, " +
+        "the diffstat as stat (null when it is not a valid diff) and the exact patch text as patch",
+    ),
+    flat,
+  );
+  assert.ok(flat.includes("(or { dropped: { position, file } } with --json)"), flat);
+  assert.ok(flat.includes("(or { applied: { position, file } } with --json)"), flat);
+  assert.ok(flat.includes("--json prints { dryRun: true, position, file, applies }"), flat);
 });
 
 // Each case works the phrase out from the seeded age and the configured window, not from

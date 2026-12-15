@@ -365,12 +365,12 @@ test("docs-cli-salvage: the row's --show claim — header, saved line, diffstat 
   assert.equal(fs.statSync(seeded["a.patch"]!).size, plainBefore, "the plain-dir read changed no bytes");
 });
 
-test("docs-cli-salvage: the row's --show --json claim — the patch's object with the diffstat as stat (null when not a valid diff) and the exact patch text", async () => {
+test("docs-cli-salvage: the row's --show --json claim — the patch's object naming position, file, savedAt, bytes, the diffstat as stat (null when not a valid diff) and the exact patch text as patch", async () => {
   const row = rowText();
   quotedClaim(
     row,
     "docs-cli-salvage: the --show --json shape",
-    /`--show <n> --json` prints that patch's object with the diffstat as `stat` \(null when it is not a valid diff\) and the exact `patch` text/,
+    /`--show <n> --json` prints that patch's object — `position`, `file`, `savedAt`, `bytes`, the diffstat as `stat` \(null when it is not a valid diff\) and the exact patch text as `patch`/,
   );
   const repo = makeRepo();
   const { older } = seedSalvagePair(repo);

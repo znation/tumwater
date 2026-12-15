@@ -66,12 +66,12 @@ function applyFixture(): { repo: string; patch: string } {
   return { repo, patch };
 }
 
-test("docs-cli-salvage-mutate: the row's --drop claim — deletes the Nth patch as the list numbers it, leaving every other kept patch and pending/<role>/ alone, printing the dropped sentence (or that object with --json)", async () => {
+test("docs-cli-salvage-mutate: the row's --drop claim — deletes the Nth patch as the list numbers it, leaving every other kept patch and pending/<role>/ alone, printing the dropped sentence (or { dropped: { position, file } } with --json)", async () => {
   const row = rowText();
   quotedClaim(
     row,
     "docs-cli-salvage-mutate: the --drop sentence and scope",
-    /`--drop <n>` deletes the Nth patch as the list numbers it, leaving every other kept patch and `pending\/<role>\/` alone, printing `dropped salvaged workspace patch <n>: <file>` \(or that object with `--json`\)/,
+    /`--drop <n>` deletes the Nth patch as the list numbers it, leaving every other kept patch and `pending\/<role>\/` alone, printing `dropped salvaged workspace patch <n>: <file>` \(or `\{ dropped: \{ position, file \} \}` with `--json`\)/,
   );
   // The fixture's own inputs: a.patch (3h old) is position 1 and b.patch (30s old) position
   // 2, so position 2 addresses b.patch — derived from the seed order, not the run's output.
@@ -88,7 +88,7 @@ test("docs-cli-salvage-mutate: the row's --drop claim — deletes the Nth patch 
     true,
     "pending/<role>/ is left alone",
   );
-  // `--json` serves "that object": the dropped position and file, same scope.
+  // `--json` serves { dropped: { position, file } }: the dropped position and file, same scope.
   const second = makeRepo();
   const secondPair = seedSalvagePair(second);
   const j = await cli(second, "salvage", "--drop", "2", "--json");

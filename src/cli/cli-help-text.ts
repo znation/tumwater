@@ -507,13 +507,15 @@ Usage:
                                    the position and file, the saved-ago and size line, git's
                                    per-file diffstat (git apply --stat) when the patch is a
                                    valid diff (omitted otherwise), then the patch text
-                                   verbatim; --show <n> --json prints that patch's object
-                                   with the diffstat as stat (null when it is not a valid
-                                   diff) and the exact patch text; --drop <n> deletes the
+                                   verbatim; --show <n> --json prints that patch's object —
+                                   position, file, savedAt, bytes, the diffstat as stat
+                                   (null when it is not a valid diff) and the exact patch
+                                   text as patch; --drop <n> deletes the
                                    Nth patch as the list numbers it, leaving every other kept
                                    patch and pending/<role>/ alone, printing "dropped
-                                   salvaged workspace patch <n>: <file>" (or that object
-                                   with --json); --apply <n> applies the Nth patch to the
+                                   salvaged workspace patch <n>: <file>"
+                                   (or { dropped: { position, file } } with --json);
+                                   --apply <n> applies the Nth patch to the
                                    current checkout as unstaged edits — it needs a git
                                    checkout, refuses when the patch does not apply cleanly
                                    (changing no files), and never commits or deletes the
