@@ -5,6 +5,80 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Extend the keys-only field-list check to `tumwater doctor`'s `--json` payloads: amend the doctor stanza so the one-shot report object's top-level keys sit in one annotation-aware brace list — `{ header, checks, routing, verdict, leftoverRetire (leftoverRetire only when --retire-leftovers was asked), brokenPinDrop (brokenPinDrop only when --drop-broken-pins was asked), resyncInstall (resyncInstall only when --resync-install was asked), backlogCommit (backlogCommit only when --commit-backlog was asked), orphanKill (orphanKill only when --kill-orphans was asked) }`, the base four first and the five slots in doctorPayload's append order — naming the `routing` key the stanza never mentions and the five repair slots each present only when its flag was asked — and `--list-checks`'s `{ checks }` in place of "the names as a `checks` array" — then deepEqual both lists against the measured payloads' keys in insertion order, the report object against a base run and an all-five-flags run and the array against the list-checks run (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the doctor stanza, with no hunk overlap, and part 4/5 is blocked behind 2d/5 anyway — and of the write-door entry, which takes src/backlog, src/stage and src/cli/cli-backlog.ts and their tests; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to doctor — the family's last named remainder, config's, is done 2026-12-14 — and the check's other unwon commands' payloads are pinned by their own tests: test/status-payload.test.ts for status, the docs-cli-audit-report-* family for report, test/cli-start-once.test.ts for start; anchors verified at main 9097aa451 — DoctorReport's four keys and their order (the interface in src/doctor/doctor-checks.ts; runDoctor's `{ header, checks, routing, verdict }` return in src/doctor/doctor.ts), doctorPayload's slot append order (src/cli/cli-doctor-command.ts — leftoverRetire, brokenPinDrop, resyncInstall, backlogCommit, orphanKill, each gated on its flag by doctorSideEffect), the doctor stanza's --json and --list-checks clauses and its absent braces (src/cli/cli-help-text.ts), test/doctor.test.ts's field-by-field --json test and its two helpTopic("doctor") matches, the hermetic repair-flag CLI runs in test/doctor-reap.test.ts and test/doctor-reap-refs.test.ts, parseHelpBraceList in test/helpers/help-brace-lists.ts and assertFieldListDrift in test/helpers/field-list-drift.ts, and docs/cli.md's Audit row's keyless "--json prints the report as JSON, for scripts") — done 2026-12-15 by the feature role
+
+**Goal.** The keys-only family's guarantee — a help topic's field list deepEqualed against the
+payload keys the command actually emits, so a field added without its help list fails the suite —
+reaches every `--json` command except doctor's, and doctor carries the family's most complex shape:
+the one-shot report object has five conditional top-level slots, one per repair flag, each present
+only when its flag was asked for (doctorSideEffect returns undefined without its flag, and
+doctorPayload spreads the slot onto the report when it is defined). The payload's `routing` key —
+the seam routing table, which the text form renders too ("routing: job · model · backend") — is
+named nowhere in the stanza, which describes the report object as "header, the checks array with
+level, name, and detail, and verdict". The base shape is tested field-by-field and never as a key
+set — test/doctor.test.ts's "doctor --json prints the collector's own payload, matching the plain
+render" asserts header/verdict types and each check row's level/name/detail, so `routing` passes
+silently — and each slot is tested in its own effect's file (test/doctor-reap.test.ts runs
+`doctor --resync-install --commit-backlog --json` and `doctor --resync-install --json`;
+test/doctor-reap-refs.test.ts runs `--drop-broken-pins --json` and `--retire-leftovers --json` and
+pins leftoverRetire's presence and absence), but nothing ties any of it to the stanza: a renamed
+slot, a sixth slot, or a new top-level key passes every test today.
+
+**Approach.** Measure first — the report object's keys are DoctorReport's four, header, checks,
+routing, verdict, in that order (src/doctor/doctor-checks.ts's interface; runDoctor's return in
+src/doctor/doctor.ts), and the slots append in doctorPayload's if-chain order — leftoverRetire,
+brokenPinDrop, resyncInstall, backlogCommit, orphanKill — which is the reverse of the flags' listing
+order and of the DoctorOptionalParts interface's declaration order, and the order an all-five-flags
+payload measures. Amend src/cli/cli-help-text.ts's doctor stanza: replace "header, the checks array
+with level, name, and detail, and verdict" with the brace list above (the base four first, then the
+five slots in doctorPayload's append order, each slot's (…) annotation starting with the slot name
+so parseHelpBraceList rides the right key in `conditional`), keeping the sentence's frame ("--json
+prints the report object — {…};") and every other clause's wording; replace "(with --json, the names
+as a `checks` array)" with "(with --json, { checks })". The doctor stanza carries no other brace
+today, so the topic's `/\{([^{}]*)\}/g` matches are exactly the two lists. In test/doctor.test.ts,
+one test that: parses both lists with the family's parseHelpBraceList (the config and issues
+entries' pattern) over helpTopic("doctor"); deepEqual's the report list's keys — through
+assertFieldListDrift's shared message — against the measured Object.keys of a hermetic
+`doctor --json` run ([header, checks, routing, verdict], routing included) and of a run carrying
+all five repair flags (the nine-key order above), the repair run following test/doctor-reap.test.ts's
+fixture, where each effect finds no work (no orphan under the hermetic ps, no dirty backlog file, no
+lockfile to resync, no broken pin, no disabled role's leftover); deepEqual's the list's conditional
+set against the five slot names; and deepEqual's the `{ checks }` list against
+`doctor --list-checks --json`'s payload keys ([checks]). docs/cli.md's Audit row names no payload
+keys ("--json prints the report as JSON, for scripts") and the docs-cli-audit-doctor-* pins read
+that row, never the topic — the docs file is untouched, and so are the check-row and --problems
+shapes (the row keys stay with the existing test's field loop; --problems filters the checks array's
+contents, not the top-level keys).
+
+**Files touched.** src/cli/cli-help-text.ts test/doctor.test.ts
+
+**Acceptance criteria.**
+- `helpTopic("doctor")` carries the two brace lists: parseHelpBraceList over the topic's matches
+  yields, for the report object, keys [header, checks, routing, verdict, leftoverRetire,
+  brokenPinDrop, resyncInstall, backlogCommit, orphanKill] with the conditional set exactly the five
+  slot names, and for --list-checks, keys [checks].
+- A hermetic `tumwater doctor --json` run's payload keys deepEqual [header, checks, routing,
+  verdict] — the drift message names help vs code on any difference — and a run carrying all five
+  repair flags deepEquales [header, checks, routing, verdict, leftoverRetire, brokenPinDrop,
+  resyncInstall, backlogCommit, orphanKill].
+- A top-level payload key added without a stanza amendment — a sixth slot, a renamed slot, a new
+  top-level field — reddens the test, the failure naming the drifted list.
+- `tumwater doctor --list-checks --json`'s payload keys deepEqual [checks].
+- The doctor stanza's --problems clause, repair-flag prose and exit-code sentence keep their
+  wording; test/doctor.test.ts's existing `helpTopic("doctor")` /--json/ and /--problems/ matches,
+  its render-equality test, and the doctor-reap/doctor-reap-refs runs pass unchanged; docs/cli.md
+  and docs/invariants.md are untouched.
+
+**Built note (feature role 2026-12-15).** The base run's comparison follows the issues test's
+base-key filter: the report list's annotation-stripped keys deepEqual the measured four-key
+payload, and the full nine-key list deepEquales the all-five-flags run's keys — the plan's
+"deepEqual both lists against the measured payloads' keys" read literally would compare the
+nine-key list against the four-key base payload. Everything else is as planned: the two brace
+lists in the stanza (the base four plus the five slots in doctorPayload's append order, each
+annotated only-when-its-flag), the conditional set's five slot names, the literal
+[header, checks, routing, verdict] base assertion, and the { checks } list against the
+list-checks run's keys. Files touched are exactly the plan's two.
+
 ### Operator backlog writes pass the staging findings at the write door: a plan or bug filed or edited through `tumwater plan`/`tumwater bug` — the CLI's inline and `--file` forms, the dashboard's backlog-file endpoint, an ACP `/plan`/`/bug` — runs the same head-vs-base findings stage-check.ts applies to a role's change (planDependencyFinding, duplicatePlanFinding, finishedDuplicateFindings, refiledFixedBugFinding, strayPlaceholderFinding) against the candidate file text inside the primary-worktree lock, and a filing or edit that would add a finding the file does not already carry refuses before anything is written, committed or woken (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series (src/runner, src/run, src/merge, src/review, src/events, src/ui) and of the stalled-tool kill docs entry (docs/config.md, docs/how-it-works.md, docs/backends.md, src/pi/, test/pi-watchdogs*); anchors verified at main 7b368aed2 — src/backlog/backlog-write.ts's appendEntryLocked (the read-modify-write that builds the candidate and calls writeTextAtomic under withPrimaryWorktreeLock), appendOperatorEntry (the one home of the operator filing: fileBug, filePlan, fileEntryWithBody), bodyStructureProblem and requireBodyStructurallySound (the existing "writes nothing on a bad body" precedent), src/backlog/backlog-write-edit.ts's spliceInEditedEntry (builds `after`, writeTextAtomic) and tryEditEntry's EditEntryOutcome, src/backlog/backlog-file-entry.ts's fileBacklogEntry and FileEntryOutcome's problem channel (the dashboard and ACP core), src/cli/cli-backlog.ts's fileAndAnnounce, editAndAnnounce and announceFiled (the commit via commitOperatorBacklogEdit, src/backlog/backlog-commit.ts — the operator-write-lands-on-main answer of 2026-10-12), src/stage/stage-backlog-checks.ts's planDependencyFinding(head, base, archivedTitles), duplicatePlanFinding(head, base, pending, current, archive), finishedDuplicateFindings(spec, live, archive), refiledFixedBugFinding(head, base, archive) and strayPlaceholderFinding(file, head, base), src/stage/stage-check.ts as their only caller today, and test/backlog-file-entry.test.ts) — done 2026-12-15 by the feature role
 
 **Goal.** An operator-filed backlog write commits straight to main (commitOperatorBacklogEdit,

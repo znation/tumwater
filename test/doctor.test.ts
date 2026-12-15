@@ -12,6 +12,8 @@ import { initProject } from "../src/init/init.js";
 import { gitOnlyBinDir, makeRepo, tmpdir, writeMalformedJson, writeConfig } from "./fixtures/repo-fixtures.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { pathPrepend } from "./fakes/fake-commands.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
+import { parseHelpBraceList } from "./helpers/help-brace-lists.js";
 import { cli, cliWithEnv, CLI_COMPLETION_TIMEOUT_MS } from "./helpers/cli-harness.js";
 import { diskHermeticRepo, fakeBins, hermeticHostBins, noProcesses, readyRepo } from "./fixtures/doctor-fixtures.js";
 import { BYTES_PER_GB } from "../src/gates/disk-gates.js";
@@ -704,4 +706,83 @@ test("doctor --grep is refused when it has no value or when it repeats", async (
   const repeat = await cli(dir, "doctor", "--grep", "git", "--grep", "node");
   assert.equal(repeat.code, 1, `${repeat.stdout}\n${repeat.stderr}`);
   assert.match(repeat.stderr, /--grep may only be given once/);
+});
+
+test("doctor help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  // The keys-only family's drift check for doctor (the issues/config/operator-acks pattern):
+  // the stanza's two brace lists — the report object and --list-checks' { checks } — parsed
+  // with the family's annotation-aware parser and deepEqualed against hermetic runs'
+  // payload keys in insertion order. A renamed slot, a sixth slot, or a new top-level key
+  // added without the stanza amendment reddens this test, the drift message naming the list.
+  const topic = helpTopic("doctor");
+  assert.ok(topic, "the doctor help topic is missing");
+  const lists = [...topic!.matchAll(/\{([^{}]*)\}/g)].map((match) => parseHelpBraceList(match[1]!));
+  assert.ok(
+    lists.length === 2,
+    `the doctor topic carries ${lists.length} brace lists, expected exactly two`,
+  );
+  const [reportList, listChecksList] = [lists[0]!, lists[1]!];
+
+  // The hermetic PATH the --json render test above carries: the orphan scan reads the fake
+  // empty table, never the host's real one, and the port check the canned `top` row.
+  const repo = await diskHermeticRepo("cli doctor keys-only");
+  const psRan = path.join(tmpdir("doctor-ps-"), "ran");
+  const restore = pathPrepend(hermeticHostBins(psRan));
+  try {
+    // The base run: DoctorReport's four keys in interface order — routing included, the key
+    // the stanza's prose never named before the brace list did. The five conditional slots
+    // ride out of the list (the issues list's base-key filter): none was asked for, so the
+    // payload carries none of them.
+    const base = await cli(repo, "doctor", "--json");
+    assert.equal(base.code, 0, `expected exit 0:\n${base.stdout}\n${base.stderr}`);
+    const baseKeys = Object.keys(JSON.parse(base.stdout));
+    assert.deepEqual(baseKeys, ["header", "checks", "routing", "verdict"]);
+    assertFieldListDrift(
+      "doctor help's report-object list",
+      "a base `doctor --json` run's payload keys",
+      reportList.keys.filter((key) => !reportList.conditional.includes(key)),
+      baseKeys,
+    );
+
+    // The all-five-flags run: each repair flag's slot appended after the base four, in
+    // doctorPayload's if-chain order — the reverse of the flags' listing order. The
+    // doctor-reap fixture's hermeticity holds here too: no orphan under the fake ps, no
+    // dirty backlog file, no lockfile to resync, no broken pin, no disabled role's leftover,
+    // so each effect finds no work and still returns its payload. The annotation-extended
+    // list deepEquales its keys in full.
+    const all = await cli(
+      repo,
+      "doctor",
+      "--kill-orphans",
+      "--commit-backlog",
+      "--resync-install",
+      "--drop-broken-pins",
+      "--retire-leftovers",
+      "--json",
+    );
+    const allKeys = Object.keys(JSON.parse(all.stdout));
+    assertFieldListDrift(
+      "doctor help's report-object list",
+      "an all-five-repair-flags `doctor --json` run's payload keys",
+      reportList.keys,
+      allKeys,
+    );
+    // The list's conditional set: the five slot names, each annotated only-when-its-flag,
+    // in the same append order the measured payload carries them.
+    assert.deepEqual(reportList.conditional, [
+      "leftoverRetire",
+      "brokenPinDrop",
+      "resyncInstall",
+      "backlogCommit",
+      "orphanKill",
+    ]);
+
+    // The list-checks run: the names-only listing's single `checks` key. The listing runs no
+    // check and touches no repo, so the same hermetic PATH is ample for it.
+    const listed = await cli(repo, "doctor", "--list-checks", "--json");
+    assert.equal(listed.code, 0, `${listed.stdout}\n${listed.stderr}`);
+    assert.deepEqual(listChecksList.keys, Object.keys(JSON.parse(listed.stdout)));
+  } finally {
+    restore();
+  }
 });

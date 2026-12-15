@@ -141,15 +141,18 @@ Usage:
                                    row names; --retire-leftovers first retires each disabled role's leftover
                                    worktree, branch and merge ref, like tumwater retire --role <id> per role,
                                    never --force; exit 0/1; --json prints the report object —
-                                   header, the checks array with level, name, and detail,
-                                   and verdict; --problems prints only the warn
+                                   { header, checks, routing, verdict, leftoverRetire (leftoverRetire only
+                                   when --retire-leftovers was asked), brokenPinDrop (brokenPinDrop only
+                                   when --drop-broken-pins was asked), resyncInstall (resyncInstall only
+                                   when --resync-install was asked), backlogCommit (backlogCommit only
+                                   when --commit-backlog was asked), orphanKill (orphanKill only when
+                                   --kill-orphans was asked) }; --problems prints only the warn
                                    and fail rows (and how many ok rows it hid), the same
                                    verdict and exit code; with --json the checks array holds
                                    only those rows; naming checks (as the report prints them, any case; quote names
                                    with spaces) runs only those, and the verdict and exit code cover only them;
                                    --list-checks prints every check name in report order without running a check,
-                                   for choosing a \`tumwater doctor <check>...\` target (with --json, the names as
-                                   a \`checks\` array)
+                                   for choosing a \`tumwater doctor <check>...\` target (with --json, { checks })
   tumwater config [get <key> | set <key> <value> [--json] | unset <key> [--json] | edit [--file <path>] [--json] | --diff]
                                    Show the effective config (defaults + tumwater.json) as
                                    JSON; get one key's resolved value as JSON; set one
