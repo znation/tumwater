@@ -45,8 +45,7 @@ import {
   retireRoleLesson,
   roleLessonListLine,
   roleLessonUsage,
-  ROLE_LESSONS_MAX_BYTES,
-  ROLE_LESSONS_MAX_COUNT,
+  lessonsUsagePhrase,
   ROLE_NOTES_MAX_BYTES,
   type RoleLesson,
 } from "./roles/role-notes-write.js";
@@ -98,7 +97,7 @@ function readLessonsText(notesPath: string): { text: string; usage: string | nul
   const usage = roleLessonUsage(store.lessons, store.nextId);
   return {
     text: rendered,
-    usage: `lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`,
+    usage: `lessons store: ${lessonsUsagePhrase(usage)}`,
   };
 }
 
@@ -291,7 +290,7 @@ function lessonList(args: string[], lp: string): number {
   }
   if (store.lessons.length > 0) {
     const usage = roleLessonUsage(store.lessons, store.nextId);
-    process.stdout.write(`lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes\n`);
+    process.stdout.write(`lessons store: ${lessonsUsagePhrase(usage)}\n`);
   }
   return 0;
 }

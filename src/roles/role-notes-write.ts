@@ -99,6 +99,20 @@ export function roleLessonUsage(lessons: readonly RoleLesson[], nextId: number):
   return { lessons: lessons.length, bytes: Buffer.byteLength(renderRoleLessons(nextId, lessons), "utf8") };
 }
 
+/** The shared "N of <max-count> lessons, B of <max-bytes> bytes" figures clause every
+ * lessons-store usage line renders, so the two cap constants and the wording cannot drift per
+ * consumer. The whole-store refusals (this module's lessonsUsageLine), src/notes-cli.ts's
+ * `show` usage field and `lesson list` line, and src/roles/role-render.ts's italic
+ * `_Lessons store: …_` Lessons section each wrap it in their own prefix. The GUI dashboard's
+ * drawer keeps its own browser-side copy in gui-client-drawer.ts's String.raw region — a
+ * separate runtime that cannot import this module. */
+export function lessonsUsagePhrase(usage: RoleLessonUsage): string {
+  return (
+    `${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ` +
+    `${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`
+  );
+}
+
 /** Parse a lessons file's text into its id, its next-id counter, and its lessons in file
  * order. A missing file is the empty store. A malformed file — a next-id line that is not
  * the first line, a line that is neither the next-id marker nor a `- L<n> (date): text` lesson,
@@ -234,8 +248,7 @@ export function stripLessonLabel(text: string): string {
 /** The usage line the whole-store refusals append, worded exactly as `lesson list` prints it,
  * so the refusal and the listing cannot disagree on the wording. */
 function lessonsUsageLine(lessons: readonly RoleLesson[], nextId: number): string {
-  const usage = roleLessonUsage(lessons, nextId);
-  return `lessons store: ${usage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${usage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes`;
+  return `lessons store: ${lessonsUsagePhrase(roleLessonUsage(lessons, nextId))}`;
 }
 
 /** The whole-file byte bound as a refusal, naming the overage, the curation fix, and the

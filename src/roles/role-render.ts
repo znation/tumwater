@@ -9,7 +9,7 @@ import { yieldMultiplierSuffix } from "../scheduling/backoff.js";
 import { quietWindowEnd } from "../scheduling/quiet-hours.js";
 import type { RoleViewPayload } from "./role-view-types.js";
 import { capHoldPhrase } from "./role-view-cap.js";
-import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES } from "./role-notes-write.js";
+import { ROLE_NOTES_MAX_BYTES, lessonsUsagePhrase } from "./role-notes-write.js";
 import { CUSTOM_TASK_MAX_CHARS, ROLE_INSTRUCTIONS_MAX_CHARS } from "../config/config-schema.js";
 
 /** The terminal's view of one role — what `tumwater role <id>` prints, rendered as Markdown
@@ -103,7 +103,7 @@ function inspectLessonsLines(p: RoleViewPayload): string[] {
   const fence = fenceFor(p.lessons);
   const lines = [`## Lessons`, "", fence, p.lessons.replace(/\n+$/, ""), fence];
   if (p.lessonsUsage && p.lessonsUsage.lessons > 0) {
-    lines.push(`_Lessons store: ${p.lessonsUsage.lessons} of ${ROLE_LESSONS_MAX_COUNT} lessons, ${p.lessonsUsage.bytes} of ${ROLE_LESSONS_MAX_BYTES} bytes._`);
+    lines.push(`_Lessons store: ${lessonsUsagePhrase(p.lessonsUsage)}._`);
   }
   lines.push("");
   return lines;
