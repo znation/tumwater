@@ -9,8 +9,10 @@
  * test/acp-session-open.test.ts), the `_tumwater/card` readers
  * `cardsFrom`, `waitForCard` and `agentMessageTexts` (read by test/acp-cards.test.ts and
  * test/acp-send-to.test.ts). It also owns the running-team rig's `sessionOpen` deps
- * (`runningTeamSessionOpen`, read by test/acp-cards.test.ts, test/acp-feed.test.ts and
- * test/acp-send-to.test.ts) so the four running-team rigs cannot drift from one another's
+ * (`runningTeamSessionOpen`, also read directly by test/acp-feed.test.ts for a custom launch
+ * message) and the whole server rig the running-team tests build (`runningTeamServerRig`, read
+ * by test/acp-cards.test.ts, test/acp-feed.test.ts and test/acp-send-to.test.ts) so the four
+ * running-team rigs cannot drift from one another's checkout reads, session ids, feed cadence,
  * liveness, pause or facts readings. It also owns the injected session-open server rig
  * (`sessionOpenServerRig`, read by test/acp-reattach.test.ts and test/acp-session-open.test.ts)
  * so the two launch-recording rigs cannot drift from one another's liveness walk or launch
@@ -55,6 +57,34 @@ export function runningTeamSessionOpen(
     readDefaultBranch: () => null,
     readTeamFacts: () => RUNNING_TEAM_FACTS,
   };
+}
+
+/** An in-process ACP server over a running-team checkout at `root`: the whole rig the feed,
+ * cards and send-to tests share — the checkout reads as its own toplevel with a config on
+ * `main`, sessions take `<sessionIdPrefix>1`, the activity feed polls every 20 ms, and the
+ * open's session-open deps default to `runningTeamSessionOpen(root)` (pass a customised one —
+ * e.g. a different launch message — to vary the open). The stream pair is the rig's own;
+ * callers get the client over it. Read by test/acp-feed.test.ts (two rigs),
+ * test/acp-cards.test.ts and test/acp-send-to.test.ts. */
+export function runningTeamServerRig(
+  root: string,
+  sessionIdPrefix: string,
+  sessionOpen: SessionOpenDeps = runningTeamSessionOpen(root),
+): AcpClient {
+  const toAgent = new PassThrough();
+  const fromAgent = new PassThrough();
+  runAcpServer({
+    input: toAgent,
+    output: fromAgent,
+    version: "0.0.0-test",
+    newSessionId: () => `${sessionIdPrefix}1`,
+    resolveToplevel: async () => root,
+    hasConfig: () => true,
+    readBranch: async () => "main",
+    feedIntervalMs: 20,
+    sessionOpen,
+  });
+  return acpClientOver(toAgent, fromAgent);
 }
 
 /** An in-process ACP server over injected session-open reads: `states` is the liveness

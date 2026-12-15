@@ -7,13 +7,11 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { runAcpServer } from "../src/acp/acp-server.js";
 import { startActivityFeed, watchCardsForEvent } from "../src/acp/acp-feed.js";
 import type { HarnessEvent } from "../src/events/events.js";
-import { acpClientOver, agentText as text, sessionUpdates, runningTeamSessionOpen, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
+import { agentText as text, sessionUpdates, runningTeamSessionOpen, runningTeamServerRig, type AcpUpdateNote, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 interface FeedRig {
@@ -33,20 +31,7 @@ async function feedRig(): Promise<FeedRig> {
   const eventsFile = path.join(root, ".tumwater", "log", "events.jsonl");
   fs.writeFileSync(eventsFile, "");
   fs.writeFileSync(path.join(root, "tumwater.json"), "{}\n");
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => "tw-feed-1",
-    resolveToplevel: async () => root,
-    hasConfig: () => true,
-    readBranch: async () => "main",
-    feedIntervalMs: 20,
-    sessionOpen: runningTeamSessionOpen(root),
-  });
-  const client = acpClientOver(toAgent, fromAgent);
+  const client = runningTeamServerRig(root, "tw-feed-1");
   const result = (await client.request("session/new", { cwd: root })) as {
     sessionId: string;
     configOptions?: { id: string; currentValue: string }[];
@@ -194,20 +179,7 @@ test("the tail starts at the log's end — history written before open is not re
       `${JSON.stringify({ ts: 2, source: "tumwater", type: "team_paused" })}\n`,
   );
   fs.writeFileSync(path.join(root, "tumwater.json"), "{}\n");
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => "tw-feed-1",
-    resolveToplevel: async () => root,
-    hasConfig: () => true,
-    readBranch: async () => "main",
-    feedIntervalMs: 20,
-    sessionOpen: runningTeamSessionOpen(root, "nothing to launch"),
-  });
-  const client = acpClientOver(toAgent, fromAgent);
+  const client = runningTeamServerRig(root, "tw-feed-1", runningTeamSessionOpen(root, "nothing to launch"));
   const result = (await client.request("session/new", { cwd: root })) as { sessionId: string };
   // Consume the open's three updates (title, greeting, command table) so the assertion counts
   // only feed updates past the open.

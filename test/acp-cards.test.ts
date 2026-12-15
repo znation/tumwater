@@ -11,11 +11,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { runAcpServer } from "../src/acp/acp-server.js";
-import { acpClientOver, sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamSessionOpen, type AcpClient } from "./helpers/acp-client.js";
+import { sessionUpdates, cardsFrom, waitForCard, agentMessageTexts, runningTeamServerRig, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath, piLogPath } from "../src/paths.js";
 import { CARD_VERSION } from "../src/acp/acp-cards.js";
@@ -42,20 +40,7 @@ async function cardRig(cards: boolean): Promise<CardRig> {
   // team, so the turn follows the event log instead of ending at the down-team sentence.
   fs.mkdirSync(path.dirname(orchestratorStatePath(root)), { recursive: true });
   fs.writeFileSync(orchestratorStatePath(root), JSON.stringify({ pid: process.pid }));
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => "tw-cards-1",
-    resolveToplevel: async () => root,
-    hasConfig: () => true,
-    readBranch: async () => "main",
-    feedIntervalMs: 20,
-    sessionOpen: runningTeamSessionOpen(root),
-  });
-  const client = acpClientOver(toAgent, fromAgent);
+  const client = runningTeamServerRig(root, "tw-cards-1");
   const params = cards ? { cwd: root, _meta: { "tumwater.cards": 1 } } : { cwd: root };
   const result = (await client.request("session/new", params)) as { sessionId: string };
   await sessionUpdates(client, 3);

@@ -10,11 +10,9 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
-import { runAcpServer } from "../src/acp/acp-server.js";
-import { acpClientOver, sessionUpdates, waitForCard, agentMessageTexts, runningTeamSessionOpen, type AcpClient } from "./helpers/acp-client.js";
+import { sessionUpdates, waitForCard, agentMessageTexts, runningTeamServerRig, type AcpClient } from "./helpers/acp-client.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { eventsLogPath, orchestratorStatePath } from "../src/paths.js";
 import { sendToFallbackMessage } from "../src/acp/acp-config-options.js";
@@ -43,20 +41,7 @@ async function sendToRig(): Promise<SendToRig> {
   // this process makes the temp checkout read as a running team (as test/acp-cards.test.ts).
   fs.mkdirSync(path.dirname(orchestratorStatePath(root)), { recursive: true });
   fs.writeFileSync(orchestratorStatePath(root), JSON.stringify({ pid: process.pid }));
-  const toAgent = new PassThrough();
-  const fromAgent = new PassThrough();
-  runAcpServer({
-    input: toAgent,
-    output: fromAgent,
-    version: "0.0.0-test",
-    newSessionId: () => "tw-send-to-1",
-    resolveToplevel: async () => root,
-    hasConfig: () => true,
-    readBranch: async () => "main",
-    feedIntervalMs: 20,
-    sessionOpen: runningTeamSessionOpen(root),
-  });
-  const client = acpClientOver(toAgent, fromAgent);
+  const client = runningTeamServerRig(root, "tw-send-to-1");
   const result = (await client.request("session/new", { cwd: root, _meta: { "tumwater.cards": 1 } })) as {
     sessionId: string;
   };
