@@ -22,6 +22,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 import { cliDocRowText } from "./helpers/doc-claims.js";
+import { waitFor } from "./helpers/wait.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { HELP } from "../src/cli/cli-help-text.js";
 import { startRpcServer } from "../src/acp/acp-rpc.js";
@@ -70,14 +71,6 @@ function helpAcpStanza(): string {
   const end = HELP.indexOf("tumwater paseo", start);
   assert.notEqual(end, -1, "the help's acp stanza never ends before `tumwater paseo`");
   return HELP.slice(start, end).replace(/\s+/g, " ");
-}
-
-async function waitFor(predicate: () => boolean, label: string): Promise<void> {
-  const deadline = Date.now() + 3000;
-  while (!predicate() && Date.now() <= deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  assert.ok(predicate(), `timed out waiting for ${label}`);
 }
 
 /** The complete lines written to the chunks so far (a response is written in one write call,
@@ -142,9 +135,9 @@ test("docs-cli-acp: the row's one-JSON-RPC-message-per-line claim holds on the w
   });
   try {
     input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "session/new", params: {} })}\n`);
-    await waitFor(() => completeLines(chunks).length >= 1, "the first response line");
+    await waitFor(() => completeLines(chunks).length >= 1, "the first response line", 3000);
     input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/prompt", params: {} })}\n`);
-    await waitFor(() => completeLines(chunks).length >= 2, "the second response line");
+    await waitFor(() => completeLines(chunks).length >= 2, "the second response line", 3000);
     assert.deepEqual(
       completeLines(chunks).map((line) => JSON.parse(line)),
       [
@@ -380,7 +373,7 @@ test("docs-cli-acp: the row's no-history-replay claim holds on the follow", asyn
     assert.equal(updates.length, 0, "the follow seeds at the log's end: the pre-open event is never replayed");
     const after = { ts: 1_700_000_000_002, source: "feature", type: "merged", commit: "bbb2233", summary: "after open" };
     fs.appendFileSync(eventsFile, `${JSON.stringify(after)}\n`);
-    await waitFor(() => updates.length >= 1, "the post-open event");
+    await waitFor(() => updates.length >= 1, "the post-open event", 3000);
     assert.equal(updates.length, 1, "only the post-open event shows");
     assert.equal(updates[0]!["sessionUpdate"], "tool_call");
     assert.equal(
@@ -443,7 +436,7 @@ test("docs-cli-acp: the frozen-clock burst folds the excess into the row's one m
       summary: `change ${String(i)}`,
     }));
     fs.appendFileSync(eventsFile, `${events.map((e) => JSON.stringify(e)).join("\n")}\n`);
-    await waitFor(() => updates.some((u) => u["sessionUpdate"] === "agent_message_chunk"), "the fold message");
+    await waitFor(() => updates.some((u) => u["sessionUpdate"] === "agent_message_chunk"), "the fold message", 3000);
     const cards = updates.filter((u) => u["sessionUpdate"] === "tool_call");
     assert.equal(cards.length, FEED_BURST_MAX, "at most the cap's worth of cards ride the burst");
     const folds = updates.filter((u) => u["sessionUpdate"] === "agent_message_chunk");

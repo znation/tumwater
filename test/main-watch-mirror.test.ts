@@ -14,17 +14,9 @@ import { fullMainWorktreePath, gateMainWorktreePath } from "../src/paths.js";
 import { baselineFixture } from "./fixtures/runner-fixtures.js";
 import { headSha, tmpdir } from "./fixtures/repo-fixtures.js";
 import { change, clockAt, FAILING_OUTPUT, watchAt } from "./fixtures/main-watch-fixtures.js";
+import { waitFor } from "./helpers/wait.js";
 
 const HOUR = 7_200_000; // 2h: clears the seed run's checkedAt (real Date.now, stamped after the clock starts)
-
-/** Wait until `pred()` is true, or fail after roughly `timeoutMs`. */
-async function until(pred: () => boolean, what: string, timeoutMs = 20_000): Promise<void> {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${what}`);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
 
 test("the full check runs in _main-full, a mirror the gate's main-tip verdict does not use", async () => {
   const { root } = baselineFixture("improve", "echo ok");
@@ -56,9 +48,10 @@ test("the full check's run happens in _main-full, and the gate's main-tip verdic
   change(root, "bad.txt", "b"); // a code head that turns main red: its full check is due
   clock.advance(HOUR); // past the interval
   watch.poll(headSha(root), false, defaultConfig()); // the rules pass and the full pass start independently
-  await until(
+  await waitFor(
     () => fs.existsSync(fullStart) && fs.readFileSync(fullStart, "utf8").includes("started"),
     "the full run to start in _main-full",
+    20_000,
   );
   // The full check's run is parked in the `_main-full` mirror (`started`/`done` are written only
   // by that worktree's run). The gate's main-tip verdict is served from the shared `_gate-main`
@@ -69,7 +62,7 @@ test("the full check's run happens in _main-full, and the gate's main-tip verdic
     void mainTipVerdict(root, "improve", "main", defaultConfig()).then((v) => {
       verdict = v;
     });
-    await until(() => verdict !== undefined, "the gate's main-tip verdict");
+    await waitFor(() => verdict !== undefined, "the gate's main-tip verdict", 20_000);
     assert.equal(verdict?.status, "red", "the gate's main-tip verdict answers red at the tip");
     assert.ok(
       !fs.readFileSync(fullStart, "utf8").includes("done"),

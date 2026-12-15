@@ -39,6 +39,7 @@ import {
 } from "../paseo-plugin/shared/watch-lines.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { dieMidWrite, failRenameSyncOn } from "./helpers/fs-faults.js";
+import { waitFor } from "./helpers/wait.js";
 
 interface FakeTimer {
   fn: () => void;
@@ -111,14 +112,6 @@ function readDoc(file: string): CheckoutsDocument {
   return JSON.parse(fs.readFileSync(file, "utf8")) as CheckoutsDocument;
 }
 
-async function waitFor(check: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 500; attempt += 1) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 2));
-  }
-  assert.fail(`timed out waiting for ${what}`);
-}
-
 function only<T>(list: readonly T[], what: string): T {
   assert.equal(list.length, 1, `want one ${what}, saw ${list.length}`);
   return list[0] as T;
@@ -141,8 +134,8 @@ function lastTimer(f: Fake): FakeTimer {
 test("opening a tumwater-provider agent in a team checkout records it and spawns one watch child", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   assert.equal(f.registry.handleAgentOpen(agentOpen("/repo", "agent-1", "tumwater", "ws-1")), undefined);
-  await waitFor(() => f.spawns.length === 1, "the watch child");
-  await waitFor(() => fs.existsSync(f.file), "the document");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
+  await waitFor(() => fs.existsSync(f.file), "the document", 2000);
   const spawn = only(f.spawns, "watch child");
   assert.equal(spawn.cwd, "/repo");
   assert.equal(spawn.sinceIso, undefined);
@@ -155,7 +148,7 @@ test("opening a tumwater-provider agent in a team checkout records it and spawns
 test("a second tumwater agent on the checkout joins the record without a second child", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
-  await waitFor(() => f.spawns.length === 1, "the first child");
+  await waitFor(() => f.spawns.length === 1, "the first child", 2000);
   await f.registry.remember("/repo", { tumwaterAgentId: "agent-2" });
   assert.equal(f.spawns.length, 1);
   const doc = readDoc(f.file);
@@ -165,7 +158,7 @@ test("a second tumwater agent on the checkout joins the record without a second 
 test("card lines append only to closed tumwater agents, never while one is live", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   f.registry.handleAgentOpen(agentOpen("/repo", "agent-1", "tumwater", "ws-1"));
-  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
   const spawn = only(f.spawns, "watch child");
   const card = { id: "merge:abc123def@1000", kind: "tumwater-merge", version: 1, data: { sha: "abc123def" } };
   // The agent is live (opened, never closed): a card line appends to nobody.
@@ -175,7 +168,7 @@ test("card lines append only to closed tumwater agents, never while one is live"
   // The agent closes: now the card appends to its timeline.
   f.registry.handleAgentClose({ agentId: "agent-1", cwd: "/repo", provider: "tumwater" });
   spawn.onLine(JSON.stringify({ kind: "card", card }));
-  await waitFor(() => f.cards.length === 1, "the appended card");
+  await waitFor(() => f.cards.length === 1, "the appended card", 2000);
   assert.equal(f.cards[0]?.agentId, "agent-1");
   assert.deepEqual(f.cards[0]?.card, card);
 });
@@ -183,7 +176,7 @@ test("card lines append only to closed tumwater agents, never while one is live"
 test("a notify line reaches the notification channel with the checkout's latest tumwater agent as open", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
-  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
   await f.registry.remember("/repo", { tumwaterAgentId: "agent-2" });
   const spawn = only(f.spawns, "watch child");
   spawn.onLine(
@@ -195,7 +188,7 @@ test("a notify line reaches the notification channel with the checkout's latest 
       key: "question_posted:abc:1733000000000",
     }),
   );
-  await waitFor(() => f.notifications.length === 1, "the notification");
+  await waitFor(() => f.notifications.length === 1, "the notification", 2000);
   assert.deepEqual(f.notifications[0], {
     title: "Tumwater · p: a question",
     body: "the question's line",
@@ -207,10 +200,10 @@ test("a notify line reaches the notification channel with the checkout's latest 
 test("a notify line opens the workspace when no tumwater agent was seen, and nothing when neither", async () => {
   const withWorkspace = fake(new Map([["/repo", "running"]]));
   withWorkspace.registry.handleAgentOpen(agentOpen("/repo", "claude-agent", "claude-code", "ws-9"));
-  await waitFor(() => withWorkspace.spawns.length === 1, "the watch child");
+  await waitFor(() => withWorkspace.spawns.length === 1, "the watch child", 2000);
   assert.deepEqual(readDoc(withWorkspace.file).checkouts[0]?.tumwaterAgentIds, []);
   only(withWorkspace.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
-  await waitFor(() => withWorkspace.notifications.length === 1, "the notification");
+  await waitFor(() => withWorkspace.notifications.length === 1, "the notification", 2000);
   assert.deepEqual(withWorkspace.notifications[0], {
     title: "T",
     body: "B",
@@ -220,7 +213,7 @@ test("a notify line opens the workspace when no tumwater agent was seen, and not
   const bare = fake(new Map([["/repo", "running"]]));
   await bare.registry.remember("/repo");
   only(bare.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
-  await waitFor(() => bare.notifications.length === 1, "the notification");
+  await waitFor(() => bare.notifications.length === 1, "the notification", 2000);
   assert.equal(bare.notifications[0]?.open, undefined);
 });
 
@@ -228,8 +221,8 @@ test("workspace.create.after remembers the new workspace's checkout with its id 
   const f = fake(new Map([["/repo", "running"]]));
   // The hook is fire-and-forget like agent.open.before: it returns undefined, never a promise.
   assert.equal(f.registry.handleWorkspaceCreate({ id: "ws-1", cwd: "/repo" }), undefined);
-  await waitFor(() => f.spawns.length === 1, "the watch child");
-  await waitFor(() => fs.existsSync(f.file), "the document");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
+  await waitFor(() => fs.existsSync(f.file), "the document", 2000);
   assert.equal(only(f.spawns, "watch child").cwd, "/repo");
   assert.deepEqual(readDoc(f.file).checkouts, [{ cwd: "/repo", workspaceId: "ws-1", tumwaterAgentIds: [] }]);
 });
@@ -237,9 +230,9 @@ test("workspace.create.after remembers the new workspace's checkout with its id 
 test("a checkout remembered by workspace.create.after opens its workspace on a notify line", async () => {
   const f = fake(new Map([["/repo", "running"]]));
   f.registry.handleWorkspaceCreate({ id: "ws-1", cwd: "/repo" });
-  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
   only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
-  await waitFor(() => f.notifications.length === 1, "the notification");
+  await waitFor(() => f.notifications.length === 1, "the notification", 2000);
   // No tumwater agent was ever seen, so the notify line's open target is the workspace the
   // hook recorded — the id it passes is what sends the operator to the right workspace.
   assert.deepEqual(f.notifications[0], { title: "T", body: "B", open: { type: "workspace", workspaceId: "ws-1" } });
@@ -513,11 +506,12 @@ test("a rejected notification is logged and the registry keeps serving lines", a
     },
   });
   f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
-  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
   only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "notify", type: "t", title: "T", body: "B" }));
   await waitFor(
     () => f.logs.some((line) => line === "could not send the notification for /repo: channel down"),
     "the notification-failure log",
+    2000,
   );
   assert.equal(f.notifications.length, 0, "the rejected notification recorded nothing");
   // The catch kept the line handler alive: a later cursor line still lands in the document.
@@ -532,13 +526,14 @@ test("a rejected card append is logged per agent and the registry survives", asy
     },
   });
   f.registry.handleAgentOpen(agentOpen("/repo", "agent-1"));
-  await waitFor(() => f.spawns.length === 1, "the watch child");
+  await waitFor(() => f.spawns.length === 1, "the watch child", 2000);
   f.registry.handleAgentClose({ agentId: "agent-1", cwd: "/repo", provider: "tumwater" });
   const card = { id: "merge:abc123def@1000", kind: "tumwater-merge", version: 1, data: { sha: "abc123def" } };
   only(f.spawns, "watch child").onLine(JSON.stringify({ kind: "card", card }));
   await waitFor(
     () => f.logs.some((line) => line === "could not append card to agent-1: timeline full"),
     "the card-failure log",
+    2000,
   );
   assert.equal(f.cards.length, 0, "the rejected append recorded nothing");
   // One agent's failed append is not the line handler's death: a later cursor line still lands.
