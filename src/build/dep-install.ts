@@ -113,6 +113,35 @@ export async function syncInstall(
   return { packages, ok: true, durationMs };
 }
 
+/** The one dep_install outcome logger the two root re-sync paths share: the event prices the
+ * run — `source` names the role (the merge path) or TUMWATER_SOURCE (the doctor verb), with the
+ * packages re-synced, passed/failed, the wall-clock, and the detail as `error` when there is one
+ * — and a failed install also warns with `failurePhrase`, the sentence naming what the re-sync
+ * was meant to pick up ("main's dependencies" vs "the root lockfile's dependencies"). Both warn
+ * sentences end with the same clause: checks install into their own trees until a later merge
+ * re-syncs it. */
+function logInstallOutcome(
+  root: string,
+  source: string,
+  r: InstallResult & { packages: string[] },
+  failurePhrase: string,
+): void {
+  logEventBestEffort(root, {
+    source,
+    type: "dep_install",
+    packages: r.packages,
+    status: r.ok ? "passed" : "failed",
+    durationMs: r.durationMs,
+    ...(r.detail ? { error: r.detail } : {}),
+  });
+  if (!r.ok)
+    warnEventBestEffort(
+      root,
+      source,
+      `${failurePhrase} (${r.packages.join(", ")})${r.detail ? `: ${r.detail}` : ""}; checks install into their own trees until a later merge re-syncs it`,
+    );
+}
+
 /** Re-sync the root checkout's install after a fast-forward moved main's lockfile (BUGS.md
  * 2026-10-01). Every team worktree, the redeploy compile, and the running harness resolve through
  * `root/node_modules`, so a merged dependency the root never installed would leave each of them
@@ -131,20 +160,7 @@ export async function syncRootInstall(
   if (!r) return;
   // Best-effort: the root install already ran and the ff that prompted it already moved main, so an
   // unwritable feed must not reject the merge that awaited this (merge-to-main.ts's tryMerge).
-  logEventBestEffort(root, {
-    source: role,
-    type: "dep_install",
-    packages: r.packages,
-    status: r.ok ? "passed" : "failed",
-    durationMs: r.durationMs,
-    ...(r.detail ? { error: r.detail } : {}),
-  });
-  if (!r.ok)
-    warnEventBestEffort(
-      root,
-      role,
-      `the root install did not pick up main's dependencies (${r.packages.join(", ")})${r.detail ? `: ${r.detail}` : ""}; checks install into their own trees until a later merge re-syncs it`,
-    );
+  logInstallOutcome(root, role, r, "the root install did not pick up main's dependencies");
 }
 
 /** What one `tumwater doctor --resync-install` re-sync concluded: `attempted` tells a no-drift
@@ -184,20 +200,12 @@ export async function resyncRootInstall(
       const pinned = readPinned();
       const r = await syncInstall(root, install);
       if (!r) return { attempted: false, ok: true, packages: [], durationMs: 0, pinned };
-      logEventBestEffort(root, {
-        source: TUMWATER_SOURCE,
-        type: "dep_install",
-        packages: r.packages,
-        status: r.ok ? "passed" : "failed",
-        durationMs: r.durationMs,
-        ...(r.detail ? { error: r.detail } : {}),
-      });
-      if (!r.ok)
-        warnEventBestEffort(
-          root,
-          TUMWATER_SOURCE,
-          `the manual root install re-sync did not pick up the root lockfile's dependencies (${r.packages.join(", ")})${r.detail ? `: ${r.detail}` : ""}; checks install into their own trees until a later merge re-syncs it`,
-        );
+      logInstallOutcome(
+        root,
+        TUMWATER_SOURCE,
+        r,
+        "the manual root install re-sync did not pick up the root lockfile's dependencies",
+      );
       return {
         attempted: true,
         ok: r.ok,
