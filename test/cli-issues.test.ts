@@ -6,6 +6,9 @@ import { initProject } from "../src/init/init.js";
 import { githubIssuesPath } from "../src/paths.js";
 import { makeRepo, sh } from "./fixtures/repo-fixtures.js";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
+import { helpTopic } from "../src/cli/cli-help.js";
+import { oneLine } from "./helpers/oracles.js";
+import { assertFieldListDrift } from "./helpers/field-list-drift.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { writeScript } from "./fakes/fake-commands.js";
 import { teamWorkspaceMessage } from "../src/gates/readiness-gates.js";
@@ -300,6 +303,95 @@ test("issues lists a mirror whose gh probe was not ok and names that state", asy
   const doc = JSON.parse(missing.stdout) as { gh: string; reason: string };
   assert.equal(doc.gh, "unauthenticated");
   assert.equal(doc.reason, "gh is not logged in — run gh auth login");
+});
+
+// The issues topic's two --json brace lists — the read document's
+// `{ read, repo, branch, checkedAt, gh, reason (reason only when the gh probe was not ok),
+// issues: [...] }` and the never-read mirror's `{ read: false, repo, branch }` — are the
+// contract a script reads when it takes the mirror as data. The payload values stay pinned by
+// the file's whole-document deepEquals, but nothing tied the lists to the emitted keys: a
+// top-level key added to any of the three forms without its list growing ships silent on the
+// help side — the drift class the family's landed checks stop. All three forms measure through
+// cli() on the file's existing seeds, in stanza order.
+
+/** One parsed brace list: `keys` in list order with the annotation groups stripped, and
+ * `conditional` naming the keys the (...) groups carry (issues' conditional reason). */
+interface IssuesHelpList {
+  keys: string[];
+  conditional: string[];
+}
+
+/** Reduce one brace-list item to its leading identifier: the text before the first `:`, quote
+ * or whitespace, so `read: false` and `issues: [...]` yield bare names. */
+function issuesItemKey(item: string): string {
+  return item.trim().split(/[\s:"]/)[0]!;
+}
+
+/** Parse one brace list's content: (...) annotation groups are stripped while the key each
+ * names rides `conditional`; the remainder splits on commas and every item reduces to its
+ * leading identifier. */
+function parseIssuesHelpList(content: string): IssuesHelpList {
+  const conditional: string[] = [];
+  const bare = content.replace(/\(([^)]*)\)/g, (_all: string, group: string) => {
+    const named = issuesItemKey(group);
+    if (named.length > 0) conditional.push(named);
+    return " ";
+  });
+  const keys = bare.split(",").map(issuesItemKey).filter((key) => key.length > 0);
+  return { keys, conditional };
+}
+
+/** The issues topic's brace lists in help order, loud on a count other than two — a stanza
+ * rewording that breaks the extraction fails here, never passing silently. */
+function issuesHelpFieldLists(topic: string): [IssuesHelpList, IssuesHelpList] {
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)].map((match) => parseIssuesHelpList(match[1]!));
+  assert.ok(
+    lists.length === 2,
+    `the issues topic carries ${lists.length} brace lists, expected exactly two`,
+  );
+  return [lists[0]!, lists[1]!];
+}
+
+/** The issues check's drift message, naming the payload whose keys moved. */
+function assertIssuesFields(helpFields: string[], codeFields: string[], surface: string): void {
+  assertFieldListDrift(
+    `issues help's ${surface}`,
+    "the measured payload's keys",
+    helpFields,
+    codeFields,
+  );
+}
+
+test("issues help's two --json brace lists deepEqual the measured payloads' keys", async () => {
+  const topic = helpTopic("issues");
+  assert.ok(topic, "the issues help topic is missing");
+  const [readList, neverReadList] = issuesHelpFieldLists(oneLine(topic!));
+
+  // The gh-ok read document: the list test's fixture — the annotation-stripped base names it.
+  const okRepo = await issuesRepo("issues keys-only ok test");
+  writeLedger(okRepo, REPO_LEDGER);
+  const ok = await cli(okRepo, "issues", "--json");
+  assert.equal(ok.code, 0, ok.stderr);
+  const okBase = readList.keys.filter((key) => !readList.conditional.includes(key));
+  assertIssuesFields(okBase, Object.keys(JSON.parse(ok.stdout)), "gh-ok payload");
+
+  // The gh-not-ok read document: reason rides between gh and issues, the annotation-extended
+  // list deepEquals its keys in insertion order.
+  const notOkRepo = await issuesRepo("issues keys-only not-ok test");
+  writeLedger(notOkRepo, {
+    ...REPO_LEDGER,
+    gh: "unauthenticated",
+    reason: "gh is not logged in — run gh auth login",
+  });
+  const notOk = await cli(notOkRepo, "issues", "--json");
+  assert.equal(notOk.code, 0, notOk.stderr);
+  assertIssuesFields(readList.keys, Object.keys(JSON.parse(notOk.stdout)), "gh-not-ok payload");
+
+  // The never-read mirror: no ledger file — the second list against the read:false document.
+  const emptyRepo = await issuesRepo("issues keys-only empty test");
+  const empty = await cli(emptyRepo, "issues", "--json");
+  assert.equal(empty.code, 0, empty.stderr);
+  assertIssuesFields(neverReadList.keys, Object.keys(JSON.parse(empty.stdout)), "never-read payload");
 });
 
 test("issues reads the ledger with gh nowhere on PATH — the same list, no scan", async () => {

@@ -579,7 +579,7 @@ test("docs-cli-issues: the row's --json claim is issuesJson's payload shape with
   quotedClaim(
     row,
     "docs-cli-issues: the --json claim",
-    /`--json` prints `\{ read, repo, branch, checkedAt, gh, issues: \[\.\.\.\] \}`, a closed issue's object carrying `wasClosed: true` and a lost one `upstreamClosed: true` with its `closedAt` instant/,
+    /`--json` prints `\{ read, repo, branch, checkedAt, gh, reason \(reason only when the gh probe was not ok\), issues: \[\.\.\.\] \}` — a mirror that has never been read prints `\{ read: false, repo, branch \}`, a closed issue's object carrying `wasClosed: true` and a lost one `upstreamClosed: true` with its `closedAt` instant/,
   );
   const ledger = ledgerFixture();
   const doc = issuesJson(issueRows(ledger as never), issuesHeader(ledger as never));

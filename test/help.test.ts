@@ -360,7 +360,9 @@ test("issues help names its --json payload and that the read never calls gh", ()
   const topic = helpTopic("issues")!;
   assert.match(topic, /^  tumwater issues \[-f\/--follow\] \[--scan\] \[--open\|--closed\|--lost\] \[--show <n>\] \[--grep <text>\] \[--json\]\n/);
   assert.match(topic, /--scan runs one mirror scan on demand before the read/);
-  assert.match(topic, /\{ read, repo, branch, checkedAt, gh, issues: \[\.\.\.\] \}/);
+  const oneLined = oneLine(topic);
+  assert.match(oneLined, /\{ read, repo, branch, checkedAt, gh, reason \(reason only when the gh probe was not ok\), issues: \[\.\.\.\] \}/);
+  assert.match(oneLined, /\{ read: false, repo, branch \}/);
   assert.match(topic, /never by calling gh/);
   assert.match(topic, /--open, --closed and\n\s+--lost each keep one state/);
   assert.match(topic, /"no open GitHub issues", "no closed/);

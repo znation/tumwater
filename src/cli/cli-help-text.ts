@@ -432,9 +432,11 @@ Usage:
                                    or not mirrored, fixed for an issue a director reported fixed,
                                    and its age; a mirror with no ledger prints
                                    "the GitHub issues mirror has not been read yet"; --json prints
-                                   { read, repo, branch, checkedAt, gh, issues: [...] }, each issue
-                                   with its position, number, title, url, author, trusted,
-                                   mirrored, labels and updatedAt plus the mirror's own state; a
+                                   { read, repo, branch, checkedAt, gh, reason (reason only when the
+                                   gh probe was not ok), issues: [...] }, each issue with its
+                                   position, number, title, url, author, trusted, mirrored, labels
+                                   and updatedAt plus the mirror's own state — a mirror that has
+                                   never been read prints { read: false, repo, branch } instead; a
                                    ledger whose gh probe was not ok lists its issues and adds one
                                    line naming that state and its reason; --grep <text> keeps only
                                    the issues whose number or title contains the text,
