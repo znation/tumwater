@@ -5,6 +5,28 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### `tumwater brief --file` says "(committed to main)" when the commit landed on the checked-out feature branch — on a fresh init (no `baseBranch`) the claim is false and the steering never reaches main (found by the qa role 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+**Validation gap:** none — the suite reproduced it: the new feature-branch regression test drives the real CLI through the normal harness on a fresh init checked out to a feature branch, and failed on the hardcoded claim before the fix.
+
+`cmdBrief` hardcodes the branch claim (src/cli/cli-brief-command.ts:44: `brief updated in ${name}${committed ? " (committed to main)" : ""}`), but the commit lands on whichever branch the primary checkout holds: `commitOperatorBacklogEdit`'s base-branch guard (src/backlog/backlog-commit.ts) is `targetBranch(config?.baseBranch, primary) === primary`, and `targetBranch` (src/git/git.ts:469-474) returns `configured ?? checkedOut ?? "main"` — with `baseBranch` unset it hands back the checked-out branch itself, so the guard is always true. `tumwater init` writes no `baseBranch` (the fresh `tumwater.json` carries no such key), and docs/config.md documents the unset semantics: "unset targets whichever branch the primary checkout has checked out". So an operator steering from a feature branch gets a commit on that branch while main stays put — and the confirmation, docs/cli.md ("commits that one file on main") and `tumwater brief --help` ("commits that one file on main") all claim main. If they then return to main and run `tumwater start`, the team's worktrees base on main and never see the brief edit.
+
+Repro (offline, fresh `npm run build` at main tip 0a317860; no model involved):
+
+~~~~
+S=$(mktemp -d) && cd "$S"
+tumwater init "Repro: brief from a feature branch."   # fresh repo on main; tumwater.json has no baseBranch
+git checkout -b steering-branch
+printf 'New brief written from steering-branch.\n' > b.md
+tumwater brief --file b.md
+~~~~
+
+Expected: per the message and the docs, the brief commit sits on main — or the command names the branch it actually committed to, or refuses. Actual: `brief updated in README.md (committed to main)`, exit 0; `git log -1` shows `tumwater(operator): Edit brief` on `steering-branch`, `git log main -1` is still `tumwater: init`, and `git show main:README.md` carries no new text.
+
+The sibling surfaces do not make the claim: `tumwater bug`/`plan`/`retire` print `filed <kind> in <file>` and route the not-landed case through `warnIfUncommitted` (src/terminal.ts:87); the two places that hardcode "main" are the brief CLI line and the dashboard's Brief card flash (src/ui/gui/gui-client-settings-cards.ts:652, "Brief saved (committed to main)"). `--json` carries `{file, changed, committed}` with no branch, so a script cannot see where it landed either. Fix sketch: print the resolved target branch (the value `targetBranch` resolves) in both confirmations instead of the literal "main" — a guard that demanded main would contradict config.md's documented unset semantics, so the message fix is the smaller change that keeps the documented behavior and makes the output true.
+
+**Fix 2026-12-15 by the bugfix role:** `editBriefText` (src/brief/brief-edit.ts) now resolves the branch its commit landed on — the `targetBranch` value, the configured `baseBranch` when set, else the branch the primary checkout holds — and returns it as `branch` (`null` when nothing was committed). Both confirmations name it instead of the literal "main": the CLI prints `brief updated in <file> (committed to <branch>)` and `--json` carries `branch` on every edit shape (including the unchanged `--edit` buffer, as `null`), and POST /api/brief returns it so the dashboard's Brief card flashes `Brief saved (committed to <branch>)`. The commit behavior is unchanged — the documented unset semantics hold (docs/config.md), and docs/cli.md and `tumwater brief --help` still describe the default case, per the entry's fix sketch that the message fix is the change that keeps the documented behavior. Regression: test/cli-brief-command.test.ts's new "brief --file on a feature branch names the branch it committed to, not main" (message names `steering`, never claims main, the commit sits on the feature branch, `git show main:README.md` carries no new text, `--json` carries `branch: "steering"`) and the updated Brief card test in test/gui-client-settings.test.ts (flash pins `(committed to steering)` from the response's branch); both were watched failing with only the two display lines reverted, and cli-brief-command, gui-client-settings, gui-endpoints, docs-cli-steer-git and backlog-commit all pass with the fix restored.
+
 ### The documented zsh completion install fails on a plain zsh: `eval "$(tumwater completion zsh)"` alone prints "command not found: compdef" and leaves completion unregistered (found by the qa role 2026-12-15) — fixed 2026-12-15 by the bugfix role
 
 **Validation gap:** none — the suite reproduced it: the new test in test/completion.test.ts sources the emitted zsh script in a compinit-less zsh (a fresh ZDOTDIR with no rc) and failed before the fix (`missing`: compdef and _tumwater unregistered), passing after it.

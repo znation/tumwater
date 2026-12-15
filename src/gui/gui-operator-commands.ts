@@ -432,5 +432,5 @@ export async function handleBriefEdit(req: http.IncomingMessage, res: http.Serve
   if (prompt === null) return;
   const outcome = await editBriefText(root, prompt);
   if (!outcome.ok) return badRequest(res, outcome.error);
-  sendJson(res, 200, { file: outcome.file, changed: outcome.changed, committed: outcome.committed });
+  sendJson(res, 200, { file: outcome.file, changed: outcome.changed, committed: outcome.committed, branch: outcome.branch });
 }

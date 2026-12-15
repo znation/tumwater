@@ -39,12 +39,12 @@ test("brief --file --json names the successful edit with changed and committed",
   const repo = await initializedRepo();
   const r = await cli(repo, "brief", "--file", promptFile("Fresh prompt.\n"), "--json");
   assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: true, committed: true });
+  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: true, committed: true, branch: "main" });
   assertClean(repo);
   // A repeat with the same file is an unchanged edit, reported as such in JSON.
   const again = await cli(repo, "brief", "--file", promptFile("Fresh prompt.\n"), "--json");
   assert.equal(again.code, 0);
-  assert.deepEqual(JSON.parse(again.stdout), { file: "README.md", changed: false, committed: false });
+  assert.deepEqual(JSON.parse(again.stdout), { file: "README.md", changed: false, committed: false, branch: null });
 });
 
 test("brief --file on a head off the base branch rolls the edit back and reports it uncommitted", async () => {
@@ -128,7 +128,7 @@ test("brief --edit saves the edited buffer as --file would; unchanged writes not
   assert.match(r.stdout, /brief unchanged/);
   assert.equal(sh(repo, "git", "rev-parse", "HEAD"), head);
   r = await cliWithEnv(repo, same.env, ["brief", "--edit", "--json"]);
-  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: false, committed: false });
+  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: false, committed: false, branch: null });
   const s = editorStub("new", `fs.writeFileSync(file, "Edited in editor.\\n");`);
   r = await cliWithEnv(repo, s.env, ["brief", "--edit"]);
   assert.equal(r.code, 0);
@@ -142,7 +142,7 @@ test("brief --edit --json reports a changed edit with changed and committed", as
   const s = editorStub("jsonedit", `fs.writeFileSync(file, "Json-edited brief.\\n");`);
   const r = await cliWithEnv(repo, s.env, ["brief", "--edit", "--json"]);
   assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: true, committed: true });
+  assert.deepEqual(JSON.parse(r.stdout), { file: "README.md", changed: true, committed: true, branch: "main" });
   assertClean(repo);
 });
 
@@ -203,4 +203,20 @@ test("brief --file prints the prose updated line naming the committed file", asy
   const r = await cli(repo, "brief", "--file", promptFile("Fresh prose.\n"));
   assert.equal(r.code, 0);
   assert.match(r.stdout, /brief updated in README\.md \(committed to main\)\n?$/);
+});
+
+test("brief --file on a feature branch names the branch it committed to, not main", async () => {
+  const repo = await initializedRepo();
+  // A fresh init carries no baseBranch, so the target is whichever branch the primary checkout
+  // holds (docs/config.md): the commit lands on the feature branch and main stays put. The
+  // confirmation must name that branch instead of claiming main.
+  sh(repo, "git", "checkout", "-b", "steering");
+  const r = await cli(repo, "brief", "--file", promptFile("Steered from a feature branch.\n"));
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /brief updated in README\.md \(committed to steering\)\n?$/);
+  assert.doesNotMatch(r.stdout, /committed to main/);
+  assert.equal(subject(repo), "tumwater(operator): Edit brief");
+  assert.ok(!sh(repo, "git", "show", "main:README.md").includes("Steered from a feature branch."));
+  const json = JSON.parse((await cli(repo, "brief", "--file", promptFile("Again from steering.\n"), "--json")).stdout);
+  assert.deepEqual(json, { file: "README.md", changed: true, committed: true, branch: "steering" });
 });

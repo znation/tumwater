@@ -3171,13 +3171,13 @@ test("POST /api/brief replaces the prompt and commits on main; refusals leave th
   const head = () => sh(repo, "git", "rev-parse", "HEAD");
   const ok = await post({ prompt: "new idea" });
   assert.equal(ok.captured.status, 200);
-  assert.deepEqual(ok.data, { file: "README.md", changed: true, committed: true });
+  assert.deepEqual(ok.data, { file: "README.md", changed: true, committed: true, branch: "main" });
   assert.equal(readBrief(repo)?.prompt, "new idea");
   assertClean(repo);
   assert.equal(sh(repo, "git", "log", "-1", "--format=%s"), "tumwater(operator): Edit brief");
   const after = head();
   const again = await post({ prompt: "new idea" });
-  assert.deepEqual(again.data, { file: "README.md", changed: false, committed: false });
+  assert.deepEqual(again.data, { file: "README.md", changed: false, committed: false, branch: null });
   assert.equal(head(), after);
   const before = fs.readFileSync(path.join(repo, "README.md"), "utf8");
   for (const prompt of ["  ", "x".repeat(BRIEF_TEXT_MAX_CHARS + 1), PROMPT_START, 5]) {

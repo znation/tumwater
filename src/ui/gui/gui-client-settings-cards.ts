@@ -649,7 +649,7 @@ export const GUI_CLIENT_SETTINGS_CARDS_JS = String.raw`  // settings-cards:start
   async function saveBrief(form) {
     try {
       const d = await postJson("/api/brief", { prompt: form.querySelector("textarea").value });
-      showFlash(!d.changed ? "Brief unchanged" : d.committed ? "Brief saved (committed to main)" : "Brief saved");
+      showFlash(!d.changed ? "Brief unchanged" : d.committed ? "Brief saved (committed to " + d.branch + ")" : "Brief saved");
     } catch (err) {
       flashError(err);
     }

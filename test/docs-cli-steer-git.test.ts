@@ -639,7 +639,7 @@ test("the Settings Brief card edits the brief the same way: the textarea's text 
       getJson: async () => ({ file: "README.md", prompt: "a <b> & c", chars: 21, maxChars: 4096 }),
       postJson: async (path: string, body: unknown) => {
         posts.push({ path, body });
-        return { file: "README.md", changed: true, committed: true };
+        return { file: "README.md", changed: true, committed: true, branch: "main" };
       },
       showFlash: (msg: string) => void flashes.push(msg),
     },

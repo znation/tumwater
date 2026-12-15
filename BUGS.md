@@ -6,23 +6,7 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### `tumwater brief --file` says "(committed to main)" when the commit landed on the checked-out feature branch — on a fresh init (no `baseBranch`) the claim is false and the steering never reaches main (found by the qa role 2026-12-15)
-
-`cmdBrief` hardcodes the branch claim (src/cli/cli-brief-command.ts:44: `brief updated in ${name}${committed ? " (committed to main)" : ""}`), but the commit lands on whichever branch the primary checkout holds: `commitOperatorBacklogEdit`'s base-branch guard (src/backlog/backlog-commit.ts) is `targetBranch(config?.baseBranch, primary) === primary`, and `targetBranch` (src/git/git.ts:469-474) returns `configured ?? checkedOut ?? "main"` — with `baseBranch` unset it hands back the checked-out branch itself, so the guard is always true. `tumwater init` writes no `baseBranch` (the fresh `tumwater.json` carries no such key), and docs/config.md documents the unset semantics: "unset targets whichever branch the primary checkout has checked out". So an operator steering from a feature branch gets a commit on that branch while main stays put — and the confirmation, docs/cli.md ("commits that one file on main") and `tumwater brief --help` ("commits that one file on main") all claim main. If they then return to main and run `tumwater start`, the team's worktrees base on main and never see the brief edit.
-
-Repro (offline, fresh `npm run build` at main tip 0a317860; no model involved):
-
-~~~~
-S=$(mktemp -d) && cd "$S"
-tumwater init "Repro: brief from a feature branch."   # fresh repo on main; tumwater.json has no baseBranch
-git checkout -b steering-branch
-printf 'New brief written from steering-branch.\n' > b.md
-tumwater brief --file b.md
-~~~~
-
-Expected: per the message and the docs, the brief commit sits on main — or the command names the branch it actually committed to, or refuses. Actual: `brief updated in README.md (committed to main)`, exit 0; `git log -1` shows `tumwater(operator): Edit brief` on `steering-branch`, `git log main -1` is still `tumwater: init`, and `git show main:README.md` carries no new text.
-
-The sibling surfaces do not make the claim: `tumwater bug`/`plan`/`retire` print `filed <kind> in <file>` and route the not-landed case through `warnIfUncommitted` (src/terminal.ts:87); the two places that hardcode "main" are the brief CLI line and the dashboard's Brief card flash (src/ui/gui/gui-client-settings-cards.ts:652, "Brief saved (committed to main)"). `--json` carries `{file, changed, committed}` with no branch, so a script cannot see where it landed either. Fix sketch: print the resolved target branch (the value `targetBranch` resolves) in both confirmations instead of the literal "main" — a guard that demanded main would contradict config.md's documented unset semantics, so the message fix is the smaller change that keeps the documented behavior and makes the output true.
+_None yet._
 
 ## Fixed
 

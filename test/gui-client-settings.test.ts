@@ -595,7 +595,7 @@ test("the Brief card: built by the view, filled esc'd, saved with the textarea's
 
   const flashes: string[] = [];
   const posts: Array<{ path: string; body: unknown }> = [];
-  let reply: unknown = { changed: false, committed: false };
+  let reply: unknown = { changed: false, committed: false, branch: null };
   const { saveBrief } = settingsScope({
     postJson: async (path: string, body: unknown) => {
       posts.push({ path, body });
@@ -605,12 +605,12 @@ test("the Brief card: built by the view, filled esc'd, saved with the textarea's
     showFlash: (msg: string) => void flashes.push(msg),
   });
   const form = { querySelector: () => ({ value: "new text" }) };
-  for (const r of [{ changed: false, committed: false }, { changed: true, committed: true }, { changed: true, committed: false }, new Error("empty")]) {
+  for (const r of [{ changed: false, committed: false, branch: null }, { changed: true, committed: true, branch: "steering" }, { changed: true, committed: false, branch: null }, new Error("empty")]) {
     reply = r;
     await saveBrief(form);
   }
   assert.deepEqual(posts[0], { path: "/api/brief", body: { prompt: "new text" } });
-  assert.deepEqual(flashes, ["Brief unchanged", "Brief saved (committed to main)", "Brief saved", "error: empty"]);
+  assert.deepEqual(flashes, ["Brief unchanged", "Brief saved (committed to steering)", "Brief saved", "error: empty"]);
 });
 
 test("the Principles card: read-only, filled esc'd with the usage line, no editor control", async () => {

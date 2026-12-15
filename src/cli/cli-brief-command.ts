@@ -12,7 +12,7 @@ const EDIT_SPEC = { names: ["--edit"] };
 
 /** `tumwater brief`: show the brief text and the file holding it, or with `--file <path>` to
  * replace it (or with `--edit`, open it in the editor) under the checks init applies and commit
- * that one file on main. */
+ * that one file, naming the branch it landed on. */
 export async function cmdBrief(root: string, args: string[]): Promise<void> {
   rejectUnknownArgs("brief", args, [JSON_FLAG, FILE_FLAG, EDIT_SPEC]);
   await requireReadyRepo(root);
@@ -31,15 +31,15 @@ export async function cmdBrief(root: string, args: string[]): Promise<void> {
   if (edit) {
     text = editInEditor(brief.prompt, "brief.md", "pass --file <path>");
     if (text.trim() === brief.prompt.trim()) {
-      if (json) sayJson({ file: path.basename(brief.file), changed: false, committed: false });
+      if (json) sayJson({ file: path.basename(brief.file), changed: false, committed: false, branch: null });
       else say("brief unchanged");
       return;
     }
   } else text = readPromptFileArg(promptFileValue(args[fileIdx + 1]));
   const outcome = await editBriefText(root, text);
   if (!outcome.ok) fail(outcome.error);
-  const { file: name, changed, committed } = outcome;
-  if (json) sayJson({ file: name, changed, committed });
+  const { file: name, changed, committed, branch } = outcome;
+  if (json) sayJson({ file: name, changed, committed, branch });
   else if (!changed) say("brief unchanged");
-  else say(`brief updated in ${name}${committed ? " (committed to main)" : ""}`);
+  else say(`brief updated in ${name}${committed ? ` (committed to ${branch})` : ""}`);
 }
