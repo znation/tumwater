@@ -4,12 +4,12 @@ import { DEFAULT_INSTANCES } from "../../roles/runner-ids.js";
  * split out of gui-client-boot.ts, where it is the one branch-per-data-act `runAct` the whole
  * page routes through (drawer edits, backlog entry actions, question answering, the tile and
  * alert buttons), plus the entry-target parsing helpers its branches share (`entryRef`,
- * `entryTitleAt`, `entryTarget`, `kindOf`/`entryFile`/`pickupRole`, `typedNumberValue`) and the
- * `ENTRY_GONE_TOAST` wording. Spliced into gui-client.ts's script before gui-client-boot.ts's
- * listeners call it, reaching the shared state and the render helpers of every other section
- * through that concatenation; `DEFAULT_INSTANCES` is interpolated into the instances save-guard
- * messages from src/roles/runner-ids.ts (browser code cannot import it — the
- * gui-client-labels.ts INSTANCE_ID_SOURCE precedent). */
+ * `entryTitleAt`, `entryTarget`, `kindOf`/`entryFile`/`pickupRole`, `postEntryAction`,
+ * `typedNumberValue`) and the `ENTRY_GONE_TOAST` wording. Spliced into gui-client.ts's script
+ * before gui-client-boot.ts's listeners call it, reaching the shared state and the render
+ * helpers of every other section through that concatenation; `DEFAULT_INSTANCES` is interpolated
+ * into the instances save-guard messages from src/roles/runner-ids.ts (browser code cannot
+ * import it — the gui-client-labels.ts INSTANCE_ID_SOURCE precedent). */
 export const GUI_CLIENT_RUN_ACT_JS = String.raw`
   // ---- global actions: alert and tile buttons, role names anywhere, questions ----
   // run-act:start
@@ -49,6 +49,16 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
   function kindOf(file) { return file === "bugs" ? "bug" : "plan"; }
   function entryFile(file) { return file === "bugs" ? "BUGS.md" : "PLANS.md"; }
   function pickupRole(file) { return file === "bugs" ? "bugfix" : "feature"; }
+  // The five entry-action POSTs (cancel, retire, release, top, bottom) all post the same body:
+  // the target's file as its singular kind, its 0-based row as the server's 1-based position,
+  // and its title for the server's title check — the shape checkedEntryPositionAndTitle on the
+  // server pins. One helper owns that body, so the +1 conversion and the field names cannot
+  // drift among the branches. The caller resolves the target first (entryTarget), which cancel
+  // and retire need anyway for their arm check's title. entry-edit-save posts a superset of the
+  // body (newTitle, newBody) off the deliberately current-list title, so it stays inline.
+  function postEntryAction(api, target, done) {
+    postAction(api, { kind: kindOf(target.file), position: target.index + 1, title: target.title }, done);
+  }
   // The typed-number guard the interval/instances save arms share: a type=number input
   // reports "" both for a field cleared on purpose (its default) and for text the browser
   // rejected (badInput), and still accepts exponent/hex spellings Number() reads that no one
@@ -123,10 +133,10 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     } else if (act === "entry-cancel") {
       const target = entryTarget(arg);
       if (target === null) return;
-      const { file, index, title } = target;
+      const { file, title } = target;
       if (!entryCancelArmed(arg, title)) { armEntryCancel(arg, title); return; }
       disarmEntryCancel();
-      postAction("/api/backlog-cancel", { kind: kindOf(file), position: index + 1, title }, (d) => {
+      postEntryAction("/api/backlog-cancel", target, (d) => {
         closeDrawer();
         return d && d.status === "cancelled"
           ? "Deleted “" + splitTitle(title).title + "” from " + entryFile(file) + " (no record kept)" + uncommittedTail(d) + (d.workingNote ? " — " + d.workingNote : "") + (d.releasedNote ? " — " + d.releasedNote : "")
@@ -135,10 +145,10 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     } else if (act === "entry-retire") {
       const target = entryTarget(arg);
       if (target === null) return;
-      const { file, index, title } = target;
+      const { file, title } = target;
       if (!entryRetireArmed(arg, title)) { armEntryRetire(arg, title); return; }
       disarmEntryRetire();
-      postAction("/api/backlog-retire", { kind: kindOf(file), position: index + 1, title }, (d) => {
+      postEntryAction("/api/backlog-retire", target, (d) => {
         closeDrawer();
         return d && d.status === "retired"
           ? "Closed “" + splitTitle(title).title + "” without " + (kindOf(file) === "bug" ? "fixing it — kept in " + entryFile(file) + " under Fixed" : "building it — kept in " + entryFile(file) + " under Done") + " as retired" + uncommittedTail(d)
@@ -147,8 +157,8 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     } else if (act === "entry-release") {
       const target = entryTarget(arg);
       if (target === null) return;
-      const { file, index, title } = target;
-      postAction("/api/backlog-release", { kind: kindOf(file), position: index + 1, title }, (d) => {
+      const { file, title } = target;
+      postEntryAction("/api/backlog-release", target, (d) => {
         closeDrawer();
         if (d && d.status === "released") {
           return "Cleared the refusal on “" + splitTitle(title).title + "” in " + entryFile(file) + " — " + (d.heldNote || pickupRole(file) + " will try it again") + uncommittedTail(d);
@@ -160,8 +170,8 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     } else if (act === "entry-top") {
       const target = entryTarget(arg);
       if (target === null) return;
-      const { file, index, title } = target;
-      postAction("/api/backlog-top", { kind: kindOf(file), position: index + 1, title }, (d) => {
+      const { file, title } = target;
+      postEntryAction("/api/backlog-top", target, (d) => {
         closeDrawer();
         if (d && d.status === "moved_to_top") {
           return "Moved “" + splitTitle(title).title + "” to the top of " + entryFile(file) + " — " + (d.heldNote || pickupRole(file) + " takes it next") + uncommittedTail(d);
@@ -173,8 +183,8 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     } else if (act === "entry-bottom") {
       const target = entryTarget(arg);
       if (target === null) return;
-      const { file, index, title } = target;
-      postAction("/api/backlog-bottom", { kind: kindOf(file), position: index + 1, title }, (d) => {
+      const { file, title } = target;
+      postEntryAction("/api/backlog-bottom", target, (d) => {
         closeDrawer();
         if (d && d.status === "moved_to_bottom") {
           return "Moved “" + splitTitle(title).title + "” to the bottom of " + entryFile(file) + uncommittedTail(d);
