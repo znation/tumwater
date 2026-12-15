@@ -368,6 +368,14 @@ function budgetPollInputs(
   return { now, spentUsd, capUsd, reached, reviewOn, providers, accounts, catalog, states };
 }
 
+/** The step's own cap rule, named once for both arms of `pairFreeAt` that price a step by
+ * it: a pair with no `maxDailyCostUsd` is uncapped, otherwise today's spend under that
+ * pair's name must still be below the cap. Two call sites, both in `pairFreeAt` — the
+ * subscription backend's extra-usage arm and the priced (non-free, under-team-cap) arm. */
+function pairUnderOwnCap(p: FallbackModelConfig, states: RunnerState[], now: number): boolean {
+  return p.maxDailyCostUsd === undefined || pairDailyCost(states, modelPairName(p), now) < p.maxDailyCostUsd;
+}
+
 /** Is a fallback pair free or within its own cap at this poll? The subscription-backend
  * branch (its subscription-only first model, then an extra-usage model's cap and overage
  * arms), then pi's zero-price, then the cap and per-pair cap arms — the nested free-ness
@@ -396,7 +404,7 @@ function pairFreeAt(p: FallbackModelConfig, inputs: BudgetPollInputs): boolean {
     return (
       !reached &&
       !claudeOverageRefused(subAccount) &&
-      (p.maxDailyCostUsd === undefined || pairDailyCost(states, modelPairName(p), now) < p.maxDailyCostUsd)
+      pairUnderOwnCap(p, states, now)
     );
   }
   // The subscription rule lives entirely in the branch above (it returns early for
@@ -404,10 +412,7 @@ function pairFreeAt(p: FallbackModelConfig, inputs: BudgetPollInputs): boolean {
   // free-ness and cap rules apply.
   if (piPairFree(providers, p, accounts, catalog)) return true;
   if (reached) return false;
-  return (
-    p.maxDailyCostUsd === undefined ||
-    pairDailyCost(states, modelPairName(p), now) < p.maxDailyCostUsd
-  );
+  return pairUnderOwnCap(p, states, now);
 }
 
 /** The pair names the breaker map tracks: every resolved tier pair, then every price-free
