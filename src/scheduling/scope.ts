@@ -484,34 +484,25 @@ async function directorPinOwedRun(
  * director-pin check, the per-base claim-group build (with its claim-release loop,
  * which mutates runner state, persists and logs), and the writing count. */
 export async function buildSchedulingScope(ctx: SchedulingPassCtx): Promise<SchedulingScope> {
+  // The scope's pass-through fields are exactly ctx minus mainBranch (directorPinOwedRun reads
+  // it from ctx itself) and modelCheckHeld (optional on ctx, required on the scope — defaulted
+  // in the return below). One rest-spread carries them, so the field list is written once
+  // instead of twice (destructure + return literal); the alias below names the fields the
+  // precompute reads directly.
+  const { mainBranch: _mainBranch, modelCheckHeld: modelCheckHeldRaw, ...passThrough } = ctx;
   const {
     root,
     runners,
-    once,
+    pausedRoles,
     now,
-    mainHead,
     userPaused,
     quietNow,
-    pausedRoles,
-    capPaused,
-    maintenanceQuota,
-    bootstrapHeld,
+    roleQuietHeld,
     budgetPausedRoles,
     probeRoles,
-    roleQuietHeld,
-    heldProviders,
-    windowHeldProviders,
-    roleProviders,
-    heldPairs,
-    rolePairs,
-    openBugsNow,
-    workBacklogOpen,
-    planBacklogFull,
-    holdForRestart,
-    diskHeld,
-    deferredDue,
-    workMergedSince,
-  } = ctx;
+    bootstrapHeld,
+    maintenanceQuota,
+  } = passThrough;
   // The director's merge pin, classified as stale / draining / kept (see directorPinOwedRun):
   // a live pin under the conflict cap is DRAINING (the drain settles it, owes no run) — the
   // 2026-11-04/11-09 spin, gone; a stale pin or a kept pin at the cap owes the run, which the
@@ -560,33 +551,8 @@ export async function buildSchedulingScope(ctx: SchedulingPassCtx): Promise<Sche
   // below).
   const eligibleMemo = new Map<string, EligibleEntry[]>();
   return {
-    root,
-    runners,
-    once,
-    now,
-    mainHead,
-    userPaused,
-    quietNow,
-    pausedRoles,
-    capPaused,
-    maintenanceQuota,
-    bootstrapHeld,
-    budgetPausedRoles,
-    probeRoles,
-    roleQuietHeld,
-    heldProviders,
-    windowHeldProviders,
-    roleProviders,
-    heldPairs,
-    rolePairs,
-    openBugsNow,
-    workBacklogOpen,
-    planBacklogFull,
-    holdForRestart,
-    diskHeld,
-    deferredDue,
-    workMergedSince,
-    modelCheckHeld: ctx.modelCheckHeld ?? new Set<string>(),
+    ...passThrough,
+    modelCheckHeld: modelCheckHeldRaw ?? new Set<string>(),
     pinnedDirector,
     directorDrainingPin,
     claimGroups,
