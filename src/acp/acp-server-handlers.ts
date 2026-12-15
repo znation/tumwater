@@ -4,8 +4,8 @@
  * path wrapping the server's `sendNotification` — and the parsed args, returning the same value
  * or throwing the same `RpcError` the inline switch cases returned before the split. The seven
  * helper closures (`sendUpdatesAfterResponse`, `commandContext`, `syncFromContext`,
- * `sessionCardSink`, `sessionConfigOptions`, `attachFeed`, `startSessionTurn`) live here too,
- * as module functions over the ctx. */
+ * `sessionCardSink`, `sessionConfigOptions`, `attachFeed`, `startSessionTurn`,
+ * `requireSession`) live here too, as module functions over the ctx. */
 
 import path from "node:path";
 import { errorMessage } from "../text/text.js";
@@ -157,6 +157,16 @@ function connectedWhere(session: AcpSession): string {
   return session.branch === null || session.branch === ""
     ? session.project
     : `${session.project} (${session.branch})`;
+}
+
+/** The live session `args.sessionId` names, or the one `unknown session` RpcError the
+ * handlers that take a session id (set_config_option, set_mode, prompt) all answered with. */
+function requireSession(ctx: AcpServerCtx, args: Record<string, unknown>): AcpSession {
+  const sessionId = args.sessionId;
+  const session = typeof sessionId === "string" ? ctx.sessions.get(sessionId) : undefined;
+  if (session === undefined)
+    throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+  return session;
 }
 
 /** The text blocks of a session/prompt, concatenated; the `image` blocks ride beside it as the
@@ -435,10 +445,7 @@ async function handleSessionResume(ctx: AcpServerCtx, args: Record<string, unkno
 /** `session/set_config_option` (part 12/13): the `send to` role picker or the `feed` level;
  * the answer carries the whole option list at the new values. */
 async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
-  const sessionId = args.sessionId;
-  const session = typeof sessionId === "string" ? ctx.sessions.get(sessionId) : undefined;
-  if (session === undefined)
-    throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+  const session = requireSession(ctx, args);
   if (session.feed === undefined)
     throw new RpcError(INVALID_PARAMS_CODE, "this session has no config options");
   if (args.optionId === SEND_TO_OPTION_ID) {
@@ -466,10 +473,7 @@ async function handleSessionSetConfigOption(ctx: AcpServerCtx, args: Record<stri
 /** `session/set_mode` (D12's power switch, part 6): stopped stops now, running launches when
  * down and resumes when paused, paused pauses and is refused while the team is stopped. */
 async function handleSessionSetMode(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
-  const sessionId = args.sessionId;
-  const session = typeof sessionId === "string" ? ctx.sessions.get(sessionId) : undefined;
-  if (session === undefined)
-    throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+  const session = requireSession(ctx, args);
   const modeId = args.modeId;
   if (typeof modeId !== "string" || !AGENT_MODES.some((m) => m.id === modeId))
     throw new RpcError(INVALID_PARAMS_CODE, `unknown mode: ${String(modeId)}`);
@@ -536,10 +540,7 @@ async function runSlashCommand(
  * initialized session is a prompt to the `send to` role whose images ride to that role's
  * queue, and an uninitialized session or an empty prompt keeps the one-line refusal. */
 async function handleSessionPrompt(ctx: AcpServerCtx, args: Record<string, unknown>): Promise<unknown> {
-  const sessionId = args.sessionId;
-  const session = typeof sessionId === "string" ? ctx.sessions.get(sessionId) : undefined;
-  if (session === undefined)
-    throw new RpcError(INVALID_PARAMS_CODE, `unknown session: ${String(sessionId)}`);
+  const session = requireSession(ctx, args);
   const text = promptText(args.prompt);
   // The attached images (part 8): data-carrying `image` blocks, in the inbox's input
   // shape. They ride a plain message to the director or a `/prompt` to its role.
