@@ -6,9 +6,11 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { pluginDepsInstalled } from "./helpers/plugin-schema-source.js";
 
 // The gate the plugin's source-schema tests skip on (test/helpers/plugin-schema-source.ts):
-// the plugin's source chain imports exactly `zod` and `@getpaseo/plugin` from the plugin
-// package's own node_modules — the helper's resolve hook re-resolves both from there — so
-// the tree reads as installed only when every one of them is present. A half-populated tree
+// the plugin's source chain imports exactly `zod` and `@getpaseo/plugin` as values from the
+// plugin package's own node_modules — the helper's resolve hook re-resolves both from there —
+// so the tree reads as installed only when every one of them is present. (Type-only `import
+// type` lines are stripped by node's type stripping and never resolve, so they are not gate
+// inputs.) A half-populated tree
 // (an interrupted `npm ci --prefix paseo-plugin` leaves exactly that) must read as NOT
 // installed: the schema tests then skip, instead of loading the source and crashing on the
 // missing package with ERR_MODULE_NOT_FOUND. The gate used to check only `zod`, so that

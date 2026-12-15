@@ -53,9 +53,12 @@ registerHooks({
   },
 });
 
-/** The packages the plugin's source chain imports from the plugin package's own
- * node_modules — the chain's imports are exactly `zod` and `@getpaseo/plugin`, the two the
- * resolve hook above re-resolves. The gate must find every one: a tree holding only some of
+/** The packages the plugin's source chain imports as values from the plugin package's own
+ * node_modules — the chain's runtime imports are exactly `zod` and `@getpaseo/plugin`, the two
+ * the resolve hook above re-resolves. Type-only `import type` lines (server/cards.ts also
+ * imports `@getpaseo/protocol/agent-types` that way) are stripped by node's type stripping
+ * and never resolve, so they are not gate inputs; a value import of any other package is.
+ * The gate must find every one: a tree holding only some of
  * them would otherwise read as installed and the load would crash with ERR_MODULE_NOT_FOUND
  * instead of the checks skipping. */
 const PLUGIN_SOURCE_DEPS = [path.join("zod"), path.join("@getpaseo", "plugin")];
