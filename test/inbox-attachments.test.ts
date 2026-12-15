@@ -7,6 +7,7 @@ import {
   imageReferencePaths,
   isPromptImageSibling,
   movePromptImages,
+  movePromptImagesBack,
   PROMPT_IMAGES_MAX_COUNT,
   readPromptImageFiles,
   promptImagesProblem,
@@ -425,4 +426,36 @@ test("movePromptImages never overwrites an image already under the new stem", ()
   assert.ok(fs.existsSync(path.join(dir, `${toStem}-2.png`)), "the moved image took the next free name");
   assert.ok(!fs.existsSync(saved.paths[0]!), "the old-stem name is gone");
   assert.ok(moved.text.includes(path.join(dir, `${toStem}-2.png`)), "the reference names the deduplicated path");
+});
+
+test("movePromptImagesBack puts each rename back under its old stem, a failed one left where it is and never rethrown", () => {
+  const root = tmpdir();
+  // The state movePromptImages leaves: both images already renamed onto the new stem, so
+  // moving them back means to → from under the old stem.
+  const from1 = path.join(root, "old-stem-1.png");
+  const to1 = path.join(root, "new-stem-1.png");
+  const from2 = path.join(root, "old-stem-2.png");
+  const to2 = path.join(root, "new-stem-2.png");
+  fs.writeFileSync(to1, PNG);
+  fs.writeFileSync(to2, PNG);
+  const moves = [
+    { from: from1, to: to1 },
+    { from: from2, to: to2 },
+  ];
+  // The first rename fails: the contract's best-effort arm — a failed one is left where it is
+  // and never rethrown, and the loop still puts the second rename back.
+  const restore = patchFsMethod("renameSync", (orig) => (...args: unknown[]) => {
+    if (args[0] === to1) throw new Error("EIO: simulated rename failure");
+    return orig(...args);
+  });
+  try {
+    assert.doesNotThrow(() => movePromptImagesBack(moves), "a failed rename is never rethrown");
+  } finally {
+    restore();
+  }
+  assert.ok(fs.existsSync(to1), "the failed rename's file is left where it is");
+  assert.ok(!fs.existsSync(from1), "the failed rename moved nothing to the old stem");
+  assert.ok(fs.existsSync(from2), "the second rename still moved back after the failure");
+  assert.ok(!fs.existsSync(to2), "the new-stem name is gone");
+  assert.deepEqual(fs.readFileSync(from2), PNG, "the moved-back file is the same image");
 });
