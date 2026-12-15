@@ -734,6 +734,28 @@ test("a priced fallback step runs below the team cap and its own cap; past eithe
   assert.equal(resolved(spent(2, 10))?.model, "qwen-free", "at the team cap only the free step remains");
 });
 
+test("a priced fallback step with no cap of its own keeps running below the team cap however much it has spent; at the team cap only the free step remains", () => {
+  const root = tmpdir("budget-gates-");
+  const models = writeModelsFile(root, MODELS_JSON);
+  rejectedWindow(root);
+  const cfg = configWith(10);
+  // A bare object step carries no maxDailyCostUsd (docs/backends.md: a bare id is the same as
+  // { "model": … }) — the step's own cap rule reads it as uncapped, so only the team cap holds it.
+  cfg.fallback = [{ model: "paid/gpt-x" }, "free/qwen-free"];
+  cfg.fallbackModel = undefined;
+  const spent = (pairUsd: number, totalUsd = pairUsd) => {
+    const s = spentRunnerState("feature", totalUsd);
+    s.dayCostByPair = { "paid/gpt-x": pairUsd };
+    return [s];
+  };
+  const resolved = (states: ReturnType<typeof spent>) =>
+    poll(root, newBudgetGateState(cfg), cfg, models, states).priceResolved.default.pair;
+
+  assert.equal(resolved(spent(8))?.model, "gpt-x", "an uncapped step is the tier's pair at any spend below the team cap");
+  assert.equal(resolved(spent(8))?.maxDailyCostUsd, undefined, "the view derives no cap the step never declared");
+  assert.equal(resolved(spent(8, 10))?.model, "qwen-free", "no own cap is no team-cap exemption: at the cap the free step takes over");
+});
+
 test("applyFallbackModel records a moved tier's step cap on the derived view only", () => {
   const cfg = configWith(10);
   cfg.fallback = [{ model: "paid/gpt-x", maxDailyCostUsd: 5 }, "free/qwen-free"];
