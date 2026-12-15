@@ -6,7 +6,26 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-_None yet._
+### The documented zsh completion install fails on a plain zsh: `eval "$(tumwater completion zsh)"` alone prints "command not found: compdef" and leaves completion unregistered (found by the qa role 2026-12-15)
+
+The zsh script is the bash script wrapped in `autoload -U +X bashcompinit && bashcompinit` (its first line), and its last line `complete -F _tumwater tumwater` registers through `compdef` — which exists only once `compinit` has run. Neither the emitted script nor the install instruction names that prerequisite: docs/cli.md says "Install it with `eval "$(tumwater completion zsh)"` in your shell rc", and `tumwater help`'s completion stanza (src/cli/cli-help-text.ts:1065) says the same. On a plain macOS zsh whose system rc runs no compinit (grep of /etc/zshrc, /etc/zsh/zshrc and /etc/zprofile on the QA host found none), a first-time user following the docs literally gets a cryptic error and dead completion.
+
+Repro (offline, main tip 63df566f, fresh `npm run build`, `tumwater` on PATH):
+
+~~~~
+mkdir scratch && cd scratch
+printf 'eval "$(tumwater completion zsh)"\n' > .zshrc
+ZDOTDIR="$PWD" zsh -i -c 'true'
+# stderr: complete:13: command not found: compdef
+ZDOTDIR="$PWD" zsh -i -c '(( $+functions[compdef] )) && echo present || echo MISSING'
+# MISSING — the `complete -F` registration never ran, so TAB on tumwater offers nothing
+~~~~
+
+Expected: the documented install works as written — either the emitted zsh script bootstraps compinit itself (a guarded `autoload -Uz compinit && compinit` before the bashcompinit line, skipped when `compdef` already exists), or docs/cli.md and the help stanza name the prerequisite so the user can put `autoload -Uz compinit && compinit` before the eval. Actual: the bare-zsh user gets `complete:13: command not found: compdef` and completion silently never registers. With a compinit line before the eval — the common rc shape (oh-my-zsh and most users' zsh configs run it) — the script loads and registers cleanly (verified: `_tumwater` defined and compinit present).
+
+The bash path is unaffected: sourcing the bash script registers `complete -F _tumwater tumwater` with no prerequisite (tested on macOS's system bash 3.2.57). The fish script could not be exercised on the QA host (fish not installed); its emitted structure looks sound (`complete -c tumwater -f` plus helper functions) but was not syntax-checked.
+
+**Validation gap:** the script tests pin the emitted text, not shell behavior; a regression test should source the zsh script in a compinit-less zsh (or at least assert the script guards compinit before the `complete` line).
 
 ## Fixed
 
