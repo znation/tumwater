@@ -2,10 +2,10 @@
 // The report's role scoping has one home per rule: scopeBases reads the scope, foldBaseRoles
 // folds instance keys into their base, roleSum sums a map over a scope, narrowToRole narrows a
 // map with the zero-means-absent rule, scopedByRole picks "keep everything, or keep only the
-// named bases", and nonemptyObj guards the empty-map spread cells. These tests pin each helper
-// arm-by-arm against its doc contract — the collectors reach them only through CLI-level report
-// tests, so an arm regression here (a zero entry invented, a dedupe lost, a base mismatch) shows
-// up nowhere else.
+// named bases", scopedSum is the scalar twin of scopedByRole for one number, and nonemptyObj
+// guards the empty-map spread cells. These tests pin each helper arm-by-arm against its doc
+// contract — the collectors reach them only through CLI-level report tests, so an arm regression
+// here (a zero entry invented, a dedupe lost, a base mismatch) shows up nowhere else.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +17,9 @@ import {
   roleSum,
   narrowToRole,
   scopedByRole,
+  scopedSum,
 } from "../src/report/report-fold.js";
+import { sumValues } from "../src/collections.js";
 
 // scopeBases: undefined and an empty list mean no scope (the team report); otherwise each id
 // folds through baseRoleOf, deduplicated in first-seen order.
@@ -101,6 +103,33 @@ test("scopedByRole narrows to the scope's bases when a scope is set", () => {
   assert.deepEqual(scopedByRole({ feature: 2, "feature-3": 1, bugfix: 7 }, ["feature"]), {
     feature: 3,
   });
+});
+
+// scopedSum: the scalar twin of scopedByRole — the full map's sum with no scope, else roleSum
+// over the bases, so the four totals sums in sinceScopedTotals read the scope rule one way.
+
+test("scopedSum sums the whole map with no scope and only the bases' rows with a scope", () => {
+  // feature-3 folds into feature (roleSum's instance-key rule); the sums differ per arm, so a
+  // swapped branch or a lost fold changes the number.
+  const record = { feature: 2, "feature-3": 1, bugfix: 7, qa: 5 };
+  assert.equal(scopedSum(record, undefined), 15);
+  assert.equal(scopedSum(record, ["feature"]), 3);
+  assert.equal(scopedSum(record, ["feature", "qa"]), 8);
+});
+
+test("scopedSum equals the sum of scopedByRole's map for the same record and bases", () => {
+  // The twin claim: the scalar and map sides of the scope rule cannot drift apart, so the two
+  // helpers must agree on every scope shape — no scope, a matching scope, and a scope whose
+  // base is absent from the map (zero-means-absent: both sides yield 0).
+  const record = { feature: 2, "feature-3": 1, bugfix: 7 };
+  for (const bases of [undefined, ["feature"], ["bugfix"], ["clean"]] as const) {
+    assert.equal(
+      scopedSum(record, bases),
+      sumValues(scopedByRole(record, bases)),
+      `scopedSum and scopedByRole disagree for bases ${JSON.stringify(bases)}`,
+    );
+  }
+  assert.equal(scopedSum(record, ["clean"]), 0);
 });
 
 // nonemptyObj: one spread cell only when the map has entries, so an entry-free window omits the
