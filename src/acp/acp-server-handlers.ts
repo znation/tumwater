@@ -2,7 +2,7 @@
  * (src/acp/acp-server.ts wires them over the JSON-RPC transport). Every handler takes the
  * resolved `AcpServerCtx` — the injected dependencies, the mutable session state, and the send
  * path wrapping the server's `sendNotification` — and the parsed args, returning the same value
- * or throwing the same `RpcError` the inline switch cases returned before the split. The seven
+ * or throwing the same `RpcError` the inline switch cases returned before the split. The eight
  * helper closures (`sendUpdatesAfterResponse`, `commandContext`, `syncFromContext`,
  * `sessionCardSink`, `sessionConfigOptions`, `attachFeed`, `startSessionTurn`,
  * `requireSession`) live here too, as module functions over the ctx. */
