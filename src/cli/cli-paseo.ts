@@ -216,16 +216,31 @@ function parseControlArgs(
   };
 }
 
+/** Resolve `--cwd` to its git toplevel, or answer the not-a-checkout sentence — `<dir> is not
+ * a git checkout`, the current contract — when the directory holds no checkout. The three
+ * subcommands that answer this file's document shape from one checkout (control, watch,
+ * test-notify) share this, and it resolves exactly once: a caller that proceeds uses the
+ * returned toplevel and never looks it up again. */
+async function resolveCheckout(
+  cwd: string,
+): Promise<{ ok: true; toplevel: string } | { ok: false; answer: PaseoAnswer }> {
+  const dir = path.resolve(cwd);
+  const toplevel = await repoToplevel(dir);
+  if (toplevel !== null) return { ok: true, toplevel };
+  return {
+    ok: false,
+    answer: { contract: PASEO_CONTRACT, ok: false, message: `${dir} is not a git checkout` },
+  };
+}
+
 /** Build the control answer: resolve `--cwd` to its git toplevel (status answers `none` for
  * a directory with none; a control action has no marker home there and says so), run the
  * action, and answer `{ contract, ok, message }`. */
 async function controlAnswer(parsed: ParsedControl): Promise<PaseoAnswer> {
-  const dir = path.resolve(parsed.cwd);
-  const toplevel = await repoToplevel(dir);
-  if (toplevel === null)
-    return { contract: parsed.contract, ok: false, message: `${dir} is not a git checkout` };
+  const checkout = await resolveCheckout(parsed.cwd);
+  if (!checkout.ok) return checkout.answer;
   const result = await runPaseoControlAction(
-    toplevel,
+    checkout.toplevel,
     parsed.action,
     parsed.question,
     parsed.decision,
@@ -285,27 +300,17 @@ function parseWatchArgs(
   return { ok: true, contract: contract.contract, cwd, sinceIso };
 }
 
-/** The `tumwater paseo watch` / `test-notify` shared prefix: resolve `--cwd` to its git
- * toplevel, answering the not-a-checkout sentence (the shape `control` uses) when there is
- * none — both subcommands follow or append in one checkout, never in a plain directory. */
-async function notGitAnswer(cwd: string): Promise<PaseoAnswer | null> {
-  const toplevel = await repoToplevel(path.resolve(cwd));
-  if (toplevel !== null) return null;
-  return { contract: PASEO_CONTRACT, ok: false, message: `${path.resolve(cwd)} is not a git checkout` };
-}
-
 /** Run `tumwater paseo watch`: follow the checkout's events log until stdin closes, SIGTERM
  * lands, or the checkout's tumwater.json goes away. The watch's own lines go to stdout as they
  * print; this answers nothing else and returns exit 0. */
 async function watchAnswer(parsed: { contract: number; cwd: string; sinceIso: string | null }): Promise<void> {
-  const nogit = await notGitAnswer(parsed.cwd);
-  if (nogit !== null) {
-    sayJsonLine(nogit);
+  const checkout = await resolveCheckout(parsed.cwd);
+  if (!checkout.ok) {
+    sayJsonLine(checkout.answer);
     return;
   }
-  const toplevel = (await repoToplevel(path.resolve(parsed.cwd))) as string;
   const sinceMs = parsed.sinceIso === null ? undefined : Date.parse(parsed.sinceIso);
-  await runPaseoWatch({ toplevel, ...(sinceMs === undefined ? {} : { sinceMs }) });
+  await runPaseoWatch({ toplevel: checkout.toplevel, ...(sinceMs === undefined ? {} : { sinceMs }) });
 }
 
 /** Parse `tumwater paseo test-notify`'s flags: `--contract` and exactly one `--cwd`, each
@@ -476,13 +481,12 @@ export async function cmdPaseo(args: readonly string[]): Promise<void> {
   if (subcommand === "test-notify") {
     const parsed = parseTestNotifyArgs(rest);
     if (!parsed.ok) return usageFailure(parsed.answer);
-    const nogit = await notGitAnswer(parsed.cwd);
-    if (nogit !== null) {
-      sayJsonLine(nogit);
+    const checkout = await resolveCheckout(parsed.cwd);
+    if (!checkout.ok) {
+      sayJsonLine(checkout.answer);
       return;
     }
-    const toplevel = (await repoToplevel(path.resolve(parsed.cwd))) as string;
-    const event = appendPaseoNotifyTest(toplevel);
+    const event = appendPaseoNotifyTest(checkout.toplevel);
     sayJsonLine({ contract: parsed.contract, ok: true, ts: event.ts });
     return;
   }
