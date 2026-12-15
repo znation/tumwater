@@ -447,6 +447,7 @@ const POLICY_SCANS = new Set([
   "test/live-archive-duplicates.test.ts",
   "test/repo-fixtures.test.ts",
   "test/retired-names.test.ts",
+  "test/stray-placeholders.test.ts",
   "test/vocabulary.test.ts",
 ]);
 

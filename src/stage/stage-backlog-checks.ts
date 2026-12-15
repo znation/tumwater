@@ -296,8 +296,9 @@ const PLACEHOLDER_LINE = "_None yet._";
 export const PLACEHOLDER_FILES = ["PLANS.md", "BUGS.md", "QUESTIONS.md"] as const;
 
 /** Each `## ` section of `md` that holds the placeholder line outside a fence while also holding
- * entries, mapped to its entry count. */
-function placeholderSections(md: string): Map<string, number> {
+ * entries, mapped to its entry count. The rule the staging finding stages and the repo-wide scan
+ * (test/stray-placeholders.test.ts) reads, so both see one placeholder rule. */
+export function placeholderSections(md: string): Map<string, number> {
   const found = new Map<string, number>();
   for (const title of fenceAwareHeadingLines(md, "## ").map((l) => headingTitle(l, "## "))) {
     if (!sectionBodyLines(md, title).some((l) => l.trim() === PLACEHOLDER_LINE)) continue;
