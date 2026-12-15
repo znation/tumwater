@@ -97,7 +97,22 @@ Usage:
                                    clustered errors, and team state changes (default
                                    14 days); --role <id>[,<id>...] scopes the digest to the listed roles'
                                    rows; --since windows the digest over a trailing
-                                   span (capped at 7d)
+                                   span (capped at 7d); --json prints machine-readable
+                                   failure data — the collector's own payload, not the
+                                   Markdown render —
+                                   { days, from, to, sinceMs (sinceMs only on the --since
+                                   form), fromIso (fromIso only on the --since form),
+                                   untilMs (untilMs only with --until), toIso (toIso only
+                                   with --until), role (role only when --role scoped the
+                                   digest), runs, hasEvents, emptyLog, logState, partial,
+                                   oldestEventDate, outcomes, failedRunsByModel
+                                   (failedRunsByModel only on a team digest and non-empty),
+                                   deltas, timeSpend, lossCauses, lossCausesHidden,
+                                   lossCausesBySpend, lossCausesBySpendHidden, promptStats,
+                                   promptStatsByModel (promptStatsByModel only on a team
+                                   digest and non-empty), errors, warnings, reviewFailures,
+                                   rejections, postMergeRejections, mergeFailures, merged,
+                                   mergedTotal, stateChanges, stateChangesTotal };
   tumwater report --failures --since <duration> [--until <duration>] [--role <id>[,<id>...]] [--json]
                                    The failure digest over a trailing window, compared
                                    against the equal-length window before it; --until

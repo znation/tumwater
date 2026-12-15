@@ -101,13 +101,14 @@ test("report --json's help brace list deepEquales both payload forms' keys", asy
     { heading: "## Done", body: `- Epitaph (planned 2026-09-01, done ${dayKey(at(0))}; commit abc)` },
   ]);
 
-  // The four report stanzas carry exactly one brace list between them, so the topic's
-  // matches are exactly one — a rewording that breaks the extraction fails loudly here.
+  // The four report stanzas carry two brace lists between them — this usage-report clause's
+  // and the --failures digest clause's (pinned by the next test) — so the topic's matches
+  // are exactly two; a rewording that breaks the extraction fails loudly here.
   const topic = oneLine(helpTopic("report")!);
   const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
   assert.ok(
-    lists.length === 1,
-    `help report carries ${lists.length} brace lists, expected exactly one`,
+    lists.length === 2,
+    `help report carries ${lists.length} brace lists, expected exactly two`,
   );
   const list = parseHelpBraceList(lists[0]![1]!);
   assert.deepEqual(list.conditional, ["role"]);
@@ -129,6 +130,118 @@ test("report --json's help brace list deepEquales both payload forms' keys", asy
     "a `report --role feature --json --days 2` run's payload keys",
     list.keys,
     Object.keys(JSON.parse(scopedRun.out)),
+  );
+});
+
+// The keys-only family's drift check for the failure digest's --json document: the
+// --failures stanza's --json clause carries the digest's 34 top-level keys in one
+// annotation-aware brace list — the four window-form keys (sinceMs, fromIso, and, with
+// --until, untilMs and toIso), the scoped `role`, and the two model keys
+// (failedRunsByModel, promptStatsByModel — team digest only, absent when no run names a
+// model) each carrying their own "(key only when …)" group. Every digest form deepEquales
+// its measured keys against the list at the annotated positions: the team day digest against
+// the keys minus the seven conditional slots, the scoped day digest against the list keeping
+// `role`, the trailing digests against the list with the window-form keys present, and the
+// failing-run fixture showing both model keys on the team digest and neither on the scoped
+// one. A top-level key added, renamed or dropped in assembleFailureReport without a stanza
+// amendment reddens this through the drift message.
+test("report --failures --json's help brace list deepEquales every digest form's keys", async () => {
+  const root = makeRepo();
+  // One error-class run whose start names a model — the pairing failedRunsByModelCounts and
+  // promptModelStatsFor read: a run_end in the error class and a run_start for the same
+  // role#run carrying the model selector. The promptTokens reading keeps promptStatsByModel
+  // non-empty, so both model keys ride the team digest and neither the scoped one.
+  writeEvents(root, [
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_start", run: 1, model: "acme/beta" }), // retired-name-ok: legacy event field in a fixture
+    JSON.stringify({ ts: at(0), loop: "feature", type: "run_end", run: 1, result: "error", error: "boom", promptTokens: 100 }), // retired-name-ok: legacy event field in a fixture
+  ]);
+
+  // The report topic carries two brace lists — the usage-report clause's (pinned by the
+  // test above) and this --failures clause's — and the digest's is the second, its stanza
+  // following the report stanza in HELP; a rewording that breaks the extraction fails loudly here.
+  const topic = oneLine(helpTopic("report")!);
+  const lists = [...topic.matchAll(/\{([^{}]*)\}/g)];
+  assert.ok(
+    lists.length === 2,
+    `help report carries ${lists.length} brace lists, expected exactly two`,
+  );
+  const list = parseHelpBraceList(lists[1]![1]!);
+  assert.deepEqual(list.conditional, [
+    "sinceMs",
+    "fromIso",
+    "untilMs",
+    "toIso",
+    "role",
+    "failedRunsByModel",
+    "promptStatsByModel",
+  ]);
+  const conditional = new Set(list.conditional);
+  // The list's single order serves every form: each arm keeps the keys it carries at their
+  // slots and drops the rest — team day (empty log: no window-form keys, no role, no model
+  // keys), scoped day (role at its slot, model keys absent while scoped), trailing --since
+  // (sinceMs and fromIso), trailing --since --until (untilMs and toIso added), and the
+  // failing-run team day (both model keys at their slots).
+  const teamDayKeys = list.keys.filter((key) => !conditional.has(key));
+  const scopedDayKeys = list.keys.filter((key) => key === "role" || !conditional.has(key));
+  const trailingKeys = list.keys.filter(
+    (key) => !["untilMs", "toIso", "role", "failedRunsByModel", "promptStatsByModel"].includes(key),
+  );
+  const trailingUntilKeys = list.keys.filter(
+    (key) => !["role", "failedRunsByModel", "promptStatsByModel"].includes(key),
+  );
+  const teamModelKeys = list.keys.filter(
+    (key) => !["sinceMs", "fromIso", "untilMs", "toIso", "role"].includes(key),
+  );
+
+  // The team day digest over an empty log: the list minus all seven conditional slots.
+  const emptyRoot = makeRepo();
+  const teamDay = await runCli(emptyRoot, "report", "--failures", "--json");
+  assert.equal(teamDay.code, 0);
+  assertFieldListDrift(
+    "help report's --failures --json brace list",
+    "a `report --failures --json` run's payload keys",
+    teamDayKeys,
+    Object.keys(JSON.parse(teamDay.out)),
+  );
+
+  // The scoped day digest over the failing-run log: role present at its slot, the model keys
+  // absent while the digest is scoped.
+  const scopedDay = await runCli(root, "report", "--failures", "--role", "feature", "--json");
+  assert.equal(scopedDay.code, 0);
+  assertFieldListDrift(
+    "help report's --failures --json brace list",
+    "a `report --failures --role feature --json` run's payload keys",
+    scopedDayKeys,
+    Object.keys(JSON.parse(scopedDay.out)),
+  );
+
+  // The trailing-window digests: sinceMs and fromIso present, untilMs and toIso added
+  // under --until.
+  const sinceRun = await runCli(emptyRoot, "report", "--failures", "--since", "6h", "--json");
+  assert.equal(sinceRun.code, 0);
+  assertFieldListDrift(
+    "help report's --failures --json brace list",
+    "a `report --failures --since 6h --json` run's payload keys",
+    trailingKeys,
+    Object.keys(JSON.parse(sinceRun.out)),
+  );
+  const untilRun = await runCli(emptyRoot, "report", "--failures", "--since", "6h", "--until", "3h", "--json");
+  assert.equal(untilRun.code, 0);
+  assertFieldListDrift(
+    "help report's --failures --json brace list",
+    "a `report --failures --since 6h --until 3h --json` run's payload keys",
+    trailingUntilKeys,
+    Object.keys(JSON.parse(untilRun.out)),
+  );
+
+  // The team day digest over the failing-run log: both model keys present at their slots.
+  const teamModel = await runCli(root, "report", "--failures", "--json");
+  assert.equal(teamModel.code, 0);
+  assertFieldListDrift(
+    "help report's --failures --json brace list",
+    "a `report --failures --json` run over the failing-run fixture's payload keys",
+    teamModelKeys,
+    Object.keys(JSON.parse(teamModel.out)),
   );
 });
 
