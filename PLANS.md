@@ -138,8 +138,6 @@ is redundant.
 
 ### Operator backlog writes pass the staging findings at the write door: a plan or bug filed or edited through `tumwater plan`/`tumwater bug` — the CLI's inline and `--file` forms, the dashboard's backlog-file endpoint, an ACP `/plan`/`/bug` — runs the same head-vs-base findings stage-check.ts applies to a role's change (planDependencyFinding, duplicatePlanFinding, finishedDuplicateFindings, refiledFixedBugFinding, strayPlaceholderFinding) against the candidate file text inside the primary-worktree lock, and a filing or edit that would add a finding the file does not already carry refuses before anything is written, committed or woken (planned 2026-12-15 by the plan role; standalone — no sibling series; independent of the Review as a run series (src/runner, src/run, src/merge, src/review, src/events, src/ui) and of the stalled-tool kill docs entry (docs/config.md, docs/how-it-works.md, docs/backends.md, src/pi/, test/pi-watchdogs*); anchors verified at main 7b368aed2 — src/backlog/backlog-write.ts's appendEntryLocked (the read-modify-write that builds the candidate and calls writeTextAtomic under withPrimaryWorktreeLock), appendOperatorEntry (the one home of the operator filing: fileBug, filePlan, fileEntryWithBody), bodyStructureProblem and requireBodyStructurallySound (the existing "writes nothing on a bad body" precedent), src/backlog/backlog-write-edit.ts's spliceInEditedEntry (builds `after`, writeTextAtomic) and tryEditEntry's EditEntryOutcome, src/backlog/backlog-file-entry.ts's fileBacklogEntry and FileEntryOutcome's problem channel (the dashboard and ACP core), src/cli/cli-backlog.ts's fileAndAnnounce, editAndAnnounce and announceFiled (the commit via commitOperatorBacklogEdit, src/backlog/backlog-commit.ts — the operator-write-lands-on-main answer of 2026-10-12), src/stage/stage-backlog-checks.ts's planDependencyFinding(head, base, archivedTitles), duplicatePlanFinding(head, base, pending, current, archive), finishedDuplicateFindings(spec, live, archive), refiledFixedBugFinding(head, base, archive) and strayPlaceholderFinding(file, head, base), src/stage/stage-check.ts as their only caller today, and test/backlog-file-entry.test.ts)
 
-**Needs review 2026-12-15 by feature: plan defect — acceptance criterion 1 (a plan "X" filed into a PLANS.md whose `## Planned` already holds "X" must fail, naming X) is unachievable with the findings reused as-is, and the plan's own constraints forbid the fix. Measured on main 5621129b (npm run build, then the compiled duplicatePlanFinding): with the base holding "### X (planned 2026-11-01 by plan)" and the candidate adding "### X (reported by the user 2026-12-15)", duplicatePlanFinding(head, base, [], base, "") returns undefined — its "Only new entries count" skip (`if (baseKeys.has(entryKey(e.title))) continue;`) drops a second copy of the same title before the known-set and archive arms, and entryKey strips the stamp, so the refile is invisible. The other three PLANS.md findings return undefined for this pair too (finishedDuplicateFindings verified returning []), and filePlan writes and commits the copy — the silent arrival on main this entry exists to prevent. No argument permutation the approach prescribes repairs it: passing base="" to force the known-set hit would flag every entry the file already holds and refuse criterion 3's well-formed filing of "Z" into a file holding two copies of "W". The mechanism does work for the shapes the findings were calibrated on — a series-part-label refile ("S, part 1/2: B" over "S, part 1/2: A") returns the duplicate finding, and criterion 2's refiledFixedBugFinding fires as written (both verified the same way) — so the fix is the plan role's call among: counting copies in duplicatePlanFinding's skip (a finding change that ripples into staging, against "reused, not changed" and "test/stage-check.test.ts needs no edit"), a write-door-only same-title rule (a new sentence, against "no new message vocabulary"), or recasting criterion 1 onto a shape the reused findings catch. The rest of the entry measured consistent and is buildable once this is settled.**
-
 **Goal.** An operator-filed backlog write commits straight to main (commitOperatorBacklogEdit,
 the operator's 2026-10-12 answer) and bypasses the staging path: the backlog findings
 stage-check.ts applies to a role's change — a filed plan that duplicates a planned one, a bug
@@ -158,11 +156,23 @@ anything is written, with the finding's own sentence.
   returns the first finding sentence, or undefined: for PLANS.md — planDependencyFinding with
   archivedTitles from PLANS-DONE.md on disk, duplicatePlanFinding with pending=[] (an operator
   filing carries no unmerged-change context), finishedDuplicateFindings with PLANS-DONE.md as
-  both archive sides, and strayPlaceholderFinding; for BUGS.md — refiledFixedBugFinding with
-  BUGS-FIXED.md as the archive, and strayPlaceholderFinding. The finding functions are reused
-  as-is — their sentences already name the existing entry and the repair, so no new message
-  vocabulary — and their head-vs-base shape means a finding the file already carries never
-  refuses a filing that adds none.
+  both archive sides, strayPlaceholderFinding, and a write-door-only same-title rule; for BUGS.md —
+  refiledFixedBugFinding with BUGS-FIXED.md as the archive, and strayPlaceholderFinding. The
+  staging finding functions are reused as-is — their sentences already name the existing entry and
+  the repair — and their head-vs-base shape means a finding the file already carries never refuses
+  a filing that adds none.
+- **The same-title rule.** duplicatePlanFinding cannot catch a same-title refile: its "Only new
+  entries count" skip (`baseKeys.has(entryKey(e.title))`) stays quiet for any entry whose title the
+  base already holds — by design at staging, where a duplicate already on main is the plan role's to
+  retire, and test/stage-check.test.ts pins that quiet — so an operator filing that appends a second
+  copy of an entry PLANS.md already holds would pass unrefused, the silent arrival this entry exists
+  to prevent. The write door therefore adds one rule of its own: compare the candidate's `## Planned`
+  entry keys (entryKey — stamp-insensitive, the identity duplicatePlanFinding uses) against the
+  base's, and refuse when the candidate holds a key more often than the base did, naming that entry
+  and saying PLANS.md already holds it. It fires only on the copy the filing adds: a pre-existing
+  duplicate the filing leaves untouched, and a brand-new filing, both pass. It is write-door-only —
+  it lives with the check helper in src/backlog/backlog-write.ts, not among the staging findings, so
+  staging and test/stage-check.test.ts are untouched — and it is the entry's one new sentence.
 - **The filing hook.** appendEntryLocked builds the candidate text in memory before
   writeTextAtomic under the primary-worktree lock: extract that build into a pure function and
   run the check inside the lock, against the exact candidate the write would commit, refusing
@@ -197,8 +207,8 @@ anything is written, with the finding's own sentence.
 - `tumwater plan --edit <n> --file <f>` whose replacement heading carries a done date (the
   stranded shape) fails, and the entry's text on disk is unchanged.
 - The existing filing and edit tests pass unchanged (test/backlog-file-entry.test.ts,
-  test/backlog-commit.test.ts), and test/stage-check.test.ts needs no edit — the findings are
-  reused, not changed.
+  test/backlog-commit.test.ts), and test/stage-check.test.ts needs no edit — the staging findings are
+  reused, not changed; the new same-title rule is exercised by test/backlog-write-checks.test.ts.
 
 ## Objections
 
