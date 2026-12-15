@@ -11,7 +11,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * `ghRunner` — including `tumwater issues --scan`, whose explicit `ghRunner(envPath())` the
  * measurement finds. A second literal-`gh` spawn call or a new value-import holder fails the
  * test by name and forces the doc sentence to follow. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 

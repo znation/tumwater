@@ -9,7 +9,6 @@ import { oneLine } from "./helpers/oracles.js";
  * `tumwater <command>`, and the aliases the help hides do not. Long flags too: the help and the
  * reference name the same set, and every numeric cap the help states for a command appears on a
  * reference line that documents it. Tests only; no source change. */
-
 const DOC = fileURLToPath(new URL("../../docs/cli.md", import.meta.url));
 
 const LONG_FLAG = /(?<![\w-])--[a-z][a-z0-9-]*/g;

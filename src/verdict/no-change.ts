@@ -7,7 +7,6 @@ import { truncate } from "../text/text.js";
  * event logged when no nothing-to-do sentinel appeared anywhere in the reply. Split out of
  * runner.ts so the classification — with its own data model — has a single testable home; the
  * run verdict (run-verdict.ts) logs the warning and re-queues unfulfilled prompts from it. */
-
 interface NoChangeDiagnosis {
   /** True when the run did real work but was truncated before it could declare its outcome:
    * no nothing-to-do sentinel AND a final message with neither text nor tool call (see

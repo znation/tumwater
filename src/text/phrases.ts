@@ -13,7 +13,6 @@ import { shortSha, usd } from "./format.js";
  * Pure presentation: every phrase composes the shared formats format.ts pins (shortSha, usd,
  * squash) into words. Pure value formats — the token a number or hash renders as (compactTokens,
  * shortSha, usd, usdCap) — stay in format.ts; this module is where those tokens become words. */
-
 const NO_REASONS_GIVEN = "no reasons given";
 
 /** The reason an over-long prompt or config field carries: the text rides into a run's

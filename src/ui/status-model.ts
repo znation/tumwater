@@ -28,7 +28,6 @@ import { compactTokens, promptShareParenthetical } from "../text/format.js";
  * status table module — "what to show" (here) is separate from "how a terminal lays it out"
  * (status-render.ts). Depends on status/status-data.ts one way: deriving reads the snapshot
  * and never collects team state itself (live run detail is display-only). */
-
 type MergeCell = Pick<MergeChange, "status" | "startedAt" | "stage" | "stageSince">;
 
 /** The snapshot's in-flight merge record (merge queue 4/5) filtered to one role: this

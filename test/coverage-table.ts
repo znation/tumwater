@@ -26,7 +26,6 @@ import path from "node:path";
  * functions — every function's root range except the module's own; covered when any process ran
  * it.
  */
-
 interface CoverageCounts {
   covered: number;
   total: number;

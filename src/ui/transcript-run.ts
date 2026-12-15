@@ -7,7 +7,6 @@ import { parsePiEventLine } from "../pi/pi-event-line.js";
  * marker, a segment's start time is the marker's `ts` — or, for a marker written before it
  * carried one, the `timestamp` of the segment's first user `message_end` (the field the
  * renderer stamps its separator from). A segment with neither is skipped. */
-
 const MESSAGE_ONLY = new Set(["message_end"]);
 
 function segmentsInText(text: string): string[][] {

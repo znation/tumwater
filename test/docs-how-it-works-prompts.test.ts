@@ -15,7 +15,6 @@ import { fileUnder } from "./helpers/repo-root.js";
  * test extracts the claim from the section text and compares it against the anchor, failing by
  * name when either side moves. The cap FIGURES (4 KB note, 12 lessons, 300 bytes, 2 KB store)
  * are deliberately left out — test/docs-how-it-works.test.ts pins them. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 

@@ -15,7 +15,6 @@ import {
 /** docs/feature-custom-roles.md states the custom-role name and task limits an operator
  * hits; each quoted value must match the config-schema constant it quotes, so a schema
  * change that does not update the doc turns these tests red. Tests only; no source change. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC = fs.readFileSync(path.join(ROOT, "docs/feature-custom-roles.md"), "utf8");
 

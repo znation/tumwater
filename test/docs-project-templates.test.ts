@@ -9,7 +9,6 @@ import { templateIds } from "../src/init/init-templates.js";
  * in its own list item; the test extracts those ids and requires the listed set to equal
  * templateIds() exactly: a code id missing from the doc fails, and a doc id the code does
  * not ship fails too. */
-
 const DOC = fileURLToPath(new URL("../../docs/feature-project-templates.md", import.meta.url));
 const docText = fs.readFileSync(DOC, "utf8");
 

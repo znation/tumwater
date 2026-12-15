@@ -24,7 +24,6 @@ import { ensureDetachedWorktree, removeWorktreeDir } from "../git/worktree.js";
  * must NOT be held for the whole land, because a second acquire of the same non-reentrant
  * file-lock by this process would block until its own timeout. Holding only the merge lock keeps
  * both guarantees without the self-deadlock. */
-
 interface SteerCommit {
   sha: string;
   subject: string;

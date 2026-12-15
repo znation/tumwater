@@ -23,7 +23,6 @@ import { tsFilesUnder } from "./helpers/ts-files.js";
  * label. A bare prose mention of the token (`PLANS.md` beside `BUGS.md`), a date citation
  * (`PLANS.md 2026-09-30`), and a section reference (``PLANS.md `## Planned` ``) name no entry and
  * are out of scope. */
-
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const ROOT = repoRoot(TEST_DIR);

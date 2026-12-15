@@ -23,7 +23,6 @@ import { NOW } from "./fixtures/time-fixtures.js";
  * menu; its read path must degrade to "no data" rather than fail a run, and its render order
  * is load-bearing (never-exercised first, then oldest-first) because the prompt tells the
  * model to exercise the top row. */
-
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;

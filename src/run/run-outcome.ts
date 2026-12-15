@@ -5,7 +5,6 @@
  * drives in backoff.ts. This module holds only the shared types. Split out of runner-state.ts —
  * the persisted state file's load/save — and later of the types.ts grab-bag, as RunnerState and
  * HarnessEvent were before it. */
-
 export type RunResult =
   /** A merge completed: the change is merged to main. */
   | "changed"

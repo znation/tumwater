@@ -22,7 +22,6 @@ import type { TumwaterConfig } from "../src/config/config-schema.js";
  * it against the imported code's answer, never by recomputing an expected value from the
  * code under test. A failure names the doc phrase it pinned, so the stale sentence points
  * at itself. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const docText = collapsedDocText(DOC);
 const ADMIT = fileURLToPath(new URL("../../src/scheduling/admit.ts", import.meta.url));

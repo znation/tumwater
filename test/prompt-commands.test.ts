@@ -29,7 +29,6 @@ import { NOW } from "./fixtures/time-fixtures.js";
  * here against real queue files in a temp project root. cmdPrompt spawns no child process —
  * every branch reads or writes queue/marker files — so the exit-capture helpers' in-process
  * capture is safe for it (see test/helpers/exit-capture.ts's scope limit). */
-
 function makeRoot(): string {
   const root = tmpdir();
   // Enqueue and cancel with --role resolve valid ids through loadConfig, which needs a

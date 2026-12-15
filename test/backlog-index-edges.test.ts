@@ -7,7 +7,6 @@ import { tmpdir } from "./fixtures/repo-fixtures.js";
 
 /** Edge coverage for src/backlog/backlog-index.ts: the closed lines spill from the live section
  * into its archive file under one five-entry cap, and a long heading is clipped. */
-
 function doneEntries(prefix: string, count: number): string {
   let out = "";
   for (let i = 1; i <= count; i++) {

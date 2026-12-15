@@ -21,7 +21,6 @@ import { ensureParentDir } from "../../src/files/files.js";
  * after another; each file gets its own process, and its own PATH for fakePi's global swap).
  * Contexts and wiring built the way the merge drain builds them, pinned-change repos in the
  * queue shape the pipeline reads, and reviewer/check shims. */
-
 export const ROLE = "improve";
 export const REF = mergeRefName(ROLE);
 

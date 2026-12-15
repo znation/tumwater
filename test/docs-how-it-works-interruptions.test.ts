@@ -28,7 +28,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * alert key (src/ui/team-alert-standings.ts), and `MERGE_CONFLICT_LIMIT`
  * (src/runner/runner-leftover.ts). A failure names the doc phrase it pinned, so the stale
  * sentence points at itself. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 
 /** The Interruptions section's prose — the shared sectionText (helpers/doc-claims.ts) from its

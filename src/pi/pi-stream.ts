@@ -22,7 +22,6 @@ import type { RateWindow } from "./pi-stream-types.js";
  * src/agent/session-ledger.ts, and src/pi/pi-backend.ts — so the parser can be unit-tested and
  * reasoned about without spawning a process, the same separation pi-event-line.ts gives the
  * per-line parse and reply-contract.ts the sentinel/verdict text. */
-
 interface PiMessage {
   role: string;
   // Content blocks cross the provider boundary unvalidated, so `content` is `unknown` and

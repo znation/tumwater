@@ -30,7 +30,6 @@ import { assistantLine, leasedRoleShell, reviewerPi } from "./pi-events.js";
  * only; the run-timing pair takes standInMerge; orchestrator-merge-pin.test.ts takes the
  * pin and pipeline fixtures). The merger*.test.ts
  * family shares merger-fixtures.ts (a different wiring shape), not this. */
-
 export const APPROVE = (reply = "the work looks right") => reviewerPi(`VERDICT: approve\n${reply}`);
 
 /** One pinned commit NOT contained in main, standing alone on main's tip — the queue shape

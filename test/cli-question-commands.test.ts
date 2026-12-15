@@ -20,7 +20,6 @@ import { dateOf } from "./helpers/oracles.js";
  * jacket that maps refusals to exit-1 `fail` (src/cli/cli-question-commands.ts) both feature here.
  * cmdQuestion's paths only read or write QUESTIONS.md, so attempt's in-process exit capture is
  * safe for them (see test/helpers/exit-capture.ts's scope limit). */
-
 const SKELETON = `# Questions
 
 Open questions loops have posted for a human decision — each with context, the options, and the

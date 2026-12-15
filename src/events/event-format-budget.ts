@@ -10,7 +10,6 @@ import { mostByPhrase, providerModelPair } from "./event-format-fragments.js";
  * budget_paused (the spent-cap pause and its demoted/refused fallback suffix) and
  * budget_resumed (its lift). Each names the spend against the cap and, for the
  * pause, the lift paths: a raised or removed cap, or the local day rolling over. */
-
 function budgetCapEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "budget_warning":
@@ -42,7 +41,6 @@ function budgetCapEventMessage(e: HarnessEvent): string {
  * switched to once the cap is spent (listing each tier's pair when the event carries
  * two or more, else the single pair), and fallback_switched is the poll's one line
  * for the per-tier switch changes. */
-
 function budgetFallbackEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "budget_fallback": {
@@ -71,7 +69,6 @@ function budgetFallbackEventMessage(e: HarnessEvent): string {
 
 /** The budget-handback line: which roles were handed back to the primary (or to claude
  * after a subscription-window reset) when the budget reopened. */
-
 function budgetHandbackEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "budget_handback": {
@@ -89,7 +86,6 @@ function budgetHandbackEventMessage(e: HarnessEvent): string {
 /** The opencode free-model billing line: a run billed what the catalog called free, so
  * the team prices that model as paid from here on — the demotion is the harness
  * handling the spend. */
-
 function opencodeBillingEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "opencode_free_model_billed":

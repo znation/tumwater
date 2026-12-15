@@ -13,7 +13,6 @@ import {
  * two-key-only rule, and the built-in-collision and uniqueness rules. The behaviour of
  * the collision/uniqueness checks lives in test/config-validation.test.ts; this file
  * pins the doc's wording and its cited constants, not the behavior. */
-
 const DOC_PATH = fileURLToPath(new URL("../../docs/feature-custom-roles.md", import.meta.url));
 const docText = fs.readFileSync(DOC_PATH, "utf8");
 

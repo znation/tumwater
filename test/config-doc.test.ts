@@ -11,7 +11,6 @@ import { defaultConfig } from "../src/config/config.js";
  * `NOTIFY_EVENT_TYPES` for the notify table) must be documented in the same change: a missing
  * row, an extra row, a renamed row and a reordering all fail with the array diff. Tests only;
  * no source change. */
-
 const DOC = fileURLToPath(new URL("../../docs/config.md", import.meta.url));
 
 const ROW_RE = /^\| `([A-Za-z]+)` \|/;

@@ -23,7 +23,6 @@ import { NOW } from "./fixtures/time-fixtures.js";
  * hash the last green run covered; its read path must degrade to "no data" rather than fail
  * a run, and its render decides the run's whole cost (current → one model run, stale → the
  * full suite). */
-
 const TIP = "0123456789abcdef0123456789abcdef01234567";
 const HASH = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
 

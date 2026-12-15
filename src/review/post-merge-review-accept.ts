@@ -46,7 +46,6 @@ function removeAcceptedEntry(root: string, entry: PostReview): AcceptPostReviewO
  * current readable depth; otherwise it runs the same `removeAcceptedEntry` the sha variant
  * shares, so the two never drift on what accepting means (see `removeAcceptedEntry` for the
  * removal, the fixed-guard, the warning, and the never-throws guarantee). */
-
 export function acceptPostReview(root: string, position: number): AcceptPostReviewOutcome {
   const entries = readPostReviews(root);
   if (position < 1 || position > entries.length) return { status: "out-of-range", depth: entries.length };

@@ -469,7 +469,6 @@ function recentRunsSection(p: RoleViewPayload): string[] {
 
 /** One quiet-hours bullet: the window, whose it is, and whether it holds the role now — with
  * the same `quiet until <end>` text the status table uses. */
-
 function quietHoursLine(w: NonNullable<RoleViewPayload["quietHours"]>[number]): string {
   const whose = w.scope === "role" ? "own window" : "team window";
   const state = w.inWindow ? `holding now — quiet until ${quietWindowEnd(w.window)}` : "not holding now";

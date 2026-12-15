@@ -30,7 +30,6 @@ import { getOrphanAlert, orphanAlertVisible } from "./alert-feeds.js";
  * display model (status-model.ts); this module decides column widths and layout. Depends on
  * status/status-data.ts one way — rendering reads the snapshot; it never collects team state
  * itself (live run detail is display-only). */
-
 function ago(ts: number | undefined): string {
   if (!ts) return "-";
   return humanAgo(ts, Date.now());

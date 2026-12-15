@@ -13,7 +13,6 @@ import { ONCE_FAILED_EXIT_CODE } from "../src/process/supervisor.js";
  * `--once` failure exit code (3). This test pins those claims — each case reads the README
  * line, extracts the numeric or temporal claim, and asserts it equals the constant the code
  * actually uses. A failure names the README line number and both values. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 function readmeLines(): { n: number; text: string }[] {

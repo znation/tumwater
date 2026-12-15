@@ -11,7 +11,6 @@ import { routeModel } from "../src/config/config-model-selector.js";
  * actually answers, so the table and the code cannot drift: if a backend tier default
  * changes in src/config/config-model-selector.ts (or the table is edited), this test
  * fails and names the backend, tier, README cell and the `routeModel` value. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const TIERS = ["small", "default", "strong"] as const;
 

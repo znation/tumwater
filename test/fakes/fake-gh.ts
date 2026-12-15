@@ -6,7 +6,6 @@
  * list past the last one), or fails when `apiFail` is set. Every other args vector is answered
  * with exit 0. Every invocation is recorded, so a test can assert that a row made no gh call at
  * all (an empty `calls`). No test reaches a real gh (see PRINCIPLES.md). */
-
 interface FakeGhProbe {
   /** The probe to pass to checkFeedbackFiling and the issue scan: runs `gh <args>` and answers
    * per the fake's switches, recording the invocation on `calls`. */

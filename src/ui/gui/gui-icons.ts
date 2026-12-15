@@ -3,7 +3,6 @@
  * teal tile. The page shell (gui-page.ts) draws the static ones server-side through iconSvg;
  * the browser script receives ICON_PATHS as data and builds the same markup for everything it
  * renders. */
-
 const FILLED = 'fill="currentColor" stroke="none"';
 
 /** The fixed icon set, keyed by the name every renderer passes: a `Record<string, string>`

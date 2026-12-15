@@ -17,7 +17,6 @@ import type { TumwaterConfig } from "../config/config-schema.js";
  * servers such as oMLX ignore for Qwen-family models, so a run at `:low` can think without
  * limit and nothing reports it. The default local Qwen tier ran that way for weeks (found
  * 2026-12-10, when an A/B showed its `:low` cap had been a no-op), hence this row. */
-
 type JsonObject = Record<string, unknown>;
 
 /** pi's built-in thinking level (`DEFAULT_THINKING_LEVEL` in pi's dist/core/defaults.js): what a

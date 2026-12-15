@@ -236,7 +236,6 @@ function warnPrepareFailed(warnRoot: string | undefined, error: unknown): void {
  * synchronous step — the ordering the logical-clock watchdog tests pin, which advance the fake
  * clock immediately after the run promise is created. A backend WITH a `prepare` (codex)
  * resolves its trust first and returns a promise that resolves to the bundle after the await. */
-
 export function spawnPiRun(
   backend: AgentBackend,
   logs: { raw: AppendLog },

@@ -10,7 +10,6 @@ import { Redeployer } from "../../src/redeploy/redeployer.js";
  * controllable deps so every decision branch is pinned without git, tsc, or a team. The
  * helpers' own behavior — compileStaged/swapDist against a temp project, mainIsGreen's
  * boolean view, the mirror worktree — is pinned beside their modules. */
-
 export const BUILD = { sha: "a".repeat(40), builtAt: 1, root: "/proj" };
 /** The live config mainIsGreen now requires (plans/portability.md §6/7): these tests exercise
  * npm auto-detection, so the defaults (no `check` configured) are the fixture. */

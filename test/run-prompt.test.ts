@@ -29,7 +29,6 @@ import { writeFileDeep } from "./helpers/write-file-deep.js";
  * dequeue (empty inbox = nothing to run), the qa/selfcheck evidence blocks, custom roles, and the
  * cross-run memory notes (rejected review, conflict discard, cut-off streak) appended in
  * order — the only memory a fresh session has of why the last attempt failed. */
-
 const BRIEF = readmeTemplate("proj", "Build a tiny thing.\nWith care.");
 
 function root(): string {

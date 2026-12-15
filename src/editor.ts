@@ -53,7 +53,6 @@ const EDITOR_TIMEOUT_MS = 15 * 60_000;
  * non-zero exit, a signal, a timeout, or a failed read-back of the file after a clean editor
  * exit fails the command (`fallback` ends the no-editor message); the temp dir is removed
  * before the failure exits. */
-
 export function editInEditor(
   initial: string,
   fileName: string,

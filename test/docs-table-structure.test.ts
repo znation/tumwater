@@ -11,7 +11,6 @@ import { repoRoot } from "./helpers/repo-root.js";
  * between the pipes holding only spaces, colons and at least one dash. A stray blank line
  * splitting a table mid-section, or a run of rows missing its delimiter, fails here by name
  * instead of silently mangling the doc in every GFM renderer. Tests only; no source change. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The docs the pin covers: the top-level docs/*.md files (the docs/code-metrics/ directory's

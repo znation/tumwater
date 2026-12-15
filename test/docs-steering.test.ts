@@ -28,7 +28,6 @@ import { oneLine } from "./helpers/oracles.js";
  * claims of the "Naming the GitHub issue an entry answers" section — the heading-phrase
  * examples' numbers, the heading-only rule, and the edit-in-place re-offer note. Tests only; no
  * source change. */
-
 const DOC = fileURLToPath(new URL("../../docs/steering.md", import.meta.url));
 const MERGE_GIT = fileURLToPath(new URL("../../src/merge/merge-git.ts", import.meta.url));
 const ELIGIBILITY = fileURLToPath(new URL("../../src/backlog/backlog-eligibility.ts", import.meta.url));

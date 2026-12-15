@@ -10,7 +10,6 @@ import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
  * or by a live config edit — and must not name `role_paused`, the pre-implementation
  * event both docs once claimed. The whole-token check below compares backtick tokens
  * exactly, so `role_cap_paused` never satisfies a `role_paused` demand. */
-
 const DOC_RELATIVE_PATHS = [
   "../../docs/feature-per-role-spending.md",
   "../../docs/implementation-per-role-spending.md",

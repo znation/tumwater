@@ -15,7 +15,6 @@ import { codexBackend } from "../src/agent/codex/codex-backend.js";
 /** Every `tumwater <command>` the current docs quote is a command `tumwater help` lists, and
  * every doctor check name the docs quote is a row `tumwater doctor` prints, so a rename cannot
  * leave a stale name in the docs. Tests only; no source change. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const INLINE_RE = /`tumwater ([a-z][\w-]*)/g;

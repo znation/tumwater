@@ -14,7 +14,6 @@ import { envPath, findOnPath, isExecutableFile } from "../files/files.js";
  * gates/readiness-gates.ts (the repo preconditions' shared wording); the backend binary is
  * the backends' own concern, so its resolution lives beside the spawn instead of in the gate
  * layer. */
-
 const PI_MISSING_MESSAGE =
   "pi not found on PATH — install it (https://github.com/badlogic/pi-mono) or add its bin directory to your PATH";
 

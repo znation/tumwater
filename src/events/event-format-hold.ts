@@ -6,7 +6,6 @@ import { elapsed, pauseSuffix } from "./event-format-fragments.js";
 /** The team-and-role pause/resume lines: team_paused and team_resumed, then the
  * per-role pair. A pause names its until/reason suffix and who keeps running;
  * a resumed line appends the expired-pause suffix when the pause timed out. */
-
 function pauseResumeEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "team_paused":
@@ -26,7 +25,6 @@ function pauseResumeEventMessage(e: HarnessEvent): string {
 /** The repeated-failure pause line: a role that failed N runs in a row is paused;
  * the line names the streak depth, the last error when one is recorded, and the
  * lift command. */
-
 function roleFailureEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "role_streak_paused":
@@ -42,7 +40,6 @@ function roleFailureEventMessage(e: HarnessEvent): string {
 /** The per-role cap lines: role_cap_warning is the early page beside role_cap_paused
  * (the spent-cap pause), and role_cap_resumed its lift; each names the spend against
  * the role's own cap and the lift paths. */
-
 function roleCapEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "role_cap_warning":
@@ -63,7 +60,6 @@ function roleCapEventMessage(e: HarnessEvent): string {
 /** The maintenance-admission lines: the maintenance-allowance hold and its reopen
  * (each naming the window's maintenance/work counts) and bootstrap_complete, the
  * team's bootstrap finishing and the maintenance roles being admitted. */
-
 function maintenanceAdmissionEventMessage(e: HarnessEvent): string {
   switch (e.type) {
     case "maintenance_quota_hold":

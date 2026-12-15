@@ -39,7 +39,6 @@ import { allRoleIds } from "../src/roles/roles.js";
  * root exercises them fully; the interesting failures they must prevent are layout drift:
  * two roles sharing one file, a marker colliding with long-lived state, or review sessions
  * leaking into an author's session dir and corrupting the resume-after-shutdown guard. */
-
 const ROOT = "/repo"; // any root works — the builders never touch the filesystem
 const S = path.join(ROOT, STATE_DIR);
 

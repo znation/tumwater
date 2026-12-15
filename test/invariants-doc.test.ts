@@ -13,7 +13,6 @@ import { oneLine } from "./helpers/oracles.js";
  * or a copied entry would turn the register the team reads into silent drift. The helpers below
  * parse the document and name each broken entry, and a live test pins the register as it
  * stands. Tests only; no source change. */
-
 const DOC = fileURLToPath(new URL("../../docs/invariants.md", import.meta.url));
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 

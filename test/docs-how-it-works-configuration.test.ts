@@ -35,7 +35,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * and builders the surfaces read; the apply figure is matched against the orchestrator's poll
  * interval (POLL_MS), the one mechanism that implements it — the live reloader is polled once
  * per scheduler cycle, so an edit is applied on the next poll, within POLL_MS. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 
 const ALL_BACKENDS = [piBackend, claudeBackend, codexBackend, opencodeBackend];

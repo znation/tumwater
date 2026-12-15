@@ -14,7 +14,6 @@ import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
  * default instance count, the GitHub-issues mirror default, and the version. This test pins
  * those facts — the regexes match numbers and ids, never whole sentences, so a rewording that
  * keeps the facts true passes and only a fact that stops matching the code fails. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 /** The status block as lines, each paired with its 1-based README line number, so a failure

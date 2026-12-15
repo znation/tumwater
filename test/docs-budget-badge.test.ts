@@ -13,7 +13,6 @@ import type { SubscriptionWindowBlock } from "../src/agent/subscription-account.
  * or reword of the badge's over-cap wording fails here and names the docs file. The
  * fixture is the doc's own reading: $10.02 spent against a $10 cap (so the gate is
  * engaged), no forecast, not free, one fallback pair. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC = "docs/backends.md";
 /** A backtick-quoted fragment starting `· budget:` and ending `(cost n/a)` — the one

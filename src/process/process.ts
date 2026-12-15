@@ -10,7 +10,6 @@ import { errCode } from "../errno.js";
  * environment that keeps the harness's Node processes out of LaunchServices on macOS. Reading the
  * host's process table lives in process-table.ts and the sweep in run-marker-sweep.ts, both
  * on top of the exec helper here; the per-run TUMWATER_RUN marks live in run-marker.ts. */
-
 const execFileRaw = promisify(execFile);
 
 /** The output ceiling every execFile the harness runs shares (git, tsc, the build check, the

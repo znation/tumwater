@@ -17,7 +17,6 @@ import { typoSuffix } from "../text/suggest.js";
  * listing helpers); this module answers a `completion` invocation, split out of cli.ts so the
  * dispatcher stays the pure shared sequence and this command body sits beside its data the
  * way every other command body does. Imported lazily by cli.ts like each command body. */
-
 function printCompletionRoles(root: string): void {
   for (const id of completionRoleIds(root)) say(id);
 }

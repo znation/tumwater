@@ -6,7 +6,6 @@ import type { BacklogEntry } from "../src/backlog/backlog-md.js";
 /** Unit coverage for src/prompt/notes-backlog.ts — the live backlog block a role's notes are
  * checked against, so a note cannot keep a hold the backlog has lifted. The functions are pure
  * over BacklogEntry arrays, so every case above renders without touching the filesystem. */
-
 const series = (part: string, of: number, title: string, body = "", requires = ""): BacklogEntry => ({
   title: `Codex backend, part ${part}/${of}: ${title} (planned 2026-10-01${requires ? `; requires ${requires} landed` : ""})`,
   body,

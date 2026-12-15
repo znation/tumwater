@@ -17,7 +17,6 @@ import { NOW } from "./fixtures/time-fixtures.js";
  * install already filed as GitHub issues on znation/tumwater, so a fresh session's charter
  * dedupes against a "previously filed" block instead of the network alone. Runtime state under
  * .tumwater/state/, degrading to empty on any missing or malformed file. */
-
 function root(): string {
   const dir = tmpdir();
   fs.mkdirSync(path.join(dir, ".tumwater", "state"), { recursive: true });

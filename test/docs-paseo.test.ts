@@ -24,7 +24,6 @@ import { statusArgs } from "../paseo-plugin/server/status-rows.js";
  * which narrows the offer by session state; the doc must cover the whole table. Also pins the
  * stale-choice fallback and empty-gap catch-up quotes of docs/paseo.md to their exported code.
  * Tests only; no source change. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const DOC = fs.readFileSync(path.join(ROOT, "docs/paseo.md"), "utf8");
 const TABLE = fs.readFileSync(path.join(ROOT, "src/acp/acp-commands.ts"), "utf8");

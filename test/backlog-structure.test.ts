@@ -38,7 +38,6 @@ import { makeRepo, sh, tmpdir } from "./fixtures/repo-fixtures.js";
  * reports the misplaced headings with the section each sits in. The stripEntryStamp and
  * finishedTitle cases here pin the heading stamp-suffix helpers, which live in the pure markdown
  * layer src/backlog/backlog-md.ts and feed this gate through entryKey/seriesPart. */
-
 function plansDoc(body: string): string {
   return `# Plans\n\nPlanned features, written by the plan loop.\n\n${body}`;
 }

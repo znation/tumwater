@@ -19,7 +19,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * where the fact is a literal. The Setup section's 4096-character brief cap and the A run
  * section's `maxConcurrent + 1` slot default are deliberately left out — the numeric-defaults
  * pin (test/docs-how-it-works.test.ts) and the scheduling pin cover them. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const STANDINGS = fileURLToPath(new URL("../../src/ui/team-alert-standings.ts", import.meta.url));
 const RUNNER_RUN = fileURLToPath(new URL("../../src/runner/runner-run.ts", import.meta.url));

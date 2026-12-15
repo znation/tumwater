@@ -19,7 +19,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * `check.gateCommand`'s off-by-default rule, and the failed-verdict sentence) from drifting
  * from the code. Each test extracts the claim from the section text and compares it against
  * the anchor that emits it, failing by name when either side moves. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 

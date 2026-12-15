@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { repoRoot } from "./helpers/repo-root.js";
 
 /** Guard: the removed model-failure fallback vocabulary must not reappear in docs or README. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 
 const RETIRED_PHRASES = [

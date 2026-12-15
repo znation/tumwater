@@ -26,7 +26,6 @@ import { firstReason } from "../text/phrases.js";
  * which this module drives. No I/O here: every function mutates the caller's state in place
  * (the caller's object is authoritative across an in-flight run and saves it itself), so
  * the policy is unit-testable without touching a disk. */
-
 export function recordReview(s: RunnerState, verdict: string, reasons: string[], head?: string): void {
   s.lastReview = { verdict, reasons, ...(head === undefined ? {} : { head }), at: Date.now() };
 }

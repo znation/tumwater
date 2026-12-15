@@ -16,7 +16,6 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * are matched against the exported constants. The section's FIGURES ($50 cap, the fixed 80%
  * warning, the 10-run streak, diskReclaimGB, worktreeIdleReclaimHours, the cool-down) are
  * deliberately left out — test/docs-how-it-works.test.ts pins them. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const EVENTS = fileURLToPath(new URL("../../src/events/events.ts", import.meta.url));
 

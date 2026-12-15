@@ -36,7 +36,6 @@ const RESERVED_WORKTREES = new Set(["_main", "_build"]);
  * `lastUsedAt = now` and excluding it from this pass means an upgrade under pressure does not
  * sweep every warm build at once. The next pass sees it in the registry and may reclaim it
  * once least-recently-used ordering reaches it. */
-
 interface ReclaimCandidate {
   dir: string;
   /** The worktree's basename, as the durable registry and the event name it. */

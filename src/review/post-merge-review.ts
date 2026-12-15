@@ -34,7 +34,6 @@ import { parseVerdict } from "./review-verdict.js";
 /** A merged commit, waiting for its review after merging
  * (.tumwater/state/post-review.json). `rejected` holds the reviewer's recorded reasons once it
  * rejected the commit. */
-
 export interface PostReview {
   commit: string;
   role: string;
@@ -104,7 +103,6 @@ interface PostMergeRejection {
  * fires: one post-merge rejection is the tiering's ordinary cost,
  * two in a day is a role whose already-landed changes keep being turned back — the
  * reviewer-fix signal for an operator to raise the authoring bar. */
-
 export const POST_MERGE_REJECT_WARN = 2;
 
 /** How far back the post-merge-churn rule looks — one day, the 24 h event-window convention

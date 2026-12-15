@@ -39,7 +39,6 @@ import { sectionText } from "./helpers/doc-claims.js";
  * the stale sentence points at itself. The last two tests extend the same guard to the
  * Updates section's prose: its quoted build-status strings must be the lowercase fragments
  * buildBadge emits, checked against the doc and against the code both. */
-
 const DOC = fileURLToPath(new URL("../../docs/how-it-works.md", import.meta.url));
 const docText = fs.readFileSync(DOC, "utf8");
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -7,7 +7,6 @@ import { repoRoot } from "./helpers/repo-root.js";
 
 /** Every relative link and backticked repo path in the current docs resolves, so a moved file
  * cannot leave a stale reference. Tests only; no source change. */
-
 const ROOT = repoRoot(fileURLToPath(import.meta.url));
 const BANNER = "> Written before the 2026-10-16 plain-terms rename";
 const LINK_RE = /\]\(([^)\s]+)\)/g;

@@ -13,7 +13,6 @@ import { warningMessages } from "./fixtures/log-fixtures.js";
 
 /** The publish rules of src/team/team-orchestrator-info.ts's publishInfoFields: one write for a
  * changed batch, none for an unchanged one, and a warning instead of a throw on a failed write. */
-
 function startInfo(root: string): OrchestratorInfo {
   const info: OrchestratorInfo = { pid: 1, startedAt: 2, roles: ["feature"] };
   writeOrchestratorInfo(root, info);
