@@ -43,6 +43,8 @@ import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { ensureParentDir } from "../src/files/files.js";
 import { attemptAsync, expectFailAsync, expectOkAsync as expectOk } from "./helpers/exit-capture.js";
 import { spawnLiveChild, stopChild } from "./helpers/child-process.js";
+import { cli } from "./helpers/cli-harness.js";
+import { initProject } from "../src/init/init.js";
 import { helpTopic } from "../src/cli/cli-help.js";
 import { oneLine } from "./helpers/oracles.js";
 import { assertFieldListDrift } from "./helpers/field-list-drift.js";
@@ -1347,5 +1349,61 @@ test("the six operator topics' help field lists deepEqual the ack objects the co
     const lists = operatorTopLevelLists("resume");
     assertOperatorAckFields("resume", lists[0]!.keys, Object.keys(JSON.parse(teamOut.stdout)));
     assertOperatorAckFields("resume", lists[1]!.keys, Object.keys(JSON.parse(rolesOut.stdout)));
+  }
+});
+
+// reclaim carries two lists in its topic — the dry run's document list and the real pass's list
+// with the reclaimed variant's conditional keys — against the three --json shapes cmdReclaim
+// emits. The dry-run and reclaimed arms spawn git inside the command, and node --test's frames
+// flush into an in-process capture across those awaits (exit-capture's scope limit), so every
+// payload is measured through a cli() child run — the capture is the child's own pipe — on a
+// fresh makeRepo root initialized the way test/cli-operators.test.ts's reclaim payload tests
+// initialize theirs: cli's ready-repo gate needs tumwater.json, which makeRepo does not create.
+
+test("the reclaim topic's help field lists deepEqual the --json payloads cmdReclaim emits", async () => {
+  const lists = operatorHelpLists("reclaim", 2);
+  const real = lists[1]!;
+  // The real pass's base names: the list minus the conditional annotations — the abort/stop
+  // pattern — naming the requested and nothing_to_reclaim acks' two keys.
+  const base = real.keys.filter((key) => !real.conditional.includes(key));
+  // The dry-run document: { dryRun, idleReclaimHours, candidates } against the --dry-run --json
+  // document's keys on the seeded root the section's dry-run test seeds.
+  {
+    const root = makeRepo();
+    await initProject(root, "reclaim keys-only dry run");
+    seedReclaimWorktree(root);
+    const r = await cli(root, "reclaim", "--dry-run", "--json");
+    assert.equal(r.code, 0);
+    assertOperatorAckFields("reclaim", lists[0]!.keys, Object.keys(JSON.parse(r.stdout)));
+  }
+  // The base names against the requested ack on the live-team seed the section's requests test
+  // uses (markLive, the running team consuming the marker).
+  {
+    const root = makeRepo();
+    await initProject(root, "reclaim keys-only requested");
+    seedReclaimWorktree(root);
+    markLive(root);
+    const r = await cli(root, "reclaim", "--json");
+    assert.equal(r.code, 0);
+    assertOperatorAckFields("reclaim", base, Object.keys(JSON.parse(r.stdout)));
+  }
+  // ... and against the nothing_to_reclaim ack on a bare initialized repo with no reclaimable
+  // worktrees, the shape the section's no-worktrees test exercises.
+  {
+    const root = makeRepo();
+    await initProject(root, "reclaim keys-only nothing");
+    const r = await cli(root, "reclaim", "--json");
+    assert.equal(r.code, 0);
+    assertOperatorAckFields("reclaim", base, Object.keys(JSON.parse(r.stdout)));
+  }
+  // The annotation-extended list — all six keys — against the reclaimed ack from the in-process
+  // cleaning pass the section's cleaning test runs (no live team, the seed it seeds).
+  {
+    const root = makeRepo();
+    await initProject(root, "reclaim keys-only reclaimed");
+    seedReclaimWorktree(root);
+    const r = await cli(root, "reclaim", "--json");
+    assert.equal(r.code, 0);
+    assertOperatorAckFields("reclaim", real.keys, Object.keys(JSON.parse(r.stdout)));
   }
 });

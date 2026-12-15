@@ -968,11 +968,16 @@ Usage:
   tumwater reclaim [--dry-run] [--json]
                                    Reclaim gitignored build outputs from every
                                    workspace; --dry-run lists each candidate with its idle age
-                                   and ignored-path count and cleans nothing; --json prints one
-                                   {command:"reclaim", status:...} acknowledgement instead of the
-                                   prose: "requested" (a live team does the cleaning),
-                                   "reclaimed" (worktrees, freedGB, freeGB, durationMs), or
-                                   "nothing_to_reclaim"
+                                   and ignored-path count and cleans nothing (--json prints one
+                                   { dryRun, idleReclaimHours, candidates } document, candidates
+                                   one row per idle candidate); --json on the real pass prints one
+                                   {command:"reclaim", status:..., worktrees (worktrees only for
+                                   status "reclaimed"), freedGB (freedGB only for status
+                                   "reclaimed"), freeGB (freeGB only for status "reclaimed"),
+                                   durationMs (durationMs only for status "reclaimed")}
+                                   acknowledgement instead of the prose: "requested" (a live team
+                                   does the cleaning), "reclaimed" (worktrees, freedGB, freeGB,
+                                   durationMs), or "nothing_to_reclaim"
   tumwater revert <sha>|<role> <n>|<role> --last [--dry-run] [--json]
                                    Undo one merged change on main, committing the inverse
                                    under the primary-worktree lock; refuses off the base
