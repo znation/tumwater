@@ -528,16 +528,22 @@ test("a spawned watch exits 0 on SIGTERM and on SIGINT — the ending releases s
     ]);
     try {
       await watch.waitFor((out) => out.includes(PASEO_NOTIFY_TEST_EVENT_TYPE), "the watch's replay line", 30_000);
-      appendRawEvent(root, Date.now() + 1, PASEO_NOTIFY_TEST_EVENT_TYPE);
-      // A timeout here after the replay line names its cause: a cursor can only come from the
-      // follow, so the append likely landed before the follow measured its start offset —
-      // inside the startup block that emitted the replay line — and was never delivered
-      // (BUGS.md 2026-12-14).
-      await watch.waitFor(
-        (out) => out.includes('"kind":"cursor"'),
-        "the watch's first followed event — the follow likely never delivered the second append: it landed before the start offset was measured (BUGS.md 2026-12-14)",
-        30_000,
+      // Readiness by repeated appends, mirroring docs-cli-paseo's spawnWatch: an append landing
+      // before the follow measures its start offset is never delivered, so append every 200 ms
+      // until the cursor line prints — a cursor proves the follow is reading (BUGS.md 2026-12-14).
+      const append = setInterval(
+        () => appendRawEvent(root, Date.now() + 1, PASEO_NOTIFY_TEST_EVENT_TYPE),
+        200,
       );
+      try {
+        await watch.waitFor(
+          (out) => out.includes('"kind":"cursor"'),
+          "the watch's first followed event — the follow likely never delivered the second append: it landed before the start offset was measured (BUGS.md 2026-12-14)",
+          30_000,
+        );
+      } finally {
+        clearInterval(append);
+      }
       watch.child.kill(signal);
       const code = await exitCode(watch.child, 10_000);
       assert.equal(code, 0, `${signal} should end the spawned watch with exit 0`);
