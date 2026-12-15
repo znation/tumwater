@@ -1,4 +1,3 @@
-// vocabulary: plain
 import type { RunnerState } from "./runner-state-types.js";
 import { freshRunnerState } from "./runner-state.js";
 import { SKIP_REASONS } from "./runner-state-types.js";

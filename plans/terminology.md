@@ -345,27 +345,31 @@ Each is listed in `docs/glossary.md`'s "In the code" section.
 ## Guards
 
 - **Vocabulary guard** (from the first series):
-  - `test/vocabulary.test.ts` uses the TypeScript compiler API to walk string literals and
-    template-literal text, never `${…}` expressions. Its target is every `src/` module that
-    carries a `// vocabulary: plain` header line.
+  - `test/vocabulary.test.ts` uses the TypeScript compiler API to read string literals, template
+    text, JSX text and the string literals inside `String.raw` browser blobs; identifiers,
+    comments and `${…}` expressions are code and never scanned. Its target is every `src/`
+    module except the `LEGACY_FILES` readers (test/helpers/legacy-files.ts).
   - Letters, digits and `_` count as word characters, so snake_case machine names such as
     `tick_end` are never flagged.
   - In those literals it fails on retired words, case-insensitive, word-bounded: `fleet`, `loop`,
     `tick`, `landing`, `landed`, `land queue`, `vetted`, `seam`, `notebook`, `initial prompt`,
-    `harness`, `operator`, `backoff`, `backed off`, and `drain`. The role-id switch parts add
-    `dry` (not `dry-run`) and `telemetry` when those ids retire.
+    `harness`, `operator`, `backoff`, `backed off`, `drain`, `dry(?![- ]run)` and `telemetry`.
+    The `dry` entry keeps `--dry-run` and "dry run" legal; the match allows `s`/`es`/`ed`/`ing`
+    inflections.
   - A line ending in `// vocabulary-ok: <reason>` is exempt, for machine names such as the
-    `tumwater(operator):` prefix or an event type string.
-  - Each user-text part adds the header to the modules it converts, so coverage grows with no
-    shared list to conflict over.
-  - The Code names series' last part drops the header requirement and scans all of `src/`.
+    `tumwater(operator):` prefix or an event type string. `// retired-name-ok: <reason>` lines
+    and `retired-name-ok:start` … `:end` regions are exempt too, through the shared `exemptLines`
+    helper (test/helpers/legacy-files.ts).
+  - The opt-in header is gone: Plain terms code cleanup part 7/7 (done 2026-10-20) deleted every
+    header line, and the guard has scanned all of `src/` since.
 - **Retired-names guard** (from the Code names series): `test/retired-names.test.ts` holds the
   list of retired identifiers and file-name stems. It fails when any appears in `src/` or
   `test/`. Each family's last part appends to it.
-  - Some code keeps the old names on purpose, and the guard exempts it: the event normalizer's
-    legacy tables, the state loaders' legacy-key maps, the `legacyLand*` path helpers, the
-    startup migrations, `CONFIG_KEY_RENAMES`, `LEGACY_ROLE_IDS`, and test fixtures that write
-    old names to disk.
+  - Code that names old forms on purpose is exempt, visibly: the files in `LEGACY_FILES`
+    (test/helpers/legacy-files.ts) skip the identifier scan, identifiers whose first word is
+    `legacy` are exempt, `// retired-name-ok: <reason>` lines and `retired-name-ok:start` …
+    `:end` regions are exempt, and each family's `allow` list keeps named exceptions (e.g.
+    `removeLegacyLandWorktrees`, `nextTick`, `processTicksAndRejections`).
 - **The reviewer.** After the groundwork lands, PRINCIPLES.md gains a line, which you add by hand
   (only the director and steward may edit that file): "User-visible text uses the terms in
   docs/glossary.md."

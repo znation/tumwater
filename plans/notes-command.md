@@ -93,10 +93,9 @@ it for your own sessions. Checked 2026-10-17 (funes 1.3.2):
 
 ### 1. The `tumwater-notes` command
 
-A second bin entry, `tumwater-notes` → `dist/src/notes-cli.js` (src/notes-cli.ts,
-`// vocabulary: plain`). It acts only on the note named by `TUMWATER_NOTES_PATH`, which every run
-that carries notes already has in its env (pi-backend.ts `withNotesPath`, claude-backend.ts,
-opencode-backend.ts).
+A second bin entry, `tumwater-notes` → `dist/src/notes-cli.js` (src/notes-cli.ts). It acts only
+on the note named by `TUMWATER_NOTES_PATH`, which every run that carries notes already has in its
+env (pi-backend.ts `withNotesPath`, claude-backend.ts, opencode-backend.ts).
 
 | Usage | Does |
 | --- | --- |
