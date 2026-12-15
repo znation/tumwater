@@ -385,4 +385,3 @@ function pushGithubUpstreamClosesAlert(out: TeamAlert[], gh: GithubIssuesSummary
     actions: [],
   });
 }
-

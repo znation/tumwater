@@ -556,4 +556,3 @@ export function armScheduledStopWatch(root: string, onStop: () => void, quiet = 
   timer.unref();
   return { clear: () => clearInterval(timer) };
 }
-

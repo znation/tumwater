@@ -787,4 +787,3 @@ test("a scan whose previous ledger holds a non-list closedRows or upstreamClosed
 function row7(at: number): GithubIssueRow {
   return ledgerRow(7, { author: "someone", mirrored: true, updatedAt: new Date(at).toISOString() });
 }
-

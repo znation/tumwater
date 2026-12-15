@@ -123,4 +123,3 @@ test("setDailyBudgetUsd surfaces an atomic-write failure after the lock is taken
     assert.equal(fs.readFileSync(file, "utf8"), before, "the old config is untouched");
   });
 });
-

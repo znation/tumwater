@@ -192,4 +192,3 @@ test("unsetConfigKey rejects unknown keys and role fields, and a validation fail
   if (!rejected.ok) assert.match(rejected.error, /roles\.myrole|customRoles/);
   assert.equal(fs.readFileSync(file, "utf8"), before, "a rejected candidate leaves the file byte-identical");
 });
-

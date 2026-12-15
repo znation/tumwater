@@ -140,4 +140,3 @@ test("a live maxConcurrent edit resizes the cap without a restart", async (t) =>
     await stopOrchestrator(orch, restore);
   }
 });
-

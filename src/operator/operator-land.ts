@@ -305,5 +305,3 @@ export async function previewSteer(root: string, ref = "HEAD"): Promise<SteerPre
   }
   return { ok: true, beforeSha: mainSha, commits, paths, replay: true, applies };
 }
-
-

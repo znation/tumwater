@@ -650,4 +650,3 @@ test("salvage --dry-run, --show 1 --dry-run and --drop 1 --dry-run are refused, 
   }
   assert.deepEqual(bytesOf(older, newer), before, "a refused preview deletes and writes no patch");
 });
-

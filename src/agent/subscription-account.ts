@@ -306,4 +306,3 @@ function windowFromRun(w: RateWindow, now: number): SubscriptionWindow {
     observedAt: now,
   };
 }
-

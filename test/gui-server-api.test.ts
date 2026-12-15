@@ -544,4 +544,3 @@ test("gui /api/history serves an empty row set when the event log is missing, an
     server.close();
   }
 });
-

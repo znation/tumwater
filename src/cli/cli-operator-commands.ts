@@ -539,4 +539,3 @@ export async function cmdResume(root: string, args: string[] = []): Promise<void
     say(`${teamResumePhrase()}${when}${roleNote}${tail}`);
   }
 }
-

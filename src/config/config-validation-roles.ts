@@ -281,4 +281,3 @@ function validateIdleBackoff(r: Record<string, unknown>, problems: string[]): vo
       `idleBackoff.maxSeconds (${show(backoff.maxSeconds)}) must be ≥ idleBackoff.initialSeconds (${show(backoff.initialSeconds)}) — every idle wait is clamped to the smaller, so the smaller max would silently shorten the configured first wait`,
     );
 }
-

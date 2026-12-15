@@ -496,4 +496,3 @@ test("dropDanglingTumwaterPins drops loose and packed pins naming missing commit
   assert.deepEqual(await dropDanglingTumwaterPins(repo), []);
   assert.equal(readEvents(repo).filter((e) => e.type === "warning").length, 2);
 });
-

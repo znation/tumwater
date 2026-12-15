@@ -628,4 +628,3 @@ export function showEntry(
   const hold = holdAt(root, kind, n);
   return { position: n, title, body, hold };
 }
-

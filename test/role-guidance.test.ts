@@ -362,4 +362,3 @@ test("the bugfix charter tells the role to write the director-handoff marker and
   // The pre-marker skip rule still holds so an older handoff without the marker is skipped too.
   assert.match(find, /Skip an entry whose newest Progress note names a director handoff/);
 });
-

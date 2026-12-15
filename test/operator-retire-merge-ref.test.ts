@@ -38,4 +38,3 @@ test("retire reports and deletes a legacy-named merge ref that is the role's onl
   assert.ok(result.removed.includes("mergeRef"), `removed: ${result.removed.join(",")}`);
   assert.equal(await refSha(root, legacyLandingRefName("improve")), null);
 });
-

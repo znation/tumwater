@@ -220,4 +220,3 @@ export function guardToolPayload(payload: unknown): { tool: string; input: Recor
   if (typeof tool !== "string" || typeof input !== "object" || input === null) return null;
   return { tool, input: input as Record<string, unknown>, cwd: isNonEmptyString(cwd) ? cwd : null };
 }
-

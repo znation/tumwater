@@ -133,4 +133,3 @@ test("validateConfig collects every check-section problem into one message", () 
   // All four named in one throw, so a single edit fixes them all — one bullet per problem.
   assert.equal(err.split("\n").filter((l) => l.trim().startsWith("-")).length, 4);
 });
-

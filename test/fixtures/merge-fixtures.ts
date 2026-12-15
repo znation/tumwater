@@ -190,4 +190,3 @@ export async function busyMergePipeline() {
   pipeline.merge = busySlot();
   return { root, mainBefore, restore, ctx, pipeline };
 }
-

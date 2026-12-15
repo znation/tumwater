@@ -128,4 +128,3 @@ export function runnerPaused(paused: ReadonlySet<string>, runnerId: string): boo
     (INSTANCE_ROLES.has(runnerId) && paused.has(`${runnerId}-1`))
   );
 }
-

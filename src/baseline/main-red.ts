@@ -591,4 +591,3 @@ export async function mainTipGateVerdict(
     return { status: "unavailable", why: errorMessage(err) };
   }
 }
-

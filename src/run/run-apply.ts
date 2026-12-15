@@ -603,4 +603,3 @@ export function applyMergeOutcome(
   if (result === "rejected") applyRejectedChange(s);
   applyChangeLifetime(s, result, change);
 }
-

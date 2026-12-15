@@ -450,4 +450,3 @@ test("tryEditEntry answers gone and moved without writing", () => {
   assert.deepEqual(tryEditEntry(repo, "plan", 1, "nope", "t", "b"), { status: "moved", title: "one (planned 2026-10-01 by plan)" });
   assert.equal(fs.readFileSync(file, "utf8"), PLANS3);
 });
-

@@ -353,4 +353,3 @@ test("an orchestrator_stop with a terminal cause ends the turn", async () => {
     assert.deepEqual(messages(rig), ["the team is stopped; pick running or /start to start it"]);
   }
 });
-

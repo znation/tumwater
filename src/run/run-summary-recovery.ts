@@ -157,5 +157,3 @@ export async function foldAgentCommitsSince(
   const folded = await foldCommitsSince(wt, base);
   if (folded > 0) ctx.warn(`agent made ${plural(folded, "commit")} during the run; folded into tumwater's commit`);
 }
-
-

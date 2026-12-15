@@ -534,4 +534,3 @@ ${files}${readHint}
 ${conflictIntentBlocks(intent)}
 </conflict-handback>`;
 }
-

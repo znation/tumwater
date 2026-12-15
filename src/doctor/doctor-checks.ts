@@ -513,4 +513,3 @@ export function checkFunes(
   const detail = notes.length > 0 ? `funes on PATH, no team reach: ${notes.join("; ")}` : "funes on PATH, no team reach";
   return okOutcome(detail);
 }
-

@@ -565,4 +565,3 @@ function staleBuildRestartPhrase(running: BuildStatus | null, info: BuildInfo): 
 function currentHead(root: string): Promise<string | null> {
   return refSha(root, "HEAD");
 }
-

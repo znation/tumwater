@@ -251,4 +251,3 @@ export interface UsageFold {
  * day-keyed cache of these. */
 export type DayFold = Omit<UsageFold, "runs"> &
   Required<Pick<UsageFold, "mergeRuns" | "mergeTokens" | "mergeCostUsd">>;
-

@@ -508,4 +508,3 @@ function roleCell(role: string): string {
 function stateChangeStamp(ts: number): string {
   return `${monthDay(dayKey(ts))} ${clockHm(ts)}`;
 }
-

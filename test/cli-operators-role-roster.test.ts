@@ -402,4 +402,3 @@ test("role --review-after-merge and --clear-review-after-merge are unknown", asy
   r = await cli(repo, "role", "feature", "--json");
   assert.doesNotMatch(r.stdout, /reviewedAfterMerge/);
 });
-

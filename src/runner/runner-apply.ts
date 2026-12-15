@@ -208,4 +208,3 @@ export async function resendHandoffNote(
   }
   return { prompt };
 }
-

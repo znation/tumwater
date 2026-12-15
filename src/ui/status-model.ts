@@ -497,4 +497,3 @@ function displayTokenMetrics(
     preEdit: inFlight ? 0 : (s.preEditPromptTokens ?? 0),
   };
 }
-

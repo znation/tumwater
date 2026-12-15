@@ -244,4 +244,3 @@ test("validateConfig accepts a well-formed quietHoursPerRole map and rejects bad
     /quietHoursPerRole\.qa start and end must differ/,
   );
 });
-

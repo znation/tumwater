@@ -611,4 +611,3 @@ test("root install drift raises one amber install alert naming up to five packag
   const seven = (installs(["a", "b", "c", "d", "e", "f", "g"])[0]?.detail ?? "");
   assert.match(seven, /\(a, b, c, d, e, \+2 more\)/);
 });
-
