@@ -50,7 +50,7 @@ interface BudgetSlice {
 /** The subscription-window blocks and the team-global free-ness answer for a poll (see
  * StatusSnapshot.subscriptionWindows / subscriptionOnly): one `SubscriptionWindowBlock` per
  * distinct non-`pi` subscription backend the enabled seams (roles, review, resolver) route to
- * whose `accounts(backend)` reads subscription billing (a window-less one too, `windows: []`
+ * and whose `accounts(backend)` reads subscription billing (a window-less one too, `windows: []`
  * until its first report). `only` is true
  * exactly when every paying seam is free (judged by its own backend's account or pi pair
  * price), so the display knows whether the windows replace or merely join the daily spend. The

@@ -216,7 +216,7 @@ type SlotsForPoll = ReturnType<typeof readSlotsState>["slots"];
  * file like the other always-on snapshot readers: slots.json changes only at lease boundaries
  * (a run or verify taking/releasing a pooled slot), so an unchanged file costs one stat per
  * poll instead of a full read plus a JSON parse every second (status-data's snapshot used to
- * readSlotsState the file on every poll). Bounded inside cachedByStat. */
+ * call readSlotsState on the file every poll). Bounded inside cachedByStat. */
 const slotsCache = new Map<string, StatKeyedValue<SlotsForPoll>>();
 
 /** This poll's view of the pooled worktree slots: fresh when slots.json changed since this
