@@ -7,7 +7,7 @@
  * saving, the role-selection helpers) lives in config.ts, the keyed write side in config-write.ts,
  * the whole-config verbs in config-write-whole.ts, and the director's staged request in
  * config-request.ts. */
-import { MODEL_TIERS, type BackendConfig, type FallbackModelConfig, type ModelTier, type TumwaterConfig } from "./config-schema.js";
+import { MODEL_TIERS, type BackendConfig, type FallbackModelConfig, type ModelTier, type SeamModelOverrides, type TumwaterConfig } from "./config-schema.js";
 import { formatModelSelector, parseModelSelector, routeModel, type ModelSelector } from "./config-model-selector.js";
 import { modelPairName } from "../budget/budget.js";
 import { isJsonObject } from "../files/json-object.js";
@@ -132,7 +132,7 @@ export function tierModel(config: TumwaterConfig, tier: ModelTier): ModelSelecto
  * own selector. */
 function parseOwnModelSelector(
   config: TumwaterConfig,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
 ): ModelSelector | undefined {
   return o.model !== undefined ? parseModelSelector(o.model, o.provider ?? config.provider) : undefined;
 }
@@ -143,7 +143,7 @@ function parseOwnModelSelector(
 function inheritsTierModel(
   tier: ModelTier,
   top: TopTier,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
   configBackend: string,
 ): boolean {
   return (
@@ -163,7 +163,7 @@ function inheritedTopSelector(top: TopTier, inherit: boolean): ModelSelector | u
  * explicit backend when the seam inherits it; else the seam's own (a backend-only seam). */
 function effectiveSeamBackend(
   top: TopTier,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
   inherit: boolean,
 ): string | undefined {
   return o.model !== undefined ? o.backend : inherit ? top.backend : o.backend;
@@ -173,7 +173,7 @@ function effectiveSeamBackend(
  * provider over the inherited selector's over the top-level, and the inherited model. */
 function effectiveSeamSelector(
   config: TumwaterConfig,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
   ownSel: ModelSelector | undefined,
   topSel: ModelSelector | undefined,
 ): { provider?: string; model?: string } {
@@ -188,7 +188,7 @@ function effectiveSeamSelector(
 function effectiveSeamThinking(
   config: TumwaterConfig,
   top: TopTier,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
   ownSel: ModelSelector | undefined,
   inherit: boolean,
 ): string | undefined {
@@ -202,7 +202,7 @@ function resolveEffectiveModel(
   config: TumwaterConfig,
   tier: ModelTier,
   top: TopTier,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
   configBackend: string,
   ownSel: ModelSelector | undefined,
   inherit: boolean,
@@ -240,7 +240,7 @@ function resolveEffectiveModel(
 export function withModelOverrides(
   config: TumwaterConfig,
   tier: ModelTier,
-  o: { provider?: string; model?: string; backend?: string; thinking?: string },
+  o: SeamModelOverrides,
 ): ResolvedModelConfig {
   // The top-level model resolves at the seam's tier: a string form is the default tier's
   // selector; a map form takes the tier's entry, else `default`'s.
@@ -263,12 +263,7 @@ export function withModelOverrides(
 /** A fallback pair as withModelOverrides' overrides: always an explicit backend (a pi pair is pi
  * even on a claude team), a non-pi pair dropping the seam-key provider (its model already
  * carries the whole id), a pi pair keeping its provider. */
-export function pairOverrides(pair: FallbackModelConfig): {
-  provider?: string;
-  model?: string;
-  backend?: string;
-  thinking?: string;
-} {
+export function pairOverrides(pair: FallbackModelConfig): SeamModelOverrides {
   return {
     provider: pair.backend === undefined ? pair.provider : undefined,
     model: pair.model,
@@ -280,12 +275,7 @@ export function pairOverrides(pair: FallbackModelConfig): {
 /** The provider/model/thinking overrides a config section (a role entry or `review`) carries
  * into withModelOverrides: a tier-name `model` already chose the seam's tier, so it is not a
  * selector and drops out here. Shared by configForRole and reviewConfig. */
-function seamOverrides(s: { provider?: string; model?: string; backend?: string; thinking?: string }): {
-  provider?: string;
-  model?: string;
-  backend?: string;
-  thinking?: string;
-} {
+function seamOverrides(s: SeamModelOverrides): SeamModelOverrides {
   return {
     provider: s.provider,
     model: isTierName(s.model) ? undefined : s.model,

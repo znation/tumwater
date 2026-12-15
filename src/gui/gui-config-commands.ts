@@ -12,6 +12,7 @@ import { setConfigKey, unsetConfigKey } from "../config/config-write.js";
 import { setDailyBudgetUsd, setRoleModelFields } from "../config/config-write-whole.js";
 import { configClearedNoopFlash, configUnchangedFlash } from "../text/phrases.js";
 import { checkDailyBudgetUsd, checkMinRunInterval } from "../config/config-keys.js";
+import type { SeamModelOverrides } from "../config/config-schema.js";
 import { testNotifyHook } from "../events/notify-test.js";
 import { rejectBadRole, requireConfigKey, requireStringField } from "./gui-args.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
@@ -197,7 +198,7 @@ export async function handleRoleModel(req: http.IncomingMessage, res: http.Serve
   const input = await readRoleFieldBody(req, res, '{"role": "feature", "provider": "huggingface", "model": "claude-opus-5", "thinking": "high"}');
   if (!input) return;
   const { body, role } = input;
-  const fields: { provider?: string; model?: string; thinking?: string; backend?: string } = {};
+  const fields: SeamModelOverrides = {};
   for (const key of ["provider", "model", "thinking", "backend"] as const) {
     if (body[key] === undefined) continue;
     const value = requireStringField(res, body, key, 'a model override, or "" to clear it');

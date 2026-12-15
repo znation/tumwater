@@ -11,7 +11,7 @@ import { errorMessage } from "../text/text.js";
 import { configPath, CONFIG_BASENAME } from "../paths.js";
 import { writeJsonAtomic } from "../files/json-files.js";
 import { readTextOrNull } from "../files/files.js";
-import type { TumwaterConfig } from "./config-schema.js";
+import type { SeamModelOverrides, TumwaterConfig } from "./config-schema.js";
 import { validateConfig } from "./config-validation.js";
 import { collapseBackendAliases, overlayDefaults, defaultConfig, knownRoleIdsCached } from "./config.js";
 import { checkDailyBudgetUsd } from "./config-keys.js";
@@ -60,7 +60,7 @@ export function setDailyBudgetUsd(
 export function setRoleModelFields(
   root: string,
   base: string,
-  fields: { provider?: string; model?: string; thinking?: string; backend?: string },
+  fields: SeamModelOverrides,
 ): { ok: true; unchanged?: true } | { ok: false; error: string } {
   // An unknown base id writes nothing. validateConfig owns the refusal when the write changes
   // the candidate, but it is skipped on the no-op path (clearing fields a role the file never

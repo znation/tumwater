@@ -152,6 +152,18 @@ interface ReviewConfig {
   timeoutSeconds?: number;
 }
 
+/** The provider/model/backend/thinking override fields one seam carries into the model
+ * resolution — the override subset RoleConfig, ReviewConfig and FallbackModelConfig share.
+ * Readers: config-views.ts (withModelOverrides and its helpers, pairOverrides,
+ * seamOverrides), config-fallbacks.ts (stripModel), config-write-whole.ts (setRoleModelFields)
+ * and gui-config-commands.ts (handleRoleModel's collected fields). */
+export interface SeamModelOverrides {
+  provider?: string;
+  model?: string;
+  backend?: string;
+  thinking?: string;
+}
+
 /** The free ("cost n/a") model the team falls back to once the daily cost budget is spent
  * (plans/fallback-model.md). Each field falls back to the top-level value, exactly like a
  * role's or the reviewer's overrides — so naming only `model` keeps the current provider.

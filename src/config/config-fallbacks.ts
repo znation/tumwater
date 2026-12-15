@@ -13,6 +13,7 @@ import {
   type FallbackStep,
   type ModelSelectorEntry,
   type ModelTier,
+  type SeamModelOverrides,
   type TumwaterConfig,
 } from "./config-schema.js";
 import { formatModelSelector, parseModelSelector, routeModel } from "./config-model-selector.js";
@@ -345,7 +346,7 @@ export function tiersResolveDistinctPairs(resolved: TierFallbackMap): boolean {
  * view's role and reviewer strips share, so a field on that triple cannot be dropped from one
  * and left on the other (where it would reach a priced model after the cap). */
 function stripModel<
-  T extends { provider?: string; model?: string; backend?: string; thinking?: string },
+  T extends SeamModelOverrides,
 >(o: T): T {
   const { provider: _p, model: _m, backend: _b, thinking: _t, ...rest } = o;
   return rest as T;
