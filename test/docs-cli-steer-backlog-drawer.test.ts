@@ -513,6 +513,39 @@ test("the drawer's edit rewrites title and body in place, saying when the entry 
   assert.equal(assertCommittedOnMain(repo, beforeH, "BUGS.md"), "tumwater(operator): Edit bug: Renamed refused bug");
 });
 
+test("the drawer's edit the write door refuses answers 400 with the finding sentence, writing and committing nothing", async () => {
+  // The edit endpoint's refused arm (handleBacklogEdit): a rebuilt file that re-adds a finished
+  // plan answers 400 with the write door's own sentence — never the 200 gone body, which would
+  // tell the operator a refused edit vanished. Same fixture shape as the write-door checks'
+  // tryEditEntry case; the handler's mapping is the measured behavior here.
+  const repo = await drawerRepo();
+  writeBacklogFile(repo, "PLANS.md", [
+    { heading: "## Planned", body: "### Q (planned 2026-12-14 by the plan role)\n\nBody." },
+    { heading: "## Done" },
+  ]);
+  fs.writeFileSync(
+    path.join(repo, "PLANS-DONE.md"),
+    "# Plans done\n\n## Done\n\n### Q — done 2026-12-14 by the feature role\n\nBuilt.\n",
+  );
+  commitSeed(repo);
+  const before = sh(repo, "git", "rev-parse", "HEAD");
+  const plansBefore = fs.readFileSync(path.join(repo, "PLANS.md"), "utf8");
+  const r = await serveEntry(repo, handleBacklogEdit, {
+    kind: "plan",
+    position: 1,
+    title: "Q (planned 2026-12-14 by the plan role)",
+    newTitle: "Q — done 2026-12-15 by the feature role",
+    newBody: "Done text.\n",
+  });
+  assert.equal(r.captured.status, 400, r.captured.body);
+  const data = r.data as { error?: string };
+  assert.match(String(data.error), /already finished/);
+  assert.match(String(data.error), /PLANS-DONE\.md/);
+  assert.equal(fs.readFileSync(path.join(repo, "PLANS.md"), "utf8"), plansBefore, "a refused edit writes nothing");
+  assert.equal(sh(repo, "git", "rev-parse", "HEAD"), before, "a refused edit commits nothing");
+  assert.equal(wakeRoles(repo), null, "a refused edit wakes no one");
+});
+
 // --- the New form: an optional markdown body reaching the filing handler ---
 
 test("the New form files an entry with an optional markdown body and wakes its role", async () => {
