@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
+import { ensureParentDir } from "../files/files.js";
 import { readJsonFile, writeJsonAtomic } from "../files/json-files.js";
 import { deleteRefIfAt, refSha } from "../git/git.js";
 import { runGit } from "../git/git-run.js";
@@ -123,7 +123,7 @@ export async function migrateLegacyRoleIds(root: string, legacy: Readonly<Record
         if (fs.existsSync(to)) return `kept ${from} and ${to}: both exist`;
         // The lessons file's parent (the lessons/ subdirectory) may not exist yet under the
         // new id; rename does not create parents, so ensure the target dir first.
-        fs.mkdirSync(path.dirname(to), { recursive: true });
+        ensureParentDir(to);
         fs.renameSync(from, to);
         return `moved ${from} to ${to}`;
       });

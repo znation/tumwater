@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { ensureParentDir } from "../files/files.js";
 import { GitError, git } from "./git-run.js";
 import { logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
 import { quarantineDir } from "../paths.js";
@@ -31,7 +32,7 @@ function moveUncleanable(dir: string, rel: string, batchDir: string): string | u
   while (cur !== "" && cur !== ".") {
     const dest = path.join(batchDir, cur);
     try {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      ensureParentDir(dest);
       // Clear the destination first: the deeper levels this walk already tried mkdir'd dirs here
       // that would block the rename (ENOTEMPTY). Only this path's own litter can be here — a
       // reported path under one already moved is skipped by the caller.

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, type SpawnOptions } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { ensureParentDir } from "../files/files.js";
 import { startLogPath } from "../paths.js";
 import { fail, say, sayJson } from "../terminal.js";
 import { errorFirstLine, nonEmptyLines } from "../text/text.js";
@@ -106,7 +107,7 @@ export async function startTeamDetached(
   spawnImpl: DetachSpawn = (command, args, options) => spawn(command, args, options),
 ): Promise<DetachedStartOutcome> {
   const log = startLogPath(root);
-  fs.mkdirSync(path.dirname(log), { recursive: true });
+  ensureParentDir(log);
   rotateStartLog(log);
   // The launcher consumes --detach (its own mode) and --json (its acknowledgement): the child
   // is a plain `start` — the same flags minus both, so the child's own --json gate (valid only
