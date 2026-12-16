@@ -19,7 +19,7 @@ export const CARD_METHOD = "_tumwater/card";
  * a way a renderer must branch on. */
 export const CARD_VERSION = 1;
 
-/** A prompt's place in its turn (part 5a/8's lifecycle, in card words): queued at submit,
+/** A prompt's place in its turn (part 5a/10's lifecycle, in card words): queued at submit,
  * taken when a run reads it, requeued when the run returns it, withdrawn by a pre-take
  * cancel, done at the run's end. */
 export type PromptCardState = "queued" | "taken" | "requeued" | "withdrawn" | "done";

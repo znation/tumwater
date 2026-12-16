@@ -1,6 +1,6 @@
 /** The `session/update` payload builders the ACP parts share (plans/paseo-acp.md fact 2 and
  * fact 8: every update translates into a Paseo timeline event whether or not a turn is open).
- * Part 4a sends the agent message and the session info update; part 4b's feed and part 5's
+ * Part 4a sends the agent message and the session info update; part 4b's feed and part 5b's
  * streamed run build on the mode, config, tool-call and tool-call-update shapes pinned here,
  * so one vocabulary carries the wire and no part hand-rolls a payload the next must match. */
 
@@ -62,7 +62,7 @@ export type ToolCallKind = "execute" | "read" | "edit" | "search" | "fetch" | "o
 /** The card statuses fact 9 lists. */
 export type ToolCallStatus = "pending" | "in_progress" | "completed" | "failed";
 
-/** A new tool-call card (part 5 opens one per tool call of the director's run). */
+/** A new tool-call card (part 5b opens one per tool call of the director's run). */
 export function toolCall(fields: {
   toolCallId: string;
   status: ToolCallStatus;
@@ -78,7 +78,7 @@ export function toolCall(fields: {
   return { sessionUpdate: "tool_call", ...fields };
 }
 
-/** A move of an open card (part 5 updates each card as its call progresses). `content` rides
+/** A move of an open card (part 5b updates each card as its call progresses). `content` rides
  * a closing update: part 5b's stream attaches the tool's output text when the run's
  * tool_execution_end carries one. */
 export function toolCallUpdate(fields: {
