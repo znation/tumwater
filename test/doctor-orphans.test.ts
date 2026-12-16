@@ -590,6 +590,43 @@ test("orphanFailDetail notes a spared live tree so the operator sees why it is n
   assert.match(detail, /pid 3003/);
 });
 
+// The live-tree clause names at most ORPHANS_LISTED_MAX roots and counts the rest — the same
+// cap the orphan list above uses — and a busy team can spare more trees than the list holds
+// (one per running role), so the clause's total count, its plural, and its over-cap tail all
+// have to survive past the boundary. The single-tree test above pins the clause only below it.
+test("orphanFailDetail caps the spared live-tree list at eight and counts the rest", async () => {
+  const root = readyRepo();
+  const live = process.pid;
+  // Nine live-owned trees: each root parentless and settled by argv (its command names this
+  // repo's worktree), each with one descendant carrying the live harness's mark; plus one
+  // genuinely dead orphan, so the orphan arm lists beside the live clause.
+  const rows: Array<{ pid: number; etime: string; command: string; ppid?: number }> = [];
+  const marks: Record<number, string> = {};
+  for (let i = 0; i < 9; i++) {
+    const rootPid = 4000 + i * 2;
+    rows.push({ pid: rootPid, etime: "01:00:00", command: `node ${root}/.tumwater/worktrees/_slot-live-${i}/run.js` });
+    rows.push({ pid: rootPid + 1, etime: "01:00:00", ppid: rootPid, command: "node child.js" });
+    marks[rootPid + 1] = `${live}-xx`;
+  }
+  rows.push({ pid: 4999, etime: "01:00:00", command: `node ${root}/.tumwater/worktrees/_slot-dead/leak.js` });
+  const probe = fakeProbe(rows, {}, marks).probe;
+  const scan = await findOrphans(root, probe);
+  assert.ok("rows" in scan);
+  const detail = orphanFailDetail(root, scan);
+  assert.ok(detail);
+  // The count and the plural read the whole spared set (nine), never the listed eight.
+  assert.match(detail, /9 parentless trees left alone/);
+  // Nine rows listed in total: the one dead orphan plus the first eight live roots.
+  assert.equal(detail.match(/pid \d+ \(age/g)?.length, 9);
+  // The slice keeps order and stops at the cap: the first and eighth live roots are named,
+  // the ninth is counted, not listed.
+  assert.ok(detail.includes("pid 4000 "), detail);
+  assert.ok(detail.includes("pid 4014 "), detail);
+  assert.ok(!detail.includes("pid 4016"), detail);
+  // The over-cap tail: one more spared tree, counted inside the live clause's parentheses.
+  assert.match(detail, /; and 1 more\) — the team's own sweep/);
+});
+
 test("dueForOrphanReap fires at and after the interval, never before, from literal times", () => {
   assert.equal(dueForOrphanReap(0, 0, 900_000), false, "zero elapsed is not due");
   assert.equal(dueForOrphanReap(0, 899_999, 900_000), false, "a millisecond short is not due");
