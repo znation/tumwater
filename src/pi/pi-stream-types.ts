@@ -18,7 +18,7 @@ export type TumwaterKind =
   | "resumeMissing";
 
 /** One account rate-limit window a run reported (a canonical `rate_limit` event). The
- * subscription usage window (plans/agent-backends.md part 6) collects the newest reading per
+ * subscription usage window (plans/agent-backends.md §8) collects the newest reading per
  * `type`; the parser carries them so the run result does. */
 export interface RateWindow {
   /** `rateLimitType` — `five_hour`, plus any longer window an account reports. */

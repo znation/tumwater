@@ -264,7 +264,8 @@ export class PiStreamParser {
    * did not match rate-limit or a transient backend pattern first. */
   configError = false;
   /** True when a translator classified the run's error as a per-run budget cap
-   * (`error_max_budget_usd`, plans/agent-backends.md part 7). claude-only; pi never sets it. */
+   * (`error_max_budget_usd`, plans/agent-backends.md §7, part 7a/7). claude-only; pi never
+   * sets it. */
   budgetCapped = false;
   /** True when a translator classified the run as resuming a session its backend cannot find
    * (`No conversation found with session ID`) — the caller retries fresh (plans/agent-backends.md
@@ -274,7 +275,7 @@ export class PiStreamParser {
    * `apiKeySource`): a `subscription` window or API credit. Undefined when the backend
    * reported neither. */
   billing: "subscription" | "api" | undefined;
-  /** The newest account rate-limit reading per `rateLimitType` (plans/agent-backends.md part 6),
+  /** The newest account rate-limit reading per `rateLimitType` (plans/agent-backends.md §8),
    * in first-seen order of the type. Empty on backends that report no windows. */
   rateWindows: RateWindow[] = [];
   /** True when any rate-limit reading reported the account spending into overage. */

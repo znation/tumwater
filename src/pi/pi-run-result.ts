@@ -128,8 +128,8 @@ export interface PiRunResult {
    * than `compactions`, and 0 on a backend that reports no such origin (claude). */
   checkpointCompactions: number;
   /** True when a backend translator classified the run as hitting a per-run budget cap
-   * (claude's `error_max_budget_usd`, plans/agent-backends.md part 7). Undefined on backends
-   * that report no such signal. */
+   * (claude's `error_max_budget_usd`, plans/agent-backends.md §7, part 7a/7). Undefined on
+   * backends that report no such signal. */
   budgetCapped?: boolean;
   /** True when a backend translator classified the run as resuming a session its backend
    * cannot find (`No conversation found with session ID`): the caller retries fresh as a
@@ -142,10 +142,11 @@ export interface PiRunResult {
    * a gate run only records it. Undefined when the run read no blind image. */
   imageBlind?: { path: string };
   /** How the run was paid for, from the backend's own report: a subscription window or API
-   * credit (plans/agent-backends.md parts 3a and 6). Undefined when the backend names neither. */
+   * credit (plans/agent-backends.md parts 3a and 6a). Undefined when the backend names
+   * neither. */
   billing?: "subscription" | "api";
   /** The newest account rate-limit reading per window type, when the backend reports them
-   * (plans/agent-backends.md part 6). Undefined on backends that report no windows. */
+   * (plans/agent-backends.md §8). Undefined on backends that report no windows. */
   rateWindows?: RateWindow[];
   /** True when any reported rate-limit window showed the account spending into overage. */
   usedOverage?: boolean;
