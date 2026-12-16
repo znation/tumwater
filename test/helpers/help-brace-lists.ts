@@ -3,11 +3,14 @@ import { helpTopic } from "../../src/cli/cli-help.js";
 import { oneLine } from "./oracles.js";
 
 /** The keys-only family's shared brace-list parser for the annotation-aware stanza shape:
- * the three topics whose help stanzas carry `{ key: value, opt (opt only when …) }` lists —
- * issues (test/cli-issues.test.ts), config (test/cli-config-commands.test.ts) and the
- * operator acks (test/cli-operator-commands.test.ts). A topic whose stanza format differs
- * keeps its own extraction — the help wording it pins is that topic's contract. The start
- * topic keeps the family's shape and shares one lookup below, whose doc names its readers. */
+ * the topics whose help stanzas carry `{ key: value, opt (opt only when …) }` lists —
+ * issues (test/cli-issues.test.ts), config (test/cli-config-commands.test.ts), the operator
+ * acks (test/cli-operator-commands.test.ts), doctor (test/doctor.test.ts), the report's three
+ * --json documents (test/report-cli.test.ts), revert (test/cli-operators-revert.test.ts), land
+ * (test/cli-land-command.test.ts) and archive (test/backlog-archive.test.ts). A topic whose
+ * stanza format differs keeps its own extraction — the help wording it pins is that topic's
+ * contract. The start topic keeps the family's shape and shares one lookup below, whose doc
+ * names its readers. */
 
 /** One parsed brace list: `keys` in list order with the annotation groups stripped, and
  * `conditional` naming the keys the (...) groups carry. */

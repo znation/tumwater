@@ -150,6 +150,7 @@ test("the real tree's registered policy scans survive a budget that fits only on
     "test/exports.test.ts",
     "test/final-newline.test.ts",
     "test/glossary-table-sync.test.ts",
+    "test/help-brace-list-readers.test.ts",
     "test/invariants-doc.test.ts",
     "test/live-archive-duplicates.test.ts",
     "test/repo-fixtures.test.ts",
