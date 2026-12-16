@@ -82,7 +82,7 @@ final-newline in 2 each, each learned by failing a run.
 **Build note (2026-12-15, feature role).** `reportPolicyOffenders` takes the remedy as a
 required third parameter and, when the offender list is non-empty, prints `fix: <remedy>`
 once before the offender lines; the line carries no `tumwater-policy-offender` prefix, so
-`parsePolicyOffenders` and `build-check.ts`'s fold see no change. All 16 call sites across
+`parsePolicyOffenders` and `build-check.ts`'s fold see no change. All 17 call sites across
 the 14 test files carry their scan's one-line remedy (tsc enforces the arity);
 comment-width's remedy rides a FIX_REMEDY constant shared with its new planted-fixture test.
 Two corrections to the entry as planned: (1) test/archive-heading-duplicates.test.ts joins
