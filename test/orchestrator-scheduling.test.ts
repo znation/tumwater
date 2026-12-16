@@ -1726,9 +1726,45 @@ test("while reviews are held the owning runner authors instead, and its idle cla
   ctx.reviewsHeld = true;
   const { reasons, reviews } = await pollRunnerReasons(ctx);
   assert.equal(reviews.size, 0, "the owed map stays empty while reviews are held");
-  assert.notEqual(reasons.get(feature), "review", "the runner authors instead of reviewing");
+  assert.equal(reasons.get(feature), "startup", "the runner authors instead of reviewing — an ordinary authoring start");
   assert.equal(feature.state.reviewClaim, undefined, "the idle runner's claim released while held");
   assert.equal(loadRunnerState(root, "feature").reviewClaim, undefined, "the release reached the state file");
+  // The hold lifts part 2d's other half: the owed review the held poll released starts at the
+  // next poll, and its claim renews on the runner that owns it.
+  ctx.reviewsHeld = false;
+  const lifted = await pollRunnerReasons(ctx);
+  assert.equal(lifted.reasons.get(feature), "review", "the review starts once the hold lifts");
+  assert.equal(lifted.reviews.get(feature)?.commit, "aaaa111", "the lifted poll claims the owed entry");
+  assert.deepEqual(
+    feature.state.reviewClaim,
+    { commit: "aaaa111", role: "feature", at: ctx.now },
+    "the claim renews at the lifted poll",
+  );
+});
+
+test("a user-paused role still runs its owed review while its authoring stays paused", async () => {
+  const root = tmpdir("tumwater-scheduling-review-paused-");
+  const feature = fakeRunner("feature", defaultConfig());
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  const roles = new Map([["feature", undefined]]);
+  // The operator's per-role pause (`tumwater pause --role feature`) holds the authoring run —
+  // but a review finishes committed work, so the owed review starts under it, skip.ts's owed
+  // arm ahead of every pause gate.
+  const ctx = schedulingCtx(root, [feature], roles);
+  ctx.pausedRoles = new Set(["feature"]);
+  const paused = await pollRunnerReasons(ctx);
+  assert.equal(paused.reasons.get(feature), "review", "the paused role's owed review still starts");
+  assert.equal(paused.reviews.get(feature)?.commit, "aaaa111");
+  assert.deepEqual(feature.state.reviewClaim, { commit: "aaaa111", role: "feature", at: ctx.now });
+  assert.equal(loadRunnerState(root, "feature").reviewClaim?.commit, "aaaa111", "the claim reached the state file");
+  // The pause keeps holding everything else: once the entry settles, the same paused runner
+  // gets no authoring run — the review is the only thing the pause does not hold.
+  settlePostReview(root, "aaaa111", null);
+  const ctx2 = schedulingCtx(root, [feature], roles);
+  ctx2.pausedRoles = new Set(["feature"]);
+  const after = await pollRunnerReasons(ctx2);
+  assert.equal(after.reasons.get(feature), undefined, "the authoring run stays paused");
+  assert.equal(feature.state.reviewClaim, undefined, "the settled entry's claim released");
 });
 
 test("a claimed entry is not taken by a second runner while the claim lives, and a settled entry releases it", async () => {

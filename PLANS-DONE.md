@@ -5,6 +5,67 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Review as a run, part 2d/5: the scheduler starts owed review runs and the merge pipeline's drain stops starting reviews (planned 2026-12-15 by the plan role; split from part 2b/5 2026-12-15 by the plan role; design in plans/review-as-run.md "When a review run starts"; requires Review as a run part 2c/5 landed; touches src/scheduling/skip.ts src/scheduling/scope.ts src/scheduling/admit.ts src/orchestrator/orchestrator-poll.ts src/orchestrator/orchestrator-scheduling.ts src/orchestrator/orchestrator-launch.ts src/merge/merge-drain.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/runner/runner-state-types.ts docs/invariants.md docs/how-it-works.md test/fixtures/review-run-fixtures.ts test/merge-pipeline.test.ts test/orchestrator-launch.test.ts test/orchestrator-scheduling.test.ts test/post-merge-review.test.ts test/post-merge-review-permit.test.ts) — done 2026-12-15 by the feature role
+
+**Goal.** Owed reviews start from the scheduling pass instead of the drain: a due runner that owns
+a reviewable entry runs that review next, ahead of new work, and `drainPostReviews` stops starting
+reviews entirely. This is the second half of the cutover "Review as a run, part 2c/5" began — the
+two halves are atomic together (the flag's constraint), and this part is the one that deletes the
+drain's review start.
+
+**Approach.**
+- **Ownership and priority.** In the scheduling pass (scheduling.ts's `isEligible`/`fairOrder`,
+  skip.ts's `skipRunner`, scope.ts's `buildSchedulingScope`), a runner that is due and owns a
+  reviewable entry runs that review next, ahead of new work and regardless of its min-run gap.
+  "Owns" means the entry's author runner id when it exists and is enabled, else any enabled
+  instance of its base role, else any enabled non-director role. "Reviewable" means `unreviewed`
+  — the queue's own selection, which keeps honoring the transient backoff clock INV-BT6 pins —
+  and not held by `reviewHeldNow` (orchestrator-poll.ts). When reviews are held, the runner
+  authors instead.
+- **The holds.** A review run is held by `runStartHeld` (restart, disk) like any run, but not by
+  the operator pause or the budget cap, matching today's drain.
+- **The cross-poll claim.** The scheduling pass records its choice on the runner state at
+  selection: a claimed-commit field (new on `RunnerState`, src/runner/runner-state-types.ts) set
+  when the pass picks the entry, read by the next poll's selection so no second runner takes it,
+  and cleared when the review run begins (`reviewRunPhase`'s `reviewing` supersedes it) or when
+  the claim is released — the runner no longer owns the entry, or the hold lifted in favor of
+  authoring. `runner.state.reviewing` alone cannot be the claim: it is set only when the run
+  begins, after the permit grant, so a review parked at the semaphore would leave its entry
+  unclaimed.
+- **The reasons and the admit bypass.** `pollRunnerReasons` (orchestrator-scheduling.ts) returns
+  a `review` reason for a runner holding a claim, and its binder and return shape carry the
+  reviews map; the launch pass (orchestrator-launch.ts) starts the review run through part 2a's
+  arm, and the reason bypasses admit.ts's `claimGroupAdmission` (an unclaimed multi-instance
+  runner is skipped "no-free-entry" today). The permit waits at `VERIFY_TIER` (merge-author.ts),
+  the tier the drain's task rides today.
+- **The drain stops.** `drainPostReviews` stops starting reviews; `startPostReview`'s review half
+  and `admitPostReview` go. The renamed fix-landing slot from part 2c/5 stays serviced.
+- **Invariants.** INV-BT3's **Binds.** in docs/invariants.md drops its `startPostReview` citation
+  (its `reviewMergedCommit` citation stays); any other INV-BT **Binds.** citation this part
+  deletes moves in the same commit to the code that now holds the behavior. The fuller rewrites
+  of INV-BT5/-6/-7/-9 (parts 5/5) and INV-BT8/-10 (part 3/5) stay where the series puts them.
+- **Docs.** docs/how-it-works.md's review paragraph: the scheduling pass starts the review run;
+  the drain only lands fixes.
+
+**Acceptance criteria.**
+- A test with two merged entries by two different roles starts both reviews concurrently, each on
+  its author's runner, each logging `run_start`/`run_end` with `kind: "review"`.
+- A test shows that while the reviewer hold is on, a runner owning a review entry starts an
+  authoring run instead, and starts the review once the hold lifts.
+- A test shows an entry whose author runner is disabled is reviewed by another instance of its
+  base role, and by another role when none is enabled.
+- A test shows a user-paused role still runs its owed review, and an operator abort of that role
+  stops it, with the entry kept with `resume`.
+- The permit tests follow the review to the run: a review run parks for a busy team's next permit
+  ahead of a queued role run, and nothing starts while every permit is busy.
+- Two runners never take the same entry: a poll that claims an entry for a busy runner leaves it
+  claimed on the next poll — no second runner selects it — and a claim whose review never starts
+  is released for the next owner.
+- The drain starts no review: a merged entry's review runs on its author's runner, and
+  `drainPostReviews` leaves the review queue alone.
+
+Touches-list correction (2026-12-15 by the feature role): the merged work took skip.ts, scope.ts and admit.ts but not scheduling.ts — the owed-review arm lives in skipRunner ahead of isEligible's gates, so isEligible and fairOrder needed no change — and the scheduling-side acceptance tests landed in test/orchestrator-scheduling.test.ts, where pollRunnerReasons and the pass's hold-gate tests live, rather than test/scheduling.test.ts, which stayed untouched; the merged work also touched src/merge/merge-drain.ts, test/merge-pipeline.test.ts and test/fixtures/review-run-fixtures.ts, which the plan's list did not name.
+
 ### Extend the keys-only field-list check to the `revert` and `land` commands' `--json` payloads: amend each command's stanza --json clause so its two document forms' top-level keys sit in one annotation-aware brace list each — revert's preview `{ dryRun: true, run, sha, subject, paths, head, primary, applies, dirty }` and revert's ack `{ dryRun: false, run, subject, headSha, beforeSha, followUp }`, land's preview `{ dryRun: true, commits, paths, replay, applies }` and land's ack `{ dryRun: false, steered, beforeSha, headSha, replayed, commits, refNote }` — each list in its emitter's own insertion order and with no conditional slot (every form carries every key it lists unconditionally), then deepEqual each parsed list against the measured payloads' keys in insertion order, one list per form, measured through the same cli() child runs the existing tests use (planned 2026-12-15 by the plan role; standalone — no sibling series; its one shared surface with queue siblings is src/cli/cli-help-text.ts, which the --since entry amends for the report stanza and the archive entry amends for the archive stanza — different topics from the revert and land stanzas this entry amends, so no hunk overlap; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui and their tests — part 4/5's one cli-help-text.ts touch is the reviews topic's prose, not the revert/land topics, and parts 3/5–5/5 are blocked behind 2d/5 anyway; this entry changes no src behavior — the two command modules' sayJson emitters are untouched — only the two help stanzas and two CLI test files; no landed count assertion widens: a grep of test/ and src/ finds no reference to helpTopic("revert") or helpTopic("land") on main and both topics carry zero brace lists today — each command's --json clause is keyless prose — so each topic's two new lists are its first and this entry's new tests own the count assertions; test/help.test.ts names revert and land only in its ALL_COMMANDS list and its retired-name guard reads the whole HELP text, not the topics; a PLANS-DONE grep of the keys-only headings finds no finished plan extending the check to the revert or land payloads — the family's landed entries each took their own command or topic, and the family's remaining unlanded documents are the archive payload and the --since totals, both already planned and in the feature queue; anchors verified at main 076978a8 — sayRevertPreview's sayJson({ dryRun: true, run, sha, subject, paths, head, primary, applies, dirty }) and sayRevertOutcome's sayJson({ dryRun: false, run, subject, headSha, beforeSha, followUp }) (src/cli/cli-revert-command.ts — the file's only two sayJson arms, run carrying the role/run pair the ref resolved from or null), saySteerPreview's sayJson({ dryRun: true, commits, paths, replay, applies }) and saySteerOutcome's sayJson({ dryRun: false, steered, beforeSha, headSha, replayed, commits, refNote }) (src/cli/cli-land-command.ts — the file's only two sayJson arms, each commits row a sha/subject object), the `tumwater revert` and `tumwater land` stanzas' keyless --json clauses — "--json prints the preview or the new head as data" and "--json prints that preview or the merged head as data" — and zero brace spans (src/cli/cli-help-text.ts — both synopses already carry `[--json]`, so no synopsis changes), helpTopic joining each single stanza by exact command match (src/cli/cli-help.ts), test/cli-operators-revert.test.ts's "revert --dry-run --json prints the preview as data and writes nothing" and "revert --json prints the new head as data" tests with their initProject/makeRepo/commitIn seeds and cli() child-run measurement, test/cli-land-command.test.ts's rootWithFeat fixture and its "land --dry-run --json lists the commits, their paths, and a plain fast-forward" and "land --json names the before and after heads, and says the checked-out branch was left in place" tests, parseHelpBraceList in test/helpers/help-brace-lists.ts (its leading-identifier parse covers the `dryRun: true`/`dryRun: false` tokens), assertFieldListDrift in test/helpers/field-list-drift.ts, oneLine in test/helpers/oracles.ts, and docs/cli.md's Steer row — which already names both commands' payload keys in prose accurately (the revert row's preview sha/subject/paths/head/primary/applies/dirty and ack headSha/beforeSha/subject/followUp "each with `dryRun` and the `run` it was resolved from, or `null`"; the land row's dryRun/steered/beforeSha/headSha/replayed/commits/refNote) — so no docs amendment) — done 2026-12-15 by the feature role
 
 **Goal.** `tumwater revert --json` and `tumwater land --json` are how a script reads a revert

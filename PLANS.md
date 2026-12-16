@@ -9,65 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Review as a run, part 2d/5: the scheduler starts owed review runs and the merge pipeline's drain stops starting reviews (planned 2026-12-15 by the plan role; split from part 2b/5 2026-12-15 by the plan role; design in plans/review-as-run.md "When a review run starts"; requires Review as a run part 2c/5 landed; touches src/scheduling/scheduling.ts src/scheduling/skip.ts src/scheduling/scope.ts src/scheduling/admit.ts src/orchestrator/orchestrator-poll.ts src/orchestrator/orchestrator-scheduling.ts src/orchestrator/orchestrator-launch.ts src/merge/merge-post-review-drain.ts src/merge/merge-pipeline.ts src/runner/runner-state-types.ts docs/invariants.md docs/how-it-works.md test/scheduling.test.ts test/orchestrator-launch.test.ts test/post-merge-review.test.ts test/post-merge-review-permit.test.ts)
-
-**Goal.** Owed reviews start from the scheduling pass instead of the drain: a due runner that owns
-a reviewable entry runs that review next, ahead of new work, and `drainPostReviews` stops starting
-reviews entirely. This is the second half of the cutover "Review as a run, part 2c/5" began — the
-two halves are atomic together (the flag's constraint), and this part is the one that deletes the
-drain's review start.
-
-**Approach.**
-- **Ownership and priority.** In the scheduling pass (scheduling.ts's `isEligible`/`fairOrder`,
-  skip.ts's `skipRunner`, scope.ts's `buildSchedulingScope`), a runner that is due and owns a
-  reviewable entry runs that review next, ahead of new work and regardless of its min-run gap.
-  "Owns" means the entry's author runner id when it exists and is enabled, else any enabled
-  instance of its base role, else any enabled non-director role. "Reviewable" means `unreviewed`
-  — the queue's own selection, which keeps honoring the transient backoff clock INV-BT6 pins —
-  and not held by `reviewHeldNow` (orchestrator-poll.ts). When reviews are held, the runner
-  authors instead.
-- **The holds.** A review run is held by `runStartHeld` (restart, disk) like any run, but not by
-  the operator pause or the budget cap, matching today's drain.
-- **The cross-poll claim.** The scheduling pass records its choice on the runner state at
-  selection: a claimed-commit field (new on `RunnerState`, src/runner/runner-state-types.ts) set
-  when the pass picks the entry, read by the next poll's selection so no second runner takes it,
-  and cleared when the review run begins (`reviewRunPhase`'s `reviewing` supersedes it) or when
-  the claim is released — the runner no longer owns the entry, or the hold lifted in favor of
-  authoring. `runner.state.reviewing` alone cannot be the claim: it is set only when the run
-  begins, after the permit grant, so a review parked at the semaphore would leave its entry
-  unclaimed.
-- **The reasons and the admit bypass.** `pollRunnerReasons` (orchestrator-scheduling.ts) returns
-  a `review` reason for a runner holding a claim, and its binder and return shape carry the
-  reviews map; the launch pass (orchestrator-launch.ts) starts the review run through part 2a's
-  arm, and the reason bypasses admit.ts's `claimGroupAdmission` (an unclaimed multi-instance
-  runner is skipped "no-free-entry" today). The permit waits at `VERIFY_TIER` (merge-author.ts),
-  the tier the drain's task rides today.
-- **The drain stops.** `drainPostReviews` stops starting reviews; `startPostReview`'s review half
-  and `admitPostReview` go. The renamed fix-landing slot from part 2c/5 stays serviced.
-- **Invariants.** INV-BT3's **Binds.** in docs/invariants.md drops its `startPostReview` citation
-  (its `reviewMergedCommit` citation stays); any other INV-BT **Binds.** citation this part
-  deletes moves in the same commit to the code that now holds the behavior. The fuller rewrites
-  of INV-BT5/-6/-7/-9 (parts 5/5) and INV-BT8/-10 (part 3/5) stay where the series puts them.
-- **Docs.** docs/how-it-works.md's review paragraph: the scheduling pass starts the review run;
-  the drain only lands fixes.
-
-**Acceptance criteria.**
-- A test with two merged entries by two different roles starts both reviews concurrently, each on
-  its author's runner, each logging `run_start`/`run_end` with `kind: "review"`.
-- A test shows that while the reviewer hold is on, a runner owning a review entry starts an
-  authoring run instead, and starts the review once the hold lifts.
-- A test shows an entry whose author runner is disabled is reviewed by another instance of its
-  base role, and by another role when none is enabled.
-- A test shows a user-paused role still runs its owed review, and an operator abort of that role
-  stops it, with the entry kept with `resume`.
-- The permit tests follow the review to the run: a review run parks for a busy team's next permit
-  ahead of a queued role run, and nothing starts while every permit is busy.
-- Two runners never take the same entry: a poll that claims an entry for a busy runner leaves it
-  claimed on the next poll — no second runner selects it — and a claim whose review never starts
-  is released for the next owner.
-- The drain starts no review: a merged entry's review runs on its author's runner, and
-  `drainPostReviews` leaves the review queue alone.
-
 ### Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "What goes away"; requires Review as a run part 2d/5 landed; touches src/merge/merge-pins.ts src/merge/merge-drain.ts src/merge/merge-pipeline.ts src/merge/merge-post-review-fix.ts src/merge/merge-post-review-drain.ts src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/paths.ts docs/invariants.md test/merge-pins.test.ts test/merge-drain.test.ts test/post-merge-review.test.ts)
 
 **Goal.** Delete the second copy of the merge path. A reviewer's fix should get the same pin
