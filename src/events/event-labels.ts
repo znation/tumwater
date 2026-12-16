@@ -21,6 +21,7 @@ export const EVENT_TYPE_LABELS: Readonly<Record<HarnessEvent["type"], string>> =
   issue_filed: "issue filed",
   remote_ci_failed: "remote CI failed",
   entry_refused: "plan refused",
+  lesson_groomed: "lesson groomed",
   wake: "woke up",
   run_deferred: "run deferred",
   orchestrator_start: "tumwater started",

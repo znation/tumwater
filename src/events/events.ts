@@ -138,6 +138,7 @@ export interface HarnessEvent {
     | "supervisor_exit" // the supervisor gave up without the operator asking: a generation exited with a failure (code/signal, reason when the startup gate names one) or the crash-loop guard tripped — the team is down
     | "paseo_notify_test" // `tumwater paseo test-notify` appended it to prove the Paseo notify route end to end (plans/paseo-plugin.md "The watcher"); deliberately NOT in NOTIFY_EVENT_TYPES, so the orchestrator's notifier never pages it — only `tumwater paseo watch` emits it
     | "state_migrated" // a startup migration moved persisted state to its current name (src/orchestrator/startup-migrations.ts): step, moved (count of changes, not kept collisions; older events may count them), detail (the changes, then any kept collisions); a step that only kept things logs nothing
+    | "lesson_groomed" // the steward retired or replaced a lesson in another role's lessons store (plans/shared-lessons.md "Shared design"): carries store (the groomed store's name), id (the lesson id), action "retired" or "replaced", and by (the caller's store name) — the stores live in untracked state, so the event log is the only record of the edit; deliberately NOT in NOTIFY_EVENT_TYPES, so grooming never pages the operator
     | "warning"; // something is off but the loop continues: message; the stage self-check's outcome warnings (run/run-stage.ts) also carry findings (the finding texts, capped) and, when some stayed open after the fix-up turn, open
   [key: string]: unknown;
 }

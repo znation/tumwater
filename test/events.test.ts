@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { EVENTS_MAX_BYTES, eventsRotationLabel, logEvent, logEventBestEffort, subscribeEvents, warnEventBestEffort } from "../src/events/events.js";
+import { EVENTS_MAX_BYTES, eventsRotationLabel, logEvent, logEventBestEffort, subscribeEvents, TUMWATER_SOURCE, warnEventBestEffort } from "../src/events/events.js";
+import { NOTIFY_EVENT_TYPES } from "../src/events/event-notify.js";
 import { parseEventLine, readEvents, readEventsTailWithEnd } from "../src/events/event-read.js";
 import { followFile } from "../src/files/tail.js";
 import { eventsLogPath } from "../src/paths.js";
@@ -279,4 +280,32 @@ test("a throwing event subscriber does not stop the other subscribers or the eve
   assert.ok(out.includes("boom") && !out.includes("\u001b"), "the surfaced text is sanitized");
   boom();
   watch();
+});
+
+// The lessons-grooming event (PLANS.md "Shared lessons, part 3/4"; plans/shared-lessons.md
+// "Shared design"): the steward's cross-role edit of a role's lessons store. The stores live
+// in untracked state, so this event is the only record of the edit — it carries the groomed
+// store, the lesson id, the action, and the caller. Grooming is routine curation: it stays
+// out of the notify allowlist, so it never pages the operator.
+test("lesson_groomed carries the grooming payload and stays out of the notify allowlist", () => {
+  const dir = tmpdir();
+  logEvent(dir, {
+    source: TUMWATER_SOURCE,
+    type: "lesson_groomed",
+    store: "feature",
+    id: "L3",
+    action: "retired",
+    by: "steward",
+  });
+  const [e] = readEvents(dir);
+  assert.equal(e?.type, "lesson_groomed");
+  assert.equal(e?.source, TUMWATER_SOURCE);
+  assert.equal(e?.store, "feature");
+  assert.equal(e?.id, "L3");
+  assert.equal(e?.action, "retired");
+  assert.equal(e?.by, "steward");
+  assert.ok(
+    !(NOTIFY_EVENT_TYPES as readonly string[]).includes("lesson_groomed"),
+    "grooming never pages the operator",
+  );
 });

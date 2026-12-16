@@ -7,10 +7,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { withThrowingFs } from "./helpers/fs-faults.js";
+import { readEvents } from "../src/events/event-read.js";
 import { ROLE_NOTES_MAX_BYTES, saveRoleNote, validateRoleNote, writeRoleNote } from "../src/roles/role-notes-write.js";
 
 // From dist/test/ this is dist/src/notes-cli.js — the compiled file package.json's second bin.
@@ -625,4 +626,216 @@ test("a stdin read failure exits 1 naming the stdin role, not an empty-prompt me
   } finally {
     fs.closeSync(fd);
   }
+});
+
+/** The steward's team view and cross-role edits (PLANS.md "Shared lessons, part 3/4";
+ * plans/shared-lessons.md "Shared design"), run against notes paths in the shape
+ * roleNotesPath writes — `<root>/.tumwater/state/notes/<role>.md` — so a groomed lesson's
+ * `lesson_groomed` event has its home at `<root>/.tumwater/log/events.jsonl`. Expected store
+ * texts are written literally from the lessons format contract, not by calling the code. */
+
+/** A notes path in the production shape, with its lessons file and the root the events log
+ * lives under. */
+function shapedNotesPath(role: string): { root: string; notesPath: string; lessonsPath: string } {
+  const root = tmpdir();
+  const notesPath = path.join(root, ".tumwater", "state", "notes", `${role}.md`);
+  const lessonsPath = path.join(root, ".tumwater", "state", "notes", "lessons", `${role}.md`);
+  return { root, notesPath, lessonsPath };
+}
+
+/** The local `YYYY-MM-DD` day key `n` days before today — a seed date for the guard tests. */
+function daysAgoKey(n: number): string {
+  const d = new Date(Date.now() - n * 86_400_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** The `YYYY-MM-DD` key three days after a seeded date, derived from the seed with UTC day
+ * arithmetic — the guard's "becomes editable" day, computed from the input, not the code. */
+function editableKey(seed: string): string {
+  return new Date(Date.parse(`${seed}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Plant one lessons store's file, verbatim. */
+function plantStore(lessonsPath: string, text: string): void {
+  fs.mkdirSync(path.dirname(lessonsPath), { recursive: true });
+  fs.writeFileSync(lessonsPath, text);
+}
+
+/** Another role's store file under the notes directory the caller's path names — the file a
+ * `--role <store>` edit addresses. */
+function storeIn(notesPath: string, store: string): string {
+  return path.join(path.dirname(notesPath), "lessons", `${store}.md`);
+}
+
+test("lessons --all lists every store in the lessons directory, grouped by store name, each with its usage line", () => {
+  const { notesPath } = shapedNotesPath("steward");
+  const bugfix = path.join(path.dirname(notesPath), "lessons", "bugfix.md");
+  const feature = path.join(path.dirname(notesPath), "lessons", "feature.md");
+  const bugfixText = "<!-- next: L2 -->\n- L1 (2026-12-10): first lesson\n";
+  const featureText = "<!-- next: L3 -->\n- L1 (2026-12-09): alpha lesson\n- L2 (2026-12-11): beta lesson\n";
+  plantStore(bugfix, bugfixText);
+  plantStore(feature, featureText);
+  const res = run(["lessons", "--all"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  // Name order, the shared usage phrase, and each lesson's own text size — the same lines
+  // `lesson list` prints. The usage byte figure is the planted file's own bytes.
+  assert.equal(
+    res.stdout,
+    `bugfix: lessons store: 1 of 12 lessons, ${Buffer.byteLength(bugfixText, "utf8")} of 2048 bytes\n` +
+      "- L1 (2026-12-10): first lesson (12 bytes)\n" +
+      `feature: lessons store: 2 of 12 lessons, ${Buffer.byteLength(featureText, "utf8")} of 2048 bytes\n` +
+      "- L1 (2026-12-09): alpha lesson (12 bytes)\n" +
+      "- L2 (2026-12-11): beta lesson (11 bytes)\n",
+  );
+});
+
+test("lessons --all prints nothing when the lessons directory does not exist yet", () => {
+  const { notesPath } = shapedNotesPath("steward");
+  const res = run(["lessons", "--all"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "");
+});
+
+test("lessons --all from another role refuses, naming the steward rule", () => {
+  const { notesPath } = shapedNotesPath("feature");
+  const res = run(["lessons", "--all"], notesPath);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /only the steward reads every lessons store/);
+  assert.match(res.stderr, /feature\.md, not steward\.md/);
+  assert.equal(res.stdout, "");
+});
+
+test("a feature caller's --role retire is refused, naming the steward rule, and the store is untouched", () => {
+  const { notesPath, lessonsPath } = shapedNotesPath("feature");
+  const seed = daysAgoKey(5);
+  const text = `<!-- next: L2 -->\n- L1 (${seed}): an old lesson\n`;
+  plantStore(lessonsPath, text);
+  const res = run(["lesson", "retire", "--role", "feature", "L1"], notesPath);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /only the steward/);
+  assert.equal(res.stdout, "");
+  assert.equal(lessonsText(lessonsPath), text, "the store is untouched");
+});
+
+test("a steward retire of a 5-day-old lesson removes it and logs lesson_groomed", () => {
+  const { root, notesPath } = shapedNotesPath("steward");
+  const lessonsPath = storeIn(notesPath, "feature");
+  const seed = daysAgoKey(5);
+  plantStore(lessonsPath, `<!-- next: L3 -->\n- L1 (${seed}): an old lesson\n- L2 (${seed}): a second one\n`);
+  const res = run(["lesson", "retire", "--role", "feature", "L1"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "L1 retired\n");
+  // The lesson is gone; the next-id counter is untouched, and the other lesson stands.
+  const stored = lessonsText(lessonsPath)!;
+  assert.ok(!stored.includes("an old lesson"), stored);
+  assert.ok(stored.includes("- L2 ("), stored);
+  assert.equal(stored.split("\n")[0], "<!-- next: L3 -->", "retire does not advance the next id");
+  // The event log is the only record of the edit: store, id, action, by.
+  const groomed = readEvents(root).filter((e) => e.type === "lesson_groomed");
+  assert.equal(groomed.length, 1);
+  assert.equal(groomed[0]?.store, "feature");
+  assert.equal(groomed[0]?.id, "L1");
+  assert.equal(groomed[0]?.action, "retired");
+  assert.equal(groomed[0]?.by, "steward");
+});
+
+test("a steward retire of a 1-day-old lesson is refused naming the date and the day it becomes editable", () => {
+  const { root, notesPath } = shapedNotesPath("steward");
+  const lessonsPath = storeIn(notesPath, "feature");
+  const seed = daysAgoKey(1);
+  const text = `<!-- next: L2 -->\n- L1 (${seed}): a freshly learned lesson\n`;
+  plantStore(lessonsPath, text);
+  const res = run(["lesson", "retire", "--role", "feature", "L1"], notesPath);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, new RegExp(`L1 is dated ${seed}`));
+  assert.match(res.stderr, new RegExp(`becomes editable ${editableKey(seed)}`));
+  assert.equal(res.stdout, "");
+  assert.equal(lessonsText(lessonsPath), text, "the store is untouched");
+  assert.equal(readEvents(root).filter((e) => e.type === "lesson_groomed").length, 0, "no event for a refusal");
+});
+
+test("a steward retire of a lesson dated exactly 3 days ago is allowed — the guard spans the last 3 days", () => {
+  const { notesPath } = shapedNotesPath("steward");
+  const lessonsPath = storeIn(notesPath, "feature");
+  const seed = daysAgoKey(3);
+  plantStore(lessonsPath, `<!-- next: L2 -->\n- L1 (${seed}): a lesson three days old\n`);
+  const res = run(["lesson", "retire", "--role", "feature", "L1"], notesPath);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "L1 retired\n");
+});
+
+test("a steward --role replace of an old lesson rewrites its text under today and logs the event", () => {
+  const { root, notesPath } = shapedNotesPath("steward");
+  const lessonsPath = storeIn(notesPath, "feature");
+  const seed = daysAgoKey(5);
+  plantStore(lessonsPath, `<!-- next: L2 -->\n- L1 (${seed}): the old text\n`);
+  const res = run(["lesson", "replace", "--role", "feature", "L1"], notesPath, "the groomed text\n");
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stdout, "L1 replaced\n");
+  const stored = lessonsText(lessonsPath)!;
+  assert.match(stored, new RegExp(`- L1 \\(\\d{4}-\\d{2}-\\d{2}\\): the groomed text\\n`), stored);
+  assert.equal(stored.split("\n")[0], "<!-- next: L2 -->", "replace does not advance the next id");
+  const groomed = readEvents(root).filter((e) => e.type === "lesson_groomed");
+  assert.equal(groomed.length, 1);
+  assert.equal(groomed[0]?.action, "replaced");
+  assert.equal(groomed[0]?.store, "feature");
+  assert.equal(groomed[0]?.id, "L1");
+  assert.equal(groomed[0]?.by, "steward");
+});
+
+test("a --role edit of an unknown id refuses naming the store, file unchanged", () => {
+  const { notesPath } = shapedNotesPath("steward");
+  const lessonsPath = storeIn(notesPath, "feature");
+  const seed = daysAgoKey(5);
+  const text = `<!-- next: L2 -->\n- L1 (${seed}): the only one\n`;
+  plantStore(lessonsPath, text);
+  const res = run(["lesson", "retire", "--role", "feature", "L9"], notesPath);
+  assert.equal(res.status, 1);
+  assert.match(res.stderr, /no lesson L9 in the feature store/);
+  assert.equal(lessonsText(lessonsPath), text);
+});
+
+test("a role's lesson add and a steward --role replace on one store concurrently both survive", () => {
+  // The two writers of one store, started together: the role's own add and the steward's
+  // cross-role replace. Every store write takes the per-store lock, so the two read-modify-
+  // writes serialize and neither loses the other's edit — without it, both would read the
+  // same store and the later write would drop the earlier one.
+  const { notesPath: featureNotes, lessonsPath } = shapedNotesPath("feature");
+  const seed = daysAgoKey(5);
+  plantStore(lessonsPath, `<!-- next: L2 -->\n- L1 (${seed}): the old text\n`);
+  // The steward's --role edit must address the SAME store the role owns, so both runs share
+  // one root: the steward's notes sit at this root's notes dir, like the live team's.
+  const root = path.dirname(path.dirname(path.dirname(path.dirname(featureNotes))));
+  const stewardPath = path.join(root, ".tumwater", "state", "notes", "steward.md");
+  const spawnLesson = (
+    notes: string,
+    args: string[],
+    stdin: string,
+  ): Promise<{ status: number | null; stdout: string; stderr: string }> => {
+    const child = spawn(process.execPath, [cli, ...args], {
+      env: { ...process.env, TUMWATER_NOTES_PATH: notes },
+    });
+    return new Promise((resolve, reject) => {
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.on("data", (chunk) => (stdout += String(chunk)));
+      child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
+      child.stdin?.end(stdin);
+    });
+  };
+  return Promise.all([
+    spawnLesson(featureNotes, ["lesson", "add"], "the role's new lesson\n"),
+    spawnLesson(stewardPath, ["lesson", "replace", "--role", "feature", "L1"], "the groomed text\n"),
+  ]).then(([a, g]) => {
+    assert.equal(a.status, 0, a.stderr);
+    assert.equal(g.status, 0, g.stderr);
+    assert.equal(a.stdout, "L2\n", "the add prints its id");
+    assert.equal(g.stdout, "L1 replaced\n");
+    const stored = lessonsText(lessonsPath)!;
+    assert.match(stored, new RegExp(`- L1 \\(\\d{4}-\\d{2}-\\d{2}\\): the groomed text\\n`), stored);
+    assert.match(stored, new RegExp(`- L2 \\(\\d{4}-\\d{2}-\\d{2}\\): the role's new lesson\\n`), stored);
+    assert.equal(stored.split("\n")[0], "<!-- next: L3 -->", "both ids survive: the next id is past both");
+  });
 });

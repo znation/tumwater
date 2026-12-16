@@ -18,11 +18,17 @@
  *   lesson retire <id>   drop it from the store
  *   lesson list      print the stored entries and a lessons-store usage line
  *   (nothing when there are none)
+ *   lessons --all    the steward's team view: every store in the lessons/ directory, grouped by
+ *                   store name, each under its usage line and its lesson lines
+ *   lesson replace --role <store> <id>   the steward's cross-role replace: edit another role's
+ *   lesson retire --role <store> <id>    store (plans/shared-lessons.md "Shared design")
  *
  * The lessons file is the note's typed twin (plans/typed-role-notes.md): the durable lessons
  * a role keeps verbatim, in `<dirname(TUMWATER_NOTES_PATH)>/lessons/<basename>`. The path is
  * derived from the note's, never taken from an argument, so a run can only ever touch its own
- * store. `write` and `clear` touch only the note; `show` prints the lessons,
+ * store — the steward's `--role` forms being the one exception, naming another store inside
+ * that same lessons/ directory (plans/shared-lessons.md "Shared design"). `write` and `clear`
+ * touch only the note; `show` prints the lessons,
  * the usage line, the note's usage line, then the note.
  *
  * Exits 0 on success, 1 on a refusal (empty input, over-cap note or lesson, a lessons store
@@ -33,7 +39,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readTextIfExists } from "./files/files.js";
-import { formatDate } from "./text/datetime.js";
+import { formatDate, daysBetween, pad2 } from "./text/datetime.js";
+import { errCode } from "./errno.js";
+import { logEventBestEffort, TUMWATER_SOURCE } from "./events/events.js";
+import { STATE_DIR } from "./paths.js";
 import { errorMessage, stripTerminalControls } from "./text/text.js";
 import {
   validateRoleNote,
@@ -57,11 +66,111 @@ function lessonsPath(notesPath: string): string {
 }
 
 const USAGE = [
-  "usage: tumwater-notes <write [--file <path>] | show | clear | lesson add | lesson replace <id> | lesson retire <id> | lesson list>",
+  "usage: tumwater-notes <write [--file <path>] | show | clear | lesson add | lesson replace <id> | lesson retire <id> | lesson list | lessons --all>",
   "  write replaces the note with stdin, clear empties it, show prints the lessons, the lessons usage line, the note's usage line, then the note (--file reads <path> instead of stdin)",
   "  lesson add | replace <id> | retire <id> | list manage the role's lessons file beside the note",
+  "  lesson replace --role <store> <id> and lesson retire --role <store> <id> edit another role's store — the steward's alone; a lesson dated within the last 3 days is not groomed, and each edit logs a lesson_groomed event",
+  "  lessons --all prints every store in the lessons/ directory, grouped by store name, each with its usage line — the steward's alone",
   "  the note and its lessons are the files TUMWATER_NOTES_PATH names (the lessons file sits in a lessons/ subdirectory)",
 ].join("\n");
+
+/** The guard span of a cross-role lesson edit, in days (plans/shared-lessons.md "Shared
+ * design"): a lesson dated within the last GROOM_GUARD_DAYS days is not retired or replaced by
+ * another role, so the steward cannot undo what a role has just learned. */
+const GROOM_GUARD_DAYS = 3;
+
+/** The store the team view and the cross-role edits belong to: the basename of the caller's
+ * notes file — the caller's identity, so no new environment variable (plans/shared-lessons.md
+ * "Shared design"). */
+const STEWARD_NOTES_BASENAME = "steward.md";
+
+/** The refusal for a caller whose own notes file is not the steward's: reading every store and
+ * editing another role's store belong to the steward alone. */
+function stewardRule(notesPath: string): string | null {
+  const store = path.basename(notesPath);
+  if (store === STEWARD_NOTES_BASENAME) return null;
+  return `only the steward reads every lessons store or edits another role's lessons — the caller's notes file is ${store}, not ${STEWARD_NOTES_BASENAME}`;
+}
+
+/** The project root a lesson_groomed event belongs to, or null when the notes path does not
+ * sit at the shape roleNotesPath writes (`<root>/.tumwater/state/notes/<role>.md`). The event
+ * log lives under the root and the notes path is the command's only handle on it, so the root
+ * is derived from the path's own directory shape — never an argument, never a new variable. */
+function eventsRoot(notesPath: string): string | null {
+  const notesDir = path.dirname(notesPath);
+  if (path.basename(notesDir) !== "notes") return null;
+  const stateDir = path.dirname(notesDir);
+  if (path.basename(stateDir) !== "state") return null;
+  const teamDir = path.dirname(stateDir);
+  if (path.basename(teamDir) !== STATE_DIR) return null;
+  return path.dirname(teamDir);
+}
+
+/** Another role's lessons store: the same lessons/ sibling the caller's own store sits in,
+ * under the `--role` name. */
+function lessonsStorePath(notesPath: string, store: string): string {
+  return path.join(path.dirname(notesPath), "lessons", `${store}.md`);
+}
+
+/** Why a `--role` store name cannot address a store: empty, a flag that went where the name
+ * belongs, or a path — the name is a basename inside the lessons/ directory, never a route
+ * out of it. */
+function storeNameError(store: string): string | null {
+  if (store === "") return "--role needs a store name (got an empty name) — a name like feature, not a path";
+  if (store.startsWith("--")) {
+    return `--role needs a store name (the next token ${JSON.stringify(store)} is a flag, not a value)`;
+  }
+  if (store.includes("/") || store.includes("\\")) {
+    return `--role needs a store name (got ${JSON.stringify(store)}) — a name like feature, not a path`;
+  }
+  return null;
+}
+
+/** The 3-day guard of a cross-role edit (plans/shared-lessons.md "Shared design"): a lesson
+ * dated within the last GROOM_GUARD_DAYS days is not retired or replaced by another role, so
+ * the steward cannot undo what a role has just learned. The refusal names the lesson's date
+ * and the day it becomes editable. Pure, so the boundary is testable without a clock. */
+function groomGuard(lesson: RoleLesson, today: string): string | null {
+  const ageDays = daysBetween(lesson.date, today);
+  if (ageDays >= GROOM_GUARD_DAYS) return null;
+  return (
+    `${lesson.id} is dated ${lesson.date} — within the last ${GROOM_GUARD_DAYS} days, so the steward ` +
+    `does not retire or replace it; it becomes editable ${dayKeyAfter(lesson.date, GROOM_GUARD_DAYS)}`
+  );
+}
+
+/** The `YYYY-MM-DD` key `days` calendar days after a key — the day a guarded lesson becomes
+ * editable. Whole days added on a UTC midnight make the month/year edges exact; formatDate
+ * cannot render this instant (a UTC midnight is the previous local day west of UTC), so the
+ * key is re-rendered from the UTC parts. */
+function dayKeyAfter(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const t = new Date(Date.UTC(y!, m! - 1, d! + days));
+  return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}`;
+}
+
+/** Log one `lesson_groomed` event for a cross-role edit (plans/shared-lessons.md "Shared
+ * design"): store, id, action and by — the stores live in untracked state, so the event log is
+ * the only record of the edit. Best-effort: an unwritable log warns on stderr instead of
+ * failing an edit that already landed. A notes path outside `<root>/.tumwater/state/notes/`
+ * has no log to name, and the warning says the edit stands without the event. */
+function logGroomed(notesPath: string, store: string, id: string, action: "retired" | "replaced"): void {
+  const root = eventsRoot(notesPath);
+  if (root === null) {
+    process.stderr.write(
+      `could not log the lesson_groomed event: ${notesPath} is not a <root>/${STATE_DIR}/state/notes notes path — the edit stands, the event does not\n`,
+    );
+    return;
+  }
+  logEventBestEffort(root, {
+    source: TUMWATER_SOURCE,
+    type: "lesson_groomed",
+    store,
+    id,
+    action,
+    by: path.basename(notesPath, ".md"),
+  });
+}
 
 /** Read the child's stdin to EOF as UTF-8. Throws a clean Error naming the read's role
  * when the fd cannot be read (a pipe error, an fd opened on a directory, a TTY with no
@@ -236,8 +345,10 @@ function lessonAdd(args: string[], lp: string, date: string): number {
 
 /** `lesson replace <id>` [verbatim replace branch]: require exactly one id (arity 2, the
  * guard moves with its mode); then read stdin, refuse empty input, rewrite the lesson keeping
- * its id and today's date, print `<id> replaced`, exit 0. */
-function lessonReplace(args: string[], lp: string, date: string): number {
+ * its id and today's date, print `<id> replaced`, exit 0. The `--role` form moves the edit to
+ * another role's store under the steward rule and the 3-day guard (lessonReplaceRole). */
+function lessonReplace(args: string[], lp: string, date: string, notesPath: string): number {
+  if (args[2] === "--role") return lessonReplaceRole(args, notesPath, date);
   const id = args[2];
   if (id === undefined || args.length > 3) return refuse(USAGE);
   let text: string;
@@ -256,9 +367,38 @@ function lessonReplace(args: string[], lp: string, date: string): number {
   return 0;
 }
 
+/** `lesson replace --role <store> <id>` [the steward's cross-role replace]: the shared
+ * preamble (groomTarget), the 3-day guard, then the replacement text from stdin — the same
+ * validation and locked write the role's own replace runs through — and the lesson_groomed
+ * event (plans/shared-lessons.md "Shared design"). */
+function lessonReplaceRole(args: string[], notesPath: string, date: string): number {
+  const groom = groomTarget(args, notesPath);
+  if (groom === null) return 1;
+  const guard = groomGuard(groom.lesson, date);
+  if (guard !== null) return refuse(guard);
+  let text: string;
+  try {
+    text = readStdin("the lesson").trim();
+  } catch (err) {
+    return refuse(errorMessage(err));
+  }
+  if (text === "") return refuse("nothing to replace — pipe the lesson's full replacement text");
+  try {
+    replaceRoleLesson(groom.target, groom.lesson.id, text, date);
+  } catch (err) {
+    return refuse(errorMessage(err));
+  }
+  logGroomed(notesPath, groom.store, groom.lesson.id, "replaced");
+  process.stdout.write(`${groom.lesson.id} replaced\n`);
+  return 0;
+}
+
 /** `lesson retire <id>` [verbatim retire branch]: require exactly one id (arity 2, the guard
- * moves with its mode); then drop the lesson and print `<id> retired`, exit 0. */
-function lessonRetire(args: string[], lp: string): number {
+ * moves with its mode); then drop the lesson and print `<id> retired`, exit 0. The `--role`
+ * form moves the edit to another role's store under the steward rule and the 3-day guard
+ * (lessonRetireRole). */
+function lessonRetire(args: string[], lp: string, date: string, notesPath: string): number {
+  if (args[2] === "--role") return lessonRetireRole(args, notesPath, date);
   const id = args[2];
   if (id === undefined || args.length > 3) return refuse(USAGE);
   try {
@@ -267,6 +407,113 @@ function lessonRetire(args: string[], lp: string): number {
     return refuse(errorMessage(err));
   }
   process.stdout.write(`${id} retired\n`);
+  return 0;
+}
+
+/** `lesson retire --role <store> <id>` [the steward's cross-role retire]: the shared preamble
+ * (groomTarget), the 3-day guard, then the locked drop the role's own retire runs through —
+ * and the lesson_groomed event (plans/shared-lessons.md "Shared design"). */
+function lessonRetireRole(args: string[], notesPath: string, date: string): number {
+  const groom = groomTarget(args, notesPath);
+  if (groom === null) return 1;
+  const guard = groomGuard(groom.lesson, date);
+  if (guard !== null) return refuse(guard);
+  try {
+    retireRoleLesson(groom.target, groom.lesson.id);
+  } catch (err) {
+    return refuse(errorMessage(err));
+  }
+  logGroomed(notesPath, groom.store, groom.lesson.id, "retired");
+  process.stdout.write(`${groom.lesson.id} retired\n`);
+  return 0;
+}
+
+/** One store a `--role` edit addresses: the store name, its file, and the lesson to groom. */
+interface GroomTarget {
+  store: string;
+  target: string;
+  lesson: RoleLesson;
+}
+
+/** The shared preamble of the two `--role` forms: arity, the steward rule, the store-name
+ * check, the target store's read, and the lesson's existence. Refuses on the first failure
+ * (returning null — the callers exit 1 with the refusal already on stderr); returns the groom
+ * target when every guard passes. The 3-day guard and the write itself stay with the callers,
+ * which differ in what they do with the lesson. */
+function groomTarget(args: string[], notesPath: string): GroomTarget | null {
+  const store = args[3];
+  const id = args[4];
+  if (store === undefined || id === undefined || args.length > 5) {
+    refuse(USAGE);
+    return null;
+  }
+  const rule = stewardRule(notesPath);
+  if (rule !== null) {
+    refuse(rule);
+    return null;
+  }
+  const nameError = storeNameError(store);
+  if (nameError !== null) {
+    refuse(nameError);
+    return null;
+  }
+  const target = lessonsStorePath(notesPath, store);
+  let found: RoleLesson | undefined;
+  try {
+    found = readRoleLessons(target).lessons.find((l) => l.id === id);
+  } catch (err) {
+    refuse(`could not read the ${store} lessons: ${errorMessage(err)}`);
+    return null;
+  }
+  if (found === undefined) {
+    refuse(`no lesson ${id} in the ${store} store — tumwater-notes lessons --all shows the stored ids`);
+    return null;
+  }
+  return { store, target, lesson: found };
+}
+
+/** `lessons --all` [the steward's team view]: every store in the notes directory's lessons/
+ * subdirectory, in name order, each under its usage line (the same lessonsUsagePhrase figures
+ * `lesson list` and the run prompt print) with its lesson lines — terminal controls stripped
+ * at the display boundary, as `show` and `lesson list` strip them. A missing lessons/
+ * directory reads as no stores recorded, printing nothing; a symlink or other non-regular file
+ * at a `.md` name is not a store to list (readRoleLessons never follows it, INV-G3); a
+ * malformed store refuses the whole view, like `lesson list` refuses its own read. */
+function cmdLessonsAll(args: string[], notesPath: string): number {
+  if (args.length !== 2 || args[1] !== "--all") return refuse(USAGE);
+  const rule = stewardRule(notesPath);
+  if (rule !== null) return refuse(rule);
+  const dir = path.join(path.dirname(notesPath), "lessons");
+  let names: string[];
+  try {
+    names = fs.readdirSync(dir).filter((name) => name.endsWith(".md")).sort();
+  } catch (err) {
+    // No lessons/ directory yet is no stores recorded, not a failure.
+    if (errCode(err) === "ENOENT") return 0;
+    return refuse(`could not read the lessons directory: ${errorMessage(err)}`);
+  }
+  for (const name of names) {
+    const file = path.join(dir, name);
+    let st: fs.Stats;
+    try {
+      st = fs.lstatSync(file);
+    } catch {
+      continue; // Raced away between the readdir and the stat.
+    }
+    if (!st.isFile()) continue;
+    const store = name.slice(0, -".md".length);
+    let read: { nextId: number; lessons: RoleLesson[] };
+    try {
+      read = readRoleLessons(file);
+    } catch (err) {
+      return refuse(`could not read the ${store} lessons: ${errorMessage(err)}`);
+    }
+    const usage = roleLessonUsage(read.lessons, read.nextId);
+    process.stdout.write(`${store}: lessons store: ${lessonsUsagePhrase(usage)}\n`);
+    for (const l of read.lessons) {
+      process.stdout.write(stripTerminalControls(`${roleLessonListLine(l)}\n`));
+    }
+  }
   return 0;
 }
 
@@ -303,8 +550,8 @@ function cmdLesson(args: string[], notesPath: string): number {
   const lp = lessonsPath(notesPath);
   const date = formatDate(new Date());
   if (sub === "add") return lessonAdd(args, lp, date);
-  if (sub === "replace") return lessonReplace(args, lp, date);
-  if (sub === "retire") return lessonRetire(args, lp);
+  if (sub === "replace") return lessonReplace(args, lp, date, notesPath);
+  if (sub === "retire") return lessonRetire(args, lp, date, notesPath);
   if (sub === "list") return lessonList(args, lp);
   return refuse(USAGE);
 }
@@ -326,6 +573,8 @@ function main(): number {
       return cmdClear(flag, notesPath);
     case "lesson":
       return cmdLesson(args, notesPath);
+    case "lessons":
+      return cmdLessonsAll(args, notesPath);
     default:
       process.stderr.write(`${USAGE}\n`);
       return 2;

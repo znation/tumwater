@@ -103,6 +103,11 @@ const EVENT_MESSAGE_FAMILY: Record<HarnessEvent["type"], EventMessageFamily> = {
   build_check: checkWaitEventMessage, dep_install: checkWaitEventMessage, slot_wait: checkWaitEventMessage, provider_wait: checkWaitEventMessage, check_wait: checkWaitEventMessage,
   // warning family (warningEventMessage)
   warning: warningEventMessage,
+  // The lessons-grooming event (plans/shared-lessons.md "Shared design"): the steward's
+  // cross-role edit of a role's lessons store, rendered from its payload — one sentence over
+  // four fields, so no family builder earns a home for it, like the notify-test line below.
+  lesson_groomed: (e) =>
+    `${textOr(e.by)} groomed ${textOr(e.store)}'s lesson ${textOr(e.id)} (${e.action === "replaced" ? "replaced" : "retired"})`,
   // The Paseo notify-test event (plans/paseo-plugin.md "The watcher"): `tumwater paseo
   // test-notify` appends it to prove the notify route, so its line is static — nothing in
   // the payload varies, and no family builder earns a home for one sentence.

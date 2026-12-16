@@ -34,32 +34,6 @@ Today a role's lessons live in untracked state and reach only that role.
 - protected-edits tests: a feature-role LESSONS.md edit is refused, a steward edit passes, a
   steward edit with 13 lessons is refused naming the 12-lesson cap.
 
-### Shared lessons, part 3/4: the steward can read every role's lessons and retire or rewrite another role's lesson older than 3 days (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/notes-cli.ts src/roles/role-notes-write.ts src/events/events.ts src/events/event-notify.ts docs/cli.md docs/how-it-works.md test/notes-cli.test.ts test/events.test.ts)
-
-**Goal.** Give the steward the reads and writes it needs to groom the per-role stores, with
-guards so grooming cannot fight a role that has just learned something.
-
-**Approach.**
-- `tumwater-notes lessons --all` prints every store in the `lessons/` directory beside
-  `TUMWATER_NOTES_PATH`, grouped by store name, each with its usage line.
-- `lesson replace --role <store> <id>` and `lesson retire --role <store> <id>` edit another
-  store. All three are allowed only when the caller's own note is the steward's (the basename
-  of `TUMWATER_NOTES_PATH` is `steward.md`); any other caller is refused, naming the rule.
-- Refuse a `--role` retire or replace of a lesson dated within the last 3 days, naming its date
-  and the day it becomes editable.
-- Every lessons-store write, the role's own included, takes a per-store lock (src/concurrency/
-  lock.ts's `withLock`), so the steward and the store's role cannot lose each other's edit.
-- Each `--role` edit logs a `lesson_groomed` event: store, id, action (`retired` or
-  `replaced`), by. Add it to the events union with its description, and leave it out of
-  notifications.
-
-**Acceptance criteria.**
-- notes-cli tests: `lessons --all` lists two planted stores; a feature caller's `--role` retire
-  is refused; a steward retire of a 5-day-old lesson removes it and logs `lesson_groomed`; a
-  steward retire of a 1-day-old lesson is refused naming the date.
-- A test runs a role's `lesson add` and a steward `--role` replace on one store concurrently and
-  both edits survive.
-
 ### Shared lessons, part 4/4: the steward grooms the lessons — promotes a lesson two roles hold, removes the copies, prunes the rest — from a one-line digest in its prompt (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" and "Shared design"; requires Shared lessons part 2/4 and Shared lessons part 3/4 landed; touches src/roles/role-catalog.ts src/prompt/prompt.ts src/run/run-prompt.ts docs/how-it-works.md test/prompt-steward.test.ts test/run-prompt.test.ts)
 
 **Goal.** The steward keeps every lesson in one place and keeps the stores below their caps.

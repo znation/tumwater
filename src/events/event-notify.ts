@@ -41,6 +41,10 @@ export const NOTIFY_EVENT_TYPES = [
   "supervisor_exit", // the supervisor gave up — the team is down; paged from the supervisor process by notifyTeamDown, since no orchestrator is left to hear it
 ] as const satisfies readonly HarnessEvent["type"][];
 
+// `lesson_groomed` (the steward's cross-role lesson edit, plans/shared-lessons.md "Shared
+// design") is deliberately not on the list: grooming visibility rides the event log, not the
+// operator's pager — a groomed lesson is routine curation, not a hold or a failure.
+
 type NotifyEventType = (typeof NOTIFY_EVENT_TYPES)[number];
 
 /** Same-type events within this gap spawn the command at most once per gap: a burst of

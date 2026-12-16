@@ -150,6 +150,9 @@ const STATE_CHANGE_CLASSIFICATION: Record<
   backend_binary: null,
   opencode_free_model_billed: null,
   image_reroute: null,
+  // The steward's cross-role lesson edit (plans/shared-lessons.md "Shared design"): a
+  // grooming act on untracked state, not a harness state change the digest replays.
+  lesson_groomed: null,
 };
 
 /** The event types the digest replays — the classification table's function entries, derived from

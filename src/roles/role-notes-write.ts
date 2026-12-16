@@ -9,7 +9,9 @@
  */
 
 import fs from "node:fs";
+import path from "node:path";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
+import { withStateLock } from "../concurrency/lock.js";
 import { errCode } from "../errno.js";
 import { gotSuffix } from "../text/text.js";
 import { didYouMean, suggestClosest } from "../text/suggest.js";
@@ -322,39 +324,57 @@ export function parseRoleLessonsText(text: string): { nextId: number; lessons: R
   return parseRoleLessons(text);
 }
 
+/** The per-store lock every lessons-store write takes (plans/shared-lessons.md "Shared
+ * design"): `<lessons dir>/<basename>.lock`, beside the store it guards. A store now has two
+ * writers — the role that owns it and the steward grooming it across roles — so every
+ * read-modify-write, the role's own included, runs under this lock and the two cannot lose
+ * each other's edit. withStateLock is src/concurrency/lock.ts's sync state-file mutex (the
+ * literal-protocol twin of withLock) and creates the lock's parent first, so the first writer
+ * needs no pre-created directory. The lock directory sits in the lessons/ subdirectory whose
+ * `.md`-only walk (status-role-notes.ts) never mistakes it for a store. */
+function lessonsLockPath(lessonsPath: string): string {
+  return path.join(path.dirname(lessonsPath), `${path.basename(lessonsPath)}.lock`);
+}
+
 /** Add one lesson with the store's next id, validated against the count cap and the per-lesson
  * byte cap (validateRoleLesson). The whole-file byte cap is enforced by writeRoleLessons when
- * the store is written, so this method does not re-check it. The file is rewritten atomically.
+ * the store is written, so this method does not re-check it. The read-modify-write runs under
+ * the store's per-store lock (lessonsLockPath). The file is rewritten atomically.
  * Returns the new lesson's id. Throws with the count, per-lesson, or whole-file wording on
  * refusal; the file is left untouched. */
 export function addRoleLesson(lessonsPath: string, text: string, date: string): string {
-  const { nextId, lessons } = readRoleLessons(lessonsPath);
-  if (lessons.length >= ROLE_LESSONS_MAX_COUNT) {
-    throw new Error(`lessons full (${lessons.length}/${ROLE_LESSONS_MAX_COUNT}): retire or replace one first — ${lessonsUsageLine(lessons, nextId)}`);
-  }
-  const stripped = stripLessonLabel(text);
-  const error = validateRoleLesson(stripped);
-  if (error) throw new Error(error);
-  const id = `L${nextId}`;
-  const after = [...lessons, { id, date, text: stripped }];
-  writeRoleLessons(lessonsPath, nextId + 1, after);
-  return id;
+  return withStateLock(lessonsLockPath(lessonsPath), () => {
+    const { nextId, lessons } = readRoleLessons(lessonsPath);
+    if (lessons.length >= ROLE_LESSONS_MAX_COUNT) {
+      throw new Error(`lessons full (${lessons.length}/${ROLE_LESSONS_MAX_COUNT}): retire or replace one first — ${lessonsUsageLine(lessons, nextId)}`);
+    }
+    const stripped = stripLessonLabel(text);
+    const error = validateRoleLesson(stripped);
+    if (error) throw new Error(error);
+    const id = `L${nextId}`;
+    const after = [...lessons, { id, date, text: stripped }];
+    writeRoleLessons(lessonsPath, nextId + 1, after);
+    return id;
+  });
 }
 
 /** Replace one lesson's text, keeping its id and taking `date` as its new date. Refuses an
- * unknown id. The file is rewritten atomically. */
+ * unknown id. The read-modify-write runs under the store's per-store lock (lessonsLockPath).
+ * The file is rewritten atomically. */
 export function replaceRoleLesson(lessonsPath: string, id: string, text: string, date: string): void {
-  const { nextId, lessons } = readRoleLessons(lessonsPath);
-  const i = lessons.findIndex((l) => l.id === id);
-  if (i === -1) {
-    throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
-  }
-  const stripped = stripLessonLabel(text);
-  const error = validateRoleLesson(stripped);
-  if (error) throw new Error(error);
-  const next = [...lessons];
-  next[i] = { id, date, text: stripped };
-  writeRoleLessons(lessonsPath, nextId, next);
+  withStateLock(lessonsLockPath(lessonsPath), () => {
+    const { nextId, lessons } = readRoleLessons(lessonsPath);
+    const i = lessons.findIndex((l) => l.id === id);
+    if (i === -1) {
+      throw new Error(`no lesson ${id} to replace — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
+    }
+    const stripped = stripLessonLabel(text);
+    const error = validateRoleLesson(stripped);
+    if (error) throw new Error(error);
+    const next = [...lessons];
+    next[i] = { id, date, text: stripped };
+    writeRoleLessons(lessonsPath, nextId, next);
+  });
 }
 
 /** Empty a role's lessons store: every lesson is dropped, but the next-id counter is kept so
@@ -363,16 +383,21 @@ export function replaceRoleLesson(lessonsPath: string, id: string, text: string,
  * so the caller can rely on "the file exists and is empty" afterwards. The file is rewritten
  * atomically. */
 export function clearRoleLessons(lessonsPath: string): void {
-  const { nextId } = readRoleLessons(lessonsPath);
-  writeRoleLessons(lessonsPath, nextId, []);
+  withStateLock(lessonsLockPath(lessonsPath), () => {
+    const { nextId } = readRoleLessons(lessonsPath);
+    writeRoleLessons(lessonsPath, nextId, []);
+  });
 }
 
 /** Retire one lesson, dropping it. Its id is never reused: the next-id counter is untouched,
- * so a later add takes a fresh id, not the retired one's. */
+ * so a later add takes a fresh id, not the retired one's. The read-modify-write runs under
+ * the store's per-store lock (lessonsLockPath). */
 export function retireRoleLesson(lessonsPath: string, id: string): void {
-  const { nextId, lessons } = readRoleLessons(lessonsPath);
-  if (!lessons.some((l) => l.id === id)) {
-    throw new Error(`no lesson ${id} to retire — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
-  }
-  writeRoleLessons(lessonsPath, nextId, lessons.filter((l) => l.id !== id));
+  withStateLock(lessonsLockPath(lessonsPath), () => {
+    const { nextId, lessons } = readRoleLessons(lessonsPath);
+    if (!lessons.some((l) => l.id === id)) {
+      throw new Error(`no lesson ${id} to retire — tumwater-notes lesson list shows the stored ids${didYouMean(suggestClosest(id, lessons.map((l) => l.id)))}`);
+    }
+    writeRoleLessons(lessonsPath, nextId, lessons.filter((l) => l.id !== id));
+  });
 }

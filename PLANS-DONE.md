@@ -5,6 +5,50 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Shared lessons, part 3/4: the steward can read every role's lessons and retire or rewrite another role's lesson older than 3 days (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/notes-cli.ts src/roles/role-notes-write.ts src/events/events.ts src/events/event-notify.ts src/events/event-labels.ts src/events/event-format.ts src/failure/failure-state-change.ts docs/cli.md docs/how-it-works.md test/notes-cli.test.ts test/events.test.ts) — done 2026-12-16 by the feature role
+
+**Built 2026-12-16.** Four anchor corrections, each checked against the build:
+- The per-store lock is `withStateLock` — src/concurrency/lock.ts's sync state-file mutex, the
+  literal-protocol twin of `withLock` — wrapped around addRoleLesson / replaceRoleLesson /
+  retireRoleLesson / clearRoleLessons in src/roles/role-notes-write.ts, so every writer (the
+  notes command, `tumwater role --clear-lessons` / `--retire-lesson`, the dashboard drawer)
+  serializes on `<lessons dir>/<store>.lock`. Every write caller is synchronous, so withLock's
+  async shape was not reachable from any of them; the acquire/release protocol is the same one.
+- The events union's exhaustive tables force three files the entry did not name: a new type
+  needs a label (src/events/event-labels.ts), a message line (src/events/event-format.ts) and a
+  failure-digest classification (src/failure/failure-state-change.ts — classified null: grooming
+  is not a state change the digest replays). They join the touches list.
+- The `lesson_groomed` event's root is derived from TUMWATER_NOTES_PATH's own shape
+  (`<root>/.tumwater/state/notes/`), the command's only handle on the project; a path outside
+  that shape keeps the edit and warns on stderr that the event has no home.
+- The 3-day guard refuses a `--role` edit whose lesson is dated less than 3 days ago (today,
+  yesterday, the day before); the day it becomes editable is the lesson's date + 3 days. A
+  lesson dated exactly 3 days ago is groomable.
+
+**Goal.** Give the steward the reads and writes it needs to groom the per-role stores, with
+guards so grooming cannot fight a role that has just learned something.
+
+**Approach.**
+- `tumwater-notes lessons --all` prints every store in the `lessons/` directory beside
+  `TUMWATER_NOTES_PATH`, grouped by store name, each with its usage line.
+- `lesson replace --role <store> <id>` and `lesson retire --role <store> <id>` edit another
+  store. All three are allowed only when the caller's own note is the steward's (the basename
+  of `TUMWATER_NOTES_PATH` is `steward.md`); any other caller is refused, naming the rule.
+- Refuse a `--role` retire or replace of a lesson dated within the last 3 days, naming its date
+  and the day it becomes editable.
+- Every lessons-store write, the role's own included, takes a per-store lock (src/concurrency/
+  lock.ts's `withLock`), so the steward and the store's role cannot lose each other's edit.
+- Each `--role` edit logs a `lesson_groomed` event: store, id, action (`retired` or
+  `replaced`), by. Add it to the events union with its description, and leave it out of
+  notifications.
+
+**Acceptance criteria.**
+- notes-cli tests: `lessons --all` lists two planted stores; a feature caller's `--role` retire
+  is refused; a steward retire of a 5-day-old lesson removes it and logs `lesson_groomed`; a
+  steward retire of a 1-day-old lesson is refused naming the date.
+- A test runs a role's `lesson add` and a steward `--role` replace on one store concurrently and
+  both edits survive.
+
 ### Shared lessons, part 1/4: every policy scan prints how to fix its offenders, not only the rule it enforces (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" step 2; touches src/build/policy-offenders.ts test/policy-offenders.test.ts test/comment-width.test.ts test/vocabulary.test.ts test/retired-names.test.ts test/final-newline.test.ts test/exports.test.ts test/design-doc-headers.test.ts test/live-archive-duplicates.test.ts test/invariants-doc.test.ts test/glossary-table-sync.test.ts test/help-brace-list-readers.test.ts test/stray-placeholders.test.ts test/repo-fixtures.test.ts test/archive-heading-duplicates.test.ts) — done 2026-12-15 by the feature role
 
 **Goal.** A run that trips a policy scan learns the fix from the failure itself. Today the scans
