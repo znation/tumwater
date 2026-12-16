@@ -683,3 +683,36 @@ test("an insert-only conflict that stacks a pasted archive heading onto main's s
   assert.ok(doc.includes("The main copy of the widget count."), "main's own copy survives");
   assert.ok(doc.includes("The newest thing."), "main's newer entry survives");
 });
+
+test("a change whose whole content was the pasted archive copy merges as an empty amended commit", async () => {
+  // The --allow-empty arm's reason: once the repair drops the pasted copy the rebased tree is
+  // byte-identical to main's, so the amend empties the commit — git refuses that without
+  // --allow-empty, and the pure-duplicate change would strand on an unmerged commit instead of
+  // converging on main with an empty diff.
+  const root = await initializedRepo();
+  fs.writeFileSync(path.join(root, "PLANS-DONE.md"), archiveText([archiveEntry(OLD_TITLE, "The old thing.")]));
+  commitIn(root, "seed the archive");
+  const wt = await ensureWorktree(root, "improve", "main");
+  advanceMain(root, "PLANS-DONE.md", archiveText([archiveEntry(OLD_TITLE, "The old thing."), archiveEntry(WIDGET_TITLE, "The main copy of the widget count.")]));
+  // The branch's only content is the pasted copy — no other file, no other line.
+  fs.writeFileSync(
+    path.join(wt, "PLANS-DONE.md"),
+    archiveText([archiveEntry(WIDGET_TITLE, "The replayed copy of the widget count."), archiveEntry(OLD_TITLE, "The old thing.")]),
+  );
+  commitIn(wt, "pure-duplicate paste");
+  const { ctx } = makeCtx(root);
+
+  const result = await mergeToMain(ctx, wt, "pure-duplicate paste");
+
+  assert.equal(result, "changed", "the pure-duplicate change converges on main, it never blocks");
+  const doc = fs.readFileSync(path.join(root, "PLANS-DONE.md"), "utf8");
+  assert.equal(
+    doc.split(`### ${WIDGET_TITLE}`).length - 1,
+    1,
+    "main's archive holds the heading once — the replayed copy was dropped",
+  );
+  assert.ok(!doc.includes("The replayed copy of the widget count."), "the pasted copy is gone");
+  assert.ok(doc.includes("The main copy of the widget count."), "main's own copy survives");
+  assert.equal(mainSha(root), headSha(wt), "main fast-forwarded to the empty amended head");
+  assert.equal(eventsOfType(root, "merged").length, 1, "the merge is still one merged event");
+});
