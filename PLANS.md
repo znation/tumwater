@@ -33,6 +33,60 @@ considered and set aside on purpose, and every state change is dated so stalenes
 - No existing test is edited and no src behavior changes: the gui-endpoints, gui-client-team, backlog-commit and docs-cli-steer-backlog-drawer suites pass untouched alongside the new file.
 - If the seam reveals drift on arrival, the drifting side is fixed in the same change and the commit body names the side fixed.
 
+### Join the Settings view's Brief card saveBrief POST to the very handleBriefEdit the live server routes to: a new test drives the settingsScope rig's saveBrief with the textarea's text, deep-equals the recorded ask { path: "/api/brief", body: { prompt } }, feeds the recorded body through fakeReq(JSON.stringify(body)) into handleBriefEdit over captureJson over an initializedRepo root, asserts the filing the client's ask produced lands on disk — README.md's prompt block carrying the posted text and the one commit "tumwater(operator): Edit brief" on the checkout's branch with the tree clean — and the served 200 documents deep-equal { file: "README.md", changed: true, committed: true, branch: "main" } and, for the same prompt served again, { file: "README.md", changed: false, committed: false, branch: null } with HEAD unmoved — then answers the served documents back into the rig's postJson and asserts the painted flashes read the served documents' own fields — "Brief saved (committed to main)" off the changed-true/committed-true document, "Brief unchanged" off the same document spread changed false, and "Brief saved" off it spread committed false — so a one-sided shape change reddens this file instead of silently degrading the card's save path (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's brief-save POST surface: the landed config-write entry (test/gui-client-settings-config-write-payload.test.ts) joined the Settings view's config-set/config-unset POST pair, the in-flight composer entry joins the composer's /api/prompt and /api/prompt-role POSTs and the pending backlog-file entry (branch c2da091, test/gui-client-backlog-file-payload.test.ts) joins the Backlog card's New form /api/backlog-file POST — this entry is the family's brief-card join, and both of those name "the brief card's saveBrief POST" a future candidate this entry takes; the landed brief/principles entry (PLANS-DONE.md) joined the GET /api/brief and GET /api/principles reads, a GET join, none feeds a recorded client POST ask into the handler the browser posts to; the pins each cover a different half and no test joins them: the client side is pinned in test/gui-client-settings.test.ts — "the Brief card: built by the view, filled esc'd, saved with the textarea's text" deep-equals the recorded ask against { path: "/api/brief", body: { prompt: "new text" } } and cycles four hand-built replies through the flash wording but never feeds a recorded ask into the handler — while the served side is pinned self-referentially in test/gui-endpoints.test.ts's "POST /api/brief replaces the prompt and commits on main; refusals leave the file and history alone", which posts hand-built bodies ({ prompt: "new idea" }) through handleBriefEdit over captureJson and deep-equals the served documents against its own seeds — plus test/docs-cli-steer-git.test.ts's "the Settings Brief card edits the brief the same way", which deep-equals the recorded ask over a hand-built textarea value — so renaming `prompt` in handleBriefEdit's requireStringField read (src/gui/gui-operator-commands.ts) and updating the gui-endpoints pin the way a one-sided change would leaves the card posting { prompt } into a handler reading undefined, answering 400 on every save with the brief never replaced — with both suites green; renaming the "/api/brief" path string in saveBrief's postJson leaves the recorded ask and the route table disagreeing; renaming `changed`, `committed` or `branch` in handleBriefEdit's sendJson and updating the endpoint pin degrades the flashes — the changed rename paints "Brief saved" over an unchanged brief, the committed rename never names the branch, the branch rename paints "committed to undefined" — each with every suite green; a PLANS-DONE grep for "brief-write", "settings-brief" and "saveBrief" finds no seam entry — the hits are the brief/principles GET text-payload entry and the docs-steer entries, none a POST join; the handler's 400 refusals (empty, over BRIEF_TEXT_MAX_CHARS, marker-bearing), the no-brief-file arm and saveBrief's flashError catch stay pinned in isolation (test/gui-endpoints.test.ts, test/gui-client-settings.test.ts) and out of scope; independent of the in-flight composer entry (whose build creates test/gui-client-composer-payload.test.ts) and of the pending backlog-file entry (whose build creates test/gui-client-backlog-file-payload.test.ts) — this entry creates test/gui-client-settings-brief-write-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main ad95f99d — saveBrief in src/ui/gui/gui-client-settings-cards.ts's settings-cards region: postJson("/api/brief", { prompt: form.querySelector("textarea").value }) with the showFlash(!d.changed ? "Brief unchanged" : d.committed ? "Brief saved (committed to " + d.branch + ")" : "Brief saved") and its flashError catch; handleBriefEdit's readPostBody('{"prompt": "…"}') → requireStringField(res, body, "prompt", "the full replacement brief") → editBriefText → badRequest or sendJson 200 { file, changed, committed, branch } (src/gui/gui-operator-commands.ts, re-exported from src/gui/gui-endpoint-commands.ts, routed as POST /api/brief in src/gui/gui-routes.ts); editBriefText's trim-empty guard, BRIEF_TEXT_MAX_CHARS and PROMPT_START/PROMPT_END guards, briefPath/replaceBriefText under withPrimaryWorktreeLock, commitOperatorBacklogEdit with stampedSubject("operator", "Edit brief") and baseBranchName (src/brief/brief-edit.ts, src/brief/brief.ts); the settingsScope rig — the ["panel-build", "err-message", "settings-view", "settings-cards", "format"] chain with its saveBrief name and the injected postJson/showFlash recorders (test/gui-client-settings.test.ts), narrowed to one name by the config-write file's writeScope over clientScope (test/gui-client-settings-config-write-payload.test.ts, test/helpers/gui-client-scope.ts); initializedRepo's "A test project." README brief seed, sh/assertClean (test/fixtures/repo-fixtures.ts), readBrief (src/brief/brief.ts), fakeReq/captureJson (test/fakes/fake-res.ts), and the recorded-ask→handler→answer-back pattern of the landed config-write entry))
+
+**Goal.** The Settings view's Brief card is the operator's door to the project brief: saveBrief
+posts the textarea's text to POST /api/brief, the served 200's `changed`/`committed`/`branch`
+fields build the flash ("Brief unchanged", "Brief saved (committed to <branch>)", "Brief saved"),
+and the handler replaces README.md's prompt block and commits it as "tumwater(operator): Edit
+brief" — the same writer as `tumwater brief --file`. The client side is pinned against a
+hand-built reply (test/gui-client-settings.test.ts), the served side against hand-built bodies
+(test/gui-endpoints.test.ts, test/docs-cli-steer-git.test.ts), but no test feeds the body
+saveBrief actually posts into handleBriefEdit — a field rename on either side leaves every suite
+green while every save answers 400 or every flash degrades. This entry is the brief-save POST
+seam pin, sibling to the landed config-write entry (the POST family's first join).
+
+**Approach.**
+- New test test/gui-client-settings-brief-write-payload.test.ts (test-only; creates the file,
+  edits none, no src change).
+- Rig: the settingsScope rig of test/gui-client-settings.test.ts narrowed to saveBrief the way
+  test/gui-client-settings-config-write-payload.test.ts's writeScope narrows to saveSetting and
+  clearSetting — clientScope over ["panel-build", "err-message", "settings-view",
+  "settings-cards", "format"] with ["saveBrief"], the injected postJson stand-in recording
+  { path, body } and answering from a queue of served documents, and a showFlash recorder.
+- Request direction: drive saveBrief with a form stand-in whose querySelector("textarea")
+  answers { value: "Steered from the dashboard." } — the docs-steer pin's wording — and
+  deep-equal the recorded ask against { path: "/api/brief", body: { prompt: "Steered from the
+  dashboard." } }.
+- Serve direction: feed the recorded body through fakeReq(JSON.stringify(body)) into
+  handleBriefEdit over captureJson over an initializedRepo root (its README.md carries the
+  "A test project." brief block); assert the served 200 deep-equals { file: "README.md",
+  changed: true, committed: true, branch: "main" }, readBrief(root).prompt equals the posted
+  text, git log -1 --format=%s equals "tumwater(operator): Edit brief", and the tree is clean;
+  serve the same body again and assert the 200 deep-equals { file: "README.md", changed: false,
+  committed: false, branch: null } with HEAD unmoved (the endpoint pin's no-op arm, read through
+  the recorded ask).
+- Answer-back: queue the served documents back through the rig's postJson stand-in and assert the
+  painted flashes read them — the changed-true/committed-true document paints "Brief saved
+  (committed to main)", the same document spread changed false paints "Brief unchanged", and the
+  same document spread committed false paints "Brief saved" — so the flash wording is pinned to
+  the served document's own fields, not a hand-built literal.
+
+**Acceptance criteria.**
+- The new file passes: the recorded ask deep-equals { path: "/api/brief", body: { prompt: "Steered
+  from the dashboard." } }; the served documents deep-equal the handler's own sendJson over the
+  recorded body; the on-disk filing carries the posted prompt inside README.md's prompt block and
+  the single "tumwater(operator): Edit brief" commit with a clean tree.
+- The answer-back flashes deep-equal ["Brief saved (committed to main)", "Brief unchanged",
+  "Brief saved"] for the served document and its changed-false / committed-false spreads.
+- The drifts the entry exists for redden it: the `prompt` parse rename with the gui-endpoints pin
+  updated the way a one-sided change would, the "/api/brief" path-string rename, and the
+  `committed` rename in sendJson — each confirmed during the build and restored.
+- The existing pins stay green: test/gui-client-settings.test.ts's Brief-card literals,
+  test/gui-endpoints.test.ts's POST /api/brief pin and test/docs-cli-steer-git.test.ts's docs pin
+  are untouched — the change's diff is the one new test file plus this PLANS.md entry.
+- tsc clean and the project's declared check passes.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
