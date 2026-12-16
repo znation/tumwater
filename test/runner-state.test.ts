@@ -13,7 +13,7 @@ import {
   stateSkipReason,
   zeroCounters,
 } from "../src/runner/runner-state.js";
-import { allLiveClaims, loadRunnerState } from "../src/runner/runner-state-load.js";
+import { allLiveClaims, loadRunnerState, reviewingRuns } from "../src/runner/runner-state-load.js";
 import { isTeamPaused, pauseTeam, resumeTeam } from "../src/team/team-state.js";
 import { orchestratorAlive, readOrchestratorInfo } from "../src/team/team-orchestrator-info.js";
 import { dailyCost, todayStamp } from "../src/budget/budget.js";
@@ -796,4 +796,64 @@ test("stateSkipReason ranks a pending resume above backoff, and idle below both"
   assert.equal(stateSkipReason({ backoffSeconds: 30 }), "backoff");
   // Neither: idle.
   assert.equal(stateSkipReason({ backoffSeconds: 0 }), "idle");
+});
+
+// INV-BR2: a run the previous process died in leaves its markers on disk — beginRun's save
+// persists the running reservation with the review markers around it, and applyRunOutcome's
+// run-end clearing never ran. The RoleRunner constructor heals the file it loads (best-effort),
+// because the observers read the markers from disk: reviewingRuns annotates the reviews card
+// and `tumwater reviews` with the in-flight review, and a role that never runs again — paused,
+// disabled, or a CLI read after the crash — would otherwise keep a dead run's "reviewing"
+// label alive forever.
+
+/** Seed a state file the way a hard-killed run leaves it: the running reservation with the
+ * review markers around it. `ended` is the last run's end stamp — older than the start when
+ * the run died mid-run, at the start when the flag is an ended run's leftover reservation. */
+function seedDeadRunState(dir: string, role: string, ended: number): void {
+  const file = statePath(dir, role);
+  ensureParentDir(file);
+  fs.writeFileSync(
+    file,
+    JSON.stringify({
+      role,
+      running: true,
+      phase: "review",
+      reviewing: "abc1234",
+      lastRunStartedAt: 5_000,
+      lastRunEndedAt: ended,
+    }),
+  );
+}
+
+test("a run the previous process died in leaves no reviewing marker on disk after construction", () => {
+  const dir = tmpdir();
+  seedDeadRunState(dir, "feature", 1_000); // ended before the start: the run died mid-run
+  // The ghost the observers read before any runner constructs: the file claims a live review.
+  assert.equal(reviewingRuns(dir).get("abc1234")?.runner, "feature");
+  makeRoleRunner(dir, "feature");
+  const onDisk = loadRunnerState(dir, "feature");
+  assert.equal(onDisk.running, false);
+  assert.equal(onDisk.resumePending, true); // the clock's verdict rides the healed file too
+  assert.equal(reviewingRuns(dir).get("abc1234"), undefined);
+});
+
+test("an ended run's leftover running reservation heals on disk without a resume", () => {
+  const dir = tmpdir();
+  seedDeadRunState(dir, "feature", 5_000); // ended AT the start: not an interruption (2026-12-13)
+  assert.equal(reviewingRuns(dir).get("abc1234")?.runner, "feature");
+  makeRoleRunner(dir, "feature");
+  const onDisk = loadRunnerState(dir, "feature");
+  assert.equal(onDisk.running, false);
+  assert.notEqual(onDisk.resumePending, true);
+  assert.equal(reviewingRuns(dir).get("abc1234"), undefined);
+});
+
+test("constructing a runner over a state with no dead-run marker writes nothing to disk", () => {
+  const dir = tmpdir();
+  const file = statePath(dir, "clean");
+  ensureParentDir(file);
+  fs.writeFileSync(file, JSON.stringify({ role: "clean", lastRunEndedAt: 1_000 }));
+  const before = fs.readFileSync(file, "utf8");
+  makeRoleRunner(dir, "clean");
+  assert.equal(fs.readFileSync(file, "utf8"), before);
 });

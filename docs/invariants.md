@@ -5356,6 +5356,28 @@ leaves the poll running" and "a claim release that cannot be saved warns and lea
 the saves still land when the disk is fine: "a released claim is saved to disk before the runner runs
 again" and "a sibling held by an unclaimed mid-entry runner records claim-hold, cleared once admitted".
 
+### INV-BR2: a dead run's persisted running marker heals on disk when its role's runner is constructed
+
+**Guarantee.** When a RoleRunner is constructed and the state file it loaded holds `running: true`,
+the constructor clears `running` and `parkedSince` in memory, sets `resumePending` for a non-director
+role whose clock says the run died mid-run (a start newer than the last end), and persists the healed
+state best-effort — a failed save warns once and construction goes on. Construction is the one point
+that knows the flag is dead: every RoleRunner site builds only when the process holds no runner for
+that role (the orchestrator's startup, config-live's syncRunners, merge-author's resolveAuthor), and
+the repo-wide team lease keeps one orchestrator per repository, so no live run can own the file there.
+Observers that read the state files — `reviewingRuns`, the derivation the Post-merge reviews card and
+`tumwater reviews` annotate with the in-flight review — therefore never name a run the previous process
+died in, however long the role waits without running again (paused, disabled, or a CLI read after the
+crash). A construction over a state with no dead-run marker writes nothing.
+
+**Binds.** `src/runner/runner.ts` (the RoleRunner constructor), `src/runner/runner-state.ts`
+(`saveRunnerStateBestEffort`), `src/runner/runner-state-load.ts` (`reviewingRuns`).
+
+**Pinned by.** `test/runner-state.test.ts` — "a run the previous process died in leaves no reviewing
+marker on disk after construction", "an ended run's leftover running reservation heals on disk
+without a resume" and "constructing a runner over a state with no dead-run marker writes nothing to
+disk".
+
 ## Post-merge reviews: post-review.json never throws out of the merge drain, and a commit is never reviewed over a diff git could not produce
 
 ### INV-BT1: a torn post-review.json entry is dropped

@@ -171,11 +171,21 @@ export class RoleRunner {
     // same on disk — pi session and worktree edits in place — so resume it the same way.
     // A persisted flag from a launch-pass reservation of an ENDED run is not an
     // interruption (BUGS.md 2026-12-13): the clock tells the two apart.
-    if (this.state.running && role !== DIRECTOR_ROLE && interruptedMidRun(this.state)) {
+    const persistedRunning = this.state.running === true;
+    if (persistedRunning && role !== DIRECTOR_ROLE && interruptedMidRun(this.state)) {
       this.state.resumePending = true;
     }
     this.state.running = false;
     this.state.parkedSince = undefined;
+    // Heal the FILE too, best-effort: observers read the markers from disk (reviewingRuns
+    // annotates the reviews card and `tumwater reviews` with the in-flight review), and a
+    // role that runs again never — paused, disabled, or a CLI read after a crash — would
+    // otherwise leave the dead run's markers there forever, a "reviewing" label no live
+    // run backs. Construction is the one point that knows the flag is dead: every
+    // RoleRunner site builds only when this process holds no runner for the role (the
+    // orchestrator's startup, config-live's syncRunners, merge-author's resolveAuthor),
+    // and the repo-wide team lease keeps one orchestrator, so no live run owns the file.
+    if (persistedRunning) saveRunnerStateBestEffort(this.root, this.state);
   }
 
   private save(): void {
