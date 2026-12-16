@@ -35,10 +35,9 @@ export interface InFlightMerge {
 }
 
 /** The per-poll state the pipeline reads from the scheduler, resolved once by the poll loop.
- * The scheduler keeps WHEN to drain (after the gates; the startHeld gate applies to the
- * no-role post-merge review drain only — the reviewer hold parks no named entry, so no role
- * start, verify or landing waits on the reviewer); merge-drain.ts owns HOW — one gate-then-merge
- * task per kept pin. */
+ * The scheduler keeps WHEN to drain (after the gates; the reviewer hold parks no named entry —
+ * no role start, verify or landing waits on the reviewer); merge-drain.ts owns HOW — one
+ * gate-then-merge task per kept pin. */
 export interface MergePipelineContext {
   root: string;
   mainBranch: string;
@@ -64,13 +63,12 @@ export interface MergePipelineContext {
   /** The director's config (the live config unless a used-up window moved it to its fallback). */
   directorConfig: TumwaterConfig;
   /** The scheduler's start gate for new work (a pending restart, a disk hold, or the reviewer
-   * hold), read by the merge drain before it starts a kept pin's gate-then-merge task and by
-   * the post-merge review drain: a task queued before the hold must not start a gate mid-drain
-   * or into the storm; its entry stays queued for the next drain. The reviewer hold parks only
-   * the no-role form — the post-merge review drain, which calls startHeld() with no role —
-   * never a named entry: no role start, verify or landing waits on the reviewer. `role` names
-   * the entry's authoring role; a caller that cannot name one (the post-review drain) passes
-   * no argument. */
+   * hold), read by the merge drain before it starts a kept pin's gate-then-merge task: a task
+   * queued before the hold must not start a gate mid-drain or into the storm; its pin stays
+   * queued for the next drain. The reviewer hold parks only the no-role form — the reviewHeld
+   * hook (merge-drain.ts), which a failed gate review's in-place retry waits on — never a
+   * named entry: no role start, verify or landing waits on the reviewer. `role` names the
+   * entry's authoring role; a caller that cannot name one passes no argument. */
   startHeld(role?: string): boolean;
 }
 

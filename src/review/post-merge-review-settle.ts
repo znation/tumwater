@@ -28,8 +28,8 @@ export interface PostReviewSettleHooks {
   fileDropped(entry: PostReview, detail: string): Promise<void>;
 }
 
-/** How a dropped review's BUGS.md entry is settled, written into the entry itself. The drain
- * settles the review, so it never runs again and no later failure can lift a bugfix
+/** How a dropped review's BUGS.md entry is settled, written into the entry itself. The dropped
+ * review is settled for good, so it never runs again and no later failure can lift a bugfix
  * wait-for-the-next-failure note: on 2026-10-29/30 seven entries were parked that way after
  * their commits had been checked, and every open bug ended up held. */
 const DROPPED_REVIEW_CLOSE =

@@ -162,10 +162,10 @@ export class ModelCheckGate {
    * model request (unansweredRuns), start every due probe, and return (and keep for the start
    * gate) the roles that wait — exactly the runners whose next run's pair is not verified
    * (no exemption: a role runs on its own pair, so a failed pair holds only the roles on it).
-   * The reviewer's verdict parks the no-role post-merge review drain, not roles: review is
+   * The reviewer's verdict parks the owed post-merge review runs, not roles: review is
    * post-merge ("Every commit is verified on main"), so no role start, verify or landing waits
-   * on it — the drain reads it through `reviewHeld()`. Publishes the `modelChecks` block when
-   * it changed. */
+   * on it — the orchestrator's reviewHeldNow reads it through `reviewHeld()`. Publishes the
+   * `modelChecks` block when it changed. */
   poll(input: ModelCheckPollInput): ReadonlySet<string> {
     const now = this.now();
     const runSeams = new Map<RoleRunner, ResolvedModelConfig>();
@@ -187,10 +187,10 @@ export class ModelCheckGate {
   }
 
   /** Whether the reviewer's pair has not answered its last check — the orchestrator ORs this
-   * into the post-merge review drain's hold (with the reviewer's provider hold), so a failed
-   * or still-checking reviewer pair parks only the drain, never a role start, verify or
-   * landing (review runs after the merge; docs/how-it-works.md's review section). False while
-   * review is off. */
+   * into the review-start hold (reviewHeldNow, with the reviewer's provider hold and its
+   * model-load pair hold), so a failed or still-checking reviewer pair parks only the owed
+   * post-merge review runs, never a role start, verify or landing (review runs after the
+   * merge; docs/how-it-works.md's review section). False while review is off. */
   reviewHeld(): boolean {
     return this.reviewPair !== null && modelCheckHolds(this.checks[this.reviewPair]);
   }

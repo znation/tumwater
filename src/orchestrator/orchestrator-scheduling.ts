@@ -55,8 +55,8 @@ export async function pollRunnerReasons(
       noteSkip(root, runner, undefined);
       reasons.set(runner, reason);
       // The review reason carries its claimed entry to the launch pass (part 2d); the writing
-      // increment stays authoring-only — a review is not a backlog-writing run, and today's
-      // drain ran reviews beside the instances count, not inside it.
+      // increment stays authoring-only — a review is not a backlog-writing run, and the drain
+      // that once ran reviews ran them beside the instances count, not inside it.
       if (reason === "review") {
         const entry = scope.owedReviews.get(runner);
         if (entry !== undefined) reviews.set(runner, entry);
@@ -70,7 +70,7 @@ export async function pollRunnerReasons(
 
 /** The team-hold key of the reviewer's seam, read from the config merges actually review under
  * (the poll's roleConfig, which a used-up claude window or the cap has moved to a fallback), so
- * a reviewer that left claude no longer parks the no-role post-merge review drain on the claude
+ * a reviewer that left claude no longer parks the owed post-merge review runs on the claude
  * hold — no named entry (start, verify or landing) waits on the reviewer. */
 export function reviewHoldKey(roleConfig: TumwaterConfig): string | undefined {
   return seamHoldKey(reviewRunConfig(roleConfig));
@@ -78,7 +78,7 @@ export function reviewHoldKey(roleConfig: TumwaterConfig): string | undefined {
 
 /** The pair (seamPairName) of the reviewer's seam, read from the same config `reviewHoldKey`
  * reads: the pair scope of the reviewer's provider in the team hold. A standing `model-load`
- * hold that names the reviewer's pair parks the no-role post-merge review drain (the review
+ * hold that names the reviewer's pair parks the owed post-merge review runs (the review
  * run would fail to load the same model), exactly as the provider-wide kinds do via
  * `reviewHoldKey` — no role start, verify or landing waits on the reviewer either way. */
 export function reviewPairKey(roleConfig: TumwaterConfig): string {

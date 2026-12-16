@@ -40,7 +40,7 @@ import { HOUR } from "./helpers/oracles.js";
 
 // The scheduling pass's per-provider hold block (PLANS.md 2026-10-05): a storm at provider P
 // holds the roles whose run model is on P while roles on a healthy provider Q keep running;
-// a hold on the reviewer's provider parks only the post-merge review drain, never a role start
+// a hold on the reviewer's provider parks only the owed post-merge review runs, never a role start
 // (and the unresolvable strong tier no longer reaches this pass); and — the seam the 2026-10-06
 // review called out as untested — a storm, its lift, and the SUBSEQUENT poll run through
 // scheduling end with the previously held role admitted again: a lifted hold never keeps
@@ -685,7 +685,7 @@ test("a deferred maintenance role records its deferral once per episode", async 
   assert.equal(fs.existsSync(file), false, "the unchanged verdict does not rewrite the state file");
 });
 
-test("the reviewer-hold parks only the no-role drain — a named role is never held", async () => {
+test("the reviewer-hold parks only the no-role review runs — a named role is never held", async () => {
   const root = tmpdir("tumwater-scheduling-review-");
   const runners = [fakeRunner("feature", defaultConfig()), fakeRunner("dedupe", defaultConfig())];
   const roleProviders = new Map([
@@ -695,16 +695,16 @@ test("the reviewer-hold parks only the no-role drain — a named role is never h
 
   // A storm on the reviewer's provider while the review gate is on: the scheduling pass carries
   // no reviewer hold at all (every role keeps authoring), and the merge start gate parks only
-  // the no-role post-review drain, never a named entry — so a role's merge starts while the
+  // the no-role review-run starts, never a named entry — so a role's merge starts while the
   // reviewer's provider is held.
   const ctx = schedulingCtx(root, runners, roleProviders);
   const reasonsHeld = await reasonsOf(ctx);
   assert.equal(reasonsHeld.size, 2, "every role's run is admitted; the scheduling pass carries no reviewer hold");
   assert.equal(mergeStartHeld(false, true, "feature"), false, "a role's merge starts while the reviewer's provider is held");
-  assert.equal(mergeStartHeld(false, true), true, "the post-review drain (the no-role startHeld) stays parked while the reviewer's provider is held");
+  assert.equal(mergeStartHeld(false, true), true, "the owed review-run start (the no-role startHeld) stays parked while the reviewer's provider is held");
 
-  // When the review hold lifts, the no-role drain re-opens as before.
-  assert.equal(mergeStartHeld(false, false), false, "the post-review drain resumes once the review hold lifts");
+  // When the review hold lifts, the no-role review-run start re-opens as before.
+  assert.equal(mergeStartHeld(false, false), false, "the owed review-run start resumes once the review hold lifts");
 });
 
 /** Put a directory where the append-only events log belongs: every logEvent under `root`

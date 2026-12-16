@@ -245,7 +245,7 @@ test("a post-merge review's final run is folded into the author's usage and fail
   // lastRateLimit unset and its cost unchanged — maxDailyCostUsd undercounted review spend, and
   // a quota wall on the reviewer never fed the team failure hold. A real RunUsage (the
   // production accounting) makes the fold observable: the run's cost lands in usage.costUsd and
-  // the 429 stamps lastRateLimit, the two things the drain leaves behind.
+  // the 429 stamps lastRateLimit, the two things the fold leaves behind.
   const { root, ctx, host } = setup("VERDICT: approve\n1. fine");
   const author = reviewRunFakeRunner({
     root: host.root,
@@ -265,7 +265,8 @@ test("a post-merge review's final run is folded into the author's usage and fail
   ctx.liveConfig.review = { enabled: true, exemptPaths: ["*.md"], provider: "prov", model: "prov/reviewer" };
   const p = newMergePipeline();
   await settleSlot(ctx, p, startOwedReview(ctx));
-  // The review ran and ended on the 429; the drain keeps the entry uncounted (BUGS.md 2026-11-09).
+  // The review ran and ended on the 429; the settle module keeps the entry uncounted
+  // (BUGS.md 2026-11-09).
   assert.equal(eventsOfType(root, "review_start").length, 1, "the post-merge review ran");
   assert.equal(readPostReviews(root)[0]?.failures ?? 0, 0, "the transient failure is not counted (existing guarantee)");
   // The final run's usage reached the author: its cost, and the 429 stamp under the reviewer seam.
@@ -282,7 +283,7 @@ test("an approving post-merge review ends the entry and logs afterMerge events",
   assert.equal(eventsOfType(root, "review_verdict")[0]?.afterMerge, true);
 });
 
-test("the drain starts no review while its author runner is mid-run, and starts it at the next poll once the author is idle", async () => {
+test("no owed review task starts while its author runner is mid-run, and one starts at the next poll once the author is idle", async () => {
   // The delegated start's one-writer rule (plans/review-as-run.md part 2c): the review runs on
   // the author's runner, so a runner with a run in flight cannot take one without giving the
   // role log two writers — the 2026-11-04 concurrency that rotated a live run's log and filed
@@ -1050,7 +1051,7 @@ test("a verdict-less review past the failure limit drops the entry, warns, and s
 
 test("a dirty BUGS.md skips the dropped-review filing but still drops the review", async () => {
   // A filing problem (here a BUGS.md with uncommitted changes) never prevents the entry from
-  // being dropped and never throws out of the drain.
+  // being dropped and never throws out of the drop path.
   const { root, ctx } = setup(""); // a reviewer that runs but returns no verdict
   fs.appendFileSync(path.join(root, "x.txt"), "more\n");
   sh(root, "git", "add", "--", "x.txt");
@@ -1931,9 +1932,9 @@ test("the post-merge queue keeps the newest settled records and every pending en
 
 // ---------------------------------------------------------------------------
 // The review-run arm (plans/review-as-run.md part 2a): the runner pipeline can run a
-// post-merge review as a run of kind `review`. Nothing in the scheduler or the drain
-// constructs a review run yet (part 2b wires the launch), so these tests drive
-// reviewRunPhase directly over a fixture merged commit: a fake RunnerRunContext whose
+// post-merge review as a run of kind `review`. The scheduling and launch passes start review
+// runs (part 2d wires the launch; test/orchestrator-launch.test.ts covers that path), and these
+// tests drive reviewRunPhase directly over a fixture merged commit: a fake RunnerRunContext whose
 // pi is the only fake — the slot lease, the detached checkout of C, the reviewer seam
 // and the settle are the real ones.
 // ---------------------------------------------------------------------------
@@ -2066,7 +2067,7 @@ test("the review-run arm reviews its merged commit as a run of kind review", asy
   assert.equal(h.state.reviewing, undefined);
   assert.equal(h.state.lastResult, undefined, "a review is not the last result");
   assert.equal(h.state.runs, 1, "the review counted as the runner's run");
-  // The reviewer's final run folded into the run (INV-BT7 — the drain's fold, under a run).
+  // The reviewer's final run folded into the run (INV-BT7 — the review-run arm's fold).
   assert.equal(h.folds.length, 1);
   // The slot released: no lease names the role afterwards.
   assert.ok(

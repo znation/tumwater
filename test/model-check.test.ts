@@ -260,7 +260,7 @@ test("the gate holds a pair's roles until it answers, warns once on failure, and
 
   // Startup: both pairs are probed at once, and every role waits for its own pair's verdict
   // (the reviewer's strong pair is not verified yet, but review is post-merge, so it holds no
-  // role — only the post-merge review drain reads it).
+  // role — only the owed post-merge review runs read it).
   assert.deepEqual([...poll()].sort(), ["director", "feature", "plan"]);
   assert.deepEqual(asked.sort(), ["flintrunner/flint", "hf/deepseek"]);
   assert.deepEqual([...poll()].sort(), ["director", "feature", "plan"], "no second probe while one is in flight");
@@ -307,7 +307,7 @@ test("the gate holds a pair's roles until it answers, warns once on failure, and
   assert.deepEqual(passed.map((e) => [e.pair, e.failures]), [["flintrunner/flint", 2]]);
 });
 
-test("a failed reviewer pair parks only the post-merge review drain, never the roles on verified pairs", async () => {
+test("a failed reviewer pair parks only the owed post-merge review runs, never the roles on verified pairs", async () => {
   const root = makeRepo();
   const config = teamConfig();
   const runners = ["feature", "plan", "director"].map((r) => runner(r, config));
@@ -320,7 +320,7 @@ test("a failed reviewer pair parks only the post-merge review drain, never the r
 
   // Startup: every pair is still checking, so every role waits on its own pair (the reviewer
   // pair, deepseek, is among them but contributes nothing to the held set — review is
-  // post-merge, so it parks only the post-merge review drain).
+  // post-merge, so it parks only the owed post-merge review runs).
   poll();
   assert.deepEqual([...poll()].sort(), ["director", "feature", "plan"], "every still-checking role waits on its own pair");
 
@@ -333,9 +333,10 @@ test("a failed reviewer pair parks only the post-merge review drain, never the r
   await gate.settled();
   assert.deepEqual([...poll()].sort(), ["director", "plan"], "only the roles on the failed strong pair are held; feature on the verified default pair runs");
   assert.equal(gate.held.has("feature"), false, "a failed reviewer pair no longer holds a role on another verified pair");
-  assert.equal(gate.reviewHeld(), true, "the post-merge review drain waits while the reviewer's pair has not answered");
+  assert.equal(gate.reviewHeld(), true, "the owed post-merge review runs wait while the reviewer's pair has not answered");
 
-  // deepseek answers verified on its re-check: its roles run again and the drain runs too.
+  // deepseek answers verified on its re-check: its roles run again and the owed review runs
+  // start too.
   now += 2 * POLICY.retryMs;
   poll();
   answer("hf/deepseek", { ok: true });
@@ -344,7 +345,7 @@ test("a failed reviewer pair parks only the post-merge review drain, never the r
   assert.equal(gate.reviewHeld(), false);
 
   // With review off the reviewer pair is absent: a failed strong pair holds only the roles on
-  // it (plan and director) and the drain is never held. Its own repo: a gate over the repo above
+  // it (plan and director) and no review run is held. Its own repo: a gate over the repo above
   // would seed from the verdict store that team wrote (model-check.ts readModelCheckStore) and
   // probe nothing, which is the restart test's ground, not this one's.
   const rootOff = makeRepo();
@@ -359,7 +360,7 @@ test("a failed reviewer pair parks only the post-merge review drain, never the r
   probersOff.answer("hf/deepseek", { ok: false, reason: "no reply", reply: "", detail: "connect ECONNREFUSED" });
   await gateOff.settled();
   assert.deepEqual([...pollOff()].sort(), ["director", "plan"], "review off: a failed strong pair holds only the roles on it");
-  assert.equal(gateOff.reviewHeld(), false, "review off: there is no reviewer pair, so the drain is never held");
+  assert.equal(gateOff.reviewHeld(), false, "review off: there is no reviewer pair, so no review run is held");
 });
 
 test("the gate re-checks a suspected pair, follows a config edit, and aborts its probes on close", async () => {

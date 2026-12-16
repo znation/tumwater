@@ -466,7 +466,7 @@ export const GUI_CLIENT_REPORT_CHART_JS = String.raw`
   function chartPostMergeRejectionsByRole(data) {
     return roleStackChart(data, "postMergeRejectionsByRole", (n) => plural(n, "post-merge rejection"), countAxis, true);
   }
-  // Dropped post-merge reviews (a review the drain stopped after too many failed runs
+  // Dropped post-merge reviews (a review stopped after too many failed runs
   // without a verdict), per role, drawn the same way. Unlike a rejection, a drop carries
   // no reviewer reasons.
   function chartDroppedReviewsByRole(data) {

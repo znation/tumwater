@@ -235,15 +235,15 @@ interface AtRiskPostReview {
 }
 
 /** The failures count at which a post-merge review is one failed run from being dropped: one
- * below POST_REVIEW_FAILURE_LIMIT, so the drain's drop limit and this at-risk bar cannot drift
- * (the STALE_BUG_DAYS precedent). A review at this bar has as many unreviewed failures as the
- * drain allows before it drops the commit from the queue forever. */
+ * below POST_REVIEW_FAILURE_LIMIT, so the drop limit and this at-risk bar cannot drift (the
+ * STALE_BUG_DAYS precedent). A review at this bar has as many unreviewed failures as the drop
+ * paths allow before they drop the commit from the queue forever. */
 export const POST_REVIEW_AT_RISK_FAILURES = POST_REVIEW_FAILURE_LIMIT - 1;
 
 /** The post-merge reviews one failed run from being dropped, in file (FIFO) order: every entry
  * whose `failures` is at least POST_REVIEW_AT_RISK_FAILURES, each with `commit`, `role`,
  * `summary` and `failures` carried out (a missing failures reads as 0, so it is never at risk).
- * A review that has already been rejected is left out: the drain settles a rejection as
+ * A review that has already been rejected is left out: the settle module settles a rejection as
  * `{ ...entry, rejected }` (it preserves `failures`) and never re-runs it, so a rejected commit
  * is not waiting on a verdict and must not read as one failed run from being dropped.
  * A review that has already landed its fix (`fixed` set) is left out too — it is a settled

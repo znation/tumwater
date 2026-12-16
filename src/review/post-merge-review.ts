@@ -291,8 +291,8 @@ export function unreviewed(e: PostReview): boolean {
   return true;
 }
 
-/** What a post-merge review (`reviewMergedCommit`) found — the verdict the drain settles the
- * entry against, one arm per shape: `approve`/`reject` carry the reviewer's recorded reasons;
+/** What a post-merge review (`reviewMergedCommit`) found — the verdict the review run settles
+ * the entry against, one arm per shape: `approve`/`reject` carry the reviewer's recorded reasons;
  * `fixed` is the reviewer's repair landed as a fix commit (its sha, for the drain to land on
  * main); `exhausted` is a self-fix chain that hit REVISION_BACKSTOP (the surviving findings,
  * the entry cleared); `failed` is a run that ended without a verdict, `infrastructure` when it
@@ -431,9 +431,9 @@ function reviewerSlowFree(root: string, config: TumwaterConfig): boolean {
 }
 
 /** Review the merged commit C: the usual reviewer prompt over `git diff C^ C`, run in a detached
- * checkout of C in `reviewDir`, the directory the caller names and holds — the drain holds the
- * post-review worktree across this call and the settle that may land its fix, a review run holds
- * its own leased slot (plans/review-as-run.md part 1). Logs `review_start` and `review_verdict` /
+ * checkout of C in `reviewDir`, the directory the caller names and holds — a review run holds
+ * its own leased slot across this call and its settle (plans/review-as-run.md part 1). Logs
+ * `review_start` and `review_verdict` /
  * `review_rejected` with `afterMerge: true`. A diff git fails to produce is a failed review with
  * no reviewer run: read as empty, the reviewer approved a commit it never saw. Throws only when
  * git could not start (gitCouldNotStart), which says nothing about C, so the caller keeps the
@@ -450,8 +450,8 @@ export async function reviewMergedCommit(
   const { commit, role } = entry;
   // A reviewer whose own resolved model is a slow free one (typically local) needs the same
   // number of turns as a paid one but runs far slower per turn, so the load stretch alone
-  // (900 s x 2 = 1800 s) kills a *progressing* review mid-run and the drain re-queues it,
-  // burning dead compute per attempt. seamFree judges the reviewer's resolved seam with the
+  // (900 s x 2 = 1800 s) kills a *progressing* review mid-run and the settle keeps the entry
+  // queued, burning dead compute per attempt. seamFree judges the reviewer's resolved seam with the
   // real catalog (offline: a missing models.json reads not-free, the safe direction, so a
   // test config with no model map keeps its pre-floor budget and the existing tests pass
   // unmodified); the `slowReviewer` override forces the verdict for offline tests that must
@@ -504,8 +504,8 @@ export async function reviewMergedCommit(
     if (!verdict) {
       await deleteRef(root, fixRef);
       // A run that ended on a transient provider failure (a 429/quota wall, a backend
-      // failure) is a world failure, not a review content failure: the drain keeps the
-      // entry queued without counting it toward the drop limit or filing a product bug
+      // failure) is a world failure, not a review content failure: the settle module keeps
+      // the entry queued without counting it toward the drop limit or filing a product bug
       // (BUGS.md: a multi-hour Codex quota wall mass-filed one fake entry per commit).
       const infrastructure =
         pi.transientRateLimit ||

@@ -453,8 +453,8 @@ function pollTeamFailureAlarms(states: TeamGateStates, ctx: TeamGatePollCtx) {
   // connection, timeout, 5xx, or model-load backend failure — roles on THAT provider start no
   // new runs until the hold re-opens at its own deadline (Retry-After
   // honored on the rate-limit kind, doubling on a relapse, capped). Roles on a healthy provider
-  // keep running; a hold on the reviewer's provider parks only the no-role post-merge review
-  // drain — it holds no role start, verify or landing (no role waits on a reviewer), so the
+  // keep running; a hold on the reviewer's provider parks only the owed post-merge review
+  // runs — it holds no role start, verify or landing (no role waits on a reviewer), so the
   // scheduling and start passes read no reviewer verdict from this map. The director's runs are
   // exempt, as under the budget gate and the
   // operator pause: an explicit human prompt outranks an autonomous gate, one director run is not

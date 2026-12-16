@@ -161,10 +161,11 @@ function runStartHeld(state: PollState): boolean {
 
 /** The one start-gate rule for merges: a restart/disk hold's `held` counts against every role,
  * while a hold on the reviewer's provider (`reviewHeld`) parks only the entries a caller that
- * names no role admits — the post-merge review drain. A role named (every merge entry) is never
+ * names no role admits — the owed post-merge review runs (reviewStartHeld's start gate and the
+ * reviewHeld retry hook). A role named (every merge entry) is never
  * held by the reviewer: no role start or landing waits on the reviewer. Shared by
- * pollMergeDrain's startHeld and the merge tests, so the production wiring and its coverage
- * cannot drift. */
+ * pollMergeDrain's startHeld, reviewStartHeld and the merge tests, so the production wiring and
+ * its coverage cannot drift. */
 export function mergeStartHeld(held: boolean, reviewHeld: boolean, role?: string): boolean {
   return held || (reviewHeld && role === undefined);
 }
@@ -431,7 +432,7 @@ export function pollGatesAndHolds(
   // part 2/2): it holds exactly the roles on the pairs whose model failed to load, and a
   // role on another model at the same provider keeps running — heldProviders skips that
   // provider, and heldPairs is the pair scope the scheduling and start passes read. A hold
-  // on the reviewer's provider parks only the post-merge review drain, never a role start,
+  // on the reviewer's provider parks only the owed post-merge review runs, never a role start,
   // verify or landing. Key presence in the
   // map is relapse memory, not a hold: heldProviders() reads only standing holds (`until`
   // non-null), so a lifted hold never keeps blocking.
@@ -440,9 +441,9 @@ export function pollGatesAndHolds(
   const teamHeldPairs = heldPairs(gateStates.teamHold);
   // The reviewer's seam is read from the config merges actually review under — the poll's
   // roleConfig, which a used-up claude window or the cap has already moved to a fallback —
-  // so a reviewer that left claude no longer parks the post-merge review drain on the
+  // so a reviewer that left claude no longer parks the owed post-merge review runs on the
   // claude hold. Its PAIR is the model-load scope: a standing model-load hold naming the
-  // reviewer's pair parks the drain, because the review run would fail to load the same
+  // reviewer's pair parks the review runs, because the review run would fail to load the same
   // model — exactly as the provider-wide kinds do via reviewHoldKey.
   const reviewSeamKey = reviewHoldKey(gates.roleConfig);
   const reviewSeamPair = reviewPairKey(gates.roleConfig);
@@ -452,7 +453,7 @@ export function pollGatesAndHolds(
     teamHeldNow,
     teamHeldPairs,
     // `modelCheck.poll` ran above in this same poll, so its verdict is this poll's: the
-    // failed-or-checking reviewer pair parks the drain beside the reviewer's provider hold
+    // failed-or-checking reviewer pair parks the review runs beside the reviewer's provider hold
     // and its model-load pair hold.
     reviewHeldNow: () =>
       liveConfig.review.enabled &&

@@ -329,8 +329,8 @@ export async function runPhase(ctx: RunnerRunContext): Promise<RunOutcome> {
  * verdict through the review settle with the caller's hooks — the two caller-owned acts (landing
  * a fix, filing a dropped review) the settle module owns no business knowing.
  *
- * Nothing in the scheduler or the drain starts a review run yet (part 2b wires the launch), so
- * production behavior is unchanged; tests drive this arm directly. The outcome carries
+ * The scheduling pass claims the owed reviews and the launch pass starts each as a run through
+ * this arm (part 2d wires the launch); tests drive this arm directly too. The outcome carries
  * `reviewCommit`, so the finalize path treats it as a review: the authoring record (lastRunEndedAt,
  * every streak, the yield ring, lastResult, lastSummary, the schedule) is untouched, run_start
  * and run_end carry kind/commit, and the review-run markers (`phase`, `reviewing`) clear at run

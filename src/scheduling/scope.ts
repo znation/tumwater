@@ -100,8 +100,8 @@ export interface SchedulingPassCtx {
   workMergedSince: WorkMergedCache;
   /** The roles the model check holds (src/model-check/model-check-gate.ts): a due role whose
    * next run's pair is not verified waits with the `model-check` skip reason. The reviewer's
-   * verdict is not here — it parks only the no-role post-merge review drain. Absent while the
-   * check is off. */
+   * verdict is not here — reviewHeldNow reads it instead, and it parks only the owed
+   * post-merge review runs (reviewsHeld below). Absent while the check is off. */
   modelCheckHeld?: ReadonlySet<string>;
   /** Whether post-merge reviews are held this poll (orchestrator-poll.ts's reviewHeldNow: the
    * reviewer seam's provider hold, its model-load pair hold, or the model check's reviewer
