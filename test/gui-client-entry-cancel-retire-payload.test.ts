@@ -44,10 +44,10 @@ const PLAN_A = "A (planned 2026-12-16 by the plan role)";
 const PLAN_B = "B (planned 2026-12-16 by the plan role)";
 const BUG_B1 = "b1 (found by qa 2026-12-16)";
 
-// The branch's gone toast — the cancel branch spells it inline and the retire branch shares the
-// release/top/bottom branches' ENTRY_GONE_TOAST text; the stale-title arm below answers a served
-// gone document through both acts and reads this wording off the painted flash.
-const GONE_TOAST = "That entry was already removed or moved — refreshed";
+// The branch's gone toast — the cancel and retire branches share the release/top/bottom
+// branches' ENTRY_GONE_TOAST constant; the stale-title arm below answers a served gone
+// document through both acts and reads this wording off the painted flash.
+const GONE_TOAST = "That entry was removed or moved — refreshed";
 
 /** The real uncommittedTail — the boot region's own function text, extracted from
  * GUI_CLIENT_BOOT_JS's source the way gui-client-backlog-file-payload.test.ts extracts it,

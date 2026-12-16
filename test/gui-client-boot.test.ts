@@ -302,7 +302,7 @@ test("entry-retire toasts a retired plan and the gone refusal, closing the drawe
   };
   assert.ok(toast({ status: "retired", committed: true }).includes("Closed “A” without building it — kept in PLANS.md under Done as retired"));
   assert.ok(toast({ status: "retired", committed: false }).includes("but NOT committed to main (uncommitted in the checkout)"));
-  assert.ok(toast({ status: "gone" }).includes("That entry was already removed or moved — refreshed"));
+  assert.ok(toast({ status: "gone" }).includes("That entry was removed or moved — refreshed"));
 });
 
 test("entry-release posts the release at once for plans and bugs", () => {

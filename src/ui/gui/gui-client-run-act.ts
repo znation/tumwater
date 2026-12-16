@@ -37,9 +37,9 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
     const title = entryTitleAt(file, index);
     return title === undefined ? null : { file, index, title };
   }
-  // The fallback toast the release/top/bottom/edit handlers share: each of their server
-  // responses marks a gone or moved target the same way, so the one line of operator-facing
-  // wording cannot drift among them.
+  // The fallback toast the six entry-action POST branches share (cancel, retire, release,
+  // top, bottom, edit): each of their server responses marks a gone or moved target the
+  // same way, so the one line of operator-facing wording cannot drift among them.
   const ENTRY_GONE_TOAST = "That entry was removed or moved — refreshed";
   // The backlog drawer rows carry their file as "bugs" or "plans"; three other words derive
   // from it — the singular kind the drawer's POST carries, the display filename the toasts name,
@@ -153,7 +153,7 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         closeDrawer();
         return d && d.status === "cancelled"
           ? "Deleted “" + splitTitle(title).title + "” from " + entryFile(file) + " (no record kept)" + uncommittedTail(d) + (d.workingNote ? " — " + d.workingNote : "") + (d.releasedNote ? " — " + d.releasedNote : "")
-          : "That entry was already removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
       return;
     }
@@ -167,7 +167,7 @@ export const GUI_CLIENT_RUN_ACT_JS = String.raw`
         closeDrawer();
         return d && d.status === "retired"
           ? "Closed “" + splitTitle(title).title + "” without " + (kindOf(file) === "bug" ? "fixing it — kept in " + entryFile(file) + " under Fixed" : "building it — kept in " + entryFile(file) + " under Done") + " as retired" + uncommittedTail(d)
-          : "That entry was already removed or moved — refreshed";
+          : ENTRY_GONE_TOAST;
       });
       return;
     }
