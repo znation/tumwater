@@ -5,6 +5,18 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Fixed
 
+### the stage self-check finding "`startPostReview` was removed by this change but is still named at: docs/invariants.md:5362, docs/invariants.md:5404 —…" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15) — fixed 2026-12-15 by the bugfix role
+
+- **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
+- **Finding:** ``startPostReview` was removed by this change but is still named at: docs/invariants.md:5362, docs/invariants.md:5404 — update the mention to the new name, or mark the line retired-name-ok: <why> when it intentionally records the retirement`
+- **Reproduce:** author a change that trips a pre-queue self-check finding the fix-up resolves by reverting the whole change (clean tree); the run ends `no_change` with only the self-check warning carrying the finding.
+- **Cause:** a finding the fix-up could not close was never filed to BUGS.md, so the same finding re-burned the same authoring each run instead of becoming bugfix work.
+- **Fix sketch:** fix the finding's cause — the file and line it names, or the check that raised it — and move this entry to Fixed with a Fix paragraph showing the finding gone.
+
+**Fix.** The finding's cause is already fixed on main, and the finding cannot re-fire there: the two references it names were updated by the merged part 2d/5 repair `c6306384f` — INV-BT3's Binds dropped its `startPostReview` citation and INV-BT5's Binds moved to `src/orchestrator/orchestrator-launch.ts` (`launchOneReview`) — so a grep of `docs/invariants.md` at this run's base (`2c9ad468`) returns zero mentions. The name is retired from source too: its only remaining source mention is the retirement record at src/orchestrator/orchestrator-launch.ts:388, which carries the `retired-name-ok` marker that `staleNameHits` skips, every other mention is backlog or plan record prose that `isRecordProse` skips, and the name is declared nowhere — so no diff against this tree can take `staleNameFindings`' removed-name path (`src/stage/stage-name-checks.ts`), whose finding text now also names the two ways out. The check that raised the finding was right — the finding's source, a reverted Review-as-a-run cutover attempt, genuinely left the citation named — and the entry's stated cause (an unclosed finding never filed) is settled on main as well: since `1d8ea8ae`, `routeRevertedFindings` (`src/run/run-stage.ts`) records a reverted change's findings in the revert ledger (`src/run/self-check-reverts.ts`), holds the claimed plan for the plan role, and files a BUGS.md entry only for a finding that reverted an earlier change.
+
+**Validation gap:** no-repro — the triggering change was reverted before it merged, so the finding lived only in that run's warning event, and by this run the references it named were already updated on main; confirmation was the greps and merged history above, not a test that could fail.
+
 ### the stage self-check finding "the change removes the final newline from: src/merge/merge-post-review-drain.ts" was not closed by the fix-up turn and re-fires each run (filed by tumwater 2026-12-15) — fixed 2026-12-15 by the bugfix role
 
 - **Symptom:** the pre-queue self-check raised this finding on the run's change; the one-turn fix-up could not close it and reverted the whole change instead, so the run ended `no_change` (`selfCheckReverted`) and the finding lived only in the run's warning event.
