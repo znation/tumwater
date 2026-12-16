@@ -17,13 +17,13 @@ import { ensureDetachedWorktree, removeWorktreeDir } from "../git/worktree.js";
  * operator's commit is trusted, and the hourly full check and the next role gates see it as any
  * other main move.
  *
- * Lock discipline (PLAN.md part 1/5): the WHOLE land runs under `withLock(mergeLockDir)`, so a
- * land waits for an in-flight team merge to release the merge lock before it moves main, and no
- * team merge moves main underneath a land in progress. The working-tree fast-forward inside
- * (ffMainToOrWhy's merge arm) takes the primary-worktree lock itself — that is the one lock that
- * must NOT be held for the whole land, because a second acquire of the same non-reentrant
- * file-lock by this process would block until its own timeout. Holding only the merge lock keeps
- * both guarantees without the self-deadlock. */
+ * Lock discipline (PLANS.md, Operator steering part 1/5): the WHOLE land runs under
+ * `withLock(mergeLockDir)`, so a land waits for an in-flight team merge to release the merge
+ * lock before it moves main, and no team merge moves main underneath a land in progress. The
+ * working-tree fast-forward inside (ffMainToOrWhy's merge arm) takes the primary-worktree lock
+ * itself — that is the one lock that must NOT be held for the whole land, because a second
+ * acquire of the same non-reentrant file-lock by this process would block until its own
+ * timeout. Holding only the merge lock keeps both guarantees without the self-deadlock. */
 interface SteerCommit {
   sha: string;
   subject: string;
