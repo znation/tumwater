@@ -457,6 +457,13 @@ interface RunPromptInput {
    * <role-notes> block is omitted; the write instruction is always present. The director
    * never reaches buildRunPrompt, so it never carries either. */
   notes?: string;
+  /** The team's shared lessons (LESSONS.md at the repo root, read by run-prompt.ts): the
+   * tracked store every role's lessons are promoted into (plans/shared-lessons.md "Shared
+   * design"). Passed as its lesson lines (the file's next-id marker dropped — it is internal
+   * and never rides into the prompt), rendered into the <team-lessons> block right before
+   * <role-lessons>; a missing, empty, or unparseable file is passed as undefined, so the block
+   * is omitted. The director prompt carries the same block. */
+  teamLessons?: string;
   /** The role's lessons (roleLessonsPath, read by run-prompt.ts): its own earlier runs'
    * durable conclusions, kept verbatim and dated by tumwater (plans/typed-role-notes.md).
    * Passed as its lesson lines (the file's next-id marker dropped — it is internal and never
@@ -617,6 +624,18 @@ function runEvidenceBlocks(input: RunPromptInput): string[] {
   return parts;
 }
 
+/** The team's shared lessons as shown to it: the tracked LESSONS.md at the repo root, the
+ * team-wide twin of the role's own <role-lessons> block (plans/shared-lessons.md "Shared
+ * design"). Rides only when the file holds lessons; only the steward and director roles edit
+ * the file, so the lead says the steward keeps it and points a run with an amendment at its
+ * reply instead of the file. */
+function teamLessonsBlock(lessons: string): string {
+  return `Lessons the whole team holds — the tracked LESSONS.md at the repo root, kept by the
+steward and director roles; no other role may edit it, so record an amendment or an objection in
+your reply instead of editing the file. Check one before acting on it:
+<team-lessons>\n${lessons.trim()}\n</team-lessons>`;
+}
+
 /** The role's lessons as shown to it: its own earlier runs' conclusions, kept verbatim and
  * dated by tumwater (roleLessonsPath). Rides only when there are stored lessons; the standing
  * instruction to manage them is always present (roleNotesInstruction), so a role's first run
@@ -665,10 +684,12 @@ will still be true and useful in a week into the lessons with
 keeps only this run's state and next step.`;
 }
 
-/** The lessons block (only when there are stored lessons), the role-notes block (only when a
- * note exists), the live backlog state block, and the since-last-run block, in that order. */
+/** The team-lessons block (only when the shared store holds lessons), the lessons block (only
+ * when there are stored lessons), the role-notes block (only when a note exists), the live
+ * backlog state block, and the since-last-run block, in that order. */
 function runNotesBlocks(input: RunPromptInput, day: string): string[] {
   const parts: string[] = [];
+  if (input.teamLessons && input.teamLessons.trim() !== "") parts.push(teamLessonsBlock(input.teamLessons));
   if (input.lessons && input.lessons.trim() !== "") parts.push(roleLessonsBlock(input.lessons, input.lessonsUsage));
   if (input.notes && input.notes.trim() !== "")
     parts.push(roleNotesBlock(input.notes, Boolean(input.backlogIndex), input.notesSavedDay, day, input.notesBytes));
@@ -733,6 +754,11 @@ export function buildDirectorPrompt(
   /** The `<team>` block for the director (src/prompt/team-map.ts). Given, it replaces the sentence
    * about the specialist roles, which the block now states. Omitted: the prompt is unchanged. */
   teamMap?: string,
+  /** The team's shared lessons (LESSONS.md, read by run-prompt.ts), rendered as the
+   * <team-lessons> block right after the principles block — the director has no notes section,
+   * so the block sits with the other standing project guidance. Omitted: no block, exactly as
+   * before the file existed. */
+  teamLessons?: string,
 ): string {
   const identity = teamMap
     ? `You are the "director" role on this project's tumwater team — tumwater runs a team of AI roles that develop the project. The user steers
@@ -746,6 +772,7 @@ implement planned features from PLANS.md and fix bugs from BUGS.md.`;
     ...sharedPreamble(today),
   ];
   if (principles) parts.push(principlesBlock(principles));
+  if (teamLessons && teamLessons.trim() !== "") parts.push(teamLessonsBlock(teamLessons));
   if (backlogIndex) parts.push(backlogIndex);
   parts.push(`The user's request:\n<user-request>\n${userPrompt.trim()}\n</user-request>`);
   parts.push(

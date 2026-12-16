@@ -26,7 +26,7 @@ import { selfcheckDigest } from "../observer/selfcheck-digest.js";
 import { readQaCoverage, renderCoverageBlock } from "../observer/qa-coverage.js";
 import { parityBlockFor } from "../observer/ci-parity.js";
 import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-filings.js";
-import { roleNotesPath, roleLessonsPath } from "../paths.js";
+import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
 import * as path from "node:path";
 import { pathTokens } from "../text/text.js";
 import { isDirectory, readRegularTextOrNull, readTextOrNull, statOrNull } from "../files/files.js";
@@ -35,12 +35,14 @@ import { appendPromptNote, prependPromptNote } from "../text/format.js";
 import {
   ROLE_LESSONS_MAX_BYTES,
   ROLE_NOTES_MAX_BYTES,
+  parseRoleLessonsText,
   readRoleLessons,
   roleLessonUsage,
   roleLessonsText,
   type RoleLessonUsage,
 } from "../roles/role-notes-write.js";
-import { truncateWithNote } from "../text/text.js";
+import { truncateWithNote, errorMessage } from "../text/text.js";
+import { warnEventBestEffort } from "../events/events.js";
 import { renderBacklogStructureBlock, renderDuplicatePlansBlock } from "../backlog/backlog-structure.js";
 import { renderBacklogIndexBlock } from "../backlog/backlog-index.js";
 
@@ -132,6 +134,7 @@ function buildDirectorRunPrompt(
   principles: string,
   check: BuildCheck | undefined,
   backlogIndex: string | undefined,
+  teamLessons: string | undefined,
 ): { prompt: string; userPrompt: string; userPromptFile: string | null; promptId: string | null } | null {
   // A deferred director prompt's `tumwater:not-before` marker line is plumbing
   // (src/inbox/prompt-not-before.ts),
@@ -148,7 +151,7 @@ function buildDirectorRunPrompt(
   const userPrompt = stripNotBeforeMarker(dequeued);
   const userPromptFile = entry?.file ?? null;
   const prompt = buildDirectorPrompt(userPrompt, principles, check, brief, undefined, backlogIndex, backend ?? configForRole(config, DIRECTOR_ROLE).agent, config.roles[DIRECTOR_ROLE]?.instructions,
-    teamMapBlock(teamRoster(config), DIRECTOR_ROLE));
+    teamMapBlock(teamRoster(config), DIRECTOR_ROLE), teamLessons);
   return { prompt, userPrompt, userPromptFile, promptId };
 }
 
@@ -170,6 +173,7 @@ function buildRoleRunPrompt(
   check: BuildCheck | undefined,
   backlogIndex: string | undefined,
   rejectedReview: string | undefined,
+  teamLessons: string | undefined,
 ): { prompt: string; userPrompt: string | null; userPromptFile: string | null; promptId: string | null } {
   const { base, resolved } = resolveRoleForPrompt(config, role);
   const { request, promptFile, promptId } = collectRoleRequest(root, role, preview);
@@ -207,6 +211,7 @@ function buildRoleRunPrompt(
     backlogIndex: assigned ? undefined : backlogIndex,
     notes,
     notesBytes,
+    teamLessons,
     lessons,
     lessonsUsage,
     notesSavedDay,
@@ -370,6 +375,39 @@ function collectDuplicatePlansBlock(root: string, base: string): string | undefi
  * needed, and every other role is untouched. */
 function collectPendingPlansBlock(root: string, base: string): string | undefined {
   return base === "plan" ? renderPendingPlansBlock(root) : undefined;
+}
+/** Files already warned about this process: a malformed LESSONS.md warns once per process,
+ * not once per prompt assembly, so every later run of the process does not re-log the same
+ * broken file. Keyed by file path, so two roots in one process (the tests) do not silence
+ * each other. */
+const teamLessonsWarned = new Set<string>();
+
+/** The team's shared lessons (LESSONS.md at the repo root, paths.ts's teamLessonsPath) as
+ * lesson lines for the <team-lessons> block, or undefined when the file is missing, holds no
+ * lesson, or does not parse. A parse failure warns once per process and renders no block, so a
+ * malformed shared store never fails a run and never rides into a prompt; the merge gate
+ * refuses the malformed file before it reaches main (INV-G7), so this degradation only meets
+ * a hand-edited worktree. A file that parses is at most the store's 2 KB on main (the gate
+ * checks the same caps), but a hand-edited over-cap file is cut with the visible truncation
+ * marker, exactly as the role's own lessons are (readPromptNotes). A symlink reads as absent
+ * (readRegularTextOrNull never follows a symlink out of the worktree, INV-G3's lstat policy):
+ * an untracked link cannot pull an outside file into every run's prompt. */
+function readTeamLessons(root: string, role: string): string | undefined {
+  const file = teamLessonsPath(root);
+  const text = readRegularTextOrNull(file);
+  if (text === null) return undefined;
+  let lessons;
+  try {
+    lessons = parseRoleLessonsText(text).lessons;
+  } catch (err) {
+    if (!teamLessonsWarned.has(file)) {
+      teamLessonsWarned.add(file);
+      warnEventBestEffort(root, role, `LESSONS.md does not parse — no <team-lessons> block this run (${errorMessage(err)})`);
+    }
+    return undefined;
+  }
+  if (lessons.length === 0) return undefined;
+  return truncateWithNote(roleLessonsText(lessons), ROLE_LESSONS_MAX_BYTES, "LESSONS.md");
 }
 /** Read the role's own notes, its lessons, their saved day, and the live backlog state of
  * whatever the notes or lessons name (notes-backlog.ts), returning all in one place. The
@@ -581,6 +619,10 @@ export function assembleRunPrompt(
   // The project's design principles ride along in every prompt — run and director alike — so
   // all roles share one standard of taste. Empty when the repo has no PRINCIPLES.md.
   const principles = readPrinciples(root);
+  // The team's shared lessons ride into every prompt the way the principles do (plans/shared-
+  // lessons.md "Shared design"): the tracked LESSONS.md at the repo root, rendered as the
+  // <team-lessons> block. Missing, empty, or unparseable: no block (readTeamLessons warns once).
+  const teamLessons = readTeamLessons(root, role);
   // The project's resolved check (plans/portability.md §6/7): the prompt names the actual
   // verify command instead of asserting npm. Detection is a handful of stat calls — a
   // per-run recompute keeps a config edit live on the next run.
@@ -602,8 +644,8 @@ export function assembleRunPrompt(
       : undefined;
   const built =
     role === DIRECTOR_ROLE
-      ? buildDirectorRunPrompt(root, config, preview, backend, brief, principles, check, backlogIndex)
-      : buildRoleRunPrompt(root, config, role, state, preview, backend, brief, principles, check, backlogIndex, rejectedReview);
+      ? buildDirectorRunPrompt(root, config, preview, backend, brief, principles, check, backlogIndex, teamLessons)
+      : buildRoleRunPrompt(root, config, role, state, preview, backend, brief, principles, check, backlogIndex, rejectedReview, teamLessons);
   if (built === null) return null;
   return {
     prompt: appendRunEpilogue(root, role, state, built.prompt, built.userPrompt, rejectedReview),

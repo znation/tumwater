@@ -973,6 +973,28 @@ the same kept pin (single-flight)" (two overlapping drains; the gate's check is 
 release file the test never writes until cleanup, so the start count is observable; fails at 2
 without the re-check, passes at 1 with it).
 
+### INV-G7: a role cannot merge a change to LESSONS.md unless it is the director or steward, and the file must parse and stand under the lessons store caps
+
+**Guarantee.** A change that touches LESSONS.md — the tracked shared-lessons store at the repo
+root — from a role whose base is neither `director` nor `steward` is rejected before review —
+md-only diffs included — and flagged at staging for one fix-up turn, with the PRINCIPLES.md
+rule's own wording. A LESSONS.md change from a director or steward is refused too when the file
+does not parse as a lessons store or stands over the store caps (12 lessons, 300 bytes per
+lesson, 2 KB whole file), the refusal naming the cap it hit — so a malformed or over-cap shared
+store never merges and never rides into a run or director prompt. The prompt reader degrades the
+same way on a hand-edited worktree file: no `<team-lessons>` block, and a warning once per
+process.
+
+**Binds.** `src/review/protected-edits.ts`, `src/roles/role-notes-write.ts` (`validateLessonsFile`),
+`src/run/run-prompt.ts` (`readTeamLessons`), `src/paths.ts` (`teamLessonsPath`).
+
+**Pinned by.** `test/protected-edits.test.ts` — "LESSONS.md is editable only by the director and
+steward" and "a steward LESSONS.md edit is refused when the file does not parse or is over a cap";
+`test/run-prompt.test.ts` — "a LESSONS.md at the repo root rides into the run prompt as a
+team-lessons block before the role-lessons block", "the director prompt carries the team-lessons
+block too", "a missing or empty LESSONS.md renders no team-lessons block", and "a LESSONS.md that
+does not parse renders no block and warns once per process".
+
 ## Tumwater owns every commit
 
 ### INV-H1: a run's authoring, SUMMARY follow-up, and stage-fix runs cannot add a commit of their own to the merged history

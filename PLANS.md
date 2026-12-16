@@ -9,31 +9,6 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
-### Shared lessons, part 2/4: a tracked LESSONS.md rides into every run and director prompt as a `<team-lessons>` block, and only the steward and director may edit it (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/prompt/prompt.ts src/run/run-prompt.ts src/review/protected-edits.ts src/roles/role-notes-write.ts src/paths.ts docs/how-it-works.md docs/invariants.md test/run-prompt.test.ts test/protected-edits.test.ts)
-
-**Goal.** One home for a lesson every role needs, read by all of them, with history and review.
-Today a role's lessons live in untracked state and reach only that role.
-
-**Approach.**
-- LESSONS.md sits at the repo root. It uses the role store's format and caps (`<!-- next:
-  L<n> -->`, then `- L<n> (YYYY-MM-DD): text`; 12 lessons, 300 bytes each, 2,048 bytes in all)
-  and `parseRoleLessons` reads it.
-- `assembleRunPrompt` and the director prompt read it from the root, as they read
-  PRINCIPLES.md, and render a `<team-lessons>` block just before `<role-lessons>`, with a lead
-  line saying the steward keeps it. A missing or empty file renders no block. A file that does
-  not parse renders no block and logs a warning once per process.
-- protected-edits.ts refuses a LESSONS.md change from any role but the steward and director,
-  with the same wording as the PRINCIPLES.md rule, and refuses a LESSONS.md that does not parse
-  or is over a cap, naming the cap.
-- `tumwater init` does not create the file. Document the block in docs/how-it-works.md's notes
-  section, and add the edit rule to docs/invariants.md beside the PRINCIPLES.md one.
-
-**Acceptance criteria.**
-- A run-prompt test with a two-lesson LESSONS.md shows `<team-lessons>` before `<role-lessons>`
-  in both a run prompt and a director prompt, and no block when the file is missing.
-- protected-edits tests: a feature-role LESSONS.md edit is refused, a steward edit passes, a
-  steward edit with 13 lessons is refused naming the 12-lesson cap.
-
 ### Shared lessons, part 4/4: the steward grooms the lessons — promotes a lesson two roles hold, removes the copies, prunes the rest — from a one-line digest in its prompt (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "The decision" and "Shared design"; requires Shared lessons part 2/4 and Shared lessons part 3/4 landed; touches src/roles/role-catalog.ts src/prompt/prompt.ts src/run/run-prompt.ts docs/how-it-works.md test/prompt-steward.test.ts test/run-prompt.test.ts)
 
 **Goal.** The steward keeps every lesson in one place and keeps the stores below their caps.

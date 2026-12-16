@@ -12,6 +12,7 @@ import { DIRECTOR_ROLE, roleById, allRoleIds } from "../src/roles/roles.js";
 import { briefTemplate, readmeTemplate } from "../src/brief/brief.js";
 import { enqueuePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
+import { readEventsSince } from "../src/events/event-window.js";
 import { qaCoveragePath, roleNotesPath, roleLessonsPath, feedbackFilingsPath } from "../src/paths.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_NOTES_MAX_BYTES } from "../src/roles/role-notes-write.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
@@ -276,6 +277,65 @@ test("a role run prompt reads the lessons from roleLessonsPath, and omits the bl
   assert.ok(withoutLessons);
   assert.ok(!withoutLessons.prompt.includes("<role-lessons>"), "a missing lessons file means no block");
   assert.match(withoutLessons.prompt, /tumwater-notes lesson add/, "the lesson commands are still taught");
+});
+
+// The shared lessons: the tracked LESSONS.md at the repo root rides into every run and the
+// director prompt as a <team-lessons> block just before the role's <role-lessons> block; a
+// missing, empty, or unparseable file renders no block, and an unparseable file warns once
+// per process (plans/shared-lessons.md "Shared design", part 2/4).
+const TEAM_LESSONS = "<!-- next: L3 -->\n- L1 (2026-12-14): comment lines cap at 100 code points\n- L2 (2026-12-15): run tsc unpiped\n";
+
+test("a LESSONS.md at the repo root rides into the run prompt as a team-lessons block before the role-lessons block", () => {
+  const dir = root();
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), TEAM_LESSONS);
+  writeFileDeep(
+    roleLessonsPath(dir, "coverage"),
+    "<!-- next: L2 -->\n- L1 (2026-12-13): the fixture needs makeRepo and writeConfig\n",
+  );
+  const result = promptFor(dir, "coverage");
+  assert.ok(result);
+  assert.match(
+    result.prompt,
+    /<team-lessons>\n- L1 \(2026-12-14\): comment lines cap at 100 code points\n- L2 \(2026-12-15\): run tsc unpiped\n<\/team-lessons>/,
+  );
+  assert.ok(
+    result.prompt.indexOf("<team-lessons>") < result.prompt.indexOf("<role-lessons>"),
+    "the team block precedes the role block",
+  );
+});
+
+test("the director prompt carries the team-lessons block too", () => {
+  const dir = root();
+  enqueuePrompt(dir, "prefer no third-party deps");
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), TEAM_LESSONS);
+  const result = promptFor(dir, DIRECTOR_ROLE);
+  assert.ok(result);
+  assert.match(result.prompt, /<team-lessons>\n[\s\S]*<\/team-lessons>/);
+  assert.match(result.prompt, /- L2 \(2026-12-15\): run tsc unpiped/);
+});
+
+test("a missing or empty LESSONS.md renders no team-lessons block", () => {
+  const dir = root();
+  const without = promptFor(dir, "coverage");
+  assert.ok(without);
+  assert.ok(!without.prompt.includes("<team-lessons>"), "a missing file means no block");
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), "<!-- next: L1 -->\n");
+  const empty = promptFor(dir, "coverage");
+  assert.ok(empty);
+  assert.ok(!empty.prompt.includes("<team-lessons>"), "a store holding no lesson means no block");
+});
+
+test("a LESSONS.md that does not parse renders no block and warns once per process", () => {
+  const dir = root();
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), "not a lessons store\n");
+  const result = promptFor(dir, "coverage");
+  assert.ok(result);
+  assert.ok(!result.prompt.includes("<team-lessons>"), "a malformed file means no block");
+  const warnings = (): number =>
+    readEventsSince(dir, 60_000).events.filter((e) => e.type === "warning" && e.source === "coverage").length;
+  assert.equal(warnings(), 1, "the malformed file warns once");
+  promptFor(dir, "coverage");
+  assert.equal(warnings(), 1, "and only once per process for the same file");
 });
 
 test("a role run prompt names how full its lessons store stands, measured from the file", () => {

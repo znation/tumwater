@@ -306,6 +306,16 @@ export function roleLessonsPath(root: string, role: string): string {
   return path.join(tumwaterDir(root), "state", "notes", "lessons", `${role}.md`);
 }
 
+/** The tracked shared-lessons store (LESSONS.md at the repo root, beside PRINCIPLES.md):
+ * the team-wide twin of a role's lessons store — same format and caps — that rides into
+ * every run and director prompt as the <team-lessons> block (plans/shared-lessons.md "Shared
+ * design"). Tracked, so the shared lessons have history, review, and a revert path; only
+ * the steward and director roles may edit it (src/review/protected-edits.ts). `tumwater
+ * init` does not create it: a missing file renders no block. */
+export function teamLessonsPath(root: string): string {
+  return path.join(root, "LESSONS.md");
+}
+
 /** The in-flight merge marker (merge queue 4/5): the orchestrator's drain task
  * writes it (merge-slot.ts, merge queue 4/5) and removes it after every outcome — the observers
  * (`status`, GUI) are separate processes that cannot see the drain's in-memory promise,

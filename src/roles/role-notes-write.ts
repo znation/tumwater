@@ -13,7 +13,7 @@ import path from "node:path";
 import { readTextIfExists, writeTextAtomic } from "../files/files.js";
 import { withStateLock } from "../concurrency/lock.js";
 import { errCode } from "../errno.js";
-import { gotSuffix } from "../text/text.js";
+import { errorMessage, gotSuffix } from "../text/text.js";
 import { didYouMean, suggestClosest } from "../text/suggest.js";
 
 /** The cap on a role's note, in UTF-8 bytes. Small enough to cost little on every turn, large
@@ -225,6 +225,39 @@ export function validateRoleLesson(text: string): string | null {
   const lessonBytes = Buffer.byteLength(text, "utf8");
   if (lessonBytes > ROLE_LESSON_MAX_BYTES) {
     return `a lesson is ${lessonBytes} bytes — shorten it to at most ${ROLE_LESSON_MAX_BYTES} bytes`;
+  }
+  return null;
+}
+
+/** Validate a tracked lessons store's text — the shared LESSONS.md at the repo root — against
+ * the role store's own format and caps (parseRoleLessonsText, ROLE_LESSONS_MAX_COUNT,
+ * ROLE_LESSON_MAX_BYTES, ROLE_LESSONS_MAX_BYTES), so the merge gate's refusal and a role's
+ * write path cannot drift on what a valid store is. `file` names the file in the message
+ * (LESSONS.md for the tracked store). Returns null when the text parses and stands under
+ * every cap, or the refusal naming the cap it broke — the gate refuses a LESSONS.md change
+ * on that refusal, so a malformed or over-cap file never merges and never rides into a
+ * prompt. An empty text is the empty store, not a refusal: the file may be missing, empty,
+ * or hold only the next-id marker. */
+export function validateLessonsFile(file: string, text: string): string | null {
+  let store: { nextId: number; lessons: RoleLesson[] };
+  try {
+    store = parseRoleLessonsText(text);
+  } catch (err) {
+    return `${file} does not parse as a lessons store — ${errorMessage(err)} — fix it before it rides into a prompt`;
+  }
+  if (store.lessons.length > ROLE_LESSONS_MAX_COUNT) {
+    return `${file} holds ${store.lessons.length} lessons — at most ${ROLE_LESSONS_MAX_COUNT} lessons; retire one first`;
+  }
+  for (const l of store.lessons) {
+    if (l.text.trim() === "") return `${file}'s lesson ${l.id} is empty — drop it or give it text`;
+    const bytes = Buffer.byteLength(l.text, "utf8");
+    if (bytes > ROLE_LESSON_MAX_BYTES) {
+      return `${file}'s lesson ${l.id} is ${bytes} bytes — at most ${ROLE_LESSON_MAX_BYTES} bytes per lesson; shorten it`;
+    }
+  }
+  const bytes = Buffer.byteLength(renderRoleLessons(store.nextId, store.lessons), "utf8");
+  if (bytes > ROLE_LESSONS_MAX_BYTES) {
+    return `${file} is ${bytes} bytes — at most ${ROLE_LESSONS_MAX_BYTES} bytes; retire or replace a lesson first`;
   }
   return null;
 }

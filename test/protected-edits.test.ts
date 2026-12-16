@@ -56,6 +56,36 @@ test("PRINCIPLES.md is editable only by the director and steward", async () => {
   assert.equal(await reason(base, edit, "steward"), undefined);
 });
 
+const LESSONS_BASE = "<!-- next: L2 -->\n- L1 (2026-12-15): comment lines cap at 100 code points\n";
+const LESSONS_GOOD_EDIT =
+  "<!-- next: L3 -->\n- L1 (2026-12-15): comment lines cap at 100 code points\n- L2 (2026-12-16): run tsc unpiped\n";
+
+test("LESSONS.md is editable only by the director and steward", async () => {
+  const base = { "LESSONS.md": LESSONS_BASE };
+  const edit = { "LESSONS.md": LESSONS_GOOD_EDIT };
+  assert.match((await reason(base, edit, "feature"))!, /LESSONS.md is edited by the feature role/);
+  assert.match((await reason(base, edit, "feature-2"))!, /LESSONS.md is edited by the feature-2 role/);
+  assert.equal(await reason(base, edit, "director"), undefined);
+  assert.equal(await reason(base, edit, "steward"), undefined);
+});
+
+test("a steward LESSONS.md edit is refused when the file does not parse or is over a cap", async () => {
+  const base = { "LESSONS.md": LESSONS_BASE };
+  // Thirteen lessons: a valid store one past the count cap — the refusal names the cap.
+  const thirteen =
+    `<!-- next: L14 -->\n${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((n) => `- L${n} (2026-12-15): lesson ${n}`).join("\n")}\n`;
+  assert.match((await reason(base, { "LESSONS.md": thirteen }, "steward"))!, /at most 12 lessons/);
+  // Twelve lessons past the whole-file cap, each under the per-lesson cap: the byte refusal names
+  // the store cap.
+  const big =
+    `<!-- next: L13 -->\n${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `- L${n} (2026-12-15): ${"x".repeat(170)}`).join("\n")}\n`;
+  assert.match((await reason(base, { "LESSONS.md": big }, "steward"))!, /at most 2048 bytes/);
+  // A file that does not parse is refused too.
+  assert.match((await reason(base, { "LESSONS.md": "not lessons\n" }, "steward"))!, /does not parse/);
+  // A well-formed edit under every cap passes.
+  assert.equal(await reason(base, { "LESSONS.md": LESSONS_GOOD_EDIT }, "steward"), undefined);
+});
+
 test("a change touching neither file returns undefined", async () => {
   assert.equal(await reason({ "a.md": "x\n" }, { "a.md": "y\n" }), undefined);
 });

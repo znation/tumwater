@@ -5,6 +5,43 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Shared lessons, part 2/4: a tracked LESSONS.md rides into every run and director prompt as a `<team-lessons>` block, and only the steward and director may edit it (planned 2026-12-15 by the operator at the user's direction; design in plans/shared-lessons.md "Shared design"; touches src/prompt/prompt.ts src/run/run-prompt.ts src/review/protected-edits.ts src/roles/role-notes-write.ts src/paths.ts docs/how-it-works.md docs/invariants.md test/run-prompt.test.ts test/protected-edits.test.ts) — done 2026-12-16 by the feature role
+
+**Goal.** One home for a lesson every role needs, read by all of them, with history and review.
+Today a role's lessons live in untracked state and reach only that role.
+
+**Approach.**
+- LESSONS.md sits at the repo root. It uses the role store's format and caps (`<!-- next:
+  L<n> -->`, then `- L<n> (YYYY-MM-DD): text`; 12 lessons, 300 bytes each, 2,048 bytes in all)
+  and `parseRoleLessons` reads it.
+- `assembleRunPrompt` and the director prompt read it from the root, as they read
+  PRINCIPLES.md, and render a `<team-lessons>` block just before `<role-lessons>`, with a lead
+  line saying the steward keeps it. A missing or empty file renders no block. A file that does
+  not parse renders no block and logs a warning once per process.
+- protected-edits.ts refuses a LESSONS.md change from any role but the steward and director,
+  with the same wording as the PRINCIPLES.md rule, and refuses a LESSONS.md that does not parse
+  or is over a cap, naming the cap.
+- `tumwater init` does not create the file. Document the block in docs/how-it-works.md's notes
+  section, and add the edit rule to docs/invariants.md beside the PRINCIPLES.md one.
+
+**Acceptance criteria.**
+- A run-prompt test with a two-lesson LESSONS.md shows `<team-lessons>` before `<role-lessons>`
+  in both a run prompt and a director prompt, and no block when the file is missing.
+- protected-edits tests: a feature-role LESSONS.md edit is refused, a steward edit passes, a
+  steward edit with 13 lessons is refused naming the 12-lesson cap.
+
+**Build note (2026-12-16, feature role).** `readTeamLessons` in src/run/run-prompt.ts reads the
+file — a missing, empty, or unparseable file yields no block, and an unparseable file writes one
+`warning` event per process per file path — and `teamLessonsBlock` in src/prompt/prompt.ts renders
+it. The director prompt carries no `<role-lessons>` section, so its block rides right after the
+principles block, the other standing project guidance, instead of before `<role-lessons>`; the
+run prompt keeps the block immediately before `<role-lessons>`. The format and cap check is
+`validateLessonsFile` in src/roles/role-notes-write.ts, so the gate (src/review/protected-edits.ts)
+refuses on the store's own caps, and the path helper is `teamLessonsPath` in src/paths.ts. The
+invariant is a new INV-G7 in the merge gate's deterministic-rejections section, beside INV-G1,
+which is untouched. Tests also pin the byte-cap and malformed-file refusals and the missing,
+empty-store, and malformed-file no-block cases beyond the two acceptance criteria.
+
 ### Feed the dashboard's real /api/diff output into its Pending view's render regions: a new test seeds a fixture repo with worktrees whose roles carry unmerged commits and dirty files and two roles sharing a path, serves the documents handleDiff emits through captureJson in the team-roster form and the overlaps form, runs the Pending view's fetch path and the pendingbody and pendingoverlaps render regions over each served document through clientScope with the getJson stand-in returning it, and asserts the painted roster rows and overlaps panel carry the documents' own values — so a field the page reads renamed or dropped on the team or overlaps document reddens a test instead of silently degrading the Pending view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the merged dashboard statusPayload entry, which took test/gui-client-payload.test.ts, of the merged history entry, which took test/gui-client-history-payload.test.ts, of the merged failures entry, which took test/gui-client-failures-payload.test.ts, and of the in-flight report entry, which takes test/gui-client-report-payload.test.ts (new) — this entry takes a different new test file joining handleDiff's served documents into the Pending view, and edits no shared file; independent of the Shared lessons series, whose parts take the policy-scan modules, the director prompt and LESSONS.md, and of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/gui/gui-client-pending-table.ts and their tests — this entry edits no src file and no existing test file, so no hunk of it overlaps either series; the server side is pinned but no pin joins the served document to the browser: test/gui-endpoints.test.ts's serveDiff tests deepEquals the served team document against collectTeamChanges's own output for the same root and name only the ahead/commits[].sha/.subject/dirtyFiles slice of the roster, and deepEquals the ?overlaps=1 document against collectChangeOverlaps with its exact [{ path, roles }] rows — fields the Pending render reads that no server pin names (the roster's branch, state and mainBranch, and the overlaps document's state and mainBranch) can be renamed or dropped in change-data.ts's collectors with every server pin green while the Pending view paints undefined where the document carries a value; the browser side runs on hand-built literals — test/gui-client-pending.test.ts feeds hand-written team and overlap objects to pendingTableHtml and pendingOverlapsHtml — and a PLANS-DONE grep of "api/diff" beside "render region" and "payload-to-render" finds no finished plan feeding a served diff document into a render region; anchors verified at main face62c43 — handleDiff routing the no-param, ?overlaps and ?role forms onto handleDiffTeam/handleDiffOverlaps/handleDiffRole over change-data.ts's collectTeamChanges/collectChangeOverlaps/collectRoleChange (src/gui/gui-backlog-endpoints.ts), the team document's mainBranch and roles[].role/.branch/.state/.ahead/.commits/.dirtyFiles reads in pendingTableHtml/pendingStateHtml/pendingAheadHtml/pendingDirtyHtml and the overlaps document's overlaps[].path/.roles and state/mainBranch reads in pendingOverlapsHtml/pendingOverlapHolders/pendingOverlapDirs (src/ui/gui/gui-client-pending-table.ts), fetchPending's getJson("/api/diff") into renderPending's $("pendingbody").innerHTML = pendingTableHtml(pendingTeam) and fetchPendingOverlaps's getJson("/api/diff?overlaps=1") into paintPendingOverlaps's $("pendingoverlaps").innerHTML (src/ui/gui/gui-client-pending.ts, with lastStatus a boot-scope stand-in the chain injects — src/ui/gui/gui-client-boot.ts), captureJson and the serveDiff seed pattern with its ensureWorktree worktrees (test/gui-endpoints.test.ts), the new-Function chain evaluation with getJson/els stand-ins and the temporary-edit drift check the failures seam test uses (test/gui-client-failures-payload.test.ts), clientScope and the pending module's markers (test/gui-client-pending.test.ts, test/helpers/gui-client-scope.ts), and makeRepo/initProject/commitIn/ensureWorktree (test/fixtures/repo-fixtures.ts and the fixtures test/gui-endpoints.test.ts seeds with)) — done 2026-12-16 by the feature role
 
 **Goal.** The Pending view is the dashboard's unmerged-work surface, and its two load-time reads are each
