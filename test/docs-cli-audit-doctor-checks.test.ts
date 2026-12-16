@@ -37,6 +37,7 @@ import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { readyRepo, checkRow } from "./fixtures/doctor-fixtures.js";
 import { makeRepo, tmpdir, writeConfig, seedCommit, sh, headSha } from "./fixtures/repo-fixtures.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
+import { dateOf } from "./helpers/oracles.js";
 import { logEvent, warnEvent, TUMWATER_SOURCE } from "../src/events/events.js";
 import { notifyExitWarning } from "../src/events/event-notify.js";
 import { recordParity } from "../src/observer/ci-parity.js";
@@ -93,8 +94,7 @@ function stampAge(stamp: string): number {
 /** A local `YYYY-MM-DD` stamp n days before `now` — the backlog heading stamps the doc-side
  * claims count from. */
 function daysAgoStamp(n: number, now: number = Date.now()): string {
-  const d = new Date(now - n * DAY);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dateOf(new Date(now - n * DAY));
 }
 
 // --- the doc side: the row's claims, named ---

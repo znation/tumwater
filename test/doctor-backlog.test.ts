@@ -8,6 +8,7 @@ import { checkHeldBugs, checkRefusedEntries, checkRegressedFixes, checkStaleBugs
 import { checkPostReviews, atRiskPostReviews, atRiskPostReviewsPhrase, POST_REVIEW_AT_RISK_FAILURES, parkedPostReviews, parkedPostReviewsPhrase, POST_REVIEW_PARKED_STREAK, checkStalePrompts, checkStaleQueuedMerges, checkUncommittedBacklog, commitUncommittedBacklog, dirtyBacklogFiles, mergeWaitPhrase, backlogCommitLines, backlogCommitMessage } from "../src/doctor/doctor-backlog.js";
 import type { DirtyBacklogFiles } from "../src/doctor/doctor-backlog.js";
 import { logEvent } from "../src/events/events.js";
+import { dateOf } from "./helpers/oracles.js";
 import { FLAKY_WARNING_PREFIX, MERGE_FLAKY_WARNING_PREFIX } from "../src/review/known-flakes.js";
 import type { HarnessEvent } from "../src/events/events.js";
 import { writeMergeMarker } from "../src/merge/merge-slot.js";
@@ -617,8 +618,7 @@ test("checkStalledEntries reads ok with no notes, and ignores Done, Refused, and
 
 /** A whole calendar day `n` days before `now`, as a `YYYY-MM-DD` filing stamp. */
 function daysAgoStamp(n: number, now: number = Date.now()): string {
-  const d = new Date(now - n * 86400000);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dateOf(new Date(now - n * 86400000));
 }
 
 /** The whole days a `YYYY-MM-DD` stamp is old — the same formula the entry-age suffix uses. */

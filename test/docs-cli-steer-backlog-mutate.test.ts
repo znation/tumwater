@@ -29,6 +29,7 @@ import path from "node:path";
 import { cli, cliWithEnv } from "./helpers/cli-harness.js";
 import { commitIn, initializedRepo, sh, tmpdir, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { dateOf } from "./helpers/oracles.js";
 import { editorStub } from "./helpers/editor-stub.js";
 import { saveRunnerState } from "../src/runner/runner-state.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
@@ -58,10 +59,9 @@ function mutateSegment(): string {
 // --- measurement helpers ---
 
 /** Today's local date in the shape the retired stamps carry — the test's own clock, never the
- * retire emitter's. */
+ * retire emitter's (oracles.ts's dateOf raw-parts builder, never datetime.ts's formatDate). */
 function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dateOf(new Date());
 }
 
 /** The wake marker's roles, or null when no marker exists — how the cases measure which role a

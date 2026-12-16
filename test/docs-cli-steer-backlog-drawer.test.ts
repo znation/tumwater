@@ -30,6 +30,7 @@ import path from "node:path";
 import type http from "node:http";
 import { clientScope } from "./helpers/gui-client-scope.js";
 import { cliDocRowSegment, quotedClaim } from "./helpers/doc-claims.js";
+import { dateOf } from "./helpers/oracles.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { commitIn, initializedRepo, sh, writeBacklogFile } from "./fixtures/repo-fixtures.js";
 import {
@@ -67,10 +68,9 @@ function drawerSegment(): string {
 // --- measurement helpers ---
 
 /** Today's local date in the shape the retired stamps carry — the test's own clock, never the
- * retire emitter's. */
+ * retire emitter's (oracles.ts's dateOf raw-parts builder, never datetime.ts's formatDate). */
 function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return dateOf(new Date());
 }
 
 /** The wake marker's roles, or null when no marker exists — how the cases measure which role

@@ -6,6 +6,7 @@ import { initProject } from "../src/init/init.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
 import { questionFilingDate, questionAgeSuffix } from "../src/backlog/backlog-question-answer.js";
+import { dateOf } from "./helpers/oracles.js";
 
 // The open-question age (`tumwater questions --list` names how long each open question has
 // waited since its `(asked by <who> YYYY-MM-DD)` clause): the two pure helpers (questionFilingDate,
@@ -50,7 +51,7 @@ test("tumwater questions names the age for a dated question and omits it for an 
   // count, compute the expected age the same way the feature does so the assertion tracks the
   // clock; the undated entry's line keeps only title + body preview.
   const ago = new Date(Date.now() - 4 * DAY);
-  const fourDaysAgo = `${ago.getFullYear()}-${String(ago.getMonth() + 1).padStart(2, "0")}-${String(ago.getDate()).padStart(2, "0")}`;
+  const fourDaysAgo = dateOf(ago);
   const ageDays = Math.max(0, Math.floor((Date.now() - Date.parse(fourDaysAgo)) / DAY));
   const ageWord = ageDays === 0 ? "today" : `${ageDays}d`;
   fs.writeFileSync(
