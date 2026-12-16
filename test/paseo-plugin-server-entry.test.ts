@@ -6,9 +6,11 @@
  * CLI's answer (a failed call's message, a non-object answer, an object with no message). It
  * also pins the start handshake's documented failure behavior: one console.error line naming
  * the reason and the update URL, the provider still registered, and no usage source — the
- * handshake is forced to fail (the shim's `paseos status` exits 1), which is also what keeps
- * the real checkout registry from starting and the user's ~/.config/tumwater-paseo/
- * checkouts.json from being read or written.
+ * handshake is forced to fail (the shim's `paseo status` exits 1), which is also what keeps
+ * the real checkout registry from starting. The registry reads the checkouts document when
+ * `contribute()` builds it and saves it when the entry is disposed, so the test points HOME at
+ * its own tmpdir (os.homedir() reads it): the user's real ~/.config/tumwater-paseo/
+ * checkouts.json is neither read nor written.
  *
  * The module imports zod and the SDK, which the root package holds neither of (Budgets): load
  * it through test/helpers/plugin-schema-source.ts like the schema tests, and skip where the
@@ -66,7 +68,7 @@ interface StartedEntry {
   logged: string[];
   dir: string;
   answer: AnswerHandler;
-  /** Dispose the entry and restore PATH and console.error — after the last handler call. */
+  /** Dispose the entry and restore PATH, HOME and console.error — after the last handler call. */
   stop(): void;
 }
 
@@ -115,18 +117,24 @@ async function startEntry(): Promise<StartedEntry> {
   };
 
   const realPath = process.env.PATH;
+  const realHome = process.env.HOME;
   const realError = console.error;
   const logged: string[] = [];
   console.error = (...args: unknown[]) => {
     logged.push(args.map(String).join(" "));
   };
   process.env.PATH = `${dir}:${realPath}`;
+  // The registry reads the checkouts document at construction and saves it on stop(), through
+  // defaultCheckoutsFile()'s os.homedir() — point HOME at the tmpdir so neither touches the
+  // user's real ~/.config/tumwater-paseo/checkouts.json.
+  process.env.HOME = path.join(dir, "home");
   let dispose: () => void = () => {};
   try {
     dispose = contribute(server);
     await waitFor(() => logged.length > 0, "the start handshake's failure log", 15_000);
   } catch (error) {
     process.env.PATH = realPath;
+    process.env.HOME = realHome;
     console.error = realError;
     throw error;
   }
@@ -142,6 +150,7 @@ async function startEntry(): Promise<StartedEntry> {
     stop: () => {
       dispose();
       process.env.PATH = realPath;
+      process.env.HOME = realHome;
       console.error = realError;
     },
   };
