@@ -189,6 +189,25 @@ function readStdin(what: string): string {
   }
 }
 
+/** Both replace forms (`lesson replace`, `lesson replace --role`) refuse empty input with the
+ * same remedy wording — one home so the two cannot drift. */
+const REPLACE_LESSON_REFUSAL = "nothing to replace — pipe the lesson's full replacement text";
+
+/** The lesson-text stdin preamble the three lesson commands share: read the lesson from stdin
+ * and trim it, refusing a read failure with the underlying error's message and empty input with
+ * `emptyRefusal`, each command's own remedy wording. Returns the lesson's text, or the exit code
+ * of the refusal the command returns. */
+function readLessonInput(emptyRefusal: string): { text: string } | { code: number } {
+  let text: string;
+  try {
+    text = readStdin("the lesson").trim();
+  } catch (err) {
+    return { code: refuse(errorMessage(err)) };
+  }
+  if (text === "") return { code: refuse(emptyRefusal) };
+  return { text };
+}
+
 /** Read the note's current text; a missing note reads as empty (show prints no note usage line
  * and no note). Any other read failure (EACCES, EISDIR) throws, never mistaken for empty. */
 function readNote(notesPath: string): string {
@@ -330,16 +349,11 @@ function cmdClear(flag: string | undefined, notesPath: string): number {
 function lessonAdd(args: string[], lp: string, date: string): number {
   const id = args[2];
   if (id !== undefined) return refuse(USAGE);
-  let text: string;
-  try {
-    text = readStdin("the lesson").trim();
-  } catch (err) {
-    return refuse(errorMessage(err));
-  }
-  if (text === "") return refuse("nothing to add — pipe one lesson, or `tumwater-notes lesson list` to see the stored ones");
+  const input = readLessonInput("nothing to add — pipe one lesson, or `tumwater-notes lesson list` to see the stored ones");
+  if ("code" in input) return input.code;
   let newId: string;
   try {
-    newId = addRoleLesson(lp, text, date);
+    newId = addRoleLesson(lp, input.text, date);
   } catch (err) {
     return refuse(errorMessage(err));
   }
@@ -355,15 +369,10 @@ function lessonReplace(args: string[], lp: string, date: string, notesPath: stri
   if (args[2] === "--role") return lessonReplaceRole(args, notesPath, date);
   const id = args[2];
   if (id === undefined || args.length > 3) return refuse(USAGE);
-  let text: string;
+  const input = readLessonInput(REPLACE_LESSON_REFUSAL);
+  if ("code" in input) return input.code;
   try {
-    text = readStdin("the lesson").trim();
-  } catch (err) {
-    return refuse(errorMessage(err));
-  }
-  if (text === "") return refuse("nothing to replace — pipe the lesson's full replacement text");
-  try {
-    replaceRoleLesson(lp, id, text, date);
+    replaceRoleLesson(lp, id, input.text, date);
   } catch (err) {
     return refuse(errorMessage(err));
   }
@@ -380,17 +389,12 @@ function lessonReplaceRole(args: string[], notesPath: string, date: string): num
   if (groom === null) return 1;
   const guard = groomGuard(groom.lesson, date);
   if (guard !== null) return refuse(guard);
-  let text: string;
-  try {
-    text = readStdin("the lesson").trim();
-  } catch (err) {
-    return refuse(errorMessage(err));
-  }
-  if (text === "") return refuse("nothing to replace — pipe the lesson's full replacement text");
+  const input = readLessonInput(REPLACE_LESSON_REFUSAL);
+  if ("code" in input) return input.code;
   try {
     // The guard runs again inside the locked write: the role can amend the lesson while this
     // command waits on stdin, and the stale pre-read above must not carry that past the write.
-    replaceRoleLesson(groom.target, groom.lesson.id, text, date, (lesson) => groomGuard(lesson, date));
+    replaceRoleLesson(groom.target, groom.lesson.id, input.text, date, (lesson) => groomGuard(lesson, date));
   } catch (err) {
     return refuse(errorMessage(err));
   }
