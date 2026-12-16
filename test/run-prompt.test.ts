@@ -385,6 +385,29 @@ test("the steward lessons digest reads never and zero stores when nothing is rec
   assert.match(result.prompt, /Lessons digest: 0 of 0 stores at cap, 0 lessons held, last groomed never\./);
 });
 
+test("the steward lessons digest's last-groomed scan reaches past the event tail", () => {
+  // The digest claims the LAST lesson_groomed event's date, but readEvents' default tail scan
+  // only sees the newest 200 events: a grooming crowded out of the tail by a busy team's newer
+  // events must still surface, or the steward is told "never" about a grooming the log holds.
+  const dir = root();
+  logEvent(dir, {
+    source: "tumwater",
+    type: "lesson_groomed",
+    ts: new Date(2026, 11, 10, 12).getTime(),
+    store: "feature",
+    id: "L1",
+    action: "retired",
+    by: "steward",
+  });
+  // Past the 200-event tail: the grooming above is the oldest event in the log.
+  for (let i = 0; i < 250; i++) {
+    logEvent(dir, { source: "tumwater", type: "warning", message: `filler event ${i}` });
+  }
+  const result = promptFor(dir, "steward");
+  assert.ok(result);
+  assert.match(result.prompt, /last groomed 2026-12-10\./);
+});
+
 test("a role run prompt names how full its lessons store stands, measured from the file", () => {
   const dir = root();
   const stored = "<!-- next: L3 -->\n- L1 (2026-11-13): the oracle helpers drive coverage\n";

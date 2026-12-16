@@ -26,7 +26,6 @@ import { selfcheckDigest } from "../observer/selfcheck-digest.js";
 import { readQaCoverage, renderCoverageBlock } from "../observer/qa-coverage.js";
 import { parityBlockFor } from "../observer/ci-parity.js";
 import { readFeedbackFilings, renderFilingsBlock } from "../observer/feedback-filings.js";
-import { readEvents } from "../events/event-read.js";
 import { roleNotesPath, roleLessonsPath, teamLessonsPath } from "../paths.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -512,6 +511,13 @@ function collectRoleDirectives(root: string, config: TumwaterConfig, base: strin
   return { planTargetNote, flakyChecks, lessonsDigest };
 }
 
+/** The last-groomed scan's window: longer than any event log's retained lifetime (rotation
+ * bounds it at EVENTS_MAX_BYTES × (1 + EVENTS_KEEP) bytes), so "last groomed" never misses a
+ * grooming the retained log still holds — the default tail read (readEvents' 200-event scan)
+ * would report "never" or a stale date once a busy team's newer events crowd the last one out
+ * of the tail. */
+const LESSONS_GROOM_SCAN_MS = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years: far past any log's life.
+
 /** The one-line lessons digest the steward's prompt carries (plans/shared-lessons.md "Shared
  * design"): stores at their cap out of all stores, the lessons they hold between them, and the
  * date of the last `lesson_groomed` event, or "never". The stores themselves (tens of KB across
@@ -544,8 +550,8 @@ function lessonsDigestLine(root: string): string {
     lessons += usage.lessons;
     if (usage.lessons >= ROLE_LESSONS_MAX_COUNT || usage.bytes >= ROLE_LESSONS_MAX_BYTES) atCap += 1;
   }
-  const lastGroomed = readEvents(root)
-    .filter((e) => e.type === "lesson_groomed")
+  const lastGroomed = readEventsSince(root, LESSONS_GROOM_SCAN_MS)
+    .events.filter((e) => e.type === "lesson_groomed")
     .reduce<number | undefined>((latest, e) => (latest === undefined || e.ts > latest ? e.ts : latest), undefined);
   return (
     `Lessons digest: ${atCap} of ${stores} ${stores === 1 ? "store" : "stores"} at cap, `
