@@ -435,9 +435,11 @@ function startMerge(
     controller: new AbortController(),
     roles: [entry.role],
     userAborted: false,
-    // A reviewer-fix pin's task discards the fix's ref beside the role's merge ref on a
-    // deliberate user stop: the fix is committed work the stop throws away (plans/review-as-run.
-    // md part 3).
+    // A reviewer-fix pin's task discards the fix's OWN ref on a deliberate user stop: the fix is
+    // committed work the stop throws away (plans/review-as-run.md part 3). The role's merge ref
+    // is NOT part of this task's discard: the runner may hold an authored pin beside the fix
+    // (part 3), and this task's stop must not throw that other change away — the task's finally
+    // discards no role merge ref for a reviewFix task.
     ...(reviewFix !== undefined ? { discardRefs: [reviewFix.ref] } : {}),
   };
   // Stamped on this task's own `merged` event, so a concurrent merge for the same role cannot
@@ -565,7 +567,10 @@ function startMerge(
     } finally {
       unsubscribe();
       detachShutdown();
-      if (merge.userAborted) await discardPinnedRefs(root, merge.roles, merge.discardRefs);
+      // A deliberate user stop discards the task's own pin(s): the role's merge ref for an
+      // authored change, or the review-fix ref alone for a reviewer-fix task — whose role merge
+      // ref is a different, authored change the runner may hold beside the fix (part 3).
+      if (merge.userAborted) await discardPinnedRefs(root, reviewFix !== undefined ? [] : merge.roles, merge.discardRefs);
       // Free the slot only if this task still owns it (INV-G6). The drain is single-flight, so
       // in practice this is always true — but an orphaned task (one a duplicate drain started
       // before the single-flight guard) or a test that overwrote p.merge must not clear the
