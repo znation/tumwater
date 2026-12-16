@@ -141,8 +141,8 @@ export async function settlePostReviewOutcome(
     // rate-limit / backend-failure observation (INV-BT7), the team hold trips on it, and
     // while it stands the scheduling pass offers no review run at all (`reviewHeldNow`).
     // The entry therefore stays queued, uncounted and unfiled, records the failure's detail,
-    // and waits for the hold to lift — no deadline rides the record, and a later entry's
-    // review is never held back by this one's wall.
+    // and waits for the hold to lift — no deadline rides the record, and while the hold stands
+    // the pass offers no review run at all, this entry's or a later one's.
     warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} failed on a transient provider failure (${outcome.detail}); keeping it queued — not counted, not filed — and re-tried once the reviewer's hold lifts`);
     settlePostReview(root, entry.commit, { ...entry, lastFailure: outcome.detail });
   } else {

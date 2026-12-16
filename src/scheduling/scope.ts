@@ -508,7 +508,7 @@ function reviewOwnerFor(runners: readonly RoleRunner[], role: string): RoleRunne
 }
 
 /** Release the review claims that can no longer run (plans/review-as-run.md part 2d): the
- * entry left the queue as an owed review (settled, accepted, or inside its transient backoff),
+ * entry left the queue as an owed review (settled, accepted, dropped, rejected, or fixed),
  * the claimant no longer owns it (it was disabled, and ownership fell to another runner), or
  * reviews are held and the claimant is idle — it authors instead, and the hold is the review's
  * backoff. A claim on a BUSY runner stays: that runner's review is parked or running, and the
@@ -538,8 +538,9 @@ function releaseStaleReviewClaims(
 }
 
 /** One poll's owed reviews (plans/review-as-run.md part 2d): the queue's `unreviewed` entries
- * in order — the queue's own selection, which keeps honoring the transient backoff clock
- * INV-BT6 pins — each offered to its owner (reviewOwnerFor) while reviews are not held. One
+ * in order — the queue's own selection, which reads no clock since the per-entry backoff
+ * retired (INV-BT6 now pins the reviewer's hold, plans/review-as-run.md part 5) — each offered
+ * to its owner (reviewOwnerFor) while reviews are not held. One
  * entry per owner per poll (the runner's next run is that review, ahead of new work); an entry
  * another runner's reviewClaim holds is not offered, so two runners never take the same entry
  * while one's review waits at the permit. An entry the OWNING runner itself claimed on an

@@ -5503,9 +5503,10 @@ the next write".
 part 5, which retired the per-entry backoff clock): the scheduling pass offers owed reviews only while reviews are not held
 (`reviewHeldNow` — the reviewer's provider hold, its model-load pair hold, or the reviewer pair's
 model check; the failed review run's own fold is what stamps those holds, INV-BT7), so a review
-that ended on the wall is not re-run on the next poll while the hold stands, and every other
-entry's review still runs. Once the hold lifts, the entry — uncounted, its `failures` unchanged —
-is offered again on the next poll. The selection itself reads no clock: `unreviewed` gates only on
+that ended on the wall is not re-run on the next poll while the hold stands — and while it stands
+no other entry's review runs either, the hold parking every review run, not just the wall-fed
+one. Once the hold lifts, the entry — uncounted, its `failures` unchanged — is offered again on
+the next poll, and so is every other one. The selection itself reads no clock: `unreviewed` gates only on
 the verdict arms, and `parsePostReview` drops the retired deadline fields an older file may carry,
 so no entry holds itself out of the selection on a deadline of its own.
 
