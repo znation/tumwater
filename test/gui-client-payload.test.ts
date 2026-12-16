@@ -130,7 +130,11 @@ test("the sidebar region paints the payload's running, build, disk and permit ro
   const rows = panels["statuschips"] ?? "";
   // The running row reads d.running and d.pid.
   assert.ok(rows.includes(">Running</div>"), "the running row's text");
-  assert.ok(rows.includes("Orchestrator running as pid " + d.pid), "the running row's title carries the payload pid");
+  // The pid is the seed's own input (process.pid, written into the marker) — not a read of
+  // d.pid, which the region concatenates unguarded: a payload that dropped or renamed `pid`
+  // would render "pid undefined" and a d.pid-derived expectation would agree with it, keeping
+  // the drift green.
+  assert.ok(rows.includes("Orchestrator running as pid " + process.pid), "the running row's title carries the seeded pid");
   // The version row reads d.build.stale/aheadCommits and d.buildLabel: the stale build's
   // refresh icon IS the restart button, and the row names the commits-behind count.
   assert.ok(rows.includes("Version <span class='mono'>" + BUILD_SHA_SHORT + "</span>"), "the version label");
