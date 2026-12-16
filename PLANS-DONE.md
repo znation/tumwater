@@ -5,6 +5,104 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Join the composer's prompt-send POSTs to the very handlePrompt and handlePromptRole the live server routes to: a new test drives the composerScope rig's form submit for the three asks the client actually makes — the director's { text }, the role's { role, text } and the images arm's { text, images: [{ name, dataBase64 }] } — asserts each recorded ask's exact path and body, feeds each recorded body through fakeReq(JSON.stringify(body)) into handlePrompt and handlePromptRole over captureJson, and asserts the queue file the client's ask produced lands on disk — queuedRolePrompts(root, "director")/queuedRolePrompts(root, <role>) carrying the trimmed text, the images arm's queue file carrying the [image attached: …] reference line beside the saved <stem>-<n>.<ext> sibling, the role arm's wake marker naming just that role — and the served 200 documents answer { ok: true } (the role arm's carrying its wake message) — so a one-sided shape change reddens this file instead of silently degrading the composer's send path (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's composer-send POST surface: the landed config-write entry (this file's first entry) joined the Settings view's config-set/config-unset POST pair, and this entry is the POST family's second join — the composer's; the landed seam entries and the in-flight logs entry are GET joins or status-slice joins, none feeds a recorded client POST ask into the handler the browser posts to; the pins each cover a different half and no test joins them: the client side is pinned in test/gui-client-composer.test.ts — "the composer's submit queues for the director or one role through the CLI's endpoints" deep-equals the recorded ask against { path: "/api/prompt-role", body: { role: "qa", text: "retest --watch" } } and { path: "/api/prompt", body: { text: "too long" } } while the images test deep-equals { text: "see screenshot", images: [{ name: "p.png", dataBase64: "QUJD" }] } over the rig's FileReader stand-in ("data:image/png;base64,QUJD" whose prefix readImageAsBase64 strips), and the served side is pinned self-referentially over the live server in test/gui.test.ts — "gui /api/prompt and /api/prompt-role" text/malformed/length guards, the defer test and "gui /api/prompt and /api/prompt-role save attached images beside the queued prompt and reject bad ones" (which read the queue back through the same inbox helpers) — plus test/gui-operator.test.ts's in-process handlePrompt defer pin — so renaming `text` in requirePromptText's parse (src/gui/gui-args.ts) and updating the gui.test pins the way a one-sided change would leaves the composer posting { text } into a handler reading undefined, answering 400 "text required" on every submit — the operator's prompts never queue — with both suites green; renaming the "/api/prompt" or "/api/prompt-role" path string sendPrompt posts to leaves the recorded ask and the route table disagreeing; renaming `role` in readRoleBody's requireRole call leaves the role arm answering 400 over every role submit; and renaming `dataBase64` in promptImagesProblem's { name, dataBase64 } check leaves the images arm answering 400 "images must be an array of { name, dataBase64 }" over every attachment; a PLANS-DONE grep for "composer" finds no payload-seam entry — the hits are the docs-backends image-input doc pin and the subtract series' display-surface removals, both naming src/ui/gui/gui-client-composer.ts for other reasons — and the landed config-write entry's body names "the composer's /api/prompt and /api/prompt-role posts" a future candidate this entry takes; the composer's remaining surfaces stay pinned in isolation and out of scope — the drop/paste attachment guards, the send-guard one-shot gate, the draft/recall storage arms and the non-Error catch flash are literal-pin surfaces, and the brief card's saveBrief POST, the budget and role-cap editors, the role drawer's role-* controls, the backlog-card New form's /api/backlog-file POST and the pause/wake controls are separate POST surfaces; independent of the in-flight logs-seam entry (whose build creates test/gui-client-logs-payload.test.ts) — this entry creates test/gui-client-composer-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main d627d6f36 — sendPrompt's postJson("/api/prompt", { text } | { text, images }) director arm and postJson("/api/prompt-role", { role: target, ...body }) role arm with the client-built confirmation strings and the ignored postJson result (src/ui/gui/gui-client-composer.ts's composer-send region, the submit listener's showFlash(await sendPrompt(...)) and its flashError catch, the readImageAsBase64 prefix strip); handlePrompt's readPostBody → checkedPromptFields (requirePromptText's body.text read, checkedPromptImages → promptImagesProblem's { name, dataBase64 } validation, checkedPromptDefer) → submitPrompt → enqueueRolePrompt write and its sendJson 200 { ok: true }, handlePromptRole's readRoleBody body.role read, promptImageGate, submitRolePromptAndWake write and its 200 { ok: true, message } (src/gui/gui-prompt-commands.ts, routed as POST /api/prompt and POST /api/prompt-role in src/gui/gui-routes.ts); the composerScope rig — ESC_LINE + format/labels/err-message regions + the GUI_CLIENT_COMPOSER_JS blob over new Function with the $/showFlash/refresh/postJson/Element/clickClosest/FileReader/store/recall stand-ins, the posts recorder and the "data:image/png;base64,QUJD" FileReader (test/gui-client-composer.test.ts); queuedRolePrompts (src/inbox/inbox.ts), savePromptImages' <stem>-<n>.<ext> siblings and imageReferenceLines' [image attached: …] shape (src/inbox/inbox-attachments.ts, src/inbox/inbox-submit.ts's submitPromptWithImages decorate hook), wakeRequestPath (src/paths.ts); fakeReq/captureJson (test/fakes/fake-res.ts), makeRepo/initProject (test/fixtures/repo-fixtures.ts), and the live-server queue-read pattern (queuedRolePrompts/queuedRolePromptEntries + readJson(wakeRequestPath(repo)).roles) of test/gui-operator.test.ts)) — done 2026-12-16 by the feature role
+
+**Goal.** The dashboard's composer queues the operator's next prompt: the director target posts
+`{ text }` (plus `{ images: [{ name, dataBase64 }] }` when attachments ride along) to
+POST /api/prompt, a role target posts `{ role, text }` to POST /api/prompt-role, and the served
+200's `{ ok }`/`message` ride back through postJson (the client's flash wording is built
+client-side — sendPrompt ignores the served document — but a non-200 throws into the flashError
+catch). The client side is pinned against deep-equalled recorded asks (test/gui-client-composer.
+test.ts), the served side against live-server pins (test/gui.test.ts, test/gui-operator.test.ts),
+but no test feeds the body the composer actually posts into the handler the live server routes to
+— a field rename on either side leaves every suite green while every submit answers 400 and the
+operator's prompts never queue. This entry is the composer-send POST seam pin, sibling to the
+landed config-write entry (the POST family's first join).
+
+**Approach.**
+- New test test/gui-client-composer-payload.test.ts (test-only; creates the file, edits none).
+- Request-direction recording: rebuild the composerScope rig of test/gui-client-composer.test.ts
+  in the new file — the same ESC_LINE + format/labels/err-message + GUI_CLIENT_COMPOSER_JS
+  blob over new Function with the stand-ins — driving three submits: the director target (text
+  "ship the seam"), the qa target (text "retest --watch") and the images arm (drop/paste one
+  accepted image through the rig's FileReader stand-in, then submit — the recorded body carries
+  images: [{ name, dataBase64: "QUJD" }]). Assert each recorded ask: path exactly
+  "/api/prompt" or "/api/prompt-role" and body exactly the coerced object above.
+- Handler-direction join: seed makeRepo() + initProject(root, …); feed each recorded body —
+  JSON.stringify'd through fakeReq — into handlePrompt / handlePromptRole over captureJson. The
+  director arm serves 200 { ok: true }; the role arm serves 200 { ok: true, message } carrying the
+  wake message; assert the queue files the asks produced: queuedRolePrompts(root, "director") and
+  queuedRolePrompts(root, "qa") carry the trimmed posted text, the images arm's director queue
+  file carries the [image attached: …] reference line with the saved <stem>-<n>.<ext> sibling
+  present beside it (the paths savePromptImages returned), and the role arm's wake marker
+  readJson(wakeRequestPath(root)).roles names just "qa".
+- Drift checks during the build, each confirmed and restored: rename `text` in requirePromptText's
+  parse and update the gui.test pin the way a one-sided change would — this file's recorded-ask →
+  handler drives must redden on the 400 and the missing queue file; rename the "/api/prompt-role"
+  path string in sendPrompt and update the client pin — the recorded-path assertion must redden;
+  rename `dataBase64` in promptImagesProblem's check and update the gui.test images pin — the
+  images arm's drive must redden on the 400.
+- Scope kept out: the brief card's saveBrief POST, the budget and role-cap editors, the role
+  drawer's role-* controls, the backlog-card New form's /api/backlog-file POST and the pause/wake
+  controls — separate POST surfaces; the composer's drop/paste guards, send-guard gate, draft
+  storage arms and catch flash stay the literal pins' subject.
+
+**Files touched.** test/gui-client-composer-payload.test.ts (the new join) and this PLANS.md
+entry.
+
+**Acceptance criteria.**
+- The new test passes offline: given the seeded repo, each recorded composer ask — the exact path
+  and body the rig recorded — fed through the real handlePrompt/handlePromptRole answers 200 and
+  the queue file the ask produced exists on disk carrying the posted text (the images arm's
+  queue file carrying the image reference line beside its saved sibling, the role arm's wake
+  marker naming just that role).
+- The recorded asks' paths equal exactly "/api/prompt" and "/api/prompt-role", and the role and
+  images arms' bodies equal exactly { role, text } and { text, images: [{ name, dataBase64: "QUJD" }] }.
+- The served documents answer { ok: true } (the role arm's carrying its message), read from the
+  handlers' own sendJson.
+- The drifts the entry exists for redden it: the `text` parse rename with the gui.test pin updated
+  the way a one-sided change would, the role path-string rename, and the `dataBase64` rename —
+  each confirmed during the build and restored.
+- The existing pins stay green: test/gui-client-composer.test.ts's recorded-ask literals and
+  test/gui.test.ts's /api/prompt and /api/prompt-role pins are untouched — the change's diff is
+  the one new test file plus this PLANS.md entry.
+- tsc clean and the project's declared check passes.
+
+- Build note (2026-12-16, feature role): built as planned — one new file, no existing file edited.
+  The composerScope rig is not exported from test/gui-client-composer.test.ts and this entry edits
+  no existing file, so the new file rebuilds the rig (same FakeEl/composerEls, blob concatenation
+  and postJson recorder, minus the unused fail/gate options) and drives three submits: the
+  director's "  fix the flake  " (the client's trim is part of the contract — the recorded body
+  holds the trimmed text), qa's "  retest --watch  ", and the images arm through addPromptImages
+  (the function drop/paste calls) over the rig's FileReader stand-in. Each recorded ask is
+  deep-equalled against its exact path+body literal and each recorded body fed through
+  fakeReq(JSON.stringify(body)) into handlePrompt/handlePromptRole over captureJson; the director
+  and images documents deep-equal { ok: true }, the role document's ok is true and its message
+  matches /wake requested for qa/ (the CLI confirmation wording test/gui-operator.test.ts pins).
+  On disk: queuedRolePrompts carries the trimmed text of both queues; the images arm's composed
+  queue text leads with the body and carries exactly one [image attached: <abs path>] line naming
+  an existing file whose bytes are the ask's decoded dataBase64, the saved image sharing its
+  queue file's stem inside roleInboxDir; the wake marker's roles is exactly ["qa"].
+- Correction to the entry's anchor: the entry describes the saved sibling as <stem>-<n>.<ext>, but
+  uniqueStemName (src/inbox/inbox-attachments.ts) names the first save <stem><ext> — the -<n>
+  suffix appears only on collision (an edit adding a second .png to the same prompt, say). The
+  test pins the same-stem sibling and the absolute reference path, the shape test/gui.test.ts's
+  served-side pin already asserts.
+- Drift playbook: each of the entry's four named drifts applied one-sided to src (the other
+  suites' pins left untouched — this file's reddening is independent of them), rebuilt via
+  tsc+stamp-build, confirmed red, restored md5-verified: requirePromptText's `text` read
+  (src/gui/gui-args.ts) → red at the director arm's 400; the "/api/prompt-role" path string
+  (src/ui/gui/gui-client-composer.ts) → red at the recorded path; promptImagesProblem's
+  `dataBase64` property read (src/inbox/inbox-attachments.ts) → red at the images arm's 400;
+  readRoleBody's `body.role` read (src/gui/gui-endpoint-common.ts) → red at the role arm's 400.
+  Caveat found the hard way: renaming the destructured local (`const { dataBase64: x }`) is a
+  no-op drift — the wire property is still read; the drift must read a different property (the
+  first attempt passed the suite, redone with `data` and red). Two further drifts verified the
+  assertions beyond the four named: the text-only path's queued-text transform
+  (src/inbox/inbox-submit.ts) → red at the queue-text assertion; the wake marker's `roles` key
+  (src/operator/operator-intent.ts) → red at the wake-marker assertion. After restores, tsc+stamp
+  rebuild: the new file and test/gui-client-composer.test.ts green, eslint clean.
+
 ### Feed the dashboard's Activity card the served /api/logs documents handleLogs serves: a new test seeds a temp repo's event log — two feature events and one off-roster event whose rendered lines carry a grep word, plus a carried-window-only event, every timestamp inside the last hour — serves the status document statusPayload builds over the same repo (the document GET /api/status sends) and the ?grep= and ?sinceMs= documents handleLogs serves through captureJson, paints the Activity card through its real fetch path — a feedScope-style rig over the clientScope chain of test/gui-client-team.test.ts whose getJson stand-in records the ask and dispatches the exact URLs feedLogsQuery builds ("/api/logs?grep=zebra", "/api/logs?sinceMs=3600000") to the served documents — and asserts the painted feed keeps the served slices' own rows newest-first under the served documents' values — each served message painted, the served sparse-window note in the feed-note row, the off-roster source's chip a plain span beside the roster source's data-open button, the tally chips counted over the served slice, and the carried window's non-matching row gone once the slice answers — so a one-sided shape change reddens this file instead of silently degrading the card's server-backed feed (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's Activity-feed surface: the landed seam entries — statusPayload (test/gui-client-payload.test.ts, which feeds the real payload into the activity region's carried rows but never serves a /api/logs slice), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role, the settings-config, brief/principles, Health (/api/doctor), Salvaged (/api/salvage), Team stats (/api/report?days=1), Disabled-roles (/api/retire), issues (/api/issues, /api/issues-show), run drill-down (/api/run), drawer-text (/api/transcript, /api/prompt-show), drawer-role (/api/role), entry-drawer (/api/backlog?file=&index=) and post-merge-reviews (/api/reviews-match, /api/post-review-show) entries — each joined a served document into its view's render regions — but the Activity card's server-backed slice has no such join; the pins each cover a different half and no test joins them: the served side is pinned in test/gui-endpoints.test.ts's serveLogs tests — "handleLogs serves the matched tail oldest-first as feed items, composing grep and role" (its deepEqual is self-referential: it deep-equals the served events against the same repo's collector projection, the way the test's own comment says), the ?sinceMs/?untilMs window tests and the 400 guards — while the client side is pinned against hand-built literals in test/gui-client-team.test.ts — "an active Search fetches /api/logs and paints a slice beyond the carried window" and its siblings answer with a hand-written { events: [...] } from their own getJson, and every one of them serves a one-event slice, so the slice's newest-first order is unpinned; so renaming `events` in handleLogs's sendJson (both its branches) and updating the endpoint pin the way a one-sided change would leaves fetchFeedSearch's (d && d.events ? d.events : []) reading undefined into [] and the card keeps painting the carried window with every suite green, dropping fetchFeedSearch's .slice().reverse() paints the served oldest-first slice oldest-first, renaming `note` leaves the sparse-window feed-note row un-painted, and renaming the "/api/logs?" path or the grep/role query build leaves a URL-matching stand-in miss the ask — each with every suite green; a PLANS-DONE grep for "served /api/logs", "logs-payload" and "gui-client-activity" finds no seam entry — the hits are the Activity card's feature builds (the 2026-10-17 tally chips, the 2026-10-20 window picker and past-window entries) and docs-cli pins, and the test-dir grep for handleLogs finds it only in test/gui-endpoints.test.ts — no test serves it into a client rig; the card's remaining surfaces stay pinned in isolation and out of scope — the Notable/All cull, the type-chip toggle and clear, the Outcome picker, the ◀ Earlier / Later ▶ stepping, the 250 ms debounce and the stale-answer guard are literal-pin or timer surfaces, not seam candidates; independent of the in-flight backlog-match entry (whose build creates test/gui-client-backlog-match-payload.test.ts) and of the pending prompt-text entry (whose build creates test/gui-client-prompt-text-payload.test.ts) — this entry creates test/gui-client-logs-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main c0fd987a8 — handleLogs's two sendJson 200 branches, the n-form { events } and the window-form { events, covered, note } with SPARSE_WINDOW_NOTE when the log does not reach back that far (src/gui/gui-history-endpoints.ts, re-exported from src/gui/gui-endpoints.ts, routed as GET /api/logs in src/gui/gui-routes.ts); eventFeedItem's { ts, source, type, result?, message } and eventMatchesGrep — the INV-A3 shared projection statusPayload's eventItems also read (src/events/event-format.ts, src/ui/status-payload.ts); the client's feedLogsQuery ("/api/logs?" + sinceMs/untilMs then grep then role), fetchFeedSearch's d.events reverse and d.note read, renderFeed's d.eventItems carried window, d.roles roster, roles.has(source)'s data-open-button-vs-span chip, tallyChips' per-type counts over the rows in hand and the feed-note row (src/ui/gui/gui-client-feed.ts's activity region, eventKind in src/ui/gui/gui-client-model.ts's view-model region); the feedScope rig — clientScope(["format", "labels", "view-model", "click-delegate", "activity", "report-role", "err-message"], ...) with paintPanel/recall/store/iconStub/$ stand-ins, getJson dispatching on the ask and feedSettle = sleep(320) against the 250 ms debounce (test/gui-client-team.test.ts); captureJson (test/fakes/fake-res.ts); writeEvents' { ts, loop, type, run, result, summary } shape (test/fixtures/log-fixtures.ts); makeRepo (test/fixtures/repo-fixtures.ts); statusPayload's call shape (test/gui-endpoints.test.ts); SPARSE_WINDOW_NOTE (src/events/event-window.ts); sleep (test/helpers/wait.ts)) — done 2026-12-16 by the feature role
 
 **Goal.** The Activity card paints two feeds: the carried window (the status payload's
