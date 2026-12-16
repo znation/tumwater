@@ -249,15 +249,16 @@ test("a user-aborted verification discards its pin and frees the merge slot", as
 // own mid-flight hold is covered in merge-pipeline.test.ts by "one head is gated at a time".
 
 // The reviewer-hold (part 3i/3): a hold on the reviewer's provider parks only the post-merge
-// review drain — its no-role verdict — never a role start, verify or landing. The production
-// pollMergeDrain start gate and these tests drive one exported predicate (mergeStartHeld), so
-// the wiring cannot drift.
+// review — mergeStartHeld's no-role verdict, which gates the review run's launch and the
+// review's in-place retry wait — never a role start, verify or landing. The production wiring
+// (orchestrator-poll.ts's startHeld and reviewStartHeld) and these tests drive one exported
+// predicate (mergeStartHeld), so the wiring cannot drift.
 
-test("mergeStartHeld holds only the no-role drain under a reviewer hold", () => {
+test("mergeStartHeld holds only its no-role verdict under a reviewer hold", () => {
   assert.equal(mergeStartHeld(true, true, "feature"), true, "a restart/disk hold holds a role");
   assert.equal(mergeStartHeld(false, true, "feature"), false, "no role start is held by the reviewer");
   assert.equal(mergeStartHeld(false, true, "dedupe"), false, "every role drains while the reviewer is held — no exemption exists");
-  assert.equal(mergeStartHeld(false, true, undefined), true, "the no-role verdict stays held (what drainPostReviews and mergeApprovedChange read)");
+  assert.equal(mergeStartHeld(false, true, undefined), true, "the no-role verdict stays held (what the review run's launch gate and the review retry wait read)");
   assert.equal(mergeStartHeld(true, false, "dedupe"), true, "a restart/disk hold still holds every role");
 });
 
@@ -313,7 +314,7 @@ test("a fresh entry verifies and merges while the reviewer's provider is held �
   try {
     await pumpUntil(ctx, pipeline, pinDrained(root, pipeline, roles), "both fresh entries to verify and merge while the reviewer is held", 30_000);
     assert.equal(pinDrained(root, pipeline, roles)(), true, "the reviewer hold parks no role — both entries drained");
-    assert.equal(ctx.startHeld(), true, "the no-role startHeld (what drainPostReviews reads) is true under the reviewer hold");
+    assert.equal(ctx.startHeld(), true, "the no-role startHeld (what the merge task's reviewHeld hook reads) is true under the reviewer hold");
     // Both fresh changes merge as their own commits (each rebased onto main's tip), so assert
     // main holds each change's content rather than the pinned shas (rewritten, not ancestors).
     assert.equal(sh(root, "git", "show", "main:feature.txt").trim(), "work by feature", "the fresh feature entry merged despite the reviewer hold");

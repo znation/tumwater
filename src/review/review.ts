@@ -146,7 +146,8 @@ interface ReviewRetry {
  * - gate disabled, or an already-approved HEAD, or an exempt (doc-only) diff → merge as-is;
  * - approve → a passing build pre-check records lastApprovedHead and approves, with no
  *   reviewer run; every merged change is judged once, after it lands, by the post-landing
- *   review (part 3g/3, reviewMergedCommit, run by the merge pipeline's post-review drain);
+ *   review (part 3g/3, reviewMergedCommit, run by the author role's own review run —
+ *   runner-run.ts's review-run arm);
  * - reject → reset the branch to main, record reasons in state.lastReview (injected into the
  *   role's next run prompt), log review_rejected;
  * - the declared check fails, and fails again on its one re-run → reject with the check's
