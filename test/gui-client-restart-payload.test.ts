@@ -21,11 +21,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { handleRestart } from "../src/gui/gui-endpoint-commands.js";
 import { orchestratorStatePath, restartRequestPath } from "../src/paths.js";
-import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { clientScope } from "./helpers/gui-client-scope.js";
+import { runActPosts, servePosted } from "./helpers/gui-run-act-scope.js";
+import type { RunActAsk, RunActFns } from "./helpers/gui-run-act-scope.js";
 
 // The three served documents, deep-equalled against the exact sentences requestRestart's
 // three arms return — not regex fragments, so a reworded confirmation or flipped staleness
@@ -45,49 +46,27 @@ const NOT_LIVE_DOC = {
 // messages always answer it.
 const FALLBACK = "Restart requested — tumwater applies it within one poll";
 
-/** One recorded ask: the path the branch posted and the body it posted. */
-interface RestartAsk {
-  path: string;
-  body: unknown;
-}
-
 interface RestartRig {
-  asks: RestartAsk[];
+  asks: RunActAsk[];
   flashes: string[];
   state: { doc: unknown };
   run(): void;
 }
 
-/** The run-act rig: the boot pin's chain — clientScope(["run-act"], ["runAct"], stands) with
- * the showFlash/postAction stand-in injection set — with the postAction stand-in recording
- * { path, body } and answering from the state doc the test sets per arm. The stand-in mirrors
- * the core postAction's two branches: a 2xx answer paints done(doc) through the region's own
- * serverMessage(d) ?? fallback callback; a refusal — the served { error } document, which the
- * page's postJson turns into apiError's thrown "path failed: HTTP 409 — error" — paints
- * flashError's "error: " form, so the answer-back rig reads the served document like the page
- * does. */
+/** The run-act rig: the boot pin's chain — clientScope(["run-act"], ["runAct"], stands) —
+ * over the shared runActPosts rig (test/helpers/gui-run-act-scope.ts): the postAction
+ * stand-in records { path, body } and answers from the state doc the test sets per arm,
+ * mirroring the core postAction's two branches — a refusal, the served { error } document
+ * (which the page's postJson turns into apiError's thrown "path failed: HTTP 409 — error"),
+ * paints flashError's "error: " form, and a 2xx answer paints done(doc), the branch's own
+ * serverMessage(d) ?? fallback closure, recorded as the painted flash. */
 function restartScope(): RestartRig {
-  const asks: RestartAsk[] = [];
-  const flashes: string[] = [];
-  const state: { doc: unknown } = { doc: {} };
-  const scope = clientScope<{ runAct(act: string, arg: string): void }>(
-    ["run-act"],
-    ["runAct"],
-    {
-      showFlash: (m: string) => void flashes.push(m),
-      postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
-        asks.push({ path, body });
-        const d = state.doc;
-        const error = (d as { error?: unknown } | null)?.error;
-        if (typeof error === "string") {
-          flashes.push("error: " + path + " failed: HTTP 409 — " + error);
-          return;
-        }
-        flashes.push(done(d));
-      },
-    },
-  );
-  return { asks, flashes, state, run: () => scope.runAct("restart", "") };
+  const posts = runActPosts();
+  const scope = clientScope<RunActFns>(["run-act"], ["runAct"], {
+    showFlash: posts.showFlash,
+    postAction: posts.postAction,
+  });
+  return { ...posts, run: () => scope.runAct("restart", "") };
 }
 
 /** Seed an orchestrator info file whose pid is this test process (alive, by definition) with
@@ -99,12 +78,6 @@ function seedTeam(root: string, build: Record<string, unknown>): void {
 
 const staleBuild = { sha: "a".repeat(40), builtAt: 1, stale: true, aheadCommits: 3 };
 const freshBuild = { sha: "a".repeat(40), builtAt: 1, stale: false };
-
-/** The recorded body through fakeReq(JSON.stringify(body)) into the very handleRestart the
- * live server routes POST /api/restart to (the serveRestart pattern of the endpoint pins). */
-function serveRestart(root: string, body: unknown) {
-  return captureJson((res) => handleRestart(fakeReq(JSON.stringify(body)), res, root));
-}
 
 const messageOf = (data: unknown): string => (data as { message: string }).message;
 const errorOf = (data: unknown): string => (data as { error: string }).error;
@@ -121,7 +94,7 @@ test("the build-stale alert's recorded ask drives handleRestart across the live,
   // served document deep-equals the confirmation requestRestart returns while the team is
   // alive and its published build is stale.
   const before = Date.now();
-  const liveDoc = await serveRestart(root, rig.asks[0]!.body);
+  const liveDoc = await servePosted(handleRestart, root, rig.asks[0]!.body);
   const after = Date.now();
   assert.equal(liveDoc.captured.status, 200);
   assert.deepEqual(liveDoc.data, LIVE_DOC);
@@ -134,7 +107,7 @@ test("the build-stale alert's recorded ask drives handleRestart across the live,
   // shared root — the staleness gate itself must not touch the path.
   fs.rmSync(restartRequestPath(root), { force: true });
   seedTeam(root, freshBuild);
-  const freshDoc = await serveRestart(root, rig.asks[0]!.body);
+  const freshDoc = await servePosted(handleRestart, root, rig.asks[0]!.body);
   assert.equal(freshDoc.captured.status, 409);
   assert.deepEqual(freshDoc.data, FRESH_DOC);
   assert.equal(fs.existsSync(restartRequestPath(root)), false, "the staleness gate writes no marker");
@@ -142,7 +115,7 @@ test("the build-stale alert's recorded ask drives handleRestart across the live,
   // Pass 2, arm 3 (not-live): a bare root with no orchestrator state file — the marker is
   // written harmlessly, waiting for the next start's first poll.
   const bare = makeRepo();
-  const notLiveDoc = await serveRestart(bare, rig.asks[0]!.body);
+  const notLiveDoc = await servePosted(handleRestart, bare, rig.asks[0]!.body);
   assert.equal(notLiveDoc.captured.status, 200);
   assert.deepEqual(notLiveDoc.data, NOT_LIVE_DOC);
   assert.equal(
@@ -158,10 +131,10 @@ test("the rig's flashes read the served documents verbatim — the bare fallback
   const record = restartScope();
   record.run();
   const body = record.asks[0]!.body;
-  const liveDoc = await serveRestart(root, body);
+  const liveDoc = await servePosted(handleRestart, root, body);
   seedTeam(root, freshBuild);
-  const freshDoc = await serveRestart(root, body);
-  const notLiveDoc = await serveRestart(makeRepo(), body);
+  const freshDoc = await servePosted(handleRestart, root, body);
+  const notLiveDoc = await servePosted(handleRestart, makeRepo(), body);
 
   // Pass 3 (answer-back): the served documents themselves — not hand-built literals — paint
   // the flashes, each off its own arm's ask.

@@ -21,7 +21,6 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import type http from "node:http";
 import {
   handleRoleCap,
   handleRoleInterval,
@@ -32,20 +31,11 @@ import {
 } from "../src/gui/gui-endpoint-commands.js";
 import { configPath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
-import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
 import { byId, clientScope } from "./helpers/gui-client-scope.js";
-
-interface RunActFns {
-  runAct(act: string, arg: string): void;
-}
-
-/** One recorded ask: the path the save arm posted and the body it posted. */
-interface RoleAsk {
-  path: string;
-  body: unknown;
-}
+import { servePosted } from "./helpers/gui-run-act-scope.js";
+import type { RunActAsk, RunActFns } from "./helpers/gui-run-act-scope.js";
 
 // The run-act rig test/gui-client-boot.test.ts's six editor pins build — clientScope over
 // ["run-act"] handing back runAct — with the union of the six save arms' injection set: `$`
@@ -56,12 +46,12 @@ interface RoleAsk {
 // seed the editors stay out of scope.
 function roleConfigScope(): {
   scope: RunActFns;
-  asks: RoleAsk[];
+  asks: RunActAsk[];
   flashes: string[];
   els: Record<string, unknown>;
   state: { reply: unknown };
 } {
-  const asks: RoleAsk[] = [];
+  const asks: RunActAsk[] = [];
   const flashes: string[] = [];
   const els: Record<string, unknown> = {};
   const state: { reply: unknown } = { reply: {} };
@@ -100,14 +90,8 @@ function roleConfigScope(): {
 }
 
 // The serve idiom of test/gui-endpoints.test.ts's role-editor pins: the recorded ask's exact
-// body through fakeReq(JSON.stringify(body)) into the handler over captureJson.
-function serveRole(
-  handler: (req: http.IncomingMessage, res: http.ServerResponse, root: string) => Promise<void>,
-  root: string,
-  body: unknown,
-) {
-  return captureJson((res) => handler(fakeReq(JSON.stringify(body)), res, root));
-}
+// body through fakeReq(JSON.stringify(body)) into the handler over captureJson — the shared
+// servePosted of test/helpers/gui-run-act-scope.ts.
 
 /** The five message-serving handlers' 200 fields the heading names: ok, role and message. */
 function docFields(data: unknown): { ok: unknown; role: unknown; message: unknown } {
@@ -179,38 +163,38 @@ test("the role drawer's six config editors' recorded asks land through the route
 
   // Pass two: feed each recorded body into the very handler the route table names, in ask
   // order, and read back what the client's ask produced.
-  const capSet = await serveRole(handleRoleCap, capRoot, asks[0]!.body);
+  const capSet = await servePosted(handleRoleCap, capRoot, asks[0]!.body);
   assert.equal(capSet.captured.status, 200);
   assert.deepEqual(capSet.data, { ok: true, role: "clean", maxDailyCostUsd: 2 });
   const capDisk = readJson(configPath(capRoot)) as { maxDailyCostUsdPerRole: Record<string, unknown> };
   assert.equal(capDisk.maxDailyCostUsdPerRole.clean, 2, "the per-role cap landed on disk");
 
   // The repeat of the same ask: the cap already in place answers unchanged: true.
-  const capRepeat = await serveRole(handleRoleCap, capRoot, asks[1]!.body);
+  const capRepeat = await servePosted(handleRoleCap, capRoot, asks[1]!.body);
   assert.equal(capRepeat.captured.status, 200);
   assert.deepEqual(capRepeat.data, { ok: true, role: "clean", maxDailyCostUsd: 2, unchanged: true });
 
-  const intervalSet = await serveRole(handleRoleInterval, roleRoot, asks[2]!.body);
+  const intervalSet = await servePosted(handleRoleInterval, roleRoot, asks[2]!.body);
   assert.equal(intervalSet.captured.status, 200);
   assert.deepEqual(docFields(intervalSet.data), { ok: true, role: "bugfix", message: "bugfix: min run interval set to 300s" });
   let roleDisk = readJson(configPath(roleRoot)) as RoleDisk;
   assert.equal(roleDisk.roles?.bugfix?.minRunIntervalSeconds, 300, "the interval override landed");
 
-  const intervalClear = await serveRole(handleRoleInterval, roleRoot, asks[3]!.body);
+  const intervalClear = await servePosted(handleRoleInterval, roleRoot, asks[3]!.body);
   assert.equal(intervalClear.captured.status, 200);
   assert.deepEqual(docFields(intervalClear.data), { ok: true, role: "bugfix", message: "bugfix: min run interval cleared" });
   roleDisk = readJson(configPath(roleRoot)) as RoleDisk;
   assert.equal(roleDisk.roles?.bugfix?.minRunIntervalSeconds, undefined, "the clear removed the dotted key");
 
-  const instances = await serveRole(handleRoleInstances, roleRoot, asks[4]!.body);
+  const instances = await servePosted(handleRoleInstances, roleRoot, asks[4]!.body);
   assert.equal(instances.captured.status, 200);
   assert.deepEqual(docFields(instances.data), { ok: true, role: "feature", message: "feature: instances set to 3" });
 
-  const instructions = await serveRole(handleRoleInstructions, roleRoot, asks[5]!.body);
+  const instructions = await servePosted(handleRoleInstructions, roleRoot, asks[5]!.body);
   assert.equal(instructions.captured.status, 200);
   assert.deepEqual(docFields(instructions.data), { ok: true, role: "clean", message: "clean: instructions saved (8 chars)" });
 
-  const quiet = await serveRole(handleRoleQuietHours, roleRoot, asks[6]!.body);
+  const quiet = await servePosted(handleRoleQuietHours, roleRoot, asks[6]!.body);
   assert.equal(quiet.captured.status, 200);
   assert.deepEqual(docFields(quiet.data), { ok: true, role: "bugfix", message: "bugfix: quiet hours set to 23:00-07:00" });
 
@@ -219,7 +203,7 @@ test("the role drawer's six config editors' recorded asks land through the route
   assert.equal(roleDisk.roles?.clean?.instructions, "new text", "the instructions landed");
   assert.equal(roleDisk.quietHoursPerRole?.bugfix, "23:00-07:00", "the quiet window landed");
 
-  const model = await serveRole(handleRoleModel, modelRoot, asks[7]!.body);
+  const model = await servePosted(handleRoleModel, modelRoot, asks[7]!.body);
   assert.equal(model.captured.status, 200);
   assert.deepEqual(docFields(model.data), { ok: true, role: "feature", message: "feature: model updated" });
   const modelDisk = readJson(configPath(modelRoot)) as { roles: Record<string, Record<string, unknown>> };

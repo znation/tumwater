@@ -19,48 +19,31 @@ import assert from "node:assert/strict";
 import { handleModelCheck } from "../src/gui/gui-endpoint-commands.js";
 import { modelCheckRequestPath } from "../src/paths.js";
 import { initProject } from "../src/init/init.js";
-import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeOrchestratorMarker } from "./fixtures/log-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
 import { clientScope } from "./helpers/gui-client-scope.js";
-
-/** One recorded ask: the path the region posted and the body it posted. */
-interface ModelCheckAsk {
-  path: string;
-  body: unknown;
-}
-
-interface RunActScopeFns {
-  runAct(act: string, arg: string): void;
-}
+import { runActPosts, servePosted } from "./helpers/gui-run-act-scope.js";
+import type { RunActAsk, RunActFns } from "./helpers/gui-run-act-scope.js";
 
 /** The run-act rig of test/gui-client-boot.test.ts's model-check pin: the same single region
- * and the same showFlash/postAction injection set. The postAction stand-in records { path,
- * body } and paints done(doc) — `doc` defaults to {} (the rig's ask-only arm, whose flash is
-// the client's bare fallback) and the answer-back arm passes the served document itself, so
- * the painted flash reads the served document's own fields rather than a hand-built reply. */
+ * and the same showFlash/postAction injection set, over the shared runActPosts rig
+ * (test/helpers/gui-run-act-scope.ts). `doc` defaults to {} — the rig's ask-only arm, whose
+ * flash is the client's bare fallback — and the answer-back arm passes the served document
+ * itself, so the painted flash reads the served document's own fields rather than a
+ * hand-built reply. */
 function modelCheckScope(doc: unknown = {}): {
-  asks: ModelCheckAsk[];
+  asks: RunActAsk[];
   flashes: string[];
-  scope: RunActScopeFns;
+  scope: RunActFns;
 } {
-  const asks: ModelCheckAsk[] = [];
-  const flashes: string[] = [];
-  const scope = clientScope<RunActScopeFns>(["run-act"], ["runAct"], {
-    showFlash: (m: string) => flashes.push(m),
-    postAction: (path: string, body: unknown, done: (d: unknown) => string) => {
-      asks.push({ path, body });
-      flashes.push(done(doc));
-    },
+  const posts = runActPosts();
+  posts.state.doc = doc;
+  const scope = clientScope<RunActFns>(["run-act"], ["runAct"], {
+    showFlash: posts.showFlash,
+    postAction: posts.postAction,
   });
-  return { asks, flashes, scope };
-}
-
-/** The recorded body through fakeReq(JSON.stringify(body)) into the very handleModelCheck the
- * route table names (src/gui/gui-routes.ts's "POST /api/model-check"), over captureJson. */
-function serveModelCheck(root: string, body: unknown) {
-  return captureJson((res) => handleModelCheck(fakeReq(JSON.stringify(body)), res, root));
+  return { asks: posts.asks, flashes: posts.flashes, scope };
 }
 
 test("the Re-check now act's ask drops the one-shot marker through handleModelCheck, and its served message paints the flash", async () => {
@@ -82,7 +65,7 @@ test("the Re-check now act's ask drops the one-shot marker through handleModelCh
   // Date.now() values bracket the serve call so the marker's `at` is provably this call's
   // write — requestModelCheck stamps Date.now() inside the handler.
   const before = Date.now();
-  const served = await serveModelCheck(root, record.asks[0]!.body);
+  const served = await servePosted(handleModelCheck, root, record.asks[0]!.body);
   const after = Date.now();
   assert.equal(served.captured.status, 200);
   assert.deepEqual(served.data, {

@@ -23,7 +23,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import type http from "node:http";
 import {
   handleRoleLessonRetire,
   handleRoleLessons,
@@ -31,19 +30,10 @@ import {
 } from "../src/gui/gui-endpoint-commands.js";
 import { roleLessonsPath, roleNotesPath } from "../src/paths.js";
 import { addRoleLesson, saveRoleNote } from "../src/roles/role-notes-write.js";
-import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { byId, clientScope } from "./helpers/gui-client-scope.js";
-
-interface RunActFns {
-  runAct(act: string, arg: string): void;
-}
-
-/** One recorded ask: the path an arm posted and the body it posted. */
-interface RoleAsk {
-  path: string;
-  body: unknown;
-}
+import { servePosted } from "./helpers/gui-run-act-scope.js";
+import type { RunActAsk, RunActFns } from "./helpers/gui-run-act-scope.js";
 
 // The run-act rig test/gui-client-boot.test.ts's two notes/lessons pins build — clientScope
 // over ["run-act"] handing back runAct — with the union of the four arms' injection set: the
@@ -55,13 +45,13 @@ interface RoleAsk {
 // string as the painted flash.
 function notesLessonsScope(): {
   scope: RunActFns;
-  asks: RoleAsk[];
+  asks: RunActAsk[];
   flashes: string[];
   loads: string[];
   els: Record<string, unknown>;
   state: { reply: unknown };
 } {
-  const asks: RoleAsk[] = [];
+  const asks: RunActAsk[] = [];
   const flashes: string[] = [];
   const loads: string[] = [];
   const noteClearKeys = new Set<string>();
@@ -95,14 +85,8 @@ function notesLessonsScope(): {
 }
 
 // The serve idiom of test/gui-endpoints.test.ts's three handler pins: the recorded ask's exact
-// body through fakeReq(JSON.stringify(body)) into the handler over captureJson.
-function serveRole(
-  handler: (req: http.IncomingMessage, res: http.ServerResponse, root: string) => Promise<void>,
-  root: string,
-  body: unknown,
-) {
-  return captureJson((res) => handler(fakeReq(JSON.stringify(body)), res, root));
-}
+// body through fakeReq(JSON.stringify(body)) into the handler over captureJson — the shared
+// servePosted of test/helpers/gui-run-act-scope.ts.
 
 // The four drives in the heading's order: the note-save (one click, carrying the textarea's
 // text), then the three two-click arms — note-clear, lesson-clear and the retire of "feature:
@@ -153,24 +137,24 @@ test("the role drawer's notes and lessons editors' recorded asks land through th
   // back what the client's ask produced. The retire is served before the lesson-clear on the
   // shared lessons root: clearing first would leave the retire's id unheld (409), where the
   // arm expects 200 and the store keeps the other lesson.
-  const noteSave = await serveRole(handleRoleNotes, notesRoot, asks[0]!.body);
+  const noteSave = await servePosted(handleRoleNotes, notesRoot, asks[0]!.body);
   assert.equal(noteSave.captured.status, 200);
   assert.deepEqual(noteSave.data, { ok: true, message: "notes saved (8 bytes)" });
   assert.equal(fs.readFileSync(notesPath, "utf8"), "new\ntext");
 
-  const noteClear = await serveRole(handleRoleNotes, notesRoot, asks[1]!.body);
+  const noteClear = await servePosted(handleRoleNotes, notesRoot, asks[1]!.body);
   assert.equal(noteClear.captured.status, 200);
   assert.deepEqual(noteClear.data, { ok: true, message: "notes cleared" });
   assert.equal(fs.readFileSync(notesPath, "utf8"), "");
 
-  const retire = await serveRole(handleRoleLessonRetire, lessonsRoot, asks[3]!.body);
+  const retire = await servePosted(handleRoleLessonRetire, lessonsRoot, asks[3]!.body);
   assert.equal(retire.captured.status, 200);
   assert.deepEqual(retire.data, { ok: true, message: "L2 retired" });
   const retiredText = fs.readFileSync(lessonsPath, "utf8");
   assert.ok(retiredText.includes("first lesson"), "the retire keeps the other lesson");
   assert.ok(!retiredText.includes("second lesson"), "the retire drops the retired lesson");
 
-  const lessonClear = await serveRole(handleRoleLessons, lessonsRoot, asks[2]!.body);
+  const lessonClear = await servePosted(handleRoleLessons, lessonsRoot, asks[2]!.body);
   assert.equal(lessonClear.captured.status, 200);
   assert.deepEqual(lessonClear.data, { ok: true, message: "lessons cleared" });
   assert.equal(fs.readFileSync(lessonsPath, "utf8"), "<!-- next: L3 -->\n");
