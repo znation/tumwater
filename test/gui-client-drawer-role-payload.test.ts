@@ -96,7 +96,6 @@ interface DrawerScope {
  * renderRoleDrawer's "no longer part of the team" arm paints the Notes panel — the same
  * drawerRoleSection the full arm paints, and the drawer's own behavior for a role status
  * dropped. */
-/** A scope over the drawer with the given names, plus its env. */
 function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: DrawerScope } & DrawerEnv {
   const env = drawerEnv(opts);
   return { scope: drawerScope<DrawerScope>(names, env.env), ...env };

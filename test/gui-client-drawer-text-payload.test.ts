@@ -102,7 +102,6 @@ interface TextScope {
 }
 
 /** A scope over the drawer with the given names, plus its env. */
-/** A scope over the drawer with the given names, plus its env. */
 function openDrawer(names: string[], opts: DrawerEnvOpts = {}): { scope: TextScope } & DrawerEnv {
   const env = drawerEnv(opts);
   return { scope: drawerScope<TextScope>(names, env.env), ...env };
