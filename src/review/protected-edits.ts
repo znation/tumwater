@@ -4,7 +4,7 @@ import { readDirTextOrEmpty } from "../files/files.js";
 import { changeBaseRev, fileContentAt } from "../git/git.js";
 import { briefCandidates } from "../paths.js";
 import { baseRoleOf } from "../roles/runner-ids.js";
-import { validateLessonsFile } from "../roles/role-notes-write.js";
+import { validateLessonsFile } from "../roles/team-lessons.js";
 
 /** The brief files that may carry the brief text block: the basenames of `briefCandidates`. */
 const BRIEF_FILES = briefCandidates("").map((p) => path.basename(p));

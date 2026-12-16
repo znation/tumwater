@@ -37,12 +37,12 @@ import {
   ROLE_LESSONS_MAX_BYTES,
   ROLE_LESSONS_MAX_COUNT,
   ROLE_NOTES_MAX_BYTES,
-  parseTeamLessonsFile,
   readRoleLessons,
   roleLessonUsage,
   roleLessonsText,
   type RoleLessonUsage,
 } from "../roles/role-notes-write.js";
+import { parseTeamLessonsFile } from "../roles/team-lessons.js";
 import { truncateWithNote, errorMessage } from "../text/text.js";
 import { warnEventBestEffort } from "../events/events.js";
 import { renderBacklogStructureBlock, renderDuplicatePlansBlock } from "../backlog/backlog-structure.js";

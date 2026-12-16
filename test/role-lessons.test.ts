@@ -1,5 +1,6 @@
 /** The typed role-lessons store (plans/typed-role-notes.md part 1/3): parse, render, and the
- * add/replace/retire mutation helpers in src/roles/role-notes-write.ts. These are pure apart
+ * add/replace/retire mutation helpers in src/roles/role-notes-write.ts, plus the tracked team
+ * LESSONS.md store's parse/render/validate in src/roles/team-lessons.ts. These are pure apart
  * from the atomic file write, so they are tested against a temp path, never a real model.
  * Expected values are worked out from the file format contract, not by calling the code:
  *   <!-- next: L<n> -->          (first line; n = next unused id)
@@ -17,22 +18,24 @@ import {
   ROLE_LESSONS_MAX_COUNT,
   addRoleLesson,
   parseRoleLessons,
-  parseTeamLessonsFile,
   readRoleLessons,
   replaceRoleLesson,
   renderRoleLessons,
-  renderTeamLessonsFile,
   roleLessonLine,
   roleLessonListLine,
   roleLessonsText,
   retireRoleLesson,
-  validateLessonsFile,
   validateRoleLesson,
   writeRoleLessons,
   clearRoleLessons,
   roleLessonUsage,
   stripLessonLabel,
 } from "../src/roles/role-notes-write.js";
+import {
+  parseTeamLessonsFile,
+  renderTeamLessonsFile,
+  validateLessonsFile,
+} from "../src/roles/team-lessons.js";
 
 test("roleLessonUsage reports the count the add cap refuses at, and counts the marker line", () => {
   const file = lessonsFile();

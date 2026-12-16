@@ -993,7 +993,7 @@ malformed or over-cap shared store never merges and never rides into a run or di
 The prompt reader degrades the same way on a hand-edited worktree file: no `<team-lessons>` block,
 and a warning once per process.
 
-**Binds.** `src/review/protected-edits.ts`, `src/roles/role-notes-write.ts` (`validateLessonsFile`,
+**Binds.** `src/review/protected-edits.ts`, `src/roles/team-lessons.ts` (`validateLessonsFile`,
 `parseTeamLessonsFile`), `src/run/run-prompt.ts` (`readTeamLessons`), `src/paths.ts`
 (`teamLessonsPath`).
 
