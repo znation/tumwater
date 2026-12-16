@@ -735,7 +735,8 @@ whole team holds have history, review, and a revert path, beside PRINCIPLES.md. 
 `<team-lessons>` block with a lead saying the steward and director roles keep the file — just
 before the role's `<role-lessons>` block in a run prompt, and right after the principles block in
 the director's prompt, which carries no role-lessons section; a missing or empty file renders no
-block, and a file that does not parse renders no block and warns once per process. Only the director and steward roles may edit it —
+block, and a file that does not parse renders no block and warns once per process. Only the
+director and steward roles may edit it —
 the merge gate refuses a change from any other role with the PRINCIPLES.md wording, and refuses a
 LESSONS.md that does not parse or stands over a cap, naming the cap it hit — so a malformed
 shared store never merges and never reaches a prompt. `tumwater init` does not create the file.
