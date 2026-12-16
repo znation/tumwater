@@ -5,6 +5,89 @@ only grows: search it with grep, or read one entry by its line range. Never read
 
 ## Done
 
+### Feed the dashboard's real /api/failures output into its Failures view's render regions: a new test seeds a fixture repo with an event log and a quarantine file, serves the documents handleFailures emits through captureJson in the team day form, the role-scoped day form, the trailing-window form and an empty-window form, runs the Failures view's fetch path over each served document with the getJson stand-in returning it, and asserts the painted digest article and flake-quarantine card — rows, warning and evidence lines — carry the documents' own values, including the since form's quarantine card, which no existing pin covers, so a form of the endpoint forgetting the quarantine fold or a field the card reads renamed or dropped reddens a test instead of silently degrading the Failures view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard history payload-to-render entry, which takes test/gui-client-history-payload.test.ts (new), of the waiting dashboard report payload-to-render entry, which takes test/gui-client-report-payload.test.ts (new), and of the merged statusPayload entry, which took test/gui-client-payload.test.ts — this entry takes a different new test file joining handleFailures' served documents into the Failures view, and edits no shared file; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/gui/gui-client-pending-table.ts and their tests — files this entry never touches, and it reads src/review/quarantine-render.ts and src/review/known-flakes.ts without editing them; the two halves are each pinned but no test joins them: test/gui-report.test.ts's in-process /api/failures fetch deepEquals the served day-form markdown against renderFailureMarkdown(collectFailureReport(...))'s own output for the same root/days and deepEquals the day-form quarantine rows against one exact literal, but its WINDOW_DAY_CASES loop asserts markdown alone, so the since form's quarantine fold is unpinned — dropping `quarantine` from handleFailures' since branch keeps every test green while the browser's since path paints no card; the browser side runs on hand-built literals — test/gui-client-report.test.ts's region and release-arm tests feed hand-written { markdown, quarantine } blobs to fetchFailures — and a PLANS-DONE grep for "render region" and "payload-to-render" finds no finished plan feeding a served failures document into a render region; anchors verified at main 7a45d1e8 — handleFailures and its day/since sendJson branches with reportScope, untilMsQuery and windowDays (src/gui/gui-report-endpoints.ts, re-exported from src/gui/gui-endpoints.ts, routed as GET /api/failures in src/gui/gui-routes.ts), the failures windowView's render — d.markdown with its leading-heading strip through renderMarkdown, and quarantineCardHtml over d.quarantine reading q.warning, q.rows[].test/.detail/.bug — and reportEndpoint's ?days=/?sinceMs= URL shape (src/ui/gui/gui-client-report-views.ts), QuarantineViewRow, quarantineViewRows and quarantineRows (src/review/quarantine-render.ts), QuarantineEntry, loadQuarantine and quarantinePath (src/review/known-flakes.ts, src/paths.ts), renderFailureMarkdown's header/window/role/evidence lines (src/failure/failure-render.ts), captureJson and fakeRes (test/fakes/fake-res.ts), the day-form digest seed and the quarantine-file seed with their writeLogLines/atNoon and writeFileDeep patterns (test/gui-report.test.ts), and the view-module evaluation chain and stand-in injection the release-arm test uses — ESC_LINE, clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS, GUI_CLIENT_REPORT_VIEWS_JS, els for report/failures/usagebody/failbody/usagewindow/failwindow/usagerole/failrole, getJson, renderMarkdown=identityMarkdown, reportFormatStubs/workSplit/errorPanelDiv/byId/noopStore/noopMarkActive/noopRecall and postAction stand-ins (test/gui-client-report.test.ts, test/helpers/gui-client-scope.ts, src/ui/gui/gui-client-report-chart.ts, src/ui/gui/gui-client-report.ts)) — done 2026-12-15 by the feature role
+
+**Goal.** The dashboard's Failures view is the browser's failure-digest and flake-quarantine
+surface, and its two halves are each tested but never joined. The server side — handleFailures
+(src/gui/gui-report-endpoints.ts) — serves `{ markdown, quarantine: { warning, rows } }` in a day
+form, a role-scoped day form and a trailing-window (since) form. test/gui-report.test.ts pins the
+day form's markdown by deepEqual against the collector's own render output and pins the day-form
+quarantine rows against one exact literal — but its WINDOW_DAY_CASES loop asserts markdown alone,
+so the since form's quarantine fold has no pin: dropping `quarantine` from the since branch's
+sendJson keeps every test green while the browser's since path silently paints no quarantine card.
+The browser side — the failures windowView's render and quarantineCardHtml
+(src/ui/gui/gui-client-report-views.ts) — is exercised by test/gui-client-report.test.ts only
+through hand-written payload literals. No test feeds a served failures document into the Failures
+view's render path.
+
+**Approach.** One new test file, test/gui-client-failures-payload.test.ts (node:test and
+node:assert/strict, offline, no real model).
+- **The seed.** makeRepo + initProject, a writeLogLines event log with the day-form digest test's
+  seed (a feature run_end changed with tokens and costUsd, a bugfix run_end error, a merged event,
+  all at atNoon offsets), and a quarantine file seeded through writeFileDeep(quarantinePath(repo),
+  …) with two entries — one 5d old with count 2 and no filed bug (old enough for
+  quarantineWarning to fire), one 1h old — in the `{ tests: [...] }` shape loadQuarantine reads.
+- **The serve.** captureJson from test/fakes/fake-res.ts around
+  handleFailures(new URLSearchParams(q), res, repo) for four asks: "?days=14" (team day form),
+  "?days=14&role=feature" (scoped day form), "?sinceMs=86400000" (trailing-window form — the shape
+  whose quarantine fold no pin covers), and "?days=1" over a second repo with no events
+  (the empty-window form, whose digest carries the "no events in the last …" evidence line).
+- **The run.** Evaluate the view chain the release-arm test evaluates — ESC_LINE,
+  clientRegion("panel-build"), GUI_CLIENT_REPORT_CHART_JS, GUI_CLIENT_REPORT_JS,
+  GUI_CLIENT_REPORT_VIEWS_JS — with the els it builds for
+  report/failures/usagebody/failbody/usagewindow/failwindow/usagerole/failrole, renderMarkdown =
+  identityMarkdown, the reportFormatStubs/workSplit/errorPanelDiv/byId/noopStore/noopMarkActive/
+  noopRecall/iconStub and postAction stand-ins, and a getJson stand-in that returns the served
+  document for any /api/failures URL; drive fetchFailures() once per served document (the
+  stand-in swapped or the module rebuilt per document) and read els.failbody.innerHTML.
+- **The assertions.** Observable outcomes read from each served document's own values: the day-form
+  failbody carries the digest article with the served markdown's own window line and outcome
+  figures (derived from the seed's events) and not the stripped leading "# tumwater failure
+  digest" heading; the quarantine card carries "<h2>Flake quarantine</h2>", the served warning
+  text, and one <li> per served row naming that row's test path and the served detail string; the
+  scoped form's failbody carries the served "role: feature" line and none of the excluded role's
+  figures; the since form's failbody carries both its served digest lines and its quarantine card
+  with the served rows — the join the server pins miss; the empty-window form's failbody carries
+  the served "no events in the last …" evidence line through the digest branch. Every assertion
+  reads a named field of the served document, so a rename or drop fails the test — the drift guard
+  is field-derived assertions, not a snapshot.
+- **Drift handling.** No src change is planned: the card's row reads (r.test/r.detail/r.bug,
+  q.warning, q.rows) and the render's d.markdown spot-checked at planning match the served
+  document's keys. If the implementer's first run surfaces a real mismatch, the fix goes to the
+  drifting side — the endpoint's fold or the render region — in the same change, and the commit
+  body names the field and the side.
+
+**Files touched.** test/gui-client-failures-payload.test.ts (new). No src, docs or fixture file
+changes expected; a seeding helper grows only if the existing fixture helpers do not cover a
+condition the test needs, and only under test/. No docs/invariants.md edit: the entry adds no
+product guarantee — it pins existing behavior harder — and the new file joins the gate's test
+discovery through dist/test like every test file, with no POLICY_SCANS membership (it is not a
+repo-wide scan).
+
+**Acceptance criteria.**
+- The new test runs green offline through the project's build and check: given the seeded fixture
+  repo and quarantine file, each of the four documents handleFailures serves renders through the
+  Failures view's fetch path without a thrown error, and the painted failbody carries the served
+  document's own values — the digest article's window and outcome lines, the card's warning and
+  one row per served quarantine row with that row's test path and detail text, the scoped form's
+  role line, and the since form's digest and quarantine card.
+- The since-form case reddens when handleFailures' since branch drops or renames the quarantine
+  fold — verifiable during implementation by temporarily removing `quarantine` from that sendJson
+  and observing only the new file redden — where today no pin covers it: test/gui-report.test.ts's
+  quarantine pin fetches the day form only, and its WINDOW_DAY_CASES loop asserts markdown alone.
+- No existing test is edited and no src behavior changes: the gui-report, gui-client-report and
+  gui-endpoints suites pass untouched alongside the new file.
+- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
+  commit body names the field and the side fixed.
+
+Build correction (2026-12-15 by the feature role): the empty-window seed is a second repo
+whose event log holds one run two local days back — outside both the ?days=1 window and its
+preceding-day baseline — rather than a repo with no log lines at all: a log that proves no
+window coverage serves the different "no events retained" evidence state, so the acceptance
+criterion's "no events in the last …" line requires an out-of-window event. Everything else
+is as planned: the four served asks, the release-arm view chain and stand-in injection, the
+field-derived assertions, and no src, docs or shared-fixture file changed.
+
 ### Feed the dashboard's real /api/history output into its History view's render regions: a new test seeds a fixture history repo, serves the document handleHistory emits through captureJson, runs the History view's fetch path and the history-table and history-summary regions over it through clientScope with the fetch stand-in returning that served document, and asserts the painted table rows, summary rows and window note carry the document's own values — so a field the page reads renamed or dropped on RunRow or in the endpoint's summary fold reddens a test instead of silently degrading the History view (planned 2026-12-15 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard payload-to-render entry, which takes test/gui-client-payload.test.ts (new) and joins statusPayload into the sidebar, alerts, stats, roles-table, backlog and activity regions — this entry takes a different new test file joining handleHistory's served document into the History view, and edits no shared file; independent of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/status-payload.ts and src/ui/gui/gui-client-pending-table.ts — files this entry never touches; the server side is pinned in-process and the browser side with hand-built payloads, and no test joins them: test/gui-endpoints.test.ts drives handleHistory over fixture repos but its pins are structural — its rows type is Parameters<typeof summarizeRunRows>[0] and its summary assertions deepEqual the shared collector's own output — and test/cli-history.test.ts's --json pin deepEquals readRunRows' output against itself, so a renamed RunRow field reddens neither; test/gui-client-history.test.ts runs the view module on hand-built fetch payloads, and a PLANS-DONE grep for "render region", "payload contract" and "gui-client-history" finds no finished plan feeding a served history document into a render region; anchors verified at main 85b6de68 — handleHistory's count shape (rows + the additive summary/modelSummary fold) and window shape (rows, covered, note) with historySummaryFields (src/gui/gui-history-endpoints.ts), RunRow, summarizeRunRows, summarizeRunRowsByModel, historyClass, readRunRows and readRunRowsSince (src/history/history-data.ts), fetchHistory's field reads — d.rows, d.summary.roles, d.modelSummary.models, d.note — and historyTableHtml/summaryTableHtml's row-cell reads inside the history-table and history-summary region markers (src/ui/gui/gui-client-history.ts), captureJson and fakeReq (test/fakes/fake-res.ts), seededHistoryRepo and seedWindowedHistory (test/fixtures/history-fixtures.ts), writeEvents (test/fixtures/log-fixtures.ts), clientScope/clientRegion/iconStub and the view-module evaluation pattern test/gui-client-history.test.ts uses (test/helpers/gui-client-scope.ts), and SPARSE_WINDOW_NOTE (src/events/event-window.ts)) — done 2026-12-15 by the feature role
 
 **Goal.** The dashboard's History view is the browser's run-history observability surface, and its
