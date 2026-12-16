@@ -21,6 +21,7 @@ import { teamAlerts } from "./team-alerts.js";
 import { teamLiveness } from "../team/team-liveness.js";
 import { configForStatus } from "../status/status-polls.js";
 import { readPostReviews } from "../review/post-merge-review.js";
+import { reviewingRuns } from "../runner/runner-state-load.js";
 import { getOrphanAlert, orphanAlertVisible } from "./alert-feeds.js";
 
 // The alert feeds' result types live with their functions in alert-feeds.ts, but team-alerts.ts
@@ -315,6 +316,9 @@ function headerFields(root: string, snap: StatusSnapshot, now: number) {
  * no-check/no-brief/brief-truncated/role-notes/salvage-patches and config-problem
  * alerts plus the `principlesTruncated` diagnostic key for `status --json` scripts. */
 function mergeAndCheckFields(root: string, snap: StatusSnapshot, now: number) {
+  // The in-flight review runs behind the postReviews annotation below (plans/review-as-run.md
+  // part 4/5): one stat-cached scan of every runner's state file, the same map the CLI reads.
+  const reviewing = reviewingRuns(root);
   return {
     // The merge queue (plans/merge-queue.md 4/5): depth always (machine-readable for
     // `status --json`; 0 when idle) plus the in-flight merge's identity only while one is
@@ -332,7 +336,19 @@ function mergeAndCheckFields(root: string, snap: StatusSnapshot, now: number) {
     // payload). The queue grows without settling, so that verdict text is unbounded on a field
     // this 1-second poll re-serializes every tick: carry the fields the card reads and drop
     // `body`, the bulk of each entry's size.
-    postReviews: readPostReviews(root).map(({ body: _dropped, ...rest }) => rest),
+    //
+    // The `reviewing` state rides an annotation, not the queue file (plans/review-as-run.md
+    // part 4/5): an entry a runner is reviewing right now carries `reviewingBy` — the runner's
+    // id and the run's start stamp — derived from the runners' persisted state through the
+    // same whole-team scan `tumwater reviews` reads (reviewingRuns), so the card's and the
+    // CLI's reviewing label name the same runner for the same entry. The scan reads every
+    // runner's state file whatever the poll's `--role` scope: the queue is not role-scoped,
+    // and the annotating runner need not be a role the scope keeps.
+    postReviews: readPostReviews(root).map((e) => {
+      const { body: _dropped, ...rest } = e;
+      const run = reviewing.get(e.commit);
+      return run === undefined ? rest : { ...rest, reviewingBy: run };
+    }),
     // One bracketed merge label per merge queue entry (queueEntryMergeLabel, "" for none),
     // parallel to mergeQueue.entries — display-ready like mergeBadge, since browser JS cannot
     // import the TypeScript stage labels.

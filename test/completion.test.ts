@@ -381,7 +381,13 @@ test("the bash script completes the item after the last comma of --role, --resul
   assert.deepEqual(await complete(script, ["tumwater", "logs", "--role", "feature,feature-2,q"], 3), ["feature,feature-2,qa"]);
   assert.deepEqual(await complete(script, ["tumwater", "history", "--result", "merged,p"], 3), ["merged,problems"]);
   assert.deepEqual(await complete(script, ["tumwater", "logs", "--type", "run_start,merge_f"], 3), ["run_start,merge_failed"]);
-  assert.deepEqual(await complete(script, ["tumwater", "reviews", "--status", "waiting,r"], 3), ["waiting,rejected"]);
+  // The comma list completes the next states in vocabulary order — after `waiting,` the `r`
+  // states are reviewing then rejected, the order POST_REVIEW_STATES names them.
+  const rStates = POST_REVIEW_STATES.filter((s) => s.startsWith("r"));
+  assert.deepEqual(
+    await complete(script, ["tumwater", "reviews", "--status", "waiting,r"], 3),
+    rStates.map((s) => `waiting,${s}`),
+  );
   assert.deepEqual(await complete(script, ["tumwater", "history", "--role", "qa,"], 3), ["qa,feature", "qa,feature-2"]);
 });
 

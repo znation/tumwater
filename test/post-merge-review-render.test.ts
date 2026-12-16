@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { postReviewMatchesGrep, renderPostReviewDetail, renderPostReviews, scopePostReviews, postReviewStatusLabel, postReviewState, postReviewBackoffNote, postReviewFindingNote } from "../src/review/post-merge-review-render.js";
+import { postReviewMatchesGrep, renderPostReviewDetail, renderPostReviews, scopePostReviews, postReviewStatusLabel, postReviewState, postReviewBackoffNote, postReviewFindingNote, POST_REVIEW_STATES } from "../src/review/post-merge-review-render.js";
 import type { PostReview } from "../src/review/post-merge-review.js";
 
 // The renderer behind `tumwater reviews`: pure text for the post-merge review queue, pinned
@@ -32,6 +32,27 @@ test("postReviewState names the precedence the status label uses", () => {
   assert.equal(postReviewState(e({ fixed: "f".repeat(40) })), "fixed");
   // The terminal fixed record outranks every pending marker it might also carry.
   assert.equal(postReviewState(e({ fixed: "f".repeat(40), rejected: ["x"], failures: 2 })), "fixed");
+  // reviewing ranks above the two running-order markers and below the two settled ones —
+  // the annotation the observers derive from the runners' state, never the queue file's.
+  assert.equal(postReviewState(e({ reviewingBy: { runner: "feature-2", startedAt: 1 } })), "reviewing");
+  assert.equal(postReviewState(e({ reviewingBy: { runner: "feature-2", startedAt: 1 }, failures: 2 })), "reviewing");
+  assert.equal(postReviewState(e({ reviewingBy: { runner: "feature-2", startedAt: 1 }, rejected: ["x"] })), "rejected");
+  assert.equal(postReviewState(e({ reviewingBy: { runner: "feature-2", startedAt: 1 }, fixed: "f".repeat(40) })), "fixed");
+});
+
+test("the reviewing state sits in the vocabulary between failing and rejected, and its label names the runner and the elapsed", () => {
+  // The filter's vocabulary keeps the reverse-precedence order, the terminal fixed last.
+  assert.deepEqual([...POST_REVIEW_STATES], ["waiting", "failing", "reviewing", "rejected", "fixed"]);
+  const now = Date.now();
+  const reviewing = e({ reviewingBy: { runner: "feature-2", startedAt: now - 125_000 } });
+  // The elapsed is humanAgo's "2m" bucket over the run's start stamp under the caller's clock.
+  assert.equal(postReviewStatusLabel(reviewing, now), "[reviewing — feature-2 2m ago]");
+  // Without a clock the bracket names just the runner — the list's own guard renders it so.
+  assert.equal(postReviewStatusLabel(reviewing), "[reviewing — feature-2]");
+  // renderPostReviews carries the bracket under its clock like every other suffix, and the
+  // clockless call renders the runner-only bracket.
+  assert.match(renderPostReviews([reviewing], undefined, now), /· \[reviewing — feature-2 2m ago\]/);
+  assert.match(renderPostReviews([reviewing]), /· \[reviewing — feature-2\]/);
 });
 
 test("a settled fixed record is taught to the readers as terminal, not pending", () => {

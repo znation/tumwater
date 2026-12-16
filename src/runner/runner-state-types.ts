@@ -11,6 +11,18 @@
  * in runner-state.ts; the tolerant load and the live-claim scan stay in runner-state-load.ts). */
 import type { RunResult } from "../run/run-outcome.js";
 
+/** The in-flight post-merge review run a runner state holds (plans/review-as-run.md part
+ * 4/5): the runner's id and the run's start stamp, derived from the state's own markers —
+ * `running` with `phase` "review" and a `reviewing` sha. The one shape the observers'
+ * reviewing state carries: the status payload and `tumwater reviews` annotate the queue entry
+ * a run reviews with it (PostReview.reviewingBy), and the card's and the list's
+ * `[reviewing — <runner> <elapsed>]` label reads it. Derived at read time (reviewingRuns in
+ * runner-state-load.ts) — never persisted on a queue entry. */
+export interface ReviewingRun {
+  runner: string;
+  startedAt: number;
+}
+
 /** Persisted per-runner state in .tumwater/state/<role>.json. */
 export interface RunnerState {
   role: string;

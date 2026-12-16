@@ -762,6 +762,12 @@ test("postReviewsHtml's State picker keeps only the chosen states and defaults t
     [{ commit: "c", role: "r", summary: "s", rejected: ["x"], failures: 2 }, "rejected"],
     [{ commit: "c", role: "r", summary: "s", failures: 1 }, "failing"],
     [{ commit: "c", role: "r", summary: "s" }, "waiting"],
+    [{ commit: "c", role: "r", summary: "s", fixed: "f".repeat(40) }, "fixed"],
+    // The reviewing case: the annotation the observers derive from the runners' state — the
+    // twin and the server predicate rank it above failing/waiting and below the settled two.
+    [{ commit: "c", role: "r", summary: "s", reviewingBy: { runner: "feature-2", startedAt: 1 } }, "reviewing"],
+    [{ commit: "c", role: "r", summary: "s", reviewingBy: { runner: "feature-2", startedAt: 1 }, failures: 2 }, "reviewing"],
+    [{ commit: "c", role: "r", summary: "s", reviewingBy: { runner: "feature-2", startedAt: 1 }, rejected: ["x"] }, "rejected"],
   ];
   for (const [e, s] of pinCases) {
     assert.equal(postReviewState(e), s);
@@ -785,6 +791,34 @@ test("postReviewsHtml's State picker keeps only the chosen states and defaults t
     assert.doesNotMatch(out, /pendingreviewstate|pendingreviewrole/);
     assert.doesNotMatch(out, /undefined|NaN/);
   }
+});
+
+test("the Post-merge reviews card names a reviewing entry's runner and elapsed, and the State picker lists reviewing", () => {
+  const { postReviewsHtml, postReviewState } = clientScope<{
+    postReviewsHtml(entries: unknown, armed?: string, role?: string, state?: string, now?: number): string;
+    postReviewState(e: unknown): string;
+  }>(["format", "labels", "pending-table"], ["postReviewsHtml", "postReviewState"]);
+  const now = 1_700_000_000_000;
+  const entries = [
+    { role: "feature", commit: "a".repeat(40), summary: "reviewing a", reviewingBy: { runner: "feature-2", startedAt: now - 125_000 } },
+    { role: "clean", commit: "b".repeat(40), summary: "waiting b" },
+  ];
+  assert.equal(postReviewState(entries[0]!), "reviewing");
+  assert.equal(postReviewState(entries[1]!), "waiting");
+  // The row's status bracket names the runner and the elapsed — the card's own
+  // humanSeconds(secsSince(...)) + " ago" composition, the server label's humanAgo twin.
+  const html = postReviewsHtml(entries, "", "", "", now);
+  assert.match(html, /feature aaaaaaaa · reviewing a · <span class='mono'>\[reviewing — feature-2 2m ago\]<\/span>/);
+  // The picker lists the present states in the server's order: waiting then reviewing.
+  const picker = /id='pendingreviewstate'><option value=''>All states<\/option>(.*?)<\/select>/.exec(html);
+  assert.ok(picker, "picker with id pendingreviewstate present");
+  const options = (picker[1] ?? "").match(/<option value='([^']+)'/g) || [];
+  assert.deepEqual(options.map((o) => o.replace(/^<option value='|'$/g, "")), ["waiting", "reviewing"]);
+  // The state filter keeps only the reviewing row, under its whole-list count.
+  const only = postReviewsHtml(entries, "", "", "reviewing", now);
+  assert.match(only, /feature aaaaaaaa · reviewing a/);
+  assert.doesNotMatch(only, /clean bbbbbbbb/);
+  assert.match(only, /post-merge reviews \(1 of 2\):/);
 });
 
 // The Post-merge reviews card's per-row View (reviewViewClick, renderPendingReviews): the open

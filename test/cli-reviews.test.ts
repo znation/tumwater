@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initProject } from "../src/init/init.js";
 import { readPostReviews } from "../src/review/post-merge-review.js";
+import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import { postReviewPath } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { cli } from "./helpers/cli-harness.js";
@@ -226,6 +227,53 @@ test("reviews --status keeps only the listed states under their whole-queue posi
     ["improve", "clean"],
     "a refused --status accept changes nothing",
   );
+});
+
+test("reviews --status reviewing lists only the entry a runner is reviewing right now", async () => {
+  // The reviewing state rides the runners' persisted state, not the queue file (plans/
+  // review-as-run.md part 4/5): the same reviewingRuns scan the status payload reads, so the
+  // CLI and the card name the same runner for the same entry.
+  const repo = makeRepo();
+  await initProject(repo, "reviews reviewing test");
+  const shaA = "a".repeat(40);
+  writeFileDeep(
+    postReviewPath(repo),
+    JSON.stringify({
+      pending: [
+        { commit: shaA, role: "feature", summary: "under review" },
+        { commit: "b".repeat(40), role: "clean", summary: "queued next" },
+      ],
+    }),
+  );
+  const startedAt = Date.now() - 125_000;
+  saveRunnerState(repo, {
+    ...freshRunnerState("feature"),
+    running: true,
+    phase: "review",
+    reviewing: shaA,
+    lastRunStartedAt: startedAt,
+  });
+  // The json lists only the entry under review, carrying the runner and the run's start.
+  const doc = JSON.parse((await cli(repo, "reviews", "--status", "reviewing", "--json")).stdout) as {
+    pending: Array<{ position: number; commit: string; reviewingBy?: { runner: string; startedAt: number } }>;
+  };
+  assert.equal(doc.pending.length, 1);
+  assert.equal(doc.pending[0]!.position, 1);
+  assert.equal(doc.pending[0]!.commit, shaA);
+  assert.deepEqual(doc.pending[0]!.reviewingBy, { runner: "feature", startedAt });
+  // The text list names the runner and the elapsed in the status bracket; the queued entry
+  // stays plain.
+  const list = (await cli(repo, "reviews")).stdout;
+  assert.match(list, /1\. feature aaaaaaaa · under review · \[reviewing — feature [0-9]+[smhd] ago\]/);
+  assert.match(list, /2\. clean bbbbbbbb · queued next/);
+  assert.doesNotMatch(list, /queued next · \[/);
+  // The filter accepts the state beside the others, and a wrong-state filter drops it.
+  const both = await cli(repo, "reviews", "--status", "reviewing,waiting");
+  assert.equal(both.code, 0);
+  assert.match(both.stdout, /post-merge review queue \(2 of 2, --status reviewing,waiting\):/);
+  const waitingOnly = await cli(repo, "reviews", "--status", "waiting");
+  assert.ok(!waitingOnly.stdout.includes("under review"), "the reviewing entry is not waiting");
+  assert.match(waitingOnly.stdout, /queued next/);
 });
 
 test("reviews --status refuses an empty, comma-only, or trailing value with the one wording", async () => {

@@ -39,30 +39,6 @@ instead of the bespoke landing in src/merge/merge-post-review-fix.ts.
 - docs/invariants.md's INV-BT8 and INV-BT10 name only code that exists on the tree they merge
   into.
 
-### Review as a run, part 4/5: the Post-merge reviews card and `tumwater reviews` show which entry is being reviewed, by which runner, for how long (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What the UI gains"; requires Review as a run part 2d/5 landed; touches src/ui/status-payload.ts src/ui/gui/gui-client-pending-table.ts src/review/post-merge-review-render.ts src/cli/cli-review-commands.ts src/cli/cli-help-text.ts docs/cli.md test/status-payload.test.ts test/gui-client-pending.test.ts test/post-merge-review-render.test.ts test/cli-reviews.test.ts)
-
-**Goal.** The card and the CLI distinguish a review that is running from one that is waiting.
-Today their states are waiting, failing, rejected and fixed, because the in-flight review was in
-no payload.
-
-**Approach.**
-- Add a `reviewing` state, derived from the runners' state (`running` with `phase: "review"` and
-  `reviewing: <sha>`), not from the queue file. status-payload.ts adds the runner id and start
-  time to each entry under review.
-- `postReviewState` and its browser twin rank `reviewing` above `failing` and `waiting`, and
-  below `fixed` and `rejected`, which never run. The status label reads `[reviewing — <runner>
-  <elapsed>]`. `POST_REVIEW_STATES` and the card's state picker gain `reviewing` in the same
-  order.
-- `tumwater reviews --status reviewing` filters to it. Document the state in the reviews help
-  topic and docs/cli.md.
-
-**Acceptance criteria.**
-- The server's `postReviewState` and the browser twin agree on every state in the existing
-  pinned-together test, with a `reviewing` case added.
-- A status payload test with one runner reviewing entry A and entry B queued shows A as reviewing,
-  with its runner and start time, and B as waiting.
-- `tumwater reviews --status reviewing --json` lists only the entry under review.
-
 ### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts)
 
 **Goal.** One backoff for a reviewer whose provider is failing: the team hold that the reviewer's

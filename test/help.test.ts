@@ -192,11 +192,11 @@ test("reviews help names the kept-finding bracket and --accept --json payload", 
   assert.match(topic, /\[reviewer's finding — <first finding> \(\+N\s*more\)\]/);
 });
 
-test("reviews help lists the four --status states and the kept-finding grep field", () => {
+test("reviews help lists the five --status states and the kept-finding grep field", () => {
   const topic = oneLine(helpTopic("reviews")!);
   assert.match(
     topic,
-    /--status keeps only the entries in the listed states \(waiting, failing, rejected, fixed;/,
+    /--status keeps only the entries in the listed states \(waiting, failing, reviewing, rejected, fixed;/,
   );
   assert.match(topic, /fixed means its repair already merged on main — the terminal record/);
   assert.match(topic, /a rejection reason, a kept finding or the last failure contains the text/);

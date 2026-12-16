@@ -1,4 +1,4 @@
-import type { RunnerState } from "./runner-state-types.js";
+import type { ReviewingRun, RunnerState } from "./runner-state-types.js";
 import { freshRunnerState } from "./runner-state.js";
 import { SKIP_REASONS } from "./runner-state-types.js";
 import path from "node:path";
@@ -13,7 +13,8 @@ import { allRoleIds } from "../roles/roles.js";
 
 /** The read side of the runner's persisted state: the tolerant load of one role's file (heals
  * every field a hand edit or an older build could leave unusable, and renames the keys an older
- * build wrote) and the live-claim scan over every role's file. The published type lives in
+ * build wrote), the live-claim scan over every role's file, and the live in-flight review-run
+ * scan (reviewingRuns) the observers' reviewing state derives from. The published type lives in
  * runner-state-types.ts; the fresh-state defaults, the atomic save and zeroCounters stay in
  * runner-state.ts. */
 
@@ -379,5 +380,64 @@ export function allLiveClaims(root: string): Map<string, string> {
       },
       (m) => new Map(m), // A copy: callers may treat the result as their own.
     ) ?? new Map<string, string>()
+  );
+}
+
+/** Per-role cache of the persisted in-flight review run, keyed on the state file's stat — one
+ * stat per role per call in steady state, like the claim cache above. */
+const reviewingRunCache = new Map<string, StatKeyedValue<{ runner: string; sha: string; startedAt: number }>>();
+
+/** The whole reviewingRuns map, keyed on the state directory's own stat — the same key the
+ * claim map uses, so a state file added, removed or renamed invalidates both. */
+const reviewingRunsMapCache = new Map<string, StatKeyedValue<Map<string, ReviewingRun>>>();
+
+/** The in-flight post-merge review runs of every built-in role and instance with a state file,
+ * keyed by the commit sha under review (plans/review-as-run.md part 4/5): the runners'
+ * persisted state — `running` with `phase` "review" and a `reviewing` sha, the markers
+ * reviewRunPhase sets around the run and beginRun's save persists — through the one derivation
+ * below, with the run's start stamp as `lastRunStartedAt`. The observers' reviewing state is
+ * derived from this, never from the queue file: the status payload annotates its postReviews
+ * entries with it and `tumwater reviews` filters and labels its list with it, so the card and
+ * the CLI name the same runner for the same entry. Stat-cached per file and per directory like
+ * allLiveClaims, so an unchanged steady state costs one stat per role per call. */
+export function reviewingRuns(root: string): Map<string, ReviewingRun> {
+  const stateDir = path.join(root, STATE_DIR, "state");
+  return (
+    cachedByStat(
+      reviewingRunsMapCache,
+      stateDir,
+      stateDir,
+      () => {
+        const out = new Map<string, ReviewingRun>();
+        for (const id of liveClaimRunnerIds(root)) {
+          const file = statePath(root, id);
+          // The one derivation of a state's review run: the review markers with a usable start
+          // stamp — a state holding the markers but no stamp names no elapsed, so it reads as
+          // no run rather than a reviewing entry the label cannot time.
+          const found = cachedByStat(
+            reviewingRunCache,
+            file,
+            file,
+            () => {
+              const s = loadRunnerState(root, id);
+              if (
+                s.running !== true ||
+                s.phase !== "review" ||
+                typeof s.reviewing !== "string" ||
+                typeof s.lastRunStartedAt !== "number" ||
+                !Number.isFinite(s.lastRunStartedAt)
+              ) {
+                return null;
+              }
+              return { runner: id, sha: s.reviewing, startedAt: s.lastRunStartedAt };
+            },
+            (v) => ({ ...v }), // A copy: callers may treat the result as their own.
+          );
+          if (found !== null) out.set(found.sha, { runner: found.runner, startedAt: found.startedAt });
+        }
+        return out;
+      },
+      (m) => new Map(m), // A copy: callers may treat the result as their own.
+    ) ?? new Map<string, ReviewingRun>()
   );
 }

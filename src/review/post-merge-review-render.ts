@@ -17,21 +17,25 @@ import type { PostReview } from "./post-merge-review.js";
 /** The one state every observer surface narrows on: `fixed` when the repair already merged
  * (the terminal Forward-never-back 1a/6 record — naming both shas, it is not pending anything),
  * `rejected` when the reviewer turned the commit back (empty `rejected` array still counts),
+ * `reviewing` when a review run is reviewing the entry right now (the observer readers annotate
+ * the entry with `reviewingBy` from the runners' state — the queue file never holds it),
  * `failing` when the review runs keep ending without a verdict (`failures` positive), else
  * `waiting`. The precedence matches what postReviewStatusLabel already printed — an entry can
- * never be both — so the status label and `tumwater reviews --status` share this one definition
- * and cannot drift. */
+ * never be two states at once — so the status label and `tumwater reviews --status` share this
+ * one definition and cannot drift. */
 export function postReviewState(entry: PostReview): PostReviewState {
   if (entry.fixed !== undefined) return "fixed";
   if (entry.rejected !== undefined) return "rejected";
+  if (entry.reviewingBy !== undefined) return "reviewing";
   if (typeof entry.failures === "number" && entry.failures > 0) return "failing";
   return "waiting";
 }
 
 /** The states `tumwater reviews --status` accepts, in the order the filter's error message
- * lists them (the terminal `fixed` last). `postReviewState` is the definition; this only names
- * the vocabulary. */
-export const POST_REVIEW_STATES = ["waiting", "failing", "rejected", "fixed"] as const;
+ * lists them (the terminal `fixed` last, `reviewing` between the two running-order states it
+ * outranks and the two settled ones below it — the reverse of postReviewState's precedence).
+ * `postReviewState` is the definition; this only names the vocabulary. */
+export const POST_REVIEW_STATES = ["waiting", "failing", "reviewing", "rejected", "fixed"] as const;
 
 /** One of the states in `POST_REVIEW_STATES`. */
 export type PostReviewState = (typeof POST_REVIEW_STATES)[number];
@@ -63,14 +67,19 @@ export function postReviewMatchesGrep(entry: PostReview, text: string): boolean 
  * (`tumwater reviews`, the dashboard's Post-merge reviews card, and the Pending pane's
  * review block): the reviewer's recorded rejected reasons when `rejected` is set — or just
  * `[rejected]` when the recorded list is empty, so a rejection with no reasons never renders
- * a dangling `rejected — `; else the
+ * a dangling `rejected — `; else `[reviewing — <runner> <elapsed>]` when a review run is
+ * reviewing the entry now (`reviewingBy` the observers annotate from the runners' state — the
+ * elapsed is `humanAgo` over the run's start stamp when the caller passes `now`, the bracket
+ * naming just the runner without it); else the
  * number of verdict-less review runs when `failures` is positive, naming the
  * last failure's reason beside the count when `lastFailure` is a non-empty string; else `""`.
  * Reasons are squashed to 60 as `tumwater reviews` has always printed them, and the failure
  * detail to 80. Branches on `postReviewState` so the label and the `--status` filter share one
  * state definition; extracted so the
- * CLI and the dashboard share one status wording and cannot drift. */
-export function postReviewStatusLabel(entry: PostReview): string {
+ * CLI and the dashboard share one status wording and cannot drift. The optional `now` is the
+ * reviewing label's clock: the elapsed since the run began (`humanAgo` over the annotation's
+ * start stamp), so a list called without it renders the bracket without the elapsed. */
+export function postReviewStatusLabel(entry: PostReview, now?: number): string {
   switch (postReviewState(entry)) {
     case "fixed":
       return `[fixed — the repair ${shortSha(entry.fixed!)} already merged on main]`;
@@ -79,6 +88,12 @@ export function postReviewStatusLabel(entry: PostReview): string {
       return reasons.length === 0
         ? "[rejected]"
         : `[rejected — ${reasons.map((r) => squash(r, 60)).join("; ")}]`;
+    }
+    case "reviewing": {
+      const run = entry.reviewingBy!; // postReviewState only says "reviewing" when reviewingBy is set
+      return typeof now === "number" && typeof run.startedAt === "number"
+        ? `[reviewing — ${run.runner} ${humanAgo(run.startedAt, now)}]`
+        : `[reviewing — ${run.runner}]`;
     }
     case "failing": {
       const failures = entry.failures as number; // postReviewState only says "failing" when failures > 0
@@ -196,7 +211,9 @@ export function renderPostReviews(
       : `post-merge review queue (${plural(total, "entry", "entries")}):`,
   ];
   entries.forEach((entry, i) => {
-    const label = postReviewStatusLabel(entry);
+    // The label's reviewing bracket carries the elapsed under the same clock the age clause
+    // reads; without `now` it names just the runner (postReviewStatusLabel's own guard).
+    const label = postReviewStatusLabel(entry, now);
     const suffix = label === "" ? "" : ` · ${label}`;
     // The backoff bracket rides beside the status label, under the same clock guard the age
     // clause uses, so a list called without `now` renders byte-identically to before.

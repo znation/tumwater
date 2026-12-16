@@ -386,6 +386,10 @@ Usage:
                                    objection too (\`[reviewer's finding — <first finding> (+N
                                    more)]\`), so the row names what to act on, not just how many
                                    runs failed; an entry
+                                   a runner is reviewing right now carries the reviewing bracket
+                                   (\`[reviewing — <runner> <elapsed>]\`) naming the runner
+                                   and the elapsed since its review run began, read from the
+                                   runner state, not the queue file; an entry
                                    a transient provider failure is holding also carries
                                    \`[provider failure — retrying in <duration>]\` while that wait
                                    holds; an empty
@@ -397,10 +401,13 @@ Usage:
                                    keeps only the listed roles' entries (a base role id taking
                                    its instances too), each under its position in the whole
                                    queue; --status keeps only the entries in the listed states
-                                   (waiting, failing, rejected, fixed; an entry turned back is
-                                   rejected first, and fixed means its repair already merged on
-                                   main — the terminal record), each under its position in the
-                                   whole queue, and composes with --role; --grep <text> keeps
+                                   (waiting, failing, reviewing, rejected, fixed; reviewing is
+                                   an entry a runner is reviewing right now, derived from the
+                                   runner state rather than the queue file; an entry turned back
+                                   is rejected first, and fixed means its repair already merged
+                                   on main — the terminal record), each under its position in
+                                   the whole queue, and composes with --role; --grep <text>
+                                   keeps
                                    only the entries whose role, role label, commit, summary,
                                    body, a rejection reason, a kept finding or the last failure
                                    contains the text, case-insensitively, each under its

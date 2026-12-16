@@ -18,6 +18,7 @@ import { ensureDetachedWorktree } from "../git/worktree.js";
 import { readPrinciples } from "../prompt/principles.js";
 import { buildReviewPrompt } from "../prompt/gate-prompts.js";
 import { shortSha } from "../text/format.js";
+import type { ReviewingRun } from "../runner/runner-state-types.js";
 import { DAY_MS } from "../text/datetime.js";
 import { collapseWhitespace, errorMessage } from "../text/text.js";
 import { revisionRoundOf } from "../run/commit-message.js";
@@ -81,6 +82,14 @@ export interface PostReview {
    * (approve / reject / fixed) and `settlePostReview(null)` leave it or drop it, but a settled
    * entry is never re-selected, so a counter riding a settled record is inert. */
   consecutiveTransientFailures?: number;
+  /** The in-flight review run reviewing this entry right now — the annotation the observers
+   * attach at read time (the status payload and `tumwater reviews`, derived from the runners'
+   * persisted state through reviewingRuns in runner-state-load.ts), never from the queue file:
+   * parsePostReview rebuilds an entry from known fields only, so no file carries it and no write
+   * records it. `postReviewState` ranks an annotated entry `reviewing` (above `failing` and
+   * `waiting`, below `fixed` and `rejected`), and the status label reads the runner and the
+   * run's elapsed from it. */
+  reviewingBy?: ReviewingRun;
   /** The most recent run timed out while still making progress, so its session is kept: the next
    * run continues that session (continueSession) instead of starting fresh, and a review longer
    * than its budget carries its progress from one attempt to the next (BUGS.md 2026-11-18). Set

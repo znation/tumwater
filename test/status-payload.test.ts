@@ -983,6 +983,35 @@ test("statusPayload carries the post-merge review queue without each verdict bod
   assert.deepEqual(((await statusPayload(empty)) as { postReviews: unknown[] }).postReviews, []);
 });
 
+test("statusPayload annotates the entry a runner is reviewing right now", async () => {
+  // The reviewing state rides the runners' persisted state, not the queue file (plans/
+  // review-as-run.md part 4/5): the payload derives it through the same reviewingRuns scan
+  // `tumwater reviews` reads, so the card and the CLI name the same runner for the same
+  // entry. The annotation carries the runner and the run's start; the queued entry stays
+  // plain, and the verdict body still does not ride the annotated row.
+  const repo = makeRepo();
+  const shaA = "a".repeat(40);
+  const shaB = "b".repeat(40);
+  writeJsonFile(postReviewPath(repo), {
+    pending: [
+      { commit: shaA, role: "feature", summary: "under review", body: "verdict prose" },
+      { commit: shaB, role: "clean", summary: "queued next" },
+    ],
+  });
+  const startedAt = Date.now() - 125_000;
+  saveRunnerState(repo, {
+    ...freshRunnerState("feature"),
+    running: true,
+    phase: "review",
+    reviewing: shaA,
+    lastRunStartedAt: startedAt,
+  });
+  const rows = ((await statusPayload(repo)) as { postReviews: Array<Record<string, unknown>> }).postReviews;
+  assert.deepEqual(rows[0]!.reviewingBy, { runner: "feature", startedAt });
+  assert.equal(rows[1]!.reviewingBy, undefined);
+  assert.equal("body" in rows[0]!, false);
+});
+
 test("the payload's noDeclaredCheck follows detectBuildCheck", async () => {
   const now = Date.now();
   // A fresh makeRepo's fixture declares no build check (no check.command and no qualifying

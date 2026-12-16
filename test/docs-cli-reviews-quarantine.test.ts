@@ -319,7 +319,7 @@ test("the Check state row's reviews --status scoping: rejected wins when an entr
   quotedClaim(
     row,
     "status scoping",
-    /`--status <state>\[,<state>\.\.\.\]` keeps only the entries in the listed states — `waiting` \(awaiting its next review run\), `failing` \(its reviews keep ending without a verdict\), `rejected` \(the reviewer turned the commit back; an entry turned back is `rejected` first, even when it also has failures\) or `fixed` \(its repair already merged on main — the terminal record\) — each under its position in the whole queue, and composes with `--role`/,
+    /`--status <state>\[,<state>\.\.\.\]` keeps only the entries in the listed states — `waiting` \(awaiting its next review run\), `failing` \(its reviews keep ending without a verdict\), `reviewing` \(a runner is reviewing it right now — the row's label names the runner and how long the run has gone, read from the runner state rather than the queue file\), `rejected` \(the reviewer turned the commit back; an entry turned back is `rejected` first, even when it also has failures\) or `fixed` \(its repair already merged on main — the terminal record\) — each under its position in the whole queue, and composes with `--role`/,
   );
   const repo = await freshRepo();
   seedPostReviews(repo, [
@@ -563,9 +563,9 @@ test("the Check state row's dashboard Pending view's Post-merge reviews card twi
   // The browser card's hand-kept twins: the state predicate, the status-label builder and the
   // state order, so the page and the CLI cannot drift on wording.
   assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes("function postReviewState(e)"));
-  assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes("function postReviewStatusLabel(e)"));
+  assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes("function postReviewStatusLabel(e, now)"));
   assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes("function postReviewFindingNote(e)"));
-  assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes('POST_REVIEW_STATE_ORDER = ["waiting", "failing", "rejected", "fixed"]'));
+  assert.ok(GUI_CLIENT_PENDING_TABLE_JS.includes('POST_REVIEW_STATE_ORDER = ["waiting", "failing", "reviewing", "rejected", "fixed"]'));
 });
 
 // --- the quarantine list ---

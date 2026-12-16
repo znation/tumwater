@@ -216,6 +216,8 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
   // The status suffix — the browser twin of postReviewStatusLabel
   // (src/review/post-merge-review-render.ts):
   // the reviewer's recorded rejected reasons when 'rejected' is set, else the
+  // reviewing bracket naming the runner and the elapsed when the payload annotated the entry
+  // 'reviewingBy' (the runners' in-flight review run), else the
   // verdict-less failed-review-run count when positive, else "". Hand-kept copy because the
   // script cannot import the server renderer; pinned by the client test against the CLI wording.
   const squashText = (s, max) => {
@@ -227,29 +229,41 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
   // --status' names them — the browser twin of POST_REVIEW_STATES
   // (src/review/post-merge-review-render.ts), so the page and the CLI cannot drift on what a
   // state means. Hand-kept because the inline script cannot import the server renderer.
-  const POST_REVIEW_STATE_ORDER = ["waiting", "failing", "rejected", "fixed"];
+  const POST_REVIEW_STATE_ORDER = ["waiting", "failing", "reviewing", "rejected", "fixed"];
   // One post-merge review entry's state — the browser twin of the server's 'postReviewState'
   // (src/review/post-merge-review-render.ts), literal in its 'rejected' branch: 'fixed' when
   // the repair already merged (the terminal Forward-never-back 1a/6 record — naming both shas,
   // it is not pending anything), 'rejected' when 'rejected' is set (an empty array still
   // counts; statusPayload's entries come from readPostReviews, which only ever stores an array
-  // or leaves it off), else 'failing' when the review runs keep ending without a verdict
-  // ('failures' positive), else 'waiting'. The precedence matches postReviewStatusLabel and
-  // 'tumwater reviews --status'; pinned against the server predicate by test so the browser and
-  // the server cannot disagree on what fixed/rejected/failing/waiting mean.
+  // or leaves it off), 'reviewing' when the payload annotated the entry 'reviewingBy' — the
+  // runner state's in-flight review run, which statusPayload derives for the entry it reviews
+  // (the queue file never carries it), 'failing' when the review runs keep ending without a
+  // verdict ('failures' positive), else 'waiting'. The precedence matches postReviewStatusLabel
+  // and 'tumwater reviews --status'; pinned against the server predicate by test so the browser
+  // and the server cannot disagree on what the five states mean.
   function postReviewState(e) {
     if (e && e.fixed !== undefined) return "fixed";
     if (e && e.rejected !== undefined) return "rejected";
+    if (e && e.reviewingBy) return "reviewing";
     if (e && typeof e.failures === "number" && e.failures > 0) return "failing";
     return "waiting";
   }
-  function postReviewStatusLabel(e) {
+  // The optional 'now' is the reviewing bracket's clock — the elapsed since the run began,
+  // the same humanSeconds(secsSince(...)) + " ago" composition the card's queue age uses, so
+  // the wording matches the server's humanAgo; without it the bracket names just the runner.
+  function postReviewStatusLabel(e, now) {
     switch (postReviewState(e)) {
       case "fixed":
         return "[fixed — the repair " + shortSha(e.fixed) + " already merged on main]";
       case "rejected":
         if (!e.rejected || e.rejected.length === 0) return "[rejected]";
         return "[rejected — " + e.rejected.map((r) => squashText(r, 60)).join("; ") + "]";
+      case "reviewing":
+        if (!e.reviewingBy) return "[reviewing]";
+        return "[reviewing — " + e.reviewingBy.runner +
+          (typeof now === "number" && Number.isFinite(e.reviewingBy.startedAt)
+            ? " " + humanSeconds(secsSince(e.reviewingBy.startedAt, now)) + " ago"
+            : "") + "]";
       case "failing":
         if (e && typeof e.lastFailure === "string" && e.lastFailure.length > 0) {
           return "[" + plural(e.failures, "failed review run") + " — last: " + squashText(e.lastFailure, 80) + "]";
@@ -294,11 +308,11 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
   // only the rows. The server's body matches ride /api/reviews-match; a stale answer is dropped,
   // and each answer remembers the commit at its index so a queue change cannot hand a body match
   // to whichever row shifted into that position before the next fetch.
-  function reviewHit(e, i, grep, bodyHits) {
+  function reviewHit(e, i, grep, bodyHits, now) {
     if (!grep) return true;
     if (!e) return false;
     const needle = grep.toLowerCase();
-    const fields = [e.role, roleLabel(e.role), e.commit, e.summary, postReviewStatusLabel(e), postReviewFindingNote(e)];
+    const fields = [e.role, roleLabel(e.role), e.commit, e.summary, postReviewStatusLabel(e, now), postReviewFindingNote(e)];
     if (fields.some((f) => String(f == null ? "" : f).toLowerCase().includes(needle))) return true;
     if (!(bodyHits && bodyHits.needle === grep && Array.isArray(bodyHits.indexes) && bodyHits.indexes.includes(i))) return false;
     if (!Array.isArray(bodyHits.commits)) return true;
@@ -358,9 +372,9 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
           states.map((s) => "<option value='" + s + "'" + (s === activeState ? " selected" : "") + ">" + s + "</option>").join("") + "</select></label>" : "") +
         requeue + "</div>";
     }
-    const kept = entries.map((e, i) => ({ e, i })).filter(({ e, i }) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState) && reviewHit(e, i, grep, bodyHits));
+    const kept = entries.map((e, i) => ({ e, i })).filter(({ e, i }) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState) && reviewHit(e, i, grep, bodyHits, now));
     const lines = kept.map(({ e }) => {
-      const label = postReviewStatusLabel(e);
+      const label = postReviewStatusLabel(e, now);
       // The dashboard twin of the list's backoff bracket: a live transient-provider-failure
       // deadline holds this entry, so name the countdown — the same humanSeconds(secsUntil(...))
       // composition queueEntryLineHtml's "eligible in" clause uses, since the browser bundle has

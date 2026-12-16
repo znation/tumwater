@@ -897,10 +897,7 @@ instead of the bespoke landing in src/merge/merge-post-review-fix.ts.
 - docs/invariants.md's INV-BT8 and INV-BT10 name only code that exists on the tree they merge
   into.
 
-### Review as a run, part 4/5: the Post-merge reviews card and `tumwater reviews` show which entry is being reviewed, by which runner, for how long (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What the UI gains"; requires Review as a run part 2/5 landed; touches src/ui/status-payload.ts src/ui/gui/gui-client-pending-table.ts src/review/post-merge-review-render.ts src/cli/cli-review-commands.ts src/cli/cli-help-text.ts docs/cli.md test/status-payload.test.ts test/gui-client-pending.test.ts test/post-merge-review-render.test.ts test/cli-reviews.test.ts, retired 2026-12-15 by the plan role)
-
-**Retired 2026-12-15 by the plan role: duplicate of "Review as a run, part 4/5: the Post-merge reviews card and `tumwater reviews` show which entry is being reviewed, by which runner, for how long"**
-
+### Review as a run, part 4/5: the Post-merge reviews card and `tumwater reviews` show which entry is being reviewed, by which runner, for how long (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What the UI gains"; requires Review as a run part 2d/5 landed; touches src/ui/status-payload.ts src/ui/gui/gui-client-pending-table.ts src/review/post-merge-review-render.ts src/cli/cli-review-commands.ts src/cli/cli-help-text.ts docs/cli.md test/status-payload.test.ts test/gui-client-pending.test.ts test/post-merge-review-render.test.ts test/cli-reviews.test.ts) — done 2026-12-15 by the feature role
 
 **Goal.** The card and the CLI distinguish a review that is running from one that is waiting.
 Today their states are waiting, failing, rejected and fixed, because the in-flight review was in
@@ -923,6 +920,28 @@ no payload.
 - A status payload test with one runner reviewing entry A and entry B queued shows A as reviewing,
   with its runner and start time, and B as waiting.
 - `tumwater reviews --status reviewing --json` lists only the entry under review.
+
+Touches-list correction (2026-12-15 by the feature role): the build also took three src files the
+plan's list did not name — src/runner/runner-state-types.ts (the `ReviewingRun` shape: the runner
+id and the run's start stamp), src/runner/runner-state-load.ts (`reviewingRuns`, the one
+whole-team, stat-cached scan beside `allLiveClaims` that derives it from every runner's persisted
+state, instance files included) and src/review/post-merge-review.ts (`PostReview.reviewingBy`,
+the read-time annotation field `parsePostReview` never fills, so no queue file carries it and no
+write records it) — the plan named the readers but not the derivation's home, and both observers
+(status-payload.ts and cmdReviews's scoped read) read the same scan so the card and the CLI cannot
+drift. Three pin-owning test files the state change reddens joined as well: test/help.test.ts
+(the reviews topic's state list, four states to five), test/completion.test.ts (the `--status`
+comma-list completion after `waiting,r` gains `reviewing` beside `rejected`) and
+test/docs-cli-reviews-quarantine.test.ts (the Check state row's `--status` claim, the browser
+twin's `postReviewStatusLabel(e, now)` signature and the `POST_REVIEW_STATE_ORDER` literal).
+
+Two build corrections to the approach's wording. The derivation also requires a usable
+`lastRunStartedAt` — the elapsed the label names — so a state file holding the review markers
+without a start stamp reads as no run rather than a reviewing entry the label cannot time. And
+the annotation is one `reviewingBy: { runner, startedAt }` object rather than two flat fields, so
+the label and the `--status` filter read one shape; `POST_REVIEW_STATES` gained `reviewing`
+between `failing` and `rejected`, keeping the list's reverse-precedence order and the terminal
+`fixed` last.
 
 ### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts, retired 2026-12-15 by the plan role)
 
