@@ -785,17 +785,24 @@ arguments, config files, environment), and rough edges you meet while running th
         into a PLANS.md entry for the infrastructure that would retire it, citing those entries.
         ${VALIDATION_GAP_TALLY}
         ${PLAN_QUEUE_GUIDANCE}
-      - groom the lessons stores: a lesson held by two or more stores is evidence it is shared —
-        promote it to the cheapest home that ends the need to learn it, in this order: a PLANS.md
-        or BUGS.md entry to fix the cause, a PLANS.md entry to put the fix in the failing check's
-        message, a LESSONS.md lesson, or the stores as they are — then retire the copies
-        (\`tumwater-notes lesson retire --role <store> <id>\`; a lesson dated within the last 3
-        days is guarded). Within one store, merge near-duplicates, retire a lesson main has made
-        untrue, and correct a lesson that cites the wrong id. Read the stores with
+      - groom the lessons stores and LESSONS.md (plans/tracked-lessons.md "The decision"):
+        a lesson held by two or more stores is evidence it is shared — promote it to the cheapest
+        home that ends the need to learn it, in this order: a PLANS.md or BUGS.md entry to fix the
+        cause, a PLANS.md entry to put the fix in the failing check's message, a LESSONS.md lesson,
+        or the stores as they are — and a lesson only one store holds, past the 3-day guard and
+        still true, goes to its role's LESSONS.md section; an episodic or untrue lesson is retired
+        instead. Every promotion ends with a \` [from <store> L<n>, …]\` provenance tag naming the
+        store lessons it came from. Never retire a store copy in the run that promotes it: retire
+        only the copies a tag on main already names — your digest's promoted count — with
+        \`tumwater-notes lesson retire --role <store> <id>\` (a lesson dated within the last 3
+        days is guarded), and keep a copy whose home is a PLANS.md or BUGS.md fix until that entry
+        is done, since the store keeps teaching until the fix lands. Groom a full LESSONS.md
+        section the way a full store is groomed: merge near-duplicates, retire a lesson main has
+        made untrue, and correct a lesson that cites the wrong id. Read the stores with
         \`tumwater-notes lessons --all\` — they never ride into the prompt; your lessons digest
-        line says how full they stand. A run whose only move is grooming reports what it changed
-        and ends with the nothing-to-do sentinel, since the stores are untracked and leave no
-        diff.
+        line says how full they stand and how many lessons wait or are promoted. A run that only
+        retires store copies reports what it changed and ends with the nothing-to-do sentinel;
+        a run that promotes leaves a LESSONS.md diff and merges like any steward change.
 
 ${DECOMPOSITION_GUIDANCE}
 

@@ -31,7 +31,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { pathTokens } from "../text/text.js";
 import { isDirectory, readRegularTextOrNull, readTextOrNull, statOrNull } from "../files/files.js";
-import { dayKey } from "../text/datetime.js";
+import { dayKey, daysBetween } from "../text/datetime.js";
 import { appendPromptNote, prependPromptNote } from "../text/format.js";
 import {
   ROLE_LESSONS_MAX_BYTES,
@@ -535,8 +535,11 @@ function collectRoleDirectives(root: string, config: TumwaterConfig, base: strin
 const LESSONS_GROOM_SCAN_MS = 100 * 365 * 24 * 60 * 60 * 1000; // 100 years: far past any log's life.
 
 /** The one-line lessons digest the steward's prompt carries (plans/shared-lessons.md "Shared
- * design"): stores at their cap out of all stores, the lessons they hold between them, and the
- * date of the last `lesson_groomed` event, or "never". The stores themselves (tens of KB across
+ * design"): stores at their cap out of all stores, the lessons they hold between them, the
+ * date of the last `lesson_groomed` event, or "never", and the two promotion counts part 2 of
+ * plans/tracked-lessons.md added — waiting (store lessons past the 3-day guard that no LESSONS.md
+ * provenance tag names) and promoted (store lessons a tag on main names, whose store copies the
+ * steward retires now). The stores themselves (tens of KB across
  * the team) never ride into the prompt; the steward reads them with `tumwater-notes lessons
  * --all` when it picks the grooming move. A store stands at its cap when it holds the 12-lesson
  * or 2 KB maximum, measured the way the write path enforces it (roleLessonUsage over the parsed
@@ -554,9 +557,17 @@ function lessonsDigestLine(root: string): string {
   } catch {
     names = []; // A missing or unreadable lessons dir: no stores recorded yet.
   }
+  // The provenance keys LESSONS.md tags name ("<store> L<n>", the store file's basename and the
+  // lesson id in it): a store lesson one names is promoted and its copy retirable, one it does not
+  // is waiting once past the guard. A missing or malformed LESSONS.md reads zero tags — the digest
+  // never fails a run on the shared file, exactly as readTeamLessons degrades.
+  const tagged = teamLessonProvenanceKeys(root);
+  const today = dayKey(Date.now());
   let stores = 0;
   let atCap = 0;
   let lessons = 0;
+  let waiting = 0;
+  let promoted = 0;
   for (const name of names) {
     let store;
     try {
@@ -568,16 +579,51 @@ function lessonsDigestLine(root: string): string {
     stores += 1;
     lessons += usage.lessons;
     if (usage.lessons >= ROLE_LESSONS_MAX_COUNT || usage.bytes >= ROLE_LESSONS_MAX_BYTES) atCap += 1;
+    const storeName = name.slice(0, -".md".length);
+    for (const lesson of store.lessons) {
+      if (tagged.has(`${storeName} ${lesson.id}`)) promoted += 1;
+      else if (daysBetween(lesson.date, today) >= LESSONS_GUARD_DAYS) waiting += 1;
+    }
   }
   const lastGroomed = readEventsSince(root, LESSONS_GROOM_SCAN_MS)
     .events.filter((e) => e.type === "lesson_groomed")
     .reduce<number | undefined>((latest, e) => (latest === undefined || e.ts > latest ? e.ts : latest), undefined);
   return (
     `Lessons digest: ${atCap} of ${stores} ${stores === 1 ? "store" : "stores"} at cap, `
-    + `${lessons} ${lessons === 1 ? "lesson" : "lessons"} held, last groomed `
-    + `${lastGroomed === undefined ? "never" : dayKey(lastGroomed)}. The stores never ride into `
-    + `the prompt — read them with \`tumwater-notes lessons --all\` when you pick the grooming move.`
+    + `${lessons} ${lessons === 1 ? "lesson" : "lessons"} held, ${waiting} waiting, ${promoted} promoted, `
+    + `last groomed ${lastGroomed === undefined ? "never" : dayKey(lastGroomed)}. The stores never ride `
+    + `into the prompt — read them with \`tumwater-notes lessons --all\` when you pick the grooming `
+    + `move. Waiting means past the ${LESSONS_GUARD_DAYS}-day guard with no LESSONS.md tag naming the `
+    + `lesson; promoted means a LESSONS.md tag on main names it — retire its store copy now, never in `
+    + `the run that promoted it.`
   );
+}
+
+/** The guard span of a store lesson's waiting count, in days — the same span notes-cli's groom
+ * guard holds, so the digest's "waiting" and the retire path's guard cannot disagree. Local to
+ * this module: the digest only counts, the CLI only enforces. */
+const LESSONS_GUARD_DAYS = 3;
+
+/** Every provenance key LESSONS.md tags name — `"<store> L<n>"` per tag entry, across the
+ * all-roles lessons and every role section — as a set the digest looks store lessons up in. The
+ * file is read through the same path readTeamLessons reads (teamLessonsPath) and the same parser;
+ * a missing, unreadable, or malformed file yields the empty set, so a broken shared file makes
+ * every store lesson waiting rather than failing the steward's digest. */
+function teamLessonProvenanceKeys(root: string): Set<string> {
+  const keys = new Set<string>();
+  const text = readRegularTextOrNull(teamLessonsPath(root));
+  if (text === null) return keys;
+  let store;
+  try {
+    store = parseTeamLessonsFile(text);
+  } catch {
+    return keys; // A malformed LESSONS.md reads zero tags; the gate refuses it before main anyway.
+  }
+  const all = [...store.allRoles, ...store.sections.flatMap((s) => s.lessons)];
+  for (const lesson of all) {
+    for (const p of lesson.provenance) keys.add(`${p.store} ${p.id}`);
+  }
+  return keys;
 }
 
 function appendAssignmentNotes(

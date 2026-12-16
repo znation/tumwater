@@ -56,23 +56,38 @@ test("the steward prompt restricts writes to markdown", () => {
   assert.match(find, /no other role writes to it/);
 });
 
-test("the steward's find list carries the lessons-grooming move, its promotion order, and the sentinel rule", () => {
-  // plans/shared-lessons.md "The decision": two roles holding a lesson is the evidence it is
-  // shared, and promotion picks the cheapest home that ends the need to learn it, in order.
+test("the steward's find list carries the lessons-grooming move, its promotion order, and the retire-after-merge rule", () => {
+  // plans/tracked-lessons.md "The decision": two or more stores holding a lesson is the evidence
+  // it is shared, a one-store lesson past the guard goes to its role's LESSONS.md section, every
+  // promotion carries the provenance tag, and a store copy is retired only once its promotion is
+  // on main — never in the run that promotes it.
   const find = oneLine(steward!.find);
   assert.match(find, /a lesson held by two or more stores is evidence it is shared/);
   assert.match(
     find,
     /a PLANS\.md or BUGS\.md entry to fix the cause, a PLANS\.md entry to put the fix in the failing check's message, a LESSONS\.md lesson, or the stores as they are/,
   );
-  assert.match(find, /then retire the copies/);
-  assert.match(find, /merge near-duplicates, retire a lesson main has made untrue, and correct a lesson that cites the wrong id/);
-  assert.match(find, /Read the stores with `tumwater-notes lessons --all` — they never ride into the prompt/);
-  // The stores are untracked, so a grooming-only run leaves no diff: it reports and ends
-  // with the nothing-to-do sentinel instead.
+  // The one-store rule: past the guard and still true, the lesson goes to its role's section.
   assert.match(
     find,
-    /A run whose only move is grooming reports what it changed and ends with the nothing-to-do sentinel, since the stores are untracked and leave no diff/,
+    /a lesson only one store holds, past the 3-day guard and still true, goes to its role's LESSONS\.md section; an episodic or untrue lesson is retired instead/,
+  );
+  // Every promotion carries the provenance tag.
+  assert.match(find, /Every promotion ends with a ` \[from <store> L<n>, …\]` provenance tag naming the store lessons it came from/);
+  // Retire only after the promotion is on main: a tag on main names the copy, and the promoting
+  // run never retires.
+  assert.match(
+    find,
+    /Never retire a store copy in the run that promotes it: retire only the copies a tag on main already names/,
+  );
+  assert.match(find, /keep a copy whose home is a PLANS\.md or BUGS\.md fix until that entry is done/);
+  assert.match(find, /merge near-duplicates, retire a lesson main has made untrue, and correct a lesson that cites the wrong id/);
+  assert.match(find, /Read the stores with `tumwater-notes lessons --all` — they never ride into the prompt/);
+  // A retire-only grooming run leaves no diff and ends with the sentinel; a promoting run leaves
+  // a LESSONS.md diff and merges like any steward change.
+  assert.match(
+    find,
+    /A run that only retires store copies reports what it changed and ends with the nothing-to-do sentinel; a run that promotes leaves a LESSONS\.md diff and merges like any steward change/,
   );
 });
 
@@ -110,8 +125,8 @@ test("buildRunPrompt renders the lessons digest the steward's assembly supplies"
   // supplied, and a role whose assembly supplies none is byte-identical without it.
   const prompt = buildRunPrompt({
     role: steward!,
-    lessonsDigest: "Lessons digest: 2 of 3 stores at cap, 41 lessons held, last groomed 2026-12-10.",
+    lessonsDigest: "Lessons digest: 2 of 3 stores at cap, 41 lessons held, 3 waiting, 1 promoted, last groomed 2026-12-10.",
   });
-  assert.match(prompt, /Lessons digest: 2 of 3 stores at cap, 41 lessons held, last groomed 2026-12-10\./);
+  assert.match(prompt, /Lessons digest: 2 of 3 stores at cap, 41 lessons held, 3 waiting, 1 promoted, last groomed 2026-12-10\./);
   assert.doesNotMatch(buildRunPrompt({ role: steward! }), /Lessons digest/);
 });

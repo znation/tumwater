@@ -20,6 +20,7 @@ import type { RunnerState } from "../src/runner/runner-state-types.js";
 import { loadRunnerState } from "../src/runner/runner-state-load.js";
 import { applyMergeOutcome } from "../src/run/run-apply.js";
 import { tmpdir, makeRepo, commitIn, headSha, sh } from "./fixtures/repo-fixtures.js";
+import { dayKey } from "../src/text/datetime.js";
 import { NOW } from "./fixtures/time-fixtures.js";
 import { refreshPendingPlans } from "../src/backlog/backlog-pending.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
@@ -445,8 +446,9 @@ test("the steward prompt carries the lessons digest, counts, and last-groomed da
   });
   const steward = promptFor(dir, "steward");
   assert.ok(steward);
-  // Two of the three stores hold the 12-lesson cap; the third does not.
-  assert.match(steward.prompt, /Lessons digest: 2 of 3 stores at cap, 25 lessons held, last groomed 2026-12-10\./);
+  // Two of the three stores hold the 12-lesson cap; the third does not. Every planted lesson is
+  // dated past the 3-day guard, and no LESSONS.md tag names one, so all 25 wait.
+  assert.match(steward.prompt, /Lessons digest: 2 of 3 stores at cap, 25 lessons held, 25 waiting, 0 promoted, last groomed 2026-12-10\./);
   assert.match(steward.prompt, /tumwater-notes lessons --all/);
   // The stores never ride: no planted lesson text reaches the prompt.
   assert.doesNotMatch(steward.prompt, /planted lesson 1 number 1/);
@@ -461,7 +463,43 @@ test("the steward lessons digest reads never and zero stores when nothing is rec
   const dir = root();
   const result = promptFor(dir, "steward");
   assert.ok(result);
-  assert.match(result.prompt, /Lessons digest: 0 of 0 stores at cap, 0 lessons held, last groomed never\./);
+  assert.match(result.prompt, /Lessons digest: 0 of 0 stores at cap, 0 lessons held, 0 waiting, 0 promoted, last groomed never\./);
+});
+
+// Part 2 of plans/tracked-lessons.md "Steward digest": the waiting and promoted counts. A store
+// lesson a LESSONS.md provenance tag names is promoted — its copy is retirable now; one past the
+// 3-day guard that no tag names is waiting; one inside the guard counts as neither.
+test("the steward lessons digest counts waiting and promoted lessons against LESSONS.md's tags", () => {
+  const dir = root();
+  const daysAgo = (n: number): string => dayKey(Date.now() - n * 24 * 60 * 60 * 1000);
+  writeFileDeep(
+    roleLessonsPath(dir, "feature"),
+    `<!-- next: L2 -->\n- L1 (${daysAgo(5)}): a lesson already promoted to LESSONS.md\n`,
+  );
+  writeFileDeep(
+    roleLessonsPath(dir, "bugfix"),
+    `<!-- next: L3 -->\n- L1 (${daysAgo(5)}): an untagged lesson past the guard\n- L2 (${daysAgo(1)}): a lesson inside the guard\n`,
+  );
+  fs.writeFileSync(
+    path.join(dir, "LESSONS.md"),
+    `<!-- next: L2 -->\n- L1 (${daysAgo(1)}): the shared lesson [from feature L1]\n`,
+  );
+  const steward = promptFor(dir, "steward");
+  assert.ok(steward);
+  // feature L1 is tagged → promoted; bugfix L1 is past the guard and untagged → waiting;
+  // bugfix L2 is inside the 3-day guard → neither.
+  assert.match(steward.prompt, /1 waiting, 1 promoted/);
+});
+
+test("the steward lessons digest reads zero tags from a malformed LESSONS.md and never fails", () => {
+  const dir = root();
+  const daysAgo = (n: number): string => dayKey(Date.now() - n * 24 * 60 * 60 * 1000);
+  writeFileDeep(roleLessonsPath(dir, "feature"), `<!-- next: L2 -->\n- L1 (${daysAgo(5)}): an old lesson\n`);
+  fs.writeFileSync(path.join(dir, "LESSONS.md"), "not a lessons file\n");
+  const steward = promptFor(dir, "steward");
+  assert.ok(steward);
+  // Zero tags read: the past-guard lesson is waiting, nothing promoted, and the run stands.
+  assert.match(steward.prompt, /1 waiting, 0 promoted/);
 });
 
 test("the steward lessons digest's last-groomed scan reaches past the event tail", () => {
