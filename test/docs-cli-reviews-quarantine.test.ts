@@ -6,7 +6,7 @@
 // Measured 2026-12-13 against: cmdReviews/cmdReviewsShow/cmdReviewsAccept in
 // src/cli/cli-review-commands.ts, readPostReviews/parsePostReview/PostReview in
 // src/review/post-merge-review.ts, postReviewState/POST_REVIEW_STATES/postReviewMatchesGrep/
-// postReviewStatusLabel/postReviewFindingNote/postReviewBackoffNote/scopePostReviews/
+// postReviewStatusLabel/postReviewFindingNote/scopePostReviews/
 // renderPostReviews/renderPostReviewDetail in src/review/post-merge-review-render.ts,
 // acceptPostReview/removeAcceptedEntry in src/review/post-merge-review-accept.ts,
 // cmdQuarantine/cmdQuarantineShow/cmdQuarantineRelease in src/cli/cli-query-commands.ts,
@@ -14,7 +14,7 @@
 // in src/review/quarantine-render.ts, loadQuarantine/releaseQuarantinedTest/releaseQuarantine/
 // openBugsOf in src/review/known-flakes.ts, quarantineWarning/QUARANTINE_AGE_MS/
 // QUARANTINE_WARN_COUNT in src/baseline/main-guardrails.ts, parseFollowFlag in
-// src/cli/cli-flag-specs.ts, humanAgo/humanUntil in src/text/datetime.ts, plural/moreSuffix/
+// src/cli/cli-flag-specs.ts, humanAgo in src/text/datetime.ts, plural/moreSuffix/
 // validPositionRange in src/text/phrases.ts, squash in src/text/text.ts, roleLabel in
 // src/roles/role-labels.ts, warnEventBestEffort/TUMWATER_SOURCE in src/events/events.ts, the
 // doctor's `flaky checks` row in src/doctor/doctor-project-checks.ts, and the dashboard twins
@@ -41,7 +41,7 @@ import { readPostReviews } from "../src/review/post-merge-review.js";
 import { loadQuarantine, releaseQuarantine } from "../src/review/known-flakes.js";
 import { eventsLogPath, postReviewPath, quarantinePath } from "../src/paths.js";
 import { squash } from "../src/text/text.js";
-import { humanAgo, humanUntil } from "../src/text/datetime.js";
+import { humanAgo } from "../src/text/datetime.js";
 import { moreSuffix, plural, validPositionRange } from "../src/text/phrases.js";
 import { roleLabel } from "../src/roles/role-labels.js";
 import { QUARANTINE_WARN_COUNT } from "../src/baseline/main-guardrails.js";
@@ -205,28 +205,6 @@ test("the Check state row's finding bracket: `[reviewer's finding — <first> (+
   const out = await reviewsOut(repo, []);
   assert.ok(out.includes(`[reviewer's finding — ${squash(first, 60)}${moreSuffix(2)}]`), out);
   assert.equal(out.split("\n").filter((l) => l.includes("reviewer's finding")).length, 1, out);
-});
-
-test("the Check state row's provider-failure bracket: `[provider failure — retrying in <duration>]` while the wait is live", async () => {
-  const row = rowText();
-  quotedClaim(
-    row,
-    "provider bracket",
-    /an entry a transient provider failure is holding carries a further bracket \(`\[provider failure — retrying in <duration>\]`\) naming how long that wait holds, and a plain content failure stamps no such wait/,
-  );
-  const repo = await freshRepo();
-  const deadline = Date.now() + 600_000;
-  seedPostReviews(repo, [
-    { commit: "a".repeat(40), role: "improve", summary: "held", notBeforeMs: deadline, consecutiveTransientFailures: 3 },
-    { commit: "b".repeat(40), role: "clean", summary: "elapsed", notBeforeMs: Date.now() - 1 },
-    { commit: "c".repeat(40), role: "ci", summary: "content failure", failures: 2, lastFailure: "gate check failed" },
-  ]);
-  const lines = (await reviewsOut(repo, [])).split("\n");
-  // The live wait names its remaining duration; a passed deadline and a content failure each
-  // stamp no bracket.
-  assert.ok(lines[1]!.includes(`[provider failure — retrying in ${humanUntil(deadline, Date.now())}]`), lines[1] ?? "");
-  assert.ok(!lines[2]!.includes("provider failure"), lines[2] ?? "");
-  assert.ok(!lines[3]!.includes("provider failure"), lines[3] ?? "");
 });
 
 test("the Check state row's empty queue line and the missing-or-torn degradation, no ready repo needed", async () => {
@@ -500,12 +478,12 @@ test("the Check state row's --accept <n>: removes the entry, logs a warning, ref
   );
 });
 
-test("the Check state row's --show <n>: the unsquashed detail with its provider-failure wait and streak line", async () => {
+test("the Check state row's --show <n>: the unsquashed detail", async () => {
   const row = rowText();
   quotedClaim(
     row,
     "show wording",
-    /`tumwater reviews --show <n> \[--json\]` prints the Nth entry as the list numbers it, in full — the whole summary, the whole commit body, every rejection reason and the failed-run count with the last failure's whole text, and — while a transient provider failure holds the entry — that wait \(`Provider failure: retrying in <duration>`\) together with the consecutive transient-failure streak that doubled it, the fields the list squashes to 60\/80 characters or never prints/,
+    /`tumwater reviews --show <n> \[--json\]` prints the Nth entry as the list numbers it, in full — the whole summary, the whole commit body, every rejection reason and the failed-run count with the last failure's whole text — the fields the list squashes to 60\/80 characters or never prints/,
   );
   const repo = await freshRepo();
   const summary = `rework the whole module boundary ${"y".repeat(90)}`; // over the list's 80
@@ -539,9 +517,10 @@ test("the Check state row's --show <n>: the unsquashed detail with its provider-
   assert.ok(out.includes(`Rejection reasons:\n- ${reason}`), out);
   assert.ok(out.includes(`Failed review runs: 2`), out);
   assert.ok(out.includes(`Last failure: ${lastFailure}`), out);
-  // The live wait and the streak that doubled it.
-  assert.ok(out.includes(`Provider failure: retrying in ${humanUntil(deadline, Date.now())}`), out);
-  assert.ok(out.includes("Transient provider failures in a row: 3"), out);
+  // The retired per-entry backoff leaves no trace here (plans/review-as-run.md part 5): no wait
+  // line and no streak line, even though the seeded file carries the retired fields.
+  assert.ok(!out.includes("Provider failure"), out);
+  assert.ok(!out.includes("Transient provider failures"), out);
   // The json prints the entry object unsquashed, plus the position its list row carries.
   const doc = JSON.parse(await reviewsOut(repo, ["--show", "1", "--json"])) as Record<string, unknown>;
   assert.equal(doc.position, 1);
@@ -549,8 +528,8 @@ test("the Check state row's --show <n>: the unsquashed detail with its provider-
   assert.equal(doc.body, body);
   assert.deepEqual(doc.rejected, [reason]);
   assert.equal(doc.lastFailure, lastFailure);
-  assert.equal(doc.notBeforeMs, deadline);
-  assert.equal(doc.consecutiveTransientFailures, 3);
+  assert.equal(doc.notBeforeMs, undefined, "the retired deadline field leaves the json object");
+  assert.equal(doc.consecutiveTransientFailures, undefined, "the retired streak field leaves the json object");
   assert.equal(doc.enqueuedAt, queued);
   // An out-of-range position names the queue's depth.
   const range = await expectFailAsync(() => cmdReviews(repo, ["--show", "2"]));

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { salvageDir, salvagePendingDir } from "../src/paths.js";
+import { salvageDir, salvagePendingDir, postReviewPath } from "../src/paths.js";
 import { EVENT_TYPE_LABELS } from "../src/events/event-labels.js";
-import { HOLD_BASE_MS } from "../src/team/team-hold.js";
-import { reviewBackoffMs } from "../src/review/post-merge-review-settle.js";
+import { settlePostReviewOutcome } from "../src/review/post-merge-review-settle.js";
+import { readPostReviews } from "../src/review/post-merge-review.js";
 import { checkSalvagePatches } from "../src/doctor/doctor-salvage.js";
 import { DOCTOR_CHECK_NAMES } from "../src/doctor/doctor-check-names.js";
 import { buildStandingAlerts } from "../src/ui/team-alert-standings.js";
@@ -21,9 +21,10 @@ import { quotedClaim, sectionText } from "./helpers/doc-claims.js";
  * the quoted claim from the section prose with a named regex and compares it against the
  * imported constant or the function's own output, never by recomputing an expected value from
  * the code under test. Anchors: `salvageDir`/`salvagePendingDir` (src/paths.ts), the
- * `maintenance_start`/`maintenance_done` keys (src/events/event-labels.ts), `HOLD_BASE_MS`
- * (src/team/team-hold.ts, reached through `reviewBackoffMs` in
- * src/review/post-merge-review-settle.ts), `checkSalvagePatches` and its half-second
+ * `maintenance_start`/`maintenance_done` keys (src/events/event-labels.ts),
+ * `settlePostReviewOutcome`'s transient arm (src/review/post-merge-review-settle.ts — the
+ * section's review-error wait is the reviewer's team hold, not a per-entry clock),
+ * `checkSalvagePatches` and its half-second
  * "at the next prune pass" rule (src/doctor/doctor-salvage.ts), the `salvage-patches` standing
  * alert key (src/ui/team-alert-standings.ts), and `MERGE_CONFLICT_LIMIT`
  * (src/runner/runner-leftover.ts). A failure names the doc phrase it pinned, so the stale
@@ -80,18 +81,25 @@ test("the section's maintenance event pair names event-vocabulary keys", () => {
   }
 });
 
-test("the section's 60 s review-error first wait is HOLD_BASE_MS through reviewBackoffMs", () => {
-  const match = quoted(
-    "docs/how-it-works.md Interruptions: the review-error first wait",
-    /a review error waits (\d+) s first/,
+test("the section's review-error wait is the reviewer's team hold, not a per-entry clock", async () => {
+  quoted(
+    "docs/how-it-works.md Interruptions: the review-error wait",
+    /A review that ends on a transient provider failure stays queued, uncounted, and its next attempt waits on the reviewer's team hold/,
   );
-  const seconds = Number(match[1]);
-  assert.equal(seconds, HOLD_BASE_MS / 1000,
-    "the doc's review-error first wait drifted from HOLD_BASE_MS");
-  // The first pause of a review error is the escalation-0 rung of the team hold's ladder:
-  // reviewBackoffMs(0, no hint) must equal the base the doc quotes.
-  assert.equal(reviewBackoffMs(0, undefined), HOLD_BASE_MS,
-    "reviewBackoffMs at escalation 0 no longer holds at the base the doc quotes");
+  // The doc's claim, checked against the settle the sentence describes: a transient failure
+  // keeps the entry queued and uncounted and stamps no per-entry deadline — the hold is the
+  // only brake left (plans/review-as-run.md part 5; the hold's gating half is pinned at the
+  // scheduling layer, test/orchestrator-scheduling.test.ts).
+  const root = makeRepo();
+  fs.mkdirSync(path.dirname(postReviewPath(root)), { recursive: true });
+  const entry = { commit: "a".repeat(40), role: "feature", summary: "s" };
+  await settlePostReviewOutcome(
+    root, entry, { kind: "failed", detail: "429 too many requests", infrastructure: true },
+    { fileDropped: async () => {} }, false,
+  );
+  const kept = readPostReviews(root)[0]!;
+  assert.equal(kept.failures ?? 0, 0, "the entry stays uncounted");
+  assert.equal(JSON.stringify(kept).includes("notBeforeMs"), false, "no per-entry deadline rides the record");
 });
 
 test("the section's doctor row name is a real check name and its warn wording is what checkSalvagePatches prints", () => {

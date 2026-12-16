@@ -1,12 +1,11 @@
 /** Settling a post-merge review's verdict: the arms one `PostReviewOutcome` shape answers with,
- * the backoff a transient failure stamps, and the filing of a review dropped at the failure
- * limit. The home moved here from the merge pipeline (plans/review-as-run.md part 1) so a review
- * run can settle its own verdict without one: the settle takes the two acts that belong to its
+ * and the filing of a review dropped at the failure limit. The home moved here from the merge
+ * pipeline (plans/review-as-run.md part 1) so a review run can settle its own verdict without
+ * one: the settle takes the two acts that belong to its
  * caller — landing a fix and filing a dropped review — as a hooks object instead of a pipeline
  * context, and this module imports nothing from src/merge/. */
 import { fileBugsOnMain } from "../backlog/backlog-file-bugs.js";
 import { logEventBestEffort, warnEventBestEffort } from "../events/events.js";
-import { escalatedHoldMs } from "../team/team-hold.js";
 import { shortSha } from "../text/format.js";
 import { formatDate } from "../text/datetime.js";
 import { collapseWhitespace, errorMessage } from "../text/text.js";
@@ -83,28 +82,6 @@ export async function fileDroppedReview(
   }
 }
 
-/** The backoff a run that ended on a transient provider failure schedules, in ms: the longest
- * of the team-hold base (provider rate limits meter in per-minute buckets, so a minute is the
- * shortest pause that lets one refill) doubled with the entry's consecutive transient failures
- * and the run's own retry-after, capped at the team-hold cap — the same escalation the team hold
- * uses, so a wall that outlasts every re-probe re-probes a few times an hour instead of parking
- * the review forever and never hammering the provider every poll (BUGS.md 2026-11-16).
- * `escalation` is how many consecutive transient failures the entry carried BEFORE this run, so
- * it is 0 on the first failure and the first pause is the one-minute base, doubling on each
- * repeat until the cap. The run's retry-after (a 429's hint) wins over the escalated base when it
- * outlasts it, since the provider asked for more than our backoff would wait; a shorter hint is
- * floored up to the base. The doubling-and-cap itself is the team hold's ladder — one
- * `escalatedHoldMs` in src/team/team-hold.ts, the module that owns the base and cap constants —
- * so the two waits cannot drift apart. */
-export function reviewBackoffMs(
-  escalation: number,
-  retryAfterSeconds: number | undefined,
-): number {
-  const retryAfterMs =
-    retryAfterSeconds && retryAfterSeconds > 0 ? Math.max(0, retryAfterSeconds * 1000) : 0;
-  return escalatedHoldMs(escalation, retryAfterMs);
-}
-
 /** Settle a review's verdict, one arm per `PostReviewOutcome` shape: `approve` clears the entry
  * (`settlePostReview(null)`), `reject` keeps it with the reviewer's recorded reasons,
  * `exhausted` clears it with no reviewer fix, a transient `infrastructure` failure warns and keeps
@@ -158,25 +135,16 @@ export async function settlePostReviewOutcome(
     // failure): a world failure, not a review content failure. Keep the entry queued
     // WITHOUT counting it toward POST_REVIEW_FAILURE_LIMIT and without filing a product
     // bug — a multi-hour provider quota wall must not generate one "never reached a
-    // verdict" BUGS.md entry per commit (BUGS.md 2026-11-09). A bare keep-without-count
-    // is not a brake: the next poll (a couple of seconds later) re-selects the same
-    // unchanged entry and re-runs the review, opening a fresh agent session every poll
-    // for as long as the wall holds (BUGS.md 2026-11-16). So the entry also gets a
-    // backoff deadline — the escalated pause, floored to the run's own retry-after when it
-    // outlasts it, and capped at the team-hold cap — and the drain skips it until that passes,
-    // so the team re-probes the wall on a schedule (a few times an hour at the cap) instead of
-    // on every poll, while a later entry's review still runs now.
-    warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} failed on a transient provider failure (${outcome.detail}); keeping it queued — not counted, not filed — and re-tried only once the wait clears`);
-    // Each transient failure bumps the counter (persisted for the next re-probe) and sets the
-    // backoff from the PRIOR count, so the first failure rests the team-hold base (one minute,
-    // so a per-minute rate-limit bucket refills) and each subsequent one doubles it until the
-    // cap — a still-parked wall that the provider keeps refusing re-arms from a higher base.
-    const consecutiveTransientFailures = (entry.consecutiveTransientFailures ?? 0) + 1;
-    settlePostReview(root, entry.commit, {
-      ...entry,
-      consecutiveTransientFailures,
-      notBeforeMs: Date.now() + reviewBackoffMs(entry.consecutiveTransientFailures ?? 0, outcome.retryAfterSeconds),
-    });
+    // verdict" BUGS.md entry per commit (BUGS.md 2026-11-09). The retry's brake is the
+    // reviewer's TEAM hold, not a per-entry clock (plans/review-as-run.md part 5): the
+    // failed run is a run of the author's runner, so its own fold stamps the runner's
+    // rate-limit / backend-failure observation (INV-BT7), the team hold trips on it, and
+    // while it stands the scheduling pass offers no review run at all (`reviewHeldNow`).
+    // The entry therefore stays queued, uncounted and unfiled, records the failure's detail,
+    // and waits for the hold to lift — no deadline rides the record, and a later entry's
+    // review is never held back by this one's wall.
+    warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} failed on a transient provider failure (${outcome.detail}); keeping it queued — not counted, not filed — and re-tried once the reviewer's hold lifts`);
+    settlePostReview(root, entry.commit, { ...entry, lastFailure: outcome.detail });
   } else {
     const failures = (entry.failures ?? 0) + 1;
     warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} failed (${outcome.detail})`);
@@ -188,7 +156,7 @@ export async function settlePostReviewOutcome(
       // The count still brakes a review that never finishes; a progressing timeout's kept session
       // lets each attempt continue the last instead of restarting (BUGS.md 2026-11-18).
       const resume = outcome.resumable === true ? true : undefined;
-      settlePostReview(root, entry.commit, { ...entry, failures, lastFailure: outcome.detail, consecutiveTransientFailures: 0, resume });
+      settlePostReview(root, entry.commit, { ...entry, failures, lastFailure: outcome.detail, resume });
     }
   }
 }

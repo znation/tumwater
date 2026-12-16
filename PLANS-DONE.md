@@ -1385,9 +1385,7 @@ the label and the `--status` filter read one shape; `POST_REVIEW_STATES` gained 
 between `failing` and `rejected`, keeping the list's reverse-precedence order and the terminal
 `fixed` last.
 
-### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts, retired 2026-12-15 by the plan role)
-
-**Retired 2026-12-15 by the plan role: duplicate of "Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run"**
+### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts) — done 2026-12-16 by the feature role
 
 
 **Goal.** One backoff for a reviewer whose provider is failing: the team hold that the reviewer's
@@ -1413,6 +1411,35 @@ is redundant.
 - `grep -rn "notBeforeMs\|consecutiveTransientFailures\|reviewBackoffMs" src docs` prints only
   the parse-tolerance line and its comment.
 - plans/review-as-run.md's header block gains `· landed` after its audit clause.
+
+Touches-list correction (2026-12-16 by the feature role): the work also touched
+src/doctor/doctor-backlog.ts (the `post-merge reviews` row's parked clause read the retired
+fields: POST_REVIEW_PARKED_STREAK, ParkedPostReview, parkedPostReviews and
+parkedPostReviewsPhrase are deleted and checkPostReviews lost its `now` parameter —
+src/doctor/doctor.ts's call updated), src/team/team-hold.ts (escalatedHoldMs un-exported —
+reviewBackoffMs was its only caller outside the module, so exports.test required it; the
+ladder comment names the retirement), src/cli/cli-help-text.ts (the reviews list and --show
+stanzas dropped the retired provider-failure bracket and wait/streak clauses), docs/cli.md
+(the Check state row's provider-failure bracket and --show wait claims), and seven test files:
+test/orchestrator-scheduling.test.ts (the acceptance test lives here — the hold gating is a
+scheduling fact: settlePostReviewOutcome's transient arm plus the pass's reviewsHeld gate),
+test/post-merge-review-render.test.ts, test/doctor-backlog.test.ts, test/cli-reviews.test.ts
+(the CLI-level read-cleanly case), test/gui-client-pending.test.ts,
+test/docs-how-it-works-interruptions.test.ts (the 60 s first-wait pin became a pin of the
+new sentence against the settle's own behavior) and test/docs-cli-reviews-quarantine.test.ts.
+
+Acceptance-criteria corrections: (1) the grep criterion prints, beside the parse-tolerance
+comment (src/review/post-merge-review.ts, parsePostReview's doc), only the unrelated
+prompt-deferral `notBeforeMs` — the inbox/wake feature owns that name in src/inbox/,
+src/operator/, src/status/, src/gui/, src/doctor/doctor-backlog.ts's stale-prompt check and
+their docs (INV-AS3, INV-OW*, docs/cli.md's wake row); no review-side code or doc names the
+retired fields any more. (2) INV-BT6 was rewritten, not retired: its guarantee survives on the
+hold (a transient-failed review is not re-run while the hold stands, and runs again once it
+lifts), and no other INV-BT entry's binding was lost — INV-BT8's settleReviewFixOutcome is
+merge-drain's own and still exists. (3) The docs sweep also corrected docs/how-it-works.md's
+stale "the merge poll runs one review at a time" sentence (the review has been the author's
+run since part 2) and the dashboard card paragraph's backoff-countdown clause, beyond the
+Interruptions section's "a review error waits 60 s first" sentence the plan named.
 
 ### Review as a run, part 1/5: the post-merge review body takes its worktree and its settle hooks from its caller, with no change in behavior (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "The decision" and "Order"; independent; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/merge/merge-post-review-drain.ts src/merge/merge-post-review-fix.ts test/post-merge-review.test.ts; touches extended by the build to src/doctor/doctor-activity-checks.ts src/doctor/doctor-backlog.ts src/team/team-hold.ts test/docs-how-it-works-interruptions.test.ts docs/invariants.md — the comments and Binds pointers naming the moved symbols — and the design's `landFix` hook is built as `mergeFix` because the vocabulary scan retires `land`) — done 2026-12-15 by the feature role
 

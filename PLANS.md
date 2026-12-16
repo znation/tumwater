@@ -37,32 +37,6 @@ Today 8 of 25 stores are at the cap, and six lessons each live in two to six sto
 - docs/how-it-works.md's notes section describes LESSONS.md, the steward's grooming, and the
   3-day guard.
 
-### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts)
-
-**Goal.** One backoff for a reviewer whose provider is failing: the team hold that the reviewer's
-failed run already stamps. Since part 2 gates review runs on `reviewHeldNow`, the per-entry clock
-is redundant.
-
-**Approach.**
-- Delete `notBeforeMs`, `consecutiveTransientFailures` and `reviewBackoffMs`. `unreviewed` stops
-  reading the clock. The transient arm keeps the entry queued, uncounted and unfiled (INV-BT5)
-  and records `lastFailure`.
-- `parsePostReview` ignores the two retired fields on read, so the next write drops them from an
-  older file.
-- Rewrite INV-BT5, INV-BT6, INV-BT7 and INV-BT9 to bind where the behavior now lives (the
-  reviewer hold, the review run's fold, the run's abort path). Retire or merge any INV-BT entry
-  whose binding no longer exists. Re-read docs/how-it-works.md's review and restart paragraphs
-  for any remaining mention of a review slot or a review that a restart stops separately.
-
-**Acceptance criteria.**
-- A test shows a transient-failed review is not re-run while the reviewer hold is on and is
-  re-run once it lifts, with `failures` unchanged.
-- A queue file carrying `notBeforeMs` and `consecutiveTransientFailures` reads cleanly and is
-  rewritten without them.
-- `grep -rn "notBeforeMs\|consecutiveTransientFailures\|reviewBackoffMs" src docs` prints only
-  the parse-tolerance line and its comment.
-- plans/review-as-run.md's header block gains `· landed` after its audit clause.
-
 ### Feed the dashboard's real /api/diff?role output into the role drawer's Pending change section: a new test seeds a fixture repo with a role worktree carrying unmerged commits and dirty files, serves the documents handleDiff's ?role, ?role&path and ?stat=1&role forms emit through captureJson, runs the drawer's Pending change fetch and paint path over each served document and asserts the painted section carries the documents' own values — so a field the section reads renamed or dropped on the per-role document reddens a test instead of silently degrading the drawer (planned 2026-12-16 by the plan role; standalone — no sibling series; sibling of the in-flight dashboard /api/diff Pending-view entry, which takes test/gui-client-diff-payload.test.ts and named this drawer surface its possible sibling, and of the merged statusPayload, history, failures and report seam entries, which each took their own new test file — this entry takes a different new test file, test/gui-client-drawer-payload.test.ts, joining handleDiff's per-role documents into the role drawer's Pending change section, and edits no shared file; independent of the Shared lessons series, whose parts take the policy-scan modules, the director prompt and LESSONS.md, and of the Review as a run series, whose parts take src/merge, src/run, src/review, src/scheduling, src/orchestrator, src/ui/gui/gui-client-pending-table.ts and their tests — this entry edits no src file and no existing test file, so no hunk of it overlaps either series; the server side's pins are self-referential and name only some of the section's fields: test/gui-endpoints.test.ts's handleDiff ?role tests deepEquals the served document against collectRoleChange's own output for the same root — a collector rename moves both sides together and stays green — and name only state, branch, diff, path, dirtyFiles and commits.length, while the section's drawerChangeHtml and the shared commitRowsHtml read view.mainBranch, view.ahead, view.commits[].sha/.subject/.committedAt and view.uncommittedDiff with no pin naming them, so those fields can be renamed or dropped in change-data.ts's collectRoleChange with every server pin green while the drawer paints undefined where the document carries a value; the browser side runs on hand-built literals — test/gui-client-drawer.test.ts feeds hand-written response objects to its "/api/diff?role=..." entries — and a PLANS-DONE grep of "gui-client-drawer-payload" finds 0 and the five "drawerChangeHtml" mentions are behavior prose (the stat text, the path-scoped view, overlapDetailHtml), never a seam test joining a served document to a render region; anchors verified at main da0a7417 — handleDiff routing the ?role, ?role&path and ?stat=1&role forms onto handleDiffRole over change-data.ts's collectRoleChange with its RoleChangeView shape (state "absent"|"no-base"|"ready", branch, mainBranch, ahead, commits, diff, dirtyFiles, uncommittedDiff, path) (src/gui/gui-backlog-endpoints.ts, src/change/change-data.ts), the Pending change section's reads in drawerChangeHtml/drawerChangeSection/loadDrawerChange/toggleDrawerChangeStat (src/ui/gui/gui-client-drawer.ts), commitRowsHtml's sha/subject/committedAt reads and mainBranchMissingPhrase (src/ui/gui/gui-client.ts), the drawerScope harness's region construction and exposed names (test/gui-client-drawer.test.ts, test/helpers/gui-client-scope.ts), captureJson and the serveDiff seed pattern with its ensureWorktree worktrees (test/gui-endpoints.test.ts), and makeRepo/initProject/commitIn/ensureWorktree (test/fixtures/repo-fixtures.ts))
 
 **Goal.** The role drawer's Pending change section is the dashboard's per-role unmerged-work surface, and

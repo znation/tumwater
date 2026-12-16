@@ -375,13 +375,6 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
     const kept = entries.map((e, i) => ({ e, i })).filter(({ e, i }) => (!active || (e && e.role === active)) && (!activeState || postReviewState(e) === activeState) && reviewHit(e, i, grep, bodyHits, now));
     const lines = kept.map(({ e }) => {
       const label = postReviewStatusLabel(e, now);
-      // The dashboard twin of the list's backoff bracket: a live transient-provider-failure
-      // deadline holds this entry, so name the countdown — the same humanSeconds(secsUntil(...))
-      // composition queueEntryLineHtml's "eligible in" clause uses, since the browser bundle has
-      // no humanUntil of its own.
-      const backoff = Number.isFinite(e.notBeforeMs) && e.notBeforeMs > now
-        ? " · <span class='mono'>[provider failure — retrying in " + esc(humanSeconds(secsUntil(e.notBeforeMs, now))) + "]</span>"
-        : "";
       const age = typeof e.enqueuedAt === "number" && Number.isFinite(now)
         ? " · " + esc(humanSeconds(secsSince(e.enqueuedAt, now))) + " ago"
         : "";
@@ -390,7 +383,7 @@ export const GUI_CLIENT_PENDING_TABLE_JS = String.raw`
         age +
         " · " + esc(e.summary || "—") +
         (label ? " · <span class='mono'>" + esc(label) + "</span>" : "") +
-        (findingNote === "" ? "" : " · <span class='mono'>" + esc(findingNote) + "</span>") + backoff + "</div>";
+        (findingNote === "" ? "" : " · <span class='mono'>" + esc(findingNote) + "</span>") + "</div>";
       // A two-click Accept on every well-formed entry not already settled fixed (the server
       // refuses a fixed entry, so it renders no button): armed by the first
       // click, fired by the second within 5 s (the confirmSlot guard), so a stray click cannot

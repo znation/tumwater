@@ -70,21 +70,6 @@ export interface PostReview {
    * wrote. `settlePostReview` already spreads `next`, so a failed re-settle and a rejection
    * keep the original stamp. */
   enqueuedAt?: number;
-  /** The earliest time a further review may start, epoch ms. A run that ended on a transient
-   * provider failure (a 429 or quota wall, a backend failure) stamps it — the longer of the run's
-   * retry-after and the team-hold base doubled with the entry's consecutive transient failures,
-   * capped at the team-hold cap — and the drain skips the entry until it passes, so a multi-hour
-   * wall re-probes a few times an hour instead of re-reviewing the same commit on every poll
-   * (BUGS.md 2026-11-16). Cleared when the entry is settled or re-queued. */
-  notBeforeMs?: number;
-  /** How many consecutive runs this entry has ended on a transient provider failure, present only
-   * while that streak is being re-armed: the drain's infrastructure arm increments it, and the
-   * backoff grows (doubled) with it, capped at the team-hold cap, so a multi-hour quota wall
-   * re-probes a few times an hour rather than a steady rate. A non-transient (content) failure
-   * means the provider served the model, so that arm resets the streak to 0; the verdict arms
-   * (approve / reject / fixed) and `settlePostReview(null)` leave it or drop it, but a settled
-   * entry is never re-selected, so a counter riding a settled record is inert. */
-  consecutiveTransientFailures?: number;
   /** The in-flight review run reviewing this entry right now — the annotation the observers
    * attach at read time (the status payload and `tumwater reviews`, derived from the runners'
    * persisted state through reviewingRuns in runner-state-load.ts), never from the queue file:
@@ -181,10 +166,13 @@ const postReviewCache = new Map<string, StatKeyedValue<PostReview[]>>();
  * `PostReview`, with every optional field (`body`, `failures`, `lastFailure`, `rejected`,
  * `finding`,
  * `fixed`, `enqueuedAt`) copied only when its type and range are valid, in the order the
- * `PostReview` fields list them. */
+ * `PostReview` fields list them. The retired per-entry backoff fields are parse-tolerant: an
+ * older file's `notBeforeMs` and `consecutiveTransientFailures` are deliberately not copied —
+ * they read as absent, and the next write drops them (plans/review-as-run.md part 5: the
+ * reviewer's team hold is the review's one backoff now). */
 function parsePostReview(raw: unknown): PostReview | null {
   if (!isJsonObject(raw)) return null;
-  const { commit, role, summary, body, failures, lastFailure, rejected, enqueuedAt, fixed, repairs, notBeforeMs, consecutiveTransientFailures, resume, finding } = raw;
+  const { commit, role, summary, body, failures, lastFailure, rejected, enqueuedAt, fixed, repairs, resume, finding } = raw;
   if (typeof commit !== "string" || typeof role !== "string" || typeof summary !== "string") return null;
   if (rejected !== undefined && !Array.isArray(rejected)) return null;
   if (finding !== undefined && !Array.isArray(finding)) return null;
@@ -197,8 +185,6 @@ function parsePostReview(raw: unknown): PostReview | null {
   if (typeof fixed === "string") entry.fixed = fixed;
   if (typeof repairs === "string") entry.repairs = repairs;
   if (typeof enqueuedAt === "number" && Number.isFinite(enqueuedAt) && enqueuedAt >= 0) entry.enqueuedAt = enqueuedAt;
-  if (typeof notBeforeMs === "number" && Number.isFinite(notBeforeMs) && notBeforeMs >= 0) entry.notBeforeMs = notBeforeMs;
-  if (typeof consecutiveTransientFailures === "number" && Number.isInteger(consecutiveTransientFailures) && consecutiveTransientFailures >= 0) entry.consecutiveTransientFailures = consecutiveTransientFailures;
   if (resume === true) entry.resume = true;
   return entry;
 }
@@ -295,15 +281,13 @@ export function settlePostReview(root: string, commit: string, next: PostReview 
  * entry with the landed sha (a settled record naming both shas), and a withheld fix's settle
  * clears `fixed` so the entry is reviewable again (a fresh review run tries again, INV-BT8); a
  * rejected entry is terminal too — the reviewer proposed no fix, or its repair was withheld at
- * the drop limit — so neither is ever re-reviewed (Forward never back 1a/6). An entry still
- * inside its transient-failure backoff (`notBeforeMs` in the
- * future) is not reviewable yet either: the last review run ended on a provider failure and the
- * team is re-probing the wall on a schedule, not every poll (BUGS.md 2026-11-16), so the drain
- * skips it until the deadline passes and picks the next due entry — a later entry's review still
- * runs, only the wall-fed one waits. */
+ * the drop limit — so neither is ever re-reviewed (Forward never back 1a/6). The selection reads
+ * no clock: the retired per-entry backoff (plans/review-as-run.md part 5) is gone,
+ * and a review run that ended on a transient provider failure waits on the reviewer's team hold
+ * instead — the hold gates the review RUN (the scheduling pass's owed-review selection and
+ * `reviewHeldNow`), never the entry (INV-BT5, INV-BT6). */
 export function unreviewed(e: PostReview): boolean {
   if (e.rejected !== undefined || e.fixed !== undefined) return false;
-  if (e.notBeforeMs !== undefined && e.notBeforeMs > Date.now()) return false;
   return true;
 }
 
@@ -318,9 +302,11 @@ export type PostReviewOutcome =
   | { kind: "reject"; reasons: string[] }
   | { kind: "fixed"; fix: string; reasons: string[] }
   /** The run ended on a transient provider failure (a 429 or quota wall, a backend/server
-   * failure) rather than a content failure: the drain keeps the commit queued, never counts
+   * failure) rather than a content failure: the settle keeps the commit queued, never counts
    * it toward POST_REVIEW_FAILURE_LIMIT, and never files a product bug (BUGS.md: a Codex
-   * quota wall converted ~820 merged commits into fake entries). */
+   * quota wall converted ~820 merged commits into fake entries). The reviewer's team hold —
+   * which the failed run's own fold stamps — is the retry's brake, not a per-entry clock
+   * (plans/review-as-run.md part 5). */
   | { kind: "failed"; detail: string; infrastructure?: boolean; retryAfterSeconds?: number; resumable?: boolean }
   /** A self-fix chain reached REVISION_BACKSTOP: the reviewer stops fixing, records the
    * surviving findings and clears the entry (Forward never back 2/6). The answered plan needs

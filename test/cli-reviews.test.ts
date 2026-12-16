@@ -70,38 +70,36 @@ test("reviews prints an entry's waiting age and omits it for an entry without a 
   assert.match(r.stdout, new RegExp(`2\\. clean ${'b'.repeat(8)} · rejected · \\[rejected — no tests\\]`));
 });
 
-test("reviews names a live provider-failure backoff on the list and in --json", async () => {
+test("reviews reads an older queue file's retired backoff fields away: no bracket, no --json key", async () => {
+  // plans/review-as-run.md part 5 retired the per-entry transient backoff (notBeforeMs and
+  // consecutiveTransientFailures); parsePostReview stays tolerant on read, so an older file
+  // still lists cleanly and the rendered surfaces carry no trace of the retired clock.
   const repo = makeRepo();
-  await initProject(repo, "reviews backoff test");
-  const deadline = Date.now() + 600_000;
+  await initProject(repo, "reviews retired backoff test");
   writeFileDeep(
     postReviewPath(repo),
     JSON.stringify({
       pending: [
-        { commit: "a".repeat(40), role: "improve", summary: "tidy the parser", notBeforeMs: deadline, consecutiveTransientFailures: 3 },
-        { commit: "b".repeat(40), role: "clean", summary: "already eligible", notBeforeMs: Date.now() - 1 },
+        { commit: "a".repeat(40), role: "improve", summary: "tidy the parser", notBeforeMs: Date.now() + 600_000, consecutiveTransientFailures: 3 },
       ],
     }),
   );
   const r = await cli(repo, "reviews");
   assert.equal(r.code, 0);
-  // The live deadline prints the countdown bracket; the passed one prints the plain line.
-  assert.match(r.stdout, /\[provider failure — retrying in 10m\]/);
-  assert.match(r.stdout, new RegExp(`2\. clean ${'b'.repeat(8)} · already eligible$`, "m"));
+  // The entry renders as a plain waiting row — no provider-failure bracket, no countdown.
+  assert.match(r.stdout, new RegExp(`1\\. improve ${'a'.repeat(8)} · tidy the parser`));
+  assert.doesNotMatch(r.stdout, /provider failure|retrying in/);
 
-  // --show names the wait whole and the streak that doubled it.
+  // --show names no wait and no streak.
   const shown = await cli(repo, "reviews", "--show", "1");
   assert.equal(shown.code, 0);
-  assert.match(shown.stdout, /Provider failure: retrying in 10m/);
-  assert.match(shown.stdout, /Transient provider failures in a row: 3/);
+  assert.doesNotMatch(shown.stdout, /Provider failure|Transient provider failures/);
 
-  // --json keeps its exact shape: no new key, the seeded deadline verbatim.
+  // --json keeps its exact shape: the parsed entry's keys, the retired fields not among them.
   const j = await cli(repo, "reviews", "--json");
   assert.equal(j.code, 0);
   const doc = JSON.parse(j.stdout) as { pending: Record<string, unknown>[] };
-  assert.equal(doc.pending[0]!.notBeforeMs, deadline);
-  assert.deepEqual(Object.keys(doc.pending[0]!), ["position", "commit", "role", "summary", "notBeforeMs", "consecutiveTransientFailures"]);
-  assert.ok(!Object.keys(doc.pending[1]!).includes("backoffNote"), "no rendered backoff key reaches --json");
+  assert.deepEqual(Object.keys(doc.pending[0]!), ["position", "commit", "role", "summary"]);
 });
 
 test("reviews names a withheld fix's kept finding on the list and carries it unchanged in --json", async () => {

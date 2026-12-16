@@ -5472,58 +5472,56 @@ so neither accept variant can throw out of its command.
 
 **Guarantee.** A review run that ended on a transient provider failure (`transientRateLimit`,
 `transientBackend`, `transientServerTimeout`, `transientPiCrash`) carries the
-`infrastructure` flag in its `failed` outcome. The drain keeps the entry queued — without
+`infrastructure` flag in its `failed` outcome. The settle keeps the entry queued — without
 incrementing its `failures` count, without dropping it at `POST_REVIEW_FAILURE_LIMIT`, and without
 filing a `BUGS.md` entry — so a multi-hour provider quota wall never generates one fake product
 bug per merged commit (BUGS.md 2026-11-09: 821 entries over 20 minutes). The entry stays in the
-post-review queue where a later successful review settles it. Keeping the entry without counting
-it is not a brake on its own (BUGS.md 2026-11-16): the drain's `unreviewed` selection therefore
-also skips an entry whose `notBeforeMs` backoff deadline is in the future, and the
-`infrastructure` settle stamps that deadline — the longer of the run's retry-after and the
-team-hold base (one minute) doubled per consecutive transient failure, capped at the team-hold cap
-(15 minutes) — so a wall makes the review re-probe the provider a few times an hour instead of on
-every poll.
-A plain content failure stamps no `notBeforeMs` and keeps the today retry (counted, limit-braked).
+post-review queue where a later successful review settles it, and the failed run's detail rides it
+as `lastFailure`. The retry's brake is the reviewer's team hold, not a per-entry clock
+(plans/review-as-run.md part 5): the failed review run is a run of the author's runner, so its own
+fold stamps the runner's rate-limit / backend-failure observation (INV-BT7), the team hold trips on
+it and parks the review runs while it stands (INV-BT6), and the entry itself carries no deadline —
+`parsePostReview` drops the retired per-entry backoff fields an older
+file may carry, so the next write leaves them out.
+A plain content failure keeps the today retry (counted, limit-braked).
 
-**Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`, the `infrastructure` flag and
-`retryAfterSeconds` on the `failed` outcome), `src/review/post-merge-review-settle.ts`
-(`settlePostReviewOutcome`'s `infrastructure` arm, `reviewBackoffMs`), and
+**Binds.** `src/review/post-merge-review.ts` (`reviewMergedCommit`, the `infrastructure` flag on
+the `failed` outcome, `parsePostReview`'s parse tolerance),
+`src/review/post-merge-review-settle.ts` (`settlePostReviewOutcome`'s `infrastructure` arm), and
 `src/orchestrator/orchestrator-launch.ts` (`launchOneReview`, the review run the settle keeps the
 entry queued for).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review that ended on a transient
-provider failure keeps its entry without counting or filing (regression, BUGS.md 2026-11-09)".
+provider failure keeps its entry without counting or filing (regression, BUGS.md 2026-11-09)",
+"a transient-failed review is re-offered on the next poll: the reviewer's hold is the brake, not a
+per-entry clock", and "an older queue file's retired backoff fields read as absent and leave on
+the next write".
 
-### INV-BT6: a post-merge review that ended on a transient provider failure is not re-run on the next poll
+### INV-BT6: a post-merge review that ended on a transient provider failure is not re-run while the reviewer's hold stands
 
-**Guarantee.** `unreviewed` (and so the scheduling pass's owed-review selection) returns false for an entry
-whose `notBeforeMs` backoff deadline is in the future, so the next poll does not start another
-review of the same commit while it is inside its transient-failure backoff; a later queue entry's
-review still runs, and a plain content failure stamps no `notBeforeMs` and keeps the today retry.
+**Guarantee.** The reviewer's team hold is the review's one backoff (plans/review-as-run.md
+part 5, which retired the per-entry backoff clock): the scheduling pass offers owed reviews only while reviews are not held
+(`reviewHeldNow` — the reviewer's provider hold, its model-load pair hold, or the reviewer pair's
+model check; the failed review run's own fold is what stamps those holds, INV-BT7), so a review
+that ended on the wall is not re-run on the next poll while the hold stands, and every other
+entry's review still runs. Once the hold lifts, the entry — uncounted, its `failures` unchanged —
+is offered again on the next poll. The selection itself reads no clock: `unreviewed` gates only on
+the verdict arms, and `parsePostReview` drops the retired deadline fields an older file may carry,
+so no entry holds itself out of the selection on a deadline of its own.
 
-**Binds.** `src/review/post-merge-review.ts` (`unreviewed`, `PostReview.notBeforeMs`,
-`parsePostReview`), `src/scheduling/scope.ts` (`owedReviewMap`'s owed-review selection), and the three
-readers of that field's meaning: `src/review/post-merge-review-render.ts`
-(`postReviewBackoffNote`, the CLI list's bracket and the `--show` detail's backoff lines),
-`src/ui/gui/gui-client-pending-table.ts` (`postReviewsHtml`, the dashboard card's bracket), and
-`src/doctor/doctor-backlog.ts` (`parkedPostReviews`, `parkedPostReviewsPhrase`,
-`checkPostReviews` — the `post-merge reviews` row's parked clause, which reads `notBeforeMs` with
-`POST_REVIEW_PARKED_STREAK` and never imports the hold's base or cap constants).
+**Binds.** `src/scheduling/scope.ts` (`owedReviewMap`'s owed-review selection and its
+`reviewsHeld` gate), `src/orchestrator/orchestrator-poll.ts` (`reviewHeldNow`, the reviewer-seam
+hold read), `src/review/post-merge-review.ts` (`unreviewed`, `parsePostReview`), and the fold that
+stamps the hold (`src/runner/runner-pi.ts`, `foldFinalGateRun` — INV-BT7).
 
-**Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review that ended on a transient
-provider failure is not re-run on the next poll (regression, BUGS.md 2026-11-16)", "a later queue
-entry is reviewed while an entry inside its transient-failure backoff waits", and "a re-probe that
-ends on the wall again doubles the pause: the consecutive-failure counter rides the record the
-drain writes"; `test/doctor-backlog.test.ts` — "parkedPostReviews names a review parked by
-provider failures and skips settled, past-deadline, short-streak and at-risk entries",
-"parkedPostReviewsPhrase names the first parked review with its streak and countdown, and reads
-null on empty", and "checkPostReviews warns on a review parked by provider failures and carries
-both clauses when each applies".
+**Pinned by.** `test/orchestrator-scheduling.test.ts` — "a transient-failed review is not re-run
+while the reviewer hold is on and runs again once it lifts, uncounted"; `test/post-merge-review.test.ts`
+— "an older queue file's retired backoff fields read as absent and leave on the next write".
 
 ### INV-BT7: a post-merge review's final run is folded into the author's usage and failure stamps
 
-**Guarantee.** The review-run arm (`reviewRunBody`, src/runner/runner-run.ts — the arm the drain's
-delegated start runs on, part 2c) folds the reviewer's final run into the authoring role exactly
+**Guarantee.** The review-run arm (`reviewRunBody`, src/runner/runner-run.ts — the arm a review
+run starts on, part 2d) folds the reviewer's final run into the authoring role exactly
 once, through `foldFinalGateRun` (src/runner/runner-pi.ts) calling the author's `foldMergeUsage`
 on the run's own seam — the reviewer seam the run actually executed on (`seamHoldKey` /
 `seamPairName` of the run's `config`) — the same fold the pre-merge gate applies to its final
@@ -5532,12 +5530,14 @@ reviewer run (merge-core's `reviewPinnedChange` folds `gate.run`).
 once, not twice. Without this fold a post-merge review's cost and tokens never reach the
 authoring role's counters (so `maxDailyCostUsd` and the daily report undercount review spend),
 and its 429 / backend-failure stamps (`lastRateLimit` / `lastBackendFailure`) never write, so a
-quota wall on the reviewer never feeds the team failure hold (BUGS.md 2026-11-16).
+quota wall on the reviewer never feeds the team failure hold (BUGS.md 2026-11-16) — and that hold
+is the review's one retry brake since the per-entry backoff retired (INV-BT6, plans/review-as-run.md
+part 5).
 
 **Binds.** `src/runner/runner-pi.ts` (`foldFinalGateRun`, the fold's one home), whose caller folds
 the final run returned by `reviewMergedCommit`'s single `runGatePi` call:
-`src/runner/runner-run.ts` (`reviewRunBody`, the review-run arm — the drain's delegated start runs
-the review on it, part 2c, so the drain itself no longer wraps the reviewer's run).
+`src/runner/runner-run.ts` (`reviewRunBody`, the review-run arm the launch pass starts owed reviews
+on, part 2d, so the pipeline itself never wraps the reviewer's run).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a post-merge review's final run is folded into
 the author's usage and failure stamps (regression, BUGS.md 2026-11-16)".
@@ -5615,7 +5615,7 @@ day's post-merge rejection burst and stays quiet below the bar"; `test/report-us
 
 ### INV-BT9: an aborted post-merge review keeps its entry queued with its session marked for resume
 
-**Guarantee.** When a post-merge review's task ends on an abort — an operator stop, a restart's
+**Guarantee.** When a post-merge review's run ends on an abort — an operator stop, a restart's
 stop, or `tumwater abort --role` — `settlePostReviewOutcome` settles nothing about the verdict, but
 it does rewrite the still-unreviewed entry with `resume: true`, so the next attempt continues the
 aborted run's session (`continueSession`) instead of starting a fresh one. The entry stays queued

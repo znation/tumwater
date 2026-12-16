@@ -3,7 +3,7 @@
 Planned 2026-12-15 · requested by user ("Why does reviewing after merge happen near-invisibly in
 the UI? Could we simplify and streamline both the logic here, as well as improve the UI
 consistency, by making it run as part of the role's run instead?") · audited against main
-`0a3178606`. Shared design for the five `Review as a run N/5` entries in PLANS.md.
+`0a3178606` · landed. Shared design for the five `Review as a run N/5` entries in PLANS.md.
 It extends [reviewer-as-role.md](reviewer-as-role.md) (review moved after the merge) and
 [post-merge-fix-forward.md](post-merge-fix-forward.md) (the reviewer fixes rather than reverts);
 it changes who runs a review and how its fix lands, not what a review judges.

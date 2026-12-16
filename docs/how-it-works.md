@@ -396,8 +396,8 @@ never has to wait a parked check out.
 - Every change now merges with no reviewer run before it — the gate is deterministic (see
   **Review.**) — and is reviewed after merging: its change passes the deterministic rejects and
   the gate check, then merges. The `merged` commit
-  is recorded in `.tumwater/state/post-review.json`, and the merge poll runs one review at a time
-  over `git diff <commit>^ <commit>`. It waits for a team permit ahead of every queued role run, as
+  is recorded in `.tumwater/state/post-review.json`, and its author's runner runs it as its next
+  run — a run of kind `review` (see **Review.** above) over `git diff <commit>^ <commit>`. It waits for a team permit ahead of every queued role run, as
   a pre-merge verification does (`review_start`, `review_verdict` and `review_rejected` carry
   `afterMerge: true`). An approval ends it. A rejection never reverts:
   the reviewer's own minimal fix is landed on top of main in the same run, and where the review
@@ -588,9 +588,10 @@ conflict list, a change's diff or a resolution's diff that git cannot produce fa
 review instead of letting unreviewed or unchecked work through, and the change stays unmerged for
 its next attempt. When git cannot start at all, a revision waits for its role's next run and a
 post-merge review for the next poll, neither counted as failed. A queued change whose merge ends
-blocked, in a review error, or in a conflict that stays under the limit is put back in the merge
-queue by the pipeline itself, at once, with its original summary and no author run; a review error
-waits 60 s first. A pin-only change whose merge ends that way keeps its pin, and the next poll
+blocked or in a conflict that stays under the limit is put back in the merge
+queue by the pipeline itself, at once, with its original summary and no author run. A review that
+ends on a transient provider failure stays queued, uncounted, and its next attempt waits on the
+reviewer's team hold — the hold the failed run's own fold stamps — rather than a per-entry clock. A pin-only change whose merge ends that way keeps its pin, and the next poll
 retries it the same way. A change kept because main's check was failing goes back once main's head
 moves. A commit left unmerged by a crash or a restart (or one before it was queued) is re-pinned at
 the role's next run, which ends there instead of authoring, so the one merge step stays main's only
@@ -829,9 +830,7 @@ stale settings.
   timestamp), each with its rejected (stays on main with the reviewer's reasons) or failed-review status, each row also naming
   the objection a withheld reviewer's fix kept alive (`[reviewer's finding — <first finding>
   (+N more)]`, the browser twin of the `tumwater reviews` list's bracket — printed only while the
-  entry is still failing, so a landed repair never reprints an objection it answered), and each row also naming
-  a live transient provider failure and its countdown (`[provider failure — retrying in
-  <duration>]`, the browser twin of the `tumwater reviews` list's bracket), and each row a two-click Accept posting
+  entry is still failing, so a landed repair never reprints an objection it answered), and each row a two-click Accept posting
   `POST /api/post-review-accept`, the browser twin of `tumwater reviews --accept <n>` (which names
   the deliberate accept-unreviewed action), and each row a View that opens the whole entry under it
   (`GET /api/post-review-show?sha=<commit>`, the browser twin of `tumwater reviews --show <n>`), and the card head a

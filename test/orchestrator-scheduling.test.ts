@@ -19,7 +19,8 @@ import { statePath } from "../src/paths.js";
 import { CLAIM_IDLE_MAX_MS } from "../src/scheduling/claims.js";
 import { assembleRunPrompt } from "../src/run/run-prompt.js";
 import { enqueueMerge } from "../src/merge/merge-queue.js";
-import { addPostReview, settlePostReview } from "../src/review/post-merge-review.js";
+import { addPostReview, readPostReviews, settlePostReview } from "../src/review/post-merge-review.js";
+import { settlePostReviewOutcome } from "../src/review/post-merge-review-settle.js";
 import { refSha, setRef } from "../src/git/git.js";
 import { mergeRefName, rejectedRefName } from "../src/paths.js";
 import { commitIn, headSha, initializedRepo, mainSha, pinOffMain, sh, tmpdir, twoPlansDoc } from "./fixtures/repo-fixtures.js";
@@ -1740,6 +1741,39 @@ test("while reviews are held the owning runner authors instead, and its idle cla
     { commit: "aaaa111", role: "feature", at: ctx.now },
     "the claim renews at the lifted poll",
   );
+});
+
+test("a transient-failed review is not re-run while the reviewer hold is on and runs again once it lifts, uncounted", async () => {
+  // plans/review-as-run.md part 5 (INV-BT5/BT6): the per-entry backoff clock is retired and the
+  // reviewer's team hold is the review's one brake. The transient settle keeps the entry queued
+  // and uncounted with its detail on `lastFailure`; while the hold stands the pass offers no
+  // review run at all, and the first poll after the lift offers the entry again — `failures`
+  // unchanged across the wall.
+  const root = tmpdir("tumwater-scheduling-review-transient-");
+  const feature = fakeRunner("feature", defaultConfig());
+  addPostReview(root, { commit: "aaaa111", role: "feature", summary: "s" });
+  const entry = readPostReviews(root)[0]!;
+  await settlePostReviewOutcome(
+    root,
+    entry,
+    { kind: "failed", detail: "the reviewer's provider returned 429", infrastructure: true },
+    { fileDropped: async () => {} },
+    false,
+  );
+  const settled = readPostReviews(root)[0]!;
+  assert.equal(settled.failures ?? 0, 0, "the transient settle never counted the run");
+  assert.equal(settled.lastFailure, "the reviewer's provider returned 429", "the detail rides the record");
+  // The hold stands: the owed map stays empty — the transient-failed entry is not re-run.
+  const ctx = schedulingCtx(root, [feature], new Map([["feature", undefined]]));
+  ctx.reviewsHeld = true;
+  const held = await pollRunnerReasons(ctx);
+  assert.equal(held.reviews.size, 0, "the held pass offers no review run");
+  // The hold lifts: the same entry is offered again, still uncounted.
+  ctx.reviewsHeld = false;
+  const lifted = await pollRunnerReasons(ctx);
+  assert.equal(lifted.reasons.get(feature), "review", "the review starts once the hold lifts");
+  assert.equal(lifted.reviews.get(feature)?.commit, "aaaa111", "the lifted poll claims the transient-failed entry");
+  assert.equal(readPostReviews(root)[0]?.failures ?? 0, 0, "failures stayed unchanged across the wall");
 });
 
 test("a user-paused role still runs its owed review while its authoring stays paused", async () => {

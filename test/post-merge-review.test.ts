@@ -9,7 +9,7 @@ import { Semaphore } from "../src/concurrency/semaphore.js";
 import { resolveAuthor, VERIFY_TIER } from "../src/merge/merge-author.js";
 import { abortOnShutdown, acquireUnlessAborted, guardMergeTask, newMergePipeline, type InFlightMerge, type MergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { addPostReview, readPostReviews, settlePostReview, unreviewed, POST_REVIEW_FAILURE_LIMIT, POST_REVIEW_SETTLED_KEEP, postMergeRejectionCounts, reviewMergedCommit, type PostReview } from "../src/review/post-merge-review.js";
-import { fileDroppedReview, reviewBackoffMs, type PostReviewSettleHooks } from "../src/review/post-merge-review-settle.js";
+import { fileDroppedReview, type PostReviewSettleHooks } from "../src/review/post-merge-review-settle.js";
 import { reviewRunPhase, type RunnerRunContext } from "../src/runner/runner-run.js";
 import { reviewRunFakeRunner } from "./fixtures/review-run-fixtures.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
@@ -25,7 +25,6 @@ import type { PiRunResult } from "../src/pi/pi-run-result.js";
 import type { RoleRunner } from "../src/runner/runner.js";
 import { postReviewLockPath, postReviewPath, REVIEW_FIX_REF_PREFIX, reviewFixRef } from "../src/paths.js";
 import { drainMergeQueue } from "../src/merge/merge-drain.js";
-import { HOLD_BASE_MS, HOLD_CAP_MS } from "../src/team/team-hold.js";
 import { shortSha } from "../src/text/format.js";
 import { failRenameSyncOn } from "./helpers/fs-faults.js";
 import { gateFixture, reviewGate } from "./fixtures/gate-fixtures.js";
@@ -712,8 +711,9 @@ test("a post-merge review that ended on a transient provider failure keeps its e
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x" }] }));
   // Drain repeatedly, past the old failure limit: a transient failure must never count, so the
   // entry stays queued every time (the old bug dropped it at the limit and filed a product bug).
-  // The first run stamps a backoff deadline, so later polls skip the entry rather than re-run it
-  // (BUGS.md 2026-11-16) — the loop awaits a started review only when one started.
+  // No per-entry clock pauses the entry any more (plans/review-as-run.md part 5) — every poll
+  // re-runs it, and the reviewer's team hold, not a deadline on the record, is the brake (the
+  // hold's half of that guarantee is pinned in test/orchestrator-scheduling.test.ts).
   for (let i = 0; i < POST_REVIEW_FAILURE_LIMIT + 2; i++) {
     const p = newMergePipeline();
     const task = startOwedReview(ctx);
@@ -722,6 +722,7 @@ test("a post-merge review that ended on a transient provider failure keeps its e
   const after = readPostReviews(root);
   assert.equal(after.length, 1, "the entry stays queued — a transient failure is never dropped");
   assert.equal(after[0]?.failures ?? 0, 0, "a transient provider failure is never counted toward the drop limit");
+  assert.ok(typeof after[0]?.lastFailure === "string" && after[0]!.lastFailure.length > 0, "the failure's detail rides the record");
   assert.ok(reviews.count > 0, "the reviewer did run; it was the transient outcome that was not counted");
   const bugs = fs.existsSync(path.join(root, "BUGS.md")) ? fs.readFileSync(path.join(root, "BUGS.md"), "utf8") : "";
   if (bugs) {
@@ -730,123 +731,42 @@ test("a post-merge review that ended on a transient provider failure keeps its e
   }
 });
 
-test("a post-merge review that ended on a transient provider failure is not re-run on the next poll (regression, BUGS.md 2026-11-16)", async () => {
-  // Before the backoff, the infrastructure arm kept the entry exactly as it was, so the next
-  // poll (a couple of seconds later) selected the same unchanged entry again and ran the review,
-  // opening a fresh agent session every poll for as long as the wall held. The entry now carries
-  // a backoff deadline, so the next poll skips it and picks the next due entry instead.
-  const { root, ctx, runner } = setup("VERDICT: approve\n1. fine");
-  (runner as { runGatePi: RoleRunner["runGatePi"] }).runGatePi = async () =>
-    piRunResult({ ok: true, transientRateLimit: true });
-  const p = newMergePipeline();
-  const t0 = Date.now();
-  // First poll: the review starts and ends on the wall, stamping a backoff deadline.
-  await settleSlot(ctx, p, startOwedReview(ctx));
-  assert.equal(eventsOfType(root, "review_start").length, 1, "the first poll ran the review");
-  const afterFirst = readPostReviews(root)[0]!;
-  assert.ok(
-    afterFirst.notBeforeMs !== undefined && afterFirst.notBeforeMs > t0,
-    "the transient failure stamps a future backoff deadline",
-  );
-  // Second poll a few seconds later, still inside the backoff: the entry is skipped and nothing
-  // runs — no second review_start. Pre-fix this ran again and opened a second session.
-  assert.equal(startOwedReview(ctx), null, "the second poll does not re-run a review still inside its backoff");
-  await sleep(50);
-  assert.equal(eventsOfType(root, "review_start").length, 1, "the transient failure is not retried on the next poll");
-  const afterSecond = readPostReviews(root)[0]!;
-  assert.equal(afterSecond.notBeforeMs, afterFirst.notBeforeMs, "the skipped poll leaves the deadline unchanged");
-  assert.equal(afterSecond.failures ?? 0, 0, "and never counts toward the drop limit");
-});
-
-test("a 429 that carries a retry-after hint longer than the base sets the backoff from the hint", async () => {
-  // The backoff is the LONGEST of the escalated base and the run's retry-after, floored to the
-  // team-hold cap — the same rule the team hold uses. A 429 that says "retry after Ns" with N
-  // past the base waits that long (capped); a short hint is instead floored up to the escalating
-  // base so it never re-probes faster than the backoff would. Hint-less (the prior test) is just
-  // the escalated base.
-  const { root, ctx, runner } = setup("VERDICT: approve\n1. fine");
-  (runner as { runGatePi: RoleRunner["runGatePi"] }).runGatePi = async () =>
-    piRunResult({ ok: true, transientRateLimit: true, retryAfterSeconds: 300 });
-  const t0 = Date.now();
-  const p = newMergePipeline();
-  await settleSlot(ctx, p, startOwedReview(ctx));
-  const entry = readPostReviews(root)[0]!;
-  assert.ok(entry.notBeforeMs !== undefined, "the 429 stamps a backoff deadline");
-  const waitMs = entry.notBeforeMs! - t0;
-  assert.ok(waitMs >= 290 * 1000, `the deadline is the 5-minute hint, not the 60s base, got ${waitMs}ms`);
-  assert.ok(waitMs <= 310 * 1000, `the deadline is the 5-minute hint, not longer, got ${waitMs}ms`);
-});
-
-test("a later queue entry is reviewed while an entry inside its transient-failure backoff waits", async () => {
-  // The skip must cost only the wall-fed entry: the drain picks the NEXT due entry, so a commit
-  // queued behind a backed-off one still gets its review. Without the skip in `unreviewed`, the
-  // head entry is selected again on every poll and the later commit waits behind it forever.
+test("a transient-failed review is re-offered on the next poll: the reviewer's hold is the brake, not a per-entry clock", async () => {
+  // retired-name-ok: notBeforeMs, consecutiveTransientFailures, reviewBackoffMs
+  // (the per-entry backoff fields) record their retirement — plans/review-as-run.md part 5.
+  // The transient settle records the failure's detail and nothing else, so the next poll offers
+  // the entry again. What keeps a wall from being hammered is the reviewer's team hold — stamped
+  // by the failed run's own fold — which parks the review RUNS while it stands; that half is
+  // pinned at the scheduling layer (test/orchestrator-scheduling.test.ts). Here the settle-level
+  // facts: the entry stays queued, uncounted, with its last failure recorded, and no deadline
+  // rides the record.
   const { root, commit, ctx, runner } = setup("VERDICT: approve\n1. fine");
   (runner as { runGatePi: RoleRunner["runGatePi"] }).runGatePi = async () =>
     piRunResult({ ok: true, transientRateLimit: true });
-  // Poll 1: the hint-less 429 takes the head entry and stamps its backoff.
   const p = newMergePipeline();
   await settleSlot(ctx, p, startOwedReview(ctx));
-  assert.equal(eventsOfType(root, "review_start").length, 1, "the first poll reviewed the head entry");
-  const firstStamp = readPostReviews(root).find((e) => e.commit === commit)!.notBeforeMs;
-  // A second commit queues behind it (which re-writes the file, spread and all), then poll 2.
-  fs.appendFileSync(path.join(root, "x.txt"), "later\n");
-  sh(root, "git", "add", "--", "x.txt");
-  sh(root, "git", "commit", "-m", "later change");
-  const later = headSha(root);
-  addPostReview(root, { commit: later, role: "improve", summary: "later" });
+  const afterFirst = readPostReviews(root).find((e) => e.commit === commit)!;
+  assert.equal(afterFirst.failures ?? 0, 0, "the transient failure is never counted");
+  assert.ok(typeof afterFirst.lastFailure === "string" && afterFirst.lastFailure.length > 0, "the detail rides the record");
+  const raw = JSON.parse(fs.readFileSync(postReviewPath(root), "utf8")) as { pending: Record<string, unknown>[] };
+  assert.equal(raw.pending[0]!.notBeforeMs, undefined, "no deadline rides the record");
+  assert.equal(raw.pending[0]!.consecutiveTransientFailures, undefined, "no streak rides the record");
+  // The next poll re-offers it: the review runs again (still uncounted) instead of waiting on a
+  // clock the entry no longer carries.
   const p2 = newMergePipeline();
   const task2 = startOwedReview(ctx);
-  assert.ok(task2, "the drain starts a review despite the head entry being backed off");
+  assert.ok(task2, "the next poll offers the transient-failed entry again");
   await settleSlot(ctx, p2, task2);
-  const started = eventsOfType(root, "review_start");
-  assert.equal(started.length, 2, "one more review started on the second poll");
-  assert.equal(started[1]?.head, later, "it is the later entry's, not the backed-off head's");
-  const after = readPostReviews(root);
-  assert.equal(after.length, 2, "both entries stay queued — a transient failure is never dropped or counted");
-  const stillWaiting = after.find((e) => e.commit === commit)!;
-  assert.equal(stillWaiting.notBeforeMs, firstStamp, "the re-run of the other entry left this entry's deadline alone");
-  assert.equal(stillWaiting.failures ?? 0, 0, "and it is still never counted");
+  assert.equal(eventsOfType(root, "review_start").length, 2, "the review ran again on the next poll");
+  const afterSecond = readPostReviews(root).find((e) => e.commit === commit)!;
+  assert.equal(afterSecond.failures ?? 0, 0, "and it is still never counted");
 });
 
-test("a re-probe that ends on the wall again doubles the pause: the consecutive-failure counter rides the record the drain writes", async () => {
-  // The escalation lives on the persisted record, not in memory: the drain reads the entry's
-  // stored streak, sets the next deadline from the PRIOR count (so the streak of 2 here re-arms
-  // from 4 minutes, not 1), and writes the incremented count back. A settle that dropped the
-  // counter would re-probe at the base forever.
-  const { root, commit, ctx, runner } = setup("VERDICT: approve\n1. fine");
-  (runner as { runGatePi: RoleRunner["runGatePi"] }).runGatePi = async () =>
-    piRunResult({ ok: true, transientRateLimit: true });
-  fs.writeFileSync(
-    postReviewPath(root),
-    JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x", consecutiveTransientFailures: 2, notBeforeMs: 1 }] }),
-  );
-  const p = newMergePipeline();
-  await settleSlot(ctx, p, startOwedReview(ctx));
-  const t1 = Date.now();
-  const kept = readPostReviews(root)[0]!;
-  assert.equal(kept.consecutiveTransientFailures, 3, "the streak rides into the record the drain writes");
-  const waitMs = (kept.notBeforeMs ?? 0) - t1;
-  const ladderMs = 4 * HOLD_BASE_MS; // the streak of 2 re-arms from 60s x 2^2
-  assert.ok(waitMs >= ladderMs - 10_000 && waitMs <= ladderMs, `the third re-probe waits the prior count's ${ladderMs / 1000}s, got ${waitMs}ms`);
-  // A content failure means the provider served the model, so that streak restarts: the counted
-  // arm writes 0, and a later transient failure would re-arm from the base.
-  const second = setup("VERDICT: approve\n1. fine");
-  const first = sh(second.root, "git", "rev-list", "--max-parents=0", "HEAD");
-  fs.writeFileSync(postReviewPath(second.root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed", consecutiveTransientFailures: 2 }] }));
-  const p2 = newMergePipeline();
-  await settleSlot(second.ctx, p2, startOwedReview(second.ctx));
-  const afterContent = readPostReviews(second.root)[0]!;
-  assert.equal(afterContent.consecutiveTransientFailures, 0, "a content failure resets the streak");
-  assert.equal(afterContent.notBeforeMs, undefined, "and the reset arm stamps no deadline");
-});
-
-test("a post-merge review that ended on a content failure is re-run on the next poll, without a backoff deadline", async () => {
-  // The backoff is for transient (infrastructure) failures only: a plain content failure keeps
-  // the today behavior — the entry stays queued with an incremented failure count and the next
-  // poll re-runs it (that path already has the POST_REVIEW_FAILURE_LIMIT brake). No deadline is
-  // stamped, so the skipped-poll branch above never applies to it. A no-parent commit forces a
-  // content failure deterministically (git cannot produce its diff): no transient flag, counted.
+test("a post-merge review that ended on a content failure is re-run on the next poll", async () => {
+  // A plain content failure keeps the today behavior — the entry stays queued with an
+  // incremented failure count and the next poll re-runs it (that path already has the
+  // POST_REVIEW_FAILURE_LIMIT brake). A no-parent commit forces a content failure
+  // deterministically (git cannot produce its diff): no transient flag, counted.
   const { root, ctx } = setup("VERDICT: approve\n1. fine");
   const first = sh(root, "git", "rev-list", "--max-parents=0", "HEAD");
   fs.writeFileSync(postReviewPath(root), JSON.stringify({ pending: [{ commit: first, role: "improve", summary: "seed" }] }));
@@ -854,32 +774,13 @@ test("a post-merge review that ended on a content failure is re-run on the next 
   await settleSlot(ctx, p, startOwedReview(ctx));
   const kept = readPostReviews(root)[0]!;
   assert.equal(kept.failures ?? 0, 1, "the content failure is counted");
-  assert.equal(kept.notBeforeMs, undefined, "a content failure stamps no backoff deadline");
   // Next poll re-runs it (the pre-existing limit-braked retry): a second review starts, and the
-  // counted failure increments again — the content path never gains a backoff deadline.
+  // counted failure increments again.
   const p2 = newMergePipeline();
   const task2 = startOwedReview(ctx);
   assert.ok(task2, "the content failure is re-run on the next poll");
   await settleSlot(ctx, p2, task2);
   assert.equal(readPostReviews(root)[0]!.failures, 2, "the re-run counted the failure again");
-  assert.equal(readPostReviews(root)[0]!.notBeforeMs, undefined, "still no backoff deadline after the re-run");
-});
-
-test("the transient-failure backoff doubles with the consecutive-failure count and caps at the team-hold cap", () => {
-  // The escalation is the whole point of the counter (BUGS.md 2026-11-16): a wall that outlasts
-  // every re-probe must re-probe "a few times an hour" (HOLD_CAP_MS), not at a steady rate. The
-  // base doubles per repeat and floors at the cap — the same ladder the team hold uses, where the
-  // fourth relapse reaches the cap (1, 2, 4, 8, 15 min). A dead doubling (one that never grows)
-  // would fail this: it would answer 60s on every repeat instead of climbing to the cap.
-  assert.equal(reviewBackoffMs(0, undefined), HOLD_BASE_MS, "the first failure rests the team-hold base");
-  assert.equal(reviewBackoffMs(1, undefined), 2 * HOLD_BASE_MS, "the second doubles it");
-  assert.equal(reviewBackoffMs(3, undefined), 8 * HOLD_BASE_MS, "it keeps doubling");
-  assert.equal(reviewBackoffMs(4, undefined), HOLD_CAP_MS, "it floors at the cap on the fifth");
-  assert.equal(reviewBackoffMs(99, undefined), HOLD_CAP_MS, "it never exceeds the cap, however many repeats");
-  // A retry-after hint longer than the escalated base is honored; a short one is floored to it.
-  assert.equal(reviewBackoffMs(0, 300), 300 * 1000, "a long 429 hint wins over the base");
-  assert.equal(reviewBackoffMs(0, 5), HOLD_BASE_MS, "a short 429 hint is floored to the base");
-  assert.equal(reviewBackoffMs(4, 300), HOLD_CAP_MS, "the cap still bounds an even longer hint");
 });
 
 test("a torn post-review.json entry is dropped and the well-formed one is still reviewed", async () => {
@@ -900,6 +801,27 @@ test("a torn post-review.json entry is dropped and the well-formed one is still 
   await settleSlot(ctx, p, task);
   assert.equal(readPostReviews(root).length, 0);
 });
+
+test("an older queue file's retired backoff fields read as absent and leave on the next write", () => {
+  // plans/review-as-run.md part 5 retired the per-entry transient backoff (notBeforeMs and
+  // consecutiveTransientFailures). parsePostReview stays tolerant on read — the fields are
+  // deliberately not copied — so an older file reads cleanly (the entry intact, and reviewable:
+  // the selection reads no clock any more) and the next write drops them from the record.
+  const root = makeRepo();
+  const commit = "a".repeat(40);
+  fs.mkdirSync(path.dirname(postReviewPath(root)), { recursive: true });
+  fs.writeFileSync(
+    postReviewPath(root),
+    JSON.stringify({ pending: [{ commit, role: "improve", summary: "add x", notBeforeMs: Date.now() + 600_000, consecutiveTransientFailures: 3 }] }),
+  );
+  const entries = readPostReviews(root);
+  assert.deepEqual(entries, [{ commit, role: "improve", summary: "add x" }], "the entry reads intact minus the retired fields");
+  assert.equal(unreviewed(entries[0]!), true, "a hand-stamped future deadline no longer holds the entry out of the selection");
+  settlePostReview(root, commit, { ...entries[0]!, lastFailure: "a transient provider failure" });
+  const raw = JSON.parse(fs.readFileSync(postReviewPath(root), "utf8")) as { pending: Record<string, unknown>[] };
+  assert.deepEqual(Object.keys(raw.pending[0]!).sort(), ["commit", "lastFailure", "role", "summary"], "the rewrite carries no retired field");
+});
+
 
 test("a failed post-review.json write on a rejection warns and does not wedge the pipeline", async () => {
   const { root, ctx } = setup("VERDICT: reject\n1. bad");
