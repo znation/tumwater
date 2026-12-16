@@ -13,7 +13,7 @@ import { briefTemplate, readmeTemplate } from "../src/brief/brief.js";
 import { enqueuePrompt, enqueueRolePrompt, inboxSize } from "../src/inbox/inbox.js";
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { readEventsSince } from "../src/events/event-window.js";
-import { qaCoveragePath, roleNotesPath, roleLessonsPath, feedbackFilingsPath } from "../src/paths.js";
+import { qaCoveragePath, roleNotesPath, roleLessonsPath, feedbackFilingsPath, teamLessonsPath } from "../src/paths.js";
 import { ROLE_LESSONS_MAX_BYTES, ROLE_LESSONS_MAX_COUNT, ROLE_NOTES_MAX_BYTES, renderRoleLessons, type RoleLesson } from "../src/roles/role-notes-write.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
 import type { RunnerState } from "../src/runner/runner-state-types.js";
@@ -1495,6 +1495,25 @@ test("a symlinked PRINCIPLES.md never injects the outside file's text into the r
   assert.ok(result);
   assert.ok(!result.prompt.includes("SECRET HOST KEY MATERIAL"), "the outside file's text must not reach the prompt");
   assert.ok(!result.prompt.includes("<principles>"), "a symlinked principles file reads as empty: no principles block");
+});
+
+test("a symlinked LESSONS.md never injects the outside file's text into the run prompt", () => {
+  const dir = root();
+  // A valid team-lessons store (marker line, an all-roles lesson, and a feature section) living
+  // at an outside host path: if readTeamLessons followed the symlink it would parse and ride
+  // verbatim into every run's <team-lessons> block (INV-G3's lstat policy, as its doc promises).
+  const outside = path.join(dir, "..", "host-team-lessons.md");
+  fs.writeFileSync(
+    outside,
+    "<!-- next: L3 -->\n- L1 (2026-12-16): PRIVATE HOST TEAM LESSON\n\n## feature\n- L2 (2026-12-16): PRIVATE HOST FEATURE LESSON\n",
+  );
+  fs.symlinkSync(outside, teamLessonsPath(dir));
+
+  const result = promptFor(dir, "feature");
+  assert.ok(result);
+  assert.ok(!result.prompt.includes("PRIVATE HOST TEAM LESSON"), "the outside file's text must not reach the prompt");
+  assert.ok(!result.prompt.includes("PRIVATE HOST FEATURE LESSON"), "no section of a symlinked store rides in either");
+  assert.ok(!result.prompt.includes("<team-lessons>"), "a symlinked LESSONS.md reads as absent: no team-lessons block");
 });
 
 test("the role-notes lead names the note's real byte size, not its truncated text", () => {
