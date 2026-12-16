@@ -34,6 +34,29 @@ test("a line that blames main's known-red tests does not fire the detector", () 
   assert.equal(declaredRedPhrase({ verified: "the claims failures are known red on main" }), null);
 });
 
+test("a fix-up reply that retracts the declaration while quoting its phrase does not fire", () => {
+  // The trigger lines of the BUGS.md 2026-12-15 retraction entry: a fix-up reply that closed the
+  // finding quotes the declaring phrase in past tense or negates it, and says the work is clear.
+  assert.equal(
+    declaredRedPhrase({
+      risk: "finding 4 — the INCOMPLETE declaration stood while tsc was red; the two test files are rewritten and tsc is green now",
+    }),
+    null,
+  );
+  assert.equal(
+    declaredRedPhrase({ verified: "the change no longer declares itself incomplete; tsc exit 0" }),
+    null,
+  );
+  // A retraction never masks a declaration elsewhere in the same pair of lines.
+  assert.equal(
+    declaredRedPhrase({
+      risk: "the change is NOT complete — the flip leaves the suite red",
+      verified: "the change no longer declares itself incomplete",
+    }),
+    "NOT complete",
+  );
+});
+
 test("an absent or empty description does not fire the detector", () => {
   assert.equal(declaredRedPhrase({}), null);
   assert.equal(declaredRedPhrase({ risk: undefined, verified: undefined }), null);

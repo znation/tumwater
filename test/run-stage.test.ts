@@ -1413,6 +1413,30 @@ test("a declared-red RISK gets one fix-up naming its phrase; a reply that clears
   assert.equal(queueDepth(root), 0, "a changed fresh run writes no queue file");
 });
 
+test("a declared-red change whose fix-up reply retracts the declaration while quoting its phrase is queued", async () => {
+  const { root, wt } = await setup();
+  const state: RunnerState = freshRunnerState("improve");
+  const { ctx, calls } = makeCtx(root, wt, state, {
+    finalText: `SUMMARY: add the feature\nRISK: ${DECLARED_RED_RISK}\n`,
+    stageFix: okPi({
+      finalText:
+        "RISK: finding 4 — the INCOMPLETE declaration stood while tsc was red; the two test files are rewritten and tsc is green now\n" +
+        "VERIFIED: ran the suite, exit 0\n",
+    }),
+  });
+
+  const outcome = await stageRunMerge(ctx);
+
+  // The reply answered the declared-red finding and cleared it; quoting the phrase it cleared
+  // is not a declaration, so the completed change queues instead of being reverted.
+  assert.equal(outcome.result, "queued");
+  assert.equal(outcome.selfCheckReverted, undefined);
+  assert.equal(calls.stageFixRequests.length, 1, "exactly one follow-up run");
+  assert.match(calls.stageFixRequests[0]!.findings[0]!, /"NOT complete"/);
+  assert.equal(calls.pins.length, 1, "the completed change is pinned, not reset to main");
+  assert.equal(sh(wt, "git", "status", "--porcelain"), "", "the worktree is committed clean");
+});
+
 test("a declared-red change whose fix-up reply still declares red is reverted, not queued", async () => {
   const { root, wt } = await setup();
   const state: RunnerState = freshRunnerState("improve");

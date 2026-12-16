@@ -4903,19 +4903,25 @@ worktree" and "a clean change yields no findings".
 **Guarantee.** A RISK or VERIFIED line that says "not complete", "incomplete", "not suite-green",
 "leaves the suite red", or "the suite is/stays red" (case-insensitive) adds one self-check finding
 that quotes the phrase, so the fix-up turn runs. A line that blames main's known-red tests
-("main already fails", "known red") or states a conditional risk does not fire. When the
-declaration survives the turn, the worktree is reset to main, the findings are routed as INV-BK4
-says, and the run ends `no_change` flagged `selfCheckReverted`; nothing is pinned or queued. A
-line the fix-up reply leaves out keeps its authored text for this check.
+("main already fails", "known red"), states a conditional risk, or retracts the declaration it
+quotes — carries a retraction marker ("no longer", "was red"/"were red", "green now", "exit 0",
+case-insensitive) — does not fire, so a fix-up reply that closed the finding while naming its
+phrase is not read as still declaring it (BUGS.md 2026-12-15). The exemption is per line: a
+retraction on one line never masks a declaration on the other. When the declaration survives the
+turn, the worktree is reset to main, the findings are routed as INV-BK4 says, and the run ends
+`no_change` flagged `selfCheckReverted`; nothing is pinned or queued. A line the fix-up reply
+leaves out keeps its authored text for this check.
 
 **Binds.** `src/stage/stage-declared-red.ts` (`declaredRedPhrase`) and `src/run/run-stage.ts`
 (`runStageSelfCheck`, `applyStageFixUp`).
 
 **Pinned by.** `test/stage-declared-red.test.ts` — "a RISK line that declares the change incomplete
 or the suite red is detected", "a line that blames main's known-red tests does not fire the
-detector" and "a conditional risk does not fire the detector"; `test/run-stage.test.ts` — "a
-declared-red change whose fix-up reply still declares red is reverted, not queued" and
-"a VERIFIED line the fix-up reply leaves out still stands as authored".
+detector", "a conditional risk does not fire the detector" and "a fix-up reply that retracts the
+declaration while quoting its phrase does not fire"; `test/run-stage.test.ts` — "a declared-red
+change whose fix-up reply still declares red is reverted, not queued", "a declared-red change
+whose fix-up reply retracts the declaration while quoting its phrase is queued" and "a VERIFIED
+line the fix-up reply leaves out still stands as authored".
 
 ### INV-BK4: a reverted change's findings go back to its plan, or to BUGS.md only when they recur
 
