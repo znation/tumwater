@@ -1426,6 +1426,32 @@ test("checkCleanBlockers warns when the probe cannot run in a slot worktree", ()
   assert.match(out.detail, /could not probe 1 slot worktree with git clean -nd: _slot-9: fatal: not a git repository/);
 });
 
+test("checkCleanBlockers caps the blocked list at eight and counts the rest", (t) => {
+  // Cap+1 past the row's slice(0, 8): nine undeletable directories, the fake git listing them
+  // in dry-run order so the pin reads which eight are named and what the tail counts. The count
+  // and its plural read the blocked total; the ninth path is counted, never named.
+  if (skipIfRoot(t, "root ignores the permission wall this reproduces behind")) return;
+  const root = makeRepo();
+  const wt = slotWorktree(root);
+  for (let i = 0; i < 9; i++) {
+    fs.mkdirSync(path.join(wt, `locked${i}`));
+    fs.chmodSync(path.join(wt, `locked${i}`), 0o555);
+  }
+  const dir = tmpdir("doctor-clean-cap-");
+  const fake = path.join(dir, "git");
+  const lines = Array.from({ length: 9 }, (_, i) => `echo 'Would remove locked${i}/'`).join("\n");
+  fs.writeFileSync(fake, `#!/bin/sh\n${lines}\n`);
+  fs.chmodSync(fake, 0o755);
+  const out = checkCleanBlockers(root, { gitBin: () => fake });
+  assert.equal(out.level, "warn");
+  assert.match(out.detail, /9 untracked paths git clean cannot delete: /);
+  const named = Array.from({ length: 8 }, (_, i) => `_slot-9: locked${i}/`).join(", ");
+  assert.ok(out.detail.includes(named), "the first eight blocked paths are named in dry-run order");
+  assert.doesNotMatch(out.detail, /locked8/, "the ninth path is counted, not named");
+  assert.match(out.detail, /\(and 1 more\)/);
+  for (let i = 0; i < 9; i++) fs.chmodSync(path.join(wt, `locked${i}`), 0o755); // teardown can delete them
+});
+
 test("checkDiskSpace fails below the floor, warns in the reclaim band, passes above it, and warns when unmeasurable", () => {
   // plans/disk-floor.md parts 1/4 and 2/4: the check shares the gate's floor, so doctor and
   // the running team agree on when the disk is a problem, and warns while pressure reclaim
