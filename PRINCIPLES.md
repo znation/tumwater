@@ -27,9 +27,9 @@ file; phrase each principle positively.
 
 The steward's measure of the codebase, taken from the repo with `wc -l` and `find` when touched.
 
-- **Code size**: 581 src / ~148,950 lines; 859 test / ~273,200 lines.
-- **Module-size ceiling**: 36 src files exceed 600 lines, 14 exceed 700, 6 exceed 800; the
-  largest is src/cli/cli-help-text.ts at 1230. Hold it by extracting named helpers, not by
+- **Code size**: 581 src / ~149,350 lines; 875 test / ~277,700 lines.
+- **Module-size ceiling**: 37 src files exceed 600 lines, 15 exceed 700, 6 exceed 800; the
+  largest is src/cli/cli-help-text.ts at 1226. Hold it by extracting named helpers, not by
   shrinking files: a large file with small functions is fine.
 - **Dependencies**: 0 runtime, 5 dev (typescript + its `typescript-native` alias, eslint,
   typescript-eslint, @types/node). The Paseo plugin under `paseo-plugin/` is its own package
@@ -41,15 +41,13 @@ The steward's measure of the codebase, taken from the repo with `wc -l` and `fin
   large and a name answers a reader's question better — never for a complexity-N number alone,
   and never re-split an already-small function to chase a line count.
 
-_Last measured 2026-12-16 by the steward role from main's tip 122005548 (code size,
+_Last measured 2026-12-16 by the steward role from main's tip 312db962 (code size,
 module-size ceiling, split count, and dependencies from package.json and
-paseo-plugin/package.json). 87 commits since 4a38856f: src held at 581 files
-(~147,700→~148,950 lines; added merge-readded-archives.ts and self-check-reverts.ts,
-deleted merge-post-review-drain.ts and merge-post-review-fix.ts), while test grew
-848→859 files (~268,900→~273,200 lines) — the dashboard payload-to-render and
-review-as-run wave, adding the four gui-client payload seam tests plus the
-archive-heading-duplicates, help-brace-list-readers, merge-readded-archives,
-self-check-reverts and backlog-write-checks tests and two fixture helpers; >600 rose
-32→36, >700 12→14 (merge-drain.ts 809 and orchestrator-poll.ts 711 crossed) and
->800 5→6 as cli-help-text.ts grew 1146→1230, and split count (289) and dependencies
+paseo-plugin/package.json). 67 commits since 122005548: src held at 581 files
+(~148,950→~149,350 lines; no src file added or deleted), while test grew
+859→875 files (~273,200→~277,700 lines) — the payload-to-render seam wave plus
+tracked lessons and the plugin release, adding the fourteen gui-client payload seam
+tests, docs-cli-lessons and paseo-plugin-server-entry; >600 rose 36→37 and >700
+14→15 (role-notes-write.ts 660 and run-prompt.ts 777 crossed) and >800 held at 6,
+cli-help-text.ts eased 1230→1226, and split count (289) and dependencies
 (0 runtime, 5 dev; plugin 0 runtime, 7 dev) held._
