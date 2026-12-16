@@ -43,7 +43,7 @@ import { fakeProbe, hermeticHostBins, readyRepo, checkRow } from "./fixtures/doc
 import { makeRepo, tmpdir, writeConfig, seedCommit, sh } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
 import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 import { followSeams } from "./fixtures/follow-fixtures.js";
 import { captureStdout } from "./helpers/exit-capture.js";
 import { expectedSupervisorPid } from "../src/process/supervisor.js";
@@ -139,7 +139,7 @@ interface HealthFns {
  * pattern, narrowed to the repair buttons and the card's fetch. */
 function healthScope(inject: Record<string, unknown> = {}): HealthFns {
   return clientScope<HealthFns>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     [
       "fetchDoctor",
       "killOrphansClick",
@@ -150,13 +150,7 @@ function healthScope(inject: Record<string, unknown> = {}): HealthFns {
       "paintDropButton",
       "paintRetireLeftoversButton",
     ],
-    {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-      $: () => ({ innerHTML: "", dataset: {} }),
-      getJson: async () => ({ entries: [] }),
-      errorPanel: (title: string) => title,
-      ...inject,
-    },
+    { ...settingsStands, ...inject },
   );
 }
 

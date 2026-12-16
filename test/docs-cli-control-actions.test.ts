@@ -54,7 +54,7 @@ import {
   writeConfig,
 } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, iconStub, settingsStands } from "./helpers/gui-client-scope.js";
 import { disableRole } from "./helpers/disable-role.js";
 import { fileUnder, repoRoot } from "./helpers/repo-root.js";
 import { freshRunnerState, saveRunnerState } from "../src/runner/runner-state.js";
@@ -830,9 +830,10 @@ function settingsRig(): {
   for (const id of ["settings-view", "retirecard", "settingscard", "doctorbody", "briefcard"])
     els[id] = { innerHTML: "", dataset: {} };
   const scope = clientScope<SettingsScope>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["renderRetirable", "enableRole", "confirmRetire"],
     {
+      ...settingsStands,
       confirmSlot: () => ({
         armed: (r: string) => arm.role === r,
         arm: (r: string) => {
@@ -844,7 +845,6 @@ function settingsRig(): {
       }),
       $: (id: string) => els[id],
       getJson: async () => ({ roles: [] }),
-      errorPanel: (title: string) => title,
       postJson: async (path: string, body: Record<string, unknown>) => {
         posts.push({ path, body });
         return { ok: true, message: "done" };

@@ -7,7 +7,7 @@ import { configPath } from "../src/paths.js";
 import { writeJsonFile } from "../src/files/json-files.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
-import { byId, clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view joined to the documents its two GETs actually serve: the config
 // surface of the payload-to-render family, whose six landed joins each fed a served document into
@@ -79,10 +79,10 @@ function paintScope(docs: Docs): PaintScope {
   }
   const paths: string[] = [];
   const fns = clientScope<{ fetchSettings(): Promise<void>; fetchConfigDiff(): Promise<void> }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchSettings", "fetchConfigDiff"],
     {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      ...settingsStands,
       $: byId(els),
       getJson: async (path: string) => {
         paths.push(path);
@@ -90,7 +90,6 @@ function paintScope(docs: Docs): PaintScope {
         if (path === "/api/config-diff") return docs.diff;
         throw new Error("the view asked for an unexpected path: " + path);
       },
-      errorPanel: (title: string) => title,
     },
   );
   return { els, paths, ...fns };

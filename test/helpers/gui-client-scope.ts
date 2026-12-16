@@ -43,6 +43,27 @@ export function clientScope<T>(regions: string[], names: string[], inject: Recor
   return run(...keys.map((k) => inject[k]));
 }
 
+/** The Settings view rig's region chain, in load order: the five regions every settings-view
+ * rig loads, and the docs-cli tests that run a settings region (the doctor, steer-git, control-
+ * action and archive cards). One list so a region added or renamed in the served script lands
+ * in every rig at once. */
+export const SETTINGS_REGIONS = ["panel-build", "err-message", "settings-view", "settings-cards", "format"];
+
+/** The Settings view rig's inert stand-ins, spread under a rig's own overrides: a confirmSlot
+ * that never arms (the settings-cards region builds its confirm-slot-backed cards at scope
+ * build, so every rig needs one), a $ handing back an empty element, a getJson serving the
+ * empty entries list — the Changed-from-defaults card's reads: a stub card and an empty list
+ * let a test that does not care about the card still run its Save/Clear refetch to completion
+ * — and an errorPanel that returns the title verbatim. Rigs that paint (the payload seams)
+ * override $ and getJson with their own element records and path routers; write rigs add
+ * postJson/showFlash; the armed-confirm rigs override confirmSlot. */
+export const settingsStands: Record<string, unknown> = {
+  confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+  $: () => ({ innerHTML: "", dataset: {} }),
+  getJson: async () => ({ entries: [] }),
+  errorPanel: (title: string) => title,
+};
+
 /** An icon() stand-in: the icon's name in a marker the assertions can find. */
 export const iconStub = (name: string): string => `<i:${name}>`;
 

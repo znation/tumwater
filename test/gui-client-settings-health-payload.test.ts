@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { handleDoctor } from "../src/gui/gui-endpoints.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { initializedRepo } from "./fixtures/repo-fixtures.js";
-import { byId, clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view Health card joined to the document GET /api/doctor actually
 // serves: the Health-card surface of the payload-to-render family, whose joins each fed a served
@@ -93,17 +93,16 @@ function paintScope(): PaintScope {
   }
   const paths: string[] = [];
   const fns = clientScope<{ fetchDoctor(): Promise<void>; toggleDoctorProblems(checked: boolean): void }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchDoctor", "toggleDoctorProblems"],
     {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      ...settingsStands,
       $: byId(els),
       getJson: async (path: string) => {
         paths.push(path);
         if (path === "/api/doctor") return doc;
         throw new Error("the view asked for an unexpected path: " + path);
       },
-      errorPanel: (title: string) => title,
     },
   );
   return { els, paths, ...fns };

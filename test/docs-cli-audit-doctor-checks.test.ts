@@ -49,7 +49,7 @@ import { ERROR_STREAK_BREAKER, ERROR_STREAK_WARN } from "../src/run/run-apply.js
 import { enqueueRolePrompt } from "../src/inbox/inbox.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { auditRow, quotedClaim } from "./helpers/doc-claims.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 import { captureStdout } from "./helpers/exit-capture.js";
 import { followSeams } from "./fixtures/follow-fixtures.js";
 import { sleep } from "./helpers/wait.js";
@@ -331,14 +331,9 @@ test("the Audit row's Health-card claim: the Search box applies the same match t
   const { renderDoctorReport } = clientScope<{
     renderDoctorReport(d: unknown, problems?: boolean, grep?: string): string;
   }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["renderDoctorReport"],
-    {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-      $: () => ({ innerHTML: "", dataset: {} }),
-      getJson: async () => ({ entries: [] }),
-      errorPanel: (title: string) => title,
-    },
+    settingsStands,
   );
   // The fetched rows: the report's own names, one ok row each.
   const payload = {

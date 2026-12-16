@@ -4,7 +4,7 @@ import { handleSalvageList } from "../src/gui/gui-endpoint-commands.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { seedSalvagePair } from "./fixtures/salvage-fixtures.js";
-import { byId, clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view Salvaged patches card joined to the document
 // handleSalvageList actually serves: the payload-to-render family's Salvaged-card join, after
@@ -83,10 +83,10 @@ function paintScope(root: string): PaintScope {
   }
   const paths: string[] = [];
   const fns = clientScope<{ fetchSalvage(): Promise<void>; setSalvageFilter(text: string): Promise<void> }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchSalvage", "setSalvageFilter"],
     {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      ...settingsStands,
       $: byId(els),
       getJson: async (path: string) => {
         paths.push(path);
@@ -95,7 +95,6 @@ function paintScope(root: string): PaintScope {
         }
         throw new Error("the view asked for an unexpected path: " + path);
       },
-      errorPanel: (title: string) => title,
     },
   );
   return { els, paths, ...fns };

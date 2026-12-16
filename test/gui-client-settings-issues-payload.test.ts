@@ -4,7 +4,7 @@ import { handleIssuesList, handleIssuesShow } from "../src/gui/gui-endpoint-comm
 import { githubIssuesPath } from "../src/paths.js";
 import { makeRepo } from "./fixtures/repo-fixtures.js";
 import { writeFileDeep } from "./helpers/write-file-deep.js";
-import { byId, clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, byId, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 import { captureJson } from "./fakes/fake-res.js";
 
 // The dashboard's Settings view GitHub-issues card joined to the documents handleIssuesList and
@@ -152,10 +152,10 @@ function paintScope(root: string): PaintScope {
     setIssuesFilter(next: { state?: string; grep?: string }): Promise<void>;
     issueViewClick(position: string): Promise<void>;
   }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchIssues", "setIssuesFilter", "issueViewClick"],
     {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      ...settingsStands,
       $: byId(els),
       getJson: async (path: string) => {
         paths.push(path);
@@ -166,7 +166,6 @@ function paintScope(root: string): PaintScope {
         if (base === "/api/issues-show") return serveShow(query, root);
         throw new Error("the view asked for an unexpected path: " + path);
       },
-      errorPanel: (title: string) => title,
     },
   );
   return { els, paths, ...fns };

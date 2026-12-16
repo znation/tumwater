@@ -22,7 +22,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 import { cliDocRowText, quotedClaim } from "./helpers/doc-claims.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { makeRepo, sh, writeBacklogFile } from "./fixtures/repo-fixtures.js";
@@ -364,9 +364,10 @@ test("the dashboard Health card's Archive backlog button runs the same archive a
   const button = { textContent: "" };
   let armed = false;
   const { archiveBacklogClick, paintArchiveBacklogButton } = clientScope<ArchiveCardFns>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["archiveBacklogClick", "paintArchiveBacklogButton"],
     {
+      ...settingsStands,
       confirmSlot: () => ({
         armed: () => armed,
         arm: () => {
@@ -377,7 +378,6 @@ test("the dashboard Health card's Archive backlog button runs the same archive a
         },
       }),
       document: { querySelector: () => button },
-      $: () => ({ innerHTML: "", dataset: {} }),
       getJson: async () => ({ checks: [] }),
       postJson: async (path: string, body: unknown) => {
         posts.push({ path, body });

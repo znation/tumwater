@@ -7,7 +7,7 @@ import { BRIEF_TEXT_MAX_CHARS } from "../src/brief/brief.js";
 import { PRINCIPLES_MAX_CHARS } from "../src/prompt/principles.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { initializedRepo } from "./fixtures/repo-fixtures.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view Brief and Principles cards, joined to the documents
 // /api/brief and /api/principles actually serve: each handler serves its document over a
@@ -81,13 +81,12 @@ for (const el of Object.values(els)) {
 const servedDocs: Record<string, unknown> = { "/api/brief": briefDoc, "/api/principles": principlesDoc };
 const paths: string[] = [];
 const { fetchBrief, fetchPrinciples } = clientScope<{ fetchBrief(): Promise<void>; fetchPrinciples(): Promise<void> }>(
-  ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+  SETTINGS_REGIONS,
   ["fetchBrief", "fetchPrinciples"],
   {
+    ...settingsStands,
     $: (id: string) => els[id],
     getJson: async (p: string) => { paths.push(p); return servedDocs[p]; },
-    errorPanel: (title: string) => title,
-    confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
   },
 );
 await fetchBrief();

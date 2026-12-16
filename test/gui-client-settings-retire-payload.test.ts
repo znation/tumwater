@@ -4,7 +4,7 @@ import { handleRetireList } from "../src/gui/gui-endpoints.js";
 import { captureJson } from "./fakes/fake-res.js";
 import { initializedWorktree, writeConfig } from "./fixtures/repo-fixtures.js";
 import { disableRole } from "./helpers/disable-role.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view Disabled-roles card, joined to the document /api/retire
 // actually serves: handleRetireList serves the leftover repo (improve disabled, its worktree
@@ -73,13 +73,12 @@ function retireScope(servedDoc: ServedRetireDoc): {
   const paths: string[] = [];
   const servedDocs: Record<string, unknown> = { "/api/retire": servedDoc };
   const { fetchRetirable } = clientScope<{ fetchRetirable(): Promise<void> }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchRetirable"],
     {
+      ...settingsStands,
       $: (id: string) => els[id],
       getJson: async (p: string) => { paths.push(p); return servedDocs[p]; },
-      errorPanel: (title: string) => title,
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
     },
   );
   return { fetchRetirable, retirecard: els.retirecard!, paths };

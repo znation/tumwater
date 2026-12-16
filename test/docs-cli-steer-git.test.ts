@@ -28,7 +28,7 @@ import { commitIn, headSha, initializedRepo, makeRepo, seedCommit, sh, tmpdir } 
 import { writeEvents } from "./fixtures/log-fixtures.js";
 import { cliDocRowSegment, quotedClaim, quotedFieldList } from "./helpers/doc-claims.js";
 import { editorStub } from "./helpers/editor-stub.js";
-import { clientScope, iconStub } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, iconStub, settingsStands } from "./helpers/gui-client-scope.js";
 
 // --- the row and its git-verb segment ---
 
@@ -628,13 +628,10 @@ test("the Settings Brief card edits the brief the same way: the textarea's text 
     fetchBrief(): Promise<void>;
     saveBrief(form: { querySelector(sel: string): { value: string } }): Promise<void>;
   }>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["fetchBrief", "saveBrief"],
     {
-      errorPanel: (title: string) => title,
-      // The settings-cards region builds its confirm-slot-backed cards at scope build, so the
-      // stub the gui-client-settings.test.ts scope carries is needed even for the Brief card.
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
+      ...settingsStands,
       $: (id: string) => els[id],
       getJson: async () => ({ file: "README.md", prompt: "a <b> & c", chars: 21, maxChars: 4096 }),
       postJson: async (path: string, body: unknown) => {

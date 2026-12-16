@@ -5,7 +5,7 @@ import { GUI_CLIENT_BOOT_JS } from "../src/ui/gui/gui-client-boot.js";
 import { GUI_CLIENT_SETTINGS_CARDS_JS } from "../src/ui/gui/gui-client-settings-cards.js";
 import { EDITABLE_CONFIG_KEYS } from "../src/config/config-editable-keys.js";
 import { DEFAULT_INSTANCES } from "../src/roles/runner-ids.js";
-import { clientScope, clientRegion, ESC_LINE } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientRegion, clientScope, ESC_LINE, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The dashboard's Settings view, browser-side: src/ui/gui/gui-client-settings.ts holds the
 // curated config-keys panel and src/ui/gui/gui-client-settings-cards.ts the Health/Salvaged/
@@ -63,17 +63,9 @@ interface SettingsFns {
 
 function settingsScope(inject: Record<string, unknown> = {}): SettingsFns {
   return clientScope<SettingsFns>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["SETTINGS_KEYS", "renderSettings", "fetchSettings", "renderSettingsPanel", "renderConfigDiff", "fetchConfigDiff", "saveSetting", "clearSetting", "renderDoctorReport", "fetchDoctor", "toggleDoctorProblems", "setDoctorGrep", "testNotify", "fetchBrief", "fetchPrinciples", "saveBrief", "renderSalvage", "fetchSalvage", "setSalvageFilter", "salvageApplyClick", "salvageDropClick", "salvageViewClick", "paintSalvage", "renderRetirable", "fetchRetirable", "enableRole", "confirmRetire", "renderIssues", "fetchIssues", "setIssuesFilter", "currentIssuesFilter", "issueViewClick", "paintIssues", "killOrphansClick", "dropBrokenPinsClick", "retireLeftoversClick", "commitBacklogClick", "archiveBacklogClick", "resyncInstallClick", "paintKillButton", "paintDropButton", "paintRetireLeftoversButton", "paintArchiveBacklogButton"],
-    {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-      // The Changed-from-defaults card's reads: a stub card and an empty list, so a test that does
-      // not care about the card still lets the Save/Clear refetch run to completion.
-      $: () => ({ innerHTML: "", dataset: {} }),
-      getJson: async () => ({ entries: [] }),
-      errorPanel: (title: string) => title,
-      ...inject,
-    },
+    { ...settingsStands, ...inject },
   );
 }
 

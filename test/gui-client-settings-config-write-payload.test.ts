@@ -6,7 +6,7 @@ import { configPath } from "../src/paths.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { tmpdir } from "./fixtures/repo-fixtures.js";
 import { readJson } from "./helpers/json-read.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The Settings view's config-write POST seam, joined both ways: the body saveSetting and
 // clearSetting actually record through the settingsScope rig is fed into the very
@@ -35,15 +35,9 @@ interface WriteFns {
 // flash; the Save/Clear refetches (fetchConfigDiff, fetchSettings) run against the defaults.
 function writeScope(inject: Record<string, unknown> = {}): WriteFns {
   return clientScope<WriteFns>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["saveSetting", "clearSetting"],
-    {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-      $: () => ({ innerHTML: "", dataset: {} }),
-      getJson: async () => ({ entries: [] }),
-      errorPanel: (title: string) => title,
-      ...inject,
-    },
+    { ...settingsStands, ...inject },
   );
 }
 

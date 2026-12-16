@@ -4,7 +4,7 @@ import { handleBriefEdit } from "../src/gui/gui-endpoint-commands.js";
 import { readBrief } from "../src/brief/brief.js";
 import { captureJson, fakeReq } from "./fakes/fake-res.js";
 import { assertClean, initializedRepo, sh } from "./fixtures/repo-fixtures.js";
-import { clientScope } from "./helpers/gui-client-scope.js";
+import { SETTINGS_REGIONS, clientScope, settingsStands } from "./helpers/gui-client-scope.js";
 
 // The Settings view's Brief-card write POST seam, joined both ways: the body saveBrief
 // actually records through the settingsScope rig is fed into the very handleBriefEdit the
@@ -36,15 +36,9 @@ interface BriefFns {
 // showFlash captures the painted flash; flashError comes from the err-message region itself.
 function briefScope(inject: Record<string, unknown> = {}): BriefFns {
   return clientScope<BriefFns>(
-    ["panel-build", "err-message", "settings-view", "settings-cards", "format"],
+    SETTINGS_REGIONS,
     ["saveBrief"],
-    {
-      confirmSlot: (_repaint: unknown) => ({ armed: () => false, disarm: () => {}, arm: () => {} }),
-      $: () => ({ innerHTML: "", dataset: {} }),
-      getJson: async () => ({ entries: [] }),
-      errorPanel: (title: string) => title,
-      ...inject,
-    },
+    { ...settingsStands, ...inject },
   );
 }
 
