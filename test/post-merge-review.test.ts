@@ -1404,6 +1404,17 @@ test("a withheld fix at the failure limit files both the reviewer's finding and 
   const bugs = fs.readFileSync(path.join(root, "BUGS.md"), "utf8");
   assert.match(bugs, /breaks the contract/, "the filed entry names the reviewer's finding");
   assert.match(bugs, /withheld by the gate/, "the filed entry names the withheld fix's gate reason");
+  // The drop warning's tail is the contract the doctor's dropped-review row does NOT match (it
+  // matches the shared "dropping the post-merge review of" prefix only): each drop site names
+  // its own kind, and the withheld-fix site must say "withheld fix runs", not the failed-merge
+  // site's tail — a swapped tail reads as the wrong kind of drop to every reader but a test.
+  const dropWarnings = eventsOfType(root, "warning").filter((e) => String(e.message).startsWith("dropping the post-merge review of"));
+  assert.equal(dropWarnings.length, 1, "exactly one drop warning for the withheld fix at the limit");
+  assert.equal(
+    dropWarnings[0]?.message,
+    `dropping the post-merge review of ${shortSha(commit)} after ${POST_REVIEW_FAILURE_LIMIT} withheld fix runs; it stays on main unreviewed`,
+    "the withheld drop names its own tail and the counted failures",
+  );
   // main carries only the BUGS.md filing commit on top of the reviewed commit: the withheld repair
   // never landed on it.
   const tip = headSha(root);
@@ -1880,9 +1891,15 @@ test("a fix whose landing keeps failing is dropped at POST_REVIEW_FAILURE_LIMIT"
   assert.ok(await isMergedInto(root, commit, "main"), "the reviewed commit stays on main");
   const kept = readPostReviews(root);
   assert.equal(kept.length, 0, "the review is dropped once fix landings hit POST_REVIEW_FAILURE_LIMIT");
-  assert.ok(
-    eventsOfType(root, "warning").some((e) => String(e.message).includes("dropping the post-merge review of")),
-    "the drop warns with the dropped-post-reviews marker",
+  // The full message, not just the shared prefix: the doctor's dropped-review row matches the
+  // prefix only, so a swapped or drifted tail at this site (the failed-merge arm of
+  // countFixFailure) passes every other pin while misnaming the drop's kind to readers.
+  const dropWarnings = eventsOfType(root, "warning").filter((e) => String(e.message).startsWith("dropping the post-merge review of"));
+  assert.equal(dropWarnings.length, 1, "exactly one drop warning for the failed fix merges at the limit");
+  assert.equal(
+    dropWarnings[0]?.message,
+    `dropping the post-merge review of ${shortSha(commit)} after ${POST_REVIEW_FAILURE_LIMIT} failed fix merges; the fix stays unreviewed`,
+    "the failed-merge drop names its own tail and the counted failures",
   );
   assert.ok(await isMergedInto(root, commit, "main"), "the reviewed commit stays on main after the BUGS.md filing");
   assert.equal(
