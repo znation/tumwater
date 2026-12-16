@@ -549,7 +549,15 @@ test("an abort for the verifying role discards its pin and the next queued chang
     assert.ok(!fs.existsSync(path.join(repo, "clean.txt")), "the aborted change never did");
     assert.equal(eventsOfType(repo, "run_aborted").length, 0, "no run was in flight");
     assert.equal(loadRunnerState(repo, "clean").runs, 0, "the seeded 300 s gap held: no run ever started");
-    assert.equal(loadRunnerState(repo, "dedupe").runs, 0);
+    // The post-merge review run for dedupe starts and settles (the pause gate does not hold
+    // review runs — skip.ts's owedReview arm checks only restart and disk holds). The review
+    // run increments dedupe's runs counter via beginRun.
+    await waitFor(
+      () => loadRunnerState(repo, "dedupe").runs >= 1 && !loadRunnerState(repo, "dedupe").running,
+      "dedupe's post-merge review run to settle",
+      30_000,
+    );
+    assert.equal(loadRunnerState(repo, "dedupe").runs, 1);
   } finally {
     // Never leave a check parked, and keep the release file: once dedupe merges, main's tip holds
     // dedupe.txt, so the main watch's baseline (no abort signal; it outlives stopOrchestrator)

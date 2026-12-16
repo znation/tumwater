@@ -142,14 +142,22 @@ test("an in-flight run finishes and merges while the team is paused", async () =
       () => loadRunnerState(repo, "clean").lastResult === "changed",
       "the in-flight merge to finish",
     );
-    const s = loadRunnerState(repo, "clean");
-    assert.equal(s.runs, 1, "exactly one run started");
-    assert.equal(s.lastResult, "changed", "the outcome is recorded despite the pause");
     assert.ok(fs.existsSync(path.join(repo, "hello.txt")), "the change merged to main");
 
-    // …and no new run starts while the marker holds.
+    // The post-merge review run starts and settles: the pause gate does not hold review runs
+    // (skip.ts's owedReview arm checks only restart and disk holds — a review finishes committed
+    // work, as a merge does). The review run increments the author's runs counter via beginRun.
+    await waitFor(
+      () => loadRunnerState(repo, "clean").runs >= 2 && !loadRunnerState(repo, "clean").running,
+      "the post-merge review run to settle",
+      30_000,
+    );
+    const s = loadRunnerState(repo, "clean");
+    assert.equal(s.runs, 2, "the in-flight run and its post-merge review");
+
+    // …and no new authoring run starts while the marker holds.
     await sleep(600);
-    assert.equal(loadRunnerState(repo, "clean").runs, 1, "no second run while paused");
+    assert.equal(loadRunnerState(repo, "clean").runs, 2, "no third run while paused");
   } finally {
     await stopOrchestrator(orch, restore);
   }
