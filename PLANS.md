@@ -9,6 +9,81 @@ considered and set aside on purpose, and every state change is dated so stalenes
 
 ## Planned
 
+### Tracked lessons, part 1/2: LESSONS.md gains one section per role beside the all-roles lessons, and a run's `<team-lessons>` block carries the all-roles lessons plus its own role's section, provenance tags removed (planned 2026-12-16 by the operator at the user's direction; design in plans/tracked-lessons.md "The decision" and "Shared design"; touches src/roles/role-notes-write.ts src/run/run-prompt.ts src/prompt/prompt.ts docs/how-it-works.md docs/invariants.md test/role-lessons.test.ts test/run-prompt.test.ts test/protected-edits.test.ts)
+
+**Goal.** LESSONS.md can hold a lesson that only one role needs, so every lesson that lasts can
+live in git and pass review. Today a role's lessons exist only in gitignored state: 124 of 193
+are older than 3 days, unreviewed, without history, and lost with `.tumwater/`.
+
+**Approach.**
+- Extend the LESSONS.md parser and `validateLessonsFile` (src/roles/role-notes-write.ts) to the
+  sectioned format in the design: lessons before the first `## ` heading are the all-roles
+  lessons; `## <base role id>` opens a section; each heading appears at most once; a blank line
+  may precede a heading and nowhere else; one next-id marker for the file, ids unique file-wide
+  and increasing within a section. The role store's own parser stays as it is: headings and tags
+  are LESSONS.md-only.
+- Apply the caps per section, the all-roles lessons included: 12 lessons, 300 bytes per lesson,
+  2 KB rendered. Each refusal names the section (`LESSONS.md's feature section holds 13 lessons
+  …`). The gate (src/review/protected-edits.ts) already calls `validateLessonsFile`, so it needs
+  no change of its own.
+- Parse the optional provenance tag ` [from <store> L<n>, …]` at a lesson's end. It does not
+  count toward the 300-byte cap or the rendered section's 2 KB. Export the parsed tags for part
+  2's digest.
+- `readTeamLessons` (src/run/run-prompt.ts) renders the all-roles lessons, then the run's
+  base-role section (`baseRoleOf`) under a `For the <base> role:` line, with tags removed; the
+  director gets the all-roles lessons and `## director`. Truncate per section with the existing
+  visible marker. Omit the block when both halves are empty.
+- Reword `teamLessonsBlock`'s lead (src/prompt/prompt.ts): LESSONS.md holds the team's settled
+  lessons, the steward promotes them from each role's own store, and no other role edits it.
+- Update docs/how-it-works.md's LESSONS.md paragraph and INV-G7's guarantee in
+  docs/invariants.md for sections and per-section caps.
+
+**Acceptance criteria.**
+- A file with no headings parses as today: every lesson is an all-roles lesson.
+- role-lessons tests: a sectioned file round-trips; a duplicate heading, a repeated id across
+  sections, a blank line inside a section, and a 13-lesson section are each refused with the
+  section named; a 290-byte lesson with a 40-byte tag passes the per-lesson cap.
+- run-prompt tests: a `feature-2` run's block carries the all-roles lessons and `## feature`,
+  never `## plan`, and no `[from` text; a director run carries `## director`; a file whose only
+  section is `## plan` gives a feature run no block.
+- protected-edits: a steward LESSONS.md edit with an over-cap section is refused naming the
+  section.
+
+### Tracked lessons, part 2/2: the steward promotes every lasting lesson into LESSONS.md with a provenance tag, and retires a store copy only once its promotion is on main (planned 2026-12-16 by the operator at the user's direction; design in plans/tracked-lessons.md "The decision" and "Shared design"; requires Tracked lessons part 1/2 landed; touches src/run/run-prompt.ts src/roles/role-catalog.ts docs/how-it-works.md test/run-prompt.test.ts test/prompt-steward.test.ts)
+
+**Goal.** Every lesson that outlasts the 3-day guard reaches git through a reviewed steward
+change. No lesson is lost when that change is rejected. Today the steward retires a store copy in
+the same run that writes its shared home, so a rejected LESSONS.md change loses the lesson from
+both places.
+
+**Approach.**
+- The steward's lessons digest (`lessonsDigestLine`, src/run/run-prompt.ts) gains two counts:
+  waiting (store lessons dated more than 3 days ago that no LESSONS.md tag names) and promoted
+  (store lessons a LESSONS.md tag names, to retire now). Read the tags from the repo root's
+  LESSONS.md through part 1's parser. A missing or malformed file reads zero tags and never
+  fails the run.
+- Rewrite the steward's grooming move in src/roles/role-catalog.ts:
+  - A lesson two or more stores hold goes to the cheapest home in the shipped order.
+  - A lesson only one store holds, past the guard and still true, goes to its role's
+    LESSONS.md section. An episodic or untrue lesson is retired instead.
+  - Every promotion ends with the `[from <store> L<n>, …]` tag.
+  - Never retire a store copy in the run that promotes it. Retire only copies a tag on main
+    names. Keep a copy whose home is a PLANS.md or BUGS.md fix until that entry is done.
+  - Groom a full section the way a full store is groomed.
+  - A run that only retires copies still ends with the nothing-to-do sentinel. A run that
+    promotes leaves a LESSONS.md diff and merges like any steward change.
+- Update docs/how-it-works.md's grooming paragraph to match.
+
+**Acceptance criteria.**
+- run-prompt test: two planted stores, one holding a 5-day-old lesson that LESSONS.md tags and
+  one holding an untagged 5-day-old lesson and a 1-day-old lesson, give a digest line with
+  `1 waiting` and `1 promoted`.
+- prompt-steward test: the `find` text names the one-store rule, the tag, and the
+  retire-only-after-merge rule, and no longer tells the steward to retire copies in the
+  promoting run.
+- How we'll know (plans/tracked-lessons.md): a week after merge, store lessons older than
+  7 days are near zero and LESSONS.md's history shows promotions.
+
 ### Feed the Settings view's Health card the /api/doctor document handleDoctor serves: a new test seeds a temp repo, serves GET /api/doctor through handleDoctor over captureJson — the handler's real form, the default runDoctor, whose served shape the live-server pin keeps honest — parses the served DoctorReport, paints the Health card through the view's real fetch path, fetchDoctor through the settings-view/settings-cards region chain with the getJson stand-in returning the parsed served document for /api/doctor and a per-id $ stub for settings-view and doctorbody, and asserts the painted card carries the served figures at their slots — the served header inside the card's opening paragraph, one settings-row per served check with its level's tone pill (t-green for ok, t-amber for warn, t-red for fail), the served level text, the check name inside strong and the served detail, the served verdict inside the closing paragraph — then toggleDoctorProblems(true) repaints from the cached served report, hiding the served ok rows and appending the hidden-count line at the served ok count — so a one-sided shape change reddens this file instead of silently degrading the Health card (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's Health-card surface: the six landed seam entries — statusPayload (test/gui-client-payload.test.ts), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (drawer) — each joined a served document into its view's render regions, the waiting settings-config entry joins the two config GETs, the unmerged Team stats entry joins /api/report?days=1 into the stats tiles, and the pending brief/principles entry joins /api/brief and /api/principles into the two read-only text cards, but the Settings view's Health card — the third read-only card — has no such join; the two halves are each pinned in isolation and no test joins them: test/gui-endpoints.test.ts pins the served side — "handleDoctor answers the run's DoctorReport and passes it the root" documenting that the handler sends run's DoctorReport whole and passes the root through, and "the live server routes GET /api/doctor to the doctor report" asserting the served shape's types (header and verdict strings, a checks array of name/level/detail rows with level in ok/warn/fail) — while the card side is pinned against hand-built literals — test/gui-client-settings.test.ts (renderDoctorReport's esc and tone map and hidden-count line, fetchDoctor's paint and its error panel, toggleDoctorProblems' cached repaint) and test/docs-cli-audit-doctor-repairs.test.ts's Audit-row Settings-view test, whose fetchDoctor paint runs over its own `seeded` literal with the served document never passing through handleDoctor — so renaming `checks` in renderDoctorReport's reads and updating the literal pins the way a one-sided change would leaves the Health card painting no rows and an undefined header and verdict with the pinning suites green — and renaming a field runDoctor's report carries while updating the live pin leaves the real served document without the field the card reads, the card painting "undefined" where the served figures belong; a PLANS-DONE grep for a Health-card doctor payload join finds none — the doctor hits are the keys-only family's doctor stanza (the help brace list) and the docs-cli-audit parts pinning docs/cli.md's Audit-row claims about the Health card's repair buttons, none of which feed a served document into the card's paint — the audit test's rig injects its literal at getJson, so no document handleDoctor serves reaches any paint in test/; the entry serves the handler's real form because the injected run is the endpoint pin's own instrument — a synthetic report through it pins the pass-through but not the wire shape the real runDoctor answers, while the real form's served document is what the production card paints, every assertion reading that document's own fields; the live-server pin already runs the real runDoctor over a temp root on every suite run, so the real form is hermetic and this entry seeds a repo the same way; the Health card's remaining interactions stay pinned in isolation and out of scope — the grep box (setDoctorGrep) and the error-panel path are the literal pins in test/gui-client-settings.test.ts, and the card's repair buttons (kill orphans, drop broken pins, retire leftovers, commit backlog, archive backlog, re-sync install) are the docs-cli-audit parts' surface — and the cards half's other groups stay separate future candidates, the Disabled-roles card (partially joined: test/docs-cli-control-actions.test.ts's "the Settings card lists every disabled role with Enable and a two-click Retire" serves handleRetireList's document into renderRetirable but asserts only the buttons, leaving fetchRetirable's fetch path and the row-content spans unpinned) and the Salvaged and issues cards (filter and open state, their show endpoints); independent of the waiting settings-config entry, whose branch creates test/gui-client-settings-payload.test.ts, of the unmerged Team stats entry, whose branch creates test/gui-client-team-stats-payload.test.ts, and of the pending brief/principles entry, whose branch creates test/gui-client-settings-text-payload.test.ts — this entry creates test/gui-client-settings-health-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main 30f7502c — handleDoctor's injected-run parameter with its "run exists so tests can skip the host probes" comment and its sendJson(res, 200, await run(root)) (src/gui/gui-admin-endpoints.ts, re-exported from src/gui/gui-endpoints.ts, routed as GET /api/doctor in src/gui/gui-routes.ts), the DoctorReport interface's header/checks/routing/verdict with its check rows' { name } & CheckOutcome (src/doctor/doctor-checks.ts) and CheckOutcome's { level: "ok" | "warn" | "fail", detail } (src/doctor/doctor-outcome.ts), renderDoctorReport's d.header/d.checks/d.verdict reads, its tone map { ok: "green", warn: "amber", fail: "red" }, its esc of level/name/detail and its plural(hidden, "ok check") hidden line, fetchDoctor's getJson("/api/doctor") → $("doctorbody") paint with its lastDoctor cache, and toggleDoctorProblems' cached repaint (src/ui/gui/gui-client-settings-cards.ts's settings-cards region), plural in the format region (src/ui/gui/gui-client.ts), the settingsScope chain ["panel-build", "err-message", "settings-view", "settings-cards", "format"] with its name list and the per-card els pattern (test/gui-client-settings.test.ts), clientScope/clientRegion (test/helpers/gui-client-scope.ts), captureJson's { captured, data } (test/fakes/fake-res.ts), initializedRepo and tmpdir (test/fixtures/repo-fixtures.ts), the two endpoint pins and the live-server routing pin (test/gui-endpoints.test.ts), the Audit-row Settings-view test's literal pins (test/docs-cli-audit-doctor-repairs.test.ts), and the serve-then-paint pattern whose assertions read the served document's own values (test/gui-client-failures-payload.test.ts))
 
 **Goal.** The dashboard's Settings view Health card (GET /api/doctor) is the payload-to-render
