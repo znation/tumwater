@@ -34,9 +34,10 @@ export function reviewRunFakeRunner(opts: {
   /** The drain's signal (the harness signal in production); undefined when the test has none. */
   signal?: AbortSignal;
   runGatePi: (opts: PiRunOptions) => Promise<Partial<PiRunResult>>;
-  /** The fix landing's conflict-resolver face: mergeReviewerFix resolves the author from the
-   * pipeline's runners and calls `runMergePi` on it when the fix conflicts with main. Pass it
-   * when the test's fix lands through a resolver; a fix that merges clean never calls it. */
+  /** The fix landing's conflict-resolver face: the merge drain's reviewer-fix task resolves the
+   * author from the pipeline's runners and calls `runMergePi` on it when the fix conflicts with
+   * main (plans/review-as-run.md part 3). Pass it when the test's fix lands through a resolver;
+   * a fix that merges clean never calls it. */
   runMergePi?: (wt: string, prompt: string, sessionName: string, config?: ResolvedModelConfig) => Promise<PiRunResult>;
 }): { runner: RoleRunner; state: RunnerState; usage: RunUsage } {
   const { root, role, config = defaultConfig(), signal, runGatePi, runMergePi } = opts;

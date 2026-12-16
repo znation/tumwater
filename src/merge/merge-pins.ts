@@ -1,7 +1,7 @@
 import { gitLines, refSha, refsUnder } from "../git/git.js";
 import { gitTry } from "../git/git-run.js";
 import { commitRunOf, commitSubject } from "../run/commit-message.js";
-import { mergeRefName } from "../paths.js";
+import { mergeRefName, REVIEW_FIX_REF_PREFIX } from "../paths.js";
 
 /** The ref prefix every merge pin lives under (paths.ts `mergeRefName` joins it to a role id).
  * Listing it recovers every live pin in one `for-each-ref` read, for callers that do not know
@@ -111,14 +111,28 @@ async function commitDateOrMessage(
  * whose date cannot be read is left out, and a failed read returns an empty map: callers treat a
  * missing role as the newest. */
 export async function pinCommitDates(root: string): Promise<Map<string, number>> {
+  return refCommitDates(root, MERGE_REF_PREFIX);
+}
+
+/** Each live reviewer-fix pin's committer date (epoch ms) keyed by its FULL ref name, in one
+ * `for-each-ref` read over the review-fix prefix — the date the merge drain orders a reviewer's
+ * fix pin by, beside the authored pins (plans/review-as-run.md part 3). Same missing-date and
+ * failed-read rules as pinCommitDates. */
+export async function reviewFixPinDates(root: string): Promise<Map<string, number>> {
+  return refCommitDates(root, REVIEW_FIX_REF_PREFIX);
+}
+
+/** One `for-each-ref` read of a ref prefix: each ref's committer date keyed by the ref name's
+ * suffix under the prefix. */
+async function refCommitDates(root: string, prefix: string): Promise<Map<string, number>> {
   const format = `--format=%(refname)${SEP}%(committerdate:unix)`;
-  const out = await gitTry(root, "for-each-ref", format, MERGE_REF_PREFIX);
+  const out = await gitTry(root, "for-each-ref", format, prefix);
   const dates = new Map<string, number>();
   for (const line of gitLines(out)) {
     const [ref = "", secs = ""] = line.split(SEP);
     const n = Number(secs);
-    if (ref.startsWith(MERGE_REF_PREFIX) && secs !== "" && Number.isFinite(n)) {
-      dates.set(ref.slice(MERGE_REF_PREFIX.length), n * 1000);
+    if (ref.startsWith(prefix) && secs !== "" && Number.isFinite(n)) {
+      dates.set(ref.slice(prefix.length), n * 1000);
     }
   }
   return dates;

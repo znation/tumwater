@@ -392,7 +392,8 @@ export async function reviewRunPhase(
  * run's usage (INV-BT7 — the fold the drain applies to the authoring role, now recorded under
  * the run), and settle the verdict through the review settle with the caller's hooks. The slot
  * releases detached and unpinned: the review's work — a fix commit, if the reviewer made one —
- * survives on the review-fix ref the settle's mergeFix hook consumes, never in the slot. A git
+ * survives on the review-fix ref the merge drain lists as an ordinary pin (plans/review-as-run.md
+ * part 3), never in the slot. A git
  * that could not start says nothing about C (reviewMergedCommit's gitCouldNotStart contract): the
  * entry stays as it was, unsettled — uncounted and unfiled — exactly as the drain's catch keeps
  * it. */
@@ -453,8 +454,9 @@ async function reviewRunBody(
 /** The run result a review run's verdict maps to — the honest read of each verdict arm inside
  * the existing RunResult vocabulary (part 2a keeps the events' kind as the review's marker, so
  * no new result member): an abort is the run's own shape; a verdict-less failure is an error;
- * the reviewer's repair landed as `changed` (its fix commit rides the settle's mergeFix hook);
- * a rejection is `rejected`; an approval or an exhausted chain changed nothing. */
+ * the reviewer's repair landed as `changed` (the settle records the fix commit the run pinned at
+ * the review-fix ref for the merge drain to land); a rejection is `rejected`; an approval or an
+ * exhausted chain changed nothing. */
 function reviewRunResult(outcome: PostReviewOutcome, aborted: boolean): RunResult {
   if (aborted) return "aborted";
   switch (outcome.kind) {

@@ -139,8 +139,9 @@ export function postReviewBackoffNote(entry: PostReview, now: number): string {
  * first finding squashed to 60 plus a `(+N more)` tail for the rest — the same shape
  * `postReviewStatusLabel`'s rejected bracket uses — or `""` when there is nothing to name.
  * The `"failing"` guard is the whole rule and it is load-bearing: a settled `rejected` row
- * already prints those reasons in its own bracket, and `settleMergedReviewerFix` spreads
- * `...entry`, so a `fixed` row can carry a stale `finding` from an earlier withheld run —
+ * already prints those reasons in its own bracket, and the drain's merged settle
+ * (`settleReviewFixOutcome`) spreads `...current`, so a `fixed` row can carry a stale `finding`
+ * from an earlier withheld run —
  * neither may gain a second, duplicating bracket. Kept out of `postReviewStatusLabel` for the
  * same reason `postReviewBackoffNote` is: that switch picks ONE label by precedence, and one
  * entry can hold a finding and a live provider-failure deadline at once. */

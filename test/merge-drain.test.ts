@@ -6,11 +6,11 @@ import { drainMergeQueue, mergeTaskStarts, resetMergeTaskStarts } from "../src/m
 import { mergeTasks, settleMergeOutcome } from "../src/merge/merge-pipeline.js";
 import { enqueueMerge, queueDepth } from "../src/merge/merge-queue.js";
 import { readEvents } from "../src/events/event-read.js";
-import { readPostReviews } from "../src/review/post-merge-review.js";
+import { readPostReviews, settlePostReview } from "../src/review/post-merge-review.js";
 import { freshRunnerState } from "../src/runner/runner-state.js";
-import { mergeRefName } from "../src/paths.js";
-import { refSha, setRef } from "../src/git/git.js";
-import { APPROVE, allTasks, makePipeline, pinChanges, pinDrained, pump, pumpUntil, runnersFor } from "./fixtures/merge-fixtures.js";
+import { mergeRefName, reviewFixRef } from "../src/paths.js";
+import { refAbsentFromFiles, refSha, setRef } from "../src/git/git.js";
+import { APPROVE, allTasks, makePipeline, pinChanges, pinDrained, pinnedCommit, pump, pumpUntil, runnersFor } from "./fixtures/merge-fixtures.js";
 import { fakePi, withPi } from "./fakes/fake-pi.js";
 import { defaultConfig } from "../src/config/config.js";
 import { headSha, mainSha, makeRepo, pinOffMain, sh, tmpdir } from "./fixtures/repo-fixtures.js";
@@ -158,19 +158,15 @@ test("every merged role queues a post-landing review, whatever its role", async 
   const { ctx, pipeline } = makePipeline(root, runnersFor(root, ["improve"], shutdown.signal), { signal: shutdown.signal });
   await withPi(APPROVE(), async () => {
     try {
-      // Stop the instant the review is queued — before the post-landing review (a real subprocess
-      // behind the fake shim) can settle it away, so the queued review is what is asserted.
+      // Stop the instant the review is queued, so the queued review is what is asserted.
       await pumpUntil(ctx, pipeline, () => readPostReviews(root).length > 0, "the unlisted role's post-landing review to queue");
     } finally {
-      // The drain queues the PostReview and starts its review record (p.reviewFix) behind the
-      // fake pi — the review itself runs on the author runner's review-run arm (part 2c). Abort
-      // and await it BEFORE withPi restores the real pi: the abort reaches the run through the
-      // runner's run signal, and the run's abort arm keeps the entry queued (so the length
-      // assertion below still sees it), and awaiting it here keeps the fake pi on PATH for the
-      // whole of its reviewer run instead of letting that run outlive the test against the
-      // restored real pi (the offline principle).
+      // The drain only queues the PostReview — since part 2d it starts no review (the owed
+      // review's start is the scheduling pass's), so no reviewer run rides behind the fake pi
+      // here. Abort and await the merge tasks before withPi restores the real pi, whatever
+      // their settled state (the offline principle).
       shutdown.abort();
-      await Promise.allSettled([...(pipeline.reviewFix ? [pipeline.reviewFix.promise] : []), ...mergeTasks(pipeline).map((t) => t.promise)]);
+      await Promise.allSettled(mergeTasks(pipeline).map((t) => t.promise));
     }
   });
   const queued = readPostReviews(root);
@@ -267,4 +263,79 @@ test("a queue file with no live merge ref starts no merge at the drain", async (
     "a queue file with no live ref logs no merge outcome",
   );
   assert.equal(await refSha(root, mergeRefName("clean")), null, "the queue file left no pin");
+});
+
+test("a reviewer's fix lands as an ordinary pin beside its runner's authored change, and both merge", async () => {
+  // plans/review-as-run.md part 3: the review run commits the repair in its slot and leaves it
+  // at its review-fix ref, and the drain lists that ref as a pin beside the role's merge ref —
+  // the fix gets the same gate and merge as any authored change, and one runner may hold one of
+  // each at once. The entry settles `fixed` with the sha that actually landed, and the fix is
+  // re-queued for its own review.
+  const root = makeRepo();
+  fs.appendFileSync(path.join(root, "seed.txt"), "change\n");
+  sh(root, "git", "add", "--", "seed.txt");
+  sh(root, "git", "commit", "-m", "the reviewed change");
+  const reviewed = headSha(root);
+  // Both pins first: the fixture's pinOffMain commits with `git add -A`, which would swallow
+  // the review queue file (an untracked .tumwater in a repo with no .gitignore) and a later
+  // `git checkout main` would delete it from the tree — the queue must not exist yet.
+  // The review run's repair: one commit on top of C, off main, at the review-fix ref.
+  const fix = pinOffMain(root, (d) => fs.writeFileSync(path.join(d, "fix.txt"), "repair\n"), `tumwater(reviewer): Fix ${reviewed.slice(0, 8)} — a finding`, { reset: true });
+  sh(root, "git", "checkout", "main");
+  // The same runner's own authored change, pinned at its merge ref.
+  const authored = pinnedCommit(root, "improve");
+  await setRef(root, mergeRefName("improve"), authored);
+  // The review entry, as the review run's settle leaves it: the finding recorded and the repair
+  // pinned at the review-fix ref (the ref names the REVIEWED commit whatever sha it holds).
+  await setRef(root, reviewFixRef(reviewed), fix);
+  settlePostReview(root, reviewed, { commit: reviewed, role: "improve", summary: "the reviewed change", finding: ["a finding"], fixed: fix });
+  const { ctx, pipeline } = makePipeline(root, runnersFor(root, ["improve"]));
+  // An ancestor check through git itself: `merge-base --is-ancestor` exits 1 when the sha is not
+  // on main, and the fixture's sh() throws on a nonzero exit.
+  const onMain = (sha: string): boolean => {
+    try {
+      sh(root, "git", "merge-base", "--is-ancestor", sha, "main");
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // The fix may land as itself (it merges onto the reviewed commit) or rebased onto the authored
+  // change that merged first — so the drain is done when both pins are gone, no task is still
+  // settling, and the entry records the fix that actually landed.
+  await pumpUntil(
+    ctx,
+    pipeline,
+    () => {
+      const settledEntry = readPostReviews(root).find((e) => e.commit === reviewed);
+      return (
+        mergeTasks(pipeline).length === 0 &&
+        refAbsentFromFiles(root, mergeRefName("improve")) &&
+        refAbsentFromFiles(root, reviewFixRef(reviewed)) &&
+        settledEntry?.fixed !== undefined
+      );
+    },
+    "both the review-fix pin and the authored pin to merge",
+  );
+  // Both pins are gone: the merged fix's ref (the settle deleted it) and the authored ref (the
+  // merge deleted it), and no task is still settling.
+  assert.ok(refAbsentFromFiles(root, mergeRefName("improve")), "the authored pin is deleted once it merges");
+  assert.ok(refAbsentFromFiles(root, reviewFixRef(reviewed)), "the review-fix ref is deleted once the fix merges");
+  assert.deepEqual(mergeTasks(pipeline), [], "no task is still settling");
+  // The entry settles `fixed` naming the sha that actually landed — the fix's own when it
+  // merged onto the reviewed commit — and the fix is re-queued for its own review.
+  const settled = readPostReviews(root).find((e) => e.commit === reviewed)!;
+  assert.ok(settled.fixed !== undefined, "the entry names the landed fix");
+  assert.ok(onMain(settled.fixed!), "the recorded sha is on main");
+  const subject = sh(root, "git", "log", "-1", "--format=%s", settled.fixed!).trim();
+  assert.match(subject, /^tumwater\(reviewer\): Fix /, "the recorded sha is the reviewer's repair");
+  const requeued = readPostReviews(root).find((e) => e.commit === settled.fixed)!;
+  assert.ok(requeued !== undefined, "the landed fix is re-queued for its own review");
+  assert.equal(
+    requeued.summary,
+    `tumwater(reviewer): Fix ${reviewed.slice(0, 8)} — a finding`,
+    "the re-queued fix carries the fix's own subject, not the reviewed change's summary (BUGS.md 2026-12-15)",
+  );
+  assert.equal(requeued.repairs, reviewed, "the re-queued fix names the commit its repair answers");
+  assert.equal(requeued.rejected, undefined, "the re-queued fix is pending, not settled");
 });

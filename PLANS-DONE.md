@@ -1056,10 +1056,7 @@ all see a review because it is a run.
 - A user-paused role still runs its owed review, and an operator abort of that role stops it,
   with the entry kept with `resume`.
 
-### Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "What goes away"; requires Review as a run part 2/5 landed; touches src/merge/merge-pins.ts src/merge/merge-drain.ts src/merge/merge-pipeline.ts src/merge/merge-post-review-fix.ts src/merge/merge-post-review-drain.ts src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/paths.ts docs/invariants.md test/merge-pins.test.ts test/merge-drain.test.ts test/post-merge-review.test.ts, retired 2026-12-15 by the plan role)
-
-**Retired 2026-12-15 by the plan role: duplicate of "Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted"**
-
+### Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "What goes away"; requires Review as a run part 2d/5 landed; touches src/merge/merge-pins.ts src/merge/merge-drain.ts src/merge/merge-pipeline.ts src/merge/merge-post-review-fix.ts src/merge/merge-post-review-drain.ts src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/paths.ts docs/invariants.md test/merge-pins.test.ts test/merge-drain.test.ts test/post-merge-review.test.ts) — done 2026-12-15 by the feature role
 
 **Goal.** Delete the second copy of the merge path. A reviewer's fix should get the same pin
 sync, gate pre-check, merge, merged-tree check and conflict resolution as any role's change,
@@ -1088,6 +1085,25 @@ instead of the bespoke landing in src/merge/merge-post-review-fix.ts.
 - `grep -rn "postReviewWorktreePath\|mergeReviewerFix\|p\.postReview" src` prints nothing.
 - docs/invariants.md's INV-BT8 and INV-BT10 name only code that exists on the tree they merge
   into.
+
+Touches-list correction (2026-12-15 by the feature role): the merged work also touched
+src/merge/merge-core.ts (MergeRequest.pinRef carries the review-fix ref through the gate's sync,
+the terminal discards and the revision-bookkeeping skip; MergerContext.verifyMergedTree forwards
+the merged-tree check to mergeToMain), src/orchestrator/orchestrator-launch.ts and
+src/orchestrator/orchestrator-poll.ts (the review run's mergeFix settle hook is gone — a `fixed`
+verdict's repair is already pinned by the review run, and the drain lists the ref), and
+test/fixtures/merge-fixtures.ts, test/fixtures/review-run-fixtures.ts,
+test/post-merge-review-permit.test.ts and test/orchestrator-poll-reserve-exit.test.ts (the
+pipeline's reviewFix slot they read is deleted). test/merge-pins.test.ts stayed untouched — the
+review-fix date reader rides the drain's own ordering test. INV-DI1's **Binds.** moved with the
+code (syncReviewerFixPin is gone; syncPinToMain plus the request's pinRef hold the guarantee).
+Comment-only cite fixes landed in src/ui/gui/gui-client-report.ts, src/runner/runner-pi.ts,
+src/doctor/doctor-activity-checks.ts, src/events/event-read.ts, src/git/git.ts,
+src/merge/merge-author.ts and src/run/run-timing.ts (references to the deleted landing module
+and the pipeline's reviewFix slot; run-timing's code was already review-split-free — 2c/2d left
+no review-only window or settle floor — and its two stale comments name the new shape). docs/how-it-works.md's
+review paragraph gained one corrected sentence (a fix lands as an ordinary drain pin, not "as its
+own task"); the fuller doc and invariant move is part 5/5's.
 
 ### Review as a run, part 4/5: the Post-merge reviews card and `tumwater reviews` show which entry is being reviewed, by which runner, for how long (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "What the UI gains"; requires Review as a run part 2d/5 landed; touches src/ui/status-payload.ts src/ui/gui/gui-client-pending-table.ts src/review/post-merge-review-render.ts src/cli/cli-review-commands.ts src/cli/cli-help-text.ts docs/cli.md test/status-payload.test.ts test/gui-client-pending.test.ts test/post-merge-review-render.test.ts test/cli-reviews.test.ts) — done 2026-12-15 by the feature role
 

@@ -6,10 +6,10 @@
  * base-side-lacks exemption stays silent once a loss lands: a change that lost a final newline
  * and queued through an unfixed fix-up reaches main with no repo-wide check reddening, and the
  * next change to the file never re-trips the finding because the base now lacks the newline
- * too. The 2026-12-15 part-2b authoring did exactly that to src/merge/merge-post-review-drain.ts
- * (the filed BUGS.md finding); that change was reverted before it merged, and this scan pins the
- * property the finding guards so a loss anywhere in the tree reddens the budgeted gate that
- * merges the next change and main's full check. Empty files are skipped — the doctor's
+ * too. The 2026-12-15 part-2b authoring did exactly that to the merge module part 3 later
+ * deleted (the filed BUGS.md finding); that change was reverted before it merged, and this scan
+ * pins the property the finding guards so a loss anywhere in the tree reddens the budgeted gate
+ * that merges the next change and main's full check. Empty files are skipped — the doctor's
  * `empty files` row guards the zero-byte class — and binaries by their NUL byte, so a binary's
  * missing final newline never reports. It reads every tracked file (`git ls-files`, so a run's
  * untracked scratch never reports), never writing, so it ranks as a scanner and joins

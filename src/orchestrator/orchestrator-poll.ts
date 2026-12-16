@@ -619,8 +619,6 @@ export async function pollSchedule(
     root,
     reasons,
     reviews,
-    merges: ctx.merges,
-    mergeCtx: buildMergeContext(ctx, state, liveConfig, gates),
     // The review run's permit-time gate: the drain's retired no-role start gate — a restart or
     // disk hold, or the reviewer hold landing while the review waited. The role-run gate's
     // provider-storm and model-check arms do not join (the review runs on the reviewer seam).

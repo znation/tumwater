@@ -126,17 +126,13 @@ export async function pinChanges(root: string, roles: string[]): Promise<Record<
 export const pinDrained = (root: string, p: MergePipeline, roles: string[]) => () =>
   roles.every((role) => refAbsentFromFiles(root, mergeRefName(role))) && mergeTasks(p).length === 0;
 
-/** Every task still settling — the merge slot's task, a post-merge review's record or the
- * reviewer-fix landing a `fixed` verdict started — for a test's cleanup. A busySlot stand-in
+/** Every task still settling — the merge slot's task — for a test's cleanup. A busySlot stand-in
  * never settles, so it is skipped: a test that fails before freeing its slot then reports the
- * failure instead of hanging in its finally. The post-merge review starts its pi after the merge
- * that queued it, so a cleanup that restored the fake pi without waiting for it ran the real pi
- * binary past the test's end, holding its file's worker open for minutes. */
+ * failure instead of hanging in its finally. A review run is not a pipeline task anymore (part
+ * 2d): it rides the orchestrator's in-flight bucket, and its fix lands as an ordinary merge task
+ * (part 3), which this list already carries. */
 export const allTasks = (p: MergePipeline) =>
-  [
-    ...(p.merge && !standIns.has(p.merge) ? [p.merge] : []),
-    ...(p.reviewFix ? [p.reviewFix] : []),
-  ].map((t) => t.promise);
+  (p.merge && !standIns.has(p.merge) ? [p.merge] : []).map((t) => t.promise);
 
 /** A fake reviewer that tells the roles apart by the lease on its pooled checkout (a verification
  * no longer runs in `_land-<role>`): each role touches `<role>-reviewing`, a `held` role then

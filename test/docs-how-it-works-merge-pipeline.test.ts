@@ -59,9 +59,18 @@ test("the drain merges the oldest eligible kept pin, by its commit's date", () =
   quotedClaim(section, "docs merge pipeline: oldest eligible kept pin order", /oldest eligible kept pin, by its commit's date/);
   assert.equal(typeof pinCommitDates, "function", "pinCommitDates is no longer an exported function");
   const drain = fs.readFileSync(path.join(SRC, "merge", "merge-drain.ts"), "utf8");
-  assert.match(drain, /oldestPinFirst/, "merge-drain.ts no longer orders pins with oldestPinFirst");
-  assert.match(drain, /pinCommitDates/, "oldestPinFirst no longer sorts by pin commit dates");
-  assert.match(drain, /sort\(\(a, b\) => age\(a\) - age\(b\)\)/, "oldestPinFirst no longer sorts ascending by pin age");
+  assert.match(drain, /pinCandidatesOrdered/, "merge-drain.ts no longer orders its pin candidates with pinCandidatesOrdered");
+  assert.match(drain, /pinCommitDates/, "pinCandidatesOrdered no longer sorts authored pins by pin commit dates");
+  assert.match(
+    drain,
+    /reviewFixPinDates/,
+    "pinCandidatesOrdered no longer orders the reviewer-fix pins by their commit dates (plans/review-as-run.md part 3)",
+  );
+  assert.match(
+    drain,
+    /all\.sort\(\(a, b\) => a\.date - b\.date\)/,
+    "pinCandidatesOrdered no longer sorts ascending by pin age",
+  );
 });
 
 test("check.gateCommand is off by default", () => {

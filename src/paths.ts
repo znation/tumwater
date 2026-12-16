@@ -330,12 +330,6 @@ export function postReviewLockPath(root: string): string {
   return path.join(tumwaterDir(root), "state", "post-review.lock");
 }
 
-/** The detached checkout a post-merge review reads the merged commit in; the leading underscore
- * keeps it from colliding with a role worktree. */
-export function postReviewWorktreePath(root: string): string {
-  return path.join(worktreesDir(root), "_post-review");
-}
-
 /** The merge marker's old file, deleted by the startup migration (the marker is display-only,
  * so a previous generation's is stale and is not read). */
 export function legacyLandingStatePath(root: string): string {
@@ -796,13 +790,18 @@ export function withdrawnRefName(role: string, sha: string): string {
   return `refs/tumwater/withdrawn/${role}/${shortSha(sha)}`;
 }
 
+/** The ref prefix every reviewer-fix pin lives under: the review run commits the repair in its
+ * slot and leaves it here (reviewFixRef names one), and the merge drain lists the prefix as pins
+ * beside the merge refs (plans/review-as-run.md part 3). */
+export const REVIEW_FIX_REF_PREFIX = "refs/tumwater/review-fix/";
+
 /** The ref holding a post-merge reviewer's repair while it lands (Forward never back 1a/6):
  * set to the reviewed commit C at review start, advanced to the ONE `tumwater(reviewer): Fix …`
- * commit the reviewer's worktree edit makes, and merged through the ordinary change path before
- * the entry settles `fixed`. Living under refs/tumwater/ means the startup pin housekeeping
- * (dropDanglingTumwaterPins) sees it; it is deleted once the merge settles. */
+ * commit the reviewer's worktree edit makes, and merged through the ordinary merge drain's pin
+ * path before the entry settles `fixed`. Living under refs/tumwater/ means the startup pin
+ * housekeeping (dropDanglingTumwaterPins) sees it; it is deleted once the merge settles. */
 export function reviewFixRef(sha: string): string {
-  return `refs/tumwater/review-fix/${shortSha(sha)}`;
+  return `${REVIEW_FIX_REF_PREFIX}${shortSha(sha)}`;
 }
 
 /** Where redeploy stages compiled builds before swapping one into dist/ — under .tumwater/ so a

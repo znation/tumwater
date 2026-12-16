@@ -66,6 +66,13 @@ export interface MergeRequest {
    * pre-gate check and its in-lock check drop the change as `withdrawn` once main no longer
    * lists it. */
   claim?: MergeClaim;
+  /** The ref the gate and the merge discard when the change reaches a terminal verdict, when it
+   * is not the role's own merge ref: a reviewer-fix pin (plans/review-as-run.md part 3) lives at
+   * its `reviewFixRef` beside the author's merge ref, and the sync, the gate's approved-head
+   * tracking and the terminal discards all move THAT ref. Absent for an authored change, whose
+   * pin is `mergeRefName(role)`. Its presence also marks the request as a reviewer's fix, whose
+   * gate rejection is not the author's change to revise (the revision bookkeeping is skipped). */
+  pinRef?: string;
 }
 
 /** The repo scope every merge step reads from its caller: the worktree root, the branch
@@ -105,6 +112,12 @@ export interface MergerContext extends PiRunWiring, MergeScopeContext {
    * supplies it for every task; the fixtures leave it unset, so a fixture merge never contends
    * for a team permit. */
   gatePermit?: () => Promise<() => void>;
+  /** Forwarded to mergeToMain's MergeContext: the caller's landing check over a tree the in-lock
+   * rebase rewrote (INV-BT10). The merge drain supplies it for a reviewer-fix pin's task — the
+   * fix's gate pre-check ran on the synced pin, outside the merge lock, and main can still move
+   * before the fast-forward; an authored change leaves it unset (the drain's own sync-then-gate
+   * covers the same window for the tree the gate judged). */
+  verifyMergedTree?: (wt: string, mergedHead: string) => boolean | Promise<boolean>;
 }
 
 /** A gate invocation's outcome: `gate` when the change is approved/exempt and may be merged
@@ -140,7 +153,7 @@ export async function syncPinToMain(
   if (!(await rebaseOntoMain(wt, ctx.mainBranch))) return req;
   const syncedHead = await headOf(wt, "HEAD");
   if (syncedHead === req.sha) return req;
-  await setRef(ctx.root, mergeRefName(req.role), syncedHead);
+  await setRef(ctx.root, req.pinRef ?? mergeRefName(req.role), syncedHead);
   return { ...req, sha: syncedHead };
 }
 
@@ -209,7 +222,9 @@ export async function reviewPinnedChange(
 ): Promise<GateOutcome> {
   const { root } = ctx;
   const { role } = req;
-  const ref = mergeRefName(role);
+  // The pin the gate discards on a final verdict: the role's merge ref, or the request's own pin
+  // ref (a reviewer-fix pin's review-fix ref — plans/review-as-run.md part 3).
+  const ref = req.pinRef ?? mergeRefName(role);
   // The rejection below is the one use that ends a pinned change without keeping it: drop
   // the pin ref. Both callers run the gate in a shared, reused checkout — the
   // pipelined `_merge` worktree or a pooled slot (plans/worktree-pool.md, "Vets and merges") — so
@@ -248,13 +263,15 @@ async function applyGateVerdictBookkeeping(
   req: MergeRequest,
   foldUsage: (run: PiRunResult) => void,
 ): Promise<void> {
-  // A rejection keeps the rejected commit alive while a revision is due (plans/revise-rejected.md):
-  // point the rejected ref at the head the gate judged and record the round, so the author's next
-  // run re-applies it. A rejection is final — clear the state, delete the ref, and log
-  // `exhausted` — when the same objection has survived two revisions or the chain hit the
-  // backstop (BUGS.md 2026-10-14). Done before the save below so the round rides the
-  // persisted state.
-  if (gate.decision === "rejected") {
+  if (gate.decision === "rejected" && req.pinRef === undefined) {
+    // A rejection keeps the rejected commit alive while a revision is due (plans/revise-rejected.
+    // md): point the rejected ref at the head the gate judged and record the round, so the
+    // author's next run re-applies it. A rejection is final — clear the state, delete the ref, and
+    // log `exhausted` — when the same objection has survived two revisions or the chain hit the
+    // backstop (BUGS.md 2026-10-14). Done before the save below so the round rides the
+    // persisted state. A reviewer-fix pin (pinRef set) skips this: the rejected bytes are the
+    // reviewer's own repair, not the author's change to revise — the review entry's settle keeps
+    // it open for a fresh review run instead (INV-BT8).
     await recordRejectedChange(root, role, state, state.lastReview?.head ?? req.sha, req.revisionRound, req.priorReview?.counts);
   }
   // Persist the verdict immediately, not at the run's end save: the gate's bookkeeping is
@@ -293,7 +310,7 @@ async function settleGateVerdict(
   wt: string,
   discardPin: () => Promise<void>,
 ): Promise<GateOutcome> {
-  const ref = mergeRefName(role);
+  const ref = req.pinRef ?? mergeRefName(role);
   // Shutdown/user abort mid-review: fail closed — the ref stays and the next run re-merges it.
   // The caller routes "aborted" through its own abort handling (which discards the pin too when
   // the abort was a deliberate user stop).
@@ -468,6 +485,10 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
       config: ctx.config,
       runNumber: req.runNumber,
       ...(ctx.mergedTag !== undefined ? { mergedTag: ctx.mergedTag } : {}),
+      // The caller's landing check over a rewritten tree (INV-BT10): the merge drain supplies it
+      // for a reviewer-fix pin's task, whose gate pre-check ran on the synced pin outside the
+      // merge lock; an authored change leaves it unset.
+      ...(ctx.verifyMergedTree !== undefined ? { verifyMergedTree: ctx.verifyMergedTree } : {}),
       // Main may have dropped the change's backlog entry since its verify: checked again in the
       // lock, where a withdrawn change deletes its pin and the merge settles `withdrawn`.
       withdrawn: async (mergeWt) => {
@@ -504,17 +525,21 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
           // A rejection here is a gate rejection too: send the resolved change back to its
           // author for revision (plans/revise-rejected.md), exactly as a pinned change's
           // rejection does, then drop this pin. Persist before returning — the state save above
-          // predates this bookkeeping.
-          await recordRejectedChange(
-            ctx.root,
-            req.role,
-            ctx.state,
-            ctx.state.lastReview?.head ?? req.sha,
-            req.revisionRound,
-            req.priorReview?.counts,
-          );
+          // predates this bookkeeping. A reviewer-fix pin (pinRef set) skips the revision
+          // bookkeeping: the rejected bytes are the reviewer's repair, not the author's change
+          // to revise (INV-BT8).
+          if (req.pinRef === undefined) {
+            await recordRejectedChange(
+              ctx.root,
+              req.role,
+              ctx.state,
+              ctx.state.lastReview?.head ?? req.sha,
+              req.revisionRound,
+              req.priorReview?.counts,
+            );
+          }
           saveRunnerStateBestEffort(ctx.root, ctx.state);
-          await deleteRef(ctx.root, mergeRefName(req.role)); // the verdict is final for this pin
+          await deleteRef(ctx.root, req.pinRef ?? mergeRefName(req.role)); // the verdict is final for this pin
           ctx.state.lastError = "merge failed: conflict resolution rejected on re-review";
           return { verdict: "rejected" };
         }
@@ -528,7 +553,7 @@ async function mergeApprovedChangeIn(ctx: MergerContext, req: MergeRequest): Pro
     req.summary,
   );
   if (result === "changed") {
-    await deleteRef(ctx.root, mergeRefName(req.role)); // merged: the pin has done its job
+    await deleteRef(ctx.root, req.pinRef ?? mergeRefName(req.role)); // merged: the pin has done its job
     return result;
   }
   // Withdrawn in the lock: the closure above already deleted the pin and wrote the lastError.

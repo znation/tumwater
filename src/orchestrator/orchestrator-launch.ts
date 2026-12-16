@@ -21,8 +21,7 @@ import {
 import { seamHoldKey, seamPairName } from "../config/config-views.js"
 import { runCarriesHealPrompt } from "../baseline/main-red.js"
 import { VERIFY_TIER } from "../merge/merge-author.js"
-import { startReviewerFix } from "../merge/merge-post-review-drain.js"
-import { acquireUnlessAborted, type MergePipeline, type MergePipelineContext } from "../merge/merge-pipeline.js"
+import { acquireUnlessAborted } from "../merge/merge-pipeline.js"
 import { fileDroppedReview, type PostReviewSettleHooks } from "../review/post-merge-review-settle.js"
 import { readPostReviews, unreviewed, type PostReview } from "../review/post-merge-review.js"
 import { saveRunnerStateBestEffort } from "../runner/runner-state.js"
@@ -110,11 +109,6 @@ interface LaunchContext {
    * `review` through the runner's reviewRun arm, parked at VERIFY_TIER. Empty outside a
    * poll that claimed a review. */
   reviews: ReadonlyMap<RoleRunner, PostReview>;
-  /** The merge pipeline and its context: a review run's settle hooks start the reviewer-fix
-   * landing as a task in the pipeline's fix-landing slot (part 2c's rename), so this pass
-   * needs both to wire the hooks the way the retired drain start did. */
-  merges: MergePipeline;
-  mergeCtx: MergePipelineContext;
   /** The permit-time start gate for review runs: a restart or disk hold, or the reviewer hold
    * (the review's own seam) landing while the review waited. The role-run gate's provider-storm
    * and model-check arms do not join — a review runs on the reviewer seam, not the author's,
@@ -389,8 +383,9 @@ function releaseReviewClaim(root: string, runner: RoleRunner, entry: PostReview)
  * Reserve the runner, park at VERIFY_TIER (the tier the drain's task rode, ahead of every queued
  * role run), meet the review start gate at the permit,
  * re-check the entry is still owed, then run it through the runner's reviewRun arm (part 2a)
- * with the settle hooks the drain built: a `fixed` verdict's fix lands as a task in the
- * pipeline's fix-landing slot, and a dropped review is filed by the settle module's own filer.
+ * with the settle hooks the settle module needs: a `fixed` verdict's repair is already pinned at
+ * its review-fix ref — the merge drain lands it as an ordinary pin (part 3) — and a dropped
+ * review is filed by the settle module's own filer.
  * The review claim is cleared when the run begins (`reviewing` supersedes it) and released on
  * every path that starts no run, so the entry is free for the next owner. The run rides the
  * role-in-flight bucket (shutdown and restart wait for it) and the permit-holder set (the
@@ -403,8 +398,6 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
     semaphore,
     rolePermitHolders,
     roleInFlight,
-    merges,
-    mergeCtx,
     reviewStartHeld,
   } = ctx;
   logEventBestEffort(root, { source: runner.role, type: "wake", reason: "review" });
@@ -415,11 +408,9 @@ function launchOneReview(ctx: LaunchContext, runner: RoleRunner, entry: PostRevi
   let started = false;
   let lease: Awaited<ReturnType<Semaphore["acquireLease"]>> | null = null;
   const hooks: PostReviewSettleHooks = {
-    // Fire-and-forget by design: the landing is its own pipeline task, and the review run must
-    // end (and hand its permit back) when the verdict settles, not when the fix lands.
-    mergeFix: async (reviewed, fix, reasons) => {
-      startReviewerFix(mergeCtx, merges, reviewed, fix, reasons, runner);
-    },
+    // A dropped review is the settle module's own filer; a `fixed` verdict needs no hook — the
+    // review run already pinned the repair at its review-fix ref, and the merge drain lists that
+    // ref as an ordinary pin (plans/review-as-run.md part 3).
     fileDropped: (reviewed, detail) => fileDroppedReview(root, reviewed, detail),
   };
   const task = (async () => {

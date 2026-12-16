@@ -118,36 +118,6 @@ Today 8 of 25 stores are at the cap, and six lessons each live in two to six sto
 - docs/how-it-works.md's notes section describes LESSONS.md, the steward's grooming, and the
   3-day guard.
 
-### Review as a run, part 3/5: a reviewer's fix lands as an ordinary pinned change of its runner, and the reviewer-fix landing path and the pipeline's review slot are deleted (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "What goes away"; requires Review as a run part 2d/5 landed; touches src/merge/merge-pins.ts src/merge/merge-drain.ts src/merge/merge-pipeline.ts src/merge/merge-post-review-fix.ts src/merge/merge-post-review-drain.ts src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/paths.ts docs/invariants.md test/merge-pins.test.ts test/merge-drain.test.ts test/post-merge-review.test.ts)
-
-**Goal.** Delete the second copy of the merge path. A reviewer's fix should get the same pin
-sync, gate pre-check, merge, merged-tree check and conflict resolution as any role's change,
-instead of the bespoke landing in src/merge/merge-post-review-fix.ts.
-
-**Approach.**
-- The review run commits the fix in its slot as `commitReviewerFix` does today and leaves it at
-  `refs/tumwater/review-fix/<sha>`. The merge drain lists those refs as pins beside
-  `refs/tumwater/merge/<role>`, attributed to the runner that made the fix, ordered by commit date
-  with the rest. A runner may hold one authored pin and one review-fix pin at once.
-- On `merged`, settle the entry `fixed` with the landed sha and queue the fix's own review, as
-  `settleMergedReviewerFix` does today. On a gate rejection, keep the entry open with its
-  `finding`, count one failure (filing at `POST_REVIEW_FAILURE_LIMIT`), and delete the ref, so a
-  fresh review run tries again (INV-BT8's guarantee on the ordinary path). A pin whose entry was
-  accepted or dropped meanwhile is dropped unmerged.
-- Delete `mergeReviewerFix` and its phases, `MergePipeline.postReview`, `InFlightMerge.review`,
-  `postReviewWorktreePath` and its housekeeping, and the drain module if nothing is left in it.
-  Keep the review-fix ref name.
-- Rewrite INV-BT8 and INV-BT10 in docs/invariants.md to bind the ordinary gate and merge path.
-
-**Acceptance criteria.**
-- A test lands a review run's fix through the ordinary merge drain while the same runner's own
-  authored change is pinned, and both merge.
-- A test shows a fix rejected by the gate pre-check leaves its entry open with `finding` and
-  `failures: 1`, no review-fix ref, and the entry reviewable again.
-- `grep -rn "postReviewWorktreePath\|mergeReviewerFix\|p\.postReview" src` prints nothing.
-- docs/invariants.md's INV-BT8 and INV-BT10 name only code that exists on the tree they merge
-  into.
-
 ### Review as a run, part 5/5: retire the post-merge review's own transient backoff for the reviewer's team hold, and move the docs and invariants to the run (planned 2026-12-15 by the operator at the user's direction; design in plans/review-as-run.md "How a review ends" and "Risks and how the parts handle them"; requires Review as a run part 3/5 landed; touches src/review/post-merge-review.ts src/review/post-merge-review-settle.ts src/review/post-merge-review-render.ts src/ui/gui/gui-client-pending-table.ts docs/invariants.md docs/how-it-works.md test/post-merge-review.test.ts)
 
 **Goal.** One backoff for a reviewer whose provider is failing: the team hold that the reviewer's

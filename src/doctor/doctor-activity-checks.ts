@@ -300,22 +300,22 @@ export function checkMainDiffRules(root: string): CheckOutcome {
 
 /** The exact prefix the post-merge review code logs when it drops a review at
  * POST_REVIEW_FAILURE_LIMIT. Three sites write it, across two modules: the settle module
- * (src/review/post-merge-review-settle.ts) after failed review runs, and the fix landing module
- * (src/merge/merge-post-review-fix.ts) after withheld fix runs and after failed fix merges.
- * Each logs its own tail — "it stays on main unreviewed" after failed runs or withheld fix runs
- * (the commit never got a review) and "the fix stays unreviewed" after failed fix merges (the
- * fix ref is deleted, main unmoved) — so this check matches the shared "dropping the post-merge
- * review of" prefix all three share, not any tail. The drop is also filed in BUGS.md as
- * best-effort ordinary backlog work (fileDroppedReview, src/review/post-merge-review-settle.ts),
- * but a skipped filing (off-base checkout or a dirty BUGS.md) leaves only this event log
- * standing, so this check matches the droppers' own wording. */
+ * (src/review/post-merge-review-settle.ts) after failed review runs, and the merge drain's
+ * reviewer-fix landing (src/merge/merge-drain.ts settleReviewFixOutcome) after withheld fix runs
+ * and after failed fix merges. Each logs its own tail — "it stays on main unreviewed" after
+ * failed runs or withheld fix runs (the commit never got a review) and "the fix stays unreviewed"
+ * after failed fix merges (the fix ref is deleted, main unmoved) — so this check matches the
+ * shared "dropping the post-merge review of" prefix all three share, not any tail. The drop is
+ * also filed in BUGS.md as best-effort ordinary backlog work (fileDroppedReview,
+ * src/review/post-merge-review-settle.ts), but a skipped filing (off-base checkout or a dirty
+ * BUGS.md) leaves only this event log standing, so this check matches the droppers' own wording. */
 const DROPPED_REVIEW_MARKER = "dropping the post-merge review of";
 /** How far back the `dropped post-merge reviews` row looks — one day, the same 24 h trailing-day
  * convention every event-reading doctor row uses. Owned here (the check that reads it). */
 const DROPPED_REVIEW_WINDOW_MS = DAY_MS;
 /** The doctor's `dropped post-merge reviews` row: a `warning` the post-merge-review settle
- * module (src/review/post-merge-review-settle.ts) or its fix landing module
- * (src/merge/merge-post-review-fix.ts) wrote when it dropped a review at
+ * module (src/review/post-merge-review-settle.ts) or the merge drain's reviewer-fix landing
+ * (src/merge/merge-drain.ts) wrote when it dropped a review at
  * POST_REVIEW_FAILURE_LIMIT — after failed review runs or withheld fix runs its commit stays on
  * main unreviewed, and after failed fix merges the fix ref is deleted (main unmoved) so the
  * commit stays unreviewed; either way the review is gone and no longer in the queue the

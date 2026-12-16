@@ -138,7 +138,9 @@ reads only the live merge pins.)
   pipeline's drain only lands fixes. A review never shares the role log with a live run (the
   runner starts one run at a time), and it parks for one `maxConcurrent` permit at the
   verification tier, ahead of queued role runs, as a merge's gate does. A reviewer's fix lands
-  through the pipeline as its own task, and the reviewed entry settles `fixed` when the fix merges.
+  as an ordinary merge-drain pin — the review-fix ref the review run leaves is listed beside the
+  role's merge ref, gated and merged like any change — and the reviewed entry settles `fixed` when
+  the fix merges.
   Each reviewer run is capped at `review.timeoutSeconds` (default 900, never above
   `runTimeoutSeconds`; at least 3600 while the reviewer's own model is a free one, since a slower
   free model needs as many turns); under a starved host the budget stretches by the

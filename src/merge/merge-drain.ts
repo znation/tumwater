@@ -2,14 +2,21 @@ import { mergeApprovedChange, RETRIABLE_MERGE_RESULTS, type MergerContext } from
 import { addMergeChange, mergeUsage, removeMergeChange, resolveWaitStage, setMergeChangeStatus } from "./merge-slot.js";
 import { withRunPermit } from "../concurrency/run-permit.js";
 import type { MergeEntry } from "./merge-queue.js";
-import { refAbsentFromFiles } from "../git/git.js";
-import { mergeRefName } from "../paths.js";
-import { pinCommitDates } from "./merge-pins.js";
+import { deleteRef, refAbsentFromFiles, refsUnder } from "../git/git.js";
+import { gitTryOrEmpty } from "../git/git-run.js";
+import { mergeRefName, REVIEW_FIX_REF_PREFIX, reviewRunSessionDir } from "../paths.js";
+import { pinCommitDates, reviewFixPinDates } from "./merge-pins.js";
 import { errorMessage } from "../text/text.js";
-import { warnEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
-import { saveRunnerState } from "../runner/runner-state.js";
+import { warnEventBestEffort, logEventBestEffort, TUMWATER_SOURCE } from "../events/events.js";
+import { saveRunnerState, saveRunnerStateBestEffort } from "../runner/runner-state.js";
 
-import { addPostReview } from "../review/post-merge-review.js";
+import { addPostReview, POST_REVIEW_FAILURE_LIMIT, readPostReviews, settlePostReview, type PostReview } from "../review/post-merge-review.js";
+import { fileDroppedReview } from "../review/post-merge-review-settle.js";
+import { gateBuildPrecheck } from "../review/review-precheck.js";
+import { setupFailureResult } from "../agent/agent-settle.js";
+import { firstReason } from "../text/phrases.js";
+import { recordReview } from "../run/run-apply.js";
+import { shortSha } from "../text/format.js";
 import { subscribeEvents } from "../events/events.js";
 import { treeDiffFiles } from "../git/git-diff.js";
 import { isExemptDiff } from "../review/exemptions.js";
@@ -25,11 +32,12 @@ import {
   type MergePipelineContext,
 } from "./merge-pipeline.js";
 import { withdrawnEntries } from "./merge-withdrawn.js";
-import { pinnedMergeEntry, pinnedRetrySha } from "../runner/runner-leftover.js";
+import { pinnedMergeEntry, pinnedRetrySha, recoveredMetadata } from "../runner/runner-leftover.js";
 import { MERGE_TIER, VERIFY_TIER, resolveAuthor } from "./merge-author.js";
 import type { RoleRunner } from "../runner/runner.js";
 import type { PiRunResult } from "../pi/pi-run-result.js";
 import type { RunResult } from "../run/run-outcome.js";
+import type { RunnerState } from "../runner/runner-state-types.js";
 
 /** The one change a gate-then-merge task holds, built in memory by startMerge: the pin's
  * entry, when the task started (the outcome event's durationMs runs from here), and the
@@ -40,6 +48,10 @@ interface MergeTaskRecord {
   startedAt: number;
   author: RoleRunner;
   foldUsage: (run: PiRunResult) => void;
+  /** A reviewer-fix pin's ref (plans/review-as-run.md part 3), carried onto the merge request so
+   * the gate's sync, approved-head tracking and terminal discards move the fix's own ref and
+   * never the role's merge ref. Absent for an authored change. */
+  pinRef?: string;
 }
 
 /** Whether a merged change still needs a post-merge review: the pre-merge gate skips review when
@@ -53,7 +65,9 @@ async function postReviewDue(config: TumwaterConfig, root: string, commit: strin
 
 /** One poll of the merge queue (the scheduler's WHEN: after the gates, never while a restart
  * or a disk hold is pending): the merge drain's one serial gate-then-merge task per kept pin —
- * a pinned change is gated and merged by the one task (drainMerge, below). Since
+ * a pinned change is gated and merged by the one task (drainMerge, below). A kept pin is the
+ * role's own authored change OR a reviewer's fix listed from its review-fix ref (plans/review-
+ * as-run.md part 3); both are ordered by their commit date and gated and merged alike. Since
  * plans/review-as-run.md part 2d the drain starts NO post-merge review: the scheduling pass
  * selects the owed reviews (the queue's own `unreviewed` selection) and the launch pass runs
  * each on the author runner's `reviewRun` arm, so a reviewer-provider hold parks the review
@@ -67,7 +81,9 @@ export async function drainMergeQueue(ctx: MergePipelineContext, p: MergePipelin
 }
 
 /** The merge drain — the queue's one whole stage: start ONE gate-then-merge task for the oldest
- * eligible kept pin (its commit's date; runner order breaks ties). A queue file in
+ * eligible kept pin (its commit's date; the list's order breaks ties) — the role's own authored
+ * pin or a reviewer's fix listed from its review-fix ref (plans/review-as-run.md part 3), which
+ * the drain orders by the fix commit's date beside the authored pins. A queue file in
  * `.tumwater/merge-queue/` an older build left starts nothing: the drain reads only the live
  * merge pins. The stale/dangling-pin drops and `startHeld` — checks the verify stage used to
  * own — run here in the serial drain, so a pinned change is gated and merged by the one task
@@ -86,14 +102,34 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
   // concurrent drain that started first. Each start re-checks just before the assignment (single
   // flight: one gate-then-merge task at a time, BUGS.md 2026-11-09).
   if (p.merge !== null) return;
-  // Scan the pinned runners oldest pin first and start the one task for the first kept pin whose
-  // sha the drain may retry itself (pinnedRetrySha allows). A queue file an older build left
+  // Scan the pinned runners and the live reviewer-fix pins oldest pin first, and start the one
+  // task for the first kept pin the drain may retry itself (pinnedRetrySha allows for an authored
+  // pin, the entry's own settle rule for a reviewer-fix pin). A queue file an older build left
   // starts nothing: the drain reads only the live merge pins. pinnedRetrySha deletes a dangling
   // or stale pin and refuses a pin at MERGE_CONFLICT_LIMIT, which the drain leaves untouched for
   // its author's hand-back, exactly as recovery does. One task per poll.
-  const pinned = pinCandidates(ctx);
-  for (const runner of pinned.length < 2 ? pinned : await oldestPinFirst(ctx.root, pinned)) {
+  const pinned = await pinCandidatesOrdered(ctx);
+  for (const candidate of pinned) {
     if (p.merge !== null) return; // one task at a time: the next pin waits in its ref
+    if (candidate.reviewFix !== undefined) {
+      // A reviewer-fix pin (plans/review-as-run.md part 3): the review run committed the repair
+      // and pinned it at its review-fix ref. The pin's own eligibility: the entry must still be
+      // an open review — the candidate scan dropped refs whose entry was gone or terminally
+      // rejected, and this re-read catches one settled between the scan and the start (a
+      // `tumwater review --accept` landing in that window): the pin is dropped unmerged.
+      const { entry: reviewed, ref } = candidate.reviewFix;
+      const current = readPostReviews(ctx.root).find((e) => e.commit === reviewed.commit);
+      if (current === undefined || current.rejected !== undefined) {
+        await deleteReviewFixRef(ctx.root, ref);
+        continue;
+      }
+      if (ctx.startHeld(candidate.runner.role)) continue;
+      // Same single-flight re-check as the authored pin's below: the reads above awaited git.
+      if (p.merge !== null) return;
+      p.merge = await startReviewFixMerge(ctx, p, candidate, current);
+      return;
+    }
+    const runner = candidate.runner;
     // A withdrawn claim's pin is not merged here: its role's next run sets the work aside
     // before leftover recovery (runner-leftover.ts setAsideWithdrawnWork), because such a pin
     // carries no claim the merge's own withdrawn check can read. The scheduling pass that
@@ -120,23 +156,90 @@ export async function drainMerge(ctx: MergePipelineContext, p: MergePipeline): P
   }
 }
 
+/** One drain candidate: a runner and the pin its merge task would gate — the role's own
+ * authored change (no `reviewFix`), or a reviewer's fix listed from its review-fix ref (part 3),
+ * attributed to the runner that made the fix. `date` is the pin's commit date, the drain's
+ * oldest-first order; a pin whose date cannot be read sorts last. */
+interface PinCandidate {
+  runner: RoleRunner;
+  date: number;
+  reviewFix?: { entry: PostReview; ref: string; sha: string };
+}
+
+/** Every drain candidate — the pinned runners' authored pins and the live reviewer-fix pins —
+ * oldest pin first. One `for-each-ref` per prefix reads the commit dates (pinCommitDates,
+ * reviewFixPinDates); a single candidate keeps its order without the date reads, as the drain's
+ * runner order used to. Equal dates keep the list's order (a stable sort): authored pins first,
+ * then review-fix pins in ref order. */
+async function pinCandidatesOrdered(ctx: MergePipelineContext): Promise<PinCandidate[]> {
+  const authored: PinCandidate[] = pinCandidates(ctx).map((runner) => ({ runner, date: Number.POSITIVE_INFINITY }));
+  const fixPins = await reviewFixCandidates(ctx);
+  const all = [...authored, ...fixPins];
+  if (all.length < 2) return all;
+  const dates = await pinCommitDates(ctx.root);
+  const fixDates = await reviewFixPinDates(ctx.root);
+  for (const c of authored) c.date = dates.get(c.runner.role) ?? Number.POSITIVE_INFINITY;
+  for (const c of fixPins) {
+    c.date = fixDates.get(c.reviewFix?.ref.slice(REVIEW_FIX_REF_PREFIX.length) ?? "") ?? Number.POSITIVE_INFINITY;
+  }
+  return all.sort((a, b) => a.date - b.date);
+}
+
+/** The live reviewer-fix pins (plans/review-as-run.md part 3): every ref under the review-fix
+ * prefix whose queue entry still exists and whose ref has moved PAST the reviewed commit — the
+ * review run committed the repair and advanced the ref from C to the fix commit, so the ref names
+ * a real repair the drain can gate and merge, whether or not the entry recorded the fix yet (a
+ * crash between the ref's advance and the settle loses nothing: the merged settle re-records it).
+ * A ref whose entry is gone (accepted or dropped meanwhile) is dropped unmerged; a ref still
+ * pointing AT C is deleted — the review has not committed a repair, so it is either in flight
+ * (the run re-establishes the ref when the repair lands, so the delete cannot break it) or the
+ * review ended without one (a failed run's leftover, the retired landing's withheld-fix pin):
+ * either way it pins no repair and must not pin forever. Each pin is attributed to the entry's
+ * role through resolveAuthor, the same resolution the task's author wiring uses, so a disabled
+ * author's fix still lands through a throwaway runner's wiring. */
+async function reviewFixCandidates(ctx: MergePipelineContext): Promise<PinCandidate[]> {
+  const refs = await refsUnder(ctx.root, REVIEW_FIX_REF_PREFIX).catch(() => []);
+  if (refs.length === 0) return [];
+  const queue = readPostReviews(ctx.root);
+  const pins: PinCandidate[] = [];
+  for (const { ref, sha } of refs) {
+    if (!ref.startsWith(REVIEW_FIX_REF_PREFIX)) continue;
+    // The ref names the REVIEWED commit's short sha (reviewFixRef), whatever sha it now holds.
+    const suffix = ref.slice(REVIEW_FIX_REF_PREFIX.length);
+    const entry = queue.find((e) => shortSha(e.commit) === suffix);
+    if (entry === undefined || entry.rejected !== undefined) {
+      // Gone (accepted, dropped or settled elsewhere) or terminally rejected: the ref pins a
+      // review that is no longer open — dropped unmerged.
+      await deleteReviewFixRef(ctx.root, ref);
+      continue;
+    }
+    if (sha === entry.commit) {
+      // Still at the reviewed commit: no repair to land — the review is in flight or ended
+      // without one; the ref pins nothing (see the doc above).
+      await deleteReviewFixRef(ctx.root, ref);
+      continue;
+    }
+    pins.push({ runner: resolveAuthor(ctx, entry.role), date: Number.POSITIVE_INFINITY, reviewFix: { entry, ref, sha } });
+  }
+  return pins;
+}
+
+/** Delete a reviewer-fix pin's ref, tolerating one already gone (the settle that dropped its
+ * entry may have deleted it a moment ago). */
+async function deleteReviewFixRef(root: string, ref: string): Promise<void> {
+  try {
+    await deleteRef(root, ref);
+  } catch {
+    /* already gone */
+  }
+}
+
 /** The runners that may hold a pin, in runner order. A runner the ref files settle as having no
  * pin is dropped without yielding: an empty-queue poll must not add an async hop just to confirm,
  * on most polls, that nothing is pinned (a concurrent parked task's permit window). A present or
  * unsettled ref stays, for pinnedRetrySha to resolve through git. */
 function pinCandidates(ctx: MergePipelineContext): RoleRunner[] {
   return ctx.runners.filter((r) => !refAbsentFromFiles(ctx.root, mergeRefName(r.role)));
-}
-
-/** Two or more pin candidates, oldest pin first: one `for-each-ref` reads every pin's commit
- * date (pinCommitDates). Runner order used to decide, so whichever role sat last in it (the
- * director, steward) lost every free slot to a newer pin from an earlier role — the director's
- * change waited 3 h behind seven later ones on 2026-11-22. Equal dates keep runner order (a stable
- * sort), and a pin whose date cannot be read goes last. */
-async function oldestPinFirst(root: string, pinned: RoleRunner[]): Promise<RoleRunner[]> {
-  const dates = await pinCommitDates(root);
-  const age = (r: RoleRunner): number => dates.get(r.role) ?? Number.POSITIVE_INFINITY;
-  return [...pinned].sort((a, b) => age(a) - age(b));
 }
 
 /** Whether the pin's own run still owes its live claim and main no longer lists that entry.
@@ -226,6 +329,9 @@ async function runMergeApproval(
         highFriction: entry.highFriction,
         ...(entry.revisionRound !== undefined ? { revisionRound: entry.revisionRound } : {}),
         ...(entry.priorReview !== undefined ? { priorReview: entry.priorReview } : {}),
+        // A reviewer-fix pin's task gates the fix's own ref, not the role's merge ref
+        // (plans/review-as-run.md part 3).
+        ...(v.pinRef !== undefined ? { pinRef: v.pinRef } : {}),
       },
     );
   } catch (err) {
@@ -295,7 +401,11 @@ async function settleReachedOutcome(
 }
 
 /** The merge task — main's one writer in the pipeline: the first eligible kept pin's gate and
- * merge in one task (a rebase onto main's tip then the fast-forward under the merge lock). The
+ * merge in one task (a rebase onto main's tip then the fast-forward under the merge lock). A
+ * reviewer-fix pin's task (plans/review-as-run.md part 3) gates and merges the fix's ref the
+ * same way — the request carries the review-fix ref as its `pinRef`, the task offers the
+ * merged-tree check (INV-BT10), and the settle is the entry's own (settleReviewFixOutcome),
+ * not the merge queue's. The
  * task's `mergeApprovedChange` call owns the change's ONE gate: it runs
  * `reviewQueuedChange` in the merge worktree under the gate's VERIFY_TIER team lease
  * (mergerCtxOf's gatePermit, released by merge-core before `mergeToMain`) before the merge, so
@@ -310,7 +420,13 @@ async function settleReachedOutcome(
  * gatePermit VERIFY_TIER lease the gate's call holds, and merge-to-main.ts's conflict
  * resolver, which takes a shared permit at MERGE_TIER for the run's length, outside the merge
  * lock. */
-function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEntry, file: string | null): InFlightMerge {
+function startMerge(
+  ctx: MergePipelineContext,
+  p: MergePipeline,
+  entry: MergeEntry,
+  file: string | null,
+  reviewFix?: ReviewFixMerge,
+): InFlightMerge {
   const { root, mainBranch, signal, roleConfig, semaphore } = ctx;
   const author = resolveAuthor(ctx, entry.role);
   const { usage, foldUsage } = mergeUsage(author, root);
@@ -319,6 +435,10 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     controller: new AbortController(),
     roles: [entry.role],
     userAborted: false,
+    // A reviewer-fix pin's task discards the fix's ref beside the role's merge ref on a
+    // deliberate user stop: the fix is committed work the stop throws away (plans/review-as-run.
+    // md part 3).
+    ...(reviewFix !== undefined ? { discardRefs: [reviewFix.ref] } : {}),
   };
   // Stamped on this task's own `merged` event, so a concurrent merge for the same role cannot
   // look like this change's landing.
@@ -337,7 +457,12 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     startedAt: Date.now(),
     author,
     foldUsage,
+    ...(reviewFix !== undefined ? { pinRef: reviewFix.ref } : {}),
   };
+  // A reviewer-fix pin's task carries the merged-tree check's holding (INV-BT10) out of the
+  // merge lock for its settle: the fix's gate pre-check ran on the synced pin OUTSIDE the lock,
+  // and main can still move before mergeToMain's in-lock rebase rewrites the tree.
+  const treeHeld: MergedTreeHeld = {};
   // Each change's MergerContext, resolved from its authoring runner: the live state, the role's
   // usage fold and shared pi wiring (the resolver's permit rides in the run-permit store for its
   // run, so an idle pause inside it re-takes the same team permit).
@@ -371,6 +496,15 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     signal: () => merge.controller.signal,
     mergedTag,
     reviewHeld: () => ctx.startHeld(),
+    // A reviewer-fix pin's task checks the tree the in-lock rebase produced before main moves
+    // (INV-BT10); an authored change leaves the hook unset — its sync-then-gate covers the tree
+    // the gate judged (merge-core.ts's own note on the window).
+    ...(reviewFix !== undefined
+      ? {
+          verifyMergedTree: (mergeWt: string, mergedHead: string) =>
+            checkReviewFixMergedTree(ctx, reviewFix, v.author, treeHeld, mergeWt, mergedHead),
+        }
+      : {}),
     gatePermit: async () => {
       // A gating call holds a VERIFY_TIER team lease around its gate — the tier a verification
       // used to hold — and merge-core's mergeApprovedChange releases it before
@@ -395,7 +529,10 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     const { role } = entry;
     // Open the change's marker record — the observers read it from the moment the task starts.
     // The serial drain holds exactly this role's one task, so the marker keeps only its record.
-    addMergeChange(root, entry, new Set([entry.role]));
+    // A reviewer-fix pin's task opens no marker: the fix is the reviewer's repair landing on the
+    // author's pin, not the author's own queued change (the retired landing kept no marker
+    // either), and the merge cell must not read as the author's change merging.
+    if (reviewFix === undefined) addMergeChange(root, entry, new Set([entry.role]));
     // The change's terminal outcome: `undefined` means the merge did not reach it (a plumbing
     // throw, or a user abort that stopped the run) and it keeps its entry.
     let result: RunResult | undefined;
@@ -411,6 +548,12 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     // A result reaches settleMergeOutcome the moment the merge finalizes it.
     const settleOne = async (r: RunResult): Promise<void> => {
       settled = true;
+      if (reviewFix !== undefined) {
+        // The reviewer-fix pin's settle (plans/review-as-run.md part 3): the entry's arms, not
+        // the merge queue's — no merge outcome on the author's state, no queue file.
+        await settleReviewFixOutcome(ctx, reviewFix, r, mergedCommit, treeHeld, author.state);
+        return;
+      }
       if (r === "changed" && mergedCommit !== undefined && (await postReviewDue(ctx.liveConfig, root, mergedCommit))) {
         addPostReview(root, { commit: mergedCommit, role, summary: entry.summary, ...(entry.body !== undefined ? { body: entry.body } : {}) });
       }
@@ -422,7 +565,7 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
     } finally {
       unsubscribe();
       detachShutdown();
-      if (merge.userAborted) await discardPinnedRefs(root, merge.roles);
+      if (merge.userAborted) await discardPinnedRefs(root, merge.roles, merge.discardRefs);
       // Free the slot only if this task still owns it (INV-G6). The drain is single-flight, so
       // in practice this is always true — but an orphaned task (one a duplicate drain started
       // before the single-flight guard) or a test that overwrote p.merge must not clear the
@@ -433,4 +576,229 @@ function startMerge(ctx: MergePipelineContext, p: MergePipeline, entry: MergeEnt
   })();
   merge.promise = guardMergeTask(root, merge.roles.join(", "), task);
   return merge;
+}
+
+/** A reviewer-fix pin's landing (plans/review-as-run.md part 3): the queue entry the pin belongs
+ * to and the review-fix ref the review run committed the repair at. The task gates and merges the
+ * ref's sha through the ordinary path; `settleReviewFixOutcome` settles the ENTRY from the reached
+ * result — the merge queue's settle owns nothing here. */
+interface ReviewFixMerge {
+  entry: PostReview;
+  ref: string;
+}
+
+/** Build the reviewer-fix pin's merge task: the ref's sha as the change, the entry's role as the
+ * author (resolveAuthor inside startMerge supplies the wiring), and the entry's own settle
+ * overlay. The merge request carries the review-fix ref as its `pinRef`, so the gate's sync,
+ * approved-head tracking and terminal discards all move THAT ref and never the role's own merge
+ * ref — a runner may hold one authored pin and one review-fix pin at once. */
+async function startReviewFixMerge(
+  ctx: MergePipelineContext,
+  p: MergePipeline,
+  candidate: PinCandidate,
+  current: PostReview,
+): Promise<InFlightMerge> {
+  const { entry: reviewed, ref, sha } = candidate.reviewFix!;
+  const meta = await recoveredMetadata(ctx.root, sha);
+  const entry: MergeEntry = {
+    role: reviewed.role,
+    sha,
+    run: candidate.runner.state.runs,
+    summary: meta.subject ?? `Fix ${shortSha(reviewed.commit)}`,
+    ...(meta.body !== undefined ? { body: meta.body } : {}),
+    enqueuedAt: Date.now(),
+  };
+  return startMerge(ctx, p, entry, null, { entry: current, ref });
+}
+
+/** The merged-tree check's holding, carried back out of mergeToMain's merge lock for the task's
+ * settle: `withheld` names what held the rebased tree back and `reasons` the check's own reasons.
+ * Absent when the check let the tree land or never ran (an unmoved main pays no check). */
+interface MergedTreeHeld {
+  withheld?: "rejected" | "unverified";
+  reasons?: string[];
+}
+
+/** The deterministic landing check over the tree the in-lock rebase produced for a reviewer's fix
+ * (INV-BT10; BUGS.md 2026-11-23): the fix's gate pre-check judged the fix AS PINNED — based on
+ * the reviewed commit and main's history as of the review — but main may have moved since, and
+ * mergeToMain's automatic rebase then builds a tree nobody ever checked (git auto-merges a line
+ * both sides add, duplicating it with no conflict, so the landing tree can fail the check while
+ * the pinned tree was green). mergeToMain calls this under the merge lock, after
+ * rebaseOntoMain and before the fast-forward, and only when that rebase rewrote the head — so a
+ * fix that lands on an unmoved main pays no extra check. The worktree stands at the merged head
+ * here, so the check runs in place over the tree that would land. It is deterministic: no model
+ * run, so the runGatePi stub only satisfies the ReviewContext. A `rejected` verdict writes the
+ * holding into `held` (the entry's settle is the task's, deferred out of the merge lock, which a
+ * drop-limit settle would re-enter) and records the author's rejection with the finding; a
+ * `failed` verdict (a sleep- or signal-killed check) makes no verdict about the tree and holds it
+ * back the same way, unverified, so the entry stays for the next poll. Returns true only when the
+ * rebased tree may land. */
+async function checkReviewFixMergedTree(
+  ctx: MergePipelineContext,
+  reviewFix: ReviewFixMerge,
+  author: RoleRunner,
+  held: MergedTreeHeld,
+  mergeWt: string,
+  mergedHead: string,
+): Promise<boolean> {
+  const { root } = ctx;
+  const { entry } = reviewFix;
+  const pre = await gateBuildPrecheck(
+    {
+      root,
+      role: entry.role,
+      wt: mergeWt,
+      mainBranch: ctx.mainBranch,
+      config: ctx.liveConfig,
+      runNumber: author.state.runs,
+      sessionDir: reviewRunSessionDir(root, entry.role, `post-${shortSha(entry.commit)}-merged`),
+      signal: ctx.signal,
+      runGatePi: async () => setupFailureResult("precheck", "the merged-tree check is deterministic; no reviewer run"),
+    },
+    author.state,
+    mergedHead,
+    async (reasons) => {
+      // The withheld-rejection record the retired landing kept (INV-BT8): the author's rejection
+      // record carries the reviewer's finding alongside the check's reason, so a role is never
+      // handed a rejection naming only a lint line on a commit it can no longer revise, and the
+      // `review_rejected` event's head stays the REVIEWED commit — the one on main a reader can
+      // act on — while `withheldFix` names the MERGED head, the bytes that actually failed. The
+      // entry's settle is the task's, deferred out of the merge lock.
+      held.withheld = "rejected";
+      held.reasons = reasons;
+      recordReview(author.state, "reject", [...(entry.finding ?? []), ...reasons], mergedHead);
+      saveRunnerStateBestEffort(root, author.state);
+      logEventBestEffort(root, {
+        source: entry.role,
+        type: "review_rejected",
+        head: entry.commit,
+        reasons,
+        ...(entry.finding !== undefined && entry.finding.length > 0 ? { finding: entry.finding } : {}),
+        withheldFix: mergedHead,
+        afterMerge: true,
+      });
+      warnEventBestEffort(root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} failed its merged-tree check on the rebased tree and was withheld: ${firstReason(reasons)}`);
+      return { decision: "rejected" as const, detail: firstReason(reasons) };
+    },
+  );
+  const decision = pre.resolved?.decision;
+  if (decision === "rejected") return false;
+  if (decision === "failed") {
+    held.withheld = "unverified";
+    return false;
+  }
+  return true;
+}
+
+/** The claims a landed reviewer fix's re-queued review entry carries: the fix commit's own
+ * subject as the summary and the rest of its message (the numbered findings and the `Revision:`
+ * trailer) as the body, so the fix's own review reads the findings the repair answers instead of
+ * the original change's summary, which describes a larger diff the repair does not contain
+ * (BUGS.md 2026-12-15). When the message cannot be read, the summary names the repair. */
+async function fixReviewClaims(root: string, merged: string, reviewed: string): Promise<{ summary: string; body?: string }> {
+  const message = await gitTryOrEmpty(root, "log", "-1", "--format=%B", merged);
+  const lineBreak = message.indexOf("\n");
+  const subject = (lineBreak === -1 ? message : message.slice(0, lineBreak)).trim();
+  const body = (lineBreak === -1 ? "" : message.slice(lineBreak + 1)).trim();
+  return {
+    summary: subject !== "" ? subject : `tumwater(reviewer): Fix ${shortSha(reviewed)} — reviewer repair`,
+    ...(body !== "" ? { body } : {}),
+  };
+}
+
+/** The reviewer-fix pin's task settle (plans/review-as-run.md part 3), one arm per the merge's
+ * reached result — the entry's arms, not the merge queue's:
+ * - `changed`: the fix is on main (merge-core deleted the pin ref). Settle the entry `fixed`
+ *   naming the sha that actually landed — the rebase may have rewritten the fix — and queue the
+ *   fix for its own review, as the retired fix landing's merged settle did.
+ * - `rejected`, or `merge_blocked` the merged-tree check withheld as `rejected`: the fix may not
+ *   land. Keep the entry OPEN and reviewable again with its finding and one counted failure
+ *   (`lastFailure` names the gate's reason; `fixed` clears, the ref is gone), filing at
+ *   POST_REVIEW_FAILURE_LIMIT — INV-BT8's guarantee on the ordinary path.
+ * - `aborted`: the same open settle with `fixed` cleared, so a fresh review run retries — a user
+ *   stop's ref discard leaves the entry reviewable rather than stranded on a pin that is gone.
+ * - A plain failed merge (a conflict, a refused fast-forward, a dead check): one counted failure
+ *   with `fix did not merge: <result>`, the entry and the ref kept — the pin is the waiting state
+ *   and the next poll re-merges it, the count the brake that drops the review at the limit, as
+ *   the retired fix landing's failed-merge settle counted. An UNVERIFIED merged-tree check
+ *   (a sleep- or signal-killed check) makes no verdict about the tree: it counts nothing and
+ *   leaves the entry and the ref untouched (INV-BT10).
+ * An entry settled meanwhile (`tumwater review --accept`, a drop at the limit) is gone: a landed
+ * fix still queues its own review — it is a commit on main like any other — and an unlanded pin
+ * is dropped unmerged. */
+async function settleReviewFixOutcome(
+  ctx: MergePipelineContext,
+  reviewFix: ReviewFixMerge,
+  result: RunResult,
+  mergedCommit: string | undefined,
+  treeHeld: MergedTreeHeld,
+  state: RunnerState,
+): Promise<void> {
+  const { root } = ctx;
+  const { entry, ref } = reviewFix;
+  const current = readPostReviews(root).find((e) => e.commit === entry.commit);
+  if (current === undefined || current.rejected !== undefined) {
+    // Settled meanwhile (accepted, dropped, or terminally rejected): a landed fix still queues
+    // its own review — it is a commit on main like any other — and an unlanded pin is dropped
+    // unmerged.
+    if (result === "changed" && mergedCommit !== undefined) {
+      const claims = await fixReviewClaims(root, mergedCommit, entry.commit);
+      addPostReview(root, { commit: mergedCommit, role: entry.role, ...claims, repairs: entry.commit });
+    } else {
+      await deleteReviewFixRef(root, ref);
+    }
+    return;
+  }
+  if (result === "changed" && mergedCommit !== undefined) {
+    settlePostReview(root, entry.commit, { ...current, fixed: mergedCommit });
+    const claims = await fixReviewClaims(root, mergedCommit, entry.commit);
+    addPostReview(root, { commit: mergedCommit, role: entry.role, ...claims, repairs: entry.commit });
+    return;
+  }
+  // An unverified merged-tree check made no verdict about the tree: keep everything, uncounted.
+  if (result === "merge_blocked" && treeHeld.withheld === "unverified") return;
+  const gateRejected = result === "rejected";
+  const treeRejected = result === "merge_blocked" && treeHeld.withheld === "rejected";
+  if (!gateRejected && !treeRejected && result !== "aborted") {
+    // A plain failed merge: the entry keeps its recorded fix and the ref keeps the commit — the
+    // next poll re-merges it — with one counted failure as the brake (the retired fix
+    // landing's failed-merge settle's).
+    const failures = (current.failures ?? 0) + 1;
+    if (failures >= POST_REVIEW_FAILURE_LIMIT) {
+      warnEventBestEffort(root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} failed fix merges; the fix stays unreviewed`);
+      await deleteReviewFixRef(root, ref); // the merge gave up on the fix; the ref must not pin it forever
+      await fileDroppedReview(root, current, `fix did not merge: ${result}`, current.finding);
+      settlePostReview(root, entry.commit, null);
+      return;
+    }
+    warnEventBestEffort(root, entry.role, `the post-merge fix of ${shortSha(entry.commit)} could not merge (${result}); the pin stays for the next poll`);
+    settlePostReview(root, entry.commit, { ...current, failures, lastFailure: `fix did not merge: ${result}`, resume: undefined });
+    return;
+  }
+  // A withheld fix (the gate's rejection, or the merged-tree check's) or an aborted landing: the
+  // entry stays open and reviewable again — `fixed` clears, the finding stays — with the failure
+  // counted, as the retired fix landing's withheld settle kept it (BUGS.md 2026-11-21).
+  const reasons = gateRejected ? (state.lastReview?.reasons ?? []) : (treeHeld.reasons ?? []);
+  const detail =
+    result === "aborted"
+      ? "fix merge aborted"
+      : gateRejected
+        ? `fix withheld by the gate: ${firstReason(reasons)}`
+        : `fix pre-check withheld the repair on the merged tree: ${firstReason(reasons)}`;
+  const failures = (current.failures ?? 0) + 1;
+  if (failures >= POST_REVIEW_FAILURE_LIMIT) {
+    warnEventBestEffort(root, entry.role, `dropping the post-merge review of ${shortSha(entry.commit)} after ${failures} withheld fix runs; it stays on main unreviewed`);
+    await deleteReviewFixRef(root, ref); // a gate rejection already deleted it; gone is not an error
+    await fileDroppedReview(root, current, detail, current.finding);
+    settlePostReview(root, entry.commit, null);
+    return;
+  }
+  warnEventBestEffort(root, entry.role, `the post-merge review of ${shortSha(entry.commit)} keeps its finding after a withheld fix; the next poll reviews it again`);
+  // The pin goes with the withholding: a withheld or aborted fix is final for the ref (the gate's
+  // rejection already deleted it through merge-core's discard; the merged-tree check holds the
+  // landing WITHOUT a terminal result, so the delete is this settle's) — a fresh review run tries
+  // again, and the ref must not pin the repair forever.
+  await deleteReviewFixRef(root, ref);
+  settlePostReview(root, entry.commit, { ...current, fixed: undefined, failures, lastFailure: detail, resume: undefined });
 }

@@ -5507,45 +5507,58 @@ the author's usage and failure stamps (regression, BUGS.md 2026-11-16)".
 
 ### INV-BT8: a reviewer's fix withheld by its own pre-check keeps the review open and keeps the finding
 
-**Guarantee.** When the reviewer's repair of a rejected post-merge commit fails its pre-check
-(`precheckReviewerFix`), the harness withholds the fix from main and the reviewed entry stays
-**open**: `settleWithheldReviewerFix` records one failed review run (`failures`, `lastFailure` =
-the pre-check's reason) and carries the reviewer's finding in `PostReview.finding`, never the
-terminal `rejected` settle. A settled entry is terminal, so the old settle made a lint line the
-review's last word — the finding, the only thing worth acting on, was overwritten, and a repair one
-mechanical rewrap would fix was abandoned after one attempt. `finding` survives the JSON round trip
-(a non-empty string array is parsed and copied on read) and is searchable in
+**Guarantee.** When the reviewer's repair of a rejected post-merge commit fails its gate check
+before it may land, the harness withholds the fix from main and the reviewed entry stays
+**open**: the repair lands as an ordinary merge-drain pin (plans/review-as-run.md part 3), the
+ordinary pre-merge gate (`reviewQueuedChange` over the synced fix pin) is the check that
+withholds it, and the drain's reviewer-fix settle (`settleReviewFixOutcome`) records one failed
+review run (`failures`, `lastFailure` = the gate's reason) and keeps the reviewer's finding in
+`PostReview.finding`, never the terminal `rejected` settle. A settled entry is terminal, so the
+old settle made a lint line the review's last word — the finding, the only thing worth acting on,
+was overwritten, and a repair one mechanical rewrap would fix was abandoned after one attempt.
+The withholding is also final for the pin: the gate's rejection discards the review-fix ref (the
+ordinary path's terminal discard over the request's `pinRef`), `fixed` clears, and the entry is
+reviewable again — a fresh review run tries again. The failed-run count is the brake: at
+`POST_REVIEW_FAILURE_LIMIT` the entry is dropped and filed to BUGS.md naming both the finding and
+the withholding reason, and the ref is deleted so a withheld commit pins nothing forever. The
+gate's rejection sets NO rejected ref and no revision round on the author: the rejected bytes are
+the reviewer's own repair, not the author's change to revise — the review entry's fresh retry is
+the path (`applyGateVerdictBookkeeping` and the resolution recheck skip the revision bookkeeping
+when the request carries a `pinRef`). `finding` survives the JSON round trip (a
+non-empty string array is parsed and copied on read) and is searchable in
 `postReviewMatchesGrep` and printed by `renderPostReviewDetail`, so an operator can read what the
 reviewer found. The kept finding is also named on every scannable observer of the queue —
 `postReviewFindingNote` appends a `[reviewer's finding — <first> (+N more)]` bracket to
 `renderPostReviews`' list line and `postReviewsHtml`'s dashboard card row prints the same bytes —
 and only on a still-open `failing` row: a `rejected` row already prints those reasons in its own
-bracket, and a `fixed` row can carry a stale `finding` that `settleMergedReviewerFix` spread along
-with `...entry`, so neither may reprint an objection its landed repair answered. The failed-run count is the brake: at `POST_REVIEW_FAILURE_LIMIT` the entry is
-dropped and filed to BUGS.md naming both the finding and the withholding reason, and its fix ref is
-deleted so a withheld commit pins nothing forever. The author's rejection record carries the finding
-alongside the pre-check reason, so a role is never handed a rejection naming only a lint line on a
-commit it cannot revise.
+bracket, and a `fixed` row can carry a stale `finding` that the merged settle spread along with
+`...current`, so neither may reprint an objection its landed repair answered.
 
-The withholding's **event** reads the same way as its entry: the `review_rejected` it logs carries
-`head` = the *reviewed* commit (not the reviewer's own fix sha), the reviewer's `finding`, and
-`withheldFix: <fix sha>` as its discriminator (read only through `eventWithheldFix`), while its
-`reasons` stay the pre-check's own lines. Every observer of the post-merge-rejection class excludes
-such an event — the digest's `postMergeRejections` count and its never-re-reviewed footer, the
-doctor's `post-merge churn` row (`postMergeRejectionCounts`), and the usage report's
-`postMergeRejectionsByRole` — because the review is still open and re-runs, and the reasons name
-REVIEWER-authored bytes, so counting the event charged the author with the reviewer's own lint slip
-and reported a failing-but-open review as a settled one (BUGS.md 2026-11-22). The digest clusters
-the withholding under its own `reviewer fix withheld:` line naming the finding, and the event feed
-renders it as a withheld fix whose review stays open, never as `review rejected`.
+The withholding's **event** reads the same way as its entry. The merged-tree check's withholding
+(`checkReviewFixMergedTree`, INV-BT10) logs a `review_rejected` whose `head` stays the *reviewed*
+commit (not the reviewer's own fix sha — the one on main a reader can act on), carries the
+reviewer's `finding`, and stamps `withheldFix: <the merged head sha>` as its discriminator (read
+only through `eventWithheldFix`), with `reasons` staying the check's own lines and
+`afterMerge: true`. The ordinary gate's own rejection event (review.ts's reject path) names the
+fix's head and carries no `afterMerge`, so it is not a post-merge rejection of the author either.
+Every observer of the post-merge-rejection class excludes both shapes — the digest's
+`postMergeRejections` count and its never-re-reviewed footer, the doctor's `post-merge churn` row
+(`postMergeRejectionCounts`), and the usage report's `postMergeRejectionsByRole` — because the
+review is still open and re-runs, and the reasons name REVIEWER-authored bytes, so counting them
+charged the author with the reviewer's own lint slip and reported a failing-but-open review as a
+settled one (BUGS.md 2026-11-22). The digest clusters the withheld event under its own
+`reviewer fix withheld:` line naming the finding, and the event feed renders it as a withheld fix
+whose review stays open, never as `review rejected`.
 
-**Binds.** `src/merge/merge-post-review-fix.ts` (`precheckReviewerFix`'s reject callback and
-`settleWithheldReviewerFix`), `src/review/post-merge-review.ts` (`PostReview.finding`,
-`parsePostReview`, `postMergeRejectionCounts`), `src/review/post-merge-review-render.ts`,
-`src/ui/gui/gui-client-pending-table.ts` (`postReviewFindingNote`'s browser twin),
-`src/events/event-read.ts` (`eventWithheldFix`), `src/events/event-format-review.ts`,
-`src/failure/failure-data.ts` (`rejectionSection` / `rejectionClusterMessage`),
-`src/report/report-usage-fold.ts` (`foldReviewRejected`).
+**Binds.** `src/merge/merge-drain.ts` (`settleReviewFixOutcome`'s withheld arm and
+`checkReviewFixMergedTree`'s reject callback), `src/merge/merge-core.ts` (`reviewPinnedChange`'s
+discardPin over the request's `pinRef`, `applyGateVerdictBookkeeping` and the resolution recheck
+skipping the revision bookkeeping for a reviewer-fix pin), `src/review/post-merge-review.ts`
+(`PostReview.finding`, `parsePostReview`, `postMergeRejectionCounts`),
+`src/review/post-merge-review-render.ts`, `src/ui/gui/gui-client-pending-table.ts`
+(`postReviewFindingNote`'s browser twin), `src/events/event-read.ts` (`eventWithheldFix`),
+`src/events/event-format-review.ts`, `src/failure/failure-data.ts` (`rejectionSection` /
+`rejectionClusterMessage`), `src/report/report-usage-fold.ts` (`foldReviewRejected`).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a reviewer's fix that fails its pre-check is
 withheld from main (BUGS.md 2026-11-04)", "a withheld fix at the failure limit files both the
@@ -5588,40 +5601,43 @@ parked post-merge review at once, keeping its entry".
 
 ### INV-BT10: a reviewer's fix is checked on the tree that fast-forwards onto main, not only on the tree the reviewer wrote
 
-**Guarantee.** Even after the pre-check synced the fix pin onto main's tip (INV-DI1), that check runs
-OUTSIDE the merge lock: main can still move between it and `mergeToMain`'s in-lock rebase, and that
-rebase is a tree nobody authored or checked — git resolves a line BOTH sides added without a
-conflict, keeping both copies. `mergeToMain` therefore offers the caller
+**Guarantee.** Even after the gate's pre-check synced the fix pin onto main's tip (INV-DI1), that
+check runs OUTSIDE the merge lock: main can still move between it and `mergeToMain`'s in-lock
+rebase, and that rebase is a tree nobody authored or checked — git resolves a line BOTH sides
+added without a conflict, keeping both copies. `mergeToMain` therefore offers the caller
 a `verifyMergedTree(wt, mergedHead)` hook, awaited under the merge lock immediately after
 `rebaseOntoMain` rewrote the head and BEFORE `ffMainToOrWhy` — and only when the rebase actually
 rewrote it (`target !== preRebaseHead && mainBefore !== target`), so a fix landing on an unmoved
 main pays no extra check. Returning false withholds the landing: main keeps its old tip and the
-merge settles `merge_blocked`. The post-review drain answers that hook with `gateBuildPrecheck` over
-the post-rebase worktree (deterministic, no model run, no reviewer budget). On a `rejected` verdict
-it records the same shared shape INV-BT8 pins — the author's rejection, a `review_rejected` event
-whose `head` stays the reviewed commit and whose `withheldFix` names the MERGED head (the bytes that
-actually failed), the entry kept open with its finding — and returns `mergedTreeWithheld`, which tells
-`mergeReviewerFix` to settle the entry open exactly once after the merge lock is released (a
-drop-limit settle files a BUGS.md entry, which takes that same lock) and never through
-`settleFailedReviewerFix`: one attempt spends one failure, not two. A
-`failed` verdict (sleep- or signal-killed check) makes no claim about the tree, so it withholds the
-landing, counts nothing, and leaves the entry and its fix ref for the next poll's retry. The synced
-pre-check stays as the cheap early withhold, outside the lock; this hook covers the window between
-it and the in-lock rebase. The merge slot (`mergeApprovedChangeIn`) does not pass this hook:
-`syncPinToMain` rebases the pin onto main BEFORE its gate, but only for the main tip of that moment,
-so the same window between that sync and the in-lock rebase remains there (BUGS-FIXED.md's "second
-face" note) and is outside this invariant's scope. The reviewer-fix path lacked even that sync
-(BUGS.md 2026-11-23: main's tip `1706a712`, a duplicated import, TS2300, reached main unchecked and
-the main watch blamed the wrong role).
+merge settles `merge_blocked`. The merge drain's reviewer-fix task answers that hook with
+`checkReviewFixMergedTree` — `gateBuildPrecheck` over the post-rebase worktree (deterministic, no
+model run, no reviewer budget) — forwarded by `mergeApprovedChangeIn` from
+`MergerContext.verifyMergedTree`. On a `rejected` verdict it records the same shared shape INV-BT8
+pins — the author's rejection carrying the finding, and a `review_rejected` event whose `head`
+stays the reviewed commit and whose `withheldFix` names the MERGED head (the bytes that actually
+failed) — and records the holding in the task's `MergedTreeHeld`, which tells
+`settleReviewFixOutcome` to settle the entry open exactly once after the merge lock is released
+(a drop-limit settle files a BUGS.md entry, which takes that same lock) and never through the
+failed-merge arm: one attempt spends one failure, not two. A
+`failed` verdict (sleep- or signal-killed check) makes no claim about the tree, so it withholds
+the landing, counts nothing, and leaves the entry and its fix ref for the next poll's retry. The
+synced pre-check stays as the cheap early withhold, outside the lock; this hook covers the window
+between it and the in-lock rebase. An authored change's merge task does not pass the hook: its
+sync-then-gate covers the tree the gate judged, and the same window between that sync and the
+in-lock rebase remains there (BUGS-FIXED.md's "second face" note) — outside this invariant's
+scope. The reviewer-fix path is where the gap bit: BUGS.md 2026-11-23, main's tip `1706a712`, a
+duplicated import, TS2300, reached main unchecked on a tree no pre-check of the pinned tree could
+see.
 
 **Binds.** `src/merge/merge-to-main.ts` (`MergeContext.verifyMergedTree` and `tryMerge`'s gate
-between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-post-review-fix.ts`
-(`mergeReviewerFixCommit`'s `verifyMergedTree` wrapper around `checkMergedTreeAfterRebase`, its
-`mergedTreeWithheld` result carried out in a `MergedTreeHeld` holder, and
-`mergeReviewerFix` skipping `settleFailedReviewerFix` for it).
+between `rebaseOntoMain` and `ffMainToOrWhy`), `src/merge/merge-core.ts`
+(`MergerContext.verifyMergedTree`, `mergeApprovedChangeIn`'s forward), `src/merge/merge-drain.ts`
+(`checkReviewFixMergedTree`, the task's `MergedTreeHeld` holding, `settleReviewFixOutcome`'s
+tree-rejected arm).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a fix whose rebase onto a main that moved
-mid-precheck breaks the build is withheld (BUGS.md 2026-11-23)".
+mid-precheck breaks the build is withheld (BUGS.md 2026-11-23)", "a merged-tree withholding at the
+failure limit settles after the merge lock is released".
 
 ### INV-BT11: the post-merge queue keeps its newest 100 settled records and every pending entry
 
@@ -6967,22 +6983,24 @@ independently added identical lines into one tree that fails the check while bot
 
 ### INV-DI1: a reviewer's fix is pre-checked on its rebase onto main's current tip, and the ref names that commit
 
-**Guarantee.** Before `precheckReviewerFix` runs, `syncReviewerFixPin` rebases the fix pin onto
-main's current tip in the post-review worktree and moves `reviewFixRef(entry.commit)` to the result,
-so the sha the pre-check judges, the sha the merge lands, the sha a withheld fix's `withheldFix`
-event names, and the sha a reader picks up from the ref are one commit — the tree that lands. The
-sync reuses the merge slot's own gate sync (`mergeToMain`'s `syncPinToMain`, part 3 of
-plans/disk-floor.md), so a pinned bare sha never outlives a rebase that rewrote it. It returns the
-original pin, keeping today's path, when main is already the fix's base, when the rebase conflicts
-(`rebaseOntoMain` aborts and restores the pin, and the conflicting fix keeps the merge slot's
-resolver plus its `recheckResolved` gate over the resolution), or when the ref move fails — in that
-last case the worktree is reset back to the pinned fix, so the bytes the pre-check reads always
-match the sha it is told. The sync holds the post-review worktree for its own duration and leaves it
-at the tree it checked. A withheld fix still never moves main, and a landing fix's recorded sha is
-still whatever `mergeToMain` reports.
+**Guarantee.** Before the gate judges a reviewer's fix pin, `syncPinToMain` — the sync every pin's
+gate runs (`reviewQueuedChange`) — rebases the fix onto main's current head and moves the pin ref
+to the result: the request's `pinRef` (the review-fix ref, `reviewFixRef(entry.commit)`, never the
+author's own merge ref) tracks the synced head, so the sha the pre-check judges, the sha the merge
+lands, the sha a withheld fix's event names, and the sha a reader picks up from the ref are one
+commit — the tree that can actually merge. A pinned bare sha does not move when git rebase rewrites
+it, so without this the pre-check would judge the pre-rebase tree while `mergeToMain` lands the
+post-rebase one (BUGS.md 2026-11-23: main's tip `1706a712`, a duplicated import, TS2300, reached
+main unchecked). The sync is a no-op when main is already the fix's base; on a conflicting rebase
+`rebaseOntoMain` aborts and restores the pin, the gate judges the pinned tree, and the merge's
+resolver plus its `recheckResolved` gate handle the resolution. A withheld fix still never moves
+main, and a landing fix's recorded sha is still whatever `mergeToMain` reports: the drain's
+merged settle records the actually-merged commit — from the task's own tagged `merged` event —
+not the pinned one.
 
-**Binds.** `src/merge/merge-post-review-fix.ts` (`syncReviewerFixPin`, `mergeReviewerFix`),
-`src/merge/merge-to-main.ts` (`tryMerge`'s `syncPinToMain` / `recheckResolved` arms).
+**Binds.** `src/merge/merge-core.ts` (`syncPinToMain`, `reviewQueuedChange`, `MergeRequest.pinRef`),
+`src/merge/merge-drain.ts` (the reviewer-fix pin's task — the merge request's `pinRef` and the
+review-fix ref it discards), `src/merge/merge-to-main.ts` (`tryMerge`'s `recheckResolved` arm).
 
 **Pinned by.** `test/post-merge-review.test.ts` — "a reviewer's fix is pre-checked on the tree its
 rebase onto a moved main composes (BUGS.md 2026-11-23)", "a reviewer's fix rebased onto a main that

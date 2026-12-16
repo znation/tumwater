@@ -392,9 +392,10 @@ export class RoleRunner {
 
   /** Run one post-merge review as a run of kind `review` (plans/review-as-run.md part 2a): the
    * review-run arm — the runner leases a slot, reviews the merged commit detached in it, and
-   * settles the verdict through the review settle with the caller's hooks (the pipeline's fix
-   * landing and dropped-review filer in production). Nothing in the scheduler or the drain
-   * starts a review run yet: part 2b wires the launch. */
+   * settles the verdict through the review settle with the caller's hooks (the dropped-review
+   * filer in production; a `fixed` verdict's repair is already pinned at the review-fix ref for
+   * the merge drain to land as an ordinary pin, part 3). The launch pass starts the run (part
+   * 2d): the scheduler's owed-review selection hands the entry to the owning runner. */
   async reviewRun(entry: PostReview, hooks: PostReviewSettleHooks): Promise<RunOutcome> {
     return reviewRunPhase(this.runContext(), entry, hooks);
   }

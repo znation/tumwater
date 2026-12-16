@@ -14,11 +14,12 @@ import type { RunResult } from "../run/run-outcome.js";
 import type { RunnerState } from "../runner/runner-state-types.js";
 
 /** One merge task the pipeline owns (merge queue 3/5, land-queue speed 2c) — the merge slot's
- * one gate-then-merge task, or the reviewer-fix landing a `fixed` verdict's settle started:
- * its task, the controller that aborts it (harness shutdown OR `tumwater abort --role`
- * for any of its roles), and whether the abort was a deliberate user stop — which decides what
- * happens to the pinned refs when it ends. `roles` is every role the task holds: the one queued
- * change the merge task gates and merges, or the author of the commit the fix lands for. The
+ * one gate-then-merge task, which carries the change a pin holds: the role's own authored change,
+ * or (plans/review-as-run.md part 3) a reviewer's fix listed from its `refs/tumwater/review-fix/`
+ * ref as an ordinary pin of the runner that made the fix. Its task, the controller that aborts
+ * it (harness shutdown OR `tumwater abort --role` for any of its roles), and whether the abort
+ * was a deliberate user stop — which decides what happens to the pinned refs when it ends.
+ * `roles` is every role the task holds: the author of the commit the task gates and merges. The
  * post-merge review itself is no longer a pipeline task (plans/review-as-run.md part 2d): it
  * runs on the author's runner through the launch pass, tracked in the orchestrator's in-flight
  * buckets. */
@@ -27,6 +28,10 @@ export interface InFlightMerge {
   controller: AbortController;
   roles: string[];
   userAborted: boolean;
+  /** Extra refs a deliberately user-aborted task discards beside its roles' merge refs (a
+   * reviewer-fix pin's ref: the fix is the reviewer's committed work the stop throws away).
+   * Absent for an authored change, whose only pin is its role's merge ref. */
+  discardRefs?: string[];
 }
 
 /** The per-poll state the pipeline reads from the scheduler, resolved once by the poll loop.
@@ -72,38 +77,31 @@ export interface MergePipelineContext {
 /** The scheduler's merge state across polls (land-queue speed 2c):
  * - `merge`: the one task that writes main — the oldest eligible kept pin, in pin-age order,
  *   gated and merged one at a time through mergeApprovedChange (a rebase and a fast-forward,
- *   no shared check).
- * - `reviewFix`: the one reviewer-fix landing slot (src/merge/merge-post-review-drain.ts): the
- *   one reviewer-fix landing a `fixed` verdict's settle starts. The review run itself is no
- *   longer recorded here (plans/review-as-run.md part 2d): the launch pass runs it on the
- *   author's runner, in the runner's own leased slot, and the orchestrator's in-flight buckets
- *   track it. The landing holds no permit of its own, and no role, queue entry or the merge
- *   slot beyond the reviewed author.
- * A role is in at most one of them: its one queued change is held by the one merge task until
+ *   no shared check). A pin is the role's own authored change OR a reviewer's fix listed from its
+ *   review-fix ref (plans/review-as-run.md part 3); a runner may hold one of each, and the drain
+ *   orders every pin by its commit date, so the two never wait on each other's slot beyond the
+ *   merge's own serialization.
+ * A role is in at most one merge task: its one queued change is held by the one merge task until
  * it settles, so no two tasks ever touch the same worktree or ref. */
 export interface MergePipeline {
   merge: InFlightMerge | null;
-  /** The one reviewer-fix landing slot (src/merge/merge-post-review-drain.ts): the
-   * reviewer-fix landing a `fixed` verdict's settle starts. It holds no permit of its own. */
-  reviewFix: InFlightMerge | null;
 }
 
-/** A fresh pipeline: nothing in flight anywhere — no merge holding main, no reviewer-fix
- * landing running. The orchestrator builds one per team start (orchestrator.ts). */
+/** A fresh pipeline: nothing in flight — no merge holding main. The orchestrator builds one per
+ * team start (orchestrator.ts). */
 export function newMergePipeline(): MergePipeline {
-  return { merge: null, reviewFix: null };
+  return { merge: null };
 }
 
-/** Every merge task in flight — the merge slot's gate-then-merge task and the reviewer-fix
- * landing a settled `fixed` verdict started — for the shutdown and restart waits. */
+/** Every merge task in flight — the merge slot's gate-then-merge task — for the shutdown and
+ * restart waits. */
 export function mergeTasks(p: MergePipeline): InFlightMerge[] {
-  return [...(p.merge ? [p.merge] : []), ...(p.reviewFix ? [p.reviewFix] : [])];
+  return p.merge ? [p.merge] : [];
 }
 
 /** Everything `tumwater abort --role` can reach: every task in flight (the one merge slot's
- * task and the reviewer-fix landing). A post-merge review run is reached through its runner
- * (`tumwater abort --role` aborts the run, plans/review-as-run.md part 2a), not through the
- * pipeline. */
+ * task). A post-merge review run is reached through its runner (`tumwater abort --role` aborts
+ * the run, plans/review-as-run.md part 2a), not through the pipeline. */
 export function abortableMerges(p: MergePipeline): AbortableMerge[] {
   return mergeTasks(p);
 }
@@ -150,15 +148,23 @@ export async function acquireUnlessAborted(
   return null;
 }
 
-/** Discard the pinned merge refs of every role in a deliberately-aborted merge.
- * `tumwater abort --role` throws the committed work away, and the pin is what would otherwise
- * recover it, so the ref must go; a shutdown abort leaves `userAborted` unset and every ref
- * survives for recovery. Shared by every task's settling code so their discard semantics
- * cannot drift. A ref that is already gone is not an error. */
-export async function discardPinnedRefs(root: string, roles: string[]): Promise<void> {
+/** Discard the pinned merge refs of every role in a deliberately-aborted merge, plus any extra
+ * refs the task carries (`discardRefs` — a reviewer-fix pin's ref). `tumwater abort --role`
+ * throws the committed work away, and the pin is what would otherwise recover it, so the ref
+ * must go; a shutdown abort leaves `userAborted` unset and every ref survives for recovery.
+ * Shared by every task's settling code so their discard semantics cannot drift. A ref that is
+ * already gone is not an error. */
+export async function discardPinnedRefs(root: string, roles: string[], extraRefs?: string[]): Promise<void> {
   for (const role of roles) {
     try {
       await deleteRef(root, mergeRefName(role));
+    } catch {
+      /* already gone */
+    }
+  }
+  for (const ref of extraRefs ?? []) {
+    try {
+      await deleteRef(root, ref);
     } catch {
       /* already gone */
     }

@@ -52,13 +52,16 @@ export interface PostReview {
    * only the pre-check failure and the filed BUGS.md entry would repeat the commit's subject
    * (BUGS.md 2026-11-21). */
   finding?: string[];
-  /** The sha of the reviewer's landed fix commit, when the review repaired what it found instead
-   * of rejecting (Forward never back 1a/6). The entry then names both shas: `commit` is the
-   * reviewed commit C and `fixed` the one fix commit that merged on top of it. */
+  /** The sha of the reviewer's repair, from the moment the review commits it: the review run's
+   * settle records the fix commit it pinned at the review-fix ref here (so the entry leaves the
+   * owed-review selection while the pin waits for the merge drain), and the drain's landing
+   * re-settles it to the sha that actually MERGED — the rebase may have rewritten the fix (the
+   * forward never back 1a/6 record of both shas: `commit` is the reviewed commit C and `fixed`
+   * the one fix commit that merged on top of it). */
   fixed?: string;
   /** The sha of the commit this entry's commit repairs — present only on the entry a landed
-   * reviewer fix re-queues for its own review (`settleMergedReviewerFix`), where `commit` is the
-   * fix and this names the reviewed commit the repair answers. The review prompt then tells the
+   * reviewer fix re-queues for its own review (the drain's review-fix settle), where `commit` is
+   * the fix and this names the reviewed commit the repair answers. The review prompt then tells the
    * reviewer the change under review is that commit's repair, so it judges the repair against its
    * own claims — the entry's summary and body, built from the fix commit's own subject and body —
    * and not the original change's (BUGS.md 2026-12-15). */
@@ -287,10 +290,13 @@ export function settlePostReview(root: string, commit: string, next: PostReview 
   );
 }
 
-/** Whether an entry still awaits its review. A `fixed` entry is a settled record naming both shas
- * (the reviewed commit and its landed fix); a rejected one is terminal too — the reviewer proposed
- * no fix, or its pre-check withheld the one it proposed — so neither is ever re-reviewed (Forward
- * never back 1a/6). An entry still inside its transient-failure backoff (`notBeforeMs` in the
+/** Whether an entry still awaits its review. An entry carrying `fixed` — the review run recorded
+ * its pinned repair — is not awaiting a review: the merge drain lands the pin and settles the
+ * entry with the landed sha (a settled record naming both shas), and a withheld fix's settle
+ * clears `fixed` so the entry is reviewable again (a fresh review run tries again, INV-BT8); a
+ * rejected entry is terminal too — the reviewer proposed no fix, or its repair was withheld at
+ * the drop limit — so neither is ever re-reviewed (Forward never back 1a/6). An entry still
+ * inside its transient-failure backoff (`notBeforeMs` in the
  * future) is not reviewable yet either: the last review run ended on a provider failure and the
  * team is re-probing the wall on a schedule, not every poll (BUGS.md 2026-11-16), so the drain
  * skips it until the deadline passes and picks the next due entry — a later entry's review still
@@ -414,7 +420,7 @@ async function applyReviewFix(
   }
   const fix = await commitReviewerFix(diffWorktree, entry.commit, verdict.reasons, nextRound, verdict.verdict);
   // Advance the review-fix ref from C to the new fix commit, so the repair is reachable and
-  // the merge-post-review-fix landing (which checks the fix out by this sha) finds it.
+  // the merge drain's reviewer-fix pin (which merges the ref's sha) finds it (part 3).
   await setRef(root, fixRef, fix);
   return { kind: "fixed", fix, reasons: verdict.reasons };
 }
@@ -535,9 +541,9 @@ export async function reviewMergedCommit(
     const durationMs = Date.now() - startedAt;
     logReviewVerdict(root, role, commit, verdict, durationMs);
     // A review whose reply carries a FIX: line and whose worktree holds an edit survives as one
-    // fix commit on the review ref, kept for merge-post-review-fix.ts to land on main through
-    // the ordinary change path. A clean worktree or a reply with no FIX line keeps the plain
-    // approve/reject outcome and deletes the ref.
+    // fix commit on the review ref — an ordinary merge-drain pin since plans/review-as-run.md
+    // part 3, landed through the same gate and merge as any authored change. A clean worktree
+    // or a reply with no FIX line keeps the plain approve/reject outcome and deletes the ref.
     const fixed = await applyReviewFix(root, entry, verdict, reply.paths, wt, fixRef);
     if (fixed !== null) return fixed;
     await deleteRef(root, fixRef);

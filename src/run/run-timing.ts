@@ -229,8 +229,8 @@ export async function awaitMergeForHandoff(
  * gate at its grant): all of them keep their entries and pins for the next start.
  *
  * A post-merge review is waited on as any in-flight task (plans/review-as-run.md part 2c): the
- * review itself is a run of its author's runner, so its record in the pipeline and the
- * reviewer-fix landing a `fixed` verdict's settle started join the one merge wait — a restart
+ * review itself is a run of its author's runner, so it rides the in-flight run set, and the
+ * reviewer-fix pin a `fixed` verdict left for the drain is a merge task (part 3) — a restart
  * folds them into its hand-off and stops them through the caller's internal stop at its deadline,
  * and the review run's abort path keeps its entry queued with its session kept for the next
  * attempt (INV-BT9; the 2026-11-21 review of 2c4b1ddb, aborted and started over in a fresh
@@ -248,8 +248,8 @@ export async function drainInFlightWork(
   after: AfterDelay = realAfterDelay,
 ): Promise<void> {
   const runs = Promise.allSettled([...roleInFlight, ...directorInFlight]);
-  // Every in-flight task joins the one merge wait: the merge slot's gate-then-merge task, a
-  // post-merge review's record, and the reviewer-fix landing a settled `fixed` verdict started.
+  // Every in-flight task joins the one merge wait: the merge slot's gate-then-merge tasks —
+  // authored pins and reviewer-fix pins alike (plans/review-as-run.md part 3).
   const merge =
     inFlight.length === 0
       ? null

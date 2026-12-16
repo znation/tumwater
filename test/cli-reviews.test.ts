@@ -111,8 +111,8 @@ test("reviews names a withheld fix's kept finding on the list and carries it unc
     postReviewPath(repo),
     JSON.stringify({
       pending: [
-        // The shape settleWithheldReviewerFix leaves: one failed run, the pre-check's reason, and
-        // the reviewer's kept finding.
+        // The shape the drain's withheld-fix settle leaves: one failed run, the gate's
+        // reason, and the reviewer's kept finding.
         {
           commit: "a".repeat(40), role: "feature", summary: "add the parser", failures: 1,
           lastFailure: "fix pre-check withheld the repair: comment over the width gate",

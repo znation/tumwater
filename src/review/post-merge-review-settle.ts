@@ -19,13 +19,13 @@ import {
   type PostReviewOutcome,
 } from "./post-merge-review.js";
 
-/** The two acts a verdict needs that the settle module owns no business knowing: `mergeFix` lands
- * the reviewer's repair — the drain's hook starts mergeReviewerFix as its own pipeline task (a
- * review run settles the verdict and ends its run; the landing follows as pipeline work, part
- * 2c) — and `fileDropped` files the review the verdict drops at
- * POST_REVIEW_FAILURE_LIMIT as ordinary backlog work. */
+/** The one act a verdict needs that the settle module owns no business knowing: `fileDropped`
+ * files the review the verdict drops at POST_REVIEW_FAILURE_LIMIT as ordinary backlog work.
+ * Landing a fix is no longer a hook's business (plans/review-as-run.md part 3): the review run
+ * already committed the repair and pinned it at its review-fix ref, and the merge drain lists
+ * that ref as an ordinary pin — the `fixed` arm below only records the entry as awaiting the
+ * landing. */
 export interface PostReviewSettleHooks {
-  mergeFix(entry: PostReview, fix: string, reasons: string[]): Promise<void>;
   fileDropped(entry: PostReview, detail: string): Promise<void>;
 }
 
@@ -106,12 +106,13 @@ export function reviewBackoffMs(
 }
 
 /** Settle a review's verdict, one arm per `PostReviewOutcome` shape: `approve` clears the entry
- * (`settlePostReview(null)`), `reject` keeps it with the reviewer's recorded reasons, `fixed`
- * routes through the caller's `mergeFix` hook (which lands the fix or keeps the entry on a failed
- * landing),
+ * (`settlePostReview(null)`), `reject` keeps it with the reviewer's recorded reasons,
  * `exhausted` clears it with no reviewer fix, a transient `infrastructure` failure warns and keeps
- * the entry WITHOUT counting it toward `POST_REVIEW_FAILURE_LIMIT` or filing a bug, and a plain
- * `failed` warns and either files-and-drops at the limit or keeps it with the incremented count.
+ * the entry WITHOUT counting it toward `POST_REVIEW_FAILURE_LIMIT` or filing a bug, a `fixed`
+ * verdict records the pinned repair on the entry (its finding and the fix sha, which keeps the
+ * entry out of the owed-review selection until the merge drain lands the pin and re-settles it
+ * with the landed sha), and a plain `failed` warns and either files-and-drops at the limit or
+ * keeps it with the incremented count.
  * The `aborted` flag is read once by the caller, at the point the ladder read it, so a shutdown
  * between the run and this settles nothing. */
 export async function settlePostReviewOutcome(
@@ -134,7 +135,20 @@ export async function settlePostReviewOutcome(
   }
   if (outcome.kind === "approve") settlePostReview(root, entry.commit, null);
   else if (outcome.kind === "reject") settlePostReview(root, entry.commit, { ...entry, rejected: outcome.reasons, resume: undefined });
-  else if (outcome.kind === "fixed") await hooks.mergeFix(entry, outcome.fix, outcome.reasons);
+  else if (outcome.kind === "fixed") {
+    // The reviewer's repair is already committed and pinned at the review-fix ref (the review
+    // run's work, surviving the slot's release). Record it on the entry so the owed-review
+    // selection skips it while the pin waits: `fixed` is set (so `unreviewed` is false) and the
+    // verdict's reasons ride as `finding` — what the merge drain's settle keeps open when the
+    // gate rejects the fix, and what a reader sees while the repair waits. The drain's landing
+    // re-settles the entry with the sha that actually merged (INV-BT8).
+    settlePostReview(root, entry.commit, {
+      ...entry,
+      ...(outcome.reasons.length > 0 ? { finding: outcome.reasons } : {}),
+      fixed: outcome.fix,
+      resume: undefined,
+    });
+  }
   else if (outcome.kind === "exhausted") {
     // A self-fix chain at the backstop: reviewMergedCommit has already recorded the surviving
     // findings; the entry is cleared so nothing re-reviews it (Forward never back 2/6).

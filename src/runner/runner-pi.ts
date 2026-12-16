@@ -638,9 +638,9 @@ export interface GateRunsPi {
  * runGatePi so the run that decides the review folds into the authoring role on the seam it
  * actually ran on. runGatePi itself folds only a RETRIED first attempt (runWithTransientRetry's
  * foldFinal=false), never the final run — without this wrap a post-merge review's cost and its
- * 429 / backend stamps never reach the author (BUGS.md 2026-11-16). Two callers, one policy: the
- * post-merge review drain (merge-post-review-drain.ts) and the review-run arm (runner-run.ts's
- * reviewRunBody). */
+ * 429 / backend stamps never reach the author (BUGS.md 2026-11-16). One caller, one policy: the
+ * review-run arm (runner-run.ts's reviewRunBody) — the review is a run of the author's runner
+ * (plans/review-as-run.md part 2d). */
 export function foldFinalGateRun(
   gate: GateRunsPi["runGatePi"],
   foldMergeUsage: (run: PiRunResult, provider?: string, pair?: string) => void,

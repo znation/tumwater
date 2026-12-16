@@ -2,10 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { defaultConfig } from "../src/config/config.js";
 import { Semaphore } from "../src/concurrency/semaphore.js";
 import { launchDueRuns } from "../src/orchestrator/orchestrator-launch.js";
-import { newMergePipeline, type MergePipelineContext } from "../src/merge/merge-pipeline.js";
 import { acceptPostReviewBySha } from "../src/review/post-merge-review-accept.js";
 import { addPostReview, readPostReviews, settlePostReview, type PostReview } from "../src/review/post-merge-review.js";
 import { reviewRunFakeRunner } from "./fixtures/review-run-fixtures.js";
@@ -60,16 +58,6 @@ async function saturated(permits: number, reviewStartHeld: () => boolean = () =>
   runner.state.reviewClaim = { commit, role: "improve", at: 1 };
   const entry: PostReview = { commit, role: "improve", summary: "add x" };
   addPostReview(root, entry);
-  const mergeCtx = {
-    root,
-    mainBranch: "main",
-    liveConfig: defaultConfig(),
-    runners: [runner],
-    semaphore,
-    signal: shutdown.signal,
-    startHeld: () => false,
-  } as unknown as MergePipelineContext;
-  const p = newMergePipeline();
   const c = launchCtx({
     root,
     semaphore,
@@ -77,14 +65,12 @@ async function saturated(permits: number, reviewStartHeld: () => boolean = () =>
     reasons: new Map([[runner, "review"]]),
     reviews: new Map([[runner, entry]]),
     reviewStartHeld,
-    merges: p,
-    mergeCtx,
   });
-  return { root, commit, semaphore, roleRuns, shutdown, runner, entry, c, p };
+  return { root, commit, semaphore, roleRuns, shutdown, runner, entry, c };
 }
 
 test("a post-merge review parks for a busy team's next permit ahead of a queued role run", async () => {
-  const { root, semaphore, roleRuns, runner, c, p } = await saturated(2);
+  const { root, semaphore, roleRuns, runner, c } = await saturated(2);
   let roleGranted = false;
   const queuedRole = semaphore.acquireLease(0).then((lease) => {
     roleGranted = true;
@@ -103,7 +89,6 @@ test("a post-merge review parks for a busy team's next permit ahead of a queued 
   assert.equal(readPostReviews(root).length, 0, "the approval settles the entry");
   assert.equal(runner.state.reviewClaim, undefined, "the claim cleared when the review run began");
   assert.equal(roleGranted, true, "the review's release hands its permit on to the queued role run");
-  assert.equal(p.reviewFix, null, "the review is no pipeline task: the fix-landing slot stays free");
   (await queuedRole).release();
   roleRuns[1]!.release();
 });
@@ -125,7 +110,7 @@ test("a post-merge review run is the author runner's, so the restart and abort w
 
 test("a parked post-merge review whose start gate closes hands its permit back and keeps its entry", async () => {
   let held = false;
-  const { root, commit, semaphore, roleRuns, runner, c, p } = await saturated(1, () => held);
+  const { root, commit, semaphore, roleRuns, runner, c } = await saturated(1, () => held);
   launchDueRuns(c);
   await sleep(10);
   held = true; // a restart or team hold closes the gate while the review waits
@@ -138,7 +123,6 @@ test("a parked post-merge review whose start gate closes hands its permit back a
   // back, the claim is released for the next owner, and no pipeline record is left behind.
   assert.equal(runner.state.running, false, "the reservation is handed back");
   assert.equal(runner.state.reviewClaim, undefined, "the claim is released for the next owner");
-  assert.equal(p.reviewFix, null, "the turn-away left no pipeline record");
   held = false;
   // The next poll re-picks the entry — the scheduling pass's claim again — and the open gate
   // reviews it.
