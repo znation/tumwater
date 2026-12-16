@@ -437,7 +437,7 @@ interface CodexPruneOptions {
 
 /** Delete each Codex session the ledger records as expired, with one
  * `codex delete --force <id>` each (capped at SESSION_DELETE_TIMEOUT_MS), plus the rollout-file
- * fallback. Codex's sessions live under `CODEX_HOME` (part 8/9), OUTSIDE `.tumwater/` and outside
+ * fallback. Codex's sessions live under `CODEX_HOME` (part 9b/9), OUTSIDE `.tumwater/` and outside
  * the session dirs this pass walks, so trimming the ledger line alone would orphan them; the CLI's
  * `delete --force` is the one way to reach them headless (design finding 21: without `--force`
  * Codex refuses to delete without a terminal). Best-effort and backend-specific, kept out of

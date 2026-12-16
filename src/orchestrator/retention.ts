@@ -287,7 +287,7 @@ async function pruneOpencodeHalf(root: string, days: number, marker: SessionPrun
     warnEventBestEffort(root, TUMWATER_SOURCE, `deleted ${plural(deleted, "expired opencode session")}`);
 }
 
-/** Codex's sessions also live outside .tumwater — under the team's CODEX_HOME (part 8/9).
+/** Codex's sessions also live outside .tumwater — under the team's CODEX_HOME (part 9b/9).
  * Resolve its binary and home exactly as a run's invocation would and purge its expired
  * sessions from the ledger BEFORE the file pass below ages it out. Like the OpenCode twin, an
  * unavailable config skips the deletes rather than guessing at a binary and home: a bare

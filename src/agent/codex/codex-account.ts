@@ -103,7 +103,7 @@ type CodexLoginStatus = "subscription" | "api" | null;
 /** Parse `codex login status` stdout into the billing it names: a ChatGPT login is a
  * subscription, an API-key login is API billing, and anything else (not logged in, an unknown
  * string, an IP firewall prompt) is null — the seed then stays silent and the run's rollout
- * decides. Shared by seedBilling below and (from part 9/9) doctor's codex auth check, so the
+ * decides. Shared by seedBilling below and (from part 9a/9) doctor's codex auth check, so the
  * two cannot disagree about what a login means. */
 export function parseCodexLoginStatus(stdout: string | null): CodexLoginStatus {
   if (typeof stdout !== "string" || stdout === "") return null;
