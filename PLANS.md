@@ -68,6 +68,95 @@ entry. No src change, so no docs/invariants.md guarantee moves.
 - tsc clean and the project's declared check passes; the change's diff is the one new test file
   plus this PLANS.md entry.
 
+### Feed the dashboard's Backlog card Search the served /api/backlog-match document handleBacklogMatch serves: a new test seeds a temp repo — PLANS.md via writeBacklogFile with a ## Planned carrying a title-match entry, a body-only-match entry (the grep word in its body, absent from its title) and a non-match entry, plus a queued director message whose full text carries the word past its 80-character preview — serves the status document statusPayload builds over the same repo (the document GET /api/status sends) and the ?grep= document handleBacklogMatch serves through captureJson, paints the Backlog card through its real fetch path — a backlogScope-style rig over the clientScope chain of test/gui-client-team.test.ts with the getJson stand-in dispatching the exact "/api/backlog-match?grep=zebra" URL fetchBacklogMatch builds to the served match document — and asserts the painted plans tab keeps exactly the rows the two served documents name — the title-match row under the served status document's own title and stamp meta, the body-only-match row under data-index equal to the served match document's own plans index for that entry, the non-match row gone — and the Inbox tab keeps the served queued message whose preview alone lacks the word, then a no-match needle's served empty document paints the tab's "Nothing matches this search" — so a one-sided shape change reddens this file instead of silently degrading the card's Search (planned 2026-12-16 by the plan role; standalone — no sibling series; the payload-to-render family's Backlog-Search surface: the landed seam entries — statusPayload (test/gui-client-payload.test.ts, which feeds the real payload into the backlog region's rows but never serves or greps a match document), /api/report (Usage), /api/failures (Failures), /api/history (History), /api/diff (Pending) and /api/diff?role (the drawer's Pending change section), the settings-config, brief/principles, Health (/api/doctor), Salvaged (/api/salvage), Team stats (/api/report?days=1), Disabled-roles (/api/retire), issues (/api/issues) and run drill-down (/api/run) entries — each joined a served document into its view's render regions, and the in-flight drawer-text (/api/transcript, /api/prompt-show), drawer-role (/api/role), entry-drawer (/api/backlog?file=&index=) and post-merge-reviews (/api/reviews-match, /api/post-review-show) entries join the drawer's viewers and cards — but the Backlog card's Search has no such join; the pins each cover a different half and no test joins them: the served side is pinned in test/gui.test.ts's "gui /api/backlog-match lists the indexes whose heading or body matches" (a live server over a seeded backlog, self-referential against the seed's own entries, plus the blank/absent-grep 400s), while the client side is pinned against hand-built literals in test/gui-client-team.test.ts — "a Backlog Search keeps a row whose body matched on the server", "a Backlog Search keeps an Inbox row whose full text matched on the server", "body hits for an older needle are ignored", "the Backlog Search keeps only matching rows under their original indexes", "the Backlog Search filters the Inbox, Answered and Done sections too", "a Backlog Search with no match paints its own empty state" and "setBacklogGrep asks /api/backlog-match for the trimmed text" (the URL only, against a stub answering {}) — so renaming `plans` or `queued` in handleBacklogMatch's sendJson and updating the endpoint pin the way a one-sided change would leaves backlogBodyHits[file] undefined and the body-only row, the full-text Inbox row and the answered/done rows' body matches drop out of the painted card with every suite green; reordering statusPayload's plans titles away from plannedPlanEntries' file order — the order contract handleBacklog's doc comment states — addresses the wrong row; and renaming the "/api/backlog-match?grep=" path or query fetchBacklogMatch builds leaves the stand-in miss the ask and no body hit ever lands, with every suite green; a PLANS-DONE grep for "backlog-match-payload", "gui-client-backlog" and "served /api/backlog-match" finds no seam entry — the hits are the two feature builds that added Search's body and queued matching (the 2026-10-20 Inbox full-text entry and the Backlog body-match entry), the statusPayload render-region entry (which never serves a match document) and docs-cli pins, and the test-dir grep for handleBacklogMatch finds it only in src — no test serves it into a client rig; the Backlog card's remaining surfaces stay pinned in isolation and out of scope — the prompt editor's /api/prompt-text ask (gui-client-backlog.ts's queuedEdit path, a separate future candidate), the Ready/Held toggles composing with Search, the 5-second refetch cadence, the stale-answer guard and the role picker — literal-pin or timer surfaces, not candidates; independent of the in-flight drawer-text entry (whose build creates test/gui-client-drawer-text-payload.test.ts), of the in-flight drawer-role entry (test/gui-client-drawer-role-payload.test.ts), of the in-flight entry-drawer entry (test/gui-client-drawer-entry-payload.test.ts) and of the pending post-merge-reviews entry (test/gui-client-pending-review-payload.test.ts) — this entry creates test/gui-client-backlog-match-payload.test.ts and edits no existing file, and no src behavior changes; anchors verified at main ed3cd7704 — handleBacklogMatch's requireGrep (missing/blank grep → 400), BACKLOG_FILE_READERS' insertion order (plans/bugs/questions/done/fixed/answered) and its out[file] = reader(root).flatMap(entryMatches indices), out.queued = queuedListRows(root, null, listWideScope(root)) filtered on full text and mapped to { role, file } director first, and its sendJson 200 (src/gui/gui-backlog-endpoints.ts, routed as GET /api/backlog-match in src/gui/gui-routes.ts); entryMatches's case-insensitive heading-or-body match (src/backlog/backlog.ts); statusPayload(root, now)'s plans titles as plannedPlans' return, in the readers' file order (src/ui/status-payload.ts, served beside serverBuildSha by the inline GET /api/status route); fetchBacklogMatch's "/api/backlog-match?grep=" + encodeURIComponent(needle) build, its stale-needle guard, backlogBodyHits = { needle, ...d } and the 5-second refetch guard; renderBacklog's hit(text, file, i) shown-text-or-body-hit over splitTitle's title+meta+mark, queuedHit's { role, file } match against backlogBodyHits.queued, the queued rows' promptPreview 80-char truncation (PROMPT_PREVIEW_MAX, src/inbox/inbox.ts; queuedPrompts in src/ui/gui/gui-client-model.ts's view-model region) and its "Nothing matches this search" empty state; setBacklogGrep's trim/store/repaint-then-fetch and setBacklogTab; splitTitle (src/ui/gui/gui-client-model.ts); the backlogScope rig's clientScope(["format", "labels", "view-model", "backlog"]) chain with its paintPanel recorder, iconStub, openEntryKey null, $ element stub, noopStore and recording getJson (test/gui-client-team.test.ts), clientScope from test/helpers/gui-client-scope.ts; captureJson (test/fakes/fake-res.ts); makeRepo/initProject/writeBacklogFile's { heading, body } sections (test/fixtures/repo-fixtures.ts), enqueuePrompt (src/inbox/inbox.ts), flushImmediate/sleep (test/helpers/wait.ts); and the served-side pin (test/gui.test.ts) beside the literal card pins (test/gui-client-team.test.ts))
+
+**Goal.** The Backlog card's Search box narrows rows two ways: the shown text each row carries
+(splitTitle's title, stamp meta and hold mark) and the server's body matches —
+GET /api/backlog-match?grep= answers the ascending per-file indexes whose entry heading or body
+contains the text case-insensitively, plus the queued messages whose full text — not only the
+80-character preview — contains it, as { role, file }. The card reads both from the same repo:
+its rows are the status payload's own title strings, and the match indexes address those rows by
+position — the order contract handleBacklog's doc comment states ("index addresses the Nth entry
+of that file's section in the same order statusPayload lists its titles"). Each half is pinned —
+the served document self-referentially in test/gui.test.ts, the narrowing against hand-built
+backlogBodyHits literals in test/gui-client-team.test.ts — but no test joins a served match
+document into the card's paint: renaming a key in handleBacklogMatch's sendJson, or reordering
+statusPayload's titles away from the readers' file order, leaves every suite green while the
+live Search silently drops the rows only a body match can keep. This entry is the Backlog-Search
+seam pin, sibling to the landed statusPayload render-region entry (test/gui-client-payload.test.ts
+— which feeds the real payload into the backlog region's rows but never serves a match document)
+and to the in-flight drawer-text, drawer-role, entry-drawer and post-merge-reviews entries.
+
+**Approach.**
+- New test file test/gui-client-backlog-match-payload.test.ts, test-only; no src or existing test
+  file edited.
+- Seed: makeRepo(); await initProject(root, "backlog match payload"); writeBacklogFile over
+  PLANS.md — ## Planned with three stamped entries in order: a title-match entry ("### Zebra
+  titled plan (planned 2026-12-16 by the plan role)" with a plain body), a body-only-match entry
+  ("### Alpha budget (planned 2026-12-16 by the plan role)" whose body carries the word
+  `zebra` and whose title does not) and a non-match entry ("### Charlie"). enqueuePrompt a
+  director message whose text carries `zebra` past its 80th character, so the preview alone
+  cannot match it.
+- Serve both documents over the same repo: `const statusDoc = await statusPayload(root)` (the
+  document GET /api/status sends — the same builder test/gui-client-payload.test.ts and
+  test/status-payload.test.ts feed their regions; if its first run surfaces a missing seed for a
+  field this test reads, add only that seed the way those fixtures do), and
+  handleBacklogMatch(new URLSearchParams("grep=zebra"), captureJson(), root) for the served
+  match document; a second handleBacklogMatch call over "grep=qqz" serves the no-match
+  document.
+- Rig: the backlogScope pattern of test/gui-client-team.test.ts — clientScope with the
+  ["format", "labels", "view-model", "backlog"] chain and the backlog exports, paintPanel
+  recording into a panels map, iconStub, openEntryKey () => null, the $ element stub, noopStore,
+  and a getJson stand-in dispatching on the exact URL: "/api/backlog-match?grep=zebra" → the
+  served match document, "/api/backlog-match?grep=qqz" → the served no-match document, any
+  other path → {} with the path recorded.
+- Run: setBacklogTab("plans"), renderBacklog(statusDoc) — the served status document's own three
+  titles paint; setBacklogGrep("zebra") repaints and fires fetchBacklogMatch; await
+  flushImmediate() so the awaited getJson lands and renderBacklog repaints through the served
+  hits; then setBacklogTab("queued") repaints the Inbox tab through the landed hits.
+- Assertions, each derived from the served documents' own values rather than recomputed through
+  the code under test: the plans tab's painted panel keeps exactly the rows the served match
+  document's plans array indexes — the title-match row's li-title carries the served status
+  document's own title string's title part and its li-meta the served stamp meta (splitTitle's
+  split of the served string), the body-only-match row paints under data-file='plans'
+  data-index='<the served match document's own plans index for that entry>' (the served
+documents' own agreement, read off both documents), and the non-match entry's title is absent;
+  getJson recorded exactly "/api/backlog-match?grep=zebra"; the Inbox tab keeps the served
+  queued message's row — its preview lacks the word, so only the served queued key's { role,
+  file } match can keep it — and drops the rest; and a fresh rig run through setBacklogGrep("qqz")
+  + flush paints "Nothing matches this search" over the served entries, the served empty
+  document keeping nothing and no shown text matching.
+- No src change is planned: the served-side and client-side anchors above were spot-checked at
+  planning. If the implementer's first run surfaces real drift, the fix goes to the drifting
+  side — the served document or the render region — in the same change, and the commit body
+  names the side.
+
+**Files touched.** test/gui-client-backlog-match-payload.test.ts (new). No src, docs or
+existing-test changes expected; a seeding helper grows only if the existing fixture helpers do
+not cover the seed, and only under test/. No docs/invariants.md edit: the entry adds no product
+guarantee — it pins existing behavior harder — and the new file joins the gate's test discovery
+through dist/test like every test file.
+
+**Acceptance criteria.**
+- The new test runs green offline through the project's build and check: given the seeded repo,
+  the served status document renders the three planned rows, the served "zebra" match document
+  narrows the plans tab to exactly the rows the two served documents name — the title-match row
+  under the served status document's own title and stamp meta and the body-only-match row under
+  data-index equal to the served match document's own plans index for that entry — with the
+  non-match row gone and the recorded ask exactly "/api/backlog-match?grep=zebra"; the Inbox tab
+  keeps the served queued message whose preview alone lacks the word; and the served no-match
+  document paints "Nothing matches this search".
+- Renaming any key of handleBacklogMatch's sendJson the client reads (`plans`, `queued`, or a
+  queued row's `role`/`file`) fails the new test — the corresponding row drops and its assertion
+  fails — where today every test stays green; reordering statusPayload's plans titles away from
+  plannedPlanEntries' file order fails the index-pairing assertion; renaming the
+  "/api/backlog-match?grep=" path or query fetchBacklogMatch builds fails the recorded-URL
+  assertion and the body-only row's presence.
+- No existing test is edited and no src behavior changes: the gui, gui-client-team,
+  gui-client-payload and status-payload suites pass untouched alongside the new file.
+- If the seam reveals drift on arrival, the drifting side is fixed in the same change and the
+  commit body names the side fixed.
+
 ## Objections
 
 - 2026-12-01 (ci role): Objection 1 — PRINCIPLES.md is edited by the ci role; only the director and steward roles may edit it. The stale head (513/674 lines, 31/11/2 ceiling, 984) is the current measured state; the rejected edit's stale numbers (507/667, 32/11/3, 961) and the third branch's (509/669) were both rejected. The PRINCIPLES.md edit is reverted in this change; the ci role does not edit PRINCIPLES.md.
