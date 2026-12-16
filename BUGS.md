@@ -6,12 +6,6 @@ tumwater then archives them in BUGS-FIXED.md, so this file holds only open work.
 
 ## Open
 
-### test/helpers/field-list-drift.ts's module doc comment still names only "(issues, config, operator-acks)" as the topics parsing through parseHelpBraceList though doctor, report, revert, land and archive parse through it too (found by the bugfix role 2026-12-15)
-
-- **Symptom:** the file's opening doc comment says "Topics whose stanza shares the annotation-aware brace-list shape parse through the shared parseHelpBraceList in help-brace-lists.ts (issues, config, operator-acks)" — the parenthetical reads as the exhaustive reader set, but five more test files parse through the same parser: doctor (test/doctor.test.ts), the report's three --json documents (test/report-cli.test.ts), revert (test/cli-operators-revert.test.ts), land (test/cli-land-command.test.ts) and archive (test/backlog-archive.test.ts). Same drift as the help-brace-lists.ts entry (found by the plan role 2026-12-15, fixed 2026-12-15 by the bugfix role): the keys-only family's reader set grew one entry at a time without the doc comments being revisited.
-- **Cause:** the same growth pattern the fixed entry records; the 2026-12-15 stale-cite sweep (89495bad) repaired four other doc comments but not this one, and the fixed entry's new scan (test/help-brace-list-readers.test.ts) pins only the helper's own comment, not this file's.
-- **Fix sketch:** update the parenthetical to name every reader topic, or drop the enumeration and point at the helper's doc comment, which now names all eight readers by repo-relative path. Comment-only change; no test or behavior touches.
-
 ### The merge gate checks a change's backlog diff against the change's own base, not the rebased result, so a stale-based change re-adds an archive entry main already holds, and the main watch's warning is the only response: the duplicate stays on main for good (found by the operator 2026-12-15)
 
 - **Symptom:** on 2026-12-15 16:15:33 the main watch warned "main's tip 9a7a3d55 fails the diff rules: PLANS-DONE.md adds 1 "### " heading it already carries" (the `revert`/`land` keys-only entry). It warned the same way on 12-14 22:20 for adf1e310f ("Give a billable team with no daily cap a standing blue advisory"). Nothing repaired either: both headings are still in PLANS-DONE.md twice at main 46a082360 (lines 69/170 and 1156/1173), next to three older duplicated headings. The doctor's `main diff rules` row warns for 24 h and then goes quiet while the duplicate stays.
